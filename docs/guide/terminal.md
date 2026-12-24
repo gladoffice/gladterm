@@ -47,7 +47,7 @@ Releasing a drag also writes the selection to Linux PRIMARY. Other applications 
 GladTerm describes its window to Orca on Linux, VoiceOver on macOS and NVDA or Narrator on Windows. There is nothing to turn on. The description exists only while such a program runs.
 
 - A terminal offers the rows you see, the cursor and the selection. New output is read when it pauses. During a long stream the text updates every five seconds and only the last screen counts.
-- While a program reads a password without showing it, the terminal becomes a password field without any text. This includes the text above the prompt. It returns after **Enter**.
+- While a program reads a password without showing it, the terminal becomes a password field without any text. This includes the text above the prompt. It returns after **Enter**. Windows does not report this, so the text stays readable there.
 - Full-screen programs such as Vim offer their text for review. On macOS and Windows their changes are not read aloud.
 - Chat offers each message below a heading with its author. A reply is read once it is complete, up to 1,000 characters. Permission requests are read at once. Tool calls are not read aloud.
 - Tabs and panes that you cannot see offer nothing.

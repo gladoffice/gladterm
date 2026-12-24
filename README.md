@@ -2,13 +2,13 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x64 and ARM64, macOS preview · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64, macOS and Windows x64 previews · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
-GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
+GladTerm is a programmable terminal built with Rust and GPUI. It is made for Linux first, with early previews for macOS and Windows. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
 Start in Terminal. For a supported agent, click **Chat** to read messages, inspect tool calls and compose a reply.
 
-## Try the Linux preview
+## Try the preview
 
 [Find Linux x64 and ARM64 packages on GitHub Releases](https://github.com/gladoffice/gladterm/releases). Use the installation instructions for the tag you download. Choose **deb** for Ubuntu or Debian, **rpm** for Fedora or **pkg.tar.zst** for Arch Linux. To run without sudo, launch the **AppImage** or install the **tar.gz** archive in your home directory. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
 
@@ -20,7 +20,9 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run github:gladoffice/gladterm` to try GladTerm or `nix profile add github:gladoffice/gladterm` to install it. Both methods use the published Linux binaries.
 
-**On a Mac?** The first alpha is made for Linux first. The release also has an early, unsigned preview for macOS 11 or later. Only macOS 11 and 15 on Intel were tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
+**On a Mac?** The release also has an early, unsigned preview for macOS 11 or later. Only macOS 11 and 15 on Intel were tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
+
+**On Windows 11?** There is a new preview for x64 with an installer and a portable ZIP. It has hardly been tried on real computers. The installer is not signed, so SmartScreen warns about an unknown publisher. Follow [GladTerm on Windows](docs/windows.md) to check and open it, and read what is missing.
 
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 
@@ -61,12 +63,13 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 |---|---|
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
-| Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
+| Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts, with [several keys for one action](docs/guide/configuration.md#keyboard-shortcuts) if you like, or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
 | Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Shift+N | Open a new window with a shell in the folder of the last active terminal. In Files, it creates a folder. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
+| Ctrl+Alt+Shift+T | [Reopen the last closed tab](docs/guide/workspace.md#reopen-a-closed-tab). |
 | Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. Without a file, Editor starts with an empty document. |
@@ -86,7 +89,7 @@ Drag a pane header, terminal grip or dock tab to **New tab** in the title bar to
 
 Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the sessions running or end them. Closing the last tab leaves pinned docks in place. An empty window closes if another one is open. In the last window, choose **New terminal** or **Show sidebar**. To reconnect, press **Ctrl+Shift+O** for **Sessions**, select a row and press **Enter**.
 
-Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
+Right-click a tab to rename it, give it a color, [duplicate it](docs/guide/workspace.md#duplicate-a-tab) or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
 In Settings, press **Ctrl+F** to filter all pages as you type. Search in English or the current interface language. Press **Enter** to jump to the best match. The info button shows descriptions. The code button opens the same draft as [editable JSON](docs/theme.md#edit-the-file-by-hand).
 
@@ -132,7 +135,9 @@ In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
 
-The default grid shows [pictures](docs/guide/terminal.md#show-pictures) from SIXEL, the Kitty graphics protocol with animations and Unicode placeholders, and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 99, 777 and 7501 supply directory, progress, notification and activity hints. OSC 7577 lets an agent report [how to resume it](docs/agents.md#programs-that-report-how-to-resume-them). OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
+The default grid shows [pictures](docs/guide/terminal.md#show-pictures) from SIXEL, the Kitty graphics protocol with animations and Unicode placeholders, and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts, which new Bash and Zsh tabs [mark by themselves](docs/startup.md#marks-of-prompts-and-commands). Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 99, 777 and 7501 supply directory, progress, notification and activity hints. OSC 7577 lets an agent report [how to resume it](docs/agents.md#programs-that-report-how-to-resume-them). OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
+
+Terminals, Chat and the controls describe themselves to [screen readers](docs/guide/terminal.md#use-a-screen-reader). Automated tests check this on Linux. Nobody has tried Orca on a real desktop yet.
 
 ## Control GladTerm from a shell or an agent
 
@@ -259,6 +264,8 @@ If the service is busy, choose **Detach pane** in the command palette and retry.
 ### Update or uninstall
 
 GladTerm asks GitHub once a day whether a newer release exists and shows an icon at the right of the title bar when it does. Click it for the release notes and the steps for your kind of installation. GladTerm never downloads or installs an update itself. The request says nothing about you or your version. To turn the checks off, use [Settings → About](docs/guide/README.md#update-notices).
+
+On Windows, [run the new installer](docs/windows.md#update). The steps below are for Linux.
 
 Keep your previous installer and back up your settings. When changing preview builds, use the [upgrade and rollback instructions](docs/linux-release.md#upgrade-without-interrupting-work) to remove retired helpers before installing the new files.
 

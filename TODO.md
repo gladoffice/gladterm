@@ -1,6 +1,6 @@
 # Release checklist
 
-GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is planned as `v1.0.0-alpha.1` for Linux, with a first macOS preview. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
+GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is planned as `v1.0.0-alpha.1` for Linux, with first previews for macOS and Windows on x64. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
 
 Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. All planned desktop formats cover both x64 and ARM64. On macOS these correspond to Intel and Apple silicon.
 
@@ -21,10 +21,22 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
 - [x] Verify installation, live upgrades and removal for all five [Linux formats](docs/linux-release.md#choose-a-package) on x64 and ARM64, including AppImage reconnection and pacman removal.
 - [x] Run `python3 scripts/update_fonts.py --check` and update the bundled icon and emoji fonts. Repeat this before every release.
-- [ ] Check the changes since dev.8 on the alpha.1 candidate in a real window on X11 and Wayland. Include commands and permission questions of an agent, moving files by drag with Undo, pasting while a program redraws, the empty Editor document, saved conversations, continuing agents after a restart, the status of agents in a plain shell, theme and icon imports, tool activity and Find in conversation in Chat, the search window, update notices, and picture zoom and editing.
+- [x] Let new Bash and Zsh tabs [mark prompts and commands](docs/startup.md#marks-of-prompts-and-commands) with OSC 133, so that `gladterm terminal run` and `gladterm events` know exit codes. The shell files of the user stay unchanged.
+- [x] Allow [several custom keys](docs/guide/configuration.md) for one action.
+- [x] Add [tab colors, duplicate tab and reopen closed tab](docs/guide/workspace.md#arrange-tabs-and-panes), each with a command.
+- [x] Answer the [permission question](docs/cli.md#permissions-of-agents) of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
+- [x] Show [SIXEL, Kitty animations and Unicode placeholders](docs/guide/terminal.md#show-pictures) in the terminal.
+- [x] Add [OSC 99 notifications and the SGR pixel mouse](docs/vt.md#mode-1016-and-osc-99).
+- [x] Expose terminal text, selection, Chat messages, composer and status to [assistive technology](docs/guide/terminal.md#use-a-screen-reader).
+- [x] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
+- [x] Name the computer, project and branch in Files and Git and [change the project of both](docs/guide/workspace.md#change-the-project-of-files-and-git) in one place.
+- [x] Port the service, the command line and the desktop to [Windows](docs/windows.md). Package an unsigned installer and a portable ZIP for x64 and build them in the release workflow.
+- [ ] Check the changes since dev.8 on the alpha.1 candidate in a real window on X11 and Wayland. Include commands and permission questions of an agent, moving files by drag with Undo, pasting while a program redraws, the empty Editor document, saved conversations, continuing agents after a restart, the status of agents in a plain shell, theme and icon imports, tool activity and Find in conversation in Chat, the search window, update notices, picture zoom and editing, pictures in the terminal, colors, copies and reopening of tabs, several keys for one action, and the project row of Files and Git.
 - [x] Document the [command line](docs/cli.md), the [permissions of agents](docs/cli.md#permissions-of-agents) and the [views of Files](docs/guide/workspace.md#icons-list-and-details) in the guides, the [release notes](docs/alpha-notes.md#what-changed-in-alpha1) and both READMEs.
 - [x] Add the [macOS](docs/macos.md#keyboard) shortcuts to the release notes and both READMEs. Compare the [action](docs/actions.md) and [command](docs/commands.md) references with the output of a CI build.
 - [ ] Publish the disk images for Intel and Apple silicon in the same release. No tag has run this part of the release workflow yet. Download the Intel image and open a window from the installed application. If the images are not ready, remove macOS from the release notes, READMEs and homepage and from the release workflow.
+- [ ] Publish the Windows installer and ZIP for x64 in the same release. No tag has run this part of the release workflow yet. If they are not ready, remove Windows from the same places as macOS.
+- [ ] Install the Windows package on a real computer with Windows 11 on x64. Pass the SmartScreen warning, open a shell and Chat, update with a running session and uninstall. Start it once as administrator and check that it refuses.
 - [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
 
 ## After alpha
@@ -32,14 +44,11 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
-- [x] Let new Bash and Zsh tabs [mark prompts and commands](docs/startup.md#marks-of-prompts-and-commands) with OSC 133, so that `gladterm terminal run` and `gladterm events` know exit codes. The shell files of the user stay unchanged.
 - [ ] Try the marks of prompts and commands with Zsh 5.10 and on macOS.
-- [x] Allow [several custom keys](docs/guide/configuration.md) for one action.
-- [x] Add [tab colors, duplicate tab and reopen closed tab](docs/guide/workspace.md#arrange-tabs-and-panes), each with a command.
+- [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
 - [ ] Let `gladterm tab reopen` open an older local tab when the tab closed last belongs to another host. It refuses now.
 - [ ] Run the desktop test for hosts, `native-ui/tests/hosts.py`, in CI with a private SSH server as in `tests/ssh_tunnel.py`. It covers the SSH connection of a closed and reopened tab.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
-- [x] Answer the [permission question](docs/cli.md#permissions-of-agents) of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
 - [ ] Name the focused launcher icon.
 - [ ] Check held Enter on Wayland and macOS. A repeat must never answer a permission question.
 - [ ] Let a screen reader follow the selected answer of a permission question and of a paste review.
@@ -49,16 +58,12 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Package Flatpak and Snap for Linux x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs under each permission model.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
-- [x] Show [SIXEL, Kitty animations and Unicode placeholders](docs/guide/terminal.md#show-pictures) in the terminal.
-- [x] Add [OSC 99 notifications and the SGR pixel mouse](docs/vt.md#mode-1016-and-osc-99).
 - [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.
 - [ ] Compare the speed of plain text output before and after the picture protocols.
 - [ ] Decide whether [NOTICE.md](NOTICE.md) names Kitty's `rowcolumn-diacritics.txt`.
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
 - [x] Support [indentation-based code folding](docs/guide/editing.md#fold-code-in-the-file-editor) without an LSP. Verify nested blocks, navigation, selection and editing in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
-- [x] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
-- [x] Expose terminal text, selection, Chat messages, composer and status to [assistive technology](docs/guide/terminal.md#use-a-screen-reader).
 - [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.
 - [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
@@ -68,7 +73,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before the first stable release
 
-- [ ] Port GladTerm to Windows x64 and ARM64. Ship an EXE installer and a portable ZIP for each architecture and publish the installers through WinGet.
+- [ ] Release Windows packages for ARM64 after their installation test has passed. Sign the Windows programs and publish the installers through [WinGet](docs/windows.md#winget).
 - [ ] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.

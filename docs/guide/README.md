@@ -1,13 +1,13 @@
 # GladTerm user guide
 
-GladTerm runs your shell or program in a terminal session on a Linux or macOS host. The desktop window connects to that session. You can close the window, reopen it later, or [switch to another machine](remote.md) while the program keeps running.
+GladTerm runs your shell or program in a terminal session on a Linux, macOS or Windows host. The desktop window connects to that session. You can close the window, reopen it later, or [switch to another machine](remote.md) while the program keeps running.
 
 | I want to… | Start here |
 |---|---|
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
-| Copy, paste, search, take a screenshot, use an input method or a screen reader | [Terminal and keyboard](terminal.md) · [Screenshots](terminal.md#save-a-screenshot) · [Screen readers](terminal.md#use-a-screen-reader) |
+| Copy, paste, search, take a screenshot, use an input method or a screen reader, show pictures | [Terminal and keyboard](terminal.md) · [Pictures](terminal.md#show-pictures) · [Screenshots](terminal.md#save-a-screenshot) · [Screen readers](terminal.md#use-a-screen-reader) |
 | Read Markdown or work with an agent | [Chat](terminal.md#chat) |
-| Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Large files](large-files.md) · [Code folding](editing.md#fold-code-in-the-file-editor) · [Search indexes](index.md) · [Git](workspace.md#inspect-git-changes) |
+| Arrange windows, split panes or edit files | [Color, duplicate or reopen a tab](workspace.md#arrange-tabs-and-panes) · [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Large files](large-files.md) · [Code folding](editing.md#fold-code-in-the-file-editor) · [Search indexes](index.md) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) · [Agent status](../agents.md#status-of-agents-without-events) · [Continue agents after a restart](../agents.md#continuing-after-a-restart) |
 | Change colors, fonts, shortcuts or startup | [Customize GladTerm](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
@@ -32,9 +32,9 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
-To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). On a Mac, follow [GladTerm on macOS](../macos.md) to install the early preview.
+To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). On a Mac, follow [GladTerm on macOS](../macos.md) to install the early preview. For Windows 11 on x64, there is a new preview with an unsigned installer. See [GladTerm on Windows](../windows.md).
 
-Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
+To build GladTerm, use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
 
 ```bash
 sudo apt install build-essential pkg-config python3 pipx libxkbcommon-dev libxkbcommon-x11-dev \

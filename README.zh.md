@@ -2,13 +2,13 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x64 / ARM64，macOS预览·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x64 / ARM64，macOS和Windows x64预览·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
-GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
+GladTerm是用Rust和GPUI开发的可编程终端，以Linux为主，另有macOS和Windows的早期预览版。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
 从终端开始。运行受支持的智能体后，点击**对话**即可阅读消息、查看工具调用并撰写回复。
 
-## 试用Linux预览版
+## 试用预览版
 
 在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
 
@@ -20,7 +20,9 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 使用[Nix flakes](docs/linux-release.md#run-or-install-with-nix)时，运行`nix run github:gladoffice/gladterm`即可试用，运行`nix profile add github:gladoffice/gladterm`即可安装。两种方式都使用已经发布的Linux二进制文件。
 
-**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 11和15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
+**使用Mac？**发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 11和15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
+
+**使用Windows 11？**新推出的x64预览版提供安装程序和便携版ZIP，几乎没有在真实电脑上试用过。安装程序未签名，SmartScreen会提示发布者未知。请按[Windows指南](docs/windows.md)校验并打开，并了解尚缺的功能。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 
@@ -61,12 +63,13 @@ cargo build --release --locked
 |---|---|
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
-| Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
+| Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键（[一个操作可设多个按键](docs/guide/configuration.md#keyboard-shortcuts)）或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
 | Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、搜索、工具、智能体权限和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Shift+N | 打开新窗口，并在上次使用的终端所在的文件夹中启动Shell。在文件面板中则新建文件夹。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
+| Ctrl+Alt+Shift+T | [重新打开上次关闭的标签页](docs/guide/workspace.md#reopen-a-closed-tab)。 |
 | Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或搜索标签页标题、窗格和终端输出。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。没有打开文件时，编辑器会显示一份可直接输入的空文档。 |
@@ -86,7 +89,7 @@ cargo build --release --locked
 
 用鼠标中键点击标签页，或点标签页上的**×**，可关闭其中的全部窗格。默认会询问是保持会话运行，还是结束会话。关闭最后一个标签页后，固定栏会保留。如果还有其他窗口，标签页和固定栏都关闭或移走后，空窗口会自动关闭。最后一个窗口会保留，可选择**新建终端**或**显示侧边栏**。要接回会话，按**Ctrl+Shift+O**打开**会话**列表，选中一行后按**Enter**。
 
-右键点击标签页可重命名或关闭其他标签页。选择**关闭标签页并结束会话**并确认后，会[停止该标签页内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签页内所有终端会话的控制权。按**Esc**取消。
+右键点击标签页可重命名、设置颜色、[复制标签页](docs/guide/workspace.md#duplicate-a-tab)或关闭其他标签页。选择**关闭标签页并结束会话**并确认后，会[停止该标签页内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签页内所有终端会话的控制权。按**Esc**取消。
 
 在设置里按**Ctrl+F**，用中文等当前界面语言或英语搜索。输入时右侧只保留各页匹配的设置，按**Enter**跳到最匹配的位置。点信息按钮查看说明，点代码按钮以[纯文本JSON](docs/theme.md#edit-the-file-by-hand)编辑同一份草稿。
 
@@ -132,7 +135,9 @@ cargo build --release --locked
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
 
-默认终端可显示[图片](docs/guide/terminal.md#show-pictures)，支持SIXEL、Kitty图形协议（含动画和Unicode占位符）以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、99、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
+默认终端可显示[图片](docs/guide/terminal.md#show-pictures)，支持SIXEL、Kitty图形协议（含动画和Unicode占位符）以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转，新的Bash和Zsh标签页会[自动添加这些标记](docs/startup.md#marks-of-prompts-and-commands)。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、99、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
+
+终端、对话和各个控件都能向[屏幕阅读器](docs/guide/terminal.md#use-a-screen-reader)提供内容。自动测试在Linux上检查了这一点，但还没有人在真实桌面上用Orca试过。
 
 ## 从Shell或智能体控制GladTerm
 
@@ -259,6 +264,8 @@ print("Starting " .. argv[1])
 ### 更新与卸载
 
 GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧显示图标。点击图标可查看发布说明和适合你安装方式的更新步骤。GladTerm不会自行下载或安装更新，请求也不包含你的信息和当前版本。可在[设置→关于](docs/guide/README.md#update-notices)中关闭检查。
+
+在Windows上，[运行新的安装程序](docs/windows.md#update)即可更新。以下步骤适用于Linux。
 
 请保留旧版安装器并备份设置。更换预览版本时，请按[升级与回滚说明](docs/linux-release.md#upgrade-without-interrupting-work)先移除旧版独有的辅助文件，再安装新版。
 

@@ -12,20 +12,9 @@ pub(super) struct Asked {
 
 fn page(kind: Kind, title: &str, question: &str) -> Form {
     Form {
-        kind,
         title: title.into(),
-        tabs: Vec::new(),
-        tab: 0,
         question: question.into(),
-        options: Vec::new(),
-        cursor: 0,
-        typed: false,
-        closed: false,
-        finish: String::new(),
-        answers: Vec::new(),
-        file: String::new(),
-        approve: String::new(),
-        switches: false,
+        ..Form::new(kind)
     }
 }
 
@@ -58,7 +47,7 @@ fn pages(question: &acp::Question) -> Vec<Form> {
             let mut form = page(kind, title.map_or("", |title| title), &field.text);
             let options = field.options.iter();
             form.options = options.map(|o| choice(&o.label, &o.detail)).collect();
-            form.closed = !field.custom;
+            form.takes_text = field.custom;
             if field.custom {
                 form.options.push(choice(tr("Type your answer"), ""));
             }

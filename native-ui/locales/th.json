@@ -1656,7 +1656,6 @@
   "Inputs and filters were reset.": "รีเซ็ตข้อความที่ป้อนและตัวกรองแล้ว",
   "Change this answer": "เปลี่ยนคำตอบนี้",
   "Choose an answer first.": "โปรดเลือกคำตอบก่อน",
-  "Claude did not react as expected. Check the original prompt.": "Claude ไม่ตอบสนองตามที่คาดไว้ โปรดตรวจพรอมต์ต้นทาง",
   "Confirm": "ยืนยัน",
   "Next": "ถัดไป",
   "Plan approval": "การอนุมัติแผน",

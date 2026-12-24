@@ -34,6 +34,7 @@ mod tools;
 mod updates;
 mod welcome;
 use super::chat::Harness;
+use super::platform::transcript;
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
@@ -1223,7 +1224,14 @@ impl Client {
                         let job = target?;
                         let program =
                             crate::platform::process::launcher_name(job.group, job.program);
-                        let native = Harness::followed(&program);
+                        let mut native = Harness::in_terminal(&program);
+                        // Chat needs proof of the conversation in this terminal.
+                        let known = native != Some(Harness::Agy)
+                            || transcript::Agy::locate(job.group, transcript::Phase::Unknown)
+                                .is_some();
+                        if !known {
+                            native = None;
+                        }
                         if native.is_none() && !launcher::acp::known(&program) {
                             return None;
                         }
@@ -1239,10 +1247,14 @@ impl Client {
                             return;
                         }
                         if let Some(group) = page.direct_group() {
-                            if offer
-                                .as_ref()
-                                .is_some_and(|(pid, h, _, _)| *pid == group && h.is_some())
-                            {
+                            // An open Chat finds out itself when its
+                            // conversation is gone.
+                            let open = !matches!(page.mode, Mode::Terminal);
+                            let plugin = page.feed.as_ref().map(|feed| feed.plugin.as_str());
+                            if offer.as_ref().is_some_and(|(pid, h, program, _)| {
+                                *pid == group
+                                    && (h.is_some() || open && plugin == Some(program.as_str()))
+                            }) {
                                 return;
                             }
                             page.leave_agent(window, cx);
@@ -1262,6 +1274,9 @@ impl Client {
                                 if let Some(chat) = &mut page.chat {
                                     chat.open_when_ready = false;
                                 }
+                                if page.notice == crate::feed::NO_CONVERSATION {
+                                    page.notice.clear();
+                                }
                                 cx.notify();
                                 return;
                             }
@@ -1270,7 +1285,9 @@ impl Client {
                         };
                         if page.acp_offer != acp {
                             page.acp_offer = acp;
-                            if page.notice == crate::ACP_HINT {
+                            if page.notice == crate::ACP_HINT
+                                || page.notice == crate::feed::NO_CONVERSATION
+                            {
                                 page.notice.clear();
                             }
                             cx.notify();

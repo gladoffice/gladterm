@@ -1656,7 +1656,6 @@
   "Inputs and filters were reset.": "Inndata og filtre er nullstilt.",
   "Change this answer": "Endre dette svaret",
   "Choose an answer first.": "Velg et svar først.",
-  "Claude did not react as expected. Check the original prompt.": "Claude reagerte ikke som forventet. Sjekk den opprinnelige ledeteksten.",
   "Confirm": "Bekreft",
   "Next": "Neste",
   "Plan approval": "Godkjenning av plan",

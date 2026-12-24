@@ -714,7 +714,17 @@ impl Client {
                 && matches!(self.mode, Mode::Terminal)
                 && !k.modifiers.shift =>
             {
-                self.status(ACP_HINT, cx)
+                let agent = self.acp_offer.as_ref().map(|(reader, _)| reader.as_str());
+                let agent = agent.and_then(worker::profile::acp_name);
+                let later = agent.is_some_and(|name| chat::Harness::in_terminal(name).is_some());
+                self.status(
+                    if later {
+                        feed::NO_CONVERSATION
+                    } else {
+                        ACP_HINT
+                    },
+                    cx,
+                )
             }
             "f6" if self.feed.is_none() && matches!(self.mode, Mode::Terminal) => {
                 return self.terminal_key(e, window, cx);

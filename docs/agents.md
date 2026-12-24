@@ -5,12 +5,24 @@
 In a fresh local shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
 - Type `claude`, `codex` or `opencode` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
-- Run `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
+- On Linux, run `agy` and send a first message. **Chat** then shows the [conversation of this terminal](#google-antigravity-in-its-terminal).
+- Run `codebuddy`, `qodercli`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
 - For a direct ACP session in the current shell, run `gladterm inline opencode --acp`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
-The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. ACP programs and ACP conversations have no such switch.
+The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. Other ACP programs and ACP conversations have no such switch.
 
 If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. It reads up to the last 4 MiB on attachment. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
+
+### Google Antigravity in its terminal
+
+On Linux, Chat and Terminal show the same conversation of a local Google Antigravity CLI, whether you started `agy` from the **+** menu or typed it in a shell. GladTerm installs no hooks and changes none of its files.
+
+- **The conversation.** The program locks a file of the conversation it shows. GladTerm looks at the locks of exactly this process and reads the transcript in the same data folder. Chat follows `/new` and `/resume`. Without exactly one lock there is no Chat, and Terminal works as usual. This is so before the first message, and when another terminal has the conversation open.
+- **What appears.** Your messages, answers, tool calls with their command or file, errors and plans. Reasoning stays hidden. Antigravity saves an answer when it is complete, so Chat shows whole answers instead of streaming them. Edits show the file without a diff. On opening, Chat reads up to the last 4 MiB, and it leaves out a single entry larger than that.
+- **Sending.** GladTerm types your message into the empty prompt of an idle Antigravity and checks the screen again right before. During a turn, with a draft in the original prompt, a dialog or an unknown screen, your text stays in Chat. Messages that start with `/` or `!` belong in Terminal.
+- **Dialogs.** The approval of a command or a new file and questions with options open as [forms](#answer-questions-in-chat), if the transcript holds exactly the request on the screen. All other dialogs open as the original prompt.
+
+The state comes from the program's own [OSC 7501 report](#status-of-agents-without-events). GladTerm was developed with the screens of version 1.6.4. On macOS and Windows no simple way tells which conversation a process holds, so `agy` has no Chat for its terminal there. A conversation [over ACP](acp-agents.md) is a separate one on every system.
 
 ### Bash and Zsh shortcuts
 
@@ -130,9 +142,9 @@ A click on a file name opens it in Editor. An archive, such as `backup.zip`, is 
 
 For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. GladTerm checks the target only when you click. Remote paths are never opened as local files.
 
-### Answer questions of Claude Code in Chat
+### Answer questions in Chat
 
-When Claude Code asks a question or wants a plan approved, Chat shows its dialog as a form above your draft. This works in sessions from the launcher and in a Claude that you started in a shell. Click a choice or press **Tab** in an empty composer to reach the form.
+When Claude Code asks a question or wants a plan approved, Chat shows its dialog as a form above your draft. This works in sessions from the launcher and in a Claude that you started in a shell. Questions of [Google Antigravity](#google-antigravity-in-its-terminal) and its approval of a command or a new file appear in the same way. Click a choice or press **Tab** in an empty composer to reach the form.
 
 | Key | In the form |
 | --- | --- |
@@ -146,7 +158,9 @@ Choices stay in the form until you confirm them. GladTerm then moves the origina
 
 A plan approval shows the plan from `plans` in Claude's configuration folder, but only the file that the dialog names. If the name ends with a session, it must be this one. If a narrow window cuts the path, only a name with this session counts. Otherwise the dialog stays in the original prompt. Nothing is chosen in advance, and the choice that turns off all further permission prompts has a warning. Text under the last choice goes to Claude as feedback and rejects the plan. If you typed text, **Approve with this feedback** can approve the plan instead. It is not offered while the dialog has the choice without further prompts. A plan with HTML, front matter, footnotes, link definitions, notes beside the language of a code block or surplus table cells appears as source text, because a preview would leave out parts of it. GladTerm reads the file again before it sends an answer and asks you to review a changed plan.
 
-GladTerm reads the form from the live screen and accepts only layouts it knows, based on Claude Code 2.1.358. Other dialogs, such as the approval of a command, a dialog that does not fit in the terminal, text that was typed before Chat saw the dialog, and plans over SSH stay in the original prompt. **Original prompt** in the header opens the dialog itself at any time.
+In a form of Antigravity, options that allow more than this one call have the color of a warning. To write your own answer to its question or to change a command, use the original prompt. Canceling an approval chooses its last option, **No**.
+
+GladTerm reads the form from the live screen and accepts only layouts it knows, based on Claude Code 2.1.358 and Antigravity 1.6.4. Other dialogs, such as the approval of a command, a dialog that does not fit in the terminal, text that was typed before Chat saw the dialog, and plans over SSH stay in the original prompt. **Original prompt** in the header opens the dialog itself at any time.
 
 ### Use the original prompt inside Chat
 

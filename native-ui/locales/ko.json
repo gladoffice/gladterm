@@ -1656,7 +1656,6 @@
   "Inputs and filters were reset.": "입력과 필터를 초기화했습니다.",
   "Change this answer": "이 답변 변경",
   "Choose an answer first.": "먼저 답변을 선택하세요.",
-  "Claude did not react as expected. Check the original prompt.": "Claude가 예상대로 반응하지 않았습니다. 원래 프롬프트를 확인하세요.",
   "Confirm": "확인",
   "Next": "다음",
   "Plan approval": "계획 승인",

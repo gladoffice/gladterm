@@ -81,7 +81,7 @@ impl EventLog {
         match source {
             Source::Claude => self.claude(name, &r)?,
             Source::Codex => self.codex(name, &r)?,
-            Source::Adapter | Source::OpenCode => unreachable!(),
+            Source::Adapter | Source::OpenCode | Source::Agy => unreachable!(),
             Source::Acp => self.acp(&r["params"]["update"])?,
         }
         Ok(())
@@ -789,25 +789,32 @@ pub(super) fn activity<'a>(
     let state = match (source, phase) {
         (Some(Source::Codex), "Started") => Started,
         (Some(Source::Codex), "Finished")
-        | (Some(Source::Claude), "PostToolUse" | SETTLED)
+        | (Some(Source::Claude | Source::Agy), "PostToolUse" | SETTLED)
         | (Some(Source::Acp | Source::Adapter | Source::OpenCode), "completed") => Finished,
-        (Some(Source::Claude), "PreToolUse")
+        (Some(Source::Claude | Source::Agy), "PreToolUse")
         | (Some(Source::Acp | Source::Adapter | Source::OpenCode), "pending") => Pending,
         (Some(Source::Claude), "PermissionRequest" | ASKED) => Attention,
         (Some(Source::Codex), "Failed")
-        | (Some(Source::Claude), "PostToolUseFailure" | "PermissionDenied")
+        | (Some(Source::Claude | Source::Agy), "PostToolUseFailure" | "PermissionDenied")
         | (Some(Source::Acp | Source::Adapter | Source::OpenCode), "failed") => Failed,
         (Some(Source::Acp | Source::Adapter | Source::OpenCode), "in_progress") => Running,
         _ => Unknown,
     };
     let title = match (source, name) {
-        (Some(Source::Codex), "commandExecution") => tr("Shell command"),
-        (Some(Source::Codex), "fileChange") => tr("File changes"),
+        (Some(Source::Codex), "commandExecution") | (Some(Source::Agy), "run_command") => {
+            tr("Shell command")
+        }
+        (Some(Source::Codex), "fileChange") | (Some(Source::Agy), "edit_file" | "write_file") => {
+            tr("File changes")
+        }
         (Some(Source::Codex), "mcpToolCall") => tr("MCP tool"),
         (Some(Source::Codex), "dynamicToolCall") => tr("Tool"),
-        (Some(Source::Codex), "webSearch") => tr("Web search"),
+        (Some(Source::Codex), "webSearch") | (Some(Source::Agy), "search_web") => tr("Web search"),
         (Some(Source::Codex), "imageView" | "imageGeneration") => tr("Image"),
-        (Some(Source::Codex), "subAgentActivity") => tr("Agent"),
+        (Some(Source::Codex), "subAgentActivity") | (Some(Source::Agy), "invoke_subagent") => {
+            tr("Agent")
+        }
+        (Some(Source::Agy), "ask_question") => tr("Questions"),
         (Some(Source::OpenCode), "shell") => tr("Shell command"),
         (Some(Source::OpenCode), "subagent") => tr("Agent"),
         (Some(Source::OpenCode), "websearch") => tr("Web search"),

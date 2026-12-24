@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     feed::{Log, Review},
     overview::State,
+    platform::transcript::Session,
     wire::{self, Access, Agents, View},
 };
 use async_io::Timer;
@@ -269,7 +270,7 @@ impl Recipient {
         }
         match reader {
             Some(reader) => Chat::new(&reader, None).map(|chat| chat.harness),
-            None => Harness::followed(agent.agent.as_deref()?).map(Profile::native),
+            None => Harness::in_terminal(agent.agent.as_deref()?).map(Profile::native),
         }
     }
 
@@ -420,11 +421,11 @@ impl Recipient {
         }
         let review = match (&self.log, native) {
             (Some(log), _) => log.revision.clone(),
-            (None, Some(Harness::Claude)) => {
+            (None, Some(harness @ (Harness::Claude | Harness::Agy))) => {
                 let group = target.group;
-                cx.background_spawn(async move { Claude::locate(group) })
+                cx.background_spawn(async move { Session::locate(harness, group, Phase::Unknown) })
                     .await
-                    .map(|claude| Review::Transcript(claude.into()))
+                    .map(|session| Review::Transcript(session.into()))
             }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };

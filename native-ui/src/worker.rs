@@ -250,7 +250,9 @@ type Updates = Receiver<Result<Update, String>>;
 
 impl Worker {
     pub fn start(plugin: &str) -> io::Result<(Self, Updates)> {
-        let native = profile::Harness::lookup(plugin);
+        // Chat can follow Antigravity, but no launcher starts it.
+        let native =
+            profile::Harness::lookup(plugin).or_else(|| profile::Harness::in_terminal(plugin));
         let live =
             native == Some(profile::Harness::OpenCode) || profile::acp_name(plugin).is_some();
         let stopped = Arc::new(AtomicBool::new(false));

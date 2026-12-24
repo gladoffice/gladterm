@@ -29,6 +29,7 @@ pub(super) enum Source {
     Claude,
     Codex,
     OpenCode,
+    Agy,
     Acp,
     Adapter,
 }
@@ -39,6 +40,7 @@ impl From<Harness> for Source {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
             Harness::OpenCode => Self::OpenCode,
+            Harness::Agy => Self::Agy,
         }
     }
 }
@@ -348,12 +350,12 @@ impl EventLog {
         }
     }
 
-    /// These agents show a run of calls as one line. The progress
-    /// updates between them belong to the same run.
+    /// The agents show a run of calls as one line. The progress updates of
+    /// Claude Code between them belong to the same run.
     fn is_work(&self, entry: &Entry) -> bool {
         matches!(
             self.source.or(self.expected),
-            Some(Source::Claude | Source::Codex | Source::OpenCode)
+            Some(Source::Claude | Source::Codex | Source::OpenCode | Source::Agy)
         ) && match entry {
             Entry::Tool { .. } => true,
             Entry::Message { id, .. } => id.starts_with(summary::ID),
@@ -695,6 +697,7 @@ impl EventLog {
                 Some(Source::Claude) => Some(history::Agent::Claude),
                 Some(Source::Codex) => Some(history::Agent::Codex),
                 Some(Source::OpenCode) => Some(history::Agent::OpenCode),
+                Some(Source::Agy) => Some(history::Agent::Antigravity),
                 _ => None,
             },
             session: self.session.clone().unwrap_or_default(),

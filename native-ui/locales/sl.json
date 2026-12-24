@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Išči po zavihkih in izpisu terminala",
   "Search this tab’s saved drafts…": "Iščite po shranjenih osnutkih tega zavihka …",
   "Search this window by tab name, session number or terminal output.": "Iščite v tem oknu po imenu zavihka, številki seje ali izpisu terminala.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Išči po vidnih sporočilih v krajevni zgodovini Claude Code in Codex. Kazalo se ne shrani.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Išči po vidnih sporočilih v krajevni zgodovini Claude Code in Codex. Zasebno kazalo z besedilom pozivov in odgovorov ostane v tem računalniku.",
   "Searching…": "Iskanje…",
   "Second font": "Druga pisava",
   "Select a commit for its diff": "Za ogled razlik izberite potrditev Git",

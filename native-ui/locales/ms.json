@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Cari tab dan output terminal",
   "Search this tab’s saved drafts…": "Cari draf yang disimpan dalam tab ini…",
   "Search this window by tab name, session number or terminal output.": "Cari dalam tetingkap ini mengikut nama tab, nombor sesi atau output terminal.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Cari mesej yang kelihatan dalam sejarah setempat Claude Code dan Codex. Tiada indeks disimpan.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Cari mesej yang kelihatan dalam sejarah setempat Claude Code dan Codex. Indeks peribadi dengan teks prom dan balasan kekal pada komputer ini.",
   "Searching…": "Mencari…",
   "Second font": "Fon kedua",
   "Select a commit for its diff": "Pilih komit untuk melihat perbezaannya",

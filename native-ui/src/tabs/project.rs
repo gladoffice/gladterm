@@ -1522,7 +1522,7 @@ impl Search {
                 );
             }
             if history && self.current.is_none() && self.terms[0].is_empty() {
-                card = card.child(div().text_color(rgb(ui.muted)).child(tr("Search visible messages in local Claude Code and Codex history. No index is saved.")));
+                card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(tr("Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.")));
             }
         }
         let results = uniform_list(

@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Ieškoti kortelėse ir terminalo išvestyje",
   "Search this tab’s saved drafts…": "Ieškoti šios kortelės įrašytuose juodraščiuose…",
   "Search this window by tab name, session number or terminal output.": "Šiame lange ieškokite pagal kortelės pavadinimą, seanso numerį arba terminalo išvestį.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Ieškokite matomų pranešimų vietinėje „Claude Code“ ir „Codex“ istorijoje. Indeksas neišsaugomas.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Ieškokite matomų pranešimų vietinėje „Claude Code“ ir „Codex“ istorijoje. Privatus indeksas su užklausų ir atsakymų tekstu lieka šiame kompiuteryje.",
   "Searching…": "Ieškoma…",
   "Second font": "Antras šriftas",
   "Select a commit for its diff": "Pasirinkite Git pakeitimų įrašą, kad pamatytumėte skirtumus",

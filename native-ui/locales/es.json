@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Buscar pestañas y salida del terminal",
   "Search this tab’s saved drafts…": "Buscar en los borradores guardados de esta pestaña…",
   "Search this window by tab name, session number or terminal output.": "Busca en esta ventana por nombre de pestaña, número de sesión o salida del terminal.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Busca en los mensajes visibles del historial local de Claude Code y Codex. No se guarda ningún índice.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Busca en los mensajes visibles del historial local de Claude Code y Codex. Un índice privado con el texto de las peticiones y las respuestas se queda en este equipo.",
   "Searching…": "Buscando…",
   "Second font": "Segunda fuente",
   "Select a commit for its diff": "Selecciona un commit para ver sus cambios",

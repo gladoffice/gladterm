@@ -34,7 +34,7 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | Models | One Claude Opus 5.6 reviewer |
 | Not reviewed | Translations, the generated command list, `README.zh.md`, most of the macOS file watcher, real package updates and real older services |
 | Findings | 1 P0, 3 P1, 11 P2, all from reading the code. A command could open the restart dialog with the keyboard in it, so keys meant for a shell could end every session. `--yes` confirmed sessions that nobody had seen, copies from Nix or an AppImage restarted the same version, and a double click started two programs. |
-| Outcome | The author fixed all of them in the commit that adds this entry. A command now shows a card that never takes the focus, `--yes` needs the value of the list, fixed copies refuse with the right steps and only one restart runs at a time. New window tests cover the card, the list and the refusals. The fixes were not reviewed. |
+| Outcome | The author fixed all of them in the commit that adds this entry. A command now shows a card that never takes the focus, `--yes` needs the value of the list, fixed copies refuse with the right steps and only one restart runs at a time. New window tests cover the card, the list and the refusals. The same reviewer read the fixes and the Windows parts, confirmed the P0 fix and found 1 new P1, a canceled command that blocked later restarts, and 3 P2: programs that start during the handover, a deleted settings file and the `--yes` value in PowerShell. These were fixed afterwards without another review. |
 
 ### 2026-12-24 · Inbox, Chat selection, typed paths and the Homebrew job
 

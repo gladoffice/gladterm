@@ -108,6 +108,19 @@ async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
     result.recv().await.ok()
 }
 
+/// The caller can stop waiting at any time, for example with Ctrl+C. The work
+/// goes on and resets the state.
+fn detached(work: Task<Result<()>>, cx: &App) -> Task<Result<()>> {
+    let (send, done) = async_channel::bounded(1);
+    let executor = cx.foreground_executor();
+    executor
+        .spawn(async move {
+            let _ = send.send(work.await).await;
+        })
+        .detach();
+    executor.spawn(async move { done.recv().await? })
+}
+
 /// The next process. It ends if it does not take over. On Windows the launcher
 /// is gone by then, and the desktop ends itself when its input closes.
 struct Successor(Option<Child>);
@@ -366,23 +379,24 @@ impl Tabs {
             return Task::ready(Err(e));
         }
         let work = self.hand_over(None, w, cx);
-        cx.spawn(async move |_, cx| {
+        let work = cx.spawn(async move |_, cx| {
             let result = work.await;
             if result.is_err() {
                 cx.update(|cx| State::Idle.set(cx));
             }
             result
-        })
+        });
+        detached(work, cx)
     }
 
     /// Without a failure this process ends.
     fn hand_over(
         &mut self,
-        ending: Option<Ending>,
+        confirmed: Option<Found>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
-        let confirming = ending.is_some();
+        let confirming = confirmed.is_some();
         let layouts = self
             .check_restart(confirming, cx)
             .and_then(|()| self.describe_layouts(true, true, w, cx));
@@ -402,7 +416,7 @@ impl Tabs {
             if temporary {
                 command.arg("--temporary");
             }
-            for value in ending.iter().flat_map(Ending::args) {
+            for value in confirmed.iter().flat_map(|found| found.ending.args()) {
                 command.arg("--end").arg(value);
             }
             let result = async {
@@ -419,6 +433,12 @@ impl Tabs {
                 let layouts =
                     tabs.update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
                 save(&file, layouts.await?.0)?;
+                if let Some(found) = &confirmed {
+                    ensure!(
+                        Found::load(&tabs, 1, cx).await?.is_within(found),
+                        tr("Another program runs now. Check the list again.")
+                    );
+                }
                 tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
                 // Not inside of an update of one window: each one saves the others.
                 let app: &mut AsyncApp = cx;
@@ -452,10 +472,10 @@ impl Tabs {
         let ready = self.check_restart(false, cx);
         let bin = self.launchers.clone().unwrap_or_default();
         let resume = self.can_resume(cx);
-        cx.spawn_in(w, async move |tabs, cx| {
+        let work = cx.spawn_in(w, async move |tabs, cx| {
             let start = async {
                 ready?;
-                let found = Found::load(&tabs, cx).await?;
+                let found = Found::load(&tabs, 0, cx).await?;
                 let socket = tabs.read_with(cx, |tabs, _| tabs.primary.path().to_owned())?;
                 let folder = bin.clone();
                 let check = cx
@@ -492,7 +512,8 @@ impl Tabs {
                     Err(e)
                 }
             }
-        })
+        });
+        detached(work, cx)
     }
 
     fn restart_dialog(
@@ -549,13 +570,13 @@ async fn ask(
                 None => None,
             };
             let step = async {
-                let now = Found::load(tabs, cx).await?;
+                let now = Found::load(tabs, 0, cx).await?;
                 if !now.is_within(&found) {
                     return Ok(Some(now));
                 }
                 let work = tabs.update_in(cx, |tabs, w, cx| {
                     State::Leaving.set(cx);
-                    tabs.hand_over(Some(now.ending), w, cx)
+                    tabs.hand_over(Some(now), w, cx)
                 })?;
                 work.await.map(|()| None)
             };
@@ -665,14 +686,23 @@ struct Found {
 }
 
 impl Found {
-    async fn load(tabs: &WeakEntity<Tabs>, cx: &mut AsyncWindowContext) -> Result<Self> {
+    /// `starting` counts the windows of the next process.
+    async fn load(
+        tabs: &WeakEntity<Tabs>,
+        starting: usize,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<Self> {
         let (socket, open, count) = tabs.read_with(cx, |tabs, cx| {
             let windows: Vec<_> = std::iter::once(tabs)
                 .chain(tabs.other_windows(cx))
                 .collect();
             let pages = windows.iter().flat_map(|tabs| &tabs.pages);
             let open = pages.map(|(_, page)| page.read(cx).view.id).collect();
-            (tabs.primary.path().to_owned(), open, windows.len())
+            (
+                tabs.primary.path().to_owned(),
+                open,
+                windows.len() + starting,
+            )
         })?;
         cx.background_spawn(async move { find(&socket, &open, count).await })
             .await
@@ -725,7 +755,8 @@ impl Found {
     }
 }
 
-/// `open` are the sessions in the `count` windows of this process.
+/// `open` are the sessions in the windows of this process. Other processes have
+/// windows if there are more than `count`.
 async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> {
     ensure!(
         gladterm_control::Client::windows()?.len() <= count,

@@ -676,7 +676,7 @@ pub(in crate::tabs) async fn confirm_restart(
 }
 
 fn remember(saved: Saved, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
-    let mut disk = Preferences::load()?;
+    let mut disk = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
     if !disk.agent_permissions.contains(&saved) {
         disk.agent_permissions.push(saved);
         disk.save()?;

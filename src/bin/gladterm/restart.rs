@@ -158,13 +158,14 @@ pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Valu
         ));
     }
     let list: Vec<_> = ids(&sessions).iter().map(u64::to_string).collect();
-    let value = format!("{instance}:{}", list.join(","));
+    // PowerShell would split the value at a comma.
+    let value = format!("{instance}:{}", list.join("."));
     let confirmed = match request.args.get("yes").and_then(Value::as_str) {
         Some(yes) => {
             let seen = yes.strip_prefix(&format!("{instance}:")).ok_or_else(|| {
                 Failure::usage("This value belongs to another service. Run the command without --yes to see the list.")
             })?;
-            seen.split(',')
+            seen.split('.')
                 .filter(|id| !id.is_empty())
                 .map(|id| {
                     id.parse()

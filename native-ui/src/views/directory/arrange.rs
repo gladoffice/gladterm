@@ -244,13 +244,15 @@ impl Views {
         self.saving = Some(cx.spawn(async move |this, cx| {
             // One write is enough while a column or the icons change their size.
             async_io::Timer::after(Duration::from_millis(400)).await;
-            let Ok(look) = this.update(cx, |v, _| v.look.clone()) else {
+            let Ok((look, in_use)) = this.update(cx, |v, cx| {
+                (v.look.clone(), cx.global::<Preferences>().clone())
+            }) else {
                 return;
             };
             let saved = cx
                 .background_spawn(async move {
                     // Another window may have saved different settings.
-                    let mut disk = Preferences::load()?;
+                    let mut disk = Preferences::saved_or(|| in_use)?;
                     disk.files = look;
                     disk.save()
                 })

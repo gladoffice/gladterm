@@ -508,6 +508,12 @@ impl Preferences {
         Ok(Self::read()?.map_or_else(Self::default, |(settings, _)| settings))
     }
 
+    /// The saved settings. Without a file the values in use count, not the
+    /// defaults, because a change of the file applies to all windows.
+    pub fn saved_or(in_use: impl FnOnce() -> Self) -> Result<Self> {
+        Ok(Self::read()?.map_or_else(in_use, |(settings, _)| settings))
+    }
+
     /// Load at startup. This is the only place that creates the file.
     pub fn start() -> Result<Self> {
         if let Some((settings, _)) = Self::read()? {

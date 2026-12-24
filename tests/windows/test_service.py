@@ -377,10 +377,17 @@ class Service(unittest.TestCase):
         self.assertNotEqual(run("stop").returncode, 0)
         self.assertIn(f"{sid} pid", run("list").stdout)
         # Without a window a restart needs the value of the list.
+        self.assertEqual(run("terminal", "new", "--", "cmd.exe").returncode, 0)
         asked = run("restart", "service")
         self.assertEqual(asked.returncode, 6, asked.stderr)
         value = asked.stderr.split("--yes ")[1].split()[0]
-        done = run("restart", "service", "--yes", value)
+        self.assertEqual(value.count("."), 1, value)
+        # As a person who copies the command into PowerShell.
+        shell = f"& '{bin / 'gladterm.exe'}' restart service --yes {value}; exit $LASTEXITCODE"
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", shell],
+            check=False, env=env, cwd=home, capture_output=True, encoding="utf-8", timeout=90,
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(run("list").stdout.strip(), "")
         stopped = run("stop")

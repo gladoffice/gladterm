@@ -139,7 +139,7 @@ def exercise(daemon, api):
         drag_to_new_window(105, 26)
         wid = child_window(parent, "Session 1", pid)
         wait("only the moved Chat remains", lambda: visible_windows(wid) == [wid])
-        x("windowfocus", wid)
+        x("windowfocus", "--sync", wid)
         wait("Chat ready in the new window", ready)
         check_kept_draft(DRAFT)
         assert controlled() and received.read_bytes() == b""

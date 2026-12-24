@@ -424,6 +424,14 @@ if __name__ == "__main__":
                         and not inputs
                         and "/mo" not in str(poll()["lines"])
                     )
+
+                    # Chat never sends into a screen that is just being redrawn.
+                    def still():
+                        seq = poll()["seq"]
+                        time.sleep(1)
+                        return poll()["seq"] == seq
+
+                    wait("Claude Code at rest", still)
                     x("key", "End", "Return")
                     wait(
                         "original model picker, no model prompt",

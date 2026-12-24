@@ -166,9 +166,9 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
 
-请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`或`codex`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。对于`opencode`、`agy`、`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
+请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`或`codex`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#google-antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`opencode`、`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 
-点击左侧的**对话**和右侧的**终端**可在同一Claude Code或Codex进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
+点击左侧的**对话**和右侧的**终端**可在同一Claude Code、Codex或（Linux上的）Google Antigravity进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 

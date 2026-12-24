@@ -1657,5 +1657,22 @@
   "Last 30 days": "30 hari terakhir",
   "Last 12 months": "12 bulan terakhir",
   "Last inputs and filters of the search window": "Masukan dan filter terakhir jendela pencarian",
-  "Inputs and filters were reset.": "Masukan dan filter telah direset."
+  "Inputs and filters were reset.": "Masukan dan filter telah direset.",
+  "Change this answer": "Ubah jawaban ini",
+  "Choose an answer first.": "Pilih jawaban terlebih dahulu.",
+  "Claude did not react as expected. Check the original prompt.": "Claude tidak bereaksi seperti yang diharapkan. Periksa prompt asli.",
+  "Confirm": "Konfirmasi",
+  "Next": "Berikutnya",
+  "Plan approval": "Persetujuan rencana",
+  "Question from Claude": "Pertanyaan dari Claude",
+  "Questions": "Pertanyaan",
+  "Submit": "Kirim",
+  "The original prompt already has typed text. Answer it there.": "Prompt asli sudah berisi teks yang diketik. Jawab di sana.",
+  "The plan changed. Review it again.": "Rencana berubah. Tinjau lagi.",
+  "The question changed. Check the original prompt.": "Pertanyaan berubah. Periksa prompt asli.",
+  "Type your answer": "Ketik jawaban Anda",
+  "Type your answer first.": "Ketik jawaban Anda terlebih dahulu.",
+  "Your answers": "Jawaban Anda",
+  "Waiting for your answer": "Menunggu jawaban Anda",
+  "Answer the question above first.": "Jawab dulu pertanyaan di atas."
 }

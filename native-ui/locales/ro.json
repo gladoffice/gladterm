@@ -1657,5 +1657,22 @@
   "Last 30 days": "Ultimele 30 de zile",
   "Last 12 months": "Ultimele 12 luni",
   "Last inputs and filters of the search window": "Ultimele texte introduse și filtre ale ferestrei de căutare",
-  "Inputs and filters were reset.": "Textele introduse și filtrele au fost resetate."
+  "Inputs and filters were reset.": "Textele introduse și filtrele au fost resetate.",
+  "Change this answer": "Schimbă acest răspuns",
+  "Choose an answer first.": "Alege mai întâi un răspuns.",
+  "Claude did not react as expected. Check the original prompt.": "Claude nu a reacționat conform așteptărilor. Verifică promptul original.",
+  "Confirm": "Confirmă",
+  "Next": "Înainte",
+  "Plan approval": "Aprobarea planului",
+  "Question from Claude": "Întrebare de la Claude",
+  "Questions": "Întrebări",
+  "Submit": "Trimite",
+  "The original prompt already has typed text. Answer it there.": "Promptul original conține deja text tastat. Răspunde acolo.",
+  "The plan changed. Review it again.": "Planul s-a schimbat. Examinează-l din nou.",
+  "The question changed. Check the original prompt.": "Întrebarea s-a schimbat. Verifică promptul original.",
+  "Type your answer": "Tastează răspunsul tău",
+  "Type your answer first.": "Tastează mai întâi răspunsul.",
+  "Your answers": "Răspunsurile tale",
+  "Waiting for your answer": "Se așteaptă răspunsul tău",
+  "Answer the question above first.": "Răspunde mai întâi la întrebarea de mai sus."
 }

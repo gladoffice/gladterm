@@ -1657,5 +1657,22 @@
   "Last 30 days": "Afgelopen 30 dagen",
   "Last 12 months": "Afgelopen 12 maanden",
   "Last inputs and filters of the search window": "Laatste invoer en filters van het zoekvenster",
-  "Inputs and filters were reset.": "Invoer en filters zijn teruggezet."
+  "Inputs and filters were reset.": "Invoer en filters zijn teruggezet.",
+  "Change this answer": "Dit antwoord wijzigen",
+  "Choose an answer first.": "Kies eerst een antwoord.",
+  "Claude did not react as expected. Check the original prompt.": "Claude reageerde niet zoals verwacht. Controleer de oorspronkelijke prompt.",
+  "Confirm": "Bevestigen",
+  "Next": "Volgende",
+  "Plan approval": "Goedkeuring van het plan",
+  "Question from Claude": "Vraag van Claude",
+  "Questions": "Vragen",
+  "Submit": "Verzenden",
+  "The original prompt already has typed text. Answer it there.": "De oorspronkelijke prompt bevat al getypte tekst. Antwoord daar.",
+  "The plan changed. Review it again.": "Het plan is gewijzigd. Controleer het opnieuw.",
+  "The question changed. Check the original prompt.": "De vraag is gewijzigd. Controleer de oorspronkelijke prompt.",
+  "Type your answer": "Typ je antwoord",
+  "Type your answer first.": "Typ eerst je antwoord.",
+  "Your answers": "Je antwoorden",
+  "Waiting for your answer": "Wachten op je antwoord",
+  "Answer the question above first.": "Beantwoord eerst de vraag hierboven."
 }

@@ -1657,5 +1657,22 @@
   "Last 30 days": "Posledních 30 dní",
   "Last 12 months": "Posledních 12 měsíců",
   "Last inputs and filters of the search window": "Poslední zadání a filtry okna hledání",
-  "Inputs and filters were reset.": "Zadání a filtry byly obnoveny na výchozí."
+  "Inputs and filters were reset.": "Zadání a filtry byly obnoveny na výchozí.",
+  "Change this answer": "Změnit tuto odpověď",
+  "Choose an answer first.": "Nejprve vyberte odpověď.",
+  "Claude did not react as expected. Check the original prompt.": "Claude nereagoval podle očekávání. Zkontrolujte původní výzvu.",
+  "Confirm": "Potvrdit",
+  "Next": "Další",
+  "Plan approval": "Schválení plánu",
+  "Question from Claude": "Otázka od Claude",
+  "Questions": "Otázky",
+  "Submit": "Odeslat",
+  "The original prompt already has typed text. Answer it there.": "V původní výzvě už je napsaný text. Odpovězte tam.",
+  "The plan changed. Review it again.": "Plán se změnil. Zkontrolujte ho znovu.",
+  "The question changed. Check the original prompt.": "Otázka se změnila. Zkontrolujte původní výzvu.",
+  "Type your answer": "Napište svou odpověď",
+  "Type your answer first.": "Nejprve napište svou odpověď.",
+  "Your answers": "Vaše odpovědi",
+  "Waiting for your answer": "Čeká se na vaši odpověď",
+  "Answer the question above first.": "Nejprve odpovězte na otázku výše."
 }

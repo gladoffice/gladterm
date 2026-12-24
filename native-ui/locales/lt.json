@@ -1657,5 +1657,22 @@
   "Last 30 days": "Paskutinės 30 dienų",
   "Last 12 months": "Paskutiniai 12 mėnesių",
   "Last inputs and filters of the search window": "Paskutinės paieškos lango įvestys ir filtrai",
-  "Inputs and filters were reset.": "Įvestys ir filtrai atkurti į pradinius."
+  "Inputs and filters were reset.": "Įvestys ir filtrai atkurti į pradinius.",
+  "Change this answer": "Keisti šį atsakymą",
+  "Choose an answer first.": "Pirmiausia pasirinkite atsakymą.",
+  "Claude did not react as expected. Check the original prompt.": "Claude sureagavo ne taip, kaip tikėtasi. Patikrinkite pradinę komandų eilutę.",
+  "Confirm": "Patvirtinti",
+  "Next": "Toliau",
+  "Plan approval": "Plano tvirtinimas",
+  "Question from Claude": "Claude klausimas",
+  "Questions": "Klausimai",
+  "Submit": "Pateikti",
+  "The original prompt already has typed text. Answer it there.": "Pradinėje komandų eilutėje jau yra įvesto teksto. Atsakykite ten.",
+  "The plan changed. Review it again.": "Planas pasikeitė. Peržiūrėkite jį dar kartą.",
+  "The question changed. Check the original prompt.": "Klausimas pasikeitė. Patikrinkite pradinę komandų eilutę.",
+  "Type your answer": "Įveskite savo atsakymą",
+  "Type your answer first.": "Pirmiausia įveskite savo atsakymą.",
+  "Your answers": "Jūsų atsakymai",
+  "Waiting for your answer": "Laukiama jūsų atsakymo",
+  "Answer the question above first.": "Pirmiausia atsakykite į aukščiau pateiktą klausimą."
 }

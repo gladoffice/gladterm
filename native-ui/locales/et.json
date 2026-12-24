@@ -1657,5 +1657,22 @@
   "Last 30 days": "Viimased 30 päeva",
   "Last 12 months": "Viimased 12 kuud",
   "Last inputs and filters of the search window": "Otsinguakna viimased sisestused ja filtrid",
-  "Inputs and filters were reset.": "Sisestused ja filtrid on lähtestatud."
+  "Inputs and filters were reset.": "Sisestused ja filtrid on lähtestatud.",
+  "Change this answer": "Muuda seda vastust",
+  "Choose an answer first.": "Vali kõigepealt vastus.",
+  "Claude did not react as expected. Check the original prompt.": "Claude ei reageerinud ootuspäraselt. Vaata algset käsurida.",
+  "Confirm": "Kinnita",
+  "Next": "Edasi",
+  "Plan approval": "Plaani kinnitamine",
+  "Question from Claude": "Küsimus Claude’ilt",
+  "Questions": "Küsimused",
+  "Submit": "Saada",
+  "The original prompt already has typed text. Answer it there.": "Algsel käsureal on juba tekst sisestatud. Vasta seal.",
+  "The plan changed. Review it again.": "Plaan muutus. Vaata see uuesti üle.",
+  "The question changed. Check the original prompt.": "Küsimus muutus. Vaata algset käsurida.",
+  "Type your answer": "Sisesta oma vastus",
+  "Type your answer first.": "Sisesta kõigepealt oma vastus.",
+  "Your answers": "Sinu vastused",
+  "Waiting for your answer": "Oodatakse sinu vastust",
+  "Answer the question above first.": "Vasta kõigepealt ülalolevale küsimusele."
 }

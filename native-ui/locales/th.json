@@ -1657,5 +1657,22 @@
   "Last 30 days": "30 วันที่ผ่านมา",
   "Last 12 months": "12 เดือนที่ผ่านมา",
   "Last inputs and filters of the search window": "ข้อความที่ป้อนและตัวกรองล่าสุดของหน้าต่างค้นหา",
-  "Inputs and filters were reset.": "รีเซ็ตข้อความที่ป้อนและตัวกรองแล้ว"
+  "Inputs and filters were reset.": "รีเซ็ตข้อความที่ป้อนและตัวกรองแล้ว",
+  "Change this answer": "เปลี่ยนคำตอบนี้",
+  "Choose an answer first.": "โปรดเลือกคำตอบก่อน",
+  "Claude did not react as expected. Check the original prompt.": "Claude ไม่ตอบสนองตามที่คาดไว้ โปรดตรวจพรอมต์ต้นทาง",
+  "Confirm": "ยืนยัน",
+  "Next": "ถัดไป",
+  "Plan approval": "การอนุมัติแผน",
+  "Question from Claude": "คำถามจาก Claude",
+  "Questions": "คำถาม",
+  "Submit": "ส่ง",
+  "The original prompt already has typed text. Answer it there.": "พรอมต์ต้นทางมีข้อความที่พิมพ์ไว้แล้ว โปรดตอบที่นั่น",
+  "The plan changed. Review it again.": "แผนเปลี่ยนไปแล้ว โปรดตรวจทานอีกครั้ง",
+  "The question changed. Check the original prompt.": "คำถามเปลี่ยนไปแล้ว โปรดตรวจพรอมต์ต้นทาง",
+  "Type your answer": "พิมพ์คำตอบของคุณ",
+  "Type your answer first.": "โปรดพิมพ์คำตอบก่อน",
+  "Your answers": "คำตอบของคุณ",
+  "Waiting for your answer": "กำลังรอคำตอบของคุณ",
+  "Answer the question above first.": "โปรดตอบคำถามด้านบนก่อน"
 }

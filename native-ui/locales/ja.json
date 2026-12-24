@@ -1657,5 +1657,22 @@
   "Last 30 days": "過去30日間",
   "Last 12 months": "過去12か月",
   "Last inputs and filters of the search window": "検索ウィンドウの前回の入力とフィルター",
-  "Inputs and filters were reset.": "入力とフィルターをリセットしました。"
+  "Inputs and filters were reset.": "入力とフィルターをリセットしました。",
+  "Change this answer": "この回答を変更",
+  "Choose an answer first.": "先に回答を選んでください。",
+  "Claude did not react as expected. Check the original prompt.": "Claudeが想定どおりに反応しませんでした。元のプロンプトを確認してください。",
+  "Confirm": "確定",
+  "Next": "次へ",
+  "Plan approval": "プランの承認",
+  "Question from Claude": "Claudeからの質問",
+  "Questions": "質問",
+  "Submit": "送信",
+  "The original prompt already has typed text. Answer it there.": "元のプロンプトには入力済みの文字があります。そちらで回答してください。",
+  "The plan changed. Review it again.": "プランが変更されました。もう一度確認してください。",
+  "The question changed. Check the original prompt.": "質問が変わりました。元のプロンプトを確認してください。",
+  "Type your answer": "回答を入力",
+  "Type your answer first.": "先に回答を入力してください。",
+  "Your answers": "あなたの回答",
+  "Waiting for your answer": "回答を待っています",
+  "Answer the question above first.": "先に上の質問に回答してください。"
 }

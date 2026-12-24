@@ -1657,5 +1657,22 @@
   "Last 30 days": "Elmúlt 30 nap",
   "Last 12 months": "Elmúlt 12 hónap",
   "Last inputs and filters of the search window": "A keresőablak legutóbbi bevitelei és szűrői",
-  "Inputs and filters were reset.": "A bevitelek és a szűrők visszaállítva."
+  "Inputs and filters were reset.": "A bevitelek és a szűrők visszaállítva.",
+  "Change this answer": "Válasz módosítása",
+  "Choose an answer first.": "Először válasszon egy választ.",
+  "Claude did not react as expected. Check the original prompt.": "Claude nem a várt módon reagált. Ellenőrizze az eredeti parancssort.",
+  "Confirm": "Megerősítés",
+  "Next": "Következő",
+  "Plan approval": "Terv jóváhagyása",
+  "Question from Claude": "Claude kérdése",
+  "Questions": "Kérdések",
+  "Submit": "Beküldés",
+  "The original prompt already has typed text. Answer it there.": "Az eredeti parancssorban már van beírt szöveg. Válaszoljon ott.",
+  "The plan changed. Review it again.": "A terv megváltozott. Ellenőrizze újra.",
+  "The question changed. Check the original prompt.": "A kérdés megváltozott. Ellenőrizze az eredeti parancssort.",
+  "Type your answer": "Írja be a válaszát",
+  "Type your answer first.": "Először írja be a válaszát.",
+  "Your answers": "Az Ön válaszai",
+  "Waiting for your answer": "Várakozás az Ön válaszára",
+  "Answer the question above first.": "Először válaszoljon a fenti kérdésre."
 }

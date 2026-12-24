@@ -1657,5 +1657,22 @@
   "Last 30 days": "Последњих 30 дана",
   "Last 12 months": "Последњих 12 месеци",
   "Last inputs and filters of the search window": "Последњи уноси и филтери прозора за претрагу",
-  "Inputs and filters were reset.": "Уноси и филтери су враћени на подразумевано."
+  "Inputs and filters were reset.": "Уноси и филтери су враћени на подразумевано.",
+  "Change this answer": "Промени овај одговор",
+  "Choose an answer first.": "Прво изаберите одговор.",
+  "Claude did not react as expected. Check the original prompt.": "Claude није реаговао како се очекивало. Проверите изворно поље за унос.",
+  "Confirm": "Потврди",
+  "Next": "Даље",
+  "Plan approval": "Одобравање плана",
+  "Question from Claude": "Питање од Claude",
+  "Questions": "Питања",
+  "Submit": "Пошаљи",
+  "The original prompt already has typed text. Answer it there.": "У изворном пољу за унос већ постоји откуцан текст. Одговорите тамо.",
+  "The plan changed. Review it again.": "План се променио. Поново га прегледајте.",
+  "The question changed. Check the original prompt.": "Питање се променило. Проверите изворно поље за унос.",
+  "Type your answer": "Унесите свој одговор",
+  "Type your answer first.": "Прво унесите свој одговор.",
+  "Your answers": "Ваши одговори",
+  "Waiting for your answer": "Чека се ваш одговор",
+  "Answer the question above first.": "Прво одговорите на питање изнад."
 }

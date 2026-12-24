@@ -1657,5 +1657,22 @@
   "Last 30 days": "Senaste 30 dagarna",
   "Last 12 months": "Senaste 12 månaderna",
   "Last inputs and filters of the search window": "Senaste inmatningar och filter i sökfönstret",
-  "Inputs and filters were reset.": "Inmatningar och filter har återställts."
+  "Inputs and filters were reset.": "Inmatningar och filter har återställts.",
+  "Change this answer": "Ändra det här svaret",
+  "Choose an answer first.": "Välj ett svar först.",
+  "Claude did not react as expected. Check the original prompt.": "Claude reagerade inte som väntat. Kontrollera ursprungsprompten.",
+  "Confirm": "Bekräfta",
+  "Next": "Nästa",
+  "Plan approval": "Godkännande av plan",
+  "Question from Claude": "Fråga från Claude",
+  "Questions": "Frågor",
+  "Submit": "Skicka",
+  "The original prompt already has typed text. Answer it there.": "Ursprungsprompten innehåller redan inskriven text. Svara där.",
+  "The plan changed. Review it again.": "Planen har ändrats. Granska den igen.",
+  "The question changed. Check the original prompt.": "Frågan har ändrats. Kontrollera ursprungsprompten.",
+  "Type your answer": "Skriv ditt svar",
+  "Type your answer first.": "Skriv ditt svar först.",
+  "Your answers": "Dina svar",
+  "Waiting for your answer": "Väntar på ditt svar",
+  "Answer the question above first.": "Svara på frågan ovan först."
 }

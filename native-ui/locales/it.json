@@ -1657,5 +1657,22 @@
   "Last 30 days": "Ultimi 30 giorni",
   "Last 12 months": "Ultimi 12 mesi",
   "Last inputs and filters of the search window": "Ultimi testi inseriti e filtri della finestra di ricerca",
-  "Inputs and filters were reset.": "Testi inseriti e filtri reimpostati."
+  "Inputs and filters were reset.": "Testi inseriti e filtri reimpostati.",
+  "Change this answer": "Cambia questa risposta",
+  "Choose an answer first.": "Scegli prima una risposta.",
+  "Claude did not react as expected. Check the original prompt.": "Claude non ha reagito come previsto. Controlla il prompt originale.",
+  "Confirm": "Conferma",
+  "Next": "Avanti",
+  "Plan approval": "Approvazione del piano",
+  "Question from Claude": "Domanda di Claude",
+  "Questions": "Domande",
+  "Submit": "Invia",
+  "The original prompt already has typed text. Answer it there.": "Nel prompt originale c’è già del testo digitato. Rispondi lì.",
+  "The plan changed. Review it again.": "Il piano è cambiato. Verificalo di nuovo.",
+  "The question changed. Check the original prompt.": "La domanda è cambiata. Controlla il prompt originale.",
+  "Type your answer": "Digita la tua risposta",
+  "Type your answer first.": "Digita prima la tua risposta.",
+  "Your answers": "Le tue risposte",
+  "Waiting for your answer": "In attesa della tua risposta",
+  "Answer the question above first.": "Rispondi prima alla domanda qui sopra."
 }

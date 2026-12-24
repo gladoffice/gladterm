@@ -1657,5 +1657,22 @@
   "Last 30 days": "30 ngày qua",
   "Last 12 months": "12 tháng qua",
   "Last inputs and filters of the search window": "Nội dung nhập và bộ lọc gần nhất của cửa sổ tìm kiếm",
-  "Inputs and filters were reset.": "Đã đặt lại nội dung nhập và bộ lọc."
+  "Inputs and filters were reset.": "Đã đặt lại nội dung nhập và bộ lọc.",
+  "Change this answer": "Đổi câu trả lời này",
+  "Choose an answer first.": "Hãy chọn một câu trả lời trước.",
+  "Claude did not react as expected. Check the original prompt.": "Claude không phản ứng như dự kiến. Hãy kiểm tra dấu nhắc gốc.",
+  "Confirm": "Xác nhận",
+  "Next": "Tiếp theo",
+  "Plan approval": "Phê duyệt kế hoạch",
+  "Question from Claude": "Câu hỏi từ Claude",
+  "Questions": "Câu hỏi",
+  "Submit": "Gửi",
+  "The original prompt already has typed text. Answer it there.": "Dấu nhắc gốc đã có văn bản được gõ sẵn. Hãy trả lời ở đó.",
+  "The plan changed. Review it again.": "Kế hoạch đã thay đổi. Hãy xem lại.",
+  "The question changed. Check the original prompt.": "Câu hỏi đã thay đổi. Hãy kiểm tra dấu nhắc gốc.",
+  "Type your answer": "Gõ câu trả lời của bạn",
+  "Type your answer first.": "Hãy gõ câu trả lời trước.",
+  "Your answers": "Câu trả lời của bạn",
+  "Waiting for your answer": "Đang chờ bạn trả lời",
+  "Answer the question above first.": "Hãy trả lời câu hỏi phía trên trước."
 }

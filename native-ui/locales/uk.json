@@ -1657,5 +1657,22 @@
   "Last 30 days": "Останні 30 днів",
   "Last 12 months": "Останні 12 місяців",
   "Last inputs and filters of the search window": "Останні введені дані та фільтри вікна пошуку",
-  "Inputs and filters were reset.": "Введені дані та фільтри скинуто."
+  "Inputs and filters were reset.": "Введені дані та фільтри скинуто.",
+  "Change this answer": "Змінити цю відповідь",
+  "Choose an answer first.": "Спочатку виберіть відповідь.",
+  "Claude did not react as expected. Check the original prompt.": "Claude відреагував не так, як очікувалося. Перевірте початковий рядок введення.",
+  "Confirm": "Підтвердити",
+  "Next": "Далі",
+  "Plan approval": "Затвердження плану",
+  "Question from Claude": "Запитання від Claude",
+  "Questions": "Запитання",
+  "Submit": "Надіслати",
+  "The original prompt already has typed text. Answer it there.": "У початковому рядку введення вже є набраний текст. Дайте відповідь там.",
+  "The plan changed. Review it again.": "План змінився. Перегляньте його ще раз.",
+  "The question changed. Check the original prompt.": "Запитання змінилося. Перевірте початковий рядок введення.",
+  "Type your answer": "Введіть свою відповідь",
+  "Type your answer first.": "Спочатку введіть свою відповідь.",
+  "Your answers": "Ваші відповіді",
+  "Waiting for your answer": "Очікування вашої відповіді",
+  "Answer the question above first.": "Спочатку дайте відповідь на запитання вище."
 }

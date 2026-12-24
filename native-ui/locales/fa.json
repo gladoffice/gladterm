@@ -1657,5 +1657,22 @@
   "Last 30 days": "30 روز گذشته",
   "Last 12 months": "12 ماه گذشته",
   "Last inputs and filters of the search window": "آخرین ورودی‌ها و پالایه‌های پنجرهٔ جستجو",
-  "Inputs and filters were reset.": "ورودی‌ها و پالایه‌ها بازنشانی شدند."
+  "Inputs and filters were reset.": "ورودی‌ها و پالایه‌ها بازنشانی شدند.",
+  "Change this answer": "تغییر این پاسخ",
+  "Choose an answer first.": "ابتدا یک پاسخ انتخاب کنید.",
+  "Claude did not react as expected. Check the original prompt.": "Claude مطابق انتظار واکنش نشان نداد. اعلان فرمان اصلی را بررسی کنید.",
+  "Confirm": "تأیید",
+  "Next": "بعدی",
+  "Plan approval": "تأیید برنامه",
+  "Question from Claude": "سؤال از Claude",
+  "Questions": "سؤال‌ها",
+  "Submit": "ارسال",
+  "The original prompt already has typed text. Answer it there.": "در اعلان فرمان اصلی از قبل متنی نوشته شده است. همان‌جا پاسخ دهید.",
+  "The plan changed. Review it again.": "برنامه تغییر کرد. دوباره آن را بازبینی کنید.",
+  "The question changed. Check the original prompt.": "سؤال تغییر کرد. اعلان فرمان اصلی را بررسی کنید.",
+  "Type your answer": "پاسخ خود را بنویسید",
+  "Type your answer first.": "ابتدا پاسخ خود را بنویسید.",
+  "Your answers": "پاسخ‌های شما",
+  "Waiting for your answer": "در انتظار پاسخ شما",
+  "Answer the question above first.": "ابتدا به سؤال بالا پاسخ دهید."
 }

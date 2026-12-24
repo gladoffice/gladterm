@@ -1657,5 +1657,22 @@
   "Last 30 days": "Pēdējās 30 dienas",
   "Last 12 months": "Pēdējie 12 mēneši",
   "Last inputs and filters of the search window": "Meklēšanas loga pēdējās ievades un filtri",
-  "Inputs and filters were reset.": "Ievades un filtri ir atiestatīti."
+  "Inputs and filters were reset.": "Ievades un filtri ir atiestatīti.",
+  "Change this answer": "Mainīt šo atbildi",
+  "Choose an answer first.": "Vispirms izvēlieties atbildi.",
+  "Claude did not react as expected. Check the original prompt.": "Claude nereaģēja, kā paredzēts. Pārbaudiet sākotnējo komandrindu.",
+  "Confirm": "Apstiprināt",
+  "Next": "Tālāk",
+  "Plan approval": "Plāna apstiprināšana",
+  "Question from Claude": "Claude jautājums",
+  "Questions": "Jautājumi",
+  "Submit": "Iesniegt",
+  "The original prompt already has typed text. Answer it there.": "Sākotnējā komandrindā jau ir ierakstīts teksts. Atbildiet tur.",
+  "The plan changed. Review it again.": "Plāns ir mainījies. Pārskatiet to vēlreiz.",
+  "The question changed. Check the original prompt.": "Jautājums ir mainījies. Pārbaudiet sākotnējo komandrindu.",
+  "Type your answer": "Ierakstiet savu atbildi",
+  "Type your answer first.": "Vispirms ierakstiet savu atbildi.",
+  "Your answers": "Jūsu atbildes",
+  "Waiting for your answer": "Gaida jūsu atbildi",
+  "Answer the question above first.": "Vispirms atbildiet uz iepriekš redzamo jautājumu."
 }

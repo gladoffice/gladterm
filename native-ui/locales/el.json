@@ -1657,5 +1657,22 @@
   "Last 30 days": "Τελευταίες 30 ημέρες",
   "Last 12 months": "Τελευταίοι 12 μήνες",
   "Last inputs and filters of the search window": "Τελευταίες καταχωρίσεις και φίλτρα του παραθύρου αναζήτησης",
-  "Inputs and filters were reset.": "Έγινε επαναφορά των καταχωρίσεων και των φίλτρων."
+  "Inputs and filters were reset.": "Έγινε επαναφορά των καταχωρίσεων και των φίλτρων.",
+  "Change this answer": "Αλλαγή αυτής της απάντησης",
+  "Choose an answer first.": "Επιλέξτε πρώτα μια απάντηση.",
+  "Claude did not react as expected. Check the original prompt.": "Το Claude δεν αντέδρασε όπως αναμενόταν. Ελέγξτε την αρχική προτροπή.",
+  "Confirm": "Επιβεβαίωση",
+  "Next": "Επόμενο",
+  "Plan approval": "Έγκριση σχεδίου",
+  "Question from Claude": "Ερώτηση από το Claude",
+  "Questions": "Ερωτήσεις",
+  "Submit": "Υποβολή",
+  "The original prompt already has typed text. Answer it there.": "Η αρχική προτροπή περιέχει ήδη πληκτρολογημένο κείμενο. Απαντήστε εκεί.",
+  "The plan changed. Review it again.": "Το σχέδιο άλλαξε. Ελέγξτε το ξανά.",
+  "The question changed. Check the original prompt.": "Η ερώτηση άλλαξε. Ελέγξτε την αρχική προτροπή.",
+  "Type your answer": "Πληκτρολογήστε την απάντησή σας",
+  "Type your answer first.": "Πληκτρολογήστε πρώτα την απάντησή σας.",
+  "Your answers": "Οι απαντήσεις σας",
+  "Waiting for your answer": "Αναμονή για την απάντησή σας",
+  "Answer the question above first.": "Απαντήστε πρώτα στην παραπάνω ερώτηση."
 }

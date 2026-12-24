@@ -1657,5 +1657,22 @@
   "Last 30 days": "গত 30 দিন",
   "Last 12 months": "গত 12 মাস",
   "Last inputs and filters of the search window": "অনুসন্ধান উইন্ডোর সর্বশেষ ইনপুট ও ফিল্টার",
-  "Inputs and filters were reset.": "ইনপুট ও ফিল্টার রিসেট করা হয়েছে।"
+  "Inputs and filters were reset.": "ইনপুট ও ফিল্টার রিসেট করা হয়েছে।",
+  "Change this answer": "এই উত্তর বদলান",
+  "Choose an answer first.": "আগে একটি উত্তর বাছুন।",
+  "Claude did not react as expected. Check the original prompt.": "Claude প্রত্যাশামতো সাড়া দেয়নি। মূল প্রম্পট দেখুন।",
+  "Confirm": "নিশ্চিত করুন",
+  "Next": "পরবর্তী",
+  "Plan approval": "পরিকল্পনা অনুমোদন",
+  "Question from Claude": "Claude-এর প্রশ্ন",
+  "Questions": "প্রশ্নাবলি",
+  "Submit": "জমা দিন",
+  "The original prompt already has typed text. Answer it there.": "মূল প্রম্পটে আগে থেকেই টাইপ করা টেক্সট আছে। সেখানেই উত্তর দিন।",
+  "The plan changed. Review it again.": "পরিকল্পনা বদলে গেছে। আবার পর্যালোচনা করুন।",
+  "The question changed. Check the original prompt.": "প্রশ্ন বদলে গেছে। মূল প্রম্পট দেখুন।",
+  "Type your answer": "আপনার উত্তর লিখুন",
+  "Type your answer first.": "আগে আপনার উত্তর লিখুন।",
+  "Your answers": "আপনার উত্তরসমূহ",
+  "Waiting for your answer": "আপনার উত্তরের অপেক্ষায়",
+  "Answer the question above first.": "আগে উপরের প্রশ্নের উত্তর দিন।"
 }

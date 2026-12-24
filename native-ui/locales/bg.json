@@ -1657,5 +1657,22 @@
   "Last 30 days": "Последните 30 дни",
   "Last 12 months": "Последните 12 месеца",
   "Last inputs and filters of the search window": "Последни въведени данни и филтри в прозореца за търсене",
-  "Inputs and filters were reset.": "Въведените данни и филтрите са нулирани."
+  "Inputs and filters were reset.": "Въведените данни и филтрите са нулирани.",
+  "Change this answer": "Промяна на този отговор",
+  "Choose an answer first.": "Първо изберете отговор.",
+  "Claude did not react as expected. Check the original prompt.": "Claude не реагира според очакванията. Проверете първоначалната подкана.",
+  "Confirm": "Потвърждаване",
+  "Next": "Напред",
+  "Plan approval": "Одобрение на плана",
+  "Question from Claude": "Въпрос от Claude",
+  "Questions": "Въпроси",
+  "Submit": "Изпращане",
+  "The original prompt already has typed text. Answer it there.": "В първоначалната подкана вече има въведен текст. Отговорете там.",
+  "The plan changed. Review it again.": "Планът е променен. Прегледайте го отново.",
+  "The question changed. Check the original prompt.": "Въпросът е променен. Проверете първоначалната подкана.",
+  "Type your answer": "Въведете отговора си",
+  "Type your answer first.": "Първо въведете отговора си.",
+  "Your answers": "Вашите отговори",
+  "Waiting for your answer": "Изчаква се отговорът ви",
+  "Answer the question above first.": "Първо отговорете на въпроса по-горе."
 }

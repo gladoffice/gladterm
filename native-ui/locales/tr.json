@@ -1657,5 +1657,22 @@
   "Last 30 days": "Son 30 gün",
   "Last 12 months": "Son 12 ay",
   "Last inputs and filters of the search window": "Arama penceresinin son girdileri ve filtreleri",
-  "Inputs and filters were reset.": "Girdiler ve filtreler sıfırlandı."
+  "Inputs and filters were reset.": "Girdiler ve filtreler sıfırlandı.",
+  "Change this answer": "Bu yanıtı değiştir",
+  "Choose an answer first.": "Önce bir yanıt seçin.",
+  "Claude did not react as expected. Check the original prompt.": "Claude beklendiği gibi tepki vermedi. Özgün istemi kontrol edin.",
+  "Confirm": "Onayla",
+  "Next": "İleri",
+  "Plan approval": "Plan onayı",
+  "Question from Claude": "Claude’dan soru",
+  "Questions": "Sorular",
+  "Submit": "Gönder",
+  "The original prompt already has typed text. Answer it there.": "Özgün istemde zaten yazılmış metin var. Orada yanıtlayın.",
+  "The plan changed. Review it again.": "Plan değişti. Yeniden inceleyin.",
+  "The question changed. Check the original prompt.": "Soru değişti. Özgün istemi kontrol edin.",
+  "Type your answer": "Yanıtınızı yazın",
+  "Type your answer first.": "Önce yanıtınızı yazın.",
+  "Your answers": "Yanıtlarınız",
+  "Waiting for your answer": "Yanıtınız bekleniyor",
+  "Answer the question above first.": "Önce yukarıdaki soruyu yanıtlayın."
 }

@@ -1657,5 +1657,22 @@
   "Last 30 days": "Viimeiset 30 päivää",
   "Last 12 months": "Viimeiset 12 kuukautta",
   "Last inputs and filters of the search window": "Hakuikkunan viimeisimmät syötteet ja suodattimet",
-  "Inputs and filters were reset.": "Syötteet ja suodattimet nollattiin."
+  "Inputs and filters were reset.": "Syötteet ja suodattimet nollattiin.",
+  "Change this answer": "Muuta tätä vastausta",
+  "Choose an answer first.": "Valitse ensin vastaus.",
+  "Claude did not react as expected. Check the original prompt.": "Claude ei reagoinut odotetusti. Tarkista alkuperäinen kehote.",
+  "Confirm": "Vahvista",
+  "Next": "Seuraava",
+  "Plan approval": "Suunnitelman hyväksyntä",
+  "Question from Claude": "Kysymys Claudelta",
+  "Questions": "Kysymykset",
+  "Submit": "Lähetä",
+  "The original prompt already has typed text. Answer it there.": "Alkuperäisessä kehotteessa on jo kirjoitettua tekstiä. Vastaa siellä.",
+  "The plan changed. Review it again.": "Suunnitelma muuttui. Tarkista se uudelleen.",
+  "The question changed. Check the original prompt.": "Kysymys muuttui. Tarkista alkuperäinen kehote.",
+  "Type your answer": "Kirjoita vastauksesi",
+  "Type your answer first.": "Kirjoita ensin vastauksesi.",
+  "Your answers": "Vastauksesi",
+  "Waiting for your answer": "Odotetaan vastaustasi",
+  "Answer the question above first.": "Vastaa ensin yllä olevaan kysymykseen."
 }

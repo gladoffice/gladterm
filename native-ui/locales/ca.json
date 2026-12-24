@@ -1657,5 +1657,22 @@
   "Last 30 days": "Últims 30 dies",
   "Last 12 months": "Últims 12 mesos",
   "Last inputs and filters of the search window": "Últimes entrades i filtres de la finestra de cerca",
-  "Inputs and filters were reset.": "S’han restablert les entrades i els filtres."
+  "Inputs and filters were reset.": "S’han restablert les entrades i els filtres.",
+  "Change this answer": "Canvia aquesta resposta",
+  "Choose an answer first.": "Primer tria una resposta.",
+  "Claude did not react as expected. Check the original prompt.": "Claude no ha reaccionat com s’esperava. Comprova l’indicador original.",
+  "Confirm": "Confirma",
+  "Next": "Següent",
+  "Plan approval": "Aprovació del pla",
+  "Question from Claude": "Pregunta de Claude",
+  "Questions": "Preguntes",
+  "Submit": "Envia",
+  "The original prompt already has typed text. Answer it there.": "L’indicador original ja té text escrit. Respon allà.",
+  "The plan changed. Review it again.": "El pla ha canviat. Torna’l a revisar.",
+  "The question changed. Check the original prompt.": "La pregunta ha canviat. Comprova l’indicador original.",
+  "Type your answer": "Escriu la teva resposta",
+  "Type your answer first.": "Primer escriu la teva resposta.",
+  "Your answers": "Les teves respostes",
+  "Waiting for your answer": "S’espera la teva resposta",
+  "Answer the question above first.": "Primer respon la pregunta de dalt."
 }

@@ -1657,5 +1657,22 @@
   "Last 30 days": "Последние 30 дней",
   "Last 12 months": "Последние 12 месяцев",
   "Last inputs and filters of the search window": "Последние введённые данные и фильтры окна поиска",
-  "Inputs and filters were reset.": "Введённые данные и фильтры сброшены."
+  "Inputs and filters were reset.": "Введённые данные и фильтры сброшены.",
+  "Change this answer": "Изменить этот ответ",
+  "Choose an answer first.": "Сначала выберите ответ.",
+  "Claude did not react as expected. Check the original prompt.": "Claude отреагировал не так, как ожидалось. Проверьте исходную строку ввода.",
+  "Confirm": "Подтвердить",
+  "Next": "Далее",
+  "Plan approval": "Утверждение плана",
+  "Question from Claude": "Вопрос от Claude",
+  "Questions": "Вопросы",
+  "Submit": "Отправить",
+  "The original prompt already has typed text. Answer it there.": "В исходной строке ввода уже есть набранный текст. Ответьте там.",
+  "The plan changed. Review it again.": "План изменился. Проверьте его ещё раз.",
+  "The question changed. Check the original prompt.": "Вопрос изменился. Проверьте исходную строку ввода.",
+  "Type your answer": "Введите свой ответ",
+  "Type your answer first.": "Сначала введите свой ответ.",
+  "Your answers": "Ваши ответы",
+  "Waiting for your answer": "Ожидание вашего ответа",
+  "Answer the question above first.": "Сначала ответьте на вопрос выше."
 }

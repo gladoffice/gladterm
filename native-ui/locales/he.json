@@ -1657,5 +1657,22 @@
   "Last 30 days": "30 הימים האחרונים",
   "Last 12 months": "12 החודשים האחרונים",
   "Last inputs and filters of the search window": "הקלט והמסננים האחרונים של חלון החיפוש",
-  "Inputs and filters were reset.": "הקלט והמסננים אופסו."
+  "Inputs and filters were reset.": "הקלט והמסננים אופסו.",
+  "Change this answer": "שינוי התשובה הזאת",
+  "Choose an answer first.": "יש לבחור תשובה תחילה.",
+  "Claude did not react as expected. Check the original prompt.": "Claude לא הגיב כצפוי. יש לבדוק את שורת הפקודה המקורית.",
+  "Confirm": "אישור",
+  "Next": "הבא",
+  "Plan approval": "אישור התוכנית",
+  "Question from Claude": "שאלה מ־Claude",
+  "Questions": "שאלות",
+  "Submit": "שליחה",
+  "The original prompt already has typed text. Answer it there.": "בשורת הפקודה המקורית כבר יש טקסט מוקלד. יש לענות שם.",
+  "The plan changed. Review it again.": "התוכנית השתנתה. יש לבדוק אותה שוב.",
+  "The question changed. Check the original prompt.": "השאלה השתנתה. יש לבדוק את שורת הפקודה המקורית.",
+  "Type your answer": "הקלדת התשובה שלך",
+  "Type your answer first.": "יש להקליד תשובה תחילה.",
+  "Your answers": "התשובות שלך",
+  "Waiting for your answer": "בהמתנה לתשובה שלך",
+  "Answer the question above first.": "יש לענות תחילה על השאלה שלמעלה."
 }

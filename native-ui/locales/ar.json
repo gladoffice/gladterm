@@ -1657,5 +1657,22 @@
   "Last 30 days": "آخر 30 يومًا",
   "Last 12 months": "آخر 12 شهرًا",
   "Last inputs and filters of the search window": "آخر المدخلات وعوامل التصفية في نافذة البحث",
-  "Inputs and filters were reset.": "أُعيد ضبط المدخلات وعوامل التصفية."
+  "Inputs and filters were reset.": "أُعيد ضبط المدخلات وعوامل التصفية.",
+  "Change this answer": "تغيير هذه الإجابة",
+  "Choose an answer first.": "اختر إجابة أولًا.",
+  "Claude did not react as expected. Check the original prompt.": "لم يتفاعل Claude كما هو متوقع. راجع المحث الأصلي.",
+  "Confirm": "تأكيد",
+  "Next": "التالي",
+  "Plan approval": "الموافقة على الخطة",
+  "Question from Claude": "سؤال من Claude",
+  "Questions": "الأسئلة",
+  "Submit": "إرسال",
+  "The original prompt already has typed text. Answer it there.": "يحتوي المحث الأصلي على نص مكتوب بالفعل. أجب هناك.",
+  "The plan changed. Review it again.": "تغيّرت الخطة. راجعها مرة أخرى.",
+  "The question changed. Check the original prompt.": "تغيّر السؤال. راجع المحث الأصلي.",
+  "Type your answer": "اكتب إجابتك",
+  "Type your answer first.": "اكتب إجابتك أولًا.",
+  "Your answers": "إجاباتك",
+  "Waiting for your answer": "بانتظار إجابتك",
+  "Answer the question above first.": "أجب عن السؤال أعلاه أولًا."
 }

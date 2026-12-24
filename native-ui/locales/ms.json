@@ -1657,5 +1657,22 @@
   "Last 30 days": "30 hari lepas",
   "Last 12 months": "12 bulan lepas",
   "Last inputs and filters of the search window": "Input dan penapis terakhir tetingkap carian",
-  "Inputs and filters were reset.": "Input dan penapis telah ditetapkan semula."
+  "Inputs and filters were reset.": "Input dan penapis telah ditetapkan semula.",
+  "Change this answer": "Tukar jawapan ini",
+  "Choose an answer first.": "Pilih jawapan dahulu.",
+  "Claude did not react as expected. Check the original prompt.": "Claude tidak bertindak balas seperti yang dijangka. Semak gesaan asal.",
+  "Confirm": "Sahkan",
+  "Next": "Seterusnya",
+  "Plan approval": "Kelulusan pelan",
+  "Question from Claude": "Soalan daripada Claude",
+  "Questions": "Soalan",
+  "Submit": "Hantar",
+  "The original prompt already has typed text. Answer it there.": "Gesaan asal sudah mengandungi teks yang ditaip. Jawab di sana.",
+  "The plan changed. Review it again.": "Pelan telah berubah. Semak semula.",
+  "The question changed. Check the original prompt.": "Soalan telah berubah. Semak gesaan asal.",
+  "Type your answer": "Taip jawapan anda",
+  "Type your answer first.": "Taip jawapan anda dahulu.",
+  "Your answers": "Jawapan anda",
+  "Waiting for your answer": "Menunggu jawapan anda",
+  "Answer the question above first.": "Jawab soalan di atas dahulu."
 }

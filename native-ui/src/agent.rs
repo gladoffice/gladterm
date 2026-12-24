@@ -99,6 +99,12 @@ pub struct Conversation {
     pub session: Option<SessionKey>,
     /// The view starts later than the conversation.
     pub cut: bool,
+    /// Another page would show some of the missing part.
+    pub more: bool,
+    /// How many pages the view could fill.
+    pub pages: usize,
+    /// Lines of the first message that have no place in the view.
+    pub hidden: usize,
 }
 
 /// Tells conversations of one program apart. A reload gives the same key.
@@ -142,6 +148,7 @@ pub(super) struct EventLog {
     pub(super) live: Option<Live>,
     pub(super) hooks: Option<super::hooks::Chain>,
     pub(super) initial: bool,
+    pub(super) pages: usize,
     pub(super) conversation: Conversation,
     // Hook processes append in completion order, not necessarily display order.
     waiting: std::collections::BTreeMap<(String, u64), (String, bool)>,
@@ -258,6 +265,7 @@ impl EventLog {
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
             expected: self.expected,
+            pages: self.pages,
             conversation: Conversation {
                 prompts,
                 notices: self.conversation.notices,
@@ -557,9 +565,8 @@ impl EventLog {
         self.conversation.status = self.status;
         self.conversation.permission = !self.approvals.is_empty() || !self.requests.is_empty();
         self.conversation.asked = std::mem::take(&mut self.asked);
-        let (screen, cut) = self.screen()?;
-        self.conversation.cut = cut;
-        Ok(screen)
+        self.conversation.pages = self.pages.clamp(1, super::MAX_PAGES);
+        self.screen()
     }
 
     fn message(&mut self, id: &str, delta: &str, final_batch: bool) -> Result<(), String> {
@@ -814,8 +821,10 @@ impl EventLog {
         });
     }
 
-    /// Also says whether older messages have no place in it.
-    fn screen(&self) -> Result<(Screen, bool), String> {
+    /// Also notes what has no place in it.
+    fn screen(&mut self) -> Result<Screen, String> {
+        let pages = self.conversation.pages;
+        let (max_rows, max_bytes) = (MAX_BLOCKS * pages, MAX_TEXT * pages);
         // A running native Claude turn can take another explicit message
         // through its own input box. Never enable a pending approval.
         let can_queue = self.expected == Some(Source::Claude)
@@ -845,12 +854,16 @@ impl EventLog {
                     let line = self.details.get(id).map_or(0, |detail| detail.line().len());
                     (1, name.len() + line + phase.len() + 16)
                 }
-                Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
+                // A longer prompt is cut below, with a mark.
+                Entry::User(_, text) => {
+                    let len = text.as_ref().map_or(32, String::len);
+                    (1, len.min(MAX_TEXT + 1))
+                }
             };
-            if rows + n > MAX_BLOCKS || bytes + len > MAX_TEXT {
+            if rows + n > max_rows || bytes + len > max_bytes {
                 // Show the end of a long reply in the space that is left.
-                if matches!(entry, Entry::Message { .. }) && !work && rows < MAX_BLOCKS {
-                    room = Some((MAX_BLOCKS - rows, MAX_TEXT - bytes));
+                if matches!(entry, Entry::Message { .. }) && !work && rows < max_rows {
+                    room = Some((max_rows - rows, max_bytes - bytes));
                 }
                 first = if room.is_some() || i + 1 == pieces.len() {
                     i
@@ -862,7 +875,8 @@ impl EventLog {
             rows += n;
             bytes += len;
         }
-        let cut = self.first_entry > 0 || first > 0 || room.is_some();
+        let above = first > 0 || room.is_some();
+        let mut hidden = 0;
         let pieces = &pieces[first..];
         for piece in pieces {
             let entry = &self.entries[piece.start];
@@ -927,6 +941,9 @@ impl EventLog {
                         });
                         start + tail.len() - shown.map(str::len).sum::<usize>()
                     });
+                    if start > 0 && start < body.len() {
+                        hidden = body[..start].matches('\n').count();
+                    }
                     // Mark the rest of a fence that opened above the cut.
                     let carried = super::rich::carried(body, start);
                     let body = &body[start..];
@@ -935,7 +952,7 @@ impl EventLog {
                     }
                     let start = screen.blocks.len();
                     for (n, line) in body.lines().enumerate() {
-                        if n >= 2 * MAX_BLOCKS {
+                        if n >= 2 * max_rows {
                             return Err(tr(
                                 "Too many lines. Continue in Terminal or attach a shorter log.",
                             )
@@ -988,8 +1005,11 @@ impl EventLog {
                 _ => {}
             }
         }
-        super::limit_links(&mut screen);
-        Ok((screen, cut))
+        super::limit_links(&mut screen, pages);
+        self.conversation.cut = self.first_entry > 0 || above;
+        self.conversation.more = above && pages < super::MAX_PAGES;
+        self.conversation.hidden = hidden;
+        Ok(screen)
     }
 }
 
@@ -1080,7 +1100,7 @@ mod tests {
         assert_eq!(screen.blocks.len(), 122);
         assert!(screen.readonly && reader.conversation.permission);
         assert!(!screen.blocks.last().unwrap().links.is_empty());
-        super::super::validate(&screen).unwrap();
+        super::super::validate(&screen, 1).unwrap();
     }
 
     #[test]
@@ -1095,7 +1115,7 @@ mod tests {
                     vec![],
                 ))
                 .unwrap();
-            super::super::validate(&screen).unwrap();
+            super::super::validate(&screen, 1).unwrap();
             let shown = screen.blocks[0].text.strip_suffix(" …").unwrap();
             assert_eq!(shown, unit.repeat(MAX_TEXT / unit.len()));
         }
@@ -1113,7 +1133,7 @@ mod tests {
             let screen = EventLog::default()
                 .direct(super::super::Direct::Transcript(events, vec![]))
                 .unwrap();
-            super::super::validate(&screen).unwrap();
+            super::super::validate(&screen, 1).unwrap();
             assert_eq!(screen.sections[0].title, title);
         }
     }
@@ -1741,7 +1761,7 @@ mod tests {
                 "Read"
             ]
         );
-        super::super::validate(&doc).unwrap();
+        super::super::validate(&doc, 1).unwrap();
     }
 
     #[test]
@@ -1759,7 +1779,7 @@ mod tests {
         let doc = reader.update(calls.collect()).unwrap();
         assert_eq!(doc.blocks[0].text, "Earlier reply");
         assert_eq!(doc.sections[1].count, 500);
-        super::super::validate(&doc).unwrap();
+        super::super::validate(&doc, 1).unwrap();
         // A run keeps its identity when its first calls are dropped.
         let mut runs = std::collections::HashSet::new();
         for n in 500..MAX_ENTRIES + 300 {
@@ -1771,7 +1791,7 @@ mod tests {
             runs.insert(run.id.clone());
         }
         assert_eq!(runs.len(), 1);
-        super::super::validate(&reader.render().unwrap()).unwrap();
+        super::super::validate(&reader.render().unwrap(), 1).unwrap();
     }
 
     #[test]
@@ -1928,7 +1948,7 @@ mod tests {
             assert_eq!(doc.sections[0].count, rows);
             assert!(doc.blocks[rows - 1].text.ends_with(end));
             assert_eq!(doc.blocks[rows].text, "Read");
-            super::super::validate(&doc).unwrap();
+            super::super::validate(&doc, 1).unwrap();
         }
         // No space is left above a reply that fills the document.
         let mut reader = EventLog {
@@ -1956,7 +1976,7 @@ mod tests {
         assert_eq!(doc.blocks[0].text, "Earlier reply");
         assert_eq!(doc.blocks.len(), 2 * MAX_BLOCKS - 1);
         assert!(!reader.conversation.cut);
-        super::super::validate(&doc).unwrap();
+        super::super::validate(&doc, 1).unwrap();
         // Nothing but blank lines is still bounded, and Chat says what is missing.
         let blank = format!("{}end", "\n".repeat(5000));
         let last = json!({"message_id":"last","index":0,"delta":blank,"final":true});
@@ -1964,7 +1984,79 @@ mod tests {
         assert_eq!(doc.blocks.len(), 2 * MAX_BLOCKS);
         assert_eq!(doc.blocks.last().unwrap().text, "end");
         assert!(reader.conversation.cut);
-        super::super::validate(&doc).unwrap();
+        super::super::validate(&doc, 1).unwrap();
+    }
+
+    #[test]
+    fn earlier_pages_extend_the_view_without_changing_what_it_showed() {
+        let reply = |i: usize| Event::Message {
+            id: format!("reply-{i}"),
+            text: (0..90)
+                .map(|n| format!("{i}.{n} https://example.test/\n"))
+                .collect(),
+        };
+        let mut reader = EventLog::default();
+        let batch = super::super::Direct::Transcript((0..10).map(reply).collect(), vec![]);
+        let mut before = reader.direct(batch).unwrap();
+        assert_eq!(before.blocks.len(), MAX_BLOCKS);
+        // Two whole replies, then the last 20 lines of the one above them.
+        let state = reader.conversation;
+        assert!(state.cut && state.more);
+        assert_eq!((state.pages, state.hidden), (1, 70));
+        for pages in 2..=5 {
+            reader.pages = pages;
+            let next = reader.render().unwrap();
+            super::super::validate(&next, pages).unwrap();
+            assert_eq!(next.blocks.len(), (MAX_BLOCKS * pages).min(900));
+            assert!(
+                next.blocks
+                    .iter()
+                    .rev()
+                    .zip(before.blocks.iter().rev())
+                    .all(
+                        // An older line can only gain its link.
+                        |(a, b)| a.text == b.text && (b.links.is_empty() || a.links == b.links)
+                    )
+            );
+            let ids = next.sections.iter().rev().map(|s| &s.id);
+            assert!(
+                ids.zip(before.sections.iter().rev())
+                    .all(|(a, b)| *a == b.id)
+            );
+            assert!(next.blocks.last().unwrap().links.len() == 1);
+            before = next;
+        }
+        let state = reader.conversation;
+        assert!(!state.cut && !state.more);
+        assert_eq!(state.hidden, 0);
+        // The end again, exactly as before.
+        reader.pages = 1;
+        assert_eq!(reader.render().unwrap().blocks.len(), MAX_BLOCKS);
+        assert!(reader.conversation.more);
+    }
+
+    #[test]
+    fn earlier_pages_end_at_the_limit_or_with_what_chat_holds() {
+        let mut reader = EventLog::default();
+        let text = "line\n".repeat(MAX_BLOCKS * (super::super::MAX_PAGES + 1));
+        let id = "long".to_owned();
+        let batch = super::super::Direct::Transcript(vec![Event::Message { id, text }], vec![]);
+        reader.pages = 99;
+        let screen = reader.direct(batch).unwrap();
+        assert_eq!(screen.blocks.len(), MAX_BLOCKS * super::super::MAX_PAGES);
+        let state = reader.conversation;
+        assert!(state.cut && !state.more);
+        assert_eq!((state.pages, state.hidden), (10, MAX_BLOCKS));
+
+        // Older messages than Chat holds are left to search.
+        let mut reader = EventLog::default();
+        for i in 0..300 {
+            let (id, text) = (i.to_string(), "short".into());
+            reader.apply(Event::Message { id, text }).unwrap();
+            reader.trim();
+        }
+        reader.render().unwrap();
+        assert!(reader.conversation.cut && !reader.conversation.more);
     }
 
     #[test]
@@ -2023,7 +2115,7 @@ mod tests {
             assert_eq!(doc.blocks[n - 2].text, "a�b�c�d");
             assert_eq!(doc.blocks[n - 1].text, "next");
             assert_eq!(replies(&reader), ["a�b�c�d", "next"]);
-            super::super::validate(&doc).unwrap();
+            super::super::validate(&doc, 1).unwrap();
         }
     }
 
@@ -2137,7 +2229,7 @@ mod tests {
             "title":format!("cd app\n  make\r\n{}", "x".repeat(70_000))});
         let row = json!({"method":"session/update","params":{"sessionId":"s","update":update}});
         let screen = EventLog::default().update(vec![row]).unwrap();
-        crate::worker::validate(&screen).unwrap();
+        crate::worker::validate(&screen, 1).unwrap();
         assert!(screen.blocks[0].text.starts_with("cd app make xxx"));
     }
 

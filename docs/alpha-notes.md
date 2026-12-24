@@ -99,7 +99,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Chat follows Claude Code.** After `/resume` or `/clear`, Chat shows the new conversation and keeps your draft. A message that you sent just before never goes to the new one.
 - **Fewer interruptions in Chat.** Unusual text from Claude Code or an ACP agent no longer ends Chat, and it accepts messages after a very short first turn in Codex.
 - **See what you approve.** The request of an ACP agent shows the whole command with its line breaks. Invisible characters show as codes, and a request that is too long to show can only be rejected. After you answer in the original prompt, late keys cannot change or send your draft.
-- **Keep your place in Chat.** The position and the selection stay when you change tabs, and **Send** goes to the end. Chat shows the last 400 rows of a long conversation, with a button that searches for earlier messages.
+- **Keep your place in Chat.** The position and the selection stay when you change tabs, and **Send** goes to the end. Scroll up in a long conversation and earlier messages load in place, up to 2,000 lines. A button searches for the rest. **Page Up** and **Page Down** scroll the messages too.
 - **Folders that do not answer.** A dead network folder no longer freezes other terminals. Restored windows no longer attach to unrelated sessions of a new service.
 
 ### Command line for people and agents

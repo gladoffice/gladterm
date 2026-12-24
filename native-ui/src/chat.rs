@@ -630,7 +630,7 @@ impl Chat {
                 }
             }
         }
-        crate::worker::limit_links(doc);
+        crate::worker::limit_links(doc, self.state.pages);
     }
 }
 
@@ -928,7 +928,7 @@ impl Client {
         };
         // Someone who sends wants to see the message and its reply.
         if intent == Intent::Message {
-            self.conversation.follow_chat();
+            self.conversation.sent();
             cx.notify();
         }
         if let Mode::Chat(Projection::Events {
@@ -1433,6 +1433,7 @@ mod tests {
                 initial: true,
                 records: vec![serde_json::json!({"event":"submitted","session_id":"fixture"}); 3],
                 details: vec![],
+                pages: 1,
             })
             .unwrap();
         let mut doc = results.recv_blocking().unwrap().unwrap().reply;

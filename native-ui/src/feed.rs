@@ -87,6 +87,7 @@ impl Client {
         group: u32,
         source: Source,
         sender: async_channel::Sender<Result<Document, String>>,
+        mut pages: Pages,
         cx: &mut Context<Self>,
     ) -> gpui::Task<()> {
         cx.spawn(async move |this, cx| {
@@ -95,6 +96,7 @@ impl Client {
                 let claude = source.plugin == "claude";
                 let mut last: Option<Review> = None;
                 let mut offset = 0;
+                let mut shown = pages.count;
                 loop {
                     let snapshot = if claude {
                         cx.background_spawn(async move { Claude::locate(group).map(Arc::new) })
@@ -116,7 +118,8 @@ impl Client {
                             Review::Viewport(this.read_with(cx, |page, _| page.frame.seq)?)
                         }
                     };
-                    if last.as_ref() != Some(&review) {
+                    if last.as_ref() != Some(&review) || pages.count != shown {
+                        shown = pages.count;
                         let batch = match &review {
                             Review::Transcript(t) => {
                                 let t = t.clone();
@@ -142,7 +145,7 @@ impl Client {
                             Review::Log(_) => unreachable!(),
                         };
                         worker
-                            .direct(batch, last.is_none())
+                            .direct(batch, last.is_none(), shown)
                             .map_err(anyhow::Error::msg)?;
                         let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
                         if let Review::Transcript(t) = &review
@@ -160,7 +163,7 @@ impl Client {
                             break;
                         }
                     }
-                    async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+                    pages.or_after(300).await;
                 }
                 Ok::<_, anyhow::Error>(())
             };
@@ -248,6 +251,9 @@ impl Client {
             return;
         };
         let (sender, receiver) = async_channel::bounded(1);
+        let (wanted, wants) = async_channel::unbounded();
+        let count = self.conversation.kept_pages();
+        let pages = Pages { count, wants };
         let helper = target
             .as_ref()
             .filter(|t| t.acp_helper() && self.chat.as_ref().is_some_and(|c| c.harness.is_acp()))
@@ -294,11 +300,11 @@ impl Client {
                     cx,
                 );
             }
-            self.direct_events(group, source, sender, cx)
+            self.direct_events(group, source, sender, pages, cx)
         } else {
             cx.background_spawn(async move {
                 let calls = group.filter(|_| local_claude).map(Calls::new);
-                if let Err(e) = source.follow(helper, managed, calls, &sender).await {
+                if let Err(e) = source.follow(helper, managed, calls, pages, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
             })
@@ -374,7 +380,8 @@ impl Client {
                                 return;
                             }
                         }
-                        this.conversation.document(doc.blocks, doc.sections, lines);
+                        let hidden = conversation.map_or(0, |state| state.hidden);
+                        this.conversation.document(doc.blocks, doc.sections, lines, hidden);
                         if initial && this.in_chat() {
                             this.conversation.return_to_place();
                         }
@@ -408,6 +415,7 @@ impl Client {
             window,
             cx,
         );
+        self.conversation.follow_pages(wanted, count);
         if self.event_draft() == Some(true) {
             self.configure_draft(true, window, cx);
         }
@@ -419,6 +427,37 @@ impl Client {
             },
             cx,
         );
+    }
+}
+
+/// How many pages Chat wants to show.
+struct Pages {
+    count: usize,
+    wants: async_channel::Receiver<usize>,
+}
+
+impl Pages {
+    /// Wait for something else, or until Chat wants another count.
+    async fn or(&mut self, other: impl Future<Output = Result<()>>) -> Result<()> {
+        // A busy log must not keep the reader waiting.
+        let wanted = async {
+            match self.wants.recv().await {
+                Ok(count) => self.count = count,
+                // Nobody scrolls here.
+                Err(_) => std::future::pending().await,
+            }
+            Ok(())
+        };
+        futures_lite::future::or(wanted, other).await
+    }
+
+    async fn or_after(&mut self, millis: u64) {
+        let _ = self
+            .or(async {
+                async_io::Timer::after(std::time::Duration::from_millis(millis)).await;
+                Ok(())
+            })
+            .await;
     }
 }
 
@@ -436,6 +475,7 @@ impl Source {
         helper: Option<u32>,
         managed: bool,
         mut calls: Option<Calls>,
+        mut pages: Pages,
         sender: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         enum Stream<'a> {
@@ -465,6 +505,7 @@ impl Source {
         // Claude can write a call to its transcript after the hook ran. Look a
         // few more times after each event, then wait for the next one.
         let mut looks = 5;
+        let mut shown = pages.count;
         loop {
             let (records, revision) = match &mut stream {
                 Stream::Local(tail) => tail.read()?,
@@ -509,12 +550,19 @@ impl Source {
                 .filter(|_| looks > 0)
                 .and_then(|calls| calls.read().ok())
                 .unwrap_or_default();
-            if initial || buffered || !records.is_empty() || !details.is_empty() {
+            if initial
+                || buffered
+                || !records.is_empty()
+                || !details.is_empty()
+                || pages.count != shown
+            {
+                shown = pages.count;
                 worker
                     .enqueue(Request {
                         initial: replay,
                         records,
                         details,
+                        pages: shown,
                     })
                     .map_err(anyhow::Error::msg)?;
                 let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
@@ -561,19 +609,18 @@ impl Source {
                 replay = false;
             }
             match &mut stream {
-                Stream::Local(tail) => tail.changed().await?,
+                Stream::Local(tail) => pages.or(tail.changed()).await?,
                 Stream::Managed(file) if calls.is_some() && looks > 0 => {
                     looks -= 1;
-                    futures_lite::future::or(file.changed(), async {
-                        async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+                    let timer = async_io::Timer::after(std::time::Duration::from_millis(300));
+                    let event = futures_lite::future::or(file.changed(), async {
+                        timer.await;
                         Ok(())
-                    })
-                    .await?
+                    });
+                    pages.or(event).await?
                 }
-                Stream::Managed(file) => file.changed().await?,
-                Stream::Remote(_) => {
-                    async_io::Timer::after(std::time::Duration::from_millis(350)).await;
-                }
+                Stream::Managed(file) => pages.or(file.changed()).await?,
+                Stream::Remote(_) => pages.or_after(350).await,
             }
         }
     }
@@ -661,7 +708,11 @@ impl Log {
             draft: false,
         };
         let task = executor.spawn(async move {
-            if let Err(e) = source.follow(None, managed, None, &sender).await {
+            let pages = Pages {
+                count: 1,
+                wants: async_channel::bounded(1).1,
+            };
+            if let Err(e) = source.follow(None, managed, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -723,6 +774,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
             initial: true,
             records,
             details: Vec::new(),
+            pages: 1,
         })
         .map_err(anyhow::Error::msg)?;
     let update = rx.recv_blocking()?.map_err(anyhow::Error::msg)?;

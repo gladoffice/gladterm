@@ -190,7 +190,7 @@ end
     with chat_window() as wid:
         answer("Replay Answer 0")
         drag(936, 686, 94)
-        wait("oldest chat rows", lambda: screen().getpixel((936, 111))[1] > 55)
+        wait("earlier chat rows", lambda: screen().getpixel((936, 686))[1] <= 55)
         drag(936, 111, 698)
         wait("back to last reply", lambda: screen().getpixel((936, 686))[1] > 55)
         answer("Replay Answer 0")
@@ -312,7 +312,7 @@ end
         x("type", "Still here")
         # Sending from far above shows the message and its reply.
         drag(936, 686, 94)
-        wait("scrolled up", lambda: screen().getpixel((936, 111))[1] > 55)
+        wait("scrolled up", lambda: screen().getpixel((936, 686))[1] <= 55)
         submit("Still here", 3)
 
         # Claude submits the result of a background task by itself. The next

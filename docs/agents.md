@@ -314,7 +314,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Leave the query empty to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
-Chat itself shows up to the last 200 lines, without counting blank ones. If there is more, scroll to the top and click **Find earlier messages**, which opens the same search. In an ACP conversation, search covers only the messages that Chat still holds in memory. Older ones are not found.
+Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation, search covers only the messages that Chat still holds in memory. Older ones are not found.
 
 - Use **↑**, **↓**, **F3** and **Shift+F3** to select a line and **Ctrl+Shift+C** to copy it.
 - Press **Enter** or click to open the [session page](#search-saved-claude-code-and-codex-messages) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.

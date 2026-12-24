@@ -17,7 +17,7 @@ use crate::i18n::tr;
 use crate::{
     Client,
     worker::{
-        Block,
+        Block, Conversation,
         rich::{Gutter, Ink, Line, Marker},
     },
 };
@@ -332,8 +332,12 @@ impl Selection {
     }
 }
 
+/// Rows below the top at which Chat asks for earlier ones.
+const NEAR_TOP: usize = 40;
+
 /// What a hidden Chat remembers of its conversation.
 struct Kept {
+    pages: usize,
     /// The first row on screen and how far it is scrolled. None at the end.
     top: Option<(Place, Pixels)>,
     selection: Option<KeptSelection>,
@@ -357,6 +361,11 @@ pub struct ChatView {
     /// Changes when a row can mean another message than before.
     document: usize,
     rows: ListState,
+    /// How many pages of the conversation the reader task should show.
+    pages: usize,
+    wanted: Option<async_channel::Sender<usize>>,
+    /// The rows above a place at the top were not measured before.
+    settling: bool,
     mode: EditorMode,
     selection: Option<Selection>,
     kept: Option<Kept>,
@@ -382,6 +391,9 @@ impl ChatView {
             layout: Rc::default(),
             document: 0,
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
+            pages: 1,
+            wanted: None,
+            settling: false,
             mode: EditorMode::Hidden,
             selection: None,
             kept: None,
@@ -392,31 +404,35 @@ impl ChatView {
         }
     }
 
-    pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
+    /// `hidden` counts the lines missing at the start of the first message.
+    pub fn document(
+        &mut self,
+        blocks: Vec<Block>,
+        sections: Vec<Section>,
+        lines: Vec<Line>,
+        hidden: usize,
+    ) {
         if blocks == self.blocks && sections == self.layout.sections {
             return;
         }
         if !continues(&self.layout.sections, &sections) {
             self.document += 1;
         }
-        let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
+        let mut layout = self.layout.project(&self.blocks, &blocks, sections, lines);
+        layout.hidden = hidden;
         let count = layout.len(blocks.len());
-        let top = self.top();
+        let top = self.top_in(&layout, &blocks);
         if count != self.layout.len(self.blocks.len()) {
             self.reflow(count);
         } else {
             self.rows.remeasure_items(0..count);
         }
-        // Older rows go away while the conversation grows. The text that the
-        // user reads stays where it is.
-        if let Some((place, offset)) = top
-            && let Some(row) = layout.find(&blocks, &place)
-            && row != self.rows.logical_scroll_top().item_ix
+        // Older rows go away while the conversation grows, or come back for a
+        // reader. The text that the user reads stays where it is.
+        if let Some(top) = top
+            && top.item_ix != self.rows.logical_scroll_top().item_ix
         {
-            self.rows.scroll_to(ListOffset {
-                item_ix: row,
-                offset_in_item: offset,
-            });
+            self.rows.scroll_to(top);
         }
         // A reply that grows below must not end a selection above it.
         self.selection = self
@@ -437,6 +453,123 @@ impl ChatView {
         Some((place, top.offset_in_item))
     }
 
+    /// Where the text at the top of the screen is in the next document.
+    fn top_in(&self, next: &Layout, blocks: &[Block]) -> Option<ListOffset> {
+        let (place, offset_in_item) = self.top()?;
+        let row = self.rows.logical_scroll_top().item_ix;
+        // The name above a cut message moves up when its missing lines return.
+        // Leave its height empty until the next frame has measured those lines.
+        if self.layout.hidden > 0
+            && matches!(self.layout.row(row), Row::Header(0))
+            && let Some(item_ix) = self
+                .layout
+                .place(&self.blocks, row + 1)
+                .and_then(|text| next.find(blocks, &text))
+            && item_ix > 0
+            && matches!(next.row(item_ix - 1), Row::Text { .. })
+        {
+            let name = self.rows.bounds_for_item(row);
+            return Some(ListOffset {
+                item_ix,
+                offset_in_item: offset_in_item - name.map_or(px(0.), |name| name.size.height),
+            });
+        }
+        Some(ListOffset {
+            item_ix: next.find(blocks, &place)?,
+            offset_in_item,
+        })
+    }
+
+    /// Show the pages that a hidden Chat had, and ask here for others.
+    pub(crate) fn follow_pages(&mut self, wanted: async_channel::Sender<usize>, pages: usize) {
+        self.pages = pages;
+        self.wanted = Some(wanted);
+    }
+
+    pub(crate) fn kept_pages(&self) -> usize {
+        self.kept.as_ref().map_or(1, |kept| kept.pages)
+    }
+
+    /// Ask for earlier rows near the top, and let go of them at the end.
+    pub(crate) fn load_earlier(&mut self, state: &Conversation, window: &Window) {
+        if self.rows.logical_scroll_top().offset_in_item >= px(0.) {
+            self.settling = false;
+        } else if !self.settling {
+            self.settling = true;
+            window.request_animation_frame();
+        } else {
+            // The same position, counted from the row that is there now.
+            self.rows.scroll_by(-px(f32::MIN_POSITIVE));
+            self.settling = false;
+        }
+        if self.pages != state.pages || self.rows.is_scrollbar_dragging() {
+            return;
+        }
+        let pages = if self.at_end() {
+            if self.selection_above() {
+                return;
+            }
+            1
+        } else if state.more && self.scrolls() && self.rows.logical_scroll_top().item_ix < NEAR_TOP
+        {
+            self.pages + 1
+        } else {
+            return;
+        };
+        if pages != self.pages
+            && let Some(wanted) = &self.wanted
+            && wanted.try_send(pages).is_ok()
+        {
+            self.pages = pages;
+        }
+    }
+
+    fn at_end(&self) -> bool {
+        self.rows.is_following_tail() || self.rows.is_scrolled_to_end() == Some(true)
+    }
+
+    fn scrolls(&self) -> bool {
+        self.rows.max_offset_for_scrollbar().y > px(0.)
+    }
+
+    /// Whether earlier rows hold a selection, or a click that Shift extends.
+    fn selection_above(&self) -> bool {
+        self.selection.as_ref().is_some_and(|s| {
+            let last = self.layout.len(self.blocks.len());
+            s.anchor != s.head || s.anchor.0 + crate::worker::MAX_BLOCKS < last
+        })
+    }
+
+    /// Someone who sends wants to see the message and its reply.
+    pub(crate) fn sent(&mut self) {
+        self.selection.take_if(|s| s.anchor == s.head);
+        self.follow_chat();
+    }
+
+    /// Scroll the messages by keyboard. The composer keeps Home and End.
+    pub(crate) fn scroll_key(&self, key: &str, window: &Window, cx: &App) -> bool {
+        let reading = self.focus.is_focused(window);
+        let draft = self.editor.read(cx);
+        if !reading && (!self.editing(window, cx) || draft.composing() || draft.choosing_command())
+        {
+            return false;
+        }
+        // Two lines stay on screen.
+        let page = (self.rows.viewport_bounds().size.height - px(48.)).max(px(48.));
+        match key {
+            "pageup" => self.rows.scroll_by(-page),
+            "pagedown" if self.rows.is_following_tail() => {}
+            "pagedown" => self.rows.scroll_by(page),
+            "home" if reading => self.rows.scroll_to(ListOffset {
+                item_ix: 0,
+                offset_in_item: px(0.),
+            }),
+            "end" if reading => self.follow_chat(),
+            _ => return false,
+        }
+        true
+    }
+
     /// Remember the place and the selection before a hidden Chat lets go of
     /// its document. One that still loads keeps what it remembered before.
     pub(crate) fn keep_place(&mut self) {
@@ -452,6 +585,7 @@ impl ChatView {
             })
         });
         self.kept = Some(Kept {
+            pages: self.pages,
             top: self.top(),
             selection,
         });
@@ -561,6 +695,8 @@ impl ChatView {
         }
         self.rows.set_follow_mode(gpui::FollowMode::Normal);
         self.rows.reset(0);
+        self.pages = 1;
+        self.wanted = None;
         self.selection = None;
         self.mode = EditorMode::Hidden;
         self.editor.update(cx, |draft, cx| {
@@ -1015,6 +1151,9 @@ impl ChatView {
     ) -> gpui::Stateful<Div> {
         // GPUI borrows the list while it asks for rows.
         let top = self.rows.logical_scroll_top().item_ix;
+        // Scrolling brings back what Chat holds. The button is for the rest,
+        // and for messages so short that nothing scrolls.
+        let still = self.rows.is_following_tail() || !self.scrolls();
         div()
             // GPUI retains a press by element ID until release. A replacement
             // document can reuse every row and button index. For a screen
@@ -1045,7 +1184,9 @@ impl ChatView {
                             chat.map(|chat| &chat.harness),
                             cx,
                         );
-                        if row > 0 || chat.is_none_or(|chat| !chat.state.cut) {
+                        if row > 0
+                            || chat.is_none_or(|chat| !chat.state.cut || chat.state.more && !still)
+                        {
                             return line;
                         }
                         div()
@@ -1297,6 +1438,19 @@ mod tests {
         let new = document(&[("message-2", &["d", "e", "f"])]);
         let place = old.1.place(&old.0, 3).unwrap();
         assert_eq!(new.1.find(&new.0, &place), Some(2));
+        // Earlier lines of a cut message come back above equal ones, while its
+        // end grows. Only the count of the missing lines tells them apart.
+        let mut old = document(&[("message-2", &["x", "", "x", "y"])]);
+        old.1.hidden = 3;
+        let new = document(&[
+            ("message-1", &["x"]),
+            ("message-2", &["a", "x", "", "x", "", "x", "y", "z"]),
+        ]);
+        let moved = |row| new.1.find(&new.0, &old.1.place(&old.0, row).unwrap());
+        assert_eq!([0, 1, 2, 3, 4].map(moved), [2, 6, 7, 8, 9].map(Some));
+        // Rows that go away again leave nothing to return to.
+        let back = |row| old.1.find(&old.0, &new.1.place(&new.0, row).unwrap());
+        assert_eq!([4, 6, 9].map(back), [None, Some(1), Some(4)]);
     }
 
     #[test]

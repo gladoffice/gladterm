@@ -1127,6 +1127,27 @@ class FileEdit(ProjectDesktop):
             )
             self.done()
 
+    def test_find_marks_every_match_while_typing(self):
+        self.source.write_text("fn foo() {}\n// Foo foo\n" + "\n" * 300 + "foo\n")
+        mark, current = (0x65, 0x50, 0x2B), (0xFF, 0xDF, 0x8C)
+        text = (600, 130, 900, 420)
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+f", "f", "o", "o")
+            wait("matches marked", lambda: count(mark, text) > 150)
+            at_rest(text)
+            marked = count(mark, text)
+            keys("alt+c")
+            wait("Foo marked too", lambda: count(mark, text) > marked * 1.3)
+            keys("alt+c")
+            wait("exact case again", lambda: count(mark, text) == marked)
+            before = count(current, text)
+            keys("Return")
+            wait("current match stands out", lambda: count(current, text) > before + 80)
+            keys("Escape")
+            wait("marks gone with the Find bar", lambda: count(mark, text) == 0)
+            self.done()
+
     def test_convert_encoding_requires_save_and_preserves_text(self):
         original = self.source.read_bytes()
         with self.project_window():

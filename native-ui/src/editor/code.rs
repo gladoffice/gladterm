@@ -2,11 +2,12 @@
 #[path = "code/structure.rs"]
 mod structure;
 use super::{Buffer, Draft};
+use crate::chat_view::over;
 use crate::views::data::syntax;
 use gpui::{
     App, AppContext, Bounds, Context, CursorStyle, HighlightStyle, Hitbox, HitboxBehavior, Pixels,
     SharedString, Styled, StyledText, Task, TextAlign, TextLayout, TextSystem, Window, canvas,
-    combine_highlights, fill, font, point, px, rgb, size,
+    fill, font, point, px, rgb, size,
 };
 use std::{ops::Range, sync::Arc, time::Duration};
 
@@ -29,6 +30,7 @@ pub(super) struct Code {
     far_key: Option<(Range<usize>, usize)>,
     length: usize,
     pub(super) hover: bool,
+    pub(super) found: Option<super::Found>,
     _preferences: gpui::Subscription,
 }
 
@@ -494,6 +496,7 @@ impl Draft {
             far_key: None,
             length: 0,
             hover: false,
+            found: None,
             _preferences: cx.observe_global::<crate::theme::Preferences>(|draft, cx| {
                 draft.reveal = true;
                 cx.notify();
@@ -787,6 +790,22 @@ impl Draft {
                     HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
                 )
             });
+        let found = code.found.as_ref().map_or_else(Vec::new, |found| {
+            found.within(self.file(), start_byte..end_byte, &selected)
+        });
+        let current = found.iter().any(|(_, current)| *current);
+        let found = found.into_iter().map(|(range, current)| {
+            let (background, text) = colors.background.search_match(current);
+            (
+                display(range.start - start_byte..range.end - start_byte),
+                HighlightStyle {
+                    color: Some(rgb(text).into()),
+                    background_color: Some(rgb(background).into()),
+                    ..Default::default()
+                },
+            )
+        });
+        let runs = over(runs, found);
         let extra = self.buffer.visible_extra(start_byte, end_byte);
         if selected.is_empty()
             && extra.is_empty()
@@ -814,9 +833,14 @@ impl Draft {
                         },
                     )
                 });
-            return StyledText::new(text).with_highlights(combine_highlights(runs, matches));
+            return StyledText::new(text).with_highlights(over(runs, matches));
         }
-        let selection = selected.start.max(start_byte)..selected.end.min(end_byte);
+        let selection = if current {
+            // The current match has a color of its own.
+            start_byte..start_byte
+        } else {
+            selected.start.max(start_byte)..selected.end.min(end_byte)
+        };
         if selection.is_empty() && extra.is_empty() {
             return StyledText::new(text).with_highlights(runs);
         }
@@ -838,7 +862,7 @@ impl Draft {
                     )
                 })
             });
-        StyledText::new(text).with_highlights(combine_highlights(runs, overlays))
+        StyledText::new(text).with_highlights(over(runs, overlays))
     }
 }
 

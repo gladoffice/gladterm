@@ -3,21 +3,22 @@ use super::{
     find_replace::{Action, Hit, MAX_CURSORS, Options, Refused, Search},
 };
 use crate::{
-    chat_view::TextEdit,
+    chat_view::{Found, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, shortcut, tr},
     platform::{
         process::CancelOnDrop,
         shortcuts::{alt_key, match_step},
     },
+    project_search::pattern,
     views::{
         browser::{tool, tool_icon},
         strip, tip,
     },
 };
 use gpui::{
-    Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Task, Window, div, prelude::*, px,
-    rgb,
+    Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window, div,
+    prelude::*, px, rgb,
 };
 use std::ops::Range;
 
@@ -40,6 +41,8 @@ struct Prompt {
     // The caret follows replaced text. An empty match there belongs to it.
     replaced: bool,
     pending: Option<(Task<()>, CancelOnDrop)>,
+    /// Marks the matches while the user types.
+    _typing: Subscription,
 }
 
 impl Prompt {
@@ -256,7 +259,30 @@ impl Edit {
         p.pending = None;
         p.empty_at = None;
         p.error = None;
+        self.mark_found(cx);
         cx.notify();
+    }
+
+    /// Color every match of the open Find bar in the text.
+    fn mark_found(&self, cx: &mut Context<Views>) {
+        let Buffer::Code(code) = &self.buffer else {
+            return;
+        };
+        let options = self.navigation.options;
+        let prompt = self.navigation.prompt.as_ref();
+        let found = prompt.filter(|p| p.mode != Mode::Line).and_then(|p| {
+            let query = p.input.read(cx).text();
+            if query.is_empty() {
+                return None;
+            }
+            // Enter reports a pattern that is wrong. It may still be incomplete.
+            let pattern = pattern(query, !options.ignore_case, options.word, options.regex);
+            Some(Found {
+                pattern: pattern.ok()?,
+                scope: p.in_selection.then(|| p.selected.clone()),
+            })
+        });
+        code.update(cx, |draft, cx| draft.show_found(found, cx));
     }
 
     /// Whether the search, the line number or the language is being composed.
@@ -395,6 +421,11 @@ impl Edit {
             })
         });
         Self::focus_query(&input, w, cx);
+        let typing = cx.observe(&input, |views, _, cx| {
+            if let Some(edit) = views.editor_mut() {
+                edit.mark_found(cx);
+            }
+        });
         self.navigation.prompt = Some(Prompt {
             mode,
             input,
@@ -406,7 +437,9 @@ impl Edit {
             empty_at: None,
             replaced: false,
             pending: None,
+            _typing: typing,
         });
+        self.mark_found(cx);
         cx.notify();
     }
 
@@ -419,6 +452,7 @@ impl Edit {
                 self.navigation.replace = value.read(cx).text().to_owned();
             }
         }
+        self.mark_found(cx);
         if let Buffer::Code(code) = &self.buffer {
             w.focus(&code.read(cx).focus.clone(), cx);
         }
@@ -617,6 +651,8 @@ impl Edit {
                     w.focus(&code.read(cx).focus.clone(), cx);
                 }
                 p.revision = code.read(cx).revision();
+                // Replacing moves the end of the searched selection.
+                self.mark_found(cx);
             }
         }
         cx.notify();

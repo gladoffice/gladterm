@@ -23,7 +23,7 @@ use crate::{
         rich::{Gutter, Ink, Line, Marker},
     },
 };
-pub(crate) use editor::{Draft, Folding, PictureRefused, Snapshot, Stage, TextEdit};
+pub(crate) use editor::{Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit};
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
     KeyDownEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent,
@@ -149,7 +149,71 @@ pub fn clean_paste(text: &str) -> String {
     out
 }
 
-fn selection_highlight(light: bool) -> HighlightStyle {
+pub(crate) type Span = (Range<usize>, HighlightStyle);
+
+/// Lay the styles of `top` over those of `base`. Both are sorted and disjoint.
+/// `gpui::combine_highlights` does not define which style wins.
+pub(crate) fn over(
+    base: impl IntoIterator<Item = Span>,
+    top: impl IntoIterator<Item = Span>,
+) -> Vec<Span> {
+    let mut out = Vec::new();
+    let mut base = base.into_iter().filter(|(range, _)| !range.is_empty());
+    let mut next = base.next();
+    for (range, style) in top {
+        let mut at = range.start;
+        while let Some((below, old)) = next.take_if(|(below, _)| below.start < range.end) {
+            let end = if below.start < range.start {
+                let end = below.end.min(range.start);
+                out.push((below.start..end, old));
+                end
+            } else {
+                if at < below.start {
+                    out.push((at..below.start, style));
+                }
+                at = below.end.min(range.end);
+                out.push((below.start..at, old.highlight(style)));
+                at
+            };
+            next = if end < below.end {
+                Some((end..below.end, old))
+            } else {
+                base.next()
+            };
+        }
+        if at < range.end {
+            out.push((at..range.end, style));
+        }
+    }
+    out.extend(next);
+    out.extend(base);
+    out
+}
+
+#[test]
+fn the_upper_style_wins_wherever_two_overlap() {
+    let ink = |color| HighlightStyle {
+        color: Some(rgb(color).into()),
+        ..Default::default()
+    };
+    let (word, mark) = (ink(1), ink(2));
+    let base = [(0..4, word), (6..9, word), (9..12, word)];
+    let top = [(2..7, mark), (8..9, mark), (14..15, mark)];
+    let expected = [
+        (0..2, word),
+        (2..4, mark),
+        (4..6, mark),
+        (6..7, mark),
+        (7..8, word),
+        (8..9, mark),
+        (9..12, word),
+        (14..15, mark),
+    ];
+    assert_eq!(over(base.clone(), top), expected);
+    assert_eq!(over(base.clone(), []), base);
+}
+
+pub(crate) fn selection_highlight(light: bool) -> HighlightStyle {
     HighlightStyle {
         background_color: Some(rgb(0x346490).into()),
         color: light.then(|| rgb(0xffffff).into()),

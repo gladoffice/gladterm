@@ -8,7 +8,10 @@ mod journal;
 #[path = "../../../shared/replay.rs"]
 mod replay;
 
-use super::local_socket::{self, UnixStream};
+use super::{
+    local_socket::{self, UnixStream},
+    requests::Requests,
+};
 use activity::{LINE, short};
 use futures_util::{SinkExt, StreamExt};
 use gladterm_control::Note;
@@ -306,7 +309,12 @@ fn conversation(id: &str, info: &Value) -> Result<bool> {
     Ok(info["ephemeral"] == false && info["parentThreadId"].is_null())
 }
 
-async fn follow(mut ws: Socket, log: &mut Log, mut notes: Notes) -> Result<()> {
+async fn follow(
+    mut ws: Socket,
+    log: &mut Log,
+    mut notes: Notes,
+    requests: &mut Requests,
+) -> Result<()> {
     // The TUI creates the thread. A fresh thread may not have a persisted
     // rollout yet, so only join when its first turn becomes active.
     let mut thread: Option<String> = None;
@@ -340,6 +348,7 @@ async fn follow(mut ws: Socket, log: &mut Log, mut notes: Notes) -> Result<()> {
             notes.show(id);
             if let Some(first) = &thread {
                 if first != id {
+                    requests.clear();
                     if !changed {
                         log.send(&json!({"event":"observer/changed"}))?;
                     }
@@ -364,16 +373,20 @@ async fn follow(mut ws: Socket, log: &mut Log, mut notes: Notes) -> Result<()> {
                 &json!({"event":"observer/ready","threadId":id,"status":joined["status"]["type"]}),
             )?;
         } else if let Some(event) = project(id, &msg) {
+            // The event tells Chat to look here.
+            requests.note(&msg);
             log.send(&event)?;
         }
     }
 }
 
-pub async fn observe(ws: Option<Socket>, log: &mut Log, notes: Notes) {
+pub async fn observe(ws: Option<Socket>, log: &mut Log, notes: Notes, requests: &mut Requests) {
     // An adapter fault must not tear down the original TUI. End the feed
     // explicitly so Chat cannot keep showing a stale ready state.
     if let Some(ws) = ws {
-        match follow(ws, log, notes).await {
+        let result = follow(ws, log, notes, requests).await;
+        requests.clear();
+        match result {
             Ok(()) => return,
             Err(e) => eprintln!("Codex observer stopped. {e} Use F6 for Terminal."),
         }
@@ -532,9 +545,10 @@ mod tests {
         let exact = "a".repeat(journal::LINE - journal::RESERVE - 3);
         log.send(&json!(exact)).unwrap();
         assert!(log.send(&json!({})).is_err());
-        let notes = tempfile::tempdir().unwrap();
-        let notes = Notes::new(notes.path(), None).unwrap();
-        observe(None, &mut log, notes).await;
+        let folder = tempfile::tempdir().unwrap();
+        let notes = Notes::new(folder.path(), None).unwrap();
+        let mut requests = Requests::new(folder.path());
+        observe(None, &mut log, notes, &mut requests).await;
         let data = std::fs::read(file.path()).unwrap();
         assert_eq!(
             data.len(),

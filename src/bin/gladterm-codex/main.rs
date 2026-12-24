@@ -7,6 +7,7 @@ mod ending;
 mod events;
 #[path = "../../../shared/local_socket.rs"]
 mod local_socket;
+mod requests;
 
 use std::{
     env,
@@ -44,6 +45,7 @@ async fn run() -> events::Result<ExitCode> {
         _ => None,
     };
     let notes = events::Notes::new(&dir, resumed.clone())?;
+    let mut requests = requests::Requests::new(&dir);
     let mut hup = ending::hangup()?;
     let program = env::args_os()
         .nth(2)
@@ -79,7 +81,7 @@ async fn run() -> events::Result<ExitCode> {
     }
     let mut tui = bound_child::spawn(&mut tui)?;
     let status = {
-        let observer = events::observe(connection, &mut out, notes);
+        let observer = events::observe(connection, &mut out, notes, &mut requests);
         tokio::pin!(observer);
         let mut watching = true;
         loop {

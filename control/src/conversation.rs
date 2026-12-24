@@ -7,6 +7,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The file next to the event log with what the agent waits for right now.
+pub const REQUESTS: &str = "requests.json";
+
 /// A small file next to the event log of one launch. It holds no messages.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {

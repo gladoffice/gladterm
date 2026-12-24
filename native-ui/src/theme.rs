@@ -203,6 +203,9 @@ impl ClosePolicy {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
+    /// Editors read it. GladTerm only keeps it.
+    #[serde(rename = "$schema", skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub language: Language,
     pub cjk: crate::fonts::Cjk,
     pub editor_cjk_columns: bool,
@@ -293,6 +296,7 @@ impl Default for Preferences {
     fn default() -> Self {
         let policy = Policy::default();
         Self {
+            schema: None,
             language: Language::default(),
             cjk: Default::default(),
             editor_cjk_columns: false,
@@ -399,6 +403,19 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
     Ok(())
 }
 
+/// Tell agents that open the settings folder about the commands. Only a new
+/// folder gets these files, so that a deleted one does not return.
+fn point_agents(dir: &std::path::Path) {
+    for (name, text) in [
+        ("AGENTS.md", include_str!("theme/agents.md")),
+        ("CLAUDE.md", "@AGENTS.md\n"),
+    ] {
+        if let Ok(mut file) = fs::File::create_new(dir.join(name)) {
+            let _ = file.write_all(text.as_bytes());
+        }
+    }
+}
+
 impl Preferences {
     pub const BACKGROUND_OPACITY: std::ops::RangeInclusive<u8> = 50..=100;
 
@@ -492,10 +509,14 @@ impl Preferences {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let settings = Self::default();
+                let dir = path.parent().filter(|dir| !dir.exists());
                 // Pin only the initial language. Read-only profiles can still open a terminal.
                 let initial = serde_json::json!({ "language": settings.language });
                 if let Ok(file) = Self::stage(&path, &serde_json::to_vec_pretty(&initial)?) {
-                    let _ = file.persist_noclobber(path);
+                    let _ = file.persist_noclobber(&path);
+                }
+                if let Some(dir) = dir {
+                    point_agents(dir);
                 }
                 return Ok(settings);
             }
@@ -538,6 +559,26 @@ mod tests {
             p.background_opacity = value;
             assert_eq!(p.validate().is_ok(), (50..=100).contains(&value));
         }
+    }
+
+    #[test]
+    fn notes_for_agents_never_replace_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |name| fs::read_to_string(dir.path().join(name)).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "mine").unwrap();
+        point_agents(dir.path());
+        assert_eq!(read("CLAUDE.md"), "mine");
+        assert!(read("AGENTS.md").contains("gladterm guide"));
+    }
+
+    #[test]
+    fn a_schema_for_editors_is_kept() {
+        let text = r#"{"$schema":"./settings.schema.json"}"#;
+        let p: Preferences = serde_json::from_str(text).unwrap();
+        let saved = serde_json::to_value(&p).unwrap();
+        assert_eq!(saved["$schema"], "./settings.schema.json");
+        let saved = serde_json::to_value(Preferences::default()).unwrap();
+        assert!(saved.get("$schema").is_none());
     }
 
     #[test]

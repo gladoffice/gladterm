@@ -156,7 +156,8 @@ impl Bindings {
         };
         let mut skipped: Vec<_> = entries
             .keys()
-            .filter(|id| Cmd::named(id).is_none())
+            // Editors read "$schema".
+            .filter(|id| *id != "$schema" && Cmd::named(id).is_none())
             .map(|id| msg("Unknown action {}.", &[id]))
             .collect();
         for row in Cmd::ALL {

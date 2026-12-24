@@ -90,6 +90,14 @@ def exercise(cli):
     assert saved() == {}
     cli.text("shortcut", "import", copy)
     assert saved() == json.loads(copy.read_text())
+    known = cli.json("shortcut", "schema")["schema"]["properties"]
+    actions = cli.json("shortcut", "list")["shortcuts"]
+    assert set(known) == {row["action"] for row in actions} | {"$schema"}
+    copy.write_text(json.dumps(saved() | {"$schema": "./keys.schema.json"}))
+    cli.text("shortcut", "import", copy)
+    assert cli.json("shortcut", "conflicts")["problem"] is None
+    cli.text("shortcut", "set", "pane.split_down", "ctrl-alt-z")
+    assert saved()["$schema"] == "./keys.schema.json"
     copy.write_text('{"tab.new": "y"}')
     cli.fails(FAILED, "shortcut", "import", copy)
     assert saved()["tab.new"] == "ctrl-shift-f"

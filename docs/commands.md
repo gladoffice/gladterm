@@ -5096,6 +5096,27 @@ Permission: input
 |---|---|
 | `message` | The answer of the agent |
 
+#### settings schema
+
+```text
+Usage: gladterm settings schema [OPTIONS]
+Print a JSON Schema of settings.json.
+
+It has the description, type, allowed values and default of every setting. No
+window is needed. Themes and fonts can be any text.
+
+Options
+  --json                   Print the result as JSON
+
+JSON fields: schema
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `schema` | The JSON Schema |
+
 ### theme
 
 Color themes.
@@ -5785,6 +5806,26 @@ Permission: manage
 |---|---|
 | `shortcuts` | One entry per action: action, title, section, keys, default, custom |
 
+#### shortcut schema
+
+```text
+Usage: gladterm shortcut schema [OPTIONS]
+Print a JSON Schema of keys.json.
+
+It has the ID of every action. No window is needed.
+
+Options
+  --json                   Print the result as JSON
+
+JSON fields: schema
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `schema` | The JSON Schema |
+
 ### plugin
 
 Lua views, Chat adapters, hooks and startup scripts.
@@ -6320,6 +6361,35 @@ Options
 
 Permission: layout
 ```
+
+### guide
+
+The user guide of this version.
+
+#### guide
+
+```text
+Usage: gladterm guide [TOPIC] [OPTIONS]
+Print how to change or extend GladTerm.
+
+Lists the topics without TOPIC. The text belongs to the installed
+version and needs no window, service or network.
+
+Arguments
+  TOPIC                    What to read about. One of settings, shortcuts, themes, lua, plugins, chat, agents, commands.
+
+Options
+  --json                   Print the result as JSON
+
+JSON fields: topic, text
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `topic` | The topic, null for the list of topics |
+| `text` | The guide or the list of topics as Markdown |
 
 ### skill
 

@@ -6,6 +6,7 @@ mod editor;
 pub mod events;
 mod file;
 mod git;
+mod guide;
 mod host;
 mod icons;
 mod layout;
@@ -218,6 +219,7 @@ impl Server {
             ServiceRequest::Host(request) => self.host(request, order).await,
             ServiceRequest::Update(request) => self.update(request, order).await,
             ServiceRequest::Permission(request) => self.permission(request, order).await,
+            ServiceRequest::Guide(request) => self.guide(request, order).await,
             ServiceRequest::Skill(request) => self.skill(request, order).await,
             ServiceRequest::Status(request) => self.status(request, order).await,
         }

@@ -16,7 +16,7 @@ pub(in crate::tabs) fn values(options: &Preferences) -> Map<String, Value> {
 pub(in crate::tabs) fn changed(old: &Preferences, new: &Preferences) -> Vec<String> {
     let old = values(old);
     let new = values(new).into_iter();
-    new.filter(|(key, value)| old[key] != *value)
+    new.filter(|(key, value)| old.get(key) != Some(value))
         .map(|(key, _)| key)
         .collect()
 }

@@ -202,6 +202,27 @@ def repair(cli):
     assert saved()["wheel_lines"] == 3
 
 
+def schema(cli):
+    rules = cli.json("settings", "schema")["schema"]["properties"]
+    assert set(saved()) <= set(rules)
+    for setting in cli.json("settings", "list")["settings"]:
+        rule = rules[setting["setting"]]
+        if setting["setting"] != "language":
+            assert rule["default"] == setting["default"], setting
+        if setting["kind"] == "choice":
+            assert rule["enum"] == setting["values"], setting
+        assert (rule.get("minimum"), rule.get("maximum")) == (
+            setting["min"],
+            setting["max"],
+        )
+    # An entry for editors stays.
+    FILE.write_text(json.dumps(saved() | {"$schema": "./schema.json"}))
+    cli.text("settings", "set", "wheel_lines=6")
+    assert saved()["$schema"] == "./schema.json" and saved()["wheel_lines"] == 6
+    assert "$schema" not in json.loads(cli.text("settings", "export"))
+    cli.text("settings", "reset", "wheel_lines")
+
+
 def exercise(cli):
     title(cli.wid, "Session 1")
     read(cli)
@@ -210,6 +231,7 @@ def exercise(cli):
     open_window(cli)
     fonts(cli)
     agents(cli)
+    schema(cli)
     repair(cli)
 
 

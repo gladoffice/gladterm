@@ -40,6 +40,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Save and restore layouts by name** with [`gladterm layout`](cli.md#layouts), and follow changes as JSON lines with [`gladterm events`](cli.md#events).
 - **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes files or settings, or ends sessions. The question appears in an open window. Without one, the command fails. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
 - **Teach your agent** the commands with `gladterm skill --install claude` or `gladterm skill --install codex`.
+- **Ask an agent to change GladTerm.** [`gladterm guide`](guide/configuration.md#let-an-agent-change-gladterm) prints the guides to settings, shortcuts, themes, Lua scripts and plugins of the installed version, without a window or network. `gladterm settings schema` helps editors check `settings.json`.
 
 **Restart after an upgrade.** Open windows and a running service keep their old version. Close and reopen the windows to use the new commands. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions also need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
 

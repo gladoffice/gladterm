@@ -242,7 +242,11 @@ fn chosen(value: &Value) -> String {
             .iter()
             .filter(|_| several)
             .filter_map(|label| {
-                let rest = rest.strip_prefix(label)?;
+                // A label that contains a comma can be quoted.
+                let quoted = rest.strip_prefix('"').and_then(|r| r.strip_prefix(label));
+                let rest = quoted
+                    .and_then(|r| r.strip_prefix('"'))
+                    .or_else(|| rest.strip_prefix(label))?;
                 let rest = rest.strip_prefix(", ").or(rest.is_empty().then_some(""))?;
                 Some((label, rest))
             })
@@ -474,6 +478,13 @@ mod tests {
         assert_eq!(
             result(&row).answers,
             "Tools?\n→ Search, sort\n→ Export\n→ red, green\nColor?\n→ Dark, blue"
+        );
+        let row = json!({"questions":[{"question":"Tools?","multiSelect":true,
+            "options":options(&["Search","Export, CSV"])}],
+            "answers":{"Tools?":"Search, \"Export, CSV\", red"}});
+        assert_eq!(
+            result(&row).answers,
+            "Tools?\n→ Search\n→ Export, CSV\n→ red"
         );
     }
 

@@ -173,7 +173,10 @@ impl FormView {
         let (form, _) = self.kept.iter().find(|(form, picks)| {
             let answer = picks.answer(form);
             let sent = self.form.answers.get(form.tab);
-            !answer.is_empty() && sent.is_none_or(|(_, sent)| !form::same_text(sent, &answer))
+            // Claude can quote a label that contains a comma.
+            let plain = |text: &str| text.replace('"', "");
+            !answer.is_empty()
+                && sent.is_none_or(|(_, sent)| !form::same_text(&plain(sent), &plain(&answer)))
         })?;
         Some(&form.tabs[form.tab].label)
     }

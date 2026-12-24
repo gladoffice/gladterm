@@ -828,7 +828,7 @@ impl Tabs {
                         tabs.show_dock(side, w, cx);
                     });
                 }
-                if let Some(message) = self.commit_message([&view], cx) {
+                if let Some(message) = self.commit_messages([&view], cx) {
                     return self.ask_discard_message(message, w, cx, move |tabs, w, cx| {
                         tabs.docks.slots[side as usize].remove(&view);
                         tabs.show_dock(side, w, cx);
@@ -880,14 +880,17 @@ impl Tabs {
             })
     }
 
-    /// The first unused commit message in these views.
-    pub(super) fn commit_message<'a>(
+    /// The unused commit messages in these views as one text.
+    pub(super) fn commit_messages<'a>(
         &self,
         items: impl IntoIterator<Item = &'a Item>,
         cx: &gpui::App,
     ) -> Option<String> {
-        let mut panes = items.into_iter().filter_map(|i| self.docks.panes.get(i));
-        panes.find_map(|pane| pane.view.read(cx).commit_message(cx))
+        let panes = items.into_iter().filter_map(|i| self.docks.panes.get(i));
+        let messages: Vec<_> = panes
+            .filter_map(|pane| pane.view.read(cx).commit_message(cx))
+            .collect();
+        (!messages.is_empty()).then(|| messages.join("\n\n"))
     }
 
     pub(super) fn ask_discard_message(

@@ -21,7 +21,7 @@ def said(author, text, timestamp=None):
     if not timestamp:
         return f"{author}: {text}"
     time = datetime.fromisoformat(timestamp).astimezone()
-    return f"{author} ({time:%Y-%m-%d %H:%M:%S}): {text}"
+    return f"{author} ({time:%Y-%m-%d %H:%M:%S}):\n{text}"
 
 
 def copied_result(text, key="ctrl+shift+c"):
@@ -116,13 +116,13 @@ def exercise():
             paste("窗口缩放")
             copied_result(prompt.replace("\n", " "))
             keys("Return")
-            copied_result(f"User: {prompt}")
+            copied_result(f"User:\n{prompt}")
             capture("conversation")
             # The rest of the session is on the same page.
             keys("Down")
-            copied_result(f"User: {follow_up}")
+            copied_result(f"User:\n{follow_up}")
             keys("shift+Up")
-            copied_result(f"User: {prompt}\n\nUser: {follow_up}")
+            copied_result(f"User:\n{prompt}\n\nUser:\n{follow_up}")
             keys("End", "Down")
             copied_result(line(-1))
             keys("Home", "Up")
@@ -139,7 +139,7 @@ def exercise():
             keys("Escape", "alt+a")
             copied_result(answer.replace("\n", " "))
             keys("Return")
-            copied_result(f"Codex: {answer}")
+            copied_result(f"Codex:\n{answer}")
             keys("Escape", "ctrl+a")
             paste("检查进度")
             copied_result(follow_up)
@@ -166,7 +166,7 @@ def exercise():
             paste("needle")
             copied_result("…iller" + " filler" * 6 + " needle")
             keys("Return")
-            copied_result(f"User: {text}")
+            copied_result(f"User:\n{text}")
             wait("match on screen", lambda: count(classic.ACCENT, RESULTS) > 60)
             capture("conversation-match")
             # Tab goes to the filters. The newer Claude file comes first.

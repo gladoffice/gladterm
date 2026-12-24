@@ -123,16 +123,16 @@ impl Conversation {
         }
     }
 
-    /// The selected messages in order, each with its author and time.
+    /// The selected messages in order, each below its author and time.
     pub fn text(&self) -> String {
         let messages = self.marked.iter().filter_map(|&i| self.entries.get(i));
         messages
             .map(|entry| {
                 let author = self.author(entry);
                 if entry.time.is_empty() {
-                    format!("{author}: {}", entry.text)
+                    format!("{author}:\n{}", entry.text)
                 } else {
-                    format!("{author} ({}): {}", entry.time, entry.text)
+                    format!("{author} ({}):\n{}", entry.time, entry.text)
                 }
             })
             .collect::<Vec<_>>()

@@ -328,8 +328,8 @@ impl Selection {
             let text = lines.join("\n");
             let id = section.map_or("", |i| layout.sections[i].id.as_str());
             match agent {
-                Some(_) if id.starts_with("user-") => format!("{}: {text}", tr("You")),
-                Some(agent) if id.starts_with("message-") => format!("{agent}: {text}"),
+                Some(_) if id.starts_with("user-") => format!("{}:\n{text}", tr("You")),
+                Some(agent) if id.starts_with("message-") => format!("{agent}:\n{text}"),
                 _ => text,
             }
         });
@@ -1368,7 +1368,7 @@ mod tests {
             |anchor, head| Selection { anchor, head }.text(&blocks, &layout, Some("Claude Code"));
         assert_eq!(
             copy((1, 0), (7, 0)),
-            "You: Hello\n\nClaude Code: Hi\nthere\n\nYou: ls"
+            "You:\nHello\n\nClaude Code:\nHi\nthere\n\nYou:\nls"
         );
         assert_eq!(copy((4, 5), (3, 0)), "Hi\nthere");
         assert_eq!(copy((3, 0), (6, 0)), "Hi\nthere");

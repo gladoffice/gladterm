@@ -1243,7 +1243,8 @@ pub(super) fn window_buttons(
             hover
         };
         crate::button::button(name, label)
-            .tooltip(tip(label))
+            // Windows shows its layouts here, and everybody knows its buttons.
+            .when(!cfg!(windows), |b| b.tooltip(tip(label)))
             .w(px(38.))
             .h_full()
             .flex()

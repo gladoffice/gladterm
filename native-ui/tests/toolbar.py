@@ -22,10 +22,12 @@ def origin():
     red, green, blue = pixels().transpose(2, 0, 1)
     r, g, b = classic.TOOLBAR
     mask = (red == r) & (green == g) & (blue == b)
-    y = mask.sum(axis=1).argmax()
-    if mask[y].sum() > 900:
-        xs = np.where(mask[y])[0]
-        return int(xs[0]), int(y), int(xs[-1] - xs[0] + 1)
+    # Weston's wallpaper has single pixels in the same gray. Take unbroken runs.
+    for y in np.flatnonzero(mask.sum(axis=1) > 900):
+        edges = np.flatnonzero(np.diff(np.pad(mask[y].astype(int), 1)))
+        starts, widths = edges[::2], edges[1::2] - edges[::2]
+        if widths.max() > 900:
+            return int(starts[widths.argmax()]), int(y), int(widths.max())
 
 
 def mapped_window(app):

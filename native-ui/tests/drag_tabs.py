@@ -75,11 +75,12 @@ def exercise(api, wid):
 
     # Build is the only split. Compare the strokes of its icon, which stay
     # visible under the floating preview shadow while the strip scrolls.
-    def split_at_start():
-        icon = screen().crop((63, 26, 87, 36))
+    def split_at_start(right=87):
+        icon = screen().crop((63, 26, right, 36))
         return sum(n for n, rgb in icon.getcolors() if min(rgb) > 85) > 49
 
-    wait("Build at the start", split_at_start)
+    # Without room for its label, a tab centers the icon.
+    wait("Build at the start", lambda: split_at_start(111))
     x("windowsize", wid, 540, 866)
     wait("compact icon strip", lambda: "540x866" in x("getwindowgeometry", wid))
     key("ctrl+alt+7", "Session 8")

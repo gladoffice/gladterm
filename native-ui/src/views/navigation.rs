@@ -169,15 +169,14 @@ fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
-fn read_folder(path: PathBuf) -> Result<Folder, String> {
-    let mut root = files::canonicalize(&path)
-        .map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))?;
+fn read_folder(path: &Path) -> std::io::Result<Folder> {
+    let mut root = files::canonicalize(path)?;
     let file = root.is_file().then(|| {
         let file = root.clone();
         root.pop();
         file
     });
-    std::fs::read_dir(&root).map_err(|e| msg("Cannot list {}. {}", &[&root.display(), &e]))?;
+    std::fs::read_dir(&root)?;
     Ok(Folder {
         root,
         file,
@@ -619,7 +618,14 @@ impl Views {
         let previous = field.read(cx).text().to_owned();
         let git = self.kind == Kind::Git;
         let job = cx.background_spawn(async move {
-            let mut folder = read_folder(path)?;
+            let mut folder = read_folder(&path).map_err(|error| {
+                let reason = if visit == Visit::File {
+                    "Cannot preview {}. {}"
+                } else {
+                    "Cannot list {}. {}"
+                };
+                msg(reason, &[&path.display(), &error])
+            })?;
             if git {
                 folder.file = None;
                 if let Ok((root, _)) = super::data::git::source::location(&folder.root) {
@@ -888,12 +894,12 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let file = path.join("a b.rs");
         std::fs::write(&file, "fn main() {}").unwrap();
-        let folder = read_folder(file.clone()).unwrap();
+        let folder = read_folder(&file).unwrap();
         assert_eq!(folder.file, Some(file.clone()));
         assert_eq!(folder.root, path);
         let mut history = History::new(&root);
         history.record(&folder.root, Visit::Manual);
-        assert!(read_folder(root.join("missing")).is_err());
+        assert!(read_folder(&root.join("missing")).is_err());
         assert_eq!(history.paths[history.current], path);
         history.record(&root, Visit::History(0));
         history.record(Path::new("/"), Visit::Manual);

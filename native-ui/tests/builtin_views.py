@@ -10,7 +10,17 @@ from tempfile import TemporaryDirectory
 import classic
 from crash import title, window
 from editor import check_draft, clipboard, keys
-from flow import ROOT, Desktop, capture, click, count, screen, wait, x
+from flow import (
+    ROOT,
+    Desktop,
+    capture,
+    click,
+    count,
+    forget_searches,
+    screen,
+    wait,
+    x,
+)
 
 ADDED = classic.mix(classic.BACKGROUND, (63, 185, 80), 20)
 REMOVED = classic.mix(classic.BACKGROUND, (248, 81, 73), 20)
@@ -132,6 +142,7 @@ class ProjectDesktop(Desktop):
             str(Path.cwd()),
         )
         wait("raw terminal", lambda: self.received.exists() and "ready" in self.raw())
+        forget_searches()
         with window(self.sid) as wid:
             try:
                 wait("initial terminal", lambda: text_at((15, 60, 110, 97)))

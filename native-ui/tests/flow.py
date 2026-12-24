@@ -298,6 +298,12 @@ def capture(name):
         screen().save(ROOT / "native-ui/target" / f"native-{name}.png")
 
 
+def forget_searches():
+    """Start the searches of a test without the options of the last one."""
+    memory = Path.home() / ".local/state/gladterm/search.json"
+    memory.unlink(missing_ok=True)
+
+
 class Desktop(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -337,9 +343,7 @@ class Desktop(unittest.TestCase):
 
     @contextmanager
     def window(self, *args):
-        # Each test starts its searches without the options of the last one.
-        memory = Path.home() / ".local/state/gladterm/search.json"
-        memory.unlink(missing_ok=True)
+        forget_searches()
         app = sp.Popen([*CLI, "attach", "--ui", "gpui", *args, str(self.sid)])
         try:
             win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[

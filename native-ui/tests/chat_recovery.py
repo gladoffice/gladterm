@@ -11,7 +11,7 @@ from time import sleep
 import classic
 from codex_chat import ready
 from crash import serve
-from editor import check_draft
+from editor import check_draft, check_kept_draft
 from flow import (
     ROOT,
     chat_active,
@@ -115,7 +115,7 @@ def exercise(daemon, api):
         x("key", "End", "Return")
         sleep(0.4)
         assert chat_active() and not ready()
-        check_draft(DRAFT)
+        check_kept_draft(DRAFT)
         assert received.read_bytes() == b""
 
     hook("SessionStart")
@@ -128,7 +128,7 @@ def exercise(daemon, api):
         assert chat_active(), "Replaying a request left Chat"
         x("type", DRAFT)
         wait("an answered request does not block the prompt", ready)
-        check_draft(DRAFT)
+        check_kept_draft(DRAFT)
         assert received.read_bytes() == b""
         finish()
         wait("request settled", ready)
@@ -141,7 +141,7 @@ def exercise(daemon, api):
         wait("only the moved Chat remains", lambda: visible_windows(wid) == [wid])
         x("windowfocus", wid)
         wait("Chat ready in the new window", ready)
-        check_draft(DRAFT)
+        check_kept_draft(DRAFT)
         assert controlled() and received.read_bytes() == b""
 
         # A fresh request reveals a live but noninteractive preview. Enter
@@ -179,7 +179,7 @@ def exercise(daemon, api):
             lambda: api.call("overview")["sessions"][0]["state"] == "working",
         )
         wait("Claude accepts follow-ups after the last approval", ready)
-        check_draft(DRAFT)
+        check_kept_draft(DRAFT)
         assert received.read_bytes() == b""
         # Lose a middle display batch. A delayed tool result after Stop must
         # neither start a new turn nor consume the draft.
@@ -191,7 +191,7 @@ def exercise(daemon, api):
         hook("MessageDisplay", message_id="gap", index=1, delta=" middle ", final=False)
         sleep(0.4)
         wait("ready after late tool and display hooks", ready)
-        check_draft(DRAFT)
+        check_kept_draft(DRAFT)
 
         def reconnect(send=False):
             daemon.send_signal(signal.SIGSTOP)
@@ -211,7 +211,7 @@ def exercise(daemon, api):
             notice = footer()
             x("key", "F6")
             wait("Chat after reconnecting", ready)
-            check_draft(DRAFT)
+            check_kept_draft(DRAFT)
             return notice
 
         quiet = reconnect()

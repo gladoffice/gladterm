@@ -4,7 +4,7 @@ import os
 import signal
 
 from acp_fixture import chat, desktop, frame, kill, typing
-from editor import check_draft
+from editor import check_draft, check_kept_draft
 from flow import chat_active, click, wait, x
 from workspace import send, title
 
@@ -53,7 +53,7 @@ def exercise(daemon, api, wid):
     send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("second ACP Chat", chat)
     assert session()["agent"] == "kimi" and session()["pid"] == pid
-    check_draft("offline draft")
+    check_kept_draft("offline draft")
     assert "offline draft" not in visible(frame(api))
 
 

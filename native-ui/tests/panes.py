@@ -12,7 +12,7 @@ import classic
 from builtin_views import open_row, src_folder
 from closing import review_ready
 from crash import serve, shell, window
-from editor import check_draft, keys
+from editor import check_draft, check_kept_draft, keys
 from flow import (
     CLI,
     SOCKET,
@@ -806,7 +806,7 @@ class Panes(unittest.TestCase):
             keys("ctrl+shift+b")
             wait("original tree active", src_folder)
             keys("ctrl+shift+k")
-            check_draft("# GladTerm\n")
+            check_kept_draft("# GladTerm\n")
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
 
     def test_files_remember_the_chosen_editor_after_reopening(self):

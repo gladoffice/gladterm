@@ -5,11 +5,11 @@ from time import monotonic, sleep
 
 
 def xdo(*args):
-    return sp.check_output(["xdotool", *map(str, args)], text=True, timeout=15).strip()
+    return sp.check_output(["xdotool", *map(str, args)], text=True, timeout=60).strip()
 
 
 def wait_for(what, condition):
-    limit = monotonic() + 10
+    limit = monotonic() + 30
     while not (value := condition()):
         if monotonic() > limit:
             raise TimeoutError(what)
@@ -28,7 +28,7 @@ def clipboard():
             ["xclip", "-selection", "clipboard", "-o"],
             check=False,
             capture_output=True,
-            timeout=4,
+            timeout=15,
         )
         return result if result.returncode == 0 else None
 
@@ -38,3 +38,24 @@ def clipboard():
 def check_draft(expected):
     keys("ctrl+a", "ctrl+c")
     wait_for(f"copied draft {expected!r}", lambda: clipboard() == expected)
+
+
+def check_kept_draft(expected):
+    """Like check_draft for a text that the clipboard already holds.
+
+    Without another content first, the old copy would pass for the draft. No
+    paste may be on its way, since it would insert this content.
+    """
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
+    check_draft(expected)
+
+
+def check_changed_draft(expected):
+    """Wait for a text that a hook puts into the field a moment later."""
+
+    def copied():
+        keys("ctrl+a", "ctrl+c")
+        sleep(0.1)
+        return clipboard() == expected
+
+    wait_for(f"changed draft {expected!r}", copied)

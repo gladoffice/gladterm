@@ -3,7 +3,7 @@
 import subprocess as sp
 from time import sleep
 
-from editor import check_draft
+from editor import check_draft, check_kept_draft
 from flow import ROOT, chat_active, click, screen, terminal_active, wait, x
 
 
@@ -46,7 +46,7 @@ def conflict(app, raw, ready):
         wait("sending available again", ready)
         assert chat_active() and "local draft" not in raw()
         shot("after")
-        check_draft(both)
+        check_kept_draft(both)
         x("key", "BackSpace")
     except Exception:
         shot("failed")

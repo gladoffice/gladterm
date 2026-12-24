@@ -499,7 +499,7 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 ### Read notifications
 
-Click the **Inbox** button after **Tools** in the title bar. A yellow dot on it means unread alerts. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
+Click the **Inbox** button after **Tools** in the title bar. A yellow mark on it shows the number of unread alerts and messages, up to **99+**. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
 
 Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert of a session that is visible in the active window counts as read, and showing a session marks its alerts read. An alert read in one window is also read in the other windows of the application. A [message](../cli.md#notifications) also leaves your desktop when you read or clear it, or go to its terminal. Check each request against the live session before acting.
 

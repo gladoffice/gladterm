@@ -445,14 +445,21 @@
     position: relative;
   }
   #demo-inbox[data-unread]:after {
-    content: '';
+    content: attr(data-unread);
     position: absolute;
-    top: 0.3em;
-    right: 0.25em;
-    width: 0.5em;
-    height: 0.5em;
-    border-radius: 50%;
-    background: var(--gold);
+    top: 0.1em;
+    left: 1.6em;
+    box-sizing: border-box;
+    min-width: calc(1.35em + 2px);
+    padding: 0 0.25em;
+    border: 1px solid light-dark(#8a5300, transparent);
+    border-radius: 1em;
+    background: #ffbb65;
+    color: #241900;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
   }
   .git,
   .inbox {

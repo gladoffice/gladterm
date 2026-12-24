@@ -1386,6 +1386,7 @@ impl Client {
         self.grid.drop_layouts();
         self.view.set_pacing(false, None);
         if matches!(self.mode, Mode::Chat(_)) {
+            self.conversation.keep_place();
             self.switch(Mode::Sleeping, window, cx);
         }
     }

@@ -369,7 +369,7 @@ impl Client {
                         }
                         this.conversation.document(doc.blocks, doc.sections, lines);
                         if initial && this.in_chat() {
-                            this.conversation.follow_chat();
+                            this.conversation.return_to_place();
                         }
                         if initial {
                             // Never move the editor under the user's caret on a live update.

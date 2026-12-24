@@ -34,6 +34,16 @@ fn same_view(before: &Section, after: &Section) -> bool {
     before.kind == after.kind && before.title == after.title && before.count == after.count
 }
 
+/// A row of a message that updates and a reload can find again. A long message
+/// can lose its first rows, and a reply grows at its end.
+#[derive(Clone)]
+pub(super) struct Place {
+    section: String,
+    from_start: usize,
+    from_end: usize,
+    text: String,
+}
+
 #[derive(Default, Clone, Copy)]
 struct View {
     folded: bool,
@@ -155,6 +165,63 @@ impl Layout {
         } else {
             self.rows.len()
         }
+    }
+
+    /// The rows of a section with its header.
+    fn span(&self, section: usize) -> std::ops::Range<usize> {
+        let header = |row: &Row| matches!(row, Row::Header(i) if *i == section);
+        let start = self.rows.iter().position(header).unwrap();
+        let body = self.rows[start + 1..].iter();
+        let count = body
+            .take_while(|row| matches!(row, Row::Text { section: Some(i), .. } if *i == section))
+            .count();
+        start..start + 1 + count
+    }
+
+    /// The title of a run of calls changes with every call, so a header has no text.
+    fn source<'a>(&self, blocks: &'a [Block], row: usize) -> &'a str {
+        match self.rows[row] {
+            Row::Header(_) => "",
+            Row::Text { block, .. } => &blocks[block].text,
+        }
+    }
+
+    pub fn place(&self, blocks: &[Block], row: usize) -> Option<Place> {
+        let (Row::Header(section)
+        | Row::Text {
+            section: Some(section),
+            ..
+        }) = *self.rows.get(row)?
+        else {
+            return None;
+        };
+        let span = self.span(section);
+        Some(Place {
+            section: self.sections[section].id.clone(),
+            from_start: row - span.start,
+            from_end: span.end - row,
+            text: self.source(blocks, row).to_owned(),
+        })
+    }
+
+    pub fn find(&self, blocks: &[Block], place: &Place) -> Option<usize> {
+        let section = self.sections.iter().position(|s| s.id == place.section)?;
+        let span = self.span(section);
+        if place.from_start == 0 {
+            return Some(span.start);
+        }
+        let same = |row: &usize| {
+            *row > span.start && *row < span.end && self.source(blocks, *row) == place.text
+        };
+        let below = Some(span.end.saturating_sub(place.from_end));
+        // Only the last message still grows. Rows above can only go away.
+        below
+            .filter(|row| span.end < self.rows.len() && same(row))
+            .or_else(|| {
+                let last = span.start + place.from_start;
+                (span.start + 1..=last).rev().find(same)
+            })
+            .or(self.folded(section).then_some(span.start))
     }
 
     pub fn folded(&self, index: usize) -> bool {

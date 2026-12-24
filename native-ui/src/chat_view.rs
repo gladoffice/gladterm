@@ -11,7 +11,7 @@ mod paint;
 mod sections;
 use crate::speech::Spoken;
 use gladterm_plugin::{Composer, Section, SectionKind};
-use layout::{Layout, Row};
+use layout::{Layout, Place, Row};
 
 use crate::i18n::tr;
 use crate::{
@@ -24,8 +24,8 @@ use crate::{
 pub(crate) use editor::{Draft, Folding, Snapshot, Stage, TextEdit};
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
-    KeyDownEvent, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    Point, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
+    KeyDownEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
 };
 use std::{ops::Range, rc::Rc};
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -254,12 +254,28 @@ struct Selection {
 }
 
 impl Selection {
-    /// Whether an update leaves every selected row as it was.
-    fn unchanged(&self, old: (&[Block], &Layout), new: (&[Block], &Layout)) -> bool {
-        let end = self.anchor.0.max(self.head.0);
-        end < new.1.len(new.0.len())
-            && (self.anchor.0.min(self.head.0)..=end)
-                .all(|row| old.1.visible(old.0, row) == new.1.visible(new.0, row))
+    /// The selection after an update that leaves every selected row as it was.
+    /// The rows can move when older ones go away.
+    fn after(&self, old: (&[Block], &Layout), new: (&[Block], &Layout)) -> Option<Self> {
+        let moved = |(row, byte): Position| {
+            let row = match old.1.place(old.0, row) {
+                Some(place) => new.1.find(new.0, &place)?,
+                None => row,
+            };
+            Some((row, byte))
+        };
+        let next = Self {
+            anchor: moved(self.anchor)?,
+            head: moved(self.head)?,
+        };
+        let rows = |s: &Self| s.anchor.0.min(s.head.0)..s.anchor.0.max(s.head.0) + 1;
+        let (before, after) = (rows(self), rows(&next));
+        (before.len() == after.len()
+            && after.end <= new.1.len(new.0.len())
+            && before
+                .zip(after)
+                .all(|(a, b)| old.1.visible(old.0, a) == new.1.visible(new.0, b)))
+        .then_some(next)
     }
 
     fn within(&self, row: usize, span: Range<usize>) -> Range<usize> {
@@ -316,6 +332,19 @@ impl Selection {
     }
 }
 
+/// What a hidden Chat remembers of its conversation.
+struct Kept {
+    /// The first row on screen and how far it is scrolled. None at the end.
+    top: Option<(Place, Pixels)>,
+    selection: Option<KeptSelection>,
+}
+
+struct KeptSelection {
+    anchor: (Place, usize),
+    head: (Place, usize),
+    text: String,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum EditorMode {
     Hidden,
@@ -330,6 +359,7 @@ pub struct ChatView {
     rows: ListState,
     mode: EditorMode,
     selection: Option<Selection>,
+    kept: Option<Kept>,
     focus: FocusHandle,
     pub(crate) editor: Entity<Draft>,
     /// Prompts Claude has not read yet.
@@ -354,6 +384,7 @@ impl ChatView {
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             mode: EditorMode::Hidden,
             selection: None,
+            kept: None,
             focus: cx.focus_handle(),
             editor: cx.new(|cx| Draft::new(cx)),
             queue: vec![],
@@ -370,18 +401,92 @@ impl ChatView {
         }
         let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
         let count = layout.len(blocks.len());
+        let top = self.top();
         if count != self.layout.len(self.blocks.len()) {
             self.reflow(count);
         } else {
             self.rows.remeasure_items(0..count);
         }
+        // Older rows go away while the conversation grows. The text that the
+        // user reads stays where it is.
+        if let Some((place, offset)) = top
+            && let Some(row) = layout.find(&blocks, &place)
+            && row != self.rows.logical_scroll_top().item_ix
+        {
+            self.rows.scroll_to(ListOffset {
+                item_ix: row,
+                offset_in_item: offset,
+            });
+        }
         // A reply that grows below must not end a selection above it.
         self.selection = self
             .selection
             .take()
-            .filter(|s| s.unchanged((&self.blocks, &self.layout), (&blocks, &layout)));
+            .and_then(|s| s.after((&self.blocks, &self.layout), (&blocks, &layout)));
         self.layout = Rc::new(layout);
         self.blocks = blocks;
+    }
+
+    /// The first row on screen, unless the view follows the end.
+    fn top(&self) -> Option<(Place, Pixels)> {
+        if self.rows.is_following_tail() {
+            return None;
+        }
+        let top = self.rows.logical_scroll_top();
+        let place = self.layout.place(&self.blocks, top.item_ix)?;
+        Some((place, top.offset_in_item))
+    }
+
+    /// Remember the place and the selection before a hidden Chat lets go of
+    /// its document. One that still loads keeps what it remembered before.
+    pub(crate) fn keep_place(&mut self) {
+        if self.blocks.is_empty() {
+            return;
+        }
+        let place = |(row, byte): Position| Some((self.layout.place(&self.blocks, row)?, byte));
+        let selection = self.selection.as_ref().and_then(|s| {
+            Some(KeptSelection {
+                anchor: place(s.anchor)?,
+                head: place(s.head)?,
+                text: s.text(&self.blocks, &self.layout, None),
+            })
+        });
+        self.kept = Some(Kept {
+            top: self.top(),
+            selection,
+        });
+    }
+
+    /// Return to the remembered place in a new document, or go to its end.
+    pub(crate) fn return_to_place(&mut self) {
+        let kept = self.kept.take();
+        let find = |place: &Place| self.layout.find(&self.blocks, place);
+        let top = kept.as_ref().and_then(|kept| {
+            let (place, offset) = kept.top.as_ref()?;
+            Some((find(place)?, *offset))
+        });
+        let position = |(place, byte): &(Place, usize)| {
+            let row = find(place)?;
+            let text = &self.layout.visible(&self.blocks, row)?.text;
+            text.is_char_boundary(*byte).then_some((row, *byte))
+        };
+        let selection = kept.and_then(|kept| {
+            let kept = kept.selection.filter(|s| !s.text.is_empty())?;
+            let selection = Selection {
+                anchor: position(&kept.anchor)?,
+                head: position(&kept.head)?,
+            };
+            let same = selection.text(&self.blocks, &self.layout, None) == kept.text;
+            same.then_some(selection)
+        });
+        self.selection = selection;
+        self.follow_chat();
+        if let Some((item_ix, offset_in_item)) = top {
+            self.rows.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item,
+            });
+        }
     }
 
     pub fn local_draft(
@@ -1126,11 +1231,65 @@ mod tests {
         let layout = Layout::default();
         let old = blocks(&["Hello", "Hi", "th"]);
         let kept = |anchor, head, new: &[&str]| {
-            Selection { anchor, head }.unchanged((&old, &layout), (&blocks(new), &layout))
+            let selection = Selection { anchor, head };
+            let new = blocks(new);
+            selection.after((&old, &layout), (&new, &layout)).is_some()
         };
         assert!(kept((1, 2), (0, 1), &["Hello", "Hi", "there", "more"]));
         assert!(!kept((0, 1), (2, 1), &["Hello", "Hi", "there"]));
         assert!(!kept((0, 1), (2, 1), &["Hello", "Hi"]));
+    }
+
+    #[test]
+    fn a_place_survives_older_rows_that_go_away_and_a_growing_reply() {
+        let document = |messages: &[(&str, &[&str])]| {
+            let mut blocks = Vec::new();
+            let mut sections = Vec::new();
+            for (id, texts) in messages {
+                sections.push(Section {
+                    id: (*id).into(),
+                    title: "Title".into(),
+                    kind: SectionKind::Card,
+                    start: blocks.len(),
+                    count: texts.len(),
+                });
+                blocks.extend(texts.iter().map(|text| Block {
+                    text: (*text).into(),
+                    style: "body".into(),
+                    links: vec![],
+                }));
+            }
+            let lines = blocks.iter().map(|_| Line::default()).collect();
+            let layout = Layout::default().project(&[], &blocks, sections, lines);
+            (blocks, layout)
+        };
+        // Rows: header, a, a, b, header, c, d.
+        let old = document(&[("message-1", &["a", "a", "b"]), ("message-2", &["c", "d"])]);
+        let new = document(&[("message-1", &["a", "b"]), ("message-2", &["c", "d", "e"])]);
+        let moved = |row| new.1.find(&new.0, &old.1.place(&old.0, row).unwrap());
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5, 6].map(moved),
+            [
+                Some(0),
+                Some(1),
+                Some(1),
+                Some(2),
+                Some(3),
+                Some(4),
+                Some(5)
+            ]
+        );
+        let selection = Selection {
+            anchor: (6, 1),
+            head: (3, 0),
+        };
+        let next = selection.after((&old.0, &old.1), (&new.0, &new.1)).unwrap();
+        assert_eq!((next.anchor, next.head), ((5, 1), (2, 0)));
+        // A reply that grows and loses its first lines at the same time.
+        let old = document(&[("message-2", &["c", "d", "e"])]);
+        let new = document(&[("message-2", &["d", "e", "f"])]);
+        let place = old.1.place(&old.0, 3).unwrap();
+        assert_eq!(new.1.find(&new.0, &place), Some(2));
     }
 
     #[test]

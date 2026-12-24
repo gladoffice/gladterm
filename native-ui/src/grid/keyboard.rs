@@ -129,9 +129,10 @@ impl Client {
             )
             .or_else(|| self.frame.key(k))
         {
+            // Fcitx5 repeats a held key as a release and a press, so a repeat
+            // needs a release, too.
             if self.accepts_grid_input()
                 && self.frame.terminal.keyboard & 2 != 0
-                && !e.is_held
                 && let Some(up) = self.frame.enhanced(k, Event::Release)
             {
                 self.grid.releases.insert(k.key.clone(), up);

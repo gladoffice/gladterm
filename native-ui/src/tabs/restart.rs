@@ -489,14 +489,11 @@ impl Tabs {
                 Ok((found, newer)) => {
                     cx.spawn(async move |cx| {
                         let result = ask(&tabs, found, newer, resume, clicked, cx).await;
-                        if result.is_ok()
-                            && cx
-                                .update(|_, cx| State::get(cx) == State::Leaving)
-                                .unwrap_or(true)
-                        {
+                        // The window can be gone, but its process goes on.
+                        let app: &mut AsyncApp = cx;
+                        if result.is_ok() && app.update(|cx| State::get(cx) == State::Leaving) {
                             return;
                         }
-                        let app: &mut AsyncApp = cx;
                         app.update(|cx| State::Idle.set(cx));
                         if let Err(e) = result {
                             let _ =

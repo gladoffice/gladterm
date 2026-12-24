@@ -52,6 +52,7 @@ def exercise(api, env):
             r"""stty raw -echo
 : >received
 printf '\033[?2004h'
+(until [ -e releases ]; do sleep 0.1; done; printf '\033[>3u') &
 exec tee received""",
         ],
         cols=100,
@@ -147,9 +148,14 @@ exec tee received""",
         held_enter(api)
         x("key", "x")
         expect("x你好z\x1b[200~甲\n乙\x1b[201~vwx")
+        # A program that asks for key releases also gets the last one.
+        (HOME / "releases").touch()
+        sleep(1)
+        x("keydown", "Left", "sleep", 1.5, "keyup", "Left", "sleep", 0.5)
+        assert received.read_bytes().endswith(b"\x1b[1;1:3D"), received.read_bytes()
         print(
-            "Rime, multiline paste, keyboard tab switching, Sessions search and a "
-            "held Enter passed."
+            "Rime, multiline paste, keyboard tab switching, Sessions search and "
+            "held keys passed."
         )
 
 

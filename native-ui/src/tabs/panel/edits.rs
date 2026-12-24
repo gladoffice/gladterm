@@ -241,22 +241,14 @@ impl Tabs {
         if busy {
             detail = detail.child(div().mt_2().child(tr("Saving…")));
         } else {
-            detail = detail
-                .when(prompt.next.discards, |detail| {
-                    detail.child(
-                        div()
-                            .mt_2()
-                            .child(tr("Changes you haven’t saved will be discarded.")),
-                    )
-                })
-                .when_some(views.editor_error(), |div, error| {
-                    div.child(
-                        gpui::div()
-                            .mt_2()
-                            .text_color(rgb(ui.error))
-                            .child(error.to_owned()),
-                    )
-                });
+            detail = detail.when_some(views.editor_error(), |div, error| {
+                div.child(
+                    gpui::div()
+                        .mt_2()
+                        .text_color(rgb(ui.error))
+                        .child(error.to_owned()),
+                )
+            });
         }
         card.child(
             div()
@@ -291,6 +283,11 @@ impl Tabs {
                                 gpui::rgba(0)
                             })
                             .when(i == 1, |b| b.text_color(rgb(ui.error)))
+                            .when(i == 1 && prompt.next.discards, |b| {
+                                b.tooltip(crate::tabs::tip(tr(
+                                    "Changes you haven’t saved will be discarded.",
+                                )))
+                            })
                             .when(i == 2, |b| {
                                 b.bg(rgb(ui.accent))
                                     .text_color(rgb(ui.on_accent))

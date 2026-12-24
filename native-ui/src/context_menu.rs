@@ -3,13 +3,14 @@
 use crate::{
     Client, Mode,
     i18n::{shortcut, tr},
-    platform::shortcuts::matches,
+    platform::shortcuts::{key_name, matches},
     theme::{Color, Theme},
 };
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle, KeyDownEvent,
-    MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
-    Toggled, Window, anchored, deferred, div, point, prelude::*, px, rgb,
+    App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle, Global,
+    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString,
+    Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point, prelude::*,
+    px, rgb,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -151,6 +152,41 @@ pub(crate) struct Panel {
     pub width: Pixels,
 }
 
+/// Exists while its menu is drawn.
+struct Drawn;
+
+/// The menus in all windows.
+#[derive(Default)]
+struct Menus(Vec<(WindowId, WeakEntity<Drawn>)>);
+impl Global for Menus {}
+
+/// GPUI draws tooltips above menus, and shows one that was already on its way
+/// when a menu opens under a resting pointer.
+pub(crate) fn covers_tooltips(w: &Window, cx: &App) -> bool {
+    let window = w.window_handle().window_id();
+    cx.try_global::<Menus>().is_some_and(|menus| {
+        let mut menus = menus.0.iter();
+        menus.any(|(id, menu)| *id == window && menu.upgrade().is_some())
+    })
+}
+
+/// Belongs into every menu, so that tooltips know of it.
+#[derive(IntoElement)]
+struct Mark;
+
+impl RenderOnce for Mark {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        w.use_state(cx, |w, cx| {
+            let menu = (w.window_handle().window_id(), cx.weak_entity());
+            let menus = &mut cx.default_global::<Menus>().0;
+            menus.retain(|(_, menu)| menu.upgrade().is_some());
+            menus.push(menu);
+            Drawn
+        });
+        div().absolute()
+    }
+}
+
 impl RenderOnce for Panel {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let size = w.viewport_size();
@@ -161,6 +197,7 @@ impl RenderOnce for Panel {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .children(crate::scrollbar::vertical(&self.scroll, cx))
+            .child(Mark)
     }
 }
 
@@ -487,6 +524,7 @@ impl<C: Clone + 'static> Actions<C> {
     ) -> Stateful<Div> {
         self.panel("toolbar-menu", true, None, cx, apply)
             .track_scroll(&self.scroll)
+            .child(Mark)
     }
 
     fn panel<T: 'static>(
@@ -508,13 +546,13 @@ impl<C: Clone + 'static> Actions<C> {
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         for (i, item) in self.items.iter().enumerate() {
             let shortcut = match item.shortcut.as_ref() {
-                "Delete" => tr("DELETE"),
-                "Enter" => tr("ENTER"),
-                key => tr(key),
+                "Delete" => key_name(tr("DELETE")),
+                "Enter" => key_name(tr("ENTER")),
+                key => tr(key).to_owned(),
             };
             let row = menu_row(
                 item.label.clone(),
-                shortcut.to_owned().into(),
+                shortcut.into(),
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
                 wrap,

@@ -718,6 +718,7 @@ impl Views {
         let kind = self.kind;
         self.sync_markdown(cx);
         self.find_place(cx);
+        self.translate_draft(cx);
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
         let background = if kind == Kind::Editor && self.editing_text() {

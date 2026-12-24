@@ -165,6 +165,17 @@ fn types(after: &str) -> bool {
         && !letters.next().is_some_and(|ch| ch.is_ascii_alphanumeric())
 }
 
+/// Translations write some keys in capitals, such as DELETE. Menus write Delete.
+pub fn key_name(name: &str) -> String {
+    let mut letters = name.chars();
+    match letters.next() {
+        Some(first) if !name.chars().any(char::is_lowercase) => {
+            first.to_string() + &letters.as_str().to_lowercase()
+        }
+        _ => name.to_owned(),
+    }
+}
+
 /// Compare a key with its label.
 pub fn matches(k: &Keystroke, label: &str) -> bool {
     if label == FINDER_HIDDEN {
@@ -238,6 +249,13 @@ pub fn line_editing(k: &Keystroke) -> Option<&'static [u8]> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn capitals_become_ordinary_key_names() {
+        let names = ["DELETE", "RÜCKTASTE", "Inicio", "Retour arrière", "回车"];
+        let shown = ["Delete", "Rücktaste", "Inicio", "Retour arrière", "回车"];
+        assert_eq!(names.map(key_name), shown);
+    }
 
     /// Keys that one view handles itself, as the code writes them.
     const VIEWS: &[(&str, &str)] = &[

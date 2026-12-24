@@ -1916,7 +1916,7 @@ impl Editor {
                     // The names of the rules are longer. They wrap to one column.
                     _ => field
                         .min_w(crate::theme::ui_width(cx, 290.))
-                        .max_w(crate::theme::ui_width(cx, 320.)),
+                        .max_w(crate::theme::ui_width(cx, 400.)),
                 }),
             Widget::Permissions => self.saved_permissions(cx),
             Widget::Language => self.language_choices(cx).flex_1(),

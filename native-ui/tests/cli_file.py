@@ -1,10 +1,12 @@
 """gladterm file in a real window."""
 
+import subprocess as sp
 from pathlib import Path
 
 from builtin_views import text_at
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
-from flow import click, wait
+from editor import clipboard, keys
+from flow import click, wait, x
 
 ROOT = HOME.resolve() / "work"
 
@@ -121,6 +123,43 @@ def exercise(cli):
 
     properties = cli.json("file", "properties", ROOT / "b.txt")
     assert "size" in [p["column"] for p in properties["properties"]]
+
+    # A failed request leaves the list, and after a click elsewhere the address
+    # names the listed folder again.
+    def state():
+        return cli.json("file", "views")["views"][0]
+
+    cli.json("file", "folder", ROOT)
+    cli.json("file", "show", "--focus")
+    keys("ctrl+l", "ctrl+a")
+    x("type", str(ROOT / "nothing"))
+    keys("Return")
+    wait("failed request", lambda: "Cannot list" in (state()["notice"] or ""))
+    assert state()["folder"] == str(ROOT)
+    click(120, 500)  # An empty part of the list.
+    sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+    keys("ctrl+l", "ctrl+a", "ctrl+c")
+    assert clipboard() == str(ROOT)
+    keys("Escape")
+
+    # New files and Move to keep following the terminal.
+    assert cli.json("file", "follow", "active")["follow"] == "active"
+    wait("folder of the terminal", lambda: state()["folder"] == str(HOME.resolve()))
+    cli.json("file", "show", "--focus")
+    keys("ctrl+n")
+    x("type", "made.txt")
+    keys("Return")
+    made = HOME.resolve() / "made.txt"
+    wait("new file", made.is_file)
+    assert state()["follow"] == "active"
+    wait("listed file", lambda: "made.txt" in names(cli))
+    cli.json("file", "select", made)
+    cli.json("file", "show", "--focus")
+    keys("ctrl+m")
+    x("type", str(ROOT / "docs"))
+    keys("Return")
+    wait("moved file", (ROOT / "docs/made.txt").is_file)
+    assert state()["follow"] == "active"
 
     # Agents need the permission to change files.
     rules(input="deny", manage="deny")

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::chat_view::Draft;
 use crate::i18n::{msg, shortcut, tr};
-use crate::platform::shortcuts::{SYSTEM, alt_key, defaults};
+use crate::platform::shortcuts::{SYSTEM, alt_key, defaults, key_name};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
@@ -73,6 +73,14 @@ fn pretty(s: &str) -> String {
         });
         rest = key;
     }
+    // The keys that people press. Layouts report the upper symbol.
+    let rest = match rest {
+        "{" | "}" if !s.contains("shift-") => {
+            label.push_str(tr("Shift+"));
+            if rest == "{" { "[" } else { "]" }
+        }
+        key => key,
+    };
     label.push_str(&match rest {
         "pageup" => tr("PgUp").into(),
         "pagedown" => tr("PgDn").into(),
@@ -83,11 +91,11 @@ fn pretty(s: &str) -> String {
         "space" => tr("Space").into(),
         "insert" => "Ins".into(),
         "tab" => "Tab".into(),
-        "home" => tr("HOME").into(),
-        "end" => tr("END").into(),
-        "enter" => tr("ENTER").into(),
-        "backspace" => tr("BACKSPACE").into(),
-        "delete" => tr("DELETE").into(),
+        "home" => key_name(tr("HOME")),
+        "end" => key_name(tr("END")),
+        "enter" => key_name(tr("ENTER")),
+        "backspace" => key_name(tr("BACKSPACE")),
+        "delete" => key_name(tr("DELETE")),
         _ => rest.to_uppercase(),
     });
     label
@@ -1333,6 +1341,7 @@ mod tests {
         assert_eq!(bound(&keys, "ctrl-tab"), Some(Cmd::Zoom));
         assert_eq!(bound(&keys, "ctrl-pagedown"), Some(Cmd::Next));
         assert_eq!(keys.label(Cmd::Next), "Ctrl+PgDn");
+        assert_eq!(keys.label(Cmd::Fold), "Ctrl+Shift+[");
     }
 
     #[test]

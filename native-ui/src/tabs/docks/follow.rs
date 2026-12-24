@@ -200,12 +200,12 @@ impl Tabs {
             };
             let mut last = files.read(cx).root().to_owned();
             let sub = views.update(cx, |v, cx| {
-                v.follow_directory(Ok(last.clone()), cx);
+                v.follow_files(last.clone(), cx);
                 let watch = cx.observe(&files, move |v, files, cx| {
                     let path = files.read(cx).root();
                     if path != last {
                         last = path.to_owned();
-                        v.follow_directory(Ok(last.clone()), cx);
+                        v.follow_files(last.clone(), cx);
                     }
                 });
                 let closed = cx.observe_release(&files, |v, _, cx| v.files_closed(cx));

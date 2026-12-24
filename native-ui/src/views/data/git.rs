@@ -274,15 +274,44 @@ pub(in crate::views) fn next_page(
     )
 }
 
-fn history_page(root: &Path, file: Option<&Path>, mut cursor: Cursor) -> Result<Document, String> {
+/// Whether the current branch has no commit yet. Git reports that with an error
+/// in its own language, so ask the references instead. A damaged reference
+/// keeps its error.
+fn unborn(root: &Path) -> bool {
+    let read = |args: &[&str]| run(git(root).args(args)).map(|(out, _)| out);
+    let Ok(branch) = read(&["symbolic-ref", "--quiet", "HEAD"]) else {
+        return false;
+    };
+    read(&["rev-parse", "--verify", "--quiet", "HEAD"]).is_err()
+        && read(&["rev-parse", "--git-path", branch.trim_end()])
+            .is_ok_and(|path| !root.join(path.trim_end_matches(['\r', '\n'])).is_file())
+}
+
+fn history_page(root: &Path, file: Option<&Path>, cursor: Cursor) -> Result<Document, String> {
+    let output = match log(root, file, cursor.offset, Some("HEAD")) {
+        // Other branches can have commits.
+        Err(_) if unborn(root) => log(root, file, cursor.offset, None),
+        output => output,
+    }?;
+    read_log(output, cursor)
+}
+
+fn log(
+    root: &Path,
+    file: Option<&Path>,
+    offset: usize,
+    head: Option<&str>,
+) -> Result<(String, bool), String> {
     let mut cmd = git(root);
     // Revisit one row at a page boundary. Don't join two histories if the
     // branch tips moved between requests. --parents rewrites the graph when
     // a path limits the walk, so hidden ancestors don't leave dangling rails.
-    let overlap = cursor.offset > 0;
     cmd.arg("log")
-        .arg(format!("--max-count={}", PAGE + 1 + usize::from(overlap)))
-        .arg(format!("--skip={}", cursor.offset.saturating_sub(1)))
+        .arg(format!(
+            "--max-count={}",
+            PAGE + 1 + usize::from(offset > 0)
+        ))
+        .arg(format!("--skip={}", offset.saturating_sub(1)))
         .args([
             "--topo-order",
             "--parents",
@@ -296,11 +325,15 @@ fn history_page(root: &Path, file: Option<&Path>, mut cursor: Cursor) -> Result<
             "--branches",
             "--remotes",
             "--tags",
-            "HEAD",
-            "--",
         ])
+        .args(head)
+        .arg("--")
         .args(pathspec(root, file));
-    let (mut log, truncated) = run(&mut cmd)?;
+    run(&mut cmd)
+}
+
+fn read_log((mut log, truncated): (String, bool), mut cursor: Cursor) -> Result<Document, String> {
+    let overlap = cursor.offset > 0;
     if truncated {
         log.truncate(log.rfind('\n').unwrap_or(0));
     }
@@ -464,7 +497,16 @@ pub(super) fn diff(
         cmd.arg("diff");
     }
     let commit = revision.is_some();
-    patch(cmd, root, file, &[revision.unwrap_or("HEAD")], commit)
+    let result = patch(cmd, root, file, &[revision.unwrap_or("HEAD")], commit);
+    if result.is_err() && !commit && unborn(root) {
+        // Before the first commit, compare with an empty tree. Its ID depends
+        // on the hash of the repository.
+        let (tree, _) = run(git(root).args(["hash-object", "-t", "tree", "--stdin"]))?;
+        let mut cmd = git(root);
+        cmd.arg("diff");
+        return patch(cmd, root, file, &[tree.trim()], false);
+    }
+    result
 }
 
 pub(super) fn compare(

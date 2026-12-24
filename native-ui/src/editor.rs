@@ -259,7 +259,8 @@ pub(crate) struct Draft {
     pane: Option<gpui::Size<Pixels>>,
     grow: bool,
     pub(crate) single_line: bool,
-    /// Keep line breaks in a one-row field, such as a commit message or replacement.
+    /// Keep line breaks in a field of single lines, such as a commit message or
+    /// replacement. It grows if its composer asks for more rows.
     pub(crate) keep_breaks: bool,
     pub(crate) path: bool,
     field_face: Face,
@@ -946,10 +947,15 @@ impl Render for Draft {
         let side = self.side(viewport.width);
         let path = self.path;
         let single = self.single_line;
-        let rows = if single || self.searching() {
+        let rows = editor.map_or(3, |c| c.rows);
+        let lines = if single { self.line_count() } else { 1 };
+        let rows = if self.searching() {
             1
+        } else if single {
+            // Grow with the lines up to the requested height, usually one row.
+            rows.min(u8::try_from(lines).unwrap_or(u8::MAX))
         } else {
-            editor.map_or(3, |c| c.rows)
+            rows
         };
         let choices = self.suggestions.visible_rows(viewport.height);
         let menu_height = if choices == 0 {
@@ -1126,7 +1132,14 @@ impl Render for Draft {
                 s.flex()
                     .flex_row()
                     .py_0()
-                    .items_center()
+                    // Centered text would start above the reachable top.
+                    .map(|s| {
+                        if lines > usize::from(rows) {
+                            s.items_start()
+                        } else {
+                            s.items_center()
+                        }
+                    })
                     .whitespace_nowrap()
                     .overflow_x_scroll()
             })

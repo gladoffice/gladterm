@@ -376,6 +376,12 @@ class SourceControl(ProjectDesktop):
             wait("staged file", lambda: text_at((90, 734, 116, 749)))
             click(75, 706)
             x("type", "Keep this change")
+            box = (8, 728, 200, 750)  # The heading below the message.
+            heading = screen().crop(box)
+            x("key", "Return")
+            wait("taller message", lambda: screen().crop(box) != heading)
+            x("key", "BackSpace")
+            wait("one row again", lambda: screen().crop(box) == heading)
             click(868, 706)  # Commit staged
             wait("commit confirmation", lambda: text_at((311, 394, 612, 477)))
             capture("confirm-git")

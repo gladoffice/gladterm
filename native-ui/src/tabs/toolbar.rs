@@ -86,7 +86,10 @@ impl Render for TabPreview {
 struct Tip(SharedString);
 
 impl Render for Tip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if crate::context_menu::covers_tooltips(w, cx) {
+            return div();
+        }
         let theme = Theme::get(cx);
         let base = theme.toolbar.mix(theme.accent, 10);
         let prefs = cx.global::<crate::theme::Preferences>();

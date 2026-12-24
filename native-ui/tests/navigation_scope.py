@@ -100,6 +100,19 @@ def exercise(cli):
         cli.text("file", "folder", folder)
         shown(folder)
 
+    # Only Files reports a folder that is gone when Git starts to follow it.
+    cli.text("git", "follow", "fixed")
+    plain.mkdir()
+    cli.text("file", "folder", plain)
+    plain.rmdir()
+    cli.text("git", "follow", "auto")
+    x("sleep", 0.6)
+    assert view()["notice"] is None and view()["follow"] == "auto"
+    shown(shop)
+    capture("navigation-gone")
+    cli.text("file", "folder", shop)
+    shown(shop)
+
     # A terminal of another host never moves the views to a folder there.
     with serve() as (_, remote):
         session = remote.call("spawn", argv=BASH, cwd=str(lib), cols=80, rows=24)

@@ -7,7 +7,7 @@ from pathlib import Path
 from closing import click_end, review_ready
 from crash import shell, window
 from editor import keys
-from flow import CLI, capture, click, title, wait, x
+from flow import CLI, capture, click, count, title, wait, x
 from hosts import local_service
 from sessions import close_window
 from workspace import send, welcome
@@ -25,6 +25,17 @@ def end_and_close(api):
         click_end()
         welcome(wid)
         assert not api.call("list")["sessions"]
+
+        # The start page stays beside a dock.
+        keys("ctrl+shift+b")
+        wait(
+            "start page beside Files",
+            lambda: (
+                count((255, 90, 95), (320, 351, 390, 427)) < 20
+                and count((255, 90, 95), (400, 300, 700, 480)) > 60
+            ),
+        )
+        capture("start-beside-dock")
 
         # Two tabs and one shell with no tab must all exit on confirmation.
         shell(api)

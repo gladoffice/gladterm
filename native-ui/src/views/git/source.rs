@@ -145,10 +145,29 @@ impl Views {
             cx.new(|cx| {
                 let mut field = Draft::pane_field(tr("Commit message"), cx);
                 field.keep_breaks = true;
+                field.composer.as_mut().unwrap().rows = 6;
                 field
             })
         });
         self.refresh_git_source(cx);
+    }
+
+    /// The message stays while the language changes.
+    pub(in crate::views) fn translate_draft(&self, cx: &mut Context<Self>) {
+        let text = tr("Commit message");
+        let old = |field: &Draft| {
+            field
+                .composer
+                .as_ref()
+                .is_some_and(|c| c.placeholder != text)
+        };
+        if let Some(draft) = &self.git_panel.draft
+            && old(draft.read(cx))
+        {
+            draft.update(cx, |field, _| {
+                field.composer.as_mut().unwrap().placeholder = text.into();
+            });
+        }
     }
 
     fn close_source_patch(&mut self, cx: &mut Context<Self>) {

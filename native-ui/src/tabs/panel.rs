@@ -1215,6 +1215,9 @@ impl Tabs {
                 .child(
                     div()
                         .flex()
+                        // Long words take a second line instead of the room of
+                        // the computer, which must stay readable.
+                        .flex_wrap()
                         .flex_none()
                         .items_center()
                         .gap_1()
@@ -1223,7 +1226,7 @@ impl Tabs {
                             .on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
                         .child(div().flex_1().min_w_0().flex().when(route.host().is_none(), |row| {
                             let host = self.host_label(route);
-                            row.child(
+                            row.when(!narrow, |row| row.min_w(px(6. * text))).child(
                                 super::picker::control(ui, "session-computer", host.clone())
                                     .min_w_0()
                                     .px_2()

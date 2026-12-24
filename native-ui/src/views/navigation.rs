@@ -1,7 +1,10 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
-//! editor and history untouched so the user can correct the address.
+//! editor and history untouched so the user can correct the address. Leaving
+//! the field restores it.
 use super::transfer::{Change, Transfer};
-use super::{Follow, Kind, Load, Mode, Open, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
+use super::{
+    Follow, Kind, Load, Mode, Open, OpenFile, ReturnFocus, UiColors, Views, msg, strip, tip, tr,
+};
 use crate::chat_view::{Draft, TextEdit};
 use crate::context_menu::matches_shortcut;
 use crate::platform::files;
@@ -19,6 +22,14 @@ enum Visit {
     File,
     History(usize),
     Follow,
+    /// Follow another Files pane, which reports its own errors.
+    Files,
+}
+
+impl Visit {
+    fn follows(self) -> bool {
+        matches!(self, Self::Follow | Self::Files)
+    }
 }
 
 struct History {
@@ -158,15 +169,14 @@ fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
-fn read_folder(path: PathBuf) -> Result<Folder, String> {
-    let mut root = files::canonicalize(&path)
-        .map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))?;
+fn read_folder(path: &Path) -> std::io::Result<Folder> {
+    let mut root = files::canonicalize(path)?;
     let file = root.is_file().then(|| {
         let file = root.clone();
         root.pop();
         file
     });
-    std::fs::read_dir(&root).map_err(|e| msg("Cannot list {}. {}", &[&root.display(), &e]))?;
+    std::fs::read_dir(&root)?;
     Ok(Folder {
         root,
         file,
@@ -319,6 +329,8 @@ impl Views {
             tr("New file")
         };
         let views = cx.weak_entity();
+        // The pane can follow a terminal to another folder in the meantime.
+        let root = self.root.clone();
         Dialog::open(
             title,
             super::display_path(&parent),
@@ -333,21 +345,28 @@ impl Views {
             move |name, dialog, _, cx| {
                 let path = named_path(&parent, &name.unwrap()).map_err(anyhow::Error::msg)?;
                 views.update(cx, |v, cx| {
-                    v.cancel_navigation();
-                    v.pin_directory(cx);
-                    let root = v.root.clone();
+                    let root = root.clone();
                     let job = cx.background_spawn(async move {
-                        create_entry(&root, &path, is_dir).map(|_| path)
+                        create_entry(&root, &path, is_dir).map(|_| (root, path))
                     });
                     cx.spawn(async move |this, cx| {
                         let result = job.await;
                         let _ = this.update(cx, |v, cx| {
                             match result {
-                                Ok(path) => {
+                                Ok((root, path)) => {
                                     v.notice = None;
-                                    v.expand(path.parent().unwrap().to_owned(), cx);
-                                    if !is_dir {
-                                        v.open_file(path, cx);
+                                    if v.root == root {
+                                        v.expand(path.parent().unwrap().to_owned(), cx);
+                                        if !is_dir {
+                                            v.open_file(path, cx);
+                                        }
+                                    } else if !is_dir {
+                                        cx.emit(OpenFile {
+                                            root,
+                                            path,
+                                            how: Open::Go,
+                                            location: None,
+                                        });
                                     }
                                     Dialog::finish(dialog, Ok(()), cx);
                                 }
@@ -464,7 +483,6 @@ impl Views {
                 };
                 views.update(cx, |v, cx| {
                     anyhow::ensure!(!v.busy(), tr("Updating files…"));
-                    v.pin_directory(cx);
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
                     if !matches!(change, Change::Trash)
@@ -499,6 +517,18 @@ impl Views {
         self.nav.address.update(cx, |field, cx| {
             field.set_text(self.root.display().to_string(), cx)
         });
+    }
+
+    /// Name the folder that is shown again, before a command acts on it. After a
+    /// failed request the field still holds the other path.
+    pub(super) fn drop_typed_address(&mut self, cx: &mut Context<Self>) {
+        let field = self.nav.address.read(cx);
+        if self.nav.pending.is_none()
+            && !field.composing()
+            && field.text() != self.root.to_string_lossy()
+        {
+            self.restore_address(cx);
+        }
     }
 
     pub(super) fn cancel_navigation(&mut self) {
@@ -571,6 +601,12 @@ impl Views {
         }
     }
 
+    /// Show the folder of a Files pane. If it is gone, this pane keeps its own.
+    pub(crate) fn follow_files(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.cancel_navigation();
+        self.visit_folder(path, Visit::Files, cx);
+    }
+
     fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         let field = if visit == Visit::File {
             self.nav.file_error = None;
@@ -582,7 +618,14 @@ impl Views {
         let previous = field.read(cx).text().to_owned();
         let git = self.kind == Kind::Git;
         let job = cx.background_spawn(async move {
-            let mut folder = read_folder(path)?;
+            let mut folder = read_folder(&path).map_err(|error| {
+                let reason = if visit == Visit::File {
+                    "Cannot preview {}. {}"
+                } else {
+                    "Cannot list {}. {}"
+                };
+                msg(reason, &[&path.display(), &error])
+            })?;
             if git {
                 folder.file = None;
                 if let Ok((root, _)) = super::data::git::source::location(&folder.root) {
@@ -606,6 +649,8 @@ impl Views {
                     }
                     Ok(folder) => v.show_folder(folder, visit, cx),
                     Err(error) if visit == Visit::File => v.nav.file_error = Some(error),
+                    // The address still names the folder that this pane shows.
+                    Err(_) if visit == Visit::Files => {}
                     Err(error) => v.notice = Some(error),
                 }
                 cx.notify();
@@ -616,7 +661,7 @@ impl Views {
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
         if self.kind == Kind::Git {
-            if visit != Visit::Follow {
+            if !visit.follows() {
                 self.pin_directory(cx);
             }
             if folder.repository {
@@ -652,7 +697,7 @@ impl Views {
     }
 
     fn set_folder(&mut self, root: PathBuf, visit: Visit, cx: &mut Context<Self>) {
-        if visit != Visit::Follow {
+        if !visit.follows() {
             self.pin_directory(cx);
         }
         self.menu = None;
@@ -731,6 +776,11 @@ impl Views {
             .min_w_0()
             .flex_1()
             .capture_key_down(cx.listener(Self::address_key))
+            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+                if !crate::tabs::input_menu::active(w, cx) {
+                    v.drop_typed_address(cx);
+                }
+            }))
             .child(self.nav.address.clone())
     }
 
@@ -844,12 +894,12 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let file = path.join("a b.rs");
         std::fs::write(&file, "fn main() {}").unwrap();
-        let folder = read_folder(file.clone()).unwrap();
+        let folder = read_folder(&file).unwrap();
         assert_eq!(folder.file, Some(file.clone()));
         assert_eq!(folder.root, path);
         let mut history = History::new(&root);
         history.record(&folder.root, Visit::Manual);
-        assert!(read_folder(root.join("missing")).is_err());
+        assert!(read_folder(&root.join("missing")).is_err());
         assert_eq!(history.paths[history.current], path);
         history.record(&root, Visit::History(0));
         history.record(Path::new("/"), Visit::Manual);

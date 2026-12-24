@@ -73,6 +73,18 @@ class PaneMenus(ProjectDesktop):
             wait("still collapsed", lambda: clipboard() == tree_text())
             click(370, 340)
 
+    def test_a_menu_stays_free_of_the_tooltip_of_its_button(self):
+        with self.project_window():
+            popup = (183, 111)
+            # Click Create before its tooltip appears, then rest on it.
+            x("mousemove", 480, 395, "mousemove", 175, 103, "sleep", 0.1, "click", 1)
+            wait("Create menu", lambda: shown(popup))
+            x("sleep", 1.2)
+            self.assertTrue(shown(popup))
+            keys("Escape")
+            wait("closed by Escape", lambda: not shown(popup))
+            click(380, 380)
+
     def test_folder_menu_copies_one_folder(self):
         with self.project_window():
             choose(0, "tree", folder=True)

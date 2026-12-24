@@ -541,6 +541,7 @@ impl Render for Tabs {
         // Each pane paints its own background once. Stacking translucent fills
         // on a tinted window would make the desktop less visible than requested.
         let prefs = cx.global::<crate::theme::Preferences>();
+        let sidebar = self.docks.slots[Side::Left as usize].active().is_some();
         let root = div()
             .size_full()
             .relative()
@@ -550,13 +551,14 @@ impl Render for Tabs {
                 root.child(
                     rect.element()
                         .bg(prefs.pane_background(theme.background.0))
-                        .when(self.is_vacant(), |s| {
+                        // A strip between two docks is too small for it.
+                        .when(self.is_vacant() || rect.w.min(rect.h) >= 260., |s| {
                             s.child(self.wordmark.welcome(
                                 rect,
                                 theme.background,
                                 window,
                                 cx,
-                                Some(super::welcome::workspace_actions(cx)),
+                                Some(super::welcome::workspace_actions(sidebar, cx)),
                             ))
                         })
                         .drag_over::<super::pane_drag::Source>(|s, _, _, cx| {

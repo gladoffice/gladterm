@@ -11,6 +11,7 @@ pub(super) use incoming::Incoming;
 
 use super::{
     Action, Close, Panel, Tabs,
+    dialog::{Dialog, Outcome, Prompt},
     layout::{Axis, GAP, Group, Rect, STRIP, Tile},
     tip,
 };
@@ -20,7 +21,7 @@ use crate::{
     views::{Cd, CloseDocument, Kind, ReturnFocus, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Side {
@@ -827,6 +828,12 @@ impl Tabs {
                         tabs.show_dock(side, w, cx);
                     });
                 }
+                if let Some(message) = self.commit_message([&view], cx) {
+                    return self.ask_discard_message(message, w, cx, move |tabs, w, cx| {
+                        tabs.docks.slots[side as usize].remove(&view);
+                        tabs.show_dock(side, w, cx);
+                    });
+                }
                 let dock = &mut self.docks.slots[side as usize];
                 if let Item::Plugin(name) = &view {
                     self.docks.plugins.remove(name);
@@ -871,6 +878,45 @@ impl Tabs {
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, key, rect, cx))
             })
+    }
+
+    /// The first unused commit message in these views.
+    pub(super) fn commit_message<'a>(
+        &self,
+        items: impl IntoIterator<Item = &'a Item>,
+        cx: &gpui::App,
+    ) -> Option<String> {
+        let mut panes = items.into_iter().filter_map(|i| self.docks.panes.get(i));
+        panes.find_map(|pane| pane.view.read(cx).commit_message(cx))
+    }
+
+    pub(super) fn ask_discard_message(
+        &self,
+        message: String,
+        w: &Window,
+        cx: &mut Context<Self>,
+        next: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let tabs = cx.weak_entity();
+        let next = Rc::new(next);
+        Dialog::open(
+            tr("Commit message"),
+            message,
+            Prompt::Confirm {
+                action: tr("Discard"),
+                warning: Some(tr("Changes you haven’t saved will be discarded.").into()),
+            },
+            w,
+            cx,
+            move |_, _, w, cx| {
+                let (tabs, next) = (tabs.clone(), next.clone());
+                // The dialog first returns the keyboard.
+                w.defer(cx, move |w, cx| {
+                    let _ = tabs.update(cx, |tabs, cx| next(tabs, w, cx));
+                });
+                Ok(Outcome::Done)
+            },
+        );
     }
 
     /// Close a tool wherever it is, and ask about unsaved text first.

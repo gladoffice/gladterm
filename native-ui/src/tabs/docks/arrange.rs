@@ -421,7 +421,7 @@ impl Tabs {
         Ok(())
     }
 
-    /// Close views, but never one with unsaved changes.
+    /// Close views, but never one with unsaved changes or a commit message.
     pub(in crate::tabs) fn close_views(
         &mut self,
         items: &[Item],
@@ -432,6 +432,10 @@ impl Tabs {
         ensure!(
             !self.needs_save(&editors, cx),
             "Save or discard the unsaved changes in the Editor first."
+        );
+        ensure!(
+            self.commit_message(items, cx).is_none(),
+            "Commit or clear the message in Git first."
         );
         for item in items {
             if let Some(side) = self.docks.edge(item) {

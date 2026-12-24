@@ -564,6 +564,13 @@ impl Tabs {
                 }
             }))
             .gap(px(3.));
+        // The active tab keeps its title. In a narrow window it gives way, so
+        // that its close button stays inside the strip.
+        let active_min = if window.viewport_size().width < px(700.) {
+            110.
+        } else {
+            150.
+        };
         // GPUI needs all tab bounds for scrolling and drag insertion. Only
         // build labels, hit targets and icons inside the actual clip region.
         for (index, group) in self.groups.iter().enumerate() {
@@ -595,8 +602,7 @@ impl Tabs {
                         }
                     },
                 )
-                // The active tab keeps the start of its title.
-                .min_w(px(if index == self.group { 110. } else { 40. }))
+                .min_w(px(if index == self.group { active_min } else { 40. }))
                 .h(px(42.))
                 .w(px(if wide { 186. } else { 150. })),
             );

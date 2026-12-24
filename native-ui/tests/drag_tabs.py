@@ -84,7 +84,8 @@ def exercise(api, wid):
     wait("compact icon strip", lambda: "540x866" in x("getwindowgeometry", wid))
     key("ctrl+alt+7", "Session 8")
     wait("last tab active", lambda: screen().getpixel((201, 45)) == classic.BACKGROUND)
-    x("mousemove", 201, 28, "mousedown", 1, "mousemove", 60, 28)
+    # The active tab is wide enough for its title and ×. Drag it by the title.
+    x("mousemove", 160, 28, "mousedown", 1, "mousemove", 60, 28)
     wait("scrolled to Build", split_at_start)
     x("sleep", 0.3, "mouseup", 1, "mousemove", 1200, 980)
     key("ctrl+alt+2", "Session 1 · Build")

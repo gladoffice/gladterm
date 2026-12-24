@@ -120,6 +120,7 @@ pub(super) struct SettingsWindow {
     indexes: indexes::Indexes,
     drag: TitleDrag,
     wordmark: super::welcome::Logo,
+    sections: gpui::ScrollHandle,
 }
 
 impl Tabs {
@@ -287,6 +288,7 @@ impl Tabs {
                             indexes: Default::default(),
                             drag: TitleDrag::Idle,
                             wordmark: Default::default(),
+                            sections: Default::default(),
                         };
                         open(&mut s, w, cx);
                         s
@@ -363,6 +365,9 @@ impl SettingsWindow {
             self.hosts.stop_sharing();
         }
         self.page = page;
+        if let Some(row) = CATALOG.pages.iter().position(|spec| spec.id == page) {
+            self.sections.scroll_to_item(row);
+        }
         w.set_window_title(tr(match page {
             Page::Hosts => "GladTerm · Hosts",
             Page::Plugins => "GladTerm · Plugins",
@@ -598,6 +603,8 @@ impl Render for SettingsWindow {
             .flex_col()
             .flex_1()
             .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.sections)
             .gap(px(2.));
         let hits = self.hits(cx);
         let filtering = self.filtering(cx);
@@ -641,7 +648,8 @@ impl Render for SettingsWindow {
                     .on_click(cx.listener(move |s, _, w, cx| s.select(page, w, cx))),
             );
         }
-        let sidebar = sidebar.child(nav).child(
+        let bar = crate::scrollbar::vertical(&self.sections, cx);
+        let sidebar = sidebar.child(nav).children(bar).child(
             div().flex().flex_none().justify_center().child(
                 super::preferences::button(cx, ui, tr("Reset all"))
                     .tooltip(toolbar::tip(shortcut("Alt+Shift+R")))

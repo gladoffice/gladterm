@@ -5,13 +5,14 @@ pub mod file_icons;
 pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
     permission::{Policy, Rule, Saved},
 };
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::{fs, io::Write, path::PathBuf};
 use tempfile::NamedTempFile;
 
@@ -289,6 +290,10 @@ pub struct Preferences {
     pub use_scheme_background: bool,
     #[serde(skip, default = "library::defaults")]
     pub paint: [library::Parts; 2],
+    /// Entries of the file that this version does not understand. A newer one
+    /// may have written them, so they stay in the file.
+    #[serde(skip)]
+    pub kept: Map<String, Value>,
 }
 impl gpui::Global for Preferences {}
 
@@ -376,6 +381,7 @@ impl Default for Preferences {
             files: Default::default(),
             use_scheme_background: true,
             paint: library::defaults(),
+            kept: Map::new(),
         }
     }
 }
@@ -425,6 +431,46 @@ fn point_agents(dir: &std::path::Path) {
     ] {
         if let Ok(mut file) = fs::File::create_new(dir.join(name)) {
             let _ = file.write_all(text.as_bytes());
+        }
+    }
+}
+
+/// Take the entries that do not fit out of a settings file, one by one.
+fn set_aside(
+    entries: &mut Map<String, Value>,
+    fits: &dyn Fn(Map<String, Value>) -> bool,
+) -> Map<String, Value> {
+    let mut kept = Map::new();
+    for (key, value) in std::mem::take(entries) {
+        let one = |value: Value| fits(Map::from_iter([(key.clone(), value)]));
+        if one(value.clone()) {
+            entries.insert(key, value);
+            continue;
+        }
+        if let Value::Object(mut inner) = value.clone() {
+            let aside = set_aside(&mut inner, &|part| one(part.into()));
+            if one(inner.clone().into()) {
+                entries.insert(key.clone(), inner.into());
+                kept.insert(key, aside.into());
+                continue;
+            }
+        }
+        kept.insert(key, value);
+    }
+    kept
+}
+
+/// Put them back, except for settings that have changed since.
+fn put_back(entries: &mut Map<String, Value>, kept: &Map<String, Value>, fallback: &Value) {
+    for (key, value) in kept {
+        match (entries.get_mut(key), value) {
+            (Some(Value::Object(inner)), Value::Object(part)) => {
+                put_back(inner, part, &fallback[key]);
+            }
+            (Some(current), _) if *current != fallback[key] => {}
+            _ => {
+                entries.insert(key.clone(), value.clone());
+            }
         }
     }
 }
@@ -518,18 +564,18 @@ impl Preferences {
 
     /// The saved settings, or the defaults without a file.
     pub fn load() -> Result<Self> {
-        Ok(Self::read()?.map_or_else(Self::default, |(settings, _)| settings))
+        Ok(Self::read()?.map_or_else(Self::default, |(settings, ..)| settings))
     }
 
     /// The saved settings. Without a file the values in use count, not the
     /// defaults, because a change of the file applies to all windows.
     pub fn saved_or(in_use: impl FnOnce() -> Self) -> Result<Self> {
-        Ok(Self::read()?.map_or_else(in_use, |(settings, _)| settings))
+        Ok(Self::read()?.map_or_else(in_use, |(settings, ..)| settings))
     }
 
     /// Load at startup. This is the only place that creates the file.
     pub fn start() -> Result<Self> {
-        if let Some((settings, _)) = Self::read()? {
+        if let Some((settings, ..)) = Self::read()? {
             return Ok(settings);
         }
         let settings = Self::default();
@@ -546,9 +592,105 @@ impl Preferences {
         Ok(settings)
     }
 
-    /// The saved settings and what is wrong with their themes. `None` without
-    /// a file.
-    pub fn read() -> Result<Option<(Self, Option<String>)>> {
+    fn strict(bytes: &[u8], name: &str) -> Result<Self> {
+        let settings: Self = serde_json::from_slice(bytes)
+            .map_err(|e| anyhow!("{} · {e}", msg("Fix JSON in {}", &[&name])))?;
+        settings
+            .validate()
+            .map_err(|e| anyhow!("{} · {e}", msg("Edit {}", &[&name])))?;
+        Ok(settings)
+    }
+
+    /// Read a settings file, also one of a newer version. Entries that do not
+    /// fit are kept aside and count as missing. The error then names the first.
+    pub fn parse(bytes: &[u8], name: &str) -> Result<(Self, Option<anyhow::Error>)> {
+        let error = match Self::strict(bytes, name) {
+            Ok(settings) => return Ok((settings, None)),
+            Err(e) => e,
+        };
+        let Ok(mut entries) = serde_json::from_slice::<Map<_, _>>(bytes) else {
+            return Err(error);
+        };
+        let read = |entries: Map<_, _>| serde_json::from_value::<Self>(entries.into());
+        let kept = set_aside(&mut entries, &|entry| {
+            read(entry).is_ok_and(|settings| settings.validate().is_ok())
+        });
+        let fallback = serde_json::to_value(Self::fallback(&kept))?;
+        for key in kept.keys().filter(|key| !fallback[key].is_null()) {
+            entries.entry(key).or_insert_with(|| fallback[key].clone());
+        }
+        let mut settings = read(entries)?;
+        settings.kept = kept;
+        Ok((settings, Some(error)))
+    }
+
+    /// What counts instead of the entries set aside. Permissions follow the
+    /// service, which refuses what it does not understand.
+    fn fallback(kept: &Map<String, Value>) -> Self {
+        let policy: Policy = serde_json::from_value(kept.clone().into()).unwrap_or_default();
+        Self {
+            agent_layout: policy.layout,
+            agent_read: policy.read,
+            agent_input: policy.input,
+            agent_manage: policy.manage,
+            agent_permissions: policy.saved,
+            ..Self::default()
+        }
+    }
+
+    /// Read an edit of these settings. Entries that were set aside before can
+    /// stay, but a new one is a mistake.
+    pub fn parse_edit(&self, text: &str) -> Result<Self> {
+        let (edited, error) = Self::parse(text.as_bytes(), "settings.json")?;
+        match error {
+            Some(e) if !edited.keeps_only(self) => Err(e),
+            _ => Ok(edited),
+        }
+    }
+
+    /// Whether the other settings already had every entry that is set aside.
+    pub fn keeps_only(&self, other: &Self) -> bool {
+        !self.kept.is_empty() && self.kept.iter().all(|(k, v)| other.kept.get(k) == Some(v))
+    }
+
+    /// Say which entries of the file do not count.
+    pub fn kept_notice(&self) -> Option<String> {
+        let names: Vec<_> = self
+            .kept
+            .iter()
+            .flat_map(|(key, value)| match value {
+                // Only parts of it are unknown.
+                Value::Object(parts) if key == "files" => parts
+                    .keys()
+                    .map(|part| format!("{key}.{part}"))
+                    .collect::<Vec<_>>(),
+                _ => vec![key.clone()],
+            })
+            .collect();
+        (!names.is_empty()).then(|| {
+            msg(
+                "This version does not use these entries in settings.json: {}. They stay in the file.",
+                &[&names.join(", ")],
+            )
+        })
+    }
+
+    /// The content of settings.json.
+    pub fn to_json(&self) -> serde_json::Result<String> {
+        if self.kept.is_empty() {
+            return serde_json::to_string_pretty(self);
+        }
+        let fallback = serde_json::to_value(Self::fallback(&self.kept))?;
+        let mut all = serde_json::to_value(self)?;
+        if let Value::Object(entries) = &mut all {
+            put_back(entries, &self.kept, &fallback);
+        }
+        serde_json::to_string_pretty(&all)
+    }
+
+    /// The saved settings, what is wrong with their themes and with entries
+    /// that were set aside. `None` without a file.
+    pub fn read() -> Result<Option<(Self, Option<String>, Option<anyhow::Error>)>> {
         let path = Self::path()?;
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -557,13 +699,9 @@ impl Preferences {
                 return Err(e).with_context(|| msg("Check permissions for {}", &[&path.display()]));
             }
         };
-        let mut settings: Self = serde_json::from_slice(&bytes)
-            .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
+        let (mut settings, error) = Self::parse(&bytes, &path.display().to_string())?;
         let problem = settings.load_themes();
-        settings
-            .validate()
-            .with_context(|| msg("Edit {}", &[&path.display()]))?;
-        Ok(Some((settings, problem)))
+        Ok(Some((settings, problem, error)))
     }
 
     fn stage(path: &std::path::Path, bytes: &[u8]) -> Result<NamedTempFile> {
@@ -576,13 +714,93 @@ impl Preferences {
 
     pub fn save(&self) -> Result<()> {
         let path = Self::path()?;
-        write(&path, &serde_json::to_vec_pretty(self)?, true)
+        write(&path, self.to_json()?.as_bytes(), true)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_of_a_newer_version_load_and_stay_in_the_file() {
+        let newer = serde_json::json!({
+            "font_size": 16,
+            "future": {"depth": 2},
+            "empty": {},
+            "cursor_shape": "laser",
+            "wheel_lines": 900,
+            "agent_layout": "never",
+            "agent_read": "allow",
+            "agent_permissions": [{"agent": "a", "level": "read"}, {"agent": "b", "level": "new"}],
+            "files": {"hidden": true, "mode": "galaxy", "depth": 2},
+        });
+        let read = |value: &Value| {
+            Preferences::parse(value.to_string().as_bytes(), "settings.json").unwrap()
+        };
+        let (mut settings, error) = read(&newer);
+        assert!(error.is_some());
+        let default = Preferences::default();
+        assert_eq!((settings.font_size, settings.wheel_lines), (16, 3));
+        assert!(settings.cursor_shape == default.cursor_shape);
+        assert!(settings.files.hidden && settings.files.mode == default.files.mode);
+        // The service decides the same.
+        assert!(settings.agent_layout == Rule::Deny && settings.agent_read == Rule::Allow);
+        assert_eq!(settings.agent_permissions.len(), 1);
+        let notice = settings.kept_notice().unwrap();
+        for name in ["files.depth", "files.mode", "future", "wheel_lines"] {
+            assert!(notice.contains(name), "{notice}");
+        }
+        assert!(!notice.contains("font_size"));
+
+        // Saving another setting loses nothing.
+        settings.font_size = 18;
+        let saved: Value = serde_json::from_str(&settings.to_json().unwrap()).unwrap();
+        for (key, value) in newer.as_object().unwrap() {
+            match key.as_str() {
+                "font_size" => assert_eq!(saved[key], 18),
+                "files" => {
+                    let parts = value.as_object().unwrap();
+                    assert!(parts.iter().all(|(part, value)| saved[key][part] == *value));
+                }
+                _ => assert_eq!(saved[key], *value, "{key}"),
+            }
+        }
+        let (again, _) = read(&saved);
+        assert!(again == settings && again.keeps_only(&settings));
+
+        // A new choice replaces only its own entry.
+        settings.wheel_lines = 7;
+        let saved: Value = serde_json::from_str(&settings.to_json().unwrap()).unwrap();
+        assert!(saved["wheel_lines"] == 7 && saved["cursor_shape"] == "laser");
+    }
+
+    #[test]
+    fn mistakes_in_an_edit_are_still_errors() {
+        for broken in ["{", "[]", "7"] {
+            assert!(Preferences::parse(broken.as_bytes(), "settings.json").is_err());
+        }
+        let default = Preferences::default();
+        for wrong in [
+            r#"{"font_siz":16}"#,
+            r#"{"font_size":9}"#,
+            r#"{"files":{"mod":1}}"#,
+        ] {
+            assert!(default.parse_edit(wrong).is_err(), "{wrong}");
+        }
+        let text = r#"{"future":1,"font_size":16}"#;
+        let (old, _) = Preferences::parse(text.as_bytes(), "settings.json").unwrap();
+        // The entry was there before. It can stay or go, but not change.
+        assert_eq!(
+            old.parse_edit(r#"{"future":1,"font_size":20}"#)
+                .unwrap()
+                .font_size,
+            20
+        );
+        assert!(old.parse_edit("{}").unwrap().kept.is_empty());
+        assert!(old.parse_edit(r#"{"future":2}"#).is_err());
+        assert!(old.parse_edit(r#"{"future":1,"font_siz":20}"#).is_err());
+    }
 
     #[test]
     fn terminal_background_defaults_to_opaque_and_accepts_50_to_100_percent() {

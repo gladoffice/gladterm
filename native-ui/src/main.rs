@@ -983,6 +983,7 @@ fn run() -> Result<()> {
     i18n::set_language(preferences.language);
     // Repeat the check in the user's language to explain any default colors.
     let theme_error = preferences.load_themes();
+    let notice = theme_error.or_else(|| preferences.kept_notice());
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(
@@ -1033,7 +1034,7 @@ fn run() -> Result<()> {
             eprintln!("Cannot load bundled fonts: {e}");
         }
         cx.set_global(preferences);
-        if let Some(message) = theme_error {
+        if let Some(message) = notice {
             cx.set_global(theme::LoadNotice(message));
         }
         views::icons::Icons::install(cx);

@@ -46,11 +46,6 @@ impl Page {
     }
 }
 
-fn parse(text: &str) -> anyhow::Result<Preferences> {
-    serde_json::from_str(text)
-        .map_err(|e| anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"settings.json"])))
-}
-
 // A theme whose file is missing keeps its ID and the default colors, as at
 // startup. Refuse one only if this edit introduced it.
 pub(super) fn select_themes(
@@ -70,7 +65,8 @@ pub(super) fn select_themes(
 }
 
 pub(super) fn on_disk() -> anyhow::Result<Preferences> {
-    parse(&Page::Appearance.read_file()?)
+    let text = Page::Appearance.read_file()?;
+    Ok(Preferences::parse(text.as_bytes(), "settings.json")?.0)
 }
 
 pub(super) fn unreadable(error: &anyhow::Error) -> String {
@@ -90,9 +86,9 @@ pub(super) fn changed(page: Page) -> String {
 impl Editor {
     pub(super) fn read_edits(&mut self, cx: &App) -> anyhow::Result<()> {
         if let Some(source) = &self.source {
-            let mut options = parse(&source.field.read(cx).file().to_string())?;
+            let text = source.field.read(cx).file().to_string();
+            let mut options = self.options.parse_edit(&text)?;
             select_themes(&mut options, &self.options, &self.library)?;
-            options.validate()?;
             if options.file_icons != self.options.file_icons {
                 let id = &options.file_icons;
                 self.icons = Icons::new(id, self.icon_library.get(id)?);
@@ -196,7 +192,7 @@ impl SettingsWindow {
                 cx.notify();
                 return;
             }
-            serde_json::to_string_pretty(&editor.options).unwrap()
+            editor.options.to_json().unwrap()
         };
         if page == Page::Hosts {
             self.hosts.stop_sharing();

@@ -23,7 +23,7 @@ use crate::{
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{
     commands::{
-        Failure, FilePath, Nothing,
+        Code, Failure, FilePath, Nothing,
         settings::{
             AcpAgent, AcpAgents, AcpCheck, Applies, Exported, Font, FontList, InWindow, Page,
             Setting, SettingChange, SettingChanges, SettingList, hide_secrets,
@@ -677,6 +677,10 @@ impl Tabs {
                     Err(_) => new.clone(),
                 };
                 if agent {
+                    // A newer version may have saved a rule for agents there.
+                    if let Some(notice) = old.kept_notice() {
+                        return Err(Failure::new(Code::Denied, notice).into());
+                    }
                     check_protected(&outside::values(&old), &outside::values(&new))?;
                 }
                 self.reset_settings(w, cx)?;
@@ -711,7 +715,6 @@ fn show_agent(id: &str, cx: &mut gpui::App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gladterm_control::commands::Code;
 
     fn saved() -> Saved {
         let defaults = outside::values(&Preferences::default());

@@ -1,6 +1,6 @@
 //! Process details from the process table and the memory of a process.
 use super::Identity;
-use crate::job::{Entry, kill, open, snapshot};
+use crate::job::{Entry, open, snapshot};
 use std::{
     ffi::{OsString, c_void},
     io,
@@ -26,7 +26,7 @@ use windows_sys::{
             Threading::{
                 GetCurrentProcess, GetProcessTimes, OpenProcessToken, PROCESS_BASIC_INFORMATION,
                 PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-                PROCESS_VM_READ, QueryFullProcessImageNameW,
+                PROCESS_TERMINATE, PROCESS_VM_READ, QueryFullProcessImageNameW, TerminateProcess,
             },
         },
         UI::Shell::CommandLineToArgvW,
@@ -42,18 +42,30 @@ pub fn open_to_wait(pid: u32) -> io::Result<OwnedHandle> {
 
 /// End a program and what it started, but not a program with its own windows.
 pub fn kill_tree(pid: u32) {
+    // No other program can get the number of a process while its handle is open.
+    let hold = |pid| open(pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION);
+    let Some(process) = hold(pid) else { return };
     let table = snapshot();
-    let mut tree = vec![pid];
+    let mut tree = vec![(pid, process)];
     let mut next = 0;
-    while let Some(parent) = tree.get(next).copied() {
+    while let Some((parent, _)) = tree.get(next) {
+        let parent = *parent;
         next += 1;
         for child in children(&table, parent) {
-            if !tree.contains(&child.pid) {
-                tree.push(child.pid);
+            // The number can belong to another program since the list was made.
+            if !tree.iter().any(|(pid, _)| *pid == child.pid)
+                && let Some(process) = hold(child.pid)
+                && basic(&process)
+                    .is_some_and(|info| info.InheritedFromUniqueProcessId as u32 == parent)
+            {
+                tree.push((child.pid, process));
             }
         }
     }
-    tree.into_iter().for_each(kill);
+    for (_, process) in tree {
+        // SAFETY: the handle is open.
+        unsafe { TerminateProcess(process.as_raw_handle(), 1) };
+    }
 }
 
 /// When a process started, or None after its end.

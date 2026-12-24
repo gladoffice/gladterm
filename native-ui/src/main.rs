@@ -946,6 +946,9 @@ fn run() -> Result<()> {
         let message = args.next().context(usage)?;
         return Ok(async_io::block_on(platform::portal::notify(&message))?);
     }
+    if path == views::CHECK_SVG {
+        return views::check_svg();
+    }
     if path == "--install-plugin" {
         return plugins::install_piped(&args.collect::<Vec<_>>());
     }

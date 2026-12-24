@@ -1,5 +1,6 @@
 //! Only the selected file is inspected. Text and ordinary image files do not
-//! start a helper process. A failed preview leaves the byte editor available.
+//! start a helper process, except for an SVG with patterns or the like. A
+//! failed preview leaves the byte editor available.
 use super::{browser::tool, image::Picture, *};
 use crate::chat_view::{Draft, TextEdit};
 use std::fs::File;

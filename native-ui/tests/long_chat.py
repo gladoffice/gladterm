@@ -292,6 +292,9 @@ end
         answer("Replay Answer 2")
         assert original()["pid"] == session["pid"]
         x("type", "Still here")
+        # Sending from far above shows the message and its reply.
+        drag(936, 686, 94)
+        wait("scrolled up", lambda: screen().getpixel((936, 111))[1] > 55)
         submit("Still here", 3)
 
         # Claude submits the result of a background task by itself. The next

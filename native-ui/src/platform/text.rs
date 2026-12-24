@@ -2,7 +2,7 @@
 //! its line cache and wrapping, leaving the window system unchanged.
 use crate::{
     fonts,
-    spacing::{Spacing, mono_cell},
+    spacing::{self, Spacing, mono_cell},
 };
 use futures_channel::oneshot;
 use gpui::*;
@@ -225,6 +225,8 @@ impl Platform for Desktop {
 
 impl PlatformTextSystem for Text {
     fn font_id(&self, font: &Font) -> Result<FontId> {
+        let literal = spacing::unmark(font);
+        let font = literal.as_ref().unwrap_or(font);
         let id = self.inner.font_id(font)?;
         if let Some(mode) = Spacing::resolve(font, id, self.inner.as_ref()) {
             self.spacing.write().unwrap().insert(id, mode);
@@ -239,11 +241,21 @@ impl PlatformTextSystem for Text {
             .then(|| self.split_icons(text, runs));
         let shaped = split.as_deref().unwrap_or(runs);
         let mut line = self.inner.layout_line(text, size, shaped);
-        if !text.is_ascii()
-            && let Some(run) = runs.first()
-            && let Some(mode) = self.spacing.read().unwrap().get(&run.font_id).copied()
-        {
-            mode.apply(text, &mut line);
+        if text.is_ascii() {
+            return line;
+        }
+        let modes = self.spacing.read().unwrap();
+        if let Some(mode) = runs.first().and_then(|run| modes.get(&run.font_id)) {
+            let mut start = 0;
+            let mut prose = Vec::new();
+            for run in runs {
+                let end = start + run.len;
+                if modes.get(&run.font_id).is_some_and(|mode| mode.replaces()) {
+                    prose.push(start..end);
+                }
+                start = end;
+            }
+            mode.apply(text, &prose, &mut line);
         }
         line
     }
@@ -292,6 +304,50 @@ mod tests {
     fn glyphs(line: &LineLayout) -> Vec<(usize, GlyphId)> {
         let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
         glyphs.map(|glyph| (glyph.index, glyph.id)).collect()
+    }
+
+    #[test]
+    fn names_keep_their_spaces_and_so_does_code_in_prose() {
+        let system = system();
+        let p = crate::theme::Preferences::default();
+        let width = |text: &str, font: &Font| shape(&system, text, font.clone()).width;
+        for face in [
+            fonts::Face::Interface,
+            fonts::Face::Pane,
+            fonts::Face::Chat,
+            fonts::Face::Input,
+            fonts::Face::Bar,
+            fonts::Face::Status,
+        ] {
+            let font = face.font(&p);
+            assert!(width("工作 folder", &font) > width("工作folder", &font));
+        }
+        let mut prose = fonts::Face::Chat.font(&p);
+        prose.features = fonts::Face::prose(&p);
+        let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.01);
+        let spaced = width("工作 folder", &prose);
+        assert!(near(spaced, width("工作folder", &prose)));
+
+        let mut code = prose.clone();
+        code.family = spacing::literal(&code.family);
+        let mixed = |text: &str| {
+            let run = |len, font: &Font| TextRun {
+                len,
+                font: font.clone(),
+                color: black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let start = "第 3 行 ".len();
+            let runs = [run(start, &prose), run(text.len() - start, &code)];
+            system.layout_line(text, px(16.), &runs, None)
+        };
+        let line = mixed("第 3 行 工作 folder");
+        let compact = mixed("第 3 行 工作folder");
+        assert!(line.width > compact.width);
+        let start = "第 3 行 ".len();
+        assert!(near(line.x_for_index(start), compact.x_for_index(start)));
     }
 
     #[test]

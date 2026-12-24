@@ -150,7 +150,7 @@
     "normalize_spaces": {
       "type": "boolean",
       "title": "Apply automatic spacing to existing spaces between CJK and Latin text or numbers",
-      "description": "With automatic spacing on, display a single ordinary space at these boundaries as the same narrow gap. Copied text stays unchanged.",
+      "description": "With automatic spacing on, sentences in Chat replies display a single ordinary space at these boundaries as the same narrow gap. Names, paths, code and input show every space.",
       "default": true
     },
     "font_family": {

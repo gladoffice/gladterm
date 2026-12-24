@@ -96,7 +96,7 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 **Automatic spacing between CJK and Latin text** adds a gap of one eighth of a full-width character between CJK text and adjacent letters or decimal digits. It applies to the interface, Chat body, input fields and status line. The editor, terminal and fenced code blocks keep their own spacing.
 
-**Apply automatic spacing to existing spaces between CJK and Latin text or numbers** makes a single ordinary space at the same boundary look like that gap. For example, `第3行` and `第 3 行` look alike. Repeated spaces, tabs, nonbreaking spaces and full-width spaces keep their widths. Both spacing switches default to on. Normalization has no effect when automatic spacing is off. Copying or saving preserves the original text.
+**Apply automatic spacing to existing spaces between CJK and Latin text or numbers** makes a single ordinary space at the same boundary look like that gap in the sentences of Chat replies. For example, `第3行` and `第 3 行` look alike. Repeated spaces, tabs, nonbreaking spaces and full-width spaces keep their widths. Names, paths, links, code, tables, your own messages, input fields and the rest of the interface show every space. Both spacing switches default to on. Normalization has no effect when automatic spacing is off. Copying or saving preserves the original text.
 
 ## Fonts & layout
 

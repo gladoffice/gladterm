@@ -1,6 +1,8 @@
 //! App-local typefaces. Regional families in the collection share their outlines.
 use crate::{i18n::Language, platform::fonts::EMOJI, theme::Preferences};
-use gpui::{Font, FontFallbacks, HighlightStyle, SharedString, StyledText, TextSystem};
+use gpui::{
+    Font, FontFallbacks, FontFeatures, HighlightStyle, SharedString, StyledText, TextSystem,
+};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
 
@@ -198,8 +200,13 @@ impl Face {
             Self::Status => (&p.status_family, &p.status_fallbacks, p.status_ligatures),
         };
         let mut font = p.with_fallbacks(primary.clone(), extra);
-        font.features = crate::spacing::features(self, p, primary, ligatures);
+        font.features = crate::spacing::features(self, p, primary, ligatures, false);
         font
+    }
+
+    /// The features for a reply in Chat, which can adjust its spaces.
+    pub fn prose(p: &Preferences) -> FontFeatures {
+        crate::spacing::features(Self::Chat, p, &p.chat_family, p.chat_ligatures, true)
     }
 }
 

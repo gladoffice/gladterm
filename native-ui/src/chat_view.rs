@@ -756,6 +756,28 @@ impl ChatView {
         )
     }
 
+    /// Whether a row is a sentence of the agent. Everything else can hold names,
+    /// paths or words of the user, which show every space.
+    fn is_prose(&self, index: usize, section: usize, style: &str, gutter: Option<Gutter>) -> bool {
+        let s = &self.layout.sections[section];
+        let others = [
+            "user-",
+            crate::worker::notice::ID,
+            crate::worker::PLAN,
+            crate::worker::calls::ID,
+        ];
+        gutter.is_none()
+            && s.kind == SectionKind::Card
+            && !self.layout.alternate(section)
+            && !others.iter().any(|&id| s.id.starts_with(id))
+            && match style {
+                "body" | "title" => true,
+                // The name of a file can stand above its code.
+                "label" => self.layout.code_below(index) == 0,
+                _ => false,
+            }
+    }
+
     /// `speaking` is the row at the top while assistive technology is active.
     fn render_row(
         &self,
@@ -801,6 +823,9 @@ impl ChatView {
             paragraph(style, cx.global())
                 .when(light, |s| s.text_color(rgb(theme.background.ink(0xd0dbe9))))
         };
+        let prefs = cx.global::<crate::theme::Preferences>();
+        let prose =
+            section.is_some_and(|i| chat.is_some() && self.is_prose(index, i, style, gutter));
         let mut spans = Vec::new();
         for (range, part) in fragments(block, marks) {
             let selected = self
@@ -827,12 +852,24 @@ impl ChatView {
                 continue;
             }
             let code = matches!(style, "code" | "added" | "removed");
-            let styled = paint::fragment(&block.text, range.clone(), marks, selected, light, code);
+            // A link shows an address or a path.
+            let prose = prose && matches!(part, Fragment::Text);
+            let family = prose.then_some(prefs.chat_family.as_str());
+            let styled = paint::fragment(
+                &block.text,
+                range.clone(),
+                marks,
+                selected,
+                light,
+                code,
+                family,
+            );
             spans.push((range.start, styled.layout().clone()));
             let text = div()
                 .flex_none()
                 .max_w_full()
                 .whitespace_normal()
+                .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
                 .child(styled);
             line = if matches!(part, Fragment::Link(_)) {
                 self.link(row, line, text, range, light, cx)

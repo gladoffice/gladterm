@@ -1034,9 +1034,9 @@ impl Tabs {
                                                 .text_color(rgb(ui.on_accent))
                                                 .hover(|s| s.bg(rgb(ui.accent_hover)))
                                         } else {
-                                            s.bg(rgb(0x432733))
-                                                .text_color(rgb(0xffb2b5))
-                                                .hover(|s| s.bg(rgb(0x61313a)))
+                                            s.bg(rgb(ui.danger))
+                                                .text_color(rgb(ui.error))
+                                                .hover(|s| s.bg(rgb(ui.danger_hover)))
                                         }
                                     })
                                     .child(tr(action))

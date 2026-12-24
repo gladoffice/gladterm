@@ -103,6 +103,9 @@ pub struct Theme {
 pub struct UiColors {
     pub warning: u32,
     pub error: u32,
+    /// A button that ends or discards something. Its text has the color `error`.
+    pub danger: u32,
+    pub danger_hover: u32,
     pub panel: u32,
     pub field: u32,
     pub popup: u32,
@@ -141,6 +144,8 @@ impl Theme {
         UiColors {
             warning: if base.is_light() { 0x8c4a03 } else { 0xffd69a },
             error: if base.is_light() { 0xaa263a } else { 0xffb2b5 },
+            danger: if base.is_light() { 0xf8dde0 } else { 0x432733 },
+            danger_hover: if base.is_light() { 0xf2c9ce } else { 0x61313a },
             panel: base.0,
             field: self.background.0,
             popup: self.toolbar.0,

@@ -1101,9 +1101,9 @@ impl SessionRow {
                 .rounded_md()
                 .px_1()
                 .py_1()
-                .bg(rgb(0x432733))
-                .hover(|s| s.bg(rgb(0x61313a)))
-                .text_color(rgb(0xffb2b5))
+                .bg(rgb(ui.danger))
+                .hover(|s| s.bg(rgb(ui.danger_hover)))
+                .text_color(rgb(ui.error))
                 .map(|s| {
                     if narrow {
                         s.tooltip(tip(tr(end_label))).child(if finished {

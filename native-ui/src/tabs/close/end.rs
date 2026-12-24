@@ -183,7 +183,7 @@ impl Tabs {
                     .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel")), &self.panel_first, cx)
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.dismiss_panel(w,cx))))
                 .when(allowed, |s| s.child(stop(div().id("end-tab").role(gpui::Role::Button).aria_label(tr(if single {"End session"} else {"End sessions"})).cursor_pointer().rounded_md().py_1().px_3()
-                    .bg(rgb(0x432733)).text_color(rgb(0xffb2b5)).hover(|s| s.bg(rgb(0x61313a)))
+                    .bg(rgb(ui.danger)).text_color(rgb(ui.error)).hover(|s| s.bg(rgb(ui.danger_hover)))
                     .child(tr(if single {"End session"} else {"End sessions"})), cx)
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.confirm_end_tab(w,cx))))))
     }

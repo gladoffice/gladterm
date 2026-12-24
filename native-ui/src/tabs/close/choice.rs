@@ -547,9 +547,9 @@ impl Tabs {
                 .child(control(Action::Cancel, "Cancel"))
                 .child(
                     control(Action::End, "End session")
-                        .bg(rgb(0x432733))
-                        .text_color(rgb(0xffb2b5))
-                        .hover(|s| s.bg(rgb(0x61313a))),
+                        .bg(rgb(ui.danger))
+                        .text_color(rgb(ui.error))
+                        .hover(|s| s.bg(rgb(ui.danger_hover))),
                 )
                 .when(!choice.automatic, |row| {
                     row.child(

@@ -473,13 +473,14 @@ impl Conversation {
         )
         .child(facts)
         .child(
-            // The same line as the border of the window.
+            // The color of the window border is too close to this background.
             div()
                 .flex()
                 .flex_1()
                 .min_h_0()
+                .p_1()
                 .border_1()
-                .border_color(rgb(Theme::get(cx).divider().0))
+                .border_color(rgb(ui.border))
                 .rounded_md()
                 .overflow_hidden()
                 .child(

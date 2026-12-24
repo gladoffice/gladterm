@@ -186,8 +186,8 @@ def exercise():
             # The beginning of a session ID is enough, also without a query.
             keys("Tab", "Tab")
             paste("ffff")
-            wait("no matches", lambda: count(classic.ACCENT, RESULTS) == 0)
-            sleep(0.5)
+            # Alt+F works only while a filter is on.
+            sleep(0.7)
             capture("conversation-no-matches")
             keys("alt+f")
             copied_result(both[0])

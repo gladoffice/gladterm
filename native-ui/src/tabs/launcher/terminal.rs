@@ -47,7 +47,7 @@ pub fn only(name: &str) -> bool {
 }
 
 /// What starts this program. Claude Code and Codex also send events.
-pub(super) fn reader(program: &str) -> String {
+pub fn reader(program: &str) -> String {
     match program {
         "claude" | "codex" => program.into(),
         _ => format!("tui:{program}"),

@@ -12,13 +12,18 @@ impl Tabs {
         &self,
         keys: &HashSet<u64>,
         mode: wire::End,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> impl Future<Output = Ended> + use<> {
+        // The agents take what is known about them along.
+        self.read_closing_agents(keys, cx);
         // Keep the original channels. Never reacquire a session by its numeric ID.
         let requests: Vec<_> = self
             .closing_sessions(keys)
             .map(|(key, page)| {
                 let page = page.read(cx);
+                if self.on_this_computer(&page.route) {
+                    page.view.note_folder();
+                }
                 (*key, session_label(page), page.view.end(mode))
             })
             .collect();
@@ -111,6 +116,7 @@ impl Tabs {
                 let blocked = window && tabs.search_saving(cx);
                 if blocked || !failed.is_empty() {
                     if !ended.is_empty() {
+                        tabs.remember_closed(&ended, cx);
                         tabs.remove_pages(&ended, w, cx);
                     }
                     let error = (!failed.is_empty()).then(|| Panel::ViewError(failed.join("\n")));

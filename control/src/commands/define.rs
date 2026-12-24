@@ -98,10 +98,10 @@ macro_rules! requests {
 /// Define the names that an argument accepts.
 #[allow(unused_macros)]
 macro_rules! choices {
-    ($(#[$meta:meta])* pub enum $name:ident { $($variant:ident $text:literal,)+ }) => {
+    ($(#[$meta:meta])* pub enum $name:ident { $($(#[$attr:meta])* $variant:ident $text:literal,)+ }) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-        pub enum $name { $(#[serde(rename = $text)] $variant,)+ }
+        pub enum $name { $($(#[$attr])* #[serde(rename = $text)] $variant,)+ }
 
         impl $crate::commands::Value for $name {
             const KIND: $crate::commands::Kind =

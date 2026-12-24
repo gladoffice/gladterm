@@ -93,8 +93,7 @@ def exercise(api, wid):
     open_session(6)
     title(wid, "Session 6")
     attached(4, 5, 6)
-    tab_menu(112)
-    click(180, 122)  # Close tab at the pointer
+    tab_menu(112, "End", "Up", "Up", "Up")  # Close tab at the pointer
     attached(6)
 
     palette(wid, "pane.split_right", "Session 7")

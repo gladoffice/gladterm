@@ -12,9 +12,9 @@ from workspace import palette, send, title
 from tests.test_daemon import visible
 
 
-def end_tab(wid, left):
+def end_tab(wid, left, *up):
     x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
-    x("key", "Home", "Down", "Down", "Down", "Return")
+    x("key", "End", "Up", *up, "Return")
     title(wid, "End session")
 
 
@@ -73,7 +73,7 @@ def retained_draft():
         x("key", "ctrl+shift+t")
         title(wid, "Session 2")
         # A surviving tab avoids refreshing Sessions, which also prunes drafts.
-        end_tab(wid, 110)
+        end_tab(wid, 110, "Up")  # Past "Close tabs to the right"
         wait(
             "draft loss warning",
             lambda: count((255, 214, 154), (205, 385, 725, 525)) > 10,

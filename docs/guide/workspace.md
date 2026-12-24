@@ -15,6 +15,9 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
 | Find tabs and panes by label, session number or SSH destination, or search their output | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **Alt+A** for all sessions, **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
+| Mark a tab with a color | Right-click the tab and choose **Tab color** |
+| Open a copy of a tab | Right-click the tab and choose [**Duplicate tab**](#duplicate-a-tab) |
+| Bring back a closed tab | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Give a pane its own tab | Drag its header or terminal grip to **New tab** in the title bar |
 | Move a tab or pane to a separate window | Drag it to [**New window**](#move-work-to-another-window) in the title bar |
@@ -26,6 +29,12 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 Drag the empty part of the title bar to move the window. Dragging a maximized window restores its normal size. Double-click empty space to toggle maximization.
 
 Dragging a tab moves its name and all its panes together. You can move a background tab while keeping the current pane focused. In a narrow window, tabs hide the close button and then the title as space runs out. Hover for the full name or press **Ctrl+Alt+P** to find a tab.
+
+A tab color is a light tint with a line along the bottom of the tab. It suits light and dark themes, moves with the tab to other windows and returns with the saved layout. Choose **None** to remove it. In a script, use `gladterm tab color blue`.
+
+### Duplicate a tab
+
+**Duplicate tab** opens a tab beside the original with the same splits, name, color and text size. Every terminal in it is a new shell in the current folder of the original. An agent started from GladTerm opens the same launcher with a new conversation. A program or an agent that you started in a shell does not start again, because GladTerm never repeats a command. Files, Editor, Git and Sessions show the same folder or files. Unsaved text stays in the original. Inbox and Lua views are left out. The command line has `gladterm tab duplicate`.
 
 ### Launch a tab or split
 
@@ -89,6 +98,19 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
 Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
+
+### Reopen a closed tab
+
+Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen closed tab**. The last closed tab returns to its position with its splits, name and color. Repeat to go further back. Each window remembers its last 10 closed tabs, in memory only.
+
+| When you closed the tab | What returns |
+|---|---|
+| You kept the session running | The same session. If another window controls it now, you watch it. |
+| You ended the session, or it ended later | A new shell in its last folder. Commands do not run again. |
+| It held an agent with a conversation | The last conversation, or a new shell if you had quit the agent. This works only if [**Continue agent conversations**](../agents.md) is on. |
+| It showed Files, Editor, Git or Sessions | The same folder, and all files of Editor. Text that you discarded is gone. |
+
+A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`.
 
 ## Docks and project tools
 

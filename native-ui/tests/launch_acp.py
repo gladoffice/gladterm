@@ -95,8 +95,11 @@ def terminal(api, wid):
     palette("qwen terminal")
     title(wid, "Session 3")
     wait("started by keyboard", lambda: "original qwen" in output(3))
-    palette("qwen acp")
+    palette("duplicate tab")
     title(wid, "Session 4")
+    wait("copy starts the same agent", lambda: "original qwen" in output(4))
+    palette("qwen acp")
+    title(wid, "Session 5")
     wait("Chat by keyboard", ready)
 
 

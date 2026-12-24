@@ -234,6 +234,7 @@ impl Tabs {
 
     fn close_pane(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         let before = self.before(w, cx);
+        self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
         // The pane is gone, so there is none to select in its place.
         self.restore(before, 0, false, w, cx);

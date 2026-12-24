@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -464,7 +464,7 @@ pub(crate) async fn acp(
 
 type Event = Result<Frame, String>;
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
     Control,
@@ -547,6 +547,18 @@ pub struct Entry {
     pub pid: u32,
     pub exit: Option<String>,
     pub controlled: bool,
+}
+
+/// Shared, because the answer can arrive after the pane is gone.
+pub type LastFolder = Arc<Mutex<Option<String>>>;
+
+/// Remember where a process on this computer is now. This only reads its name,
+/// because the folder itself can be on a network drive that does not answer.
+pub fn note_folder(pid: u32, found: &LastFolder) {
+    let folder = crate::platform::process::working_directory(pid).ok();
+    if let Some(folder) = folder.and_then(|path| path.into_os_string().into_string().ok()) {
+        *found.lock().unwrap() = Some(folder);
+    }
 }
 
 #[derive(Deserialize)]
@@ -835,6 +847,11 @@ enum Command {
     #[serde(skip)]
     End(End),
     #[serde(skip)]
+    Folder {
+        id: u64,
+        found: LastFolder,
+    },
+    #[serde(skip)]
     Prompt {
         id: u64,
         instance: String,
@@ -934,6 +951,8 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
+    /// Where the session started, or a later folder once somebody looked.
+    pub folder: LastFolder,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
     _io: gpui::Task<()>,
@@ -1066,7 +1085,7 @@ impl Session {
             instance,
             remote_chat: _,
             launched: _,
-            directory: _,
+            directory,
             events: _,
             access,
             frame,
@@ -1113,6 +1132,7 @@ impl Session {
                 id,
                 instance,
                 access,
+                folder: Arc::new(Mutex::new(directory)),
                 commands,
                 pacing,
                 _io: task,
@@ -1161,6 +1181,16 @@ impl View {
     }
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
         self.request(next.command(self.id, Some(&self.instance)))
+    }
+    /// Find the folder before a local session ends, so that its tab can open again.
+    pub fn note_folder(&self) {
+        let _ = self.send(
+            Command::Folder {
+                id: self.id,
+                found: self.folder.clone(),
+            },
+            None,
+        );
     }
     pub fn end(&self, mode: End) -> impl Future<Output = Result<(), String>> + use<> {
         let reply = self.request(Command::End(mode));
@@ -1327,6 +1357,19 @@ async fn write_commands(
         }
         if let Command::End(mode) = request {
             return Ok(done.map(|done| (mode, done)));
+        }
+        if let Command::Folder { id, found } = request {
+            let data = control.call(&json!({"op":"overview", "id":id})).await?;
+            // The end of the session must not depend on this answer.
+            let overview = serde_json::from_slice::<crate::overview::Overview>(&data).ok();
+            let session = overview.and_then(|o| o.sessions.into_iter().find(|s| s.id == id));
+            if let Some(session) = session
+                && session.state != crate::overview::State::Exited
+            {
+                note_folder(session.pid, &found);
+            }
+            batch = 0;
+            continue;
         }
         // Spinners and status lines outrun the paint stream. Sample once on the
         // control connection and require an empty live prompt. The daemon then

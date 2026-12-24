@@ -339,6 +339,7 @@ impl Tabs {
         self.input_menu = None;
         self.drag = None;
         self.zoomed = None;
+        self.remember_closed(&remove, cx);
         self.docks = docks::Docks::new(self.docks.project.clone());
         self.remove_pages(&remove, w, cx);
     }

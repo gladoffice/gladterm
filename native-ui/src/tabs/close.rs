@@ -341,6 +341,7 @@ impl Tabs {
     }
 
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
         self.finish_pending(None, w, cx);
     }

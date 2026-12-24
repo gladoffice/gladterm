@@ -118,7 +118,7 @@ def exercise(api, wid):
     )
     assert workers() == 1
     x("mousemove", 100, 26, "click", 3)
-    x("key", "Home", "Down", "Down", "Down", "Return")
+    x("key", "Home", *(["Down"] * 5), "Return")
     title(wid, "Session 1")
     wait(
         "Lua pinned to right",

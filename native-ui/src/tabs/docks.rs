@@ -290,13 +290,16 @@ pub(super) struct Snapshot {
     file: Option<PathBuf>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SavedPane {
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct SavedPane {
     root: PathBuf,
     file: Option<PathBuf>,
-    editor: Option<u64>,
+    pub(super) editor: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<crate::views::Look>,
+    /// All files of an Editor. Only for a tab that opens again.
+    #[serde(skip)]
+    files: Vec<PathBuf>,
 }
 
 pub(super) struct Pane {
@@ -384,25 +387,52 @@ impl Docks {
                     let Item::Builtin(kind, id) = item else {
                         return None;
                     };
-                    let v = p.view.read(cx);
-                    Some((
-                        *id,
-                        SavedPane {
-                            root: v.root().to_owned(),
-                            file: v.file().map(PathBuf::from),
-                            editor: (*kind == Kind::Files)
-                                .then_some(v.editor_target)
-                                .flatten()
-                                .filter(|target| {
-                                    self.panes
-                                        .contains_key(&Item::Builtin(Kind::Editor, *target))
-                                }),
-                            look: (*kind == Kind::Files).then(|| v.look.clone()),
-                        },
-                    ))
+                    Some((*id, self.saved_pane(*kind, p.view.read(cx))))
                 })
                 .collect(),
         }
+    }
+
+    fn saved_pane(&self, kind: Kind, v: &Views) -> SavedPane {
+        SavedPane {
+            root: v.root().to_owned(),
+            file: v.file().map(PathBuf::from),
+            editor: (kind == Kind::Files)
+                .then_some(v.editor_target)
+                .flatten()
+                .filter(|target| {
+                    self.panes
+                        .contains_key(&Item::Builtin(Kind::Editor, *target))
+                }),
+            look: (kind == Kind::Files).then(|| v.look.clone()),
+            files: vec![],
+        }
+    }
+
+    /// What one view shows, or will show once it becomes visible.
+    pub(super) fn saved_view(&self, item: &Item, cx: &gpui::App) -> Option<SavedPane> {
+        let Item::Builtin(kind, id) = item else {
+            return None;
+        };
+        match self.panes.get(item) {
+            Some(pane) => {
+                let view = pane.view.read(cx);
+                let files = view.document_files();
+                // A new document in front has nothing to show again.
+                let file = view.file().map(PathBuf::from);
+                Some(SavedPane {
+                    file: file.or_else(|| files.last().cloned()),
+                    files,
+                    ..self.saved_pane(*kind, view)
+                })
+            }
+            None => self.reopen.get(id).cloned(),
+        }
+    }
+
+    /// Show the same in a view that opens later.
+    pub(super) fn reopen_view(&mut self, item: &Item, saved: SavedPane) {
+        self.reopen.insert(item.id(), saved);
     }
 }
 
@@ -423,6 +453,7 @@ impl Tabs {
                     file: Some(file),
                     editor: None,
                     look: None,
+                    files: vec![],
                 },
             );
         }

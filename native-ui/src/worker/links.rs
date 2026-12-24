@@ -181,7 +181,10 @@ fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
         let token = tail[..n].trim_end_matches(['.', ':', '!', '?']);
         let inner = token.strip_prefix('_').and_then(|s| s.strip_suffix('_'));
         let word = inner.unwrap_or(token);
-        if chat_path(word).is_some() {
+        // The rest of a path with a Chinese folder would name another file.
+        let before = text[..at].trim_end_matches(is_cjk);
+        let rest = token.starts_with('/') && before.len() < at && before.ends_with('/');
+        if !rest && chat_path(word).is_some() {
             let start = base + at + usize::from(inner.is_some());
             ranges.push(start..start + word.len());
         }
@@ -213,7 +216,7 @@ fn url_end(tail: &str, markdown: bool, code: bool) -> usize {
         end
     } else {
         tail[..end]
-            .trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '*'])
+            .trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '*', '('])
             .len()
     }
 }

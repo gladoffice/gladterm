@@ -851,6 +851,11 @@ fn chinese_text_ends_paths_and_urls() {
             "[a](https://example.org/中文)",
             &["https://example.org/中文"],
         ),
+        ("/home/user/项目/src/main.rs", &["/home/user/"]),
+        (
+            "https://example.org/docs(中文说明)",
+            &["https://example.org/docs"],
+        ),
     ] {
         assert_eq!(link_texts(&paragraph(text.into(), "body")), links, "{text}");
     }

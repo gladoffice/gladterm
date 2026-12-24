@@ -42,9 +42,9 @@ git diff 36178313 -- native-ui/src/chat.rs
 | | |
 |---|---|
 | Code read | The branches merged between `36178313` and `7ffe2218`: `fix/chat`, `fix/files`, `fix/after-alpha-ui`, `fix/settings` (three times), `fix/shortcuts` and `fix/platform` (twice), `fix/panes`, `fix/after-alpha-service` with `fix/phone` (three times), `fix/leftovers` (twice), `fix/cli`, `fix/idle` and `fix/chat-view` (twice) |
-| Not reviewed independently | The text changes of `fix/site`, and the last two fixes, `292650f0` and the limits of links in Chinese text. Another reviewer read the rounds before them, `a2f3605d`, `25fb592a`, `129d40eb`, `14f89bea`, `c245060f`, `262e71d4` and `6a52e1e1`, with the changed tests. |
+| Not reviewed independently | The text changes of `fix/site`. Another reviewer read the rounds before them, `a2f3605d`, `25fb592a`, `129d40eb`, `14f89bea`, `c245060f`, `262e71d4` and `6a52e1e1`, with the changed tests. A last one read everything from there to `dedb4b1c`: earlier messages in Chat, the lines of ACP tool calls, the X11 refresh timer, Mac symbols and links beside Chinese text. |
 | Models | Nine Claude Opus 5.6 reviewers that had written none of it |
-| Findings | No P0, 14 P1, 54 P2 or lower. Examples: a second Enter after an approval could send a kept draft, an open window from before the update could show an empty approval, a list counted as a valid settings file, broken settings opened no window and showed nothing, an icon still had the wrong glyph on Linux, and closing a tool could reach the terminal behind it if its filter had just vanished. |
+| Findings | No P0, 15 P1, 57 P2 or lower. Examples: a second Enter after an approval could send a kept draft, an open window from before the update could show an empty approval, a list counted as a valid settings file, broken settings opened no window and showed nothing, an icon still had the wrong glyph on Linux, and closing a tool could reach the terminal behind it if its filter had just vanished. |
 | Outcome | Fixed and read again where the change was not trivial. Tests on GitHub then found what reading had missed: the desktop ended at the start if a command arrived before the first frame, and Windows PowerShell 5.1 could not read the shell marks. Known and left for later: a taskbar at the top on Windows was only checked by reading, and a message sent in the instant between a new empty prompt and its hook can reach the new conversation. |
 
 ### 2026-12-24 · Candidate used in real windows
@@ -56,7 +56,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Four Claude Opus 5.6 testers |
 | Not covered | Real agents, remote hosts, input methods in Chat, a graphics card, scaling above 100% on Windows, right-to-left languages on macOS and Windows |
 | Findings | No crash and no lost data. 3 P1: window shortcuts did nothing in a docked Editor, a long command of an ACP agent was cut in its approval card, and Chat dropped the beginning of a long conversation without a hint. 25 P2. At rest hidden tabs cost nothing measurable. An animated picture in Editor used about 22% of a core. |
-| Outcome | Fixed for alpha.1 except the refresh timer of X11, which wakes a resting window about 60 times a second for about 0.4% of a core. Measured again on `7ffe2218`: the animated picture takes about 12% of a core instead of 23% with the same script, and a resting window wakes 76 instead of 98 times a second. |
+| Outcome | Fixed for alpha.1. The refresh timer of X11, which woke a resting window about 60 times a second for about 0.4% of a core, now rests too. Measured again on `7ffe2218`: the animated picture takes about 12% of a core instead of 23% with the same script, and a resting window wakes 76 instead of 98 times a second. |
 
 ### 2026-12-24 · Translations and documentation
 

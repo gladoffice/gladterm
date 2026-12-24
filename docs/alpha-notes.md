@@ -119,7 +119,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Read a saved conversation as a whole.** A result in **AI conversations** opens its session at that message. Scroll up or down to load the rest. Select several messages with **Ctrl+click** or **Shift+click** to copy them together. The page shows the project, activity times, Git branch and model where the CLI recorded them. The separate sessions of Codex subagents no longer appear in the results. See [Search saved messages](agents.md#search-saved-claude-code-and-codex-messages).
 - **Search saved conversations faster.** After the first search, **AI conversations** reads a [private local index](agents.md#the-local-index-of-conversations) and only the new parts of transcripts. The index holds the text of your prompts and replies and never leaves the computer.
 - Messages that Claude Code records in your name, such as background task results and compaction summaries, are folded to one line. Earlier versions showed them as **You**.
-- Links in Chat end where Chinese, Japanese or Korean text begins, so `改TODO.md吧` links only `TODO.md`. Put a path or URL with such characters in backticks to link all of it.
+- Links in Chat end where Chinese, Japanese or Korean text begins, so `改TODO.md吧` links only `TODO.md`. Put a path or URL with such characters in backticks, or only its first part becomes a link.
 - **Shift+click** selects from the last click to the pointer. A selection stays while a reply grows below it. Copying text from several messages starts each one with its speaker.
 
 ### Files and Editor

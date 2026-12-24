@@ -939,7 +939,19 @@ impl EventLog {
                             height.add(line);
                             height.rows() <= rows
                         });
-                        start + tail.len() - shown.map(str::len).sum::<usize>()
+                        let start = start + tail.len() - shown.map(str::len).sum::<usize>();
+                        // The next page returns whole lines, so part of one would
+                        // lose its place. Only a last line can stay without its start.
+                        match body[start..].find('\n') {
+                            Some(end)
+                                if !body[..start].is_empty()
+                                    && !body[..start].ends_with('\n')
+                                    && start + end + 1 < body.len() =>
+                            {
+                                start + end + 1
+                            }
+                            _ => start,
+                        }
                     });
                     if start > 0 && start < body.len() {
                         hidden = body[..start].matches('\n').count();
@@ -2033,6 +2045,24 @@ mod tests {
         reader.pages = 1;
         assert_eq!(reader.render().unwrap().blocks.len(), MAX_BLOCKS);
         assert!(reader.conversation.more);
+    }
+
+    /// The first row then has the same text on the next page.
+    #[test]
+    fn a_page_of_long_lines_starts_with_a_whole_line() {
+        let line = |n: usize| format!("{n} {}", "字".repeat(1000));
+        let text = (0..50).map(|n| line(n) + "\n").collect();
+        let id = "long".to_owned();
+        let batch = super::super::Direct::Transcript(vec![Event::Message { id, text }], vec![]);
+        let mut reader = EventLog::default();
+        reader.direct(batch).unwrap();
+        for pages in 1..=3 {
+            reader.pages = pages;
+            let screen = reader.render().unwrap();
+            let hidden = reader.conversation.hidden;
+            assert_eq!(screen.blocks.len() + hidden, 50);
+            assert_eq!(screen.blocks[0].text, line(hidden));
+        }
     }
 
     #[test]

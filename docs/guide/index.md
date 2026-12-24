@@ -42,4 +42,6 @@ Use **Delete index** (**Alt+D**) with the original folder and scope to remove it
 | File names | `name-index/` | 256 MiB |
 | File contents | `content-index/` | 1 GiB or 4,194,304 fingerprints, whichever comes first |
 
+Searches of saved AI conversations keep [their own index](../agents.md#the-local-index-of-conversations), which does contain text.
+
 A rebuild temporarily needs room for a second copy. If the limit is reached, choose a smaller folder or search live. To clear all indexes of one type for a profile, close GladTerm and remove just that type's directory.

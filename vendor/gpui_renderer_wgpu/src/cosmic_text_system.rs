@@ -428,10 +428,13 @@ impl CosmicTextSystemState {
             // glyph.
             // GladTerm: load color emoji fonts too, so callers can name one
             // ahead of the outline fonts that cosmic-text would pick.
+            // GladTerm: load icon fonts too when they are a fallback. They have
+            // the folder of Font Awesome but no letters.
             let charmap = font.as_swash().charmap();
             if charmap.map('m') == 0
                 && !(charmap.map('\u{1f600}') != 0
                     && has_color_glyphs(self.font_system.db(), database_id))
+                && !(fallbacks.is_none() && charmap.map('\u{f07b}') != 0)
                 && !allowed_bad_font_names.contains(&postscript_name.as_str())
             {
                 continue;

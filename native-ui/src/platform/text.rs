@@ -350,6 +350,23 @@ mod tests {
         assert!(near(line.x_for_index(start), compact.x_for_index(start)));
     }
 
+    /// The icon font draws these partly outside the cell of a terminal.
+    #[test]
+    fn segment_edges_come_from_a_terminal_font() {
+        let system = system();
+        let expected = |family, edge| glyphs(&shape(&system, edge, font(family)));
+        for family in fonts::MONO {
+            let face = fonts::Face::Terminal.font(&crate::theme::Preferences {
+                font_family: family.into(),
+                ..Default::default()
+            });
+            for (edge, source) in [("\u{e0b2}", fonts::MONO[0]), ("\u{e0b6}", "JuliaMono")] {
+                let line = shape(&system, edge, fonts::segment_edges(face.clone()));
+                assert_eq!(glyphs(&line), expected(source, edge), "{family}");
+            }
+        }
+    }
+
     #[test]
     fn proportional_text_takes_icons_from_the_icon_font() {
         let system = system();

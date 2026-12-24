@@ -118,6 +118,8 @@ pub(super) fn shape(
         font = crate::fonts::emoji(font);
     } else if symbol.is_some() && cells == 1 {
         font = crate::fonts::symbols(font);
+    } else if text.starts_with(crate::fonts::is_segment_edge) {
+        font = crate::fonts::segment_edges(font);
     }
     if flags & 1 != 0 {
         font.weight = FontWeight::BOLD;
@@ -205,7 +207,8 @@ fn is_emoji(text: &str, cells: usize) -> bool {
 fn is_loose_symbol(ch: char) -> bool {
     !ch.is_ascii()
         && !ch.is_alphanumeric()
-        && !matches!(ch, '\u{2500}'..='\u{259f}' | '\u{e0b0}'..='\u{e0d7}' | '\u{1fb00}'..='\u{1fbff}')
+        && !crate::fonts::is_segment_edge(ch)
+        && !matches!(ch, '\u{2500}'..='\u{259f}' | '\u{1fb00}'..='\u{1fbff}')
 }
 
 /// The scale and shift that keep a glyph's ink inside its cells.

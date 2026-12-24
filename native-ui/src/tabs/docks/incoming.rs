@@ -230,7 +230,11 @@ impl Tabs {
                     return tabs.show_result(tr(reason).into(), cx);
                 }
                 match to {
-                    Some(to) => tabs.open_sorted(sorted, to, w, cx),
+                    Some(to) => {
+                        // A menu that opened meanwhile refers to positions of tabs.
+                        tabs.dismiss_menu(w, cx);
+                        tabs.open_sorted(sorted, to, w, cx);
+                    }
                     None => tabs.open_desktop(windows::Open::Paths(sorted), w, cx),
                 }
             });

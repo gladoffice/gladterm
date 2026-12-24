@@ -233,6 +233,7 @@ impl Tabs {
     }
 
     fn close_pane(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        self.forget_positions(w, cx);
         let before = self.before(w, cx);
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);

@@ -1989,6 +1989,16 @@ mod tests {
     }
 
     #[test]
+    fn an_acp_title_of_several_lines_stays_one_paragraph() {
+        let update = json!({"sessionUpdate":"tool_call","toolCallId":"a","status":"pending",
+            "title":format!("cd app\n  make\r\n{}", "x".repeat(70_000))});
+        let row = json!({"method":"session/update","params":{"sessionId":"s","update":update}});
+        let screen = EventLog::default().update(vec![row]).unwrap();
+        crate::worker::validate(&screen).unwrap();
+        assert!(screen.blocks[0].text.starts_with("cd app make xxx"));
+    }
+
+    #[test]
     fn acp_groups_text_and_tools_without_displaying_private_fields() {
         let event = |update: Value| json!({"method":"session/update","params":{"sessionId":"s","update":update}});
         let chunk = |id: &str, text: &str| {

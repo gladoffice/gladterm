@@ -633,10 +633,12 @@ impl EventLog {
                 self.chunk(key, text);
             }
             "tool_call" | "tool_call_update" => {
+                // Some agents put a command of several lines in the title.
+                let line = |key: &str| Some(calls::clip(u[key].as_str()?, calls::LINE));
                 self.tool(
                     id(u, "toolCallId")?,
-                    u["title"].as_str(),
-                    u["status"].as_str(),
+                    line("title").as_deref(),
+                    line("status").as_deref(),
                 );
             }
             "user_message_chunk" => {

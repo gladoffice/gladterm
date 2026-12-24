@@ -1,8 +1,10 @@
 #!/bin/bash
 # Run the packaged daemon and CLI from a DMG for this CPU. The Bash 3.2 of
 # macOS runs this script. It installs nothing outside a temporary directory.
+# With a file name as the second argument it also checks and saves the icon.
 set -euo pipefail
 dmg=${1:?Pass a GladTerm DMG}
+root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d /private/tmp/gladterm.XXXXXXXX)
 mkdir "$work/disk" "$work/home" "$work/bin"
 cli=(env -i HOME="$work/home" XDG_RUNTIME_DIR="$work/home" PATH=/usr/bin:/bin SHELL=/bin/zsh
@@ -21,6 +23,23 @@ hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/disk" "$dmg"
 ditto "$work/disk/GladTerm.app" "$work/My Apps/GladTerm.app"
 app="$work/My Apps/GladTerm.app"
 codesign --verify --deep --strict "$app"
+# Every program has the hardened runtime. Only the three that macOS can ask on
+# behalf of a program in a terminal have entitlements, and only these.
+for file in "$app"/Contents/MacOS/*; do
+    details=$(codesign --display --verbose=2 "$file" 2>&1)
+    [[ $details == *flags=*runtime* ]] || { echo "No hardened runtime: $file" >&2; exit 1; }
+    rights=$(codesign --display --entitlements - --xml "$file" 2>/dev/null | grep -o 'com\.apple[^<]*' || true)
+    case ${file##*/} in
+        gladterm|gladtermd|gladterm-ui)
+            [[ $(sort <<< "$rights") == "$(grep -o 'com\.apple[^<]*' "$root/packaging/macos/entitlements.plist" | sort)" ]] ;;
+        *) [[ -z $rights ]] ;;
+    esac || { echo "Unexpected entitlements of $file: $rights" >&2; exit 1; }
+done
+if [[ ${GLADTERM_NOTARY_KEY:-} ]]; then
+    xcrun stapler validate "$app"
+    xcrun stapler validate "$dmg"
+    spctl --assess --type execute --verbose=2 "$app"
+fi
 # A service must not run from the image.
 if message=$("${cli[@]:0:${#cli[@]}-1}" "$work/disk/GladTerm.app/Contents/MacOS/gladterm" \
     open --detach 2>&1); then
@@ -30,8 +49,9 @@ fi
 [[ $message == *'Move GladTerm to Applications first'* ]]
 plutil -lint "$app/Contents/Info.plist"
 [[ -s $app/Contents/Resources/GladTerm.icns ]]
+if [[ ${2:-} ]]; then "$root/tests/macos-icon.sh" "$app" "$2"; fi
 for notice in LICENSE NOTICE.md SECURITY.md; do
-    cmp "$(dirname "$0")/../$notice" "$app/Contents/Resources/licenses/$notice"
+    cmp "$root/$notice" "$app/Contents/Resources/licenses/$notice"
 done
 grep -q 'GladTerm macOS third-party notices' "$app/Contents/Resources/licenses/THIRD-PARTY-LICENSES.txt"
 

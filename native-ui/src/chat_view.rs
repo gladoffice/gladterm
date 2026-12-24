@@ -253,6 +253,14 @@ struct Selection {
 }
 
 impl Selection {
+    /// Whether an update leaves every selected row as it was.
+    fn unchanged(&self, old: (&[Block], &Layout), new: (&[Block], &Layout)) -> bool {
+        let end = self.anchor.0.max(self.head.0);
+        end < new.1.len(new.0.len())
+            && (self.anchor.0.min(self.head.0)..=end)
+                .all(|row| old.1.visible(old.0, row) == new.1.visible(new.0, row))
+    }
+
     fn within(&self, row: usize, span: Range<usize>) -> Range<usize> {
         let local = |(i, offset): Position| {
             if i < row {
@@ -353,9 +361,13 @@ impl ChatView {
         } else {
             self.rows.remeasure_items(0..count);
         }
+        // A reply that grows below must not end a selection above it.
+        self.selection = self
+            .selection
+            .take()
+            .filter(|s| s.unchanged((&self.blocks, &self.layout), (&blocks, &layout)));
         self.layout = Rc::new(layout);
         self.blocks = blocks;
-        self.selection = None;
     }
 
     pub fn local_draft(
@@ -584,10 +596,11 @@ impl ChatView {
                         // in the draft. Quoting must not overwrite it later.
                         reader.editor.update(cx, Draft::reset);
                         window.focus(&reader.focus, cx);
-                        reader.selection = Some(Selection {
-                            anchor: pos,
-                            head: pos,
-                        });
+                        let anchor = match &reader.selection {
+                            Some(selection) if event.modifiers.shift => selection.anchor,
+                            _ => pos,
+                        };
+                        reader.selection = Some(Selection { anchor, head: pos });
                         cx.notify();
                     }
                 }),
@@ -635,7 +648,8 @@ impl ChatView {
                     let dragged = matches!(event, ClickEvent::Mouse(e) if
                         (e.down.position.x - e.up.position.x).abs() > px(3.) ||
                         (e.down.position.y - e.up.position.y).abs() > px(3.));
-                    if dragged || event.click_count() != 1 || !Rc::ptr_eq(&source, &client.conversation.layout) {
+                    // Shift+click extends the selection.
+                    if dragged || event.modifiers().shift || event.click_count() != 1 || !Rc::ptr_eq(&source, &client.conversation.layout) {
                         return;
                     }
                     if let Some(url) = &url {
@@ -928,6 +942,26 @@ mod tests {
         );
         assert_eq!(copy((4, 5), (3, 0)), "Hi\nthere");
         assert_eq!(copy((3, 0), (6, 0)), "Hi\nthere");
+    }
+
+    #[test]
+    fn a_growing_reply_keeps_the_selection_above_it() {
+        let blocks = |texts: &[&str]| -> Vec<Block> {
+            let block = |text: &&str| Block {
+                text: (*text).into(),
+                style: "body".into(),
+                links: vec![],
+            };
+            texts.iter().map(block).collect()
+        };
+        let layout = Layout::default();
+        let old = blocks(&["Hello", "Hi", "th"]);
+        let kept = |anchor, head, new: &[&str]| {
+            Selection { anchor, head }.unchanged((&old, &layout), (&blocks(new), &layout))
+        };
+        assert!(kept((1, 2), (0, 1), &["Hello", "Hi", "there", "more"]));
+        assert!(!kept((0, 1), (2, 1), &["Hello", "Hi", "there"]));
+        assert!(!kept((0, 1), (2, 1), &["Hello", "Hi"]));
     }
 
     #[test]

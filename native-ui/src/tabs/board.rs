@@ -144,7 +144,8 @@ struct Alert {
     read: bool,
 }
 
-/// The alerts of one service. They outlive a look at another host.
+/// The last alert of each session of one service, newest first. They outlive a
+/// look at another host.
 #[derive(Default)]
 pub(super) struct Activity {
     snapshot: Option<Overview>,
@@ -178,10 +179,13 @@ impl Activity {
             } else if let Some((_, state)) = entry.notice
                 && previous.and_then(|s| s.notice) != entry.notice
             {
-                (entry.notice, state)
+                // A finished turn does not hide that a subagent still asks.
+                let waits = matches!(entry.state, State::Approval | State::Blocked);
+                (entry.notice, if waits { entry.state } else { state })
             } else {
                 continue;
             };
+            self.alerts.retain(|a| a.id != entry.id);
             self.alerts.push_front(Alert {
                 number: next_number(),
                 time: events::now(),
@@ -693,10 +697,7 @@ impl Tabs {
                             .child(text),
                     )
                     .on_click(cx.listener(move |t, _, w, cx| {
-                        let alerts = t.board.iter().flat_map(|b| &b.feed.alerts);
-                        let same = alerts.filter(|a| a.id == id).map(|a| a.number);
-                        let read: Vec<_> = same.chain([number]).collect();
-                        t.mark_notifications_read(&read, cx);
+                        t.mark_notifications_read(&[number], cx);
                         t.choose_action(Action::Visit(id), w, cx);
                         cx.notify();
                     })),
@@ -1138,10 +1139,12 @@ mod tests {
             data.sessions[0].notice = Some((offset, State::Completed));
             assert!(feed.accept(data.clone()));
             assert!(!feed.accept(data.clone()));
+            assert_eq!(feed.alerts.len(), 1);
+            assert_eq!(feed.alerts[0].event, data.sessions[0].notice);
         }
-        assert_eq!(feed.alerts.len(), 64);
         data.sessions[0].state = State::Exited;
         feed.accept(data.clone());
+        assert_eq!(feed.alerts.len(), 1);
         assert_eq!(feed.alerts[0].state, State::Exited);
         data.sessions.clear();
         feed.accept(data);
@@ -1189,6 +1192,21 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_turn_replaces_a_request_unless_a_subagent_still_asks() {
+        for (now, shown) in [
+            (State::Ready, State::Completed),
+            (State::Approval, State::Approval),
+        ] {
+            let mut feed = Activity::default();
+            feed.accept(one(1, State::Working, None));
+            feed.accept(one(1, State::Approval, Some((3, State::Approval))));
+            feed.accept(one(1, now, Some((9, State::Completed))));
+            let states: Vec<_> = feed.alerts.iter().map(|a| a.state).collect();
+            assert_eq!(states, [shown]);
+        }
+    }
+
+    #[test]
     fn only_the_unread_alerts_of_shown_sessions_are_seen() {
         let both = |state, notice| {
             let mut overview = one(1, state, notice);
@@ -1199,13 +1217,14 @@ mod tests {
         feed.accept(both(State::Working, None));
         feed.accept(both(State::Approval, Some((3, State::Approval))));
         feed.accept(both(State::Ready, Some((4, State::Completed))));
-        // Newest first: 2, 1, 2, 1.
+        // Newest first: 2, 1.
         let numbers: Vec<_> = feed.alerts.iter().map(|a| a.number).collect();
         assert!(feed.unread_of(&[]).is_empty() && feed.unread_of(&[3]).is_empty());
-        assert_eq!(feed.unread_of(&[1]), [numbers[1], numbers[3]]);
+        assert_eq!(numbers.len(), 2);
+        assert_eq!(feed.unread_of(&[1]), [numbers[1]]);
         assert_eq!(feed.unread_of(&[2, 1]), numbers);
         feed.alerts[1].read = true;
-        assert_eq!(feed.unread_of(&[1]), [numbers[3]]);
+        assert!(feed.unread_of(&[1]).is_empty());
     }
 
     #[test]

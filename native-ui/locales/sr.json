@@ -1557,7 +1557,7 @@
   "Run this command in a terminal.": "Покрените ову команду у терминалу.",
   "Download the {} package from the release page, then run this command in the same folder.": "Преузмите пакет {} са странице издања, па покрените ову команду у истој фасцикли.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Преузмите нови AppImage са странице издања и користите га уместо старог.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Преузмите нову апликацију са странице издања и замените GladTerm у фасцикли „Апликације“.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Преузмите нову апликацију са странице издања, затворите GladTerm и замените га у фасцикли „Апликације“.",
   "Download the new installer from the release page and run it. Your sessions can keep running.": "Преузмите нови инсталациони програм са странице издања и покрените га. Ваше сесије могу да наставе с радом.",
   "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Завршите своје сесије, а затим замените фасциклу GladTerm фасциклом из нове ZIP архиве са странице издања.",
   "Update your checkout to this release and build it again.": "Ажурирајте своју копију изворног кода на ово издање и поново је изградите.",

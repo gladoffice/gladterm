@@ -1557,7 +1557,7 @@
   "Run this command in a terminal.": "Bu komutu bir terminalde çalıştırın.",
   "Download the {} package from the release page, then run this command in the same folder.": "Sürüm sayfasından {} paketini indirin, ardından bu komutu aynı klasörde çalıştırın.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Sürüm sayfasından yeni AppImage dosyasını indirin ve eskisinin yerine kullanın.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Sürüm sayfasından yeni uygulamayı indirin ve Uygulamalar klasöründeki GladTerm ile değiştirin.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Sürüm sayfasından yeni uygulamayı indirin, GladTerm’den çıkın ve Uygulamalar klasöründekiyle değiştirin.",
   "Download the new installer from the release page and run it. Your sessions can keep running.": "Yeni yükleyiciyi sürüm sayfasından indirip çalıştırın. Oturumlarınız çalışmaya devam edebilir.",
   "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Oturumlarınızı sonlandırın, ardından GladTerm klasörünü sürüm sayfasındaki yeni ZIP arşivinde bulunan klasörle değiştirin.",
   "Update your checkout to this release and build it again.": "Kaynak kodu kopyanızı bu sürüme güncelleyin ve yeniden derleyin.",

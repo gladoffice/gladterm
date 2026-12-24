@@ -12,11 +12,14 @@ on:
       - examples/**
       - licenses/**
       - native-ui/**
+      - packaging/homebrew/**
       - packaging/macos/**
       - pair/**
       - plugins/**
       - scripts/install.sh
       - scripts/license_texts.py
+      - scripts/homebrew_cask.py
+      - scripts/macos-*.sh
       - scripts/package-macos.sh
       - scripts/version.py
       - shared/**
@@ -25,14 +28,23 @@ on:
       - tests/*.py
       - tests/chat-shell.sh
       - tests/completion-zsh.zsh
-      - tests/macos-app.sh
+      - tests/macos-*.sh
       - tests/run.sh
       - '!native-ui/tests/**'
       - native-ui/tests/macos*
       - '!**/*.md'
   workflow_dispatch:
+    inputs:
+      only:
+        description: Run one part. A package takes 80 minutes, its tests 15.
+        type: choice
+        options: ['', service, package, desktop, window]
+      run:
+        description: Number of an earlier run whose package the part "window" signs again and tests
+        type: string
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -41,6 +53,7 @@ concurrency:
 
 jobs:
   service:
+    if: ${{ !inputs.only || inputs.only == 'service' }}
     runs-on: macos-15-intel
     timeout-minutes: 45
     env:
@@ -81,20 +94,16 @@ jobs:
           zsh -f tests/completion-zsh.zsh
           exit "${failed:-0}"
 
+  # Without the secrets, so branches never use the identity for releases.
   package:
+    if: ${{ !inputs.only || inputs.only == 'package' }}
     uses: ./.github/workflows/macos-package.yml
-    secrets:
-      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-      MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
-      MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-      MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
 
   window:
     needs: package
+    if: ${{ !cancelled() && (needs.package.result == 'success' || (inputs.only == 'window' && inputs.run)) }}
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -103,19 +112,47 @@ jobs:
         with:
           name: gladterm-macos
           path: target/dist
-      - name: Use the packaged desktop without Xcode
-        # The first start compiles the shaders. That must only need macOS.
+          run-id: ${{ inputs.run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Sign an earlier package with the current scripts
+        if: inputs.run
+        run: |
+          mkdir "$RUNNER_TEMP/old"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/old" target/dist/*-x86_64.dmg
+          mkdir "$RUNNER_TEMP/again"
+          ditto "$RUNNER_TEMP/old/GladTerm.app" "$RUNNER_TEMP/again/GladTerm.app"
+          hdiutil detach -quiet "$RUNNER_TEMP/old"
+          cp LICENSE NOTICE.md SECURITY.md "$RUNNER_TEMP/again/GladTerm.app/Contents/Resources/licenses/"
+          scripts/macos-image.sh "$RUNNER_TEMP/again/GladTerm.app" "$(ls "$PWD"/target/dist/*-x86_64.dmg)"
+          tests/macos-app.sh target/dist/*-x86_64.dmg
+      - name: Copy the application from the disk image
         run: |
           mkdir "$RUNNER_TEMP/disk"
           hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk" target/dist/*-x86_64.dmg
           ditto "$RUNNER_TEMP/disk/GladTerm.app" "$RUNNER_TEMP/GladTerm.app"
           hdiutil detach -quiet "$RUNNER_TEMP/disk"
+      - name: Use the packaged desktop without Xcode
+        # The first start compiles the shaders. That must only need macOS.
+        run: |
           sudo xcode-select --switch /Library/Developer/CommandLineTools
           sudo mkdir /Applications/hidden
           sudo mv /Applications/Xcode*.app /Applications/hidden/
           sudo chmod 0 /Applications/hidden
           if xcrun --find metal; then exit 1; fi
           native-ui/tests/macos.sh "$RUNNER_TEMP/pictures" "$RUNNER_TEMP/GladTerm.app"
+      - name: Run child programs and Lua, look at emoji
+        if: ${{ !cancelled() }}
+        run: native-ui/tests/macos-checks.sh "$RUNNER_TEMP/pictures" "$RUNNER_TEMP/GladTerm.app"
+      - name: Sign with a stand-in for Apple
+        if: ${{ !cancelled() }}
+        run: tests/macos-signing.sh "$RUNNER_TEMP/GladTerm.app"
+      - name: Update from a disk image and with Homebrew
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chmod 755 /Applications/hidden || true
+          tests/macos-homebrew.sh target/dist "$RUNNER_TEMP/pictures"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -124,6 +161,7 @@ jobs:
           retention-days: 7
 
   desktop:
+    if: ${{ !inputs.only || inputs.only == 'desktop' }}
     runs-on: macos-15-intel
     timeout-minutes: 90
     env:

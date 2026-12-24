@@ -538,7 +538,7 @@ class FileBrowser(ProjectDesktop):
         target = sibling / "hello.txt"
         target.write_text("Another folder\n")
         with self.project_window():
-            address(f"~/{sibling.relative_to(Path.home())}")
+            address(f" ~/{sibling.relative_to(Path.home())}  ")
             wait("single sibling file", lambda: not file_visible(1))
             copy_path(0, target)
             click(20, 143)  # Back

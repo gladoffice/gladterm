@@ -107,7 +107,7 @@ pub(super) struct Menu {
 }
 
 impl Views {
-    pub(super) fn pin_directory(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn pin_directory(&mut self, cx: &mut Context<Self>) {
         self.follow = Follow::Fixed;
         cx.notify();
     }

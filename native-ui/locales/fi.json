@@ -1557,7 +1557,7 @@
   "Run this command in a terminal.": "Suorita tämä komento päätteessä.",
   "Download the {} package from the release page, then run this command in the same folder.": "Lataa {}-paketti julkaisusivulta ja suorita sitten tämä komento samassa kansiossa.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Lataa uusi AppImage julkaisusivulta ja käytä sitä vanhan sijasta.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Lataa uusi sovellus julkaisusivulta ja korvaa GladTerm Ohjelmat-kansiossa.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Lataa uusi sovellus julkaisusivulta, lopeta GladTerm ja korvaa se Ohjelmat-kansiossa.",
   "Download the new installer from the release page and run it. Your sessions can keep running.": "Lataa uusi asennusohjelma julkaisusivulta ja suorita se. Istuntosi voivat jatkua.",
   "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Lopeta istuntosi ja korvaa sitten GladTerm-kansio julkaisusivun uuden ZIP-arkiston kansiolla.",
   "Update your checkout to this release and build it again.": "Päivitä lähdekoodin kopiosi tähän julkaisuun ja koosta se uudelleen.",

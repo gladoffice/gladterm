@@ -1557,7 +1557,7 @@
   "Run this command in a terminal.": "Voer deze opdracht uit in een terminal.",
   "Download the {} package from the release page, then run this command in the same folder.": "Download het {}-pakket van de releasepagina en voer daarna deze opdracht uit in dezelfde map.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Download de nieuwe AppImage van de releasepagina en gebruik die in plaats van de oude.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Download de nieuwe app van de releasepagina en vervang GladTerm in Programma’s.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Download de nieuwe app van de releasepagina, stop GladTerm en vervang het in Programma’s.",
   "Download the new installer from the release page and run it. Your sessions can keep running.": "Download het nieuwe installatieprogramma van de releasepagina en voer het uit. Je sessies kunnen blijven draaien.",
   "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Beëindig je sessies en vervang daarna de map van GladTerm door de map in het nieuwe ZIP-archief van de releasepagina.",
   "Update your checkout to this release and build it again.": "Werk je checkout bij naar deze release en bouw hem opnieuw.",

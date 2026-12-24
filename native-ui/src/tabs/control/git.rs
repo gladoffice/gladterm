@@ -299,6 +299,8 @@ async fn go_to_repository(
     let target = root.to_owned();
     pane.update_in(cx, |v, w, cx| {
         v.check_writing(w, cx)?;
+        // Else news from the terminal that a new view follows ends this visit.
+        v.pin_directory(cx);
         v.navigate(target, cx);
         anyhow::Ok(())
     })??;

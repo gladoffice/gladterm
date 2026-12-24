@@ -1557,7 +1557,7 @@
   "Run this command in a terminal.": "รันคำสั่งนี้ในเทอร์มินัล",
   "Download the {} package from the release page, then run this command in the same folder.": "ดาวน์โหลดแพ็กเกจ {} จากหน้าการเผยแพร่ แล้วรันคำสั่งนี้ในโฟลเดอร์เดียวกัน",
   "Download the new AppImage from the release page and use it instead of the old one.": "ดาวน์โหลด AppImage ใหม่จากหน้าการเผยแพร่ แล้วใช้แทนไฟล์เดิม",
-  "Download the new app from the release page and replace GladTerm in Applications.": "ดาวน์โหลดแอปใหม่จากหน้าการเผยแพร่ แล้วแทนที่ GladTerm ในโฟลเดอร์แอปพลิเคชัน",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "ดาวน์โหลดแอปใหม่จากหน้าการเผยแพร่ ออกจาก GladTerm แล้วแทนที่ในโฟลเดอร์แอปพลิเคชัน",
   "Download the new installer from the release page and run it. Your sessions can keep running.": "ดาวน์โหลดตัวติดตั้งใหม่จากหน้าการเผยแพร่แล้วเรียกใช้ เซสชันของคุณทำงานต่อไปได้",
   "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "จบเซสชันของคุณ แล้วแทนที่โฟลเดอร์ GladTerm ด้วยโฟลเดอร์ในไฟล์ ZIP ใหม่จากหน้าการเผยแพร่",
   "Update your checkout to this release and build it again.": "อัปเดตสำเนาซอร์สโค้ดของคุณเป็นรุ่นนี้ แล้วบิลด์ใหม่",

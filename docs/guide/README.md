@@ -69,9 +69,10 @@ Update GladTerm the way you installed it. The [installation guide](../linux-rele
 | Website script | Run `curl -fsSL https://gladterm.com/install.sh \| sh` again |
 | tar.gz archive | Extract the new archive and run its `scripts/install.sh` |
 | deb, rpm or Arch package | Download the new package and [install it](../linux-release.md#install-a-system-package) with `apt`, `dnf` or `pacman` |
-| AppImage | [Replace the file](../linux-release.md#run-an-appimage) with the new one |
+| AppImage | [Replace the file](../linux-release.md#run-an-appimage) with the new one and make it executable |
 | Nix profile | Run `nix profile upgrade gladterm` |
-| macOS app | Replace GladTerm in Applications |
+| macOS app | Quit GladTerm and replace it in Applications |
+| Homebrew | Run `brew update && brew upgrade --cask gladterm` |
 | Windows installer or ZIP | [Run the new installer or replace the folder](../windows.md#update) |
 | GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
 | Source checkout | Check out the new release and follow the steps below |

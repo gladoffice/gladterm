@@ -134,7 +134,7 @@ def exercise(api):
             # Closing the Sessions view reveals the Inbox tab in the same dock.
             alerts = (0, 116, 375, 300)
             wait("completed in Inbox", lambda: count(COMPLETED, alerts) > 8)
-            assert count(APPROVAL, alerts) > 8
+            assert count(APPROVAL, alerts) == 0, "the completion replaces the request"
             assert count(APPROVAL, LOGO) == 0
             screen().save("native-ui/target/board-inbox.png")
             click(92, 150)
@@ -187,7 +187,7 @@ def exercise(api):
             click(button, 26)
             x("mousemove", 700, 500)  # Leave the button inside the window.
             wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
-            assert count(APPROVAL, alerts) > 8
+            assert count(APPROVAL, alerts) == 0, "one alert per session"
             wait("dot gone", lambda: not dot())
             icon = (button - 12, 24, button + 12, 40)
             same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()

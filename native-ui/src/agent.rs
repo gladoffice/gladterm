@@ -841,7 +841,10 @@ impl EventLog {
                     let view = display.as_ref().unwrap_or(body);
                     (Height::of(view), view.len())
                 }
-                Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
+                Entry::Tool { id, name, phase } => {
+                    let line = self.details.get(id).map_or(0, |detail| detail.line().len());
+                    (1, name.len() + line + phase.len() + 16)
+                }
                 Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
             };
             if rows + n > MAX_BLOCKS || bytes + len > MAX_TEXT {
@@ -962,18 +965,25 @@ impl EventLog {
                         count: screen.blocks.len() - start,
                     });
                 }
-                Entry::Tool { name, phase, .. } => {
+                Entry::Tool { id, name, phase } => {
                     let (state, title) = adapters::activity(self.source, name, phase);
+                    let line = self.details.get(id).map_or("", calls::Detail::line);
+                    let (title, text) = if line.is_empty() {
+                        (title.to_owned(), format!("{name}   ·   {phase}"))
+                    } else {
+                        (
+                            calls::clip(&format!("{title} · {line}"), 119),
+                            format!("{name}   ·   {line}   ·   {phase}"),
+                        )
+                    };
                     screen.sections.push(Section {
                         id: format!("tool-{i}"),
-                        title: title.into(),
+                        title,
                         kind: SectionKind::Activity { state },
                         start: screen.blocks.len(),
                         count: 1,
                     });
-                    screen
-                        .blocks
-                        .push(paragraph(format!("{name}   ·   {phase}"), "code"));
+                    screen.blocks.push(paragraph(text, "code"));
                 }
                 _ => {}
             }
@@ -1247,6 +1257,37 @@ mod tests {
             Some("example/test")
         );
         assert_eq!(reader.conversation.prompts, 1);
+    }
+
+    #[test]
+    fn an_acp_call_shows_its_line_and_old_records_still_work() {
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        let tool = |data: Value| json!({"event":"tool","data":data});
+        let screen = reader
+            .update(vec![
+                tool(json!({"id":"a","title":"execute","status":"pending"})),
+                tool(json!({"id":"b","title":null,"status":"completed","line":"x ".repeat(200)})),
+            ])
+            .unwrap();
+        crate::worker::validate(&screen).unwrap();
+        assert_eq!(screen.sections[0].title, "execute");
+        assert_eq!(screen.blocks[0].text, "execute   ·   pending");
+        assert_eq!(screen.sections[1].title.chars().count(), 119);
+        let screen = reader
+            .update(vec![
+                tool(json!({"id":"a","title":null,"status":"in_progress","line":"make\n\u{202e}test"})),
+                tool(json!({"id":"a","title":null,"status":"completed"})),
+            ])
+            .unwrap();
+        assert_eq!(screen.sections[0].title, "execute · make test");
+        assert_eq!(
+            screen.blocks[0].text,
+            "execute   ·   make test   ·   completed"
+        );
+        assert_eq!(screen.sections[0].kind, activity(ActivityState::Finished));
     }
 
     #[test]

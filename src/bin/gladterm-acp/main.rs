@@ -2,6 +2,9 @@
 //! console only. Neither terminal bytes nor the event log are RPC input.
 #[path = "../../../shared/acp.rs"]
 mod acp;
+#[allow(dead_code)]
+#[path = "../../../shared/activity.rs"]
+mod activity;
 #[path = "../../bound_child.rs"]
 mod bound_child;
 mod console;
@@ -429,28 +432,12 @@ impl Agent {
                     (kind == "tool_call" && u["status"].is_null()).then_some("pending")
                 });
                 self.observe(child, phase.map(|value| (id, value)))?;
+                let line = self.activity.describe(id, u);
                 self.log.append(Event::Tool {
                     id: id.into(),
-                    // Some agents put complete command lines in title.
-                    title: u["kind"]
-                        .as_str()
-                        .filter(|k| {
-                            matches!(
-                                *k,
-                                "read"
-                                    | "edit"
-                                    | "delete"
-                                    | "move"
-                                    | "search"
-                                    | "execute"
-                                    | "think"
-                                    | "fetch"
-                                    | "switch_mode"
-                                    | "other"
-                            )
-                        })
-                        .map(str::to_owned),
+                    title: status::kind(u).map(str::to_owned),
                     status: phase.map(str::to_owned),
+                    line,
                 })
             }
             Some("agent_message_chunk" | "plan" | "usage_update") if child.is_some() => {

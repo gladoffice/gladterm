@@ -30,4 +30,4 @@ Closing a tab normally detaches it. End the session explicitly to stop the progr
 
 The desktop asks GitHub once a day for the latest release. The [request](docs/guide/README.md#update-notices) says nothing about you or your version, and you can turn it off. GladTerm shows the release notes as plain text and never installs an update.
 
-Managed Chat events can contain plaintext prompts, responses and tool output. On Linux the daemon creates the event directory with mode `0700` and its journal with mode `0600`. These permissions do not isolate programs running under the same account. Original CLIs may keep their own history. Review logs, screenshots and recordings before sharing them.
+Managed Chat events can contain plaintext prompts, responses and tool output. For Codex and ACP agents they include shortened commands and file paths of tool calls. On Linux the daemon creates the event directory with mode `0700` and its journal with mode `0600`. These permissions do not isolate programs running under the same account. Original CLIs may keep their own history. Review logs, screenshots and recordings before sharing them.

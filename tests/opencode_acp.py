@@ -174,7 +174,7 @@ def exercise(project, provider):
     assert provider.prompts == ["Stream\na sample", "deny", "approve"]
     copy_last_code("approved")
     log = next(project.parent.glob("gladterm-*/events-*/events.jsonl")).read_text()
-    assert "a sample" not in log and "printf authorized" not in log
+    assert "a sample" not in log and "rawInput" not in log
     status = [
         row["data"]
         for row in map(json.loads, log.splitlines())

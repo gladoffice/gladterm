@@ -132,10 +132,12 @@ send(id=read()["id"], result={"sessionId": "active"})
 turn = read()
 first = child("child", "active", 1)
 second = child("nested", "child", 2)
-update("tool_call", toolCallId="a", title="private:command")
+update("tool_call", toolCallId="a", title="shell", kind="private:kind",
+    rawInput={"command": "make  test", "token": "private:input"})
 update("tool_call_update", toolCallId="a", status="in_progress")
 update("tool_call_update", toolCallId="a", status="in_progress")
-update("tool_call_update", toolCallId="a", title="private:progress")
+update("tool_call_update", toolCallId="a", title="progress",
+    content=[{"type": "content", "content": {"type": "text", "text": "private:output"}}])
 update("tool_call", toolCallId="child:b", status="pending", _meta=first)
 update("tool_call_update", toolCallId="child:b", status="in_progress", _meta=first)
 update("plan", entries=[], _meta=first)
@@ -620,6 +622,10 @@ read()
         rows = [json.loads(line) for line in log.splitlines()]
         messages = [row["data"]["text"] for row in rows if row["event"] == "text"]
         self.assertEqual(messages, ["parent"])
+        lines = [row["data"]["line"] for row in rows if "line" in (row.get("data") or {})]
+        self.assertEqual(lines, ["make test"])
+        self.assertEqual(self.log.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.directory.stat().st_mode & 0o777, 0o700)
         snapshots = [
             {key: value for key, value in row["data"].items() if value is not None}
             for row in rows

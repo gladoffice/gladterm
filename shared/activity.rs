@@ -1,4 +1,19 @@
-//! One-line text for tool calls. The Codex launcher and the desktop share it.
+//! One-line text for tool calls. The launchers and the desktop share it.
+
+/// Up to this many characters of one line reach an event file.
+pub const LINE: usize = 160;
+
+/// Name a file inside the current folder without the folder.
+pub fn short(path: &str) -> &str {
+    std::env::current_dir()
+        .ok()
+        .and_then(|folder| {
+            let inside = std::path::Path::new(path).strip_prefix(folder).ok()?;
+            inside.to_str()
+        })
+        .filter(|path| !path.is_empty())
+        .unwrap_or(path)
+}
 
 /// Collapse whitespace, drop invisible controls and keep up to `max` characters.
 pub fn clip(text: &str, max: usize) -> String {

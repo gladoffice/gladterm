@@ -150,12 +150,12 @@
     "GladTermはRustとGPUIで開発されたターミナルエミュレーターです。Linuxを優先して開発しており、macOS版とWindows版は初期プレビューです。ウィンドウを閉じても、バックグラウンドサービスがセッションを維持します。サービスを停止すると、それらのセッションは終了します。",
     "GladTerm은 Rust와 GPUI로 만든 터미널 에뮬레이터입니다. Linux를 우선으로 개발하며 macOS와 Windows용은 초기 미리보기입니다. 창을 닫아도 백그라운드 서비스가 세션을 유지합니다. 서비스를 중지하면 해당 세션이 종료됩니다."
   ],
-  "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
-    "La version actuelle est la v{version}. Elle propose des paquets pour Linux x64 et ARM64, macOS 11 ou une version ultérieure et Windows 11 x64. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
-    "La versión actual es la v{version}. Incluye paquetes para Linux x64 y ARM64, macOS 11 o posterior y Windows 11 x64. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
-    "当前版本为v{version}，提供适用于Linux x64和ARM64、macOS 11或更高版本以及Windows 11 x64的安装包。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
-    "現在のリリースはv{version}です。Linux（x64とARM64）、macOS 11以降、Windows 11（x64）向けのパッケージがあります。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
-    "현재 버전은 v{version}입니다. Linux x64 및 ARM64, macOS 11 이상, Windows 11 x64용 패키지가 있습니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
+  "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
+    "La version actuelle est la v{version}. Elle propose des paquets pour Linux x64 et ARM64, macOS 11 ou une version ultérieure et Windows 11 x64 et ARM64. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
+    "La versión actual es la v{version}. Incluye paquetes para Linux x64 y ARM64, macOS 11 o posterior y Windows 11 x64 y ARM64. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
+    "当前版本为v{version}，提供适用于Linux x64和ARM64、macOS 11或更高版本以及Windows 11（x64和ARM64）的安装包。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
+    "現在のリリースはv{version}です。Linux（x64とARM64）、macOS 11以降、Windows 11（x64とARM64）向けのパッケージがあります。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
+    "현재 버전은 v{version}입니다. Linux x64 및 ARM64, macOS 11 이상, Windows 11 x64 및 ARM64용 패키지가 있습니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
   ],
   "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],
   "Homepage": ["Accueil", "Inicio", "首页", "ホーム", "홈"],
@@ -174,12 +174,12 @@
     "GladTerm은 Linux를 우선으로 개발합니다. macOS 미리보기는 macOS 11 이상이 필요하며 Intel 기반 macOS 11과 15에서만 테스트했습니다. Apple Silicon용 버전은 아직 실행해 본 적이 없습니다. Apple의 공증을 받지 않아 사용자가 허용할 때까지 macOS가 첫 실행을 차단합니다."
   ],
   "macOS guide": ["Guide macOS", "Guía de macOS", "macOS指南", "macOSガイド", "macOS 안내서"],
-  "The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64. The installer is not signed, so Windows warns about an unknown publisher.": [
-    "La version Windows est nouvelle et n’a presque pas été essayée sur de vrais ordinateurs. Elle est conçue pour Windows 11 x64. Le programme d’installation n’est pas signé : Windows avertit donc que l’éditeur est inconnu.",
-    "La versión para Windows es nueva y apenas se ha probado en equipos reales. Está hecha para Windows 11 x64. El instalador no está firmado, así que Windows advierte de un editor desconocido.",
-    "Windows版刚刚推出，几乎没有在真实电脑上试用过，面向Windows 11 x64。安装程序未签名，因此Windows会提示发布者未知。",
-    "Windows版は新しく、実際のPCではまだほとんど試されていません。Windows 11（x64）向けです。インストーラーは未署名のため、Windowsが発行元不明の警告を表示します。",
-    "Windows 버전은 새로 나왔으며 실제 컴퓨터에서는 거의 사용해 보지 않았습니다. Windows 11 x64용입니다. 설치 프로그램에 서명이 없어 Windows가 알 수 없는 게시자라고 경고합니다."
+  "The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64 and ARM64. The installer is not signed, so Windows warns about an unknown publisher.": [
+    "La version Windows est nouvelle et n’a presque pas été essayée sur de vrais ordinateurs. Elle est conçue pour Windows 11 x64 et ARM64. Le programme d’installation n’est pas signé : Windows avertit donc que l’éditeur est inconnu.",
+    "La versión para Windows es nueva y apenas se ha probado en equipos reales. Está hecha para Windows 11 x64 y ARM64. El instalador no está firmado, así que Windows advierte de un editor desconocido.",
+    "Windows版刚刚推出，几乎没有在真实电脑上试用过，面向Windows 11（x64和ARM64）。安装程序未签名，因此Windows会提示发布者未知。",
+    "Windows版は新しく、実際のPCではまだほとんど試されていません。Windows 11（x64とARM64）向けです。インストーラーは未署名のため、Windowsが発行元不明の警告を表示します。",
+    "Windows 버전은 새로 나왔으며 실제 컴퓨터에서는 거의 사용해 보지 않았습니다. Windows 11 x64 및 ARM64용입니다. 설치 프로그램에 서명이 없어 Windows가 알 수 없는 게시자라고 경고합니다."
   ],
   "Windows guide": [
     "Guide Windows",

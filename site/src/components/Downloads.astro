@@ -35,7 +35,10 @@ const macs = [
   ['Apple Silicon', 'aarch64'],
   ['Intel', 'x86_64'],
 ].map(([name, arch]) => ({ name, href: (type: string) => base + version + '-macos-' + arch + type }));
-const windows = [{ name: 'x64', href: (type: string) => base + version + '-windows-x86_64' + type }];
+const windows = [
+  ['x64', 'x86_64'],
+  ['ARM64', 'aarch64'],
+].map(([name, arch]) => ({ name, href: (type: string) => base + version + '-windows-' + arch + type }));
 ---
 <section class="wrap downloads" id="download">
   <div>
@@ -80,7 +83,7 @@ const windows = [{ name: 'x64', href: (type: string) => base + version + '-windo
       <a href={url('docs/macos/')}>{t('macOS guide')}</a>
     </p>
     <p class="muted">
-      {t('The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64. The installer is not signed, so Windows warns about an unknown publisher.')}{' '}
+      {t('The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64 and ARM64. The installer is not signed, so Windows warns about an unknown publisher.')}{' '}
       <a href={url('docs/windows/')}>{t('Windows guide')}</a>
     </p>
     <a href={url('docs/#build-and-install')}>

@@ -588,15 +588,16 @@ test('choose the current Linux packages and open their verification guide', asyn
     await expect(image).toHaveAttribute('href', prefix + version + '-macos-' + arch + '.dmg');
   }
   for (const type of ['-setup.exe', '.zip']) {
-    const file = page.getByRole('link', { name: 'Download (Windows ' + type + ' x64)' });
-    await expect(file).toHaveAttribute('href', prefix + version + '-windows-x86_64' + type);
+    for (const [name, arch] of [['x64', 'x86_64'], ['ARM64', 'aarch64']]) {
+      const file = page.getByRole('link', { name: 'Download (Windows ' + type + ' ' + name + ')' });
+      await expect(file).toHaveAttribute('href', prefix + version + '-windows-' + arch + type);
+    }
   }
   await page.setViewportSize({ width: 320, height: 640 });
   for (const row of await page.locator('.package').all()) {
     const boxes = await Promise.all((await row.getByRole('link').all()).map((link) => link.boundingBox()));
     const last = boxes.at(-1);
-    // Windows has packages for one CPU only.
-    if (boxes.length > 1) expect(boxes[0].x + boxes[0].width).toBeLessThan(last.x);
+    expect(boxes[0].x + boxes[0].width).toBeLessThan(last.x);
     expect(last.x + last.width).toBeLessThanOrEqual(320);
     expect(last.height).toBeGreaterThanOrEqual(44);
   }

@@ -10,7 +10,7 @@ export function overview(site, page = home) {
 
 ${t('GladTerm is a terminal emulator built with Rust and GPUI. It is made for Linux first, with early previews for macOS and Windows. A background service keeps sessions alive when you close a window. Stopping the service ends those sessions.')}
 
-${t('The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.').replace('{version}', version)}
+${t('The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.').replace('{version}', version)}
 
 ## ${t('Project')}
 

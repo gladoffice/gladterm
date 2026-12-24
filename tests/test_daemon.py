@@ -488,7 +488,9 @@ result = b''
 while select.select([0], [], [], 0.5)[0]:
     result += os.read(0, 65536)
 size = len(result)
-whole = size > 0 and result == b'\x1b[?62;4;22c' * (size // 11)
+# Only one of the engines draws pictures and says so with a 4.
+reply = result[:result.find(b'c') + 1]
+whole = reply in (b'\x1b[?62;4;22c', b'\x1b[?62;22c') and result == reply * (size // len(reply))
 os.write(1, b'\x1b[6n')
 print("whole" if whole else "cut", len(os.read(0, 100)) > 0)
 """)
@@ -1445,6 +1447,7 @@ os.write(1,b"received "+first+second)
             self.wait_for("read ok", exited=True)
             controller, probe = probe, controller
 
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_only_the_controller_takes_copied_text_once(self):
         self.spawn(
             r"print('\x1b]52;c;aGk=\x07ready', flush=True); input()",

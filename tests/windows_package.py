@@ -537,7 +537,9 @@ def test_window(package):
     time.sleep(3)
     assert services() == [APP / "gladtermd.exe"] and entry()
     assert package.uninstall("/SESSIONS=end", "/DELETEDATA") == 0
-    wait("the uninstaller", lambda: not APP.exists())
+    # It deletes the data after the programs. The next test makes new settings.
+    places = APP, ROAMING / "gladterm", STATE
+    wait("the uninstaller", lambda: not any(place.exists() for place in places))
 
 
 if __name__ == "__main__":

@@ -275,7 +275,7 @@ impl Tabs {
             });
         }
         let views = keys.iter().filter_map(|k| self.tools.get(k));
-        if let Some(message) = self.commit_message(views, cx) {
+        if let Some(message) = self.commit_messages(views, cx) {
             return self.ask_discard_message(message, w, cx, move |this, w, cx| {
                 this.close_after_message(target, tabs.clone(), keys.clone(), w, cx)
             });

@@ -101,7 +101,7 @@ gladterm pane close --pane 3 --end
 
 - `--size` of `split` is a number of columns or lines, or a percentage of the divided pane. For `resize`, a percentage refers to the whole tab. A pane that would become too small is refused before its program starts.
 - `pane move`, `pane swap`, `dock move` and a `tab move` to another window refuse to take the pane with the keyboard away if typed text would then reach another pane. With `--focus`, the keyboard follows the moved pane.
-- `pane close` follows the closing setting. If that is "ask", choose `--keep` or `--end`. `--end` does not stop a running program without `--force`. Changed files need `--save` or `--discard`. A message draft needs `--discard`, or `--keep --save` to keep it for later.
+- `pane close` follows the closing setting. If that is "ask", choose `--keep` or `--end`. `--end` does not stop a running program without `--force`. Changed files need `--save` or `--discard`. A message draft needs `--discard`, or `--keep --save` to keep it for later. A commit message in Git needs `--discard`.
 
 ## Docks
 

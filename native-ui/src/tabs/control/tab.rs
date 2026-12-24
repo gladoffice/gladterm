@@ -669,6 +669,15 @@ impl Tabs {
             .collect()
     }
 
+    fn doomed_message(&self, doomed: Doomed, keys: &HashSet<u64>, cx: &App) -> bool {
+        let message = if matches!(doomed, Doomed::Window) {
+            self.commit_messages(self.items(), cx)
+        } else {
+            self.commit_messages(keys.iter().filter_map(|key| self.tools.get(key)), cx)
+        };
+        message.is_some()
+    }
+
     /// Refuse what the interface would ask about. Returns whether sessions or
     /// unsaved work get lost, which needs a permission.
     fn check_close(
@@ -736,17 +745,22 @@ impl Tabs {
             ));
         }
         let unsaved = self.needs_save(&editors, cx);
+        let message = self.doomed_message(doomed, keys, cx);
         if !terms.discard {
             ensure!(
                 !unsaved,
                 "The Editor has unsaved changes. Save them first or add --discard to lose them."
             );
             ensure!(
+                !message,
+                "Git has a commit message that is not used. Commit it first or add --discard to lose it."
+            );
+            ensure!(
                 drafts == 0,
                 "{drafts} unsent message drafts would be lost. Add --discard to lose them."
             );
         }
-        Ok(terms.end || unsaved || drafts > 0)
+        Ok(terms.end || unsaved || message || drafts > 0)
     }
 
     /// Close tabs or the whole window without any question in the window.
@@ -814,7 +828,8 @@ impl Tabs {
                 let editors = tabs.doomed_editors(doomed, &keys);
                 let whole = matches!(doomed, Doomed::Window);
                 if editors.iter().any(|editor| editor.read(cx).editor_saving())
-                    || !terms.discard && tabs.needs_save(&editors, cx)
+                    || !terms.discard
+                        && (tabs.needs_save(&editors, cx) || tabs.doomed_message(doomed, &keys, cx))
                     || whole
                         && (tabs.search_saving(cx)
                             || tabs.docks.panes.values().any(|p| p.view.read(cx).busy()))

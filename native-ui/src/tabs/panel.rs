@@ -324,10 +324,28 @@ impl Tabs {
 
     #[cfg(target_os = "macos")]
     pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
-        self.unsaved_editor(cx) || self.drafts(cx) > 0
+        self.unsaved_editor(cx)
+            || self.drafts(cx) > 0
+            || self.commit_messages(self.items(), cx).is_some()
     }
 
     fn close_after_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(message) = self.commit_messages(self.items(), cx) else {
+            return self.close_after_messages(window, cx);
+        };
+        if self.panel_focus.is_focused(window) {
+            // The question about files is over. Canceling this one leaves no panel.
+            self.show(window, cx);
+        }
+        self.ask_discard_message(message, window, cx, |tabs, w, cx| {
+            if tabs.close_after_messages(w, cx) {
+                w.remove_window();
+            }
+        });
+        false
+    }
+
+    fn close_after_messages(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)
         {

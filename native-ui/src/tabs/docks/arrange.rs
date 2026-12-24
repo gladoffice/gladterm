@@ -447,7 +447,7 @@ impl Tabs {
             "Save or discard the unsaved changes in the Editor first."
         );
         ensure!(
-            self.commit_message(items, cx).is_none(),
+            self.commit_messages(items, cx).is_none(),
             "Commit or clear the message in Git first."
         );
         for item in items {

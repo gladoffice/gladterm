@@ -26,6 +26,17 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Inbox, Chat selection, typed paths and the Homebrew job
+
+| | |
+|---|---|
+| Code read | Changes from `90f90cef` to `780c4492` |
+| Models | One Claude Opus 5.6 reviewer at medium effort |
+| Read as a diff | All six commits, with the surrounding code in `board.rs`, `chat_view.rs`, `navigation.rs`, `control/git.rs`, `activity.rs` and the release workflows |
+| Not reviewed | CI results, the desktop tests beyond the changed parts, real signing and tap updates. Nothing was built or run. |
+| Findings | No P0, 1 P1, 3 P2, all from reading the code. A failed Homebrew update failed the release run, which skipped the website deployment and the installer checks. |
+| Outcome | All fixed in the commit that adds this entry. A failed Homebrew update now shows as an error without stopping the website. A result that a request of a subagent covered appears after the answer. A plain message no longer replaces an unread result. A Git view stays in a folder that the command names. |
+
 ### 2026-12-24 · The last changes before alpha.1
 
 | | |
@@ -34,7 +45,7 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | Models | One Claude Opus 5.6 reviewer at high effort. Claude Opus 5.6 coordinated and read the release workflows and scripts. |
 | Not reviewed | Translations, `tests/macos-icon.sh`, parts of the update tests, real notarization and Apple silicon |
 | Findings | No P0 or P1, 6 P2, all from reading the code. |
-| Outcome | A failed update of the Homebrew tap is now visible, and the macOS guide explains the change from a disk image to Homebrew. Open: the tap must exist before the release, the signing identity should arrive after the build, narrow demo tabs can overlap, and Fedora with zypper gets the openSUSE command. |
+| Outcome | A failed update of the Homebrew tap is now visible, and the macOS guide explains the change from a disk image to Homebrew. Open: the tap must exist before the release, the signing identity should arrive after the build, narrow demo tabs can overlap (fixed in `c08e46c3`), and Fedora with zypper gets the openSUSE command (fixed in `59e257c9`). |
 
 The later fix `a2d78d1a` for selections in Chat was not part of this review.
 

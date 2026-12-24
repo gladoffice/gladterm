@@ -55,7 +55,7 @@ impl Item {
 }
 
 impl Tabs {
-    pub(super) fn items(&self) -> impl Iterator<Item = &Item> {
+    pub(in crate::tabs) fn items(&self) -> impl Iterator<Item = &Item> {
         self.docks
             .slots
             .iter()

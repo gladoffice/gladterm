@@ -306,9 +306,13 @@
     height: 100%;
     padding: 0 0.42em;
   }
-  /* A long name of the last tab gives way first. */
-  .pane-head [data-side]:last-child {
+  /* A long name of the last tab gives way first, then the others do. */
+  .pane-head [data-side] {
     flex-shrink: 1;
+    min-width: 1.6em;
+  }
+  .pane-head [data-side]:last-child {
+    flex-shrink: 1000;
   }
   .pane-head [data-side][aria-pressed='true'] {
     color: var(--text);

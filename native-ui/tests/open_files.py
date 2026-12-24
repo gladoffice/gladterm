@@ -5,7 +5,7 @@ import subprocess as sp
 from pathlib import Path
 
 from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
-from cli_notification import SHOWN, desktop
+from cli_notification import SHOWN, desktop, nothing_shown
 from flow import wait, x
 
 WORK = HOME.resolve() / "work"
@@ -81,13 +81,16 @@ def exercise(cli):
     p = sp.run([APP, broken, fifth], check=False, capture_output=True, timeout=30)
     assert p.returncode == FAILED and b"UTF-8" in p.stderr, p
     assert str(fifth) in shown()
-    assert "UTF-8" in SHOWN.get(timeout=12)["body"]
+    # The first notification. The refused agent above shows the user nothing.
+    body = SHOWN.get(timeout=12)["body"]
+    assert "UTF-8" in body, body
     sixth = folder / "six.txt"
     sixth.write_text("text\n")
     p = cli.result(WORK / "missing", sixth)
     assert p.returncode == FAILED and "missing" in p.stderr, p
     assert str(sixth) in shown()
     assert "missing" in SHOWN.get(timeout=12)["body"]
+    nothing_shown()
 
     many = [WORK / f"{n}.txt" for n in range(22)]
     for path in many:

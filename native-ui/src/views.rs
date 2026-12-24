@@ -1,4 +1,5 @@
 //! Local project views. Selection belongs to the window, not a PTY.
+mod animation;
 mod archive;
 mod band;
 mod browser;

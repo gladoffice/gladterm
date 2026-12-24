@@ -115,7 +115,7 @@
 15 native-ui/tests/run.sh native-ui/tests/pane_menus.py
 6 native-ui/tests/run.sh native-ui/tests/view_pictures.py
 35 native-ui/tests/run.sh native-ui/tests/git_source.py
-9 native-ui/tests/run.sh native-ui/tests/image_view.py
+36 native-ui/tests/run.sh native-ui/tests/image_view.py
 50 native-ui/tests/run.sh native-ui/tests/image_edit.py
 14 native-ui/tests/run.sh native-ui/tests/file_previews.py
 19 native-ui/tests/run.sh native-ui/tests/scrollbars.py

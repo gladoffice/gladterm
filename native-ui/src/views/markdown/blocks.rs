@@ -1,6 +1,6 @@
 //! Draw one row of the document with the quotes and lists around it.
 use super::{
-    Block, Preview,
+    Block, Preview, animation,
     assets::{Key, State, thousandths},
     flow::{Flow, Look, Object, Paint, Position},
     parse::{Alert, Align, Atom, Code, Frame, FrameKind, Inline, Marker, Row, Table},
@@ -406,7 +406,7 @@ impl Preview {
         let objects = inline
             .atoms
             .iter()
-            .map(|atom| self.object(atom, &look, width, light, w))
+            .map(|atom| self.object(atom, &look, width, light, w, cx))
             .collect();
         let start = Position {
             row,
@@ -423,6 +423,7 @@ impl Preview {
         width: Pixels,
         light: bool,
         w: &Window,
+        cx: &Context<Self>,
     ) -> Object {
         let label = |text: String, color| {
             let shown = text.chars().count() as f32;
@@ -475,7 +476,8 @@ impl Preview {
                 };
                 match self.assets.get(key.clone()) {
                     State::Ready(drawing) => {
-                        let (frame, next) = self.assets.animate(&key, &drawing.image);
+                        let (frame, next) =
+                            self.assets.animate(&key, &drawing, animation::plays(w, cx));
                         if let Some(next) = next {
                             let wake = self.wake.get().map_or(next, |wake| wake.min(next));
                             self.wake.set(Some(wake));

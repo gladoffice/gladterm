@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "افتح ملفًا نصيًا في المحرر أولًا",
   "Folding": "الطيّ",
   "Hidden lines: {}": "الأسطر المخفية: {}",
-  "Find earlier messages": "البحث في الرسائل السابقة"
+  "Find earlier messages": "البحث في الرسائل السابقة",
+  "Chat sends text only. The picture was not added.": "لا ترسل الدردشة سوى النص. لم تُضَف الصورة."
 }

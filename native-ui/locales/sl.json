@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Najprej odprite besedilno datoteko v urejevalniku",
   "Folding": "Strnjevanje blokov",
   "Hidden lines: {}": "Skrite vrstice: {}",
-  "Find earlier messages": "Najdi prejšnja sporočila"
+  "Find earlier messages": "Najdi prejšnja sporočila",
+  "Chat sends text only. The picture was not added.": "Klepet pošilja samo besedilo. Slika ni bila dodana."
 }

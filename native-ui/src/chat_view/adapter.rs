@@ -389,9 +389,15 @@ impl Client {
         let line = crate::theme::terminal_text(cx) + px(5.);
         // Even a low pane shows two lines above the answers.
         let height = px((self.area.unwrap().h * 0.28).min(210.)).max(line * 2.);
+        // Twelve characters and a gap.
+        let column = crate::theme::terminal_text(cx) * 8.;
+        let mut spoken = p.detail.clone();
+        for (label, value) in &p.fields {
+            spoken.push_str(&format!("\n{label} {value}"));
+        }
         let details = div()
             .id(("request", key))
-            .spoken(p.detail.clone())
+            .spoken(spoken)
             .max_h(height)
             .pr_3()
             .overflow_y_scroll()
@@ -400,7 +406,14 @@ impl Client {
             .text_size(crate::theme::terminal_text(cx))
             .line_height(line)
             .whitespace_normal()
-            .child(p.detail.clone());
+            .when(!p.detail.is_empty(), |s| s.child(p.detail.clone()))
+            // A wrapped value stays in its column. It cannot look like a label.
+            .children(p.fields.iter().map(|(label, value)| {
+                div()
+                    .flex()
+                    .child(div().flex_none().w(column).child(label.clone()))
+                    .child(div().flex_1().min_w_0().child(value.clone()))
+            }));
         let title = tr("Tool permission requested");
         div()
             .id(("permission", key))

@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Önce Düzenleyicide bir metin dosyası açın",
   "Folding": "Blokları daraltma",
   "Hidden lines: {}": "Gizli satırlar: {}",
-  "Find earlier messages": "Önceki iletileri bul"
+  "Find earlier messages": "Önceki iletileri bul",
+  "Chat sends text only. The picture was not added.": "Sohbet yalnızca metin gönderir. Resim eklenmedi."
 }

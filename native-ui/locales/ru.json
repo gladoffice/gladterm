@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Сначала откройте текстовый файл в редакторе",
   "Folding": "Сворачивание",
   "Hidden lines: {}": "Скрыто строк: {}",
-  "Find earlier messages": "Найти более ранние сообщения"
+  "Find earlier messages": "Найти более ранние сообщения",
+  "Chat sends text only. The picture was not added.": "Чат отправляет только текст. Изображение не добавлено."
 }

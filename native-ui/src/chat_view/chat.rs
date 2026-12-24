@@ -547,14 +547,13 @@ impl Client {
         _: &super::PictureRefused,
         cx: &mut Context<Self>,
     ) {
-        self.status(
-            if self.native_target().is_some() {
-                "F6 opens the original terminal and keeps your draft."
-            } else {
-                "Send text"
-            },
-            cx,
-        );
+        let refused = tr("Chat sends text only. The picture was not added.");
+        if self.native_target().is_some() {
+            let hint = tr("F6 opens the original terminal and keeps your draft.");
+            self.status(format!("{refused}   ·   {hint}"), cx);
+        } else {
+            self.status(refused, cx);
+        }
     }
 
     fn find_messages(&mut self, w: &mut Window, cx: &mut Context<Self>) {

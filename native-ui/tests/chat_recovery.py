@@ -199,6 +199,13 @@ def exercise(daemon, api):
         wait("focus it for the answer", lambda: (prompt_y() or 0) > y + 50)
         finish()
         wait("composer after the answer", ready)
+        # Late keys for the original prompt neither send nor change the draft.
+        x("key", "Return")
+        x("type", "1")
+        x("key", "Return")
+        sleep(0.4)
+        assert received.read_bytes() == b""
+        click(400, 750)
         check_kept_draft(DRAFT)
         assert received.read_bytes() == b""
         # The same program opens another conversation and comes back. Chat

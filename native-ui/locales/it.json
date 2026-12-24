@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Prima apri un file di testo nell’Editor",
   "Folding": "Compressione dei blocchi",
   "Hidden lines: {}": "Righe nascoste: {}",
-  "Find earlier messages": "Trova messaggi precedenti"
+  "Find earlier messages": "Trova messaggi precedenti",
+  "Chat sends text only. The picture was not added.": "Chat invia solo testo. L’immagine non è stata aggiunta."
 }

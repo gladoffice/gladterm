@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Nejprve otevřete textový soubor v editoru",
   "Folding": "Sbalování",
   "Hidden lines: {}": "Skryté řádky: {}",
-  "Find earlier messages": "Hledat starší zprávy"
+  "Find earlier messages": "Hledat starší zprávy",
+  "Chat sends text only. The picture was not added.": "Chat odesílá jen text. Obrázek nebyl přidán."
 }

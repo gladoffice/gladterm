@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "เปิดไฟล์ข้อความในโปรแกรมแก้ไขก่อน",
   "Folding": "การยุบบล็อก",
   "Hidden lines: {}": "บรรทัดที่ซ่อนอยู่: {}",
-  "Find earlier messages": "ค้นหาข้อความก่อนหน้า"
+  "Find earlier messages": "ค้นหาข้อความก่อนหน้า",
+  "Chat sends text only. The picture was not added.": "แชตส่งได้เฉพาะข้อความ ไม่ได้เพิ่มรูปภาพ"
 }

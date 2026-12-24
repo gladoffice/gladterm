@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "ابتدا یک پروندهٔ متنی را در ویرایشگر باز کنید",
   "Folding": "تا کردن بلوک‌ها",
   "Hidden lines: {}": "سطرهای پنهان: {}",
-  "Find earlier messages": "یافتن پیام‌های قبلی"
+  "Find earlier messages": "یافتن پیام‌های قبلی",
+  "Chat sends text only. The picture was not added.": "گفتگو فقط متن ارسال می‌کند. تصویر اضافه نشد."
 }

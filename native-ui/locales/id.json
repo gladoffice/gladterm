@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Buka berkas teks di Editor dahulu",
   "Folding": "Penciutan",
   "Hidden lines: {}": "Baris tersembunyi: {}",
-  "Find earlier messages": "Cari pesan sebelumnya"
+  "Find earlier messages": "Cari pesan sebelumnya",
+  "Chat sends text only. The picture was not added.": "Obrolan hanya mengirim teks. Gambar tidak ditambahkan."
 }

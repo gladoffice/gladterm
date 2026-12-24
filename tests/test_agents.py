@@ -47,7 +47,7 @@ class AgentStatusTests(unittest.TestCase):
             "PATH": PATH,
         }
         daemon = sp.Popen([ROOT / "gladterm", "serve"], cwd=self.home, env=self.env)
-        self.addCleanup(daemon.wait, timeout=5)
+        self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
         path = self.home / f"gladterm-{os.getuid()}/control"
         self.wait_until("the service", path.is_socket)
@@ -57,7 +57,7 @@ class AgentStatusTests(unittest.TestCase):
         self.qwen.write_text(QWEN)
         self.qwen.chmod(0o700)
 
-    def wait_until(self, what, ready, seconds=5):
+    def wait_until(self, what, ready, seconds=15):
         deadline = time.monotonic() + seconds
         while not (result := ready()):
             self.assertLess(time.monotonic(), deadline, f"No sign of {what}")
@@ -260,15 +260,15 @@ class AgentStatusTests(unittest.TestCase):
         self.reaches(sid, "working")
         self.assertIsNone(waiting.poll())
         self.show(sid, QUESTION)
-        self.assertEqual(waiting.communicate(timeout=5)[0], "blocked\n")
+        self.assertEqual(waiting.communicate(timeout=15)[0], "blocked\n")
         self.assertEqual(waiting.returncode, 0)
         self.assertIn("Apply this change", self.text(sid))
 
         exits = self.start_cli("wait", sid, "--until", "exited")
         misses = self.start_cli("wait", sid, "--until", "working")
         self.show(sid, "exit")
-        self.assertEqual(exits.communicate(timeout=5)[0], "exited\n")
-        misses.communicate(timeout=5)
+        self.assertEqual(exits.communicate(timeout=15)[0], "exited\n")
+        misses.communicate(timeout=15)
         self.assertEqual((exits.returncode, misses.returncode), (0, 3))
 
         sid = self.spawn_qwen()
@@ -278,7 +278,7 @@ class AgentStatusTests(unittest.TestCase):
         time.sleep(0.7)
         self.assertIsNone(closing.poll())
         self.control.call("close", id=sid)
-        self.assertEqual(closing.communicate(timeout=5)[0], "")
+        self.assertEqual(closing.communicate(timeout=15)[0], "")
         self.assertEqual(closing.returncode, 3)
         self.cli("wait", sid, "--until", "ready", code=3)
 

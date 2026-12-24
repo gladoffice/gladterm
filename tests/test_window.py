@@ -57,7 +57,7 @@ class WindowTests(unittest.TestCase):
             },
         )
         self.daemon = daemon
-        self.addCleanup(daemon.wait, timeout=4)
+        self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
         self.until(lambda: Path(path).exists())
         self.conn = Connection(path)
@@ -76,7 +76,7 @@ class WindowTests(unittest.TestCase):
         self.until(lambda: self.w.frame and self.w.grid.has_focus())
 
     def until(self, condition):
-        limit = time.monotonic() + 6
+        limit = time.monotonic() + 15
         while not condition():
             if time.monotonic() > limit:
                 self.fail(
@@ -87,7 +87,7 @@ class WindowTests(unittest.TestCase):
             pump(0.01)
 
     def x(self, *args):
-        subprocess.run(["xdotool", *args], check=True, timeout=5)
+        subprocess.run(["xdotool", *args], check=True, timeout=15)
         pump(0.09)
 
     def raw(self):

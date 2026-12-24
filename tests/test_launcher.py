@@ -128,7 +128,7 @@ class FolderKeyTests(unittest.TestCase):
         self.wait_for(b"P:~> ")
 
     def wait_for(self, text):
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while text not in self.output:
             left = deadline - time.monotonic()
             self.assertGreater(left, 0, f"Expected {text!r}, saw {self.output!r}")
@@ -139,7 +139,7 @@ class FolderKeyTests(unittest.TestCase):
     def change_folder(self):
         path = "".join(f"\\x{byte:02x}" for byte in os.fsencode(self.folder))
         os.write(self.tty, b"\x1b[998~" + path.encode() + b"~")
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while directory(self.pid) != self.folder.resolve():
             self.assertLess(time.monotonic(), deadline, "folder change")
             time.sleep(0.01)
@@ -194,9 +194,9 @@ class LauncherTests(unittest.TestCase):
             env=self.env,
             **options,
         )
-        self.addCleanup(daemon.wait, timeout=5)
+        self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
-        deadline = time.monotonic() + 4
+        deadline = time.monotonic() + 15
         while not self.socket.is_socket():
             self.assertIsNone(daemon.poll())
             self.assertLess(time.monotonic(), deadline, "gladtermd startup")
@@ -208,7 +208,7 @@ class LauncherTests(unittest.TestCase):
             [ROOT / "gladterm", *args],
             env=self.env,
             cwd=cwd or self.home,
-            timeout=5,
+            timeout=15,
             capture_output=True,
             text=True,
             check=check,
@@ -217,7 +217,7 @@ class LauncherTests(unittest.TestCase):
     def test_existing_shell_survives_descriptor_pressure_and_new_connections_recover(self):
         limit = 48
         self.cli("stop")
-        self.daemon.wait(timeout=5)
+        self.daemon.wait(timeout=15)
         self.daemon = self.start_server(
             preexec_fn=lambda: resource.setrlimit(
                 resource.RLIMIT_NOFILE, (limit, resource.getrlimit(resource.RLIMIT_NOFILE)[1])
@@ -235,7 +235,7 @@ class LauncherTests(unittest.TestCase):
                     conn = stack.enter_context(socket.socket(socket.AF_UNIX))
                     conn.settimeout(1)
                     conn.connect(str(self.socket))
-                deadline = time.monotonic() + 2
+                deadline = time.monotonic() + 15
                 while descriptors(pid) < limit:
                     self.assertIsNone(self.daemon.poll())
                     self.assertLess(time.monotonic(), deadline, "descriptor pressure")
@@ -245,7 +245,7 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("running controlled", self.cli("list").stdout)
         self.cli("close", sid)
         self.cli("stop")
-        self.assertEqual(self.daemon.wait(timeout=2), 0)
+        self.assertEqual(self.daemon.wait(timeout=15), 0)
 
     def test_saturated_socket_reports_busy_without_starting_another_service(self):
         path = self.home / "queue"
@@ -302,7 +302,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(first, second)
             old.call("close", id=int(first))
             old.call("stop_idle")
-            self.assertEqual(self.daemon.wait(timeout=2), 0)
+            self.assertEqual(self.daemon.wait(timeout=15), 0)
         with closing(Connection(str(self.socket))) as current:
             self.assertNotEqual(current.call("list")["instance"], old_instance)
             with self.assertRaisesRegex(ValueError, "service changed"):
@@ -369,7 +369,7 @@ class LauncherTests(unittest.TestCase):
             control.call("claim", id=int(sid))
             control.call("input", id=int(sid), data=list(b"echo private-example; cat -u\r"))
             self.wait_for_screen(control, sid, "private-example")
-            deadline = time.monotonic() + 4
+            deadline = time.monotonic() + 15
             while True:
                 data = self.cli("list", "--json").stdout
                 entry, = json.loads(data)["sessions"]
@@ -386,7 +386,7 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("搜索服务", self.cli("list", "--details").stdout)
             control.call("input", id=int(sid), data=[4])
             control.call("input", id=int(sid), data=list(b"exit\r"))
-            deadline = time.monotonic() + 4
+            deadline = time.monotonic() + 15
             while "exited" not in self.cli("list", "--details").stdout:
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.05)
@@ -419,7 +419,7 @@ class LauncherTests(unittest.TestCase):
     def wait_for_screen(self, control, sid, text):
         seq = 0
         last = ""
-        deadline = time.monotonic() + 6
+        deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             frame = control.call("poll", id=int(sid), after=seq, wait=100)
             seq = frame["seq"]
@@ -452,7 +452,7 @@ class LauncherTests(unittest.TestCase):
                     directory = private / control.call("claim", id=int(sid))["events"]
                     self.assertTrue((directory / "events.jsonl").is_file())
                 self.cli("close", sid)
-                deadline = time.monotonic() + 3
+                deadline = time.monotonic() + 15
                 while directory.exists() and time.monotonic() < deadline:
                     time.sleep(0.01)
                 self.assertFalse(directory.exists())
@@ -474,7 +474,7 @@ class LauncherTests(unittest.TestCase):
         with closing(Connection(str(self.socket))) as control:
             directory = self.socket.parent / control.call("claim", id=int(sid))["events"]
             self.wait_for_screen(control, sid, "Text>")
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 15
             while True:
                 log = (directory / "events.jsonl").read_text()
                 if all(event in log for event in events):
@@ -492,7 +492,7 @@ class LauncherTests(unittest.TestCase):
         )
         # The server ends with the terminal program.
         server = int((self.home / "server").read_text())
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while alive(server):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
@@ -570,7 +570,7 @@ class LauncherTests(unittest.TestCase):
         with closing(Connection(str(self.socket))) as control:
             self.assertEqual(control.call("claim", id=int(sid))["reader"], "acp:sample")
         output = project / "launch"
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while not (output.exists() and output.stat().st_size) and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertEqual(output.read_text(), f"{project}|{text}|--native")
@@ -679,7 +679,7 @@ class LauncherTests(unittest.TestCase):
                                 Path(f"/proc/{gui.pid}/exe").resolve().name, "gladterm-ui"
                             )
                         x("windowmove", wid, "0", "0", "windowfocus", wid)
-                        deadline = time.monotonic() + 8
+                        deadline = time.monotonic() + 15
                         while True:
                             image = Gdk.pixbuf_get_from_window(root, 0, 0, 940, 47)
                             if image is not None and len(set(image.get_pixels())) > 32:

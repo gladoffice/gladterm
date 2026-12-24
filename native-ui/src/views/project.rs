@@ -24,6 +24,8 @@ use std::{
 
 const SHORTCUT: &str = "Alt+P";
 const RECENT: usize = 8;
+/// What the branch and the marks beside the address leave to it.
+const ADDRESS: Pixels = px(88.);
 
 /// A choice for the whole window. Tabs applies it to Files and Git together.
 #[derive(Clone)]
@@ -283,17 +285,12 @@ impl Views {
             .items_center()
             .gap_1()
             .when(!self.host_apart(), |s| s.child(self.project_button(ui, cx)))
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w(px(if remote { 96. } else { 0. }))
-                    .child(address),
-            )
+            .child(div().flex().flex_1().min_w(ADDRESS).child(address))
             .children(self.branch(cx).map(|branch| {
                 div()
                     .id("project-branch")
-                    .flex_none()
+                    // The tooltip has the whole name.
+                    .min_w_0()
                     .max_w(gpui::relative(0.35))
                     .truncate()
                     .cursor_pointer()
@@ -306,7 +303,7 @@ impl Views {
             }));
         div()
             .flex_1()
-            .min_w_0()
+            .min_w(ADDRESS + px(28.))
             .child(row)
             .on_children_prepainted(move |children, w, _| {
                 if let Some(row) = children.first()

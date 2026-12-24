@@ -2,11 +2,12 @@
 
 import subprocess as sp
 
+import classic
 from builtin_views import text_at
 from cli import HOME, main
 from editor import clipboard, keys
-from flow import capture, click, screen, terminal_active, wait, x
-from navigation_scope import repository, staged
+from flow import capture, click, count, screen, terminal_active, wait, x
+from navigation_scope import git, repository, staged
 from workspace import send
 
 WORK = HOME.resolve() / "work"
@@ -46,6 +47,7 @@ def exercise(cli):
     for folder in (shop, lib):
         repository(folder)
         (folder / "a.txt").write_text("changed\n")
+        git(folder, "branch", "-m", "feature/a-long-branch-name")
     plain.mkdir()
 
     wait("first shell", terminal_active)
@@ -54,6 +56,12 @@ def exercise(cli):
     for folder in (lib, shop):
         cli.text("file", "folder", folder)
         shows("git", folder, "auto")
+    # The address keeps its place beside a long branch and the marks of changes.
+    # Two rows of pixels above its text show the width of the field.
+    wait(
+        "room for the address",
+        lambda: count(classic.BACKGROUND, (116, 130, 246, 132)) >= 2 * 80,
+    )
     capture("project-line")
 
     # Follow, Choose folder, then the recent projects: shop and lib.

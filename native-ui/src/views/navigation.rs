@@ -783,8 +783,11 @@ impl Views {
             .folder_field(cx)
             .id("files-address")
             .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx));
-        row.child(self.project_line(address, ui, cx))
-            .children(self.file_status.badge(&self.root, ui))
+        row.child(self.project_line(address, ui, cx)).children(
+            self.file_status
+                .badge(&self.root, ui)
+                .map(|marks| marks.flex_shrink(1.).min_w_0().overflow_hidden()),
+        )
     }
 }
 

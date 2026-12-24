@@ -119,13 +119,13 @@ States are `working`, `blocked`, `idle` and `unknown`. Saving the file takes eff
 
 Chat lays out Markdown tables with up to eight columns. Plain web addresses, inline links, file references and inline code can appear in the same row. Columns share the available width based on their contents. An inline link shows its destination beside its label so you can check where it leads.
 
-A click on a file name opens it in Editor. An archive, such as `backup.zip`, is selected in Files instead.
-
 Drag across the cells and copy to paste tab-separated text into a spreadsheet. The message's **Copy** button keeps the Markdown source, including the header separator. Use **Source** to inspect partially streamed rows or a table containing unsupported formatting, such as images. In a cell, `<br>` starts a new line, which copies as a space. Other HTML tags stay visible as text.
 
 ### Open links and files
 
 Click a visible HTTP or HTTPS address in Chat to open it in your default browser. Use the copy icon beside it to copy the address instead. The copy icon in a code header copies the block without its fence.
+
+A click on a file name opens it in Editor. An archive, such as `backup.zip`, is selected in Files instead.
 
 For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. GladTerm checks the target only when you click. Remote paths are never opened as local files.
 

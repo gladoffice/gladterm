@@ -645,7 +645,7 @@ impl Server {
                 "This terminal shows a Chat without a terminal program. Use gladterm agent.",
             ));
         }
-        session.whole().await?;
+        session.whole(3).await?;
         let frame = session
             .poll(u64::MAX, 0)
             .await?
@@ -820,7 +820,7 @@ impl Server {
     /// A session whose screen shows all output that was read.
     async fn whole(&self, id: u64) -> Result<Rc<Session>, Failure> {
         let session = self.find_session(id)?;
-        session.whole().await?;
+        session.whole(3).await?;
         Ok(session)
     }
 
@@ -1094,8 +1094,14 @@ impl Server {
                 let begin = Cell::new(after);
                 let wait = async {
                     let session = self.find_session(id)?;
-                    let open = session.settled().await.is_ok();
-                    let running = if command && open && session.exit.borrow().is_none() {
+                    if session.settled().await.is_err() && (end || command) {
+                        return Ok(Met {
+                            reason: Reason::End(None),
+                            position: 0,
+                            gap: false,
+                        });
+                    }
+                    let running = if command && session.exit.borrow().is_none() {
                         Some(session.running(after)?)
                     } else {
                         None

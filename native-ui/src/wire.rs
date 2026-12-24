@@ -1540,8 +1540,10 @@ async fn poll(
             continue;
         }
         let start = Instant::now();
+        // Without a known screen, the service waits until it has a whole one.
+        let limit = if seq == 0 { 30 } else { 4 };
         let bytes = conn
-            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
+            .ask(limit, &json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
             Ok(delta) if delta.pictures.is_empty() => delta.apply(&base.0, &base.1)?,

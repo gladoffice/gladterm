@@ -515,9 +515,9 @@ impl Session {
         Ok(())
     }
 
-    /// The same for a command, which soon needs an answer.
-    pub async fn whole(&self) -> io::Result<()> {
-        timeout_at(soon().into(), self.settled())
+    /// The same with a limit.
+    pub async fn whole(&self, seconds: u64) -> io::Result<()> {
+        timeout(Duration::from_secs(seconds), self.settled())
             .await
             .unwrap_or_else(|_| {
                 Err(io::Error::other(
@@ -952,8 +952,9 @@ impl Session {
                 return Ok(None);
             }
         } else {
-            // An error here would look like a lost session.
-            self.settled().await?;
+            // An error would look like a lost session, so come close to the limit
+            // of the desktop. A client that has gone keeps its claim until then.
+            self.whole(25).await?;
         }
         if self.closed.get() {
             return Err(io::Error::other("session closed"));

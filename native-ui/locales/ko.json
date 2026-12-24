@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "권한을 요청하는 에이전트가 없습니다.",
   "Add key": "키 추가",
   "Mark prompts and commands in Bash and Zsh": "Bash와 Zsh에서 프롬프트와 명령 표시",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm이 명령이 끝난 시점과 실패 여부를 알 수 있습니다. 새 탭에 적용됩니다."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm이 명령이 끝난 시점과 실패 여부를 알 수 있습니다. 새 탭에 적용됩니다.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm은 관리자 권한으로 실행되지 않습니다. 시작 메뉴에서 여세요. 관리자 권한이 필요한 명령에는 탭에서 sudo를 사용하세요."
 }

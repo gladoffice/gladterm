@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "هیچ عاملی اجازه نمی‌خواهد.",
   "Add key": "افزودن کلید",
   "Mark prompts and commands in Bash and Zsh": "نشانه‌گذاری اعلان‌ها و فرمان‌ها در Bash و Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "به این ترتیب GladTerm می‌داند فرمان چه زمانی پایان می‌یابد و آیا ناموفق بوده است. برای زبانه‌های جدید اعمال می‌شود."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "به این ترتیب GladTerm می‌داند فرمان چه زمانی پایان می‌یابد و آیا ناموفق بوده است. برای زبانه‌های جدید اعمال می‌شود.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm با دسترسی مدیر اجرا نمی‌شود. آن را از منوی شروع باز کنید. برای فرمان‌هایی که به دسترسی مدیر نیاز دارند، در یک زبانه از sudo استفاده کنید."
 }

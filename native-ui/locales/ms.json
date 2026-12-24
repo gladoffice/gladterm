@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Tiada ejen meminta kebenaran.",
   "Add key": "Tambah kekunci",
   "Mark prompts and commands in Bash and Zsh": "Tandakan gesaan dan perintah dalam Bash dan Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm kemudian tahu bila perintah tamat dan sama ada ia gagal. Terpakai pada tab baharu."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm kemudian tahu bila perintah tamat dan sama ada ia gagal. Terpakai pada tab baharu.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm tidak berjalan sebagai pentadbir. Buka daripada menu Mula. Untuk perintah yang memerlukan hak pentadbir, gunakan sudo dalam tab."
 }

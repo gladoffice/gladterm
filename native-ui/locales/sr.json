@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Ниједан агент не тражи дозволу.",
   "Add key": "Додај тастер",
   "Mark prompts and commands in Bash and Zsh": "Означи одзивнике и команде у Bash-у и Zsh-у",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm тада зна када се команда заврши и да ли није успела. Важи за нове картице."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm тада зна када се команда заврши и да ли није успела. Важи за нове картице.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm се не покреће као администратор. Отворите га из менија Старт. За команде којима су потребна администраторска права користите sudo у картици."
 }

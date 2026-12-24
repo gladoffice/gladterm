@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "কোনো এজেন্ট অনুমতি চাইছে না।",
   "Add key": "কী যোগ করুন",
   "Mark prompts and commands in Bash and Zsh": "Bash ও Zsh-এ প্রম্পট ও কমান্ড চিহ্নিত করুন",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "এতে GladTerm জানতে পারে কমান্ড কখন শেষ হলো এবং ব্যর্থ হলো কি না। নতুন ট্যাবে প্রযোজ্য।"
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "এতে GladTerm জানতে পারে কমান্ড কখন শেষ হলো এবং ব্যর্থ হলো কি না। নতুন ট্যাবে প্রযোজ্য।",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm প্রশাসক হিসেবে চলে না। স্টার্ট মেনু থেকে এটি খুলুন। যেসব কমান্ডে প্রশাসকের অধিকার লাগে, সেগুলোর জন্য একটি ট্যাবে sudo ব্যবহার করুন।"
 }

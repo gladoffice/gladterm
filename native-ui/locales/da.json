@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Ingen agent beder om tilladelse.",
   "Add key": "Tilføj tast",
   "Mark prompts and commands in Bash and Zsh": "Markér prompter og kommandoer i Bash og Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Så ved GladTerm, hvornår en kommando slutter, og om den mislykkedes. Gælder for nye faner."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Så ved GladTerm, hvornår en kommando slutter, og om den mislykkedes. Gælder for nye faner.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm kører ikke som administrator. Åbn det fra menuen Start. Brug sudo i en fane til kommandoer, der kræver administratorrettigheder."
 }

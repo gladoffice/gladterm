@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "אף סוכן אינו מבקש הרשאה.",
   "Add key": "הוספת מקש",
   "Mark prompts and commands in Bash and Zsh": "סימון הנחיות ופקודות ב‑Bash וב‑Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "כך GladTerm יודע מתי פקודה מסתיימת ואם היא נכשלה. חל על כרטיסיות חדשות."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "כך GladTerm יודע מתי פקודה מסתיימת ואם היא נכשלה. חל על כרטיסיות חדשות.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm לא פועל כמנהל מערכת. פתח אותו מתפריט התחל. לפקודות שדורשות הרשאות מנהל, יש להשתמש ב-sudo בלשונית."
 }

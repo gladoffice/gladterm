@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Nijedan agent ne traži dopuštenje.",
   "Add key": "Dodaj tipku",
   "Mark prompts and commands in Bash and Zsh": "Označi upite i naredbe u ljuskama Bash i Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tada zna kada naredba završi i je li uspjela. Vrijedi za nove kartice."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tada zna kada naredba završi i je li uspjela. Vrijedi za nove kartice.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm se ne pokreće kao administrator. Otvorite ga iz izbornika Start. Za naredbe koje trebaju administratorska prava koristite sudo u kartici."
 }

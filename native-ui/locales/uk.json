@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Жоден агент не просить дозволу.",
   "Add key": "Додати клавішу",
   "Mark prompts and commands in Bash and Zsh": "Позначати запрошення й команди в Bash і Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Так GladTerm знає, коли команда завершилася й чи була помилка. Діє для нових вкладок."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Так GladTerm знає, коли команда завершилася й чи була помилка. Діє для нових вкладок.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm не працює від імені адміністратора. Відкрийте його з меню «Пуск». Для команд, яким потрібні права адміністратора, використовуйте sudo у вкладці."
 }

@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Ingen agent ber om tillåtelse.",
   "Add key": "Lägg till tangent",
   "Mark prompts and commands in Bash and Zsh": "Markera prompter och kommandon i Bash och Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm vet då när ett kommando är klart och om det misslyckades. Gäller nya flikar."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm vet då när ett kommando är klart och om det misslyckades. Gäller nya flikar.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm körs inte som administratör. Öppna det från Start-menyn. Använd sudo i en flik för kommandon som kräver administratörsbehörighet."
 }

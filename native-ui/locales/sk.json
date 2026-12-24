@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Žiadny agent nežiada o povolenie.",
   "Add key": "Pridať kláves",
   "Mark prompts and commands in Bash and Zsh": "Označovať výzvy a príkazy v Bashi a Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm potom vie, kedy sa príkaz skončí a či zlyhal. Platí pre nové karty."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm potom vie, kedy sa príkaz skončí a či zlyhal. Platí pre nové karty.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm sa nespúšťa ako správca. Otvorte ho z ponuky Štart. Na príkazy, ktoré vyžadujú oprávnenia správcu, použite sudo na karte."
 }

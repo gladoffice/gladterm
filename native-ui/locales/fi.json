@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Mikään agentti ei pyydä lupaa.",
   "Add key": "Lisää näppäin",
   "Mark prompts and commands in Bash and Zsh": "Merkitse kehotteet ja komennot Bashissa ja Zshissä",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tietää silloin, milloin komento päättyy ja epäonnistuiko se. Koskee uusia välilehtiä."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tietää silloin, milloin komento päättyy ja epäonnistuiko se. Koskee uusia välilehtiä.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTermiä ei voi käyttää järjestelmänvalvojana. Avaa se Käynnistä-valikosta. Käytä järjestelmänvalvojan oikeuksia vaativiin komentoihin sudoa välilehdessä."
 }

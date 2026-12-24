@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Hiçbir aracı izin istemiyor.",
   "Add key": "Tuş ekle",
   "Mark prompts and commands in Bash and Zsh": "Bash ve Zsh'de istemleri ve komutları işaretle",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Böylece GladTerm bir komutun ne zaman bittiğini ve başarısız olup olmadığını bilir. Yeni sekmelerde geçerlidir."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Böylece GladTerm bir komutun ne zaman bittiğini ve başarısız olup olmadığını bilir. Yeni sekmelerde geçerlidir.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm yönetici olarak çalışmaz. Başlat menüsünden açın. Yönetici hakları gerektiren komutlar için bir sekmede sudo kullanın."
 }

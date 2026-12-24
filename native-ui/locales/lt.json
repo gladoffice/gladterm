@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Joks agentas neprašo leidimo.",
   "Add key": "Pridėti klavišą",
   "Mark prompts and commands in Bash and Zsh": "Žymėti raginimus ir komandas „Bash“ ir „Zsh“",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Tada „GladTerm“ žino, kada komanda baigiasi ir ar ji nepavyko. Taikoma naujoms kortelėms."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Tada „GladTerm“ žino, kada komanda baigiasi ir ar ji nepavyko. Taikoma naujoms kortelėms.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "„GladTerm“ neveikia administratoriaus teisėmis. Atidarykite ją iš meniu „Pradėti“. Komandoms, kurioms reikia administratoriaus teisių, kortelėje naudokite sudo."
 }

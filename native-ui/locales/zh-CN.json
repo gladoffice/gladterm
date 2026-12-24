@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "没有智能体请求权限。",
   "Add key": "添加按键",
   "Mark prompts and commands in Bash and Zsh": "在Bash和Zsh中标记提示符和命令",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "这样GladTerm就能知道命令何时结束、是否失败。对新标签页生效。"
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "这样GladTerm就能知道命令何时结束、是否失败。对新标签页生效。",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm不能以管理员身份运行。请从“开始”菜单打开。需要管理员权限的命令，请在标签页中使用sudo。"
 }

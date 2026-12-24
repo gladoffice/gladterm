@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "ไม่มีเอเจนต์ขออนุญาต",
   "Add key": "เพิ่มปุ่ม",
   "Mark prompts and commands in Bash and Zsh": "ทำเครื่องหมายพรอมต์และคำสั่งใน Bash และ Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm จะทราบว่าคำสั่งสิ้นสุดเมื่อใดและล้มเหลวหรือไม่ ใช้กับแท็บใหม่"
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm จะทราบว่าคำสั่งสิ้นสุดเมื่อใดและล้มเหลวหรือไม่ ใช้กับแท็บใหม่",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm ไม่ทำงานในฐานะผู้ดูแลระบบ เปิดจากเมนูเริ่ม สำหรับคำสั่งที่ต้องใช้สิทธิ์ผู้ดูแลระบบ ให้ใช้ sudo ในแท็บ"
 }

@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "कोई एजेंट अनुमति नहीं माँग रहा है।",
   "Add key": "कुंजी जोड़ें",
   "Mark prompts and commands in Bash and Zsh": "Bash और Zsh में प्रॉम्प्ट और कमांड चिह्नित करें",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "इससे GladTerm जान पाता है कि कमांड कब समाप्त हुआ और विफल हुआ या नहीं। नए टैब पर लागू।"
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "इससे GladTerm जान पाता है कि कमांड कब समाप्त हुआ और विफल हुआ या नहीं। नए टैब पर लागू।",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm व्यवस्थापक के रूप में नहीं चलता। इसे स्टार्ट मेनू से खोलें। जिन कमांड को व्यवस्थापक अधिकार चाहिए, उनके लिए किसी टैब में sudo का उपयोग करें।"
 }

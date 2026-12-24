@@ -522,8 +522,12 @@ fn desktop_icon() -> bool {
         && Path::new(&file).file_stem() == gladterm_control::app_id().ok().map(std::ffi::OsStr::new)
 }
 
+fn asks_version(args: &[String]) -> bool {
+    matches!(args, [flag] if flag == "--version" || flag == "-V")
+}
+
 fn run(args: &[String]) -> Result<()> {
-    if matches!(args, [flag] if flag == "--version" || flag == "-V") {
+    if asks_version(args) {
         println!("GladTerm {}", env!("GLADTERM_VERSION"));
         return Ok(());
     }
@@ -725,6 +729,13 @@ fn run(args: &[String]) -> Result<()> {
 fn main() -> ExitCode {
     let args: std::result::Result<Vec<_>, _> =
         env::args_os().skip(1).map(|s| s.into_string()).collect();
+    #[cfg(windows)]
+    if !args.as_ref().is_ok_and(|args| asks_version(args))
+        && let Err(e) = gladterm_control::refuse_elevated()
+    {
+        eprintln!("{e}");
+        return ExitCode::from(gladterm_control::ELEVATED_CODE);
+    }
     let result = args
         .map_err(|_| "GladTerm expects UTF-8 arguments.".into())
         .and_then(|args| run(&args));

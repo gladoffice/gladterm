@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Cap agent no demana permís.",
   "Add key": "Afegeix una tecla",
   "Mark prompts and commands in Bash and Zsh": "Marca els indicadors i les ordres a Bash i Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Així GladTerm sap quan acaba una ordre i si ha fallat. S'aplica a les pestanyes noves."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Així GladTerm sap quan acaba una ordre i si ha fallat. S'aplica a les pestanyes noves.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm no s’executa com a administrador. Obriu-lo des del menú Inicia. Per a les ordres que necessiten drets d’administrador, feu servir sudo en una pestanya."
 }

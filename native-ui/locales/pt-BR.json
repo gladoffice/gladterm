@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Nenhum agente está pedindo permissão.",
   "Add key": "Adicionar tecla",
   "Mark prompts and commands in Bash and Zsh": "Marcar prompts e comandos no Bash e no Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Assim o GladTerm sabe quando um comando termina e se falhou. Aplica-se a novas abas."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Assim o GladTerm sabe quando um comando termina e se falhou. Aplica-se a novas abas.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "O GladTerm não é executado como administrador. Abra-o pelo menu Iniciar. Para comandos que precisam de direitos de administrador, use sudo em uma aba."
 }

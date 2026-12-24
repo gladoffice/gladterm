@@ -6,9 +6,7 @@ pub fn argv(bin: &Path) -> Vec<String> {
     if env::var_os("GLADTERM_CHAT_SHORTCUTS").is_some_and(|s| s == "0")
         || env::var_os("GLADTERM_NO_STARTUP").is_some_and(|s| s == "1")
         || env::var_os("GLADTERM_STARTUP_EXEC").is_some()
-        // An administrator service on Windows ignores this file.
-        || !(cfg!(windows) && gladterm_control::privileged())
-            && crate::plugin_paths::config_dir().is_ok_and(|dir| dir.join("startup.lua").exists())
+        || crate::plugin_paths::config_dir().is_ok_and(|dir| dir.join("startup.lua").exists())
     {
         return Vec::new();
     }

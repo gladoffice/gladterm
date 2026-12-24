@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "لا يطلب أي وكيل إذنًا.",
   "Add key": "إضافة مفتاح",
   "Mark prompts and commands in Bash and Zsh": "تمييز المحثات والأوامر في Bash وZsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "يعرف GladTerm عندئذٍ متى ينتهي الأمر وهل فشل. ينطبق على علامات التبويب الجديدة."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "يعرف GladTerm عندئذٍ متى ينتهي الأمر وهل فشل. ينطبق على علامات التبويب الجديدة.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "لا يعمل GladTerm بصلاحيات المسؤول. افتحه من قائمة ابدأ. للأوامر التي تحتاج إلى صلاحيات المسؤول، استخدم sudo في علامة تبويب."
 }

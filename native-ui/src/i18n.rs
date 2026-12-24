@@ -290,6 +290,7 @@ mod tests {
                 );
             }
         }
+        assert!(cn.contains_key(gladterm_control::ELEVATED));
         for item in gladterm_control::Action::ALL {
             for key in [item.title, item.detail, item.group] {
                 assert!(cn.contains_key(key), "{key}");

@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Geen agent vraagt om toestemming.",
   "Add key": "Toets toevoegen",
   "Mark prompts and commands in Bash and Zsh": "Prompts en opdrachten in Bash en Zsh markeren",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm weet dan wanneer een opdracht klaar is en of die is mislukt. Geldt voor nieuwe tabbladen."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm weet dan wanneer een opdracht klaar is en of die is mislukt. Geldt voor nieuwe tabbladen.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm werkt niet als administrator. Open het via het menu Start. Gebruik sudo in een tabblad voor opdrachten die administratorrechten nodig hebben."
 }

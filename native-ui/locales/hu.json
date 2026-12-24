@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Egyetlen ügynök sem kér engedélyt.",
   "Add key": "Billentyű hozzáadása",
   "Mark prompts and commands in Bash and Zsh": "Parancssorok és parancsok megjelölése Bashben és Zsh-ban",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Így a GladTerm tudja, mikor ér véget egy parancs, és hogy sikertelen volt-e. Az új lapokra érvényes."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Így a GladTerm tudja, mikor ér véget egy parancs, és hogy sikertelen volt-e. Az új lapokra érvényes.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "A GladTerm nem fut rendszergazdaként. Nyissa meg a Start menüből. A rendszergazdai jogot igénylő parancsokhoz használja a sudo parancsot egy lapon."
 }

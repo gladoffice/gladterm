@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Không có tác nhân nào xin quyền.",
   "Add key": "Thêm phím",
   "Mark prompts and commands in Bash and Zsh": "Đánh dấu dấu nhắc và lệnh trong Bash và Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Nhờ đó GladTerm biết khi nào lệnh kết thúc và lệnh có thất bại hay không. Áp dụng cho tab mới."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Nhờ đó GladTerm biết khi nào lệnh kết thúc và lệnh có thất bại hay không. Áp dụng cho tab mới.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm không chạy với quyền quản trị viên. Hãy mở từ menu Bắt đầu. Với các lệnh cần quyền quản trị viên, hãy dùng sudo trong một thẻ."
 }

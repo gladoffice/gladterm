@@ -35,11 +35,10 @@ use windows_sys::{
             },
             Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
             DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetTokenInformation, INHERIT_ONLY_ACE,
-            IsWellKnownSid, LABEL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
-            PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SYSTEM_MANDATORY_LABEL_ACE,
-            TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenElevationType,
-            TokenElevationTypeFull, TokenUser, WinBuiltinAdministratorsSid, WinHighLabelSid,
-            WinLocalSystemSid,
+            IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            SECURITY_ATTRIBUTES, TOKEN_ELEVATION_TYPE, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
+            TOKEN_USER, TokenElevationType, TokenElevationTypeFull, TokenUser,
+            WinBuiltinAdministratorsSid, WinLocalSystemSid,
         },
         Storage::FileSystem::{
             BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -58,7 +57,6 @@ use windows_sys::{
             },
             SystemServices::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
-                SYSTEM_MANDATORY_LABEL_ACE_TYPE, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP,
             },
             Threading::{
                 CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, GetCurrentProcess, GetCurrentThread,
@@ -127,11 +125,9 @@ pub fn runtime_parent() -> PathBuf {
     app_data("LOCALAPPDATA", "Local").unwrap_or_else(env::temp_dir)
 }
 
-/// The runtime directory of an application in a directory of this user. A
-/// service with administrator rights must not start programs for others.
+/// The runtime directory of an application in a directory of this user.
 pub fn runtime_name(app: &str) -> String {
-    let name = if elevated() { "run-admin" } else { "run" };
-    format!("{app}\\{name}")
+    format!("{app}\\run")
 }
 
 /// Program directories a desktop launch can miss on PATH.
@@ -204,10 +200,25 @@ impl User {
     }
 }
 
-/// Whether this process has administrator rights that the user's other
-/// programs lack.
-fn elevated() -> bool {
-    token::<i32>(TokenElevationType).is_ok_and(|kind| *kind == TokenElevationTypeFull)
+/// The exit code of `gladterm` for `refuse_elevated`. The Start menu program
+/// and the installer compare it.
+pub const ELEVATED_CODE: u8 = 77;
+
+/// Whether the user's other programs have fewer rights than a process with
+/// this kind of token. Without User Account Control, and for the built-in
+/// Administrator, all of them have the same rights and the default kind.
+fn has_extra_rights(kind: TOKEN_ELEVATION_TYPE) -> bool {
+    kind == TokenElevationTypeFull
+}
+
+/// GladTerm uses settings, plugins and an environment that all programs of the
+/// user can change. Every program that opens a window, starts the service or
+/// connects to it calls this first. No setting turns it off.
+pub fn refuse_elevated() -> io::Result<()> {
+    if has_extra_rights(*token(TokenElevationType)?) {
+        return Err(io::Error::new(ErrorKind::PermissionDenied, crate::ELEVATED));
+    }
+    Ok(())
 }
 
 struct Descriptor(PSECURITY_DESCRIPTOR);
@@ -227,15 +238,7 @@ pub fn private_dir(path: &Path) -> io::Result<fs::File> {
         fs::create_dir_all(parent)?;
     }
     let sid = User::get()?.text()?;
-    // Programs without administrator rights must not write to our sockets.
-    let label = if elevated() {
-        "S:(ML;OICI;NW;;;HI)"
-    } else {
-        ""
-    };
-    let rule = wide(format!(
-        "O:{sid}D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY){label}"
-    ))?;
+    let rule = wide(format!("O:{sid}D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)"))?;
     let mut descriptor = null_mut();
     // SAFETY: the text ends with a zero. The descriptor is freed below.
     let descriptor = unsafe {
@@ -260,14 +263,12 @@ pub fn private_dir(path: &Path) -> io::Result<fs::File> {
         return Err(e);
     }
     if !path.symlink_metadata()?.is_dir() || !is_private(path)? {
-        let advice = if elevated() {
-            "Delete this folder, which ordinary programs can change"
-        } else {
-            "Use a private runtime directory that only you can open"
-        };
         return Err(io::Error::new(
             ErrorKind::PermissionDenied,
-            format!("{advice}: {}", path.display()),
+            format!(
+                "Use a private runtime directory that only you can open: {}",
+                path.display()
+            ),
         ));
     }
     open_dir(path)
@@ -325,54 +326,15 @@ fn only_ours(name: &[u16]) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Whether only administrators can change a file. The owner and the access list
-/// do not tell it, because all programs of a user have the same account.
-fn needs_elevation(name: &[u16]) -> io::Result<bool> {
-    let mut list: *mut ACL = null_mut();
-    let mut descriptor = null_mut();
-    // SAFETY: the name ends with a zero. The list points into the descriptor,
-    // which lives to the end of this function.
-    unsafe {
-        status(GetNamedSecurityInfoW(
-            name.as_ptr(),
-            SE_FILE_OBJECT,
-            LABEL_SECURITY_INFORMATION,
-            null_mut(),
-            null_mut(),
-            null_mut(),
-            &mut list,
-            &mut descriptor,
-        ))?;
-        let _descriptor = Descriptor(descriptor);
-        if list.is_null() {
-            return Ok(false);
-        }
-        for index in 0..u32::from((*list).AceCount) {
-            let mut entry = null_mut();
-            check(GetAce(list, index, &mut entry))?;
-            let entry: *const SYSTEM_MANDATORY_LABEL_ACE = entry.cast();
-            let header = (*entry).Header;
-            if u32::from(header.AceType) == SYSTEM_MANDATORY_LABEL_ACE_TYPE
-                && u32::from(header.AceFlags) & INHERIT_ONLY_ACE == 0
-            {
-                let sid = (&raw const (*entry).SidStart).cast_mut().cast();
-                return Ok((*entry).Mask & SYSTEM_MANDATORY_LABEL_NO_WRITE_UP != 0
-                    && IsWellKnownSid(sid, WinHighLabelSid) != 0);
-            }
-        }
-    }
-    Ok(false)
-}
-
-/// Whether programs of others, or with fewer rights than this one, stay out.
+/// Whether programs of others stay out.
 pub fn is_private(path: &Path) -> io::Result<bool> {
-    let name = wide(path)?;
-    Ok(only_ours(&name)? && (!elevated() || needs_elevation(&name)?))
+    only_ours(&wide(path)?)
 }
 
 /// Whether this process has rights that the user's other programs lack.
+/// `refuse_elevated` has already ended such a process.
 pub fn privileged() -> bool {
-    elevated()
+    false
 }
 
 /// The file whose lock protects changes in a directory.
@@ -1196,22 +1158,6 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::PermissionDenied);
         run(&["/remove", "*S-1-1-0"]);
         private_dir(&dir).unwrap();
-        // An administrator service also asks for a label.
-        let name = wide(&dir).unwrap();
-        assert_eq!(needs_elevation(&name).unwrap(), elevated());
-        run(&["/setintegritylevel", "(OI)(CI)M"]);
-        assert!(!needs_elevation(&name).unwrap());
-        assert_eq!(private_dir(&dir).is_err(), elevated());
-        // Only administrators can set this one.
-        let tool = system("icacls.exe").unwrap();
-        let high = Command::new(tool)
-            .arg(&dir)
-            .args(["/setintegritylevel", "(OI)(CI)H"])
-            .status();
-        if high.unwrap().success() {
-            assert!(needs_elevation(&name).unwrap());
-        }
-        private_dir(&dir).unwrap();
         let link = temp.path().join("link");
         let junction = Command::new(system("cmd.exe").unwrap())
             .args(["/d", "/c", "mklink", "/J"])
@@ -1219,6 +1165,23 @@ mod tests {
             .status();
         assert!(junction.unwrap().success());
         assert!(private_dir(&link).is_err());
+    }
+
+    #[test]
+    fn only_rights_that_other_programs_lack_are_refused() {
+        use windows_sys::Win32::Security::{TokenElevationTypeDefault, TokenElevationTypeLimited};
+        assert!(has_extra_rights(TokenElevationTypeFull));
+        assert!(!has_extra_rights(TokenElevationTypeLimited));
+        // Also an administrator without User Account Control, as in CI.
+        assert!(!has_extra_rights(TokenElevationTypeDefault));
+        let kind = *token::<TOKEN_ELEVATION_TYPE>(TokenElevationType).unwrap();
+        match refuse_elevated() {
+            Ok(()) => assert!(!has_extra_rights(kind)),
+            Err(e) => {
+                assert!(has_extra_rights(kind), "{e}");
+                assert_eq!(e.to_string(), crate::ELEVATED);
+            }
+        }
     }
 
     #[test]

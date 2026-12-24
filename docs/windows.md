@@ -60,6 +60,26 @@ Use **Settings → Apps → Installed apps**. If sessions are running, the unins
 
 A portable copy has no uninstaller. Stop the service and delete its folder.
 
+## Administrator rights
+
+GladTerm does not run as administrator. Its settings, plugins and environment belong to your account, and all your programs can change them. Started with **Run as administrator** or from an elevated terminal, the window, the service and every `gladterm` command except `--version` show a message and end. Open GladTerm from the Start menu instead, or double-click `gladterm-start.exe` of the ZIP.
+
+For a command that needs administrator rights, use `sudo` in a tab. Windows 11 version 24H2 and later have it. Turn on **Enable sudo** in the settings for developers and choose the **Inline** mode to keep the command in the tab.
+
+```powershell
+sudo netstat -ab
+```
+
+Without `sudo`, open an elevated PowerShell in a window of its own.
+
+```powershell
+Start-Process powershell -Verb RunAs
+```
+
+GladTerm runs normally if User Account Control is off or you use the built-in Administrator account. All your programs have the same rights then, so there is nothing to keep apart. Windows tells GladTerm which case applies. No option or environment variable changes this.
+
+If you start the installer as administrator, it does not offer to open GladTerm at the end.
+
 ## Install without a window
 
 The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) and accepts its options. These are useful for scripts.
@@ -128,7 +148,6 @@ gladterm stop
 | --- | --- |
 | Settings, keys, plugins, `startup.lua` | `%APPDATA%\gladterm\` |
 | Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
-| The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
 | Crashes of the service | `%LOCALAPPDATA%\gladterm\crash.log` |
 | Crashes, errors and warnings of the desktop | `desktop.log` in the directory of the control sockets |
 
@@ -140,7 +159,7 @@ The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\
 
 An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. `crash.log` is then in `$XDG_RUNTIME_DIR\gladterm\`. Windows limits socket paths to 107 bytes.
 
-The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot connect to or change, because its terminals have more rights. It refuses a directory without this protection, and it ignores `startup.lua`, which ordinary programs can change.
+The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. GladTerm [does not run as administrator](#administrator-rights).
 
 ## Programs of npm
 
@@ -200,6 +219,7 @@ The installer relies on this behavior.
 
 - `gladterm list` prints one session per line and starts with its number. `gladterm close ID` ends it. `gladterm stop` ends an idle service.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
+- `gladterm --help` ends with code 77 if GladTerm [refuses to run](#administrator-rights). The installer then does not offer to open it, and `gladterm-start` lets the desktop show the message.
 - User data is only in the two [folders above](#where-files-are). An uninstallation with `/DELETEDATA` removes both.
 
 ### Publish them

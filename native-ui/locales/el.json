@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Κανένας πράκτορας δεν ζητά άδεια.",
   "Add key": "Προσθήκη πλήκτρου",
   "Mark prompts and commands in Bash and Zsh": "Σήμανση προτροπών και εντολών σε Bash και Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Έτσι το GladTerm γνωρίζει πότε τελειώνει μια εντολή και αν απέτυχε. Ισχύει για νέες καρτέλες."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Έτσι το GladTerm γνωρίζει πότε τελειώνει μια εντολή και αν απέτυχε. Ισχύει για νέες καρτέλες.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "Το GladTerm δεν εκτελείται ως διαχειριστής. Ανοίξτε το από το μενού Έναρξη. Για εντολές που χρειάζονται δικαιώματα διαχειριστή, χρησιμοποιήστε το sudo σε μια καρτέλα."
 }

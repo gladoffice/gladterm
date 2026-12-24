@@ -87,7 +87,7 @@ Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gla
 #for {I = 0; I < 3; I++} FolderEntry
 
 [Run]
-Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent; Check: MayLaunch
 
 [UninstallDelete]
 Type: files; Name: "{app}\gladterm*.exe.old-*"
@@ -131,6 +131,16 @@ begin
     finally
       FindClose(Found);
     end;
+end;
+
+{ GladTerm refuses to run as administrator with this code. Setup that was
+  started that way would start it with the same rights. }
+function MayLaunch: Boolean;
+var
+  Code: Integer;
+begin
+  Result := not Exec(ExpandConstant('{app}\gladterm.exe'), '--help', '', SW_HIDE,
+    ewWaitUntilTerminated, Code) or (Code <> 77);
 end;
 
 function SessionsParameter: String;

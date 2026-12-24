@@ -1615,5 +1615,6 @@
   "No agent is asking for permission.": "Niciun agent nu cere permisiunea.",
   "Add key": "Adaugă tastă",
   "Mark prompts and commands in Bash and Zsh": "Marchează prompturile și comenzile în Bash și Zsh",
-  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Astfel GladTerm știe când se încheie o comandă și dacă a eșuat. Se aplică filelor noi."
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Astfel GladTerm știe când se încheie o comandă și dacă a eșuat. Se aplică filelor noi.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm nu rulează ca administrator. Deschide-l din meniul Start. Pentru comenzile care au nevoie de drepturi de administrator, folosește sudo într-o filă."
 }

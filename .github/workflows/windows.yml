@@ -1,7 +1,7 @@
 name: GladTerm Windows
 on:
   push:
-    branches: [main, 'feature/win-*']
+    branches: [main, 'feature/win-*', integrate/beta]
     paths:
       - .github/workflows/windows.yml
       - Cargo.*

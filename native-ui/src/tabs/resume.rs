@@ -421,7 +421,7 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
     if conversation.launcher {
         let acp = conversation.acp().is_some();
         let helper = if acp { "acp" } else { &conversation.agent };
-        let helper = launchers.join(format!("gladterm-{helper}"));
+        let helper = launchers.join(format!("gladterm-{helper}{}", std::env::consts::EXE_SUFFIX));
         if !helper.is_file() {
             return Err(msg(
                 "Reinstall GladTerm to restore {}.",

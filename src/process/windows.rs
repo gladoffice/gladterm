@@ -443,7 +443,11 @@ mod tests {
             .unwrap();
         let pid = child.id();
         // The program loader needs a moment.
-        std::thread::sleep(Duration::from_millis(300));
+        let end = Instant::now() + Duration::from_secs(10);
+        while directory(pid).is_none() || arguments(pid).is_none() {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let place = directory(pid).unwrap().canonicalize().unwrap();
         assert_eq!(place, dir.path().canonicalize().unwrap());
         assert_eq!(program(&executable(pid).unwrap()).unwrap(), "cmd");

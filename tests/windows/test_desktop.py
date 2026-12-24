@@ -365,14 +365,17 @@ class Desktop(unittest.TestCase):
         left, top, right, bottom = area(self.window)
         click((left + right) // 2, (top + bottom) // 2, 2)
         press(CTRL, SHIFT, ord("C"))
-        time.sleep(0.5)
-        text = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
-            capture_output=True,
-            check=False,
-            encoding="utf-8",
-        ).stdout
-        self.assertEqual(text.strip(), "copyme")
+
+        def copied():
+            text = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                capture_output=True,
+                check=False,
+                encoding="utf-8",
+            ).stdout
+            return text.strip() == "copyme"
+
+        until(copied, "copied word")
 
     def test_keys_open_and_close_a_tab(self):
         def sessions():
@@ -413,16 +416,14 @@ class Desktop(unittest.TestCase):
         maximize = right - int((38 + 19 + 8) * scale)
         # The desktop answers for the last position of the pointer.
         user.SetCursorPos(maximize, y)
-        time.sleep(0.3)
-        hit = user.SendMessageW(self.window, WM_NCHITTEST, 0, (y << 16) | maximize)
+
+        def hit(x, y):
+            return user.SendMessageW(self.window, WM_NCHITTEST, 0, (y << 16) | x)
+
+        until(lambda: hit(maximize, y) == HTMAXBUTTON, "maximize button")
         self.picture("title-bar")
-        self.assertEqual(hit, HTMAXBUTTON)
         user.SetCursorPos(left + 300, top + 1)
-        time.sleep(0.3)
-        hit = user.SendMessageW(
-            self.window, WM_NCHITTEST, 0, ((top + 1) << 16) | (left + 300)
-        )
-        self.assertEqual(hit, HTTOP)
+        until(lambda: hit(left + 300, top + 1) == HTTOP, "upper edge")
         click(maximize, y)
         until(lambda: user.IsZoomed(self.window), "maximized window")
         self.picture("maximized")
@@ -434,13 +435,14 @@ class Desktop(unittest.TestCase):
         left, top, right, _ = area(self.window)
         grip = right - int(170 * scale)
         user.SetCursorPos(grip, y)
+        time.sleep(0.2)
         button(True)
         for step in range(1, 11):
             # To the left, since the edge of the screen would dock the window.
             user.SetCursorPos(grip - 4 * step, y + 6 * step)
             time.sleep(0.04)
         button(False)
-        until(lambda: area(self.window)[:2] == (left - 40, top + 60), "moved window", 5)
+        until(lambda: area(self.window)[:2] == (left - 40, top + 60), "moved window")
 
     def test_the_size_changes(self):
         user.SetWindowPos(self.window, 0, 20, 20, 760, 560, 0)

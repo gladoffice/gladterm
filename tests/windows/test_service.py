@@ -510,7 +510,10 @@ class Service(unittest.TestCase):
         self.type(sid, "echo 你好 && cd /c/Windows && pwd")
         until(lambda: self.text(sid).count("你好") == 2, "Chinese in Bash")
         self.wait_text(sid, "\n/c/Windows")
-        self.assertEqual(self.get(sid)["current_directory"].lower(), "c:\\windows")
+        until(
+            lambda: (self.get(sid)["current_directory"] or "").lower() == "c:\\windows",
+            "folder of Bash",
+        )
 
     def test_resize_reaches_the_program(self):
         source = (
@@ -593,7 +596,7 @@ class Service(unittest.TestCase):
 
         self.assertIn("from Windows_NT", until(claim, "second control")["text"])
         second.close()
-        self.assertEqual(self.get(sid)["controlled"], False)
+        until(lambda: self.get(sid)["controlled"] is False, "released control")
 
     def test_sessions_belong_to_a_service_without_a_window(self):
         sid, _ = self.new("cmd.exe")
@@ -641,7 +644,7 @@ class Service(unittest.TestCase):
         person.close()
         until(lambda: self.get(sid)["program"] == "cmd", "shell after the agent")
         until(lambda: not alive(int(pid)), "end of the agent")
-        self.assertIsNone(self.get(sid)["agent"])
+        until(lambda: self.get(sid)["agent"] is None, "terminal without an agent")
         self.type(sid, "echo back in %OS%")
         self.wait_text(sid, "back in Windows_NT")
 

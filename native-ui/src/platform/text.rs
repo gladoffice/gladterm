@@ -279,6 +279,8 @@ impl PlatformTextSystem for Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // GPUI has an attribute of the same name.
+    use core::prelude::v1::test;
 
     /// The branch, a folder and a check of Nerd Fonts, as shells and tools print them.
     const ICONS: &str = "\u{e0a0}\u{f07b}\u{f00c}";

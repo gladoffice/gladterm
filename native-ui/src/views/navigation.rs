@@ -352,7 +352,7 @@ impl Views {
             cx,
             move |name, dialog, _, cx| {
                 let path = named_path(&parent, &name.unwrap()).map_err(anyhow::Error::msg)?;
-                views.update(cx, |v, cx| {
+                views.update(cx, |_, cx| {
                     let root = root.clone();
                     let job = cx.background_spawn(async move {
                         create_entry(&root, &path, is_dir).map(|_| (root, path))

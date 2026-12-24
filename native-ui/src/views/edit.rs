@@ -638,6 +638,9 @@ impl Views {
             let result = job.await;
             // This view can be closed by now while another one has the document.
             document.saving.set(false);
+            // The encoding menu needs this warning after the dialog closes.
+            let warning = data::rewrite_warning(document.encoding.get());
+            let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source)| {
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
@@ -657,7 +660,14 @@ impl Views {
                 cx.notify();
             });
             // Other views of the document can be edited again.
-            cx.update(|cx| document.emit(shared::Update::Encoding, cx));
+            cx.update(|cx| {
+                let update = if warned {
+                    shared::Update::Failed(warning)
+                } else {
+                    shared::Update::Encoding
+                };
+                document.emit(update, cx);
+            });
         })
         .detach();
         Ok(Outcome::Pending)

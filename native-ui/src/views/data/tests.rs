@@ -548,6 +548,7 @@ fn a_save_never_changes_other_bytes_without_consent() {
         assert_eq!(source.text.as_ref().unwrap().to_string(), text);
         let edited = || Rope::from(format!("{text}!"));
         let error = save_text(root, &path, &source, edited(), encoding).unwrap_err();
+        assert_eq!(error, rewrite_warning(encoding));
         assert!(error.contains(label) && error.contains("UTF-8"), "{error}");
         assert_eq!(fs::read(&path).unwrap(), bytes);
         // The saved bytes are the usual ones, so the next save asks nothing.

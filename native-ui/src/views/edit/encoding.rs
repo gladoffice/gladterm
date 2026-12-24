@@ -87,8 +87,13 @@ impl Edit {
                                 v.reload_document(crate::views::View::Encoded(encoding), cx);
                             }
                         } else {
-                            edit.document.encoding.set(encoding);
-                            edit.document.rewrite.set(true);
+                            let document = &edit.document;
+                            document.rewrite.set(consents(
+                                encoding,
+                                document.encoding.replace(encoding),
+                                document.rewrite.get(),
+                                edit.error.as_deref(),
+                            ));
                             edit.document.emit(super::shared::Update::Encoding, cx);
                             edit.error = None;
                         }
@@ -113,5 +118,35 @@ impl Edit {
                 .child(tabs)
                 .child(crate::scrollbar::Panel(list)),
         )
+    }
+}
+
+/// Whether choosing an encoding allows a save to change bytes that nobody
+/// edited. Only a choice under the warning does, until another one is chosen.
+fn consents(chosen: Encoding, current: Encoding, given: bool, shown: Option<&str>) -> bool {
+    chosen == current && (given || shown == Some(&*super::data::rewrite_warning(chosen)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_choice_under_the_warning_allows_other_bytes_to_change() {
+        let named = |label| *Encoding::ALL.iter().find(|e| e.label() == label).unwrap();
+        let (gbk, utf8) = (named("GBK"), Encoding::UTF8);
+        let warning = super::super::data::rewrite_warning(gbk);
+        let warned = Some(warning.as_str());
+        // There and back, or the same choice, without a warning.
+        assert!(!consents(utf8, gbk, false, None));
+        assert!(!consents(gbk, utf8, false, None));
+        assert!(!consents(gbk, gbk, false, None));
+        assert!(!consents(gbk, gbk, false, Some("Another error")));
+        // Under the warning. A second click changes nothing.
+        assert!(consents(gbk, gbk, false, warned));
+        assert!(consents(gbk, gbk, true, None));
+        // Another encoding ends it.
+        assert!(!consents(utf8, gbk, true, None));
+        assert!(!consents(utf8, gbk, false, warned));
     }
 }

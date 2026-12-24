@@ -655,6 +655,13 @@ pub fn save_text(
     convert_text(root, path, original, text, encoding, false)
 }
 
+pub(super) fn rewrite_warning(encoding: Encoding) -> String {
+    msg(
+        "Saving as {} could also change bytes that you did not edit. In the Editor, convert to UTF-8, or to {} to save anyway.",
+        &[&encoding.label(), &encoding.label()],
+    )
+}
+
 /// Save text. Without `rewrite`, refuse to change bytes that nobody edited:
 /// some encodings have several byte sequences for one character.
 pub(super) fn convert_text(
@@ -682,10 +689,7 @@ pub(super) fn convert_text(
             && let Some(old) = &original.text
             && encoding.encode(&old.to_string()).as_ref() != Some(&original.bytes)
         {
-            return Err(msg(
-                "Saving as {} could also change bytes that you did not edit. In the Editor, convert to UTF-8, or to {} to save anyway.",
-                &[&encoding.label(), &encoding.label()],
-            ));
+            return Err(rewrite_warning(encoding));
         }
         bytes
     };

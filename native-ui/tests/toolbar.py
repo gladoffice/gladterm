@@ -33,9 +33,19 @@ def mapped_window(app):
     deadline = monotonic() + 60
     while app.poll() is None and monotonic() < deadline:
         if bounds := origin():
-            return bounds
+            break
         sleep(0.25)
-    raise TimeoutError("GladTerm failed to paint its first title bar")
+    else:
+        raise TimeoutError("GladTerm failed to paint its first title bar")
+    # Weston delivers no pointer events while its desktop fades in.
+    left, top, width = bounds
+    x("mousemove", left + 27, top + 25)
+    wait(
+        "pointer over the logo",
+        lambda: tuple(pixels()[top + 26, left + 13]) != classic.TOOLBAR,
+    )
+    x("mousemove", left + width // 2, top + 300)
+    return bounds
 
 
 def maximized_drag(api, desktop, bounds):

@@ -64,7 +64,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_plugin.py
 3 native-ui/tests/run.sh native-ui/tests/cli_host.py
 3 native-ui/tests/run.sh native-ui/tests/cli_update.py
-3 native-ui/tests/run.sh native-ui/tests/cli_permission.py
+77 native-ui/tests/run.sh native-ui/tests/cli_permission.py
 3 native-ui/tests/run.sh native-ui/tests/cli_skill.py
 3 native-ui/tests/run.sh native-ui/tests/cli_status.py
 2 native-ui/tests/run.sh native-ui/tests/resize_corners.py
@@ -100,7 +100,7 @@
 21 native-ui/tests/run.sh native-ui/tests/appearance.py
 6 native-ui/tests/run.sh native-ui/tests/opacity.py
 4 native-ui/tests/run.sh native-ui/tests/drag_tabs.py
-40 native-ui/tests/run.sh native-ui/tests/file_drop.py
+21 native-ui/tests/run.sh native-ui/tests/file_drop.py
 17 native-ui/tests/run.sh native-ui/tests/language.py
 10 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 5 native-ui/tests/run.sh native-ui/tests/file_icons.py
@@ -108,7 +108,7 @@
 6 native-ui/tests/run.sh native-ui/tests/view_pictures.py
 35 native-ui/tests/run.sh native-ui/tests/git_source.py
 9 native-ui/tests/run.sh native-ui/tests/image_view.py
-32 native-ui/tests/run.sh native-ui/tests/image_edit.py
+50 native-ui/tests/run.sh native-ui/tests/image_edit.py
 14 native-ui/tests/run.sh native-ui/tests/file_previews.py
 19 native-ui/tests/run.sh native-ui/tests/scrollbars.py
 5 native-ui/tests/run.sh native-ui/tests/code_syntax.py
@@ -119,7 +119,7 @@
 9 native-ui/tests/run.sh native-ui/tests/file_gutter.py
 6 native-ui/tests/run.sh native-ui/tests/file_structure.py
 42 native-ui/tests/run.sh native-ui/tests/shared_editor.py
-63 native-ui/tests/run.sh native-ui/tests/file_browser.py
+85 native-ui/tests/run.sh native-ui/tests/file_browser.py
 32 native-ui/tests/run.sh native-ui/tests/file_views.py
 3 native-ui/tests/run.sh native-ui/tests/remote_files.py
 60 native-ui/tests/run.sh native-ui/tests/file_moves.py
@@ -141,9 +141,35 @@
 5 native-ui/tests/run.sh native-ui/tests/panel_close.py
 4 native-ui/tests/run.sh native-ui/tests/window_actions.py
 2 native-ui/tests/run.sh native-ui/tests/window_title.py
-40 native-ui/tests/run.sh native-ui/tests/host_storm.py
-35 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
-100 native-ui/tests/run.sh native-ui/tests/long_life.py
+13 native-ui/tests/run.sh native-ui/tests/host_storm.py
+14 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
+40 native-ui/tests/run.sh native-ui/tests/long_life.py
 12 native-ui/tests/run.sh native-ui/tests/full_disk.py
-30 native-ui/tests/run.sh native-ui/tests/hosts.py
+8 native-ui/tests/run.sh native-ui/tests/hosts.py
 15 native-ui/tests/run.sh native-ui/tests/remote.py
+2 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+3 native-ui/tests/run.sh native-ui/tests/acp_status.py
+2 native-ui/tests/run.sh native-ui/tests/clear_scrollback.py
+3 native-ui/tests/run.sh native-ui/tests/colors.py
+6 native-ui/tests/run.sh native-ui/tests/harness.py
+19 native-ui/tests/run.sh native-ui/tests/input_punctuation.py
+1 native-ui/tests/run.sh native-ui/tests/project_recipe.py
+3 native-ui/tests/run.sh native-ui/tests/session_picker.py
+1 native-ui/tests/run.sh native-ui/tests/session_rename_scope.py
+2 native-ui/tests/run.sh native-ui/tests/session_scale.py
+14 native-ui/tests/run.sh native-ui/tests/spacing.py
+8 native-ui/tests/run.sh native-ui/tests/toolbar.py
+3 native-ui/tests/run.sh native-ui/tests/toolbar.py --actions
+4 native-ui/tests/run.sh native-ui/tests/toolbar.py --restore
+3 native-ui/tests/run.sh native-ui/tests/toolbar.py --openbox
+5 native-ui/tests/run.sh native-ui/tests/ui_scale.py
+5 native-ui/tests/run.sh native-ui/tests/window_drop.py
+2 native-ui/tests/run.sh native-ui/tests/window_events.py
+4 native-ui/tests/run.sh native-ui/tests/workspace.py
+6 native-ui/tests/run.sh native-ui/tests/sharing.py
+2 native-ui/tests/run.sh native-ui/tests/remote_handoff.py
+6 native-ui/tests/run.sh native-ui/tests/remote_sshfs.py
+3 native-ui/tests/run.sh native-ui/tests/pair.py
+8 native-ui/tests/run.sh native-ui/tests/install.py
+5 native-ui/tests/run.sh native-ui/tests/daily_install.py
+9 native-ui/tests/run.sh native-ui/tests/ime_wayland.py

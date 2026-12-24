@@ -86,7 +86,7 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 | Plugins | `dock_plugin.py`, `cli_plugin.py` |
 | Updates and installation | `updates.py`, `tests/install-web.sh`, `tests/linux-packages.sh` |
 
-[src/screen/fuzz.rs](../src/screen/fuzz.rs) feeds broken escape sequences to the terminal state with a fixed seed. No other parser is fuzzed. The pairing and SSH desktop tests need extra preparation and are not part of every run on GitHub. [tests/ci.txt](../tests/ci.txt) lists what is.
+[src/screen/fuzz.rs](../src/screen/fuzz.rs) feeds broken escape sequences to the terminal state with a fixed seed. No other parser is fuzzed. The pairing and SSH desktop tests run on every push to GitHub. [tests/ci.txt](../tests/ci.txt) lists all of them, and [tests/ci-agents.txt](../tests/ci-agents.txt) those with real agent programs.
 
 ## Where to look
 

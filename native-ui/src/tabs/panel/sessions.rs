@@ -7,7 +7,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, tr},
-    tabs::{search_window::Request, tip},
+    tabs::tip,
     theme::Theme,
 };
 use gpui::{
@@ -601,6 +601,17 @@ impl Tabs {
             }
             return;
         }
+        if let Some(cmd @ (Cmd::NewTab | Cmd::Sessions)) = self.keys.lookup(&e.keystroke) {
+            cx.stop_propagation();
+            if e.is_held {
+                return;
+            }
+            return if cmd == Cmd::NewTab {
+                self.open_session(None, w, cx)
+            } else {
+                self.close_sessions(w, cx)
+            };
+        }
         let focused = picker.search.read(cx).focus.is_focused(w);
         // The compact controls temporarily replace the list. Never open or
         // end a hidden row, and keep focus here when returning to the list.
@@ -692,30 +703,20 @@ impl Tabs {
                 "delete" => self.confirm_end(i, w, cx),
                 _ => self.choose(i, key == "w", w, cx),
             }
-        } else {
-            match self.keys.lookup(&e.keystroke).filter(|_| !e.is_held) {
-                Some(Cmd::Inbox) => self.toggle_inbox(w, cx),
-                Some(cmd @ (Cmd::Settings | Cmd::Hosts | Cmd::Plugins | Cmd::Keys)) => {
-                    self.open_settings(cmd, w, cx)
+        } else if plain {
+            match key {
+                "a" if !e.is_held
+                    && self
+                        .sessions
+                        .view
+                        .as_ref()
+                        .and_then(|s| self.access_target(&s.route, &s.list, cx))
+                        .is_some() =>
+                {
+                    self.change_access(w, cx)
                 }
-                Some(cmd @ Cmd::Palette) => self.open_search(Request::Section(cmd), w, cx),
-                Some(Cmd::NewTab) => self.open_session(None, w, cx),
-                Some(Cmd::Sessions) => self.close_sessions(w, cx),
-                _ if plain => match key {
-                    "a" if !e.is_held
-                        && self
-                            .sessions
-                            .view
-                            .as_ref()
-                            .and_then(|s| self.access_target(&s.route, &s.list, cx))
-                            .is_some() =>
-                    {
-                        self.change_access(w, cx)
-                    }
-                    "f5" => self.update_sessions(true, cx),
-                    "escape" if !e.is_held => self.close_sessions(w, cx),
-                    _ => {}
-                },
+                "f5" => self.update_sessions(true, cx),
+                "escape" if !e.is_held => self.close_sessions(w, cx),
                 _ => {}
             }
         }

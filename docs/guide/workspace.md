@@ -120,7 +120,7 @@ A closed SSH tab connects to its host again. If a tab cannot open, for example b
 
 Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specific tab or split. Use a shortcut or command to find a tool wherever you left it. If the tool is closed, the command opens it in a dock. A tool in a pane belongs to its tab. A pinned dock stays visible when you switch tabs.
 
-| View | Shortcut from Terminal |
+| View | Shortcut |
 |---|---|
 | [Sessions](#sessions-and-inbox) | **Ctrl+Shift+O** |
 | [Files](#browse-local-folders) | **Ctrl+Shift+B** |
@@ -128,7 +128,7 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 | [Git](#inspect-git-changes) | **Ctrl+Shift+G** |
 | [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
-If a shortcut is in use by the editor or another view, click the terminal first.
+The shortcuts of the window work from every view. A view keeps the keys that it uses itself, such as **Ctrl+Shift+N** for a new folder in Files. Click the terminal first to use the window shortcut for such a key.
 
 ### Split a pinned dock
 

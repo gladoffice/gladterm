@@ -129,21 +129,16 @@ impl Tabs {
         Ok(())
     }
 
-    pub(in crate::tabs) fn focused_tool(&self, w: &Window, cx: &App) -> Option<Item> {
-        let views = self.docks.panes.iter().find(|(_, pane)| {
-            pane.focus.contains_focused(w, cx)
-                || pane
-                    .view
-                    .read(cx)
-                    .editor_focus()
-                    .is_some_and(|focus| focus.contains_focused(w, cx))
-        });
-        views.map(|(item, _)| item.clone()).or_else(|| {
-            self.sessions
-                .focus
-                .contains_focused(w, cx)
-                .then(|| self.session_item())
-        })
+    /// The tool that has the keyboard, in any of its fields. `render_tool` names
+    /// each tool in the tree that GPUI searches for the focus.
+    pub(in crate::tabs) fn focused_tool(&self, w: &Window) -> Option<Item> {
+        let path = w.context_stack();
+        self.items()
+            .find(|item| {
+                let name = item.name();
+                path.iter().any(|context| context.contains(&name))
+            })
+            .cloned()
     }
 
     /// Arrange something. Without `focus` the keyboard, the selected pane and
@@ -160,7 +155,7 @@ impl Tabs {
             return work(self, w, cx);
         }
         let keyboard = w.focused(cx);
-        let owner = self.focused_tool(w, cx);
+        let owner = self.focused_tool(w);
         let before = self.groups.get(self.group).map(|group| group.selected);
         let (zoomed, last_tab, last_terminal) = (self.zoomed, self.last_tab, self.last_terminal);
         let recent = self.docks.recent.clone();

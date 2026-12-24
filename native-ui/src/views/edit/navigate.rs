@@ -259,6 +259,14 @@ impl Edit {
         cx.notify();
     }
 
+    /// Whether the search, the line number or the language is being composed.
+    pub(in crate::views) fn field_composing(&self, cx: &gpui::App) -> bool {
+        let prompt = self.navigation.prompt.as_ref();
+        let language = self.language_filter.as_ref();
+        prompt.is_some_and(|prompt| prompt.composing(cx))
+            || language.is_some_and(|filter| filter.draft.read(cx).canceling_composition())
+    }
+
     fn navigation_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Views>) {
         let k = &e.keystroke;
         let mods = k.modifiers;

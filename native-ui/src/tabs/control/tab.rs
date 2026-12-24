@@ -857,7 +857,7 @@ impl Tabs {
             self.pages.iter().any(|(key, page)| {
                 keys.contains(key) && page.read(cx).focus.contains_focused(w, cx)
             }) || self
-                .focused_views(w, cx)
+                .focused_views(w)
                 .and_then(|view| self.tool_id(&self.editor_item(&view)?))
                 .is_some_and(|key| keys.contains(&key));
         let keyboard = w.focused(cx).filter(|_| !typing);

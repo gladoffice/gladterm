@@ -186,18 +186,9 @@ impl Tabs {
         self.docks.panes.get(item).map(|p| p.view.clone())
     }
 
-    pub(in crate::tabs) fn focused_views(&self, w: &Window, cx: &App) -> Option<Entity<Views>> {
-        self.docks
-            .panes
-            .values()
-            .find(|p| {
-                p.focus.contains_focused(w, cx)
-                    || p.view
-                        .read(cx)
-                        .editor_focus()
-                        .is_some_and(|focus| focus.contains_focused(w, cx))
-            })
-            .map(|p| p.view.clone())
+    pub(in crate::tabs) fn focused_views(&self, w: &Window) -> Option<Entity<Views>> {
+        let item = self.focused_tool(w)?;
+        self.docks.panes.get(&item).map(|p| p.view.clone())
     }
 
     pub(in crate::tabs) fn editors(&self) -> Vec<Entity<Views>> {

@@ -724,10 +724,8 @@ impl Tabs {
     }
 
     pub(super) fn tool_composing(&self, cx: &gpui::App) -> bool {
-        self.sessions.composing(cx)
-            || self.docks.panes.values().any(|p| {
-                p.view.read(cx).address_composing(cx) || p.view.read(cx).editor_composing(cx)
-            })
+        let mut panes = self.docks.panes.values();
+        self.sessions.composing(cx) || panes.any(|p| p.view.read(cx).composing(cx))
     }
 
     pub(super) fn default_sidebar(&mut self, launcher: Option<&gpui::App>) -> bool {
@@ -1077,17 +1075,20 @@ impl Tabs {
             ),
         };
         let clicked = item.clone();
-        root.when(
-            matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
-            |root| root.track_focus(&self.docks.panes[item].focus),
-        )
-        .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
-            tabs.activate_tool(&clicked, cx);
-            if let Item::Builtin(Kind::Files, _) = clicked {
-                w.focus(&tabs.docks.panes[&clicked].focus, cx);
-            }
-        }))
-        .child(body)
+        let mut context = gpui::KeyContext::default();
+        context.add(item.name());
+        root.key_context(context)
+            .when(
+                matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
+                |root| root.track_focus(&self.docks.panes[item].focus),
+            )
+            .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
+                tabs.activate_tool(&clicked, cx);
+                if let Item::Builtin(Kind::Files, _) = clicked {
+                    w.focus(&tabs.docks.panes[&clicked].focus, cx);
+                }
+            }))
+            .child(body)
     }
 
     pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {

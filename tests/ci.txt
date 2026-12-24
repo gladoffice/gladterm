@@ -43,6 +43,7 @@
 2 native-ui/tests/run.sh native-ui/tests/session_panes.py
 39 native-ui/tests/run.sh native-ui/tests/board.py
 6 native-ui/tests/run.sh native-ui/tests/dock_splits.py
+12 native-ui/tests/run.sh native-ui/tests/tool_shortcuts.py
 6 native-ui/tests/run.sh native-ui/tests/automation.py
 3 native-ui/tests/run.sh native-ui/tests/cli_window.py
 3 native-ui/tests/run.sh native-ui/tests/cli_tab.py

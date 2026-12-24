@@ -57,6 +57,21 @@ pub const SYSTEM: &[&str] = &[
     "cmd-~",
 ];
 
+// Keys that a view handles itself, as the code writes them. It wins over the
+// window where it has the focus.
+pub const EDITOR: &str = "Ctrl+Z Ctrl+Shift+Z Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+S Ctrl+F Ctrl+G \
+     Ctrl+H Ctrl+D Ctrl+L Ctrl+Shift+L Ctrl+Shift+C Ctrl+Alt+Enter Alt+Enter Alt+C Alt+W Alt+R \
+     Alt+L Alt+H Alt+M Alt+Z";
+pub const FILES: &str = "Ctrl+Enter Ctrl+N Ctrl+Shift+N Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+L Ctrl+M \
+     Ctrl+D Ctrl+F Alt+Enter Ctrl+Shift+C Ctrl+Alt+C Alt+C Alt+R Alt+T Alt+H Alt+M Delete \
+     Alt+Left Alt+Right Alt+Up";
+pub const SESSIONS: &str = "Ctrl+F Ctrl+A Alt+A Alt+Delete";
+
+/// Whether this key is one of a list such as `EDITOR`.
+pub fn listed(k: &Keystroke, keys: &str) -> bool {
+    keys.split_whitespace().any(|keys| matches(k, &label(keys)))
+}
+
 /// The default keys of an action, the preferred one first.
 pub fn defaults(row: &Spec, mac: bool) -> Vec<Cow<'static, str>> {
     use Action::*;
@@ -241,18 +256,9 @@ mod tests {
 
     /// Keys that one view handles itself, as the code writes them.
     const VIEWS: &[(&str, &str)] = &[
-        (
-            "Editor",
-            "Ctrl+Z Ctrl+Shift+Z Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+S Ctrl+F Ctrl+G Ctrl+H Ctrl+D \
-             Ctrl+L Ctrl+Shift+L Ctrl+Shift+C Ctrl+Alt+Enter Alt+Enter Alt+C Alt+W Alt+R Alt+L \
-             Alt+H Alt+M Alt+Z",
-        ),
-        (
-            "Files",
-            "Ctrl+Enter Ctrl+N Ctrl+Shift+N Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+L Ctrl+M \
-             Ctrl+D Ctrl+F Alt+Enter Ctrl+Shift+C Ctrl+Alt+C Alt+C Alt+R Alt+T Alt+H Alt+M Delete Alt+Left Alt+Right \
-             Alt+Up",
-        ),
+        ("Editor", EDITOR),
+        ("Files", FILES),
+        ("Sessions", SESSIONS),
         (
             "Search",
             "Ctrl+Z Ctrl+Enter Ctrl+Shift+Enter Ctrl+Shift+C Ctrl+L Alt+1 Alt+A Alt+B Alt+C \
@@ -264,7 +270,6 @@ mod tests {
              Ctrl+V Ctrl+Enter Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+6 Alt+7 Alt+8 Alt+A Alt+B Alt+D \
              Alt+E Alt+O Alt+R Alt+V Alt+Shift+R",
         ),
-        ("Sessions", "Ctrl+F Ctrl+A Alt+A Alt+Delete"),
     ];
 
     fn key(text: &str) -> Keystroke {

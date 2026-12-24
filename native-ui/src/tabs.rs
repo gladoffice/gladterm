@@ -1328,6 +1328,8 @@ impl Client {
             client.bind_events(location, plugin, directory);
         }
         client.notice = client.terminal_help().into();
+        cx.subscribe(&client.conversation.editor, Client::refuse_picture)
+            .detach();
 
         client
     }

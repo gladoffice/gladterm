@@ -535,6 +535,24 @@ impl ChatView {
 }
 
 impl Client {
+    /// Chat sends text. The original program takes a picture from the clipboard
+    /// itself, and an ACP agent has no other input.
+    pub(crate) fn refuse_picture(
+        &mut self,
+        _: gpui::Entity<super::Draft>,
+        _: &super::PictureRefused,
+        cx: &mut Context<Self>,
+    ) {
+        self.status(
+            if self.native_target().is_some() {
+                "F6 opens the original terminal and keeps your draft."
+            } else {
+                "Send text"
+            },
+            cx,
+        );
+    }
+
     fn find_messages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let find = crate::tabs::Action::Run(gladterm_control::Action::Find);
         self.request(Handoff::Tab(find), w, cx);

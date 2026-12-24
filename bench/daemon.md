@@ -313,3 +313,23 @@ The original installed build kept 16 KiB per async task. An intermediate build z
 At the start of the last comparison, daemon PSS was 21,891 KiB for the final build and 23,827 KiB for the original installed build. The FD count returned to 11 after cleanup in every comparison.
 
 A separate test on a raw PTY wrote `CSI 6 n` once, read the cursor position reply, and verified row 1, column 1 before sending the next query. Each build ran 4 rounds of 16,000 exchanges. Median daemon CPU times for the original, intermediate, and final builds were 1,352, 1,436, and 1,450 ms, respectively. These short exchanges showed no improvement. Scheduling delays and processing speeds varied widely between rounds. We kept the final build because it saves resident memory and removes the fixed cost of zeroing the buffer. A general reduction in input latency remains unproven.
+
+## Plain output before and after the picture protocols
+
+SIXEL, animations of the Kitty protocol and Unicode placeholders added checks to the path of all output. The [script](plain_output.py) prints the same text through one PTY of each build and alternates the builds after every round. A round ends when the shell has the terminal's reply to `CSI 6 n`. It needs under ten seconds.
+
+```sh
+taskset -c 2,4 /usr/bin/python3 -B bench/plain_output.py before/gladtermd after/gladtermd
+```
+
+The table shows the median daemon CPU time of 20 rounds in milliseconds, for three runs in a row on December 24, 2026. Each round prints 16,000 lines of 80 columns. The last two runs named the builds in the opposite order.
+
+| Text | Bytes | `066369d2`, before | `89847832`, with pictures | `093cc303`, alpha.1 candidate |
+|---|---:|---:|---:|---:|
+| Links in plain ASCII | 1,312,000 | 26.5 / 16.9 / 18.1 | 25.7 / 18.9 / 19.3 | 26.4 / 16.4 / 19.4 |
+| Chinese | 1,888,000 | 28.5 / 29.6 / 28.8 | 29.2 / 29.4 / 29.3 | 26.0 / 29.9 / 28.4 |
+| Ten colors per line | 2,176,000 | 42.8 / 40.0 / 43.3 | 42.8 / 40.4 / 43.2 | 40.5 / 36.8 / 43.9 |
+
+**There is no clear change.** The builds differ by less than the runs of one build. The middle half of the rounds often spread over 5 to 10 ms, so a difference of a few percent would not show. The median time until the reply was 23 to 50 ms and also showed no trend.
+
+All three are release builds from GitHub's Ubuntu runners with the Alacritty engine. The test ran on an i7-12700H with Ubuntu 26.04 and Linux 7.0.0-38, limited to two performance cores that other programs could use too. The load average was 11 to 12 on 20 logical CPUs, and the CPU frequency was not fixed. The numbers cover the service only, not drawing in the window, and no picture was shown before the text.

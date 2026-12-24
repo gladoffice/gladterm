@@ -186,8 +186,8 @@ impl Tabs {
         self.docks.panes.get(item).map(|p| p.view.clone())
     }
 
-    pub(in crate::tabs) fn focused_views(&self, w: &Window) -> Option<Entity<Views>> {
-        let item = self.focused_tool(w)?;
+    pub(in crate::tabs) fn focused_views(&self, w: &Window, cx: &App) -> Option<Entity<Views>> {
+        let item = self.focused_tool(w, cx)?;
         self.docks.panes.get(&item).map(|p| p.view.clone())
     }
 

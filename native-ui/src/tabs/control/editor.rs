@@ -164,7 +164,7 @@ impl Tabs {
             Use::Shown => !current,
             Use::ShownCursor => true,
         };
-        let busy = disturbs && self.focused_views(w).as_ref() == Some(&found.pane);
+        let busy = disturbs && self.focused_views(w, cx).as_ref() == Some(&found.pane);
         ensure!(
             focus || !busy,
             failed(

@@ -272,7 +272,7 @@ impl Tabs {
     /// The view with the keyboard. The selected tab stands in for a terminal,
     /// menu or dialog that holds focus itself.
     fn current_view(&self, w: &Window, cx: &App) -> Option<EntityId> {
-        if let Some(view) = self.focused_views(w) {
+        if let Some(view) = self.focused_views(w, cx) {
             return Some(view.entity_id());
         }
         let key = self.groups.get(self.group)?.selected;

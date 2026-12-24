@@ -1589,7 +1589,7 @@
   "Follow the update instructions for your installation.": "اتبع تعليمات التحديث المناسبة لطريقة التثبيت لديك.",
   "Apply or cancel the crop or resize first.": "طبّق الاقتصاص أو تغيير الحجم أو ألغه أولًا.",
   "Continue agent conversations": "متابعة محادثات الوكلاء",
-  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "عند تفعيل «استعادة التخطيط السابق»، تُتابَع المحادثات المحفوظة بعد إعادة تشغيل GladTerm أو الكمبيوتر. تبدأ كل محادثة عند فتح علامة تبويبها.",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "عند تفعيل «استعادة التخطيط السابق»، تُتابَع المحادثات المحفوظة بعد إعادة تشغيل GladTerm أو الحاسوب. تبدأ كل محادثة عند فتح علامة تبويبها.",
   "Resume {}": "استئناف {}",
   "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "هذه المحادثة قيد التشغيل بالفعل. ابحث عنها في علامة تبويب أخرى أو في «الجلسات» أو في طرفية أخرى.",
   "The saved conversation ID is not valid, so GladTerm did not use it.": "معرّف المحادثة المحفوظ غير صالح، لذلك لم يستخدمه GladTerm.",

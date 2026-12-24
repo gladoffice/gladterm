@@ -1264,7 +1264,7 @@
   "The local draft will also be lost.": "Auch der lokale Entwurf geht verloren.",
   "The pattern has no group {}. Write {} to put text after a group.": "Das Muster hat keine Gruppe {}. Schreibe {}, um Text hinter eine Gruppe zu setzen.",
   "The pattern has no group {}. Write $$ for a dollar sign.": "Das Muster hat keine Gruppe {}. Schreibe $$ für ein Dollarzeichen.",
-  "The open file changed. Nothing was discarded.": "Die geöffnete Datei hat sich geändert. Es wurde nichts verworfen.",
+  "The open file changed. Nothing was discarded.": "Die geöffnete Datei wurde gewechselt. Es wurde nichts verworfen.",
   "The picture reached the largest height, 30,000 pixels, and stops there.": "Das Bild hat die größte Höhe von 30.000 Pixeln erreicht und endet dort.",
   "The portal returned no picture stream.": "Das Portal hat keinen Bildstrom zurückgegeben.",
   "The portal returned no session.": "Das Portal hat keine Sitzung zurückgegeben.",

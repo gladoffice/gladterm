@@ -1573,7 +1573,7 @@
   "Ask GitHub for the latest release.": "GitHub-এর কাছে সর্বশেষ রিলিজ জানতে চায়।",
   "Checking for updates…": "আপডেট পরীক্ষা হচ্ছে…",
   "GladTerm {} is available.": "GladTerm {} পাওয়া যাচ্ছে।",
-  "GladTerm is up to date.": "GladTerm হালনাগাদ আছে।",
+  "GladTerm is up to date.": "GladTerm আপডেট করা আছে।",
   "Could not check for updates. {}": "আপডেট পরীক্ষা করা যায়নি। {}",
   "Installed version: {}": "ইনস্টল করা সংস্করণ: {}",
   "Open release page": "রিলিজ পৃষ্ঠা খুলুন",

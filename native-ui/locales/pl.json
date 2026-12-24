@@ -132,7 +132,7 @@
   "Cannot preview {}. {}": "Nie można wyświetlić podglądu {}. {}",
   "Cannot read Git output. {}": "Nie można odczytać wyjścia Gita. {}",
   "Cannot read last-window.json ({}). Open Sessions or repair the file and reopen GladTerm.": "Nie można odczytać last-window.json ({}). Otwórz Sesje lub napraw plik i uruchom ponownie GladTerm.",
-  "Cannot read the Git commit fields.": "Nie można odczytać pól commitu Gita.",
+  "Cannot read the Git commit fields.": "Nie można odczytać pól commita Gita.",
   "Cannot read the working folder. Choose a running local terminal.": "Nie można odczytać folderu roboczego. Wybierz działający lokalny terminal.",
   "Cannot rename this session. Press Esc and refresh with F5. {}": "Nie można zmienić nazwy sesji. Naciśnij Esc i odśwież listę klawiszem F5. {}",
   "Cannot render this preview. Check the file or open it in another app.": "Nie można wyświetlić podglądu. Sprawdź plik lub otwórz go w innej aplikacji.",

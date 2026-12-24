@@ -1120,6 +1120,30 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_acp_turn_stays_in_the_history() {
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        let failed = json!({"event":"finished","data":"Rate limit reached. Wait."});
+        let doc = reader
+            .update(vec![json!({"event":"submitted"}), failed])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
+        let issue = |reader: &EventLog| reader.live.as_ref().unwrap().issue.clone();
+        assert_eq!(issue(&reader).unwrap(), "Rate limit reached. Wait.");
+        let doc = reader
+            .update(vec![
+                json!({"event":"submitted"}),
+                json!({"event":"finished","data":"end_turn"}),
+            ])
+            .unwrap();
+        assert_eq!(issue(&reader), None);
+        assert_eq!(doc.sections.len(), 3);
+        assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
+    }
+
+    #[test]
     fn acp_checkpoint_rebuilds_status_and_preserves_absolute_turn_number() {
         let mut reader = EventLog {
             live: Some(Live::default()),

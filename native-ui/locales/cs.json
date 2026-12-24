@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "V Markdownu zobrazí nadpisy až po tuto úroveň. V kódu sbalí bloky od této hloubky.",
   "Open a text file in the Editor first": "Nejprve otevřete textový soubor v editoru",
   "Folding": "Sbalování",
-  "Hidden lines: {}": "Skryté řádky: {}"
+  "Hidden lines: {}": "Skryté řádky: {}",
+  "Find earlier messages": "Hledat starší zprávy"
 }

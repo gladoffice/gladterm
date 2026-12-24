@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "ב־Markdown מוצגות הכותרות עד רמה זו. בקוד מכווצים הבלוקים החל מעומק זה.",
   "Open a text file in the Editor first": "תחילה יש לפתוח קובץ טקסט בעורך",
   "Folding": "כיווץ בלוקים",
-  "Hidden lines: {}": "שורות מוסתרות: {}"
+  "Hidden lines: {}": "שורות מוסתרות: {}",
+  "Find earlier messages": "חיפוש הודעות קודמות"
 }

@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "في Markdown، تظهر العناوين حتى هذا المستوى. وفي الشيفرة، تُطوى الكتل بدءًا من هذا العمق.",
   "Open a text file in the Editor first": "افتح ملفًا نصيًا في المحرر أولًا",
   "Folding": "الطيّ",
-  "Hidden lines: {}": "الأسطر المخفية: {}"
+  "Hidden lines: {}": "الأسطر المخفية: {}",
+  "Find earlier messages": "البحث في الرسائل السابقة"
 }

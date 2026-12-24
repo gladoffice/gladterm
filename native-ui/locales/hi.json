@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown में इस स्तर तक के शीर्षक दिखाएँ। कोड में इस गहराई से ब्लॉक समेटें।",
   "Open a text file in the Editor first": "पहले संपादक में कोई टेक्स्ट फ़ाइल खोलें",
   "Folding": "ब्लॉक समेटना",
-  "Hidden lines: {}": "छिपी पंक्तियाँ: {}"
+  "Hidden lines: {}": "छिपी पंक्तियाँ: {}",
+  "Find earlier messages": "पुराने संदेश खोजें"
 }

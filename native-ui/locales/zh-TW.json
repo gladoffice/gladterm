@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "在Markdown中顯示到此級別的標題。在程式碼中從此深度開始摺疊程式碼塊。",
   "Open a text file in the Editor first": "請先在編輯器中開啟一個文本檔案",
   "Folding": "摺疊",
-  "Hidden lines: {}": "隱藏的行數：{}"
+  "Hidden lines: {}": "隱藏的行數：{}",
+  "Find earlier messages": "查詢更早的訊息"
 }

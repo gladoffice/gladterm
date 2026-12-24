@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "W Markdownie pokaż nagłówki do tego poziomu. W kodzie zwiń bloki od tej głębokości.",
   "Open a text file in the Editor first": "Najpierw otwórz plik tekstowy w edytorze",
   "Folding": "Zwijanie",
-  "Hidden lines: {}": "Ukryte wiersze: {}"
+  "Hidden lines: {}": "Ukryte wiersze: {}",
+  "Find earlier messages": "Znajdź wcześniejsze wiadomości"
 }

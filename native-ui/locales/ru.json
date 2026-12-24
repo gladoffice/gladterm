@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "В Markdown показать заголовки до этого уровня. В коде свернуть блоки начиная с этой глубины.",
   "Open a text file in the Editor first": "Сначала откройте текстовый файл в редакторе",
   "Folding": "Сворачивание",
-  "Hidden lines: {}": "Скрыто строк: {}"
+  "Hidden lines: {}": "Скрыто строк: {}",
+  "Find earlier messages": "Найти более ранние сообщения"
 }

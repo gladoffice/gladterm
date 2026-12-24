@@ -42,6 +42,19 @@ pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div>
     button(cx, label).child(tr(label))
 }
 
+/// Chat shows the end of a long conversation. Search has the rest.
+pub(super) fn earlier(cx: &Context<Client>) -> Div {
+    let theme = Theme::get(cx);
+    div().w_full().flex().justify_center().pb_2().child(
+        button(cx, "Find earlier messages")
+            .gap_1()
+            .text_color(rgb(theme.chat.ink(0xb6c9df)))
+            .child(crate::icon!("search", 14.))
+            .child(tr("Find earlier messages"))
+            .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
+    )
+}
+
 pub(super) fn copy_icon(label: &'static str, id: usize, light: bool) -> gpui::Stateful<Div> {
     crate::button::button((label, id), tr(label))
         .tooltip(crate::tabs::tip(tr(label)))
@@ -522,6 +535,11 @@ impl ChatView {
 }
 
 impl Client {
+    fn find_messages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let find = crate::tabs::Action::Run(gladterm_control::Action::Find);
+        self.request(Handoff::Tab(find), w, cx);
+    }
+
     pub(super) fn toggle_adapter(&mut self, cx: &mut Context<Self>) {
         let chat = self.chat.as_mut().unwrap();
         chat.details_open = !chat.details_open;
@@ -759,15 +777,7 @@ impl Client {
                 row.child(
                     action(cx, "Find in conversation")
                         .text_color(rgb(theme.chat.ink(0xb6c9df)))
-                        .on_click(cx.listener(|client, _, w, cx| {
-                            client.request(
-                                Handoff::Tab(crate::tabs::Action::Run(
-                                    gladterm_control::Action::Find,
-                                )),
-                                w,
-                                cx,
-                            )
-                        })),
+                        .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
                 )
             });
         let mut root = div()

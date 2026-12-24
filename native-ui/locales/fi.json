@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownissa näytä otsikot tälle tasolle asti. Koodissa supista lohkot tästä syvyydestä alkaen.",
   "Open a text file in the Editor first": "Avaa ensin tekstitiedosto editorissa",
   "Folding": "Lohkojen supistaminen",
-  "Hidden lines: {}": "Piilotettuja rivejä: {}"
+  "Hidden lines: {}": "Piilotettuja rivejä: {}",
+  "Find earlier messages": "Etsi aiempia viestejä"
 }

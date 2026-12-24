@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Dalam Markdown, tunjukkan tajuk hingga aras ini. Dalam kod, kuncupkan blok mulai kedalaman ini.",
   "Open a text file in the Editor first": "Buka fail teks dalam Penyunting dahulu",
   "Folding": "Penguncupan",
-  "Hidden lines: {}": "Baris tersembunyi: {}"
+  "Hidden lines: {}": "Baris tersembunyi: {}",
+  "Find earlier messages": "Cari mesej terdahulu"
 }

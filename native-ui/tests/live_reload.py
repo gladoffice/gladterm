@@ -4,7 +4,7 @@ import json
 from time import sleep
 
 from cli import FAILED, HOME, main
-from flow import return_to_main, screen, settings_window, title, wait, x
+from flow import screen, settings_window, title, visible_windows, wait, x
 from PIL import ImageChops
 
 CONFIG = HOME / ".config/gladterm"
@@ -56,7 +56,7 @@ def exercise(cli):
     wait("the old size again", lambda: columns() == before)
 
     # An invalid file changes nothing and nothing overwrites it.
-    x("windowfocus", "--sync", cli.wid)
+    x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid)
     sleep(0.5)
     clean = screen()
     broken = '{\n  "font_size": 22,\n  "wheel'
@@ -95,7 +95,7 @@ def exercise(cli):
     replace(THEME, json.dumps(theme))
     replace(SETTINGS, json.dumps(settings | {"color_scheme": "user:Mine"}))
     wait("the theme in use", lambda: value("color_scheme") == "user:Mine")
-    x("windowfocus", "--sync", cli.wid)
+    x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid)
     sleep(0.5)
     plain = screen()
     for mode in ("light", "dark"):
@@ -107,13 +107,13 @@ def exercise(cli):
 
     # An open Settings window keeps its unsaved edit and takes the rest.
     cli.text("settings", "open", "terminal", "--window", cli.window)
-    settings_window(cli.wid, "GladTerm · Settings")
+    settings_page = settings_window(cli.wid, "GladTerm · Settings")
     x("key", "ctrl+8", "Tab", "space", "sleep", 0.3)
     replace(SETTINGS, json.dumps(settings | {"font_size": 22}))
     wait("text behind Settings", lambda: columns() == large)
     title(cli.wid, "Settings")
     x("key", "ctrl+s")
-    return_to_main(cli.wid)
+    wait("settings closed", lambda: settings_page not in visible_windows(cli.wid))
     saved = json.loads(SETTINGS.read_text())
     assert saved["font_size"] == 22 and saved["right_click_copy_paste"] is True, saved
     print("Every window applied changed files and kept its values for invalid ones.")

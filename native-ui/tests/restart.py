@@ -151,7 +151,8 @@ def exercise(cli):
 
     # Without a window a person confirms exactly the sessions of a list.
     os.kill(cli.window, signal.SIGTERM)
-    wait("no window", lambda: not windows(cli))
+    # A closing window can cut the reply of the first looks.
+    wait("no window", lambda: '"windows":[]' in cli.result("window", "list", "--json").stdout)
     refused = cli.fails(USAGE, "restart", "service")
     assert "Session 1 " in refused, refused
     value = refused.split("--yes ")[1]

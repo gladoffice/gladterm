@@ -80,7 +80,7 @@ def exercise(daemon, api):
         browse()
         x("key", "ctrl+a", "alt+a")
         title(wid, "Attach available")
-        x("key", "Return", "Escape")
+        x("key", "Return")
         title(wid, "Sessions")
         check({1})
         x("key", "alt+a")

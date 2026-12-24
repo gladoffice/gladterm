@@ -115,7 +115,7 @@ def exercise(api, wid):
     alpha()
     x("key", "s", "Down", "Down", "Return", "alt+Delete")
     title(wid, "End selected")
-    x("key", "Return", "Escape")
+    x("key", "Return")
     title(wid, "Sessions")
     assert set(sessions()) == {1, 2, 3, 4, 5, 6}
     x("key", "alt+Delete")

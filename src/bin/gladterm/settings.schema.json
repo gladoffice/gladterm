@@ -486,6 +486,12 @@
       "description": "Programs in the focused pane can copy text, for example when you select text in Claude Code. They can never read the clipboard.",
       "default": true
     },
+    "shell_marks": {
+      "type": "boolean",
+      "title": "Mark prompts and commands in Bash and Zsh",
+      "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
+      "default": true
+    },
     "restore_layout": {
       "type": "boolean",
       "title": "Restore previous layout",

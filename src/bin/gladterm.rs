@@ -812,12 +812,16 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
+            let code = e.downcast_ref::<Failure>().map(|e| e.code);
+            // Only an agent is refused, and that message is for the agent.
             #[cfg(target_os = "linux")]
-            if selection && !io::stderr().is_terminal() {
+            if selection
+                && code != Some(gladterm_control::commands::Code::Denied)
+                && !io::stderr().is_terminal()
+            {
                 edit::notify(&e.to_string());
             }
-            e.downcast_ref::<Failure>()
-                .map_or(ExitCode::FAILURE, |e| ExitCode::from(e.code as u8))
+            code.map_or(ExitCode::FAILURE, |code| ExitCode::from(code as u8))
         }
     }
 }

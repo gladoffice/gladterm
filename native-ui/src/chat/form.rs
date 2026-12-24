@@ -1,6 +1,10 @@
 //! Read a dialog of Claude Code from the live screen. The parser accepts only
 //! layouts it knows completely. For everything else Chat shows the original
 //! prompt, so no guess can reach the program.
+pub mod claude;
+pub mod codex;
+mod exact;
+
 use crate::wire::{Frame, Run};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -8,7 +12,13 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 pub const TYPE_ELSE: &str = "Type something else";
 pub const TELL_CLAUDE: &str = "Tell Claude what to change";
 /// Such a row looks as if nobody had typed.
-pub const PLACEHOLDERS: [&str; 2] = [TYPE_ELSE, TELL_CLAUDE];
+pub const PLACEHOLDERS: [&str; 5] = [
+    TYPE_ELSE,
+    TELL_CLAUDE,
+    claude::DIFFERENTLY[0],
+    claude::DIFFERENTLY[1],
+    codex::NOTES,
+];
 const TICK: &str = "✔";
 /// Claude wraps a few columns before the right edge. A word that ends inside
 /// this margin says nothing about whether the line was wrapped.
@@ -102,6 +112,22 @@ pub struct Change {
     pub action: Action,
     /// The first character is `+`, `-`, a space or the `@` of a hunk.
     pub lines: Vec<String>,
+}
+
+/// What a program recorded about the requests that wait for an answer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Records {
+    Claude(Vec<claude::Call>),
+    Codex(Vec<codex::Pending>),
+}
+
+impl Records {
+    pub fn parse(&self, f: &Frame) -> Option<Form> {
+        match self {
+            Self::Claude(calls) => claude::parse(f, calls),
+            Self::Codex(requests) => codex::parse(f, requests),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

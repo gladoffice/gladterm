@@ -371,6 +371,7 @@ impl Client {
                             // Confirm a delivered prompt before leaving Chat.
                             this.receive_chat(state, &mut doc, cx);
                             this.settle_permission(window, cx);
+                            this.look_again();
                             this.sync_form(window, cx);
                             if asked && this.native_target().is_some() && !this.composing(cx) {
                                 if matches!(this.handoff, Some(crate::Handoff::OriginalPrompt(true))) {

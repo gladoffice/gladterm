@@ -456,8 +456,9 @@ pub(crate) struct Chat {
     pub review: Option<acp::Review>,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
-    /// The dialog of Claude on screen as a form.
+    /// The dialog of the program on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
+    pub lookup: chat_view::Lookup,
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
     pub sending: bool,
@@ -511,6 +512,7 @@ impl Chat {
             details_open: false,
             original: Default::default(),
             form: None,
+            lookup: Default::default(),
             answered: None,
             sending: false,
             starting: None,

@@ -1,26 +1,37 @@
-//! A question or plan approval of Claude Code as a form. Choices stay local
+//! A question or approval of Claude Code or Codex as a form. Choices stay local
 //! until the user confirms them. Then each key is checked against the live
 //! dialog, which still belongs to the original program.
-use super::Draft;
+use super::{Draft, adapter::permission_colors, sections::diff_background};
 use crate::{
     Client, Foreground, Mode, Projection,
     chat::{
         Harness,
         answer::{self, CHANGED, Goal},
-        form::{self, Choice, Form, Kind, TextRows},
+        form::{
+            self, Action, Body, Change, Choice, Form, Kind, Own, Records, Request, TextRows, codex,
+        },
     },
     i18n::{msg, tr},
-    platform::transcript::{self, Dialog},
+    platform::{
+        files::{Inspect, open_no_follow},
+        transcript::{self, Dialog},
+    },
     speech::Spoken,
     theme::{Theme, UiColors},
     views::{MarkdownEvent, MarkdownPreview},
+    worker::{
+        profile::{Detector, Profile},
+        rich::Gutter,
+    },
 };
+use gladterm_control::REQUESTS;
 use gpui::{
     AnyElement, App, AsyncWindowContext, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
     KeyDownEvent, MouseButton, Role, Stateful, Subscription, Task, WeakEntity, Window,
     accesskit::Live, div, prelude::*, px, rgb,
 };
 use std::{
+    io::Read,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -29,8 +40,43 @@ const LIMIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(15);
 /// The dialog must stand still this long before a key.
 const QUIET: Duration = Duration::from_millis(45);
-const UNEXPECTED: &str = "Claude did not react as expected. Check the original prompt.";
+const UNEXPECTED: &str = "{} did not react as expected. Check the original prompt.";
 const PLAN_CHANGED: &str = "The plan changed. Review it again.";
+
+/// The files in which a program says what it waits for.
+enum Source {
+    Claude(u32),
+    Codex(PathBuf),
+}
+
+impl Source {
+    fn read(self) -> Records {
+        match self {
+            Self::Claude(group) => Records::Claude(transcript::pending(group)),
+            Self::Codex(path) => Records::Codex(read_requests(&path).unwrap_or_default()),
+        }
+    }
+}
+
+fn read_requests(path: &std::path::Path) -> Option<Vec<codex::Pending>> {
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    let file = open_no_follow(path).ok()?;
+    if !file.info().ok()?.is_file() {
+        return None;
+    }
+    let mut data = Vec::new();
+    file.take(LIMIT).read_to_end(&mut data).ok()?;
+    serde_json::from_slice(&data).ok()
+}
+
+/// The requests that the program recorded. They are read only while it waits
+/// for an answer.
+#[derive(Default)]
+pub(crate) struct Lookup {
+    records: Option<Records>,
+    reading: Option<Task<()>>,
+    tries: usize,
+}
 
 #[derive(Clone, Default)]
 struct Picks {
@@ -150,7 +196,13 @@ impl FormView {
             return Ok(Goal::Choose(0));
         }
         let last = self.form.options.len() - 1;
-        let own = self.picks.checked[last];
+        // Without text an option with a field for more is one like the others.
+        let own = self.picks.checked[last]
+            && match self.form.own {
+                Own::Never => false,
+                Own::Needed => true,
+                Own::Extra => !self.picks.text.trim().is_empty(),
+            };
         let text = own.then(|| answer_text(&self.picks.text)).transpose()?;
         if text.as_ref().is_some_and(String::is_empty) {
             return Err(TYPE);
@@ -168,6 +220,11 @@ impl FormView {
         }
     }
 
+    /// Whether the confirm button ends a dialog with several questions.
+    fn submits(&self) -> bool {
+        self.form.kind == Kind::Submit || !self.form.tabs.is_empty() && self.form.finish == "Submit"
+    }
+
     /// A question whose choices here differ from the answer that Submit sends.
     fn unsent(&self) -> Option<&str> {
         let (form, _) = self.kept.iter().find(|(form, picks)| {
@@ -182,6 +239,13 @@ impl FormView {
     }
 }
 
+fn program(harness: &Profile) -> Option<Harness> {
+    match harness.detector {
+        Detector::Native(harness) => Some(harness),
+        _ => None,
+    }
+}
+
 /// Clean typed text like a pasted prompt and keep it in one row.
 fn answer_text(text: &str) -> Result<String, &'static str> {
     let clean = super::clean_paste(text);
@@ -193,24 +257,104 @@ fn answer_text(text: &str) -> Result<String, &'static str> {
 }
 
 impl Client {
-    /// The dialog on the screen, if Claude waits for it and every row is known.
+    /// The dialog on the screen, if the program waits for it and every row is
+    /// known.
     fn read_form(&self) -> Option<Form> {
         let chat = self.chat.as_ref()?;
-        if !self.in_chat()
-            || !chat.state.permission
-            || chat.harness.program != "claude"
-            || self.native_target().is_none()
-        {
+        if !self.in_chat() || self.native_target().is_none() {
             return None;
         }
-        let form = form::parse(&self.frame)?;
-        let expected = match chat.state.dialog {
-            None => true,
-            Some(Dialog::Question) => form.kind != Kind::Plan,
-            Some(Dialog::Approval) => form.kind == Kind::Plan,
-            Some(Dialog::Other) => false,
+        let recorded = || chat.lookup.records.as_ref()?.parse(&self.frame);
+        let approves = |form: &Form| matches!(form.kind, Kind::Plan | Kind::Permission);
+        match program(&chat.harness)? {
+            Harness::Claude if chat.state.permission => {
+                let form = form::parse(&self.frame).or_else(recorded)?;
+                let expected = match chat.state.dialog {
+                    None => true,
+                    Some(Dialog::Question) => !approves(&form),
+                    Some(Dialog::Approval) => approves(&form),
+                    Some(Dialog::Other) => false,
+                };
+                expected.then_some(form)
+            }
+            // Codex asks about a plan after the turn and reports no request.
+            Harness::Codex => {
+                recorded().filter(|form| chat.state.permission || form.kind == Kind::Plan)
+            }
+            _ => None,
+        }
+    }
+
+    /// The records of the program, if it waits for more than the screen proves.
+    fn request_source(&self, cx: &App) -> Option<Source> {
+        let target = self.native_target()?;
+        let chat = self.chat.as_ref()?;
+        if !self.in_chat() || !self.local_terminal(cx) {
+            return None;
+        }
+        match program(&chat.harness)? {
+            Harness::Claude
+                if chat.state.permission
+                    && matches!(chat.state.dialog, None | Some(Dialog::Approval)) =>
+            {
+                Some(Source::Claude(target.group))
+            }
+            Harness::Codex if chat.state.permission || codex::offers_plan(&self.frame) => {
+                let log = self.feed.as_ref()?.local_path()?;
+                Some(Source::Codex(log.with_file_name(REQUESTS)))
+            }
+            _ => None,
+        }
+    }
+
+    /// New events can belong to a new request.
+    pub(crate) fn look_again(&mut self) {
+        if let Some(chat) = &mut self.chat {
+            chat.lookup.tries = 0;
+        }
+    }
+
+    /// Read what the program recorded about a dialog that is not known yet. The
+    /// dialog and its record can appear one after the other.
+    fn look_up(&mut self, known: bool, w: &mut Window, cx: &mut Context<Self>) {
+        const TRIES: usize = 8;
+        let source = self.request_source(cx);
+        let Some(chat) = &mut self.chat else { return };
+        let lookup = &mut chat.lookup;
+        let Some(source) = source else {
+            // Another view can be open for a while. The form waits for it.
+            if chat.form.is_none() {
+                *lookup = Lookup::default();
+            }
+            return;
         };
-        expected.then_some(form)
+        if known {
+            lookup.tries = 0;
+        } else if lookup.reading.is_none() && lookup.tries < TRIES {
+            lookup.tries += 1;
+            let read = cx.background_spawn(async move { source.read() });
+            lookup.reading = Some(cx.spawn_in(w, async move |this, cx| {
+                let records = read.await;
+                let _ = this.update_in(cx, |this, w, cx| {
+                    if let Some(chat) = &mut this.chat {
+                        chat.lookup.records = Some(records);
+                    }
+                    this.sync_form(w, cx);
+                });
+                async_io::Timer::after(Duration::from_millis(250)).await;
+                let _ = this.update_in(cx, |this, w, cx| {
+                    if let Some(chat) = &mut this.chat {
+                        chat.lookup.reading = None;
+                    }
+                    this.sync_form(w, cx);
+                });
+            }));
+        }
+    }
+
+    fn program_title(&self) -> String {
+        let chat = self.chat.as_ref();
+        chat.map_or_else(String::new, |chat| chat.harness.title.clone())
     }
 
     fn form(&mut self) -> Option<&mut FormView> {
@@ -233,6 +377,7 @@ impl Client {
     /// Follow the dialog after a new frame or a new state of the session.
     pub(crate) fn sync_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let mut next = self.read_form();
+        self.look_up(next.is_some(), w, cx);
         let gone = next.is_none() && self.form_gone();
         let Some(chat) = self.chat.as_mut() else {
             return;
@@ -330,9 +475,12 @@ impl Client {
     fn form_gone(&self) -> bool {
         let Some(chat) = &self.chat else { return true };
         let Some(view) = &chat.form else { return true };
+        let request = view.form.request.as_ref();
+        // Only this one is no request to the program that reports it.
+        let plan = request.is_some_and(|request| matches!(request.body, Body::Plan(_)));
         self.frame.exit.is_some()
-            || Harness::Claude.accepts_prompt(&self.frame)
-            || self.in_chat() && self.native_target().is_some() && !chat.state.permission
+            || program(&chat.harness).is_none_or(|harness| harness.accepts_prompt(&self.frame))
+            || self.in_chat() && self.native_target().is_some() && !chat.state.permission && !plan
             || !self.in_chat()
                 && form::parse(&self.frame).is_some_and(|form| !view.form.same_dialog(&form))
     }
@@ -341,6 +489,7 @@ impl Client {
         self.blur_form(w, cx);
         if let Some(chat) = self.chat.as_mut() {
             chat.form = None;
+            chat.lookup = Lookup::default();
         }
         cx.notify();
     }
@@ -368,7 +517,16 @@ impl Client {
     fn read_plan(&mut self, cx: &mut Context<Self>) {
         let group = self.native_target().map(|target| target.group);
         let local = self.local_terminal(cx);
+        let folder = self.frame.terminal.directory.clone().unwrap_or_default();
         let Some(view) = self.form() else { return };
+        if let Some(request) = &view.form.request {
+            if let Body::Plan(text) = &request.body {
+                let text = text.clone();
+                // Relative links start in the folder of the session.
+                self.show_plan(PathBuf::from(folder).join("plan.md"), text, cx);
+            }
+            return;
+        }
         let (Some(group), Kind::Plan, true) = (group, view.form.kind, local) else {
             return;
         };
@@ -380,27 +538,30 @@ impl Client {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
-                if this.form().is_none_or(|view| view.page != page) {
-                    return;
+                if this.form().is_some_and(|view| view.page == page) {
+                    this.show_plan(path, text, cx);
                 }
-                let preview = cx.new(|cx| MarkdownPreview::document(&path, &text, cx));
-                let events = cx.subscribe(&preview, |client, _, event, cx| match event {
-                    MarkdownEvent::Open(path, line) => {
-                        client.open_chat_path(path.clone(), line.unwrap_or(1), 1, cx)
-                    }
-                    MarkdownEvent::External(path) => client.status(path.display().to_string(), cx),
-                    MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
-                });
-                let resized = cx.observe(&preview, |_, _, cx| cx.notify());
-                this.form().unwrap().plan = Some(Plan {
-                    path,
-                    text,
-                    view: preview,
-                    _events: [events, resized],
-                });
-                cx.notify();
             });
         }));
+    }
+
+    fn show_plan(&mut self, path: PathBuf, text: String, cx: &mut Context<Self>) {
+        let preview = cx.new(|cx| MarkdownPreview::document(&path, &text, cx));
+        let events = cx.subscribe(&preview, |client, _, event, cx| match event {
+            MarkdownEvent::Open(path, line) => {
+                client.open_chat_path(path.clone(), line.unwrap_or(1), 1, cx)
+            }
+            MarkdownEvent::External(path) => client.status(path.display().to_string(), cx),
+            MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
+        });
+        let resized = cx.observe(&preview, |_, _, cx| cx.notify());
+        self.form().unwrap().plan = Some(Plan {
+            path,
+            text,
+            view: preview,
+            _events: [events, resized],
+        });
+        cx.notify();
     }
 
     pub(crate) fn focus_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -438,7 +599,7 @@ impl Client {
 
     fn confirm_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.form() else { return };
-        if view.form.kind == Kind::Submit
+        if view.submits()
             && let Some(name) = view.unsent()
         {
             let message = msg(
@@ -481,6 +642,7 @@ impl Client {
             return self.status("Waiting for submission. Check F6 before retrying.", cx);
         }
         let target = self.native_target().unwrap().clone();
+        let source = self.request_source(cx);
         let view = self.form().unwrap();
         if view.sending.is_some() {
             return;
@@ -489,11 +651,11 @@ impl Client {
         let plan = view
             .plan
             .as_ref()
-            .filter(|_| goal != Goal::Cancel)
+            .filter(|_| goal != Goal::Cancel && form.request.is_none())
             .map(|plan| (plan.path.clone(), plan.text.clone()));
         view.confirming = !matches!(goal, Goal::Tab(_));
         view.sending = Some(cx.spawn_in(w, async move |this, cx| {
-            let result = deliver(&this, form, goal, plan, target, cx).await;
+            let result = deliver(&this, form, goal, plan, source, target, cx).await;
             let _ = this.update_in(cx, |this, w, cx| this.finish_form(result, w, cx));
         }));
         cx.notify();
@@ -580,14 +742,18 @@ impl Client {
     pub(super) fn form_panel(&self, cx: &Context<Self>) -> AnyElement {
         let view = self.chat.as_ref().unwrap().form.as_ref().unwrap();
         let theme = Theme::get(cx);
-        let ui = theme.ui();
         let form = &view.form;
+        let ui = match form.kind {
+            Kind::Permission => permission_colors(theme.ui()),
+            _ => theme.ui(),
+        };
         let sending = view.sending.is_some();
         let room = self.area.unwrap().h;
         let title = match form.kind {
-            Kind::Plan => tr("Plan approval"),
-            Kind::Submit => tr("Your answers"),
-            _ => tr("Question from Claude"),
+            Kind::Plan => tr("Plan approval").to_owned(),
+            Kind::Submit => tr("Your answers").to_owned(),
+            Kind::Permission => tr("Tool permission requested").to_owned(),
+            _ => msg("Question from {}", &[&self.program_title()]),
         };
         let mut rows = div()
             .id(("form-rows", view.page))
@@ -627,34 +793,36 @@ impl Client {
         div()
             .id("form")
             .role(Role::Group)
-            .aria_label(title)
+            .aria_label(title.clone())
             .track_focus(&view.focus)
             .on_key_down(cx.listener(Self::form_key))
+            .map(|s| card(s, ui))
             .flex()
             .flex_col()
-            .flex_none()
             .gap_2()
-            .mx_3()
-            .mb_2()
-            .p_3()
-            .rounded_lg()
-            .border_1()
-            .border_color(rgb(ui.border))
             .focus(|s| s.border_color(rgb(ui.accent)))
-            .bg(rgb(ui.panel))
             .text_color(rgb(ui.text))
             .text_size(crate::theme::ui_text(cx))
             .child(
                 div()
                     .id(("form-title", view.page))
                     .role(Role::Heading)
-                    .aria_label(title)
-                    .announced(Live::Polite)
+                    .aria_label(title.clone())
+                    .announced(if form.kind == Kind::Permission {
+                        Live::Assertive
+                    } else {
+                        Live::Polite
+                    })
                     .flex()
                     .items_center()
                     .gap_2()
                     .min_w_0()
-                    .text_color(rgb(ui.muted))
+                    .map(|s| match form.kind {
+                        Kind::Permission => s
+                            .text_color(rgb(ui.warning))
+                            .font_weight(FontWeight::SEMIBOLD),
+                        _ => s.text_color(rgb(ui.muted)),
+                    })
                     .child(crate::icon!("message-square-exclamation-point", 16.))
                     .child(div().flex_none().child(title))
                     .when(!form.title.is_empty(), |s| {
@@ -679,9 +847,80 @@ impl Client {
                         .child(plan.view.clone()),
                 )
             })
+            .when_some(form.request.as_ref(), |s, request| {
+                self.request_parts(s, view.page, request, ui, cx)
+            })
             .child(crate::scrollbar::Reading(rows))
             .child(self.form_buttons(view, sending, ui, cx))
             .into_any_element()
+    }
+
+    /// Everything that the user allows, whole and in the words of the program.
+    fn request_parts(
+        &self,
+        panel: Stateful<Div>,
+        page: usize,
+        request: &Request,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let mut about = request.about.clone();
+        if !request.folder.is_empty() {
+            about.push(format!("{}: {}", tr("Working directory"), request.folder));
+        }
+        let mut spoken = String::new();
+        let mut rows = Vec::new();
+        match &request.body {
+            Body::Plan(_) | Body::Question => {}
+            Body::Text(text) => {
+                spoken.push_str(text);
+                rows.push(div().child(text.replace('\t', "    ")));
+            }
+            Body::Changes(changes) => {
+                for change in changes {
+                    let head = heading(change);
+                    spoken.push_str(&format!("{head}\n{}\n", change.lines.join("\n")));
+                    rows.push(div().text_color(rgb(ui.warning)).child(head));
+                    rows.extend(change.lines.iter().map(|line| {
+                        let gutter = match line.chars().next() {
+                            Some('@') => Some(Gutter::Hunk),
+                            Some(sign @ ('+' | '-')) => Some(Gutter::Patch {
+                                line: 0,
+                                added: sign == '+',
+                            }),
+                            _ => None,
+                        };
+                        let text = if line.is_empty() { " " } else { line };
+                        div()
+                            .when_some(gutter.and_then(diff_background), |s, color| {
+                                s.bg(rgb(color))
+                            })
+                            .child(text.replace('\t', "    "))
+                    }));
+                }
+            }
+        }
+        panel
+            .children(about.into_iter().enumerate().map(|(i, line)| {
+                div()
+                    .id(("form-about", i))
+                    .spoken(line.clone())
+                    .whitespace_normal()
+                    .text_color(rgb(ui.muted))
+                    .child(line)
+            }))
+            .when(!rows.is_empty(), |s| {
+                let details = self.request_details(page as u64, spoken, ui, cx);
+                s.child(crate::scrollbar::Reading(details.children(rows)))
+            })
+            .children(request.notes.iter().enumerate().map(|(i, line)| {
+                div()
+                    .id(("form-note", i))
+                    .spoken(line.clone())
+                    .whitespace_normal()
+                    .text_color(rgb(ui.warning))
+                    .child(line.clone())
+            }))
     }
 
     /// A click on a tab moves the original dialog there.
@@ -881,9 +1120,13 @@ impl Client {
         };
         let confirm = match view.form.kind {
             Kind::Submit => "Submit",
-            Kind::Multiple if view.form.finish == "Submit" => "Submit",
+            _ if view.form.finish == "Submit" => "Submit",
             _ if !view.form.tabs.is_empty() => "Next",
-            Kind::Plan if view.picks.checked.last() == Some(&true) => "Send feedback",
+            Kind::Plan
+                if view.form.own == Own::Needed && view.picks.checked.last() == Some(&true) =>
+            {
+                "Send feedback"
+            }
             _ => "Confirm",
         };
         let own = view.form.approves_with_text()
@@ -895,6 +1138,16 @@ impl Client {
             .items_center()
             .justify_end()
             .gap_2()
+            .when(view.form.kind == Kind::Permission, |s| {
+                let hint = tr("Scroll to review the full request");
+                s.child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_color(rgb(ui.muted))
+                        .child(hint),
+                )
+            })
             .when(sending, |s| {
                 s.child(div().text_color(rgb(ui.muted)).child(tr("Sending…")))
             })
@@ -931,6 +1184,29 @@ impl Client {
     }
 }
 
+/// The frame of a form or permission request above the draft.
+pub(super) fn card(panel: Stateful<Div>, ui: UiColors) -> Stateful<Div> {
+    panel
+        .flex_none()
+        .mx_3()
+        .mb_2()
+        .p_3()
+        .rounded_lg()
+        .border_1()
+        .border_color(rgb(ui.border))
+        .bg(rgb(ui.panel))
+}
+
+fn heading(change: &Change) -> String {
+    let path = &change.path;
+    match &change.action {
+        Action::Edit => path.clone(),
+        Action::Add => format!("{} · {path}", tr("New file")),
+        Action::Delete => format!("{} · {path}", tr("Delete")),
+        Action::Move(to) => format!("{} · {path} · {to}", tr("Rename")),
+    }
+}
+
 fn radio(checked: bool, ui: UiColors) -> Div {
     div()
         .size(px(16.))
@@ -962,6 +1238,7 @@ async fn deliver(
     mut form: Form,
     goal: Goal,
     plan: Option<(PathBuf, String)>,
+    source: Option<Source>,
     target: Foreground,
     cx: &mut AsyncWindowContext,
 ) -> Result<(), String> {
@@ -973,6 +1250,17 @@ async fn deliver(
         if now.await.ok_or(CHANGED)? != (path, text) {
             return Err(PLAN_CHANGED.into());
         }
+    }
+    if form.request.is_some() {
+        // The same words on screen can belong to a later request by now.
+        let source = source.ok_or(CHANGED)?;
+        let records = cx.background_spawn(async move { source.read() }).await;
+        this.update(cx, |this, _| {
+            if let Some(chat) = &mut this.chat {
+                chat.lookup.records = Some(records);
+            }
+        })
+        .map_err(|_| GONE.to_owned())?;
     }
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
@@ -1012,7 +1300,8 @@ async fn deliver(
                 break;
             }
             if start.elapsed() > LIMIT {
-                return Err(UNEXPECTED.into());
+                let name = this.read_with(cx, |this, _| this.program_title());
+                return Err(msg(UNEXPECTED, &[&name.unwrap_or_default()]));
             }
             async_io::Timer::after(POLL).await;
         }

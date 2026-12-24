@@ -4,7 +4,7 @@ import json
 import os
 import subprocess as sp
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from time import sleep
 
@@ -14,18 +14,34 @@ from crash import serve
 from flow import CLI, ROOT, count, screen, wait, x
 from toolbar import origin
 
-from tests.test_daemon import visible
+from tests.test_daemon import Connection, visible
 
 HOME = Path.home()
 
 
 @contextmanager
 def process(args, env):
-    with sp.Popen(args, env=env) as child:
+    with sp.Popen(args, env=env, cwd=HOME) as child:
         try:
             yield
         finally:
             child.terminate()
+
+
+def permission(env):
+    """Only a window of the default service can ask about agents."""
+    control = HOME / f"gladterm-{os.getuid()}/control"
+    with process([APP, "serve", "--engine", os.environ["GLADTERM_ENGINE"]], os.environ):
+        wait("default service", control.is_socket)
+        with closing(Connection(str(control))) as api:
+            sid = api.call("spawn", argv=["sleep", "600"], cols=100, rows=40)["id"]
+            with process([APP, "attach", str(sid)], env):
+                wait(
+                    "second window",
+                    lambda: any(s["controlled"] for s in api.call("list")["sessions"]),
+                )
+                wait("toolbar", origin, timeout=30)
+                held_enter(api)
 
 
 def held_enter(api):
@@ -150,9 +166,6 @@ exec tee received""",
         wait("Sessions dock closed", lambda: frame(1)["cols"] == cols)
         x("key", "w")
         expect("x你好z\x1b[200~甲\n乙\x1b[201~vw")
-        held_enter(api)
-        x("key", "x")
-        expect("x你好z\x1b[200~甲\n乙\x1b[201~vwx")
         # A program that asks for key releases also gets the last one.
         (HOME / "releases").touch()
         sleep(1)
@@ -211,6 +224,7 @@ Layout=
             with serve() as (_, api):
                 try:
                     exercise(api, env)
+                    permission(env)
                 except TimeoutError:
                     screen().save(ROOT / "native-ui/target/failed-ime-wayland.png")
                     raise

@@ -1292,7 +1292,7 @@ mod tests {
                 tool(json!({"id":"b","title":null,"status":"completed","line":"x ".repeat(200)})),
             ])
             .unwrap();
-        crate::worker::validate(&screen).unwrap();
+        crate::worker::validate(&screen, 1).unwrap();
         assert_eq!(screen.sections[0].title, "execute");
         assert_eq!(screen.blocks[0].text, "execute   ·   pending");
         assert_eq!(screen.sections[1].title.chars().count(), 119);

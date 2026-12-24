@@ -2,7 +2,7 @@
 //! computer. A saved pane starts its program only when it first becomes visible.
 use super::{
     Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
-    wire,
+    wire, workspace::Snapshot,
 };
 use crate::{
     chat::Harness,
@@ -304,14 +304,40 @@ impl Resume {
                     continue;
                 };
                 let found = cx.background_spawn(look(path, checks)).await;
-                let _ = this.update_in(cx, |tabs, w, cx| {
+                let snapshot = this.update_in(cx, |tabs, w, cx| -> std::io::Result<_> {
                     learn(found, false, cx);
-                    if tabs.settled()
-                        && let Err(e) = tabs.save_workspace(w, cx)
-                    {
-                        eprintln!("Cannot save the open conversations. {e}");
+                    if !tabs.settled() {
+                        return Ok(None);
                     }
+                    let snapshot = tabs.snapshot(w, cx)?;
+                    let saved = &mut tabs.resume.saved;
+                    Ok(snapshot
+                        .filter(|new| saved.is_none() || *saved != new.data)
+                        // Until the write ends, nobody knows what the file holds.
+                        .map(|new| (new, saved.take())))
                 });
+                let result = match snapshot {
+                    Ok(Ok(Some((new, old)))) => {
+                        let write = cx.background_spawn(async move { (new.store(), new.data) });
+                        let (result, data) = write.await;
+                        let _ = this.update(cx, |tabs, _| {
+                            // A save in the meantime knows better.
+                            if tabs.resume.saved.is_none() {
+                                tabs.resume.saved = match result {
+                                    Ok(true) => data,
+                                    Ok(false) => None,
+                                    Err(_) => old,
+                                };
+                            }
+                        });
+                        result.map(drop)
+                    }
+                    Ok(Err(e)) => Err(e),
+                    Ok(Ok(None)) | Err(_) => Ok(()),
+                };
+                if let Err(e) = result {
+                    eprintln!("Cannot save the open conversations. {e}");
+                }
             }
         }));
     }
@@ -323,14 +349,10 @@ impl Resume {
     }
 
     /// Skip a write that would change nothing.
-    pub fn write(
-        &mut self,
-        data: Vec<u8>,
-        save: impl FnOnce(&[u8]) -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
-        if self.saved.as_ref() != Some(&data) {
-            save(&data)?;
-            self.saved = Some(data);
+    pub fn write(&mut self, new: Snapshot) -> std::io::Result<()> {
+        if self.saved.is_none() || self.saved != new.data {
+            new.store()?;
+            self.saved = new.data;
         }
         Ok(())
     }

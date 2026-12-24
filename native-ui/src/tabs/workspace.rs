@@ -19,6 +19,10 @@ use std::{
     fs,
     io::{self, Write},
     path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 use tempfile::NamedTempFile;
 
@@ -91,17 +95,48 @@ impl SavedWindow {
         };
         Ok(Some(serde_json::from_reader(io::BufReader::new(file))?))
     }
+}
 
-    fn save(data: &[u8]) -> io::Result<()> {
+/// What the layout file should hold from now on. Without data it goes away.
+pub(super) struct Snapshot {
+    number: u64,
+    pub data: Option<Vec<u8>>,
+}
+
+impl Snapshot {
+    /// Take it in the thread of the interface, where the layout changes.
+    fn new(data: Option<Vec<u8>>) -> Self {
+        static TAKEN: AtomicU64 = AtomicU64::new(1);
+        let number = TAKEN.fetch_add(1, Ordering::Relaxed);
+        Self { number, data }
+    }
+
+    /// Windows can wait for a file that another program has open. Whichever
+    /// thread gets here first, an older layout never replaces a newer one.
+    /// Returns whether this one was written.
+    pub fn store(&self) -> io::Result<bool> {
+        static STORED: Mutex<u64> = Mutex::new(0);
+        let mut stored = STORED.lock().unwrap();
+        if *stored > self.number {
+            return Ok(false);
+        }
         let path = location()?;
-        let dir = path.parent().unwrap();
-        fs::create_dir_all(dir)?;
-        let mut file = NamedTempFile::new_in(dir)?;
-        file.write_all(data)?;
-        crate::platform::files::publish(file, &path)?;
-        Ok(())
+        if let Some(data) = &self.data {
+            let dir = path.parent().unwrap();
+            fs::create_dir_all(dir)?;
+            let mut file = NamedTempFile::new_in(dir)?;
+            file.write_all(data)?;
+            crate::platform::files::publish(file, &path)?;
+        } else if let Err(e) = fs::remove_file(path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+        *stored = self.number;
+        Ok(true)
     }
 }
+
 impl Workspace {
     // Every window opens and loads on its own. Keep new tools in one of them
     // from taking an ID that another is still about to restore.
@@ -345,13 +380,21 @@ impl Tabs {
     }
 
     pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
+        match self.snapshot(w, cx)? {
+            Some(snapshot) => self.resume.write(snapshot),
+            None => Ok(()),
+        }
+    }
+
+    /// None leaves the file alone.
+    pub(super) fn snapshot(&self, w: &Window, cx: &mut App) -> io::Result<Option<Snapshot>> {
         let Some(instance) = self.primary_instance.clone().filter(|_| !self.temporary) else {
-            return Ok(());
+            return Ok(None);
         };
         let preferences = cx.global::<Preferences>();
         let geometry = preferences.remember_window;
         let window = geometry.then(|| WindowPlacement::capture(w, cx));
-        if preferences.restore_layout {
+        let saved = if preferences.restore_layout {
             let mut windows = Vec::new();
             if preferences.restore_windows && self.primary.host().is_none() {
                 for other in cx.windows().iter().filter_map(|h| h.downcast::<Tabs>()) {
@@ -377,20 +420,15 @@ impl Tabs {
                     windows.extend(snapshot);
                 }
             }
-            let saved = SavedWindow::Layout {
+            Some(SavedWindow::Layout {
                 layout: Box::new(self.layout(&instance, window, cx)),
                 windows,
-            };
-            self.resume
-                .write(serde_json::to_vec(&saved)?, SavedWindow::save)
-        } else if let Some(window) = window {
-            SavedWindow::save(&serde_json::to_vec(&SavedWindow::Geometry { window })?)
+            })
         } else {
-            match fs::remove_file(location()?) {
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                result => result,
-            }
-        }
+            window.map(|window| SavedWindow::Geometry { window })
+        };
+        let data = saved.map(|saved| serde_json::to_vec(&saved)).transpose()?;
+        Ok(Some(Snapshot::new(data)))
     }
 
     pub(super) fn save_before_close(

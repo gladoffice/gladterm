@@ -478,6 +478,51 @@ pub(crate) async fn acp(
 
 type Event = Result<Frame, String>;
 
+/// A prompt that waits for the current screen of its program.
+struct Check {
+    prompt: Command,
+    done: Option<Sender<Response>>,
+    screen: future::Boxed<io::Result<Frame>>,
+}
+
+impl Check {
+    /// A busy terminal can take long to answer. A connection of its own keeps
+    /// the ordered commands going.
+    fn start(socket: &str, prompt: Command, done: Option<Sender<Response>>) -> Self {
+        let mut request = json!({"op":"poll", "after":0, "palette":true, "wait":0});
+        if let Command::Prompt { id, instance, .. } = &prompt {
+            request["id"] = json!(id);
+            request["instance"] = json!(instance);
+        }
+        let socket = socket.to_owned();
+        let screen = Box::pin(async move {
+            let bytes = Connection::open(&socket)
+                .await?
+                .ask_screen(&request)
+                .await?;
+            decode_reply::<WireFrame>(&bytes)?.apply(&[], &Vec::new())
+        });
+        Self {
+            prompt,
+            done,
+            screen,
+        }
+    }
+}
+
+/// Whoever sent it no longer waits, as after a switch to Terminal. The draft
+/// is still there, so a late prompt could be sent twice.
+fn abandoned(done: &Option<Sender<Response>>) -> bool {
+    done.as_ref().is_some_and(Sender::is_closed)
+}
+
+/// Nothing was written. Chat may try again for a moment and repeats every check.
+fn refuse(done: Option<Sender<Response>>) {
+    if let Some(done) = done {
+        let _ = done.try_send(Err(crate::chat::PROMPT_CHANGED.into()));
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -499,6 +544,7 @@ impl Access {
 
 pub struct Session {
     pub id: u64,
+    socket: String,
     pub instance: String,
     pub remote_chat: Option<crate::chat::Harness>,
     pub directory: Option<String>,
@@ -1094,6 +1140,7 @@ impl Session {
         let frame: WireFrame = decode_reply(&bytes)?;
         Ok(Self {
             id,
+            socket: path.to_owned(),
             access,
             events: response.local_events(path),
             directory: response.directory,
@@ -1112,6 +1159,7 @@ impl Session {
     pub fn start(self, executor: &gpui::BackgroundExecutor) -> (View, Frame, Receiver<Event>) {
         let Self {
             id,
+            socket,
             instance,
             remote_chat: _,
             launched: _,
@@ -1130,11 +1178,14 @@ impl Session {
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
-            let result = future::or(write_commands(&mut control, &queue, &events), async {
-                poll(frames, id, 0, base, intervals, &events, &decoder)
-                    .await
-                    .map(|()| None)
-            })
+            let result = future::or(
+                write_commands(&socket, &mut control, &queue, &events),
+                async {
+                    poll(frames, id, 0, base, intervals, &events, &decoder)
+                        .await
+                        .map(|()| None)
+                },
+            )
             .await;
             // The View retains a sender after disconnect. Wake callers waiting
             // for replies to commands that never reached the control stream.
@@ -1366,30 +1417,56 @@ impl View {
 }
 
 async fn write_commands(
+    socket: &str,
     control: &mut Connection,
     queue: &Receiver<Outbound>,
     output: &Sender<Event>,
 ) -> io::Result<Option<(End, Sender<Response>)>> {
-    let mut pending = None;
+    let mut pending: Option<Outbound> = None;
+    let mut check: Option<Check> = None;
     let mut batch = 0;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
+        let mut screen = None;
         let (mut request, done) = if let Some(first) = pending.take() {
             first
         } else {
-            let next = future::or(async { Ok(queue.recv().await) }, async {
+            let closed = async {
                 control.0.fill_buf().await?;
                 Err(io::Error::other(
                     "Connection closed or sent an unexpected reply.",
                 ))
-            })
-            .await?;
-            let Ok(command) = next else { break };
-            command
+            };
+            let checked = async {
+                match &mut check {
+                    Some(check) => screen = Some(check.screen.as_mut().await),
+                    None => future::pending().await,
+                }
+                Ok(None)
+            };
+            // Keys that wait already come before a prompt that is ready.
+            let command = async { Ok(Some(queue.recv().await)) };
+            let next = future::or(command, future::or(closed, checked)).await?;
+            match next {
+                Some(Ok(command)) => command,
+                Some(Err(_)) => break,
+                None => {
+                    let Check { prompt, done, .. } = check.take().unwrap();
+                    (prompt, done)
+                }
+            }
         };
         if queue.is_closed() {
             break;
+        }
+        // A prompt was meant for the program as it was before these.
+        if matches!(
+            request,
+            Command::End(_) | Command::Input { .. } | Command::ChatInput { .. }
+        ) && let Some(check) = check.take()
+        {
+            refuse(check.done);
         }
         if let Command::End(mode) = request {
             return Ok(done.map(|done| (mode, done)));
@@ -1407,9 +1484,19 @@ async fn write_commands(
             batch = 0;
             continue;
         }
-        // Spinners and status lines outrun the paint stream. Sample once on the
-        // control connection and require an empty live prompt. The daemon then
-        // accepts the sole write only for that exact frame.
+        if matches!(request, Command::Prompt { .. }) && screen.is_none() {
+            // One that was given up makes room for the next.
+            if check.as_ref().is_some_and(|c| !abandoned(&c.done)) {
+                refuse(done);
+            } else {
+                check = Some(Check::start(socket, request, done));
+            }
+            batch = 0;
+            continue;
+        }
+        // Spinners and status lines outrun the paint stream. Sample once and
+        // require an empty live prompt. The daemon then accepts the sole write
+        // only for that exact frame.
         if let Command::Prompt {
             id,
             instance,
@@ -1421,18 +1508,13 @@ async fn write_commands(
         } = request
         {
             use crate::feed::Review;
-            let bytes = control
-                .ask_screen(&json!({"op":"poll", "id":id, "instance":instance,
-                "after":0, "palette":true, "wait":0}))
-                .await?;
-            let latest = decode_reply::<WireFrame>(&bytes)?.apply(&[], &Vec::new())?;
-            if queue.is_closed() {
-                break;
-            }
-            if inline != latest.inline || !harness.accepts_prompt(&latest) {
-                if let Some(done) = done {
-                    let _ = done.try_send(Err(crate::chat::PROMPT_CHANGED.into()));
-                }
+            let Some(Ok(latest)) = screen else {
+                refuse(done);
+                continue;
+            };
+            // From here to the write nothing waits.
+            if abandoned(&done) || inline != latest.inline || !harness.accepts_prompt(&latest) {
+                refuse(done);
                 continue;
             }
             request = match review {
@@ -1649,7 +1731,7 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, _updates) = async_channel::bounded(1);
-            let mut writer = std::pin::pin!(write_commands(&mut connection, &rx, &events));
+            let mut writer = std::pin::pin!(write_commands("", &mut connection, &rx, &events));
             // The writer sleeps until after all four keystrokes have arrived.
             assert!(future::poll_once(writer.as_mut()).await.is_none());
             for byte in b" ab\r" {
@@ -1674,6 +1756,141 @@ mod tests {
             // Detach before the writer processes the second reply.
             tx.close();
             assert!(writer.await.unwrap().is_none());
+            assert!(future::poll_once(peer.fill_buf()).await.is_none());
+        });
+    }
+
+    fn prompt() -> Command {
+        Command::Prompt {
+            id: 1,
+            instance: "a".into(),
+            harness: crate::chat::Harness::Claude,
+            inline: None,
+            review: crate::feed::Review::Viewport(1),
+            target: Foreground {
+                group: 1,
+                program: "claude".into(),
+            },
+            data: b"prompt\r".to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_prompt_that_nobody_waits_for_is_never_submitted() {
+        let run = |col: usize, text: &str, width: usize| {
+            json!([col, text, "#ffffff", "#000000", 0, width])
+        };
+        let border = json!([run(0, "────", 4)]);
+        let empty_prompt = json!({
+            "seq": 7, "cols": 4, "rows": 3, "offset": 0, "history": 0, "cursor": [2, 1],
+            "modes": ["bracketed"], "wraps": [], "exit": null, "inline": null,
+            "lines": [border, [run(0, "❯", 1), run(1, "\u{a0}", 1)], border],
+        });
+        let screen = format!("{empty_prompt}\n");
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let service = gladterm_control::UnixListener::bind(&path).unwrap();
+        async_io::block_on(async {
+            let service = local::Listener::new(service).unwrap();
+            for again in [false, true] {
+                let (client, server) = local::pair().unwrap();
+                let mut connection = Connection(BufReader::new(client));
+                let mut peer = BufReader::new(server);
+                let (tx, rx) = async_channel::bounded(8);
+                let (events, _updates) = async_channel::bounded(1);
+                let user = async {
+                    let mut packet = String::new();
+                    let (done, waiting) = async_channel::bounded(1);
+                    tx.try_send((prompt(), Some(done))).unwrap();
+                    let mut busy = BufReader::new(service.accept().await.unwrap());
+                    busy.read_line(&mut packet).await.unwrap();
+                    // The user leaves Chat before the screen arrives.
+                    drop(waiting);
+                    if again {
+                        let (done, waiting) = async_channel::bounded(1);
+                        tx.try_send((prompt(), Some(done))).unwrap();
+                        let mut busy = BufReader::new(service.accept().await.unwrap());
+                        busy.read_line(&mut packet).await.unwrap();
+                        busy.get_mut().write_all(screen.as_bytes()).await.unwrap();
+                        packet.clear();
+                        peer.read_line(&mut packet).await.unwrap();
+                        let sent: Value = serde_json::from_str(&packet).unwrap();
+                        assert_eq!(sent["data"], json!(b"prompt\r"));
+                        assert_eq!(sent["expected"], 7);
+                        peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+                        assert!(waiting.recv().await.unwrap().is_ok());
+                    } else {
+                        busy.get_mut().write_all(screen.as_bytes()).await.unwrap();
+                        // The connection closes once the screen was read.
+                        assert_eq!(busy.read_line(&mut packet).await.unwrap(), 0);
+                    }
+                    // The next command is the first thing to follow.
+                    let focus = Command::Focus {
+                        id: 1,
+                        active: true,
+                    };
+                    tx.try_send((focus, None)).unwrap();
+                    packet.clear();
+                    peer.read_line(&mut packet).await.unwrap();
+                    let sent: Value = serde_json::from_str(&packet).unwrap();
+                    assert_eq!(sent["op"], "focus");
+                };
+                let writer = async {
+                    let path = path.to_str().unwrap();
+                    let end = write_commands(path, &mut connection, &rx, &events).await;
+                    panic!("ended early: {}", end.is_ok());
+                };
+                future::or(writer, user).await;
+            }
+        });
+    }
+
+    #[test]
+    fn a_prompt_that_waits_for_its_screen_neither_blocks_nor_follows_keys() {
+        // This service accepts connections but never sends a screen.
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let _service = gladterm_control::UnixListener::bind(&path).unwrap();
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(8);
+            let (events, _updates) = async_channel::bounded(1);
+            let (first, waiting) = async_channel::bounded(1);
+            let (second, refused) = async_channel::bounded(1);
+            tx.try_send((prompt(), Some(first))).unwrap();
+            tx.try_send((prompt(), Some(second))).unwrap();
+            let user = async {
+                let changed = |reply: Response| reply.err().unwrap() == crate::chat::PROMPT_CHANGED;
+                assert!(changed(refused.recv().await.unwrap()));
+                assert!(waiting.is_empty());
+                let key = Command::Input {
+                    id: 1,
+                    data: b"x".to_vec(),
+                    target: None,
+                    expected: None,
+                };
+                tx.try_send((key, None)).unwrap();
+                let mut packet = String::new();
+                peer.read_line(&mut packet).await.unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&packet).unwrap()["data"],
+                    json!(b"x")
+                );
+                assert!(changed(waiting.recv().await.unwrap()));
+                peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+                tx.close();
+                future::pending::<()>().await;
+            };
+            let writer = async {
+                let path = path.to_str().unwrap();
+                write_commands(path, &mut connection, &rx, &events)
+                    .await
+                    .unwrap();
+            };
+            future::or(writer, user).await;
+            // The prompt itself never reached the terminal.
             assert!(future::poll_once(peer.fill_buf()).await.is_none());
         });
     }

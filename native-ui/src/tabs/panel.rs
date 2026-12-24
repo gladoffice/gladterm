@@ -109,6 +109,8 @@ pub(super) struct SessionState {
     pub view: Option<Sessions>,
     pub focus: gpui::FocusHandle,
     pub load: Option<gpui::Task<()>>,
+    /// Loads the list behind [`Panel::Busy`]. Escape cancels it.
+    browse: Option<gpui::Task<()>>,
     // Only for a failure before the first list. Later ones belong to the view.
     pub error: Option<String>,
 }
@@ -119,6 +121,7 @@ impl SessionState {
             view: None,
             focus: cx.focus_handle(),
             load: None,
+            browse: None,
             error: None,
         }
     }
@@ -138,6 +141,14 @@ impl SessionState {
 
     fn active(&self) -> Option<u64> {
         self.view.as_ref()?.active
+    }
+
+    /// The search fields keep their placeholder, so a new language replaces it.
+    pub fn translate(&self, cx: &mut gpui::App) {
+        for s in &self.view {
+            s.picker.translate(cx);
+            s.parked.values().for_each(|p| p.translate(cx));
+        }
     }
 
     pub fn composing(&self, cx: &gpui::App) -> bool {
@@ -495,6 +506,8 @@ impl Tabs {
             wire::SessionList::load(target.path()).await
         });
         let requester = self.sessions.active();
+        // Nobody has seen the result of the last action yet.
+        let reports = error.is_some();
         let load = cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, w, cx| {
@@ -503,8 +516,11 @@ impl Tabs {
                     if this.panel.is_some() {
                         return;
                     }
-                } else if matches!(this.panel, Some(Panel::Closing)) {
-                    return this.finish_pending(None, w, cx);
+                } else {
+                    this.sessions.browse = None;
+                    if matches!(this.panel, Some(Panel::Closing)) {
+                        return this.finish_pending(None, w, cx);
+                    }
                 }
                 let result = match result {
                     Ok(list) => {
@@ -548,8 +564,10 @@ impl Tabs {
                 self.show(window, cx);
                 window.focus(&self.sessions.focus, cx);
             }
-        } else {
+        } else if reports {
             load.detach();
+        } else {
+            self.sessions.browse = Some(load);
         }
     }
 
@@ -798,7 +816,15 @@ impl Tabs {
         if modifiers != gpui::Modifiers::default() {
             return;
         }
-        if key == "escape" && !matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
+        if key != "escape" {
+            return;
+        }
+        let wait = match self.panel {
+            Some(Panel::Busy) => self.sessions.browse.take().is_none(),
+            Some(Panel::Closing) => true,
+            _ => false,
+        };
+        if !wait {
             self.dismiss_panel(window, cx)
         }
     }

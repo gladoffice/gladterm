@@ -837,5 +837,6 @@ impl Render for SearchWindow {
         root.child(self.title_bar(w, cx))
             .child(content)
             .children(toolbar::window_edges(w, cx))
+            .child(crate::platform::window::hover_end())
     }
 }

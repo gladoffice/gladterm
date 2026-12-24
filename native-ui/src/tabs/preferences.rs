@@ -628,13 +628,14 @@ impl super::Tabs {
         let old = cx.global::<Preferences>().clone();
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
         let resize_bar = old.bar_size != options.bar_size;
+        let language = old.language != options.language;
         let reflow = resize
             || old.cjk != options.cjk
             || old.ui_family != options.ui_family
             || old.ui_fallbacks != options.ui_fallbacks
             || old.ui_ligatures != options.ui_ligatures
             || old.ui_size != options.ui_size
-            || old.language != options.language
+            || language
             || old.auto_spacing != options.auto_spacing
             || old.normalize_spaces != options.normalize_spaces
             || old.chat_ligatures != options.chat_ligatures
@@ -652,7 +653,7 @@ impl super::Tabs {
             .then(|| options.window_background());
         set_language(options.language);
         #[cfg(target_os = "macos")]
-        if old.language != options.language {
+        if language {
             crate::platform::menu::translate(cx);
         }
         cx.set_global(options);
@@ -698,8 +699,23 @@ impl super::Tabs {
                         page.conversation.remeasure();
                     }
                     page.conversation.editor.update(cx, |_, cx| cx.notify());
+                    // The worker translated the titles of the rows. Read them
+                    // again as F5 does, but never drop an answer on its way or
+                    // take the keyboard from another view.
+                    if language
+                        && (!page.can_focus_input(w, cx) || page.focus.contains_focused(w, cx))
+                        && matches!(
+                            page.mode,
+                            crate::Mode::Chat(crate::Projection::Events { checking: None, .. })
+                        )
+                    {
+                        page.enable(w, cx);
+                    }
                     cx.notify();
                 });
+            }
+            if language {
+                tabs.sessions.translate(cx);
             }
             tabs.refresh_layout(w, cx);
             if tabs.panel.is_none() {

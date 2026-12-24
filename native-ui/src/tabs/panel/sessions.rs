@@ -69,8 +69,7 @@ impl Picker {
         focus: gpui::FocusHandle,
         cx: &mut Context<Tabs>,
     ) -> Self {
-        let search =
-            cx.new(|cx| Draft::pane_field(tr("Name, project, program or ID    Ctrl+F"), cx));
+        let search = cx.new(|cx| Draft::pane_field(Self::placeholder(), cx));
         let subscription = cx.observe(&search, |tabs, field, cx| {
             let query = field.read(cx).text().trim().to_lowercase();
             if let Some(Sessions {
@@ -110,6 +109,19 @@ impl Picker {
         picker.filter_rows(list);
         picker.select(selected);
         picker
+    }
+
+    fn placeholder() -> &'static str {
+        tr("Name, project, program or ID    Ctrl+F")
+    }
+
+    pub(super) fn translate(&self, cx: &mut App) {
+        self.search.update(cx, |field, cx| {
+            if let Some(field) = &mut field.composer {
+                field.placeholder = Self::placeholder().into();
+            }
+            cx.notify();
+        });
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {

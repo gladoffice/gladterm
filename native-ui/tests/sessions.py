@@ -76,11 +76,9 @@ def exercise(api):
         x("key", "Up", "Return")
         title("Connection failed")
         before = raw(2)
-        # Space and Enter press Retry list. Escape counts once the list is back.
+        # Space and Enter press Retry list. Escape counts while the list loads, too.
         x("type", "do-not-execute")
-        x("key", "Return")
-        title("Sessions")
-        x("key", "Escape")
+        x("key", "Return", "Escape")
         title("Session 2")
         assert raw(2) == before and "do-not-execute" not in raw(1)
 

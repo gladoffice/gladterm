@@ -2,8 +2,6 @@
 # call it once it publishes them, see docs/windows.md.
 name: Package for Windows
 on:
-  push:
-    branches: [feature/win-package]
   workflow_call:
     inputs:
       placeholder:
@@ -11,6 +9,10 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      arch:
+        description: CPU
+        type: choice
+        options: [both, x86_64, aarch64]
       placeholder:
         description: Stand-ins to package, all or desktop. Empty for the real programs
         type: string
@@ -29,8 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Branches build x64 only, since runners are scarce.
-        arch: ${{ fromJSON(github.event_name == 'push' && github.ref_type == 'branch' && '["x86_64"]' || '["x86_64", "aarch64"]') }}
+        arch: ${{ fromJSON(inputs.arch && inputs.arch != 'both' && format('["{0}"]', inputs.arch) || '["x86_64", "aarch64"]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -98,7 +99,7 @@ jobs:
 
   arm64:
     needs: package
-    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref_type == 'branch') }}
+    if: ${{ !cancelled() && inputs.arch != 'x86_64' }}
     runs-on: windows-11-arm
     timeout-minutes: 20
     env:
@@ -122,7 +123,7 @@ jobs:
 
   winget:
     needs: package
-    if: ${{ !(github.event_name == 'push' && github.ref_type == 'branch') }}
+    if: ${{ !inputs.arch || inputs.arch == 'both' }}
     runs-on: windows-2025
     timeout-minutes: 10
     env:

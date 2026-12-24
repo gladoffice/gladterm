@@ -1,11 +1,11 @@
 //! Match tool metadata only. Never resolve a recorded path on disk or treat
 //! shell command text as evidence that a specific file was edited.
-use super::{Agent, Path, Value};
+use super::{Agent, Path, Value, antigravity, opencode};
 
 pub(super) fn references(agent: Agent, row: &Value, cwd: Option<&Path>, file: &Path) -> bool {
     let cwd = match agent {
         Agent::Claude => row["cwd"].as_str().map(Path::new),
-        Agent::Codex => cwd,
+        _ => cwd,
     };
     any(agent, row, |path| matches_path(cwd, path, file))
 }
@@ -45,23 +45,39 @@ pub(super) fn any(agent: Agent, row: &Value, mut wanted: impl FnMut(&str) -> boo
                     .as_str()
                     .or_else(|| input["patch"].as_str())
                     .or_else(|| input["input"].as_str())
-                    .is_some_and(|patch| {
-                        patch.lines().any(|line| {
-                            [
-                                "*** Update File: ",
-                                "*** Add File: ",
-                                "*** Delete File: ",
-                                "*** Move to: ",
-                            ]
-                            .iter()
-                            .filter_map(|prefix| line.strip_prefix(*prefix))
-                            .any(&mut wanted)
-                        })
-                    });
+                    .is_some_and(|patch| patched(patch, &mut wanted));
             }
             edit_path(name, input).is_some_and(wanted)
         }
+        Agent::OpenCode => opencode::calls(row).any(|(name, input)| match name {
+            "edit" | "write" => input["path"]
+                .as_str()
+                .or_else(|| input["filePath"].as_str())
+                .is_some_and(&mut wanted),
+            "apply_patch" => input["patchText"]
+                .as_str()
+                .is_some_and(|patch| patched(patch, &mut wanted)),
+            _ => false,
+        }),
+        Agent::Antigravity => antigravity::calls(row).any(|(name, input)| {
+            matches!(name, "write_file" | "edit_file")
+                && input["Path"].as_str().is_some_and(&mut wanted)
+        }),
     }
+}
+
+fn patched(patch: &str, mut wanted: impl FnMut(&str) -> bool) -> bool {
+    patch.lines().any(|line| {
+        [
+            "*** Update File: ",
+            "*** Add File: ",
+            "*** Delete File: ",
+            "*** Move to: ",
+        ]
+        .iter()
+        .filter_map(|prefix| line.strip_prefix(*prefix))
+        .any(&mut wanted)
+    })
 }
 
 fn edit_path<'a>(name: Option<&str>, input: &'a Value) -> Option<&'a str> {

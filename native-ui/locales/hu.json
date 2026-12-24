@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "Keresés a lapokban és a terminálkimenetben",
   "Search this tab’s saved drafts…": "Keresés a lap mentett piszkozatai között…",
   "Search this window by tab name, session number or terminal output.": "Ebben az ablakban lapnév, munkamenetszám vagy terminálkimenet alapján kereshet.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Keresés a Claude Code és a Codex helyi előzményeinek látható üzeneteiben. Az utasítások és válaszok szövegét tartalmazó privát index ezen a számítógépen marad.",
   "Searching…": "Keresés…",
   "Second font": "Második betűtípus",
   "Select a commit for its diff": "A változtatásokhoz válasszon egy commitot",

@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "جستجو در زبانه‌ها و خروجی پایانه",
   "Search this tab’s saved drafts…": "جستجوی پیش‌نویس‌های ذخیره‌شدهٔ این زبانه…",
   "Search this window by tab name, session number or terminal output.": "در این پنجره بر اساس نام زبانه، شمارهٔ نشست یا خروجی پایانه جستجو کنید.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "در پیام‌های قابل مشاهده در تاریخچهٔ محلی Claude Code و Codex جستجو کنید. نمایه‌ای خصوصی با متن درخواست‌ها و پاسخ‌ها در همین رایانه می‌ماند.",
   "Searching…": "در حال جستجو…",
   "Second font": "قلم دوم",
   "Select a commit for its diff": "برای دیدن تفاوت‌ها کامیتی انتخاب کنید",

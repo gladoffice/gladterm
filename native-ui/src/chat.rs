@@ -5,7 +5,7 @@ pub(crate) mod deliver;
 pub(crate) mod form;
 mod queue;
 use crate::feed::Review;
-use crate::history::{Held, Transcript};
+use crate::history::{Agent, Held, Transcript};
 use crate::i18n::{msg, tr};
 use crate::platform::transcript::{Claude, QueueBookmark};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
@@ -603,6 +603,9 @@ impl Chat {
     fn name_held(&self, held: &mut Held) {
         self.name_prompts(held);
         held.messages.retain(|m| !m.text.trim().is_empty());
+        if let Detector::Acp(name) = &self.harness.detector {
+            held.native = Agent::over_acp(name);
+        }
     }
 
     pub(crate) fn name_prompts(&self, held: &mut Held) {
@@ -684,7 +687,7 @@ impl Client {
             });
             let find = cx.background_spawn(async move {
                 if let Some(claude) = group.and_then(Claude::locate) {
-                    held.native = Some(Harness::Claude);
+                    held.native = Some(Agent::Claude);
                     claude.id().clone_into(&mut held.session);
                 }
                 if remote {

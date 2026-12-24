@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "टैब और टर्मिनल आउटपुट में खोजें",
   "Search this tab’s saved drafts…": "इस टैब के सहेजे गए ड्राफ़्ट खोजें…",
   "Search this window by tab name, session number or terminal output.": "इस विंडो में टैब के नाम, सत्र संख्या या टर्मिनल आउटपुट से खोजें।",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Claude Code और Codex के स्थानीय इतिहास में दिखने वाले संदेश खोजें। प्रॉम्प्ट और जवाबों के टेक्स्ट वाला निजी इंडेक्स इसी कंप्यूटर पर रहता है।",
   "Searching…": "खोज रहे हैं…",
   "Second font": "दूसरा फ़ॉन्ट",
   "Select a commit for its diff": "अंतर देखने के लिए कमिट चुनें",

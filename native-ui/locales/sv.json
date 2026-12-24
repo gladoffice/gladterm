@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "Sök bland flikar och i terminalutdata",
   "Search this tab’s saved drafts…": "Sök i flikens sparade utkast…",
   "Search this window by tab name, session number or terminal output.": "Sök i det här fönstret efter fliknamn, sessionsnummer eller terminalutdata.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Sök i synliga meddelanden i den lokala historiken för Claude Code och Codex. Ett privat index med texten i prompter och svar stannar på den här datorn.",
   "Searching…": "Söker…",
   "Second font": "Andra teckensnittet",
   "Select a commit for its diff": "Välj en commit för att se skillnaderna",

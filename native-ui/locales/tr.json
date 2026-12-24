@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "Sekmelerde ve terminal çıktısında ara",
   "Search this tab’s saved drafts…": "Bu sekmenin kayıtlı taslaklarında ara…",
   "Search this window by tab name, session number or terminal output.": "Bu pencerede sekme adına, oturum numarasına veya terminal çıktısına göre arayın.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Claude Code ve Codex’in yerel geçmişinde görünen iletileri arayın. İstemlerin ve yanıtların metnini içeren özel indeks bu bilgisayarda kalır.",
   "Searching…": "Aranıyor…",
   "Second font": "İkinci yazı tipi",
   "Select a commit for its diff": "Farkları görmek için bir commit seçin",

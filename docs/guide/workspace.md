@@ -273,7 +273,7 @@ Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or 
 
 Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. Both open in the main window and [the search window](terminal.md#scroll-and-find) stays. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 
-To search [saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
+To search [saved messages of Claude Code, Codex, OpenCode and Google Antigravity](../agents.md#search-saved-conversations), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
 
 File searches stay on the selected filesystem. Choose a mounted folder directly to search it. GladTerm skips symbolic links and `.git` entries. Content search reads UTF-8 and BOM-marked UTF-16, skips binary data and reports incomplete scans if a file cannot be read or a single line exceeds 32 MiB.
 

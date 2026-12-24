@@ -7,6 +7,8 @@ choices! {
     pub enum Program {
         Claude "claude",
         Codex "codex",
+        OpenCode "opencode",
+        Antigravity "agy",
     }
 }
 
@@ -307,7 +309,7 @@ record! {
     pub struct SavedConversation {
         /// ID for agent resume and agent show
         pub conversation: String,
-        /// claude or codex
+        /// claude, codex, opencode or agy
         pub agent: String,
         /// Title, or null
         pub title: Option<String>,
@@ -326,6 +328,8 @@ record! {
         pub conversations: Vec<SavedConversation>,
         /// Whether --limit left out older ones
         pub more: bool,
+        /// Why those of an agent are missing
+        pub warning: Option<String>,
     }
 }
 
@@ -348,6 +352,10 @@ impl Reply for SavedList {
         );
         if self.more {
             text.push_str("\n\n(There are older ones. Use a higher --limit.)");
+        }
+        if let Some(warning) = &self.warning {
+            text.push_str("\n\n");
+            text.push_str(warning);
         }
         text
     }
@@ -431,7 +439,8 @@ commands! {
 
         /// Continue a saved conversation in a new tab, a split or without a pane.
         ///
-        /// Refused if the conversation is already open in another program.
+        /// Refused if the conversation is already open in another program. For opencode and
+        /// agy this opens Chat over ACP.
         Resume "resume" Input on Nothing focus -> Started, covers [] {
             /// ID from agent conversations.
             conversation: String = "ID",
@@ -445,7 +454,7 @@ commands! {
             closed_elsewhere: bool = "--closed-elsewhere",
         }
 
-        /// List the saved conversations of Claude Code and Codex.
+        /// List the saved conversations of Claude Code, Codex, OpenCode and Google Antigravity.
         ///
         /// Find one by its text with gladterm search conversations.
         Conversations "conversations" Read on Nothing -> SavedList, covers [] {
@@ -457,7 +466,7 @@ commands! {
             limit: Option<usize> = "--limit N",
         }
 
-        /// Read a saved conversation of Claude Code or Codex.
+        /// Read a saved conversation of one of these agents.
         ///
         /// Prints it from the start without other options.
         Show "show" Read on Nothing -> ChatText, covers [] {

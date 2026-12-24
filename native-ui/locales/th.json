@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "ค้นหาแท็บและเอาต์พุตเทอร์มินัล",
   "Search this tab’s saved drafts…": "ค้นหาฉบับร่างที่บันทึกไว้ในแท็บนี้…",
   "Search this window by tab name, session number or terminal output.": "ค้นหาในหน้าต่างนี้ด้วยชื่อแท็บ หมายเลขเซสชัน หรือเอาต์พุตเทอร์มินัล",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "ค้นหาข้อความที่มองเห็นได้ในประวัติในเครื่องของ Claude Code และ Codex ดัชนีส่วนตัวที่มีข้อความของพรอมต์และคำตอบจะอยู่ในคอมพิวเตอร์เครื่องนี้เท่านั้น",
   "Searching…": "กำลังค้นหา…",
   "Second font": "แบบอักษรที่สอง",
   "Select a commit for its diff": "เลือกคอมมิตเพื่อดูความแตกต่าง",

@@ -17,7 +17,7 @@ pub struct Message {
 #[derive(Debug, Default)]
 pub struct Held {
     /// The CLI that saves this session itself.
-    pub native: Option<Harness>,
+    pub native: Option<Agent>,
     pub agent: String,
     /// How Chat recognizes the agent. It also decides on the logo.
     pub detector: Option<Detector>,
@@ -48,7 +48,7 @@ impl Message {
 impl Hit {
     pub fn detector(&self) -> Option<Detector> {
         match &self.transcript {
-            Transcript::Saved(source) => Some(Detector::Native(source.agent.harness())),
+            Transcript::Saved(source) => Some(source.agent.detector()),
             Transcript::Held(held) => held.detector.clone(),
         }
     }
@@ -56,27 +56,27 @@ impl Hit {
 
 impl Transcript {
     pub fn find(held: Held) -> Self {
-        let (claude, codex) = homes();
-        Self::find_in(held, claude.as_deref(), codex.as_deref())
+        Self::find_in(held, Homes::new())
     }
 
-    pub(super) fn find_in(held: Held, claude: Option<&Path>, codex: Option<&Path>) -> Self {
-        let id = &held.session;
-        let saved = match held.native {
-            _ if id.is_empty() => None,
-            Some(Harness::Claude) => saved(claude, None, |source| {
-                source.file.file_stem().is_some_and(|name| name == &**id)
-            }),
-            Some(Harness::Codex) => saved(None, codex, |source| {
-                let name = source.file.file_stem().and_then(|name| name.to_str());
-                name.is_some_and(|name| name.ends_with(id))
-                    && source
-                        .open()
-                        .and_then(|mut file| codex_header(&mut file))
-                        .is_ok_and(|header| header["id"] == **id)
-            }),
-            None => None,
-        };
+    pub(super) fn find_in(held: Held, homes: Homes) -> Self {
+        let id = held.session.as_str();
+        let agent = held.native.filter(|_| !id.is_empty());
+        let saved = agent.and_then(|agent| {
+            let never = AtomicBool::new(false);
+            sources(&homes.only(agent), &never, &mut Report::default())
+                .into_iter()
+                .find(|source| match agent {
+                    Agent::Codex => {
+                        source.name().ends_with(id)
+                            && source
+                                .open()
+                                .and_then(|mut log| codex_header(&mut log))
+                                .is_ok_and(|header| header["id"] == id)
+                    }
+                    _ => source.name() == id,
+                })
+        });
         saved.map_or_else(|| Self::Held(held.into()), Self::Saved)
     }
 
@@ -113,17 +113,18 @@ impl Transcript {
         match self {
             Self::Saved(source) => {
                 let index = index.and_then(Index::open);
-                let mut buffer = vec![0; 64 * 1024];
                 let found = scan(
                     source,
                     index.as_ref(),
-                    &mut buffer,
+                    &mut Scratch::default(),
                     &target,
                     cancelled,
                     &mut report,
                     &mut emit,
                 );
-                report.skipped += usize::from(found.is_err());
+                if let Err(error) = found {
+                    report.failed(&error);
+                }
             }
             Self::Held(held) => {
                 let filter = &query.filter;
@@ -166,15 +167,4 @@ impl Transcript {
 /// Opening the search with an empty query must not create an index.
 pub(super) fn index_folder(query: &Query) -> Option<PathBuf> {
     (!query.text.is_empty()).then(index::folder).flatten()
-}
-
-fn saved(
-    claude: Option<&Path>,
-    codex: Option<&Path>,
-    matches: impl FnMut(&Source) -> bool,
-) -> Option<Source> {
-    let cancelled = AtomicBool::new(false);
-    sources(claude, codex, &cancelled, &mut Report::default())
-        .into_iter()
-        .find(matches)
 }

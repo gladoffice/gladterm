@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "Rechercher dans les onglets et la sortie du terminal",
   "Search this tab’s saved drafts…": "Rechercher dans les brouillons de cet onglet…",
   "Search this window by tab name, session number or terminal output.": "Dans cette fenêtre, recherchez par nom d’onglet, numéro de session ou sortie du terminal.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Recherchez dans les messages visibles de l’historique local de Claude Code et Codex. Un index privé contenant le texte des messages et des réponses reste sur cet ordinateur.",
   "Searching…": "Recherche…",
   "Second font": "Deuxième police",
   "Select a commit for its diff": "Choisissez un commit pour voir le diff",

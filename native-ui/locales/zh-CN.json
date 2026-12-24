@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "搜索标签页和终端输出",
   "Search this tab’s saved drafts…": "搜索此标签页保存的草稿…",
   "Search this window by tab name, session number or terminal output.": "按标签页名称、会话编号或终端输出搜索此窗口。",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "在Claude Code和Codex的本地历史中搜索可见消息。包含消息和回复文字的私有索引只保留在这台电脑上。",
   "Searching…": "正在搜索…",
   "Second font": "第二字体",
   "Select a commit for its diff": "选择提交以查看差异",
@@ -1682,5 +1681,8 @@
   "Start an agent with ACP in this terminal first": "请先在此终端中启动支持ACP的智能体",
   "Open a Chat over ACP first": "请先打开一个ACP对话",
   "Right-click for more ways to open": "右键查看更多打开方式",
-  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右键点击标签页，选择“新建ACP对话”即可与此智能体对话。"
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右键点击标签页，选择“新建ACP对话”即可与此智能体对话。",
+  "Search visible messages in the local history of Claude Code, Codex, OpenCode and Antigravity. A private index with the text of prompts and replies stays on this computer.": "在Claude Code、Codex、OpenCode和Antigravity的本地历史中搜索可见消息。包含消息和回复文字的私有索引只保留在这台电脑上。",
+  "GladTerm does not know the format of the {} history.": "GladTerm无法识别{}历史记录的格式。",
+  "The {} history cannot be read right now. Try again.": "暂时无法读取{}的历史记录。请重试。"
 }

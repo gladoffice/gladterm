@@ -1082,7 +1082,6 @@
   "Search tabs and terminal output": "Hae välilehdistä ja päätteen tulosteesta",
   "Search this tab’s saved drafts…": "Hae välilehden tallennetuista luonnoksista…",
   "Search this window by tab name, session number or terminal output.": "Hae tästä ikkunasta välilehden nimen, istunnon numeron tai päätteen tulosteen perusteella.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Hae Claude Coden ja Codexin paikallisen historian näkyvistä viesteistä. Yksityinen indeksi, jossa on kehotteiden ja vastausten teksti, pysyy tällä tietokoneella.",
   "Searching…": "Haetaan…",
   "Second font": "Toinen fontti",
   "Select a commit for its diff": "Valitse commit nähdäksesi erot",

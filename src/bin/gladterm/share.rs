@@ -4,15 +4,33 @@ use super::{Result, alarm::alarm, mobile::Bridge};
 use gladterm_pair::{Invitation, Stream};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
-    net::{IpAddr, Ipv4Addr, TcpListener},
+    net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream},
     path::Path,
     sync::{Arc, mpsc},
-    thread,
+    thread::{self, JoinHandle},
     time::Duration,
 };
 
 /// How many devices may prove at the same time that they know the key.
-const HANDSHAKES: usize = 8;
+const HANDSHAKES: usize = 32;
+
+/// A device that has not proven yet that it knows the key.
+struct Guest {
+    ip: IpAddr,
+    tcp: TcpStream,
+    proof: JoinHandle<()>,
+}
+
+/// Who leaves when another device needs the place: the oldest connection from
+/// the address that has the most.
+fn crowding(ips: &[IpAddr]) -> usize {
+    let count = |ip| ips.iter().filter(|other| *other == ip).count();
+    // max_by_key returns the last of several equal ones, so look from the end.
+    (0..ips.len())
+        .rev()
+        .max_by_key(|i| count(&ips[*i]))
+        .unwrap_or(0)
+}
 
 fn line(input: &mut impl BufRead, limit: u64) -> io::Result<Vec<u8>> {
     let mut data = Vec::new();
@@ -42,35 +60,46 @@ fn listen(args: &[String]) -> Result<(TcpListener, Invitation)> {
     }
 }
 
-/// Wait for the first device with the key. A silent connection holds up no
-/// other. The invitation and the port are gone afterwards, and later proofs count
-/// for nothing.
+/// Wait for the first device with the key. Silent connections hold up no
+/// other, however many there are. The invitation and the port are gone
+/// afterwards, and later proofs count for nothing.
 fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Stream> {
     listener.set_nonblocking(true)?;
     let invitation = Arc::new(invitation);
     let (sender, proven) = mpsc::channel();
+    let mut guests: Vec<Guest> = Vec::new();
     loop {
+        use io::ErrorKind::{ConnectionAborted, ConnectionReset, WouldBlock};
         let mut wait = Duration::from_millis(20);
-        // Every handshake holds the invitation until its end.
-        if Arc::strong_count(&invitation) <= HANDSHAKES {
-            use io::ErrorKind::{ConnectionAborted, ConnectionReset, WouldBlock};
-            match listener.accept() {
-                Ok((tcp, addr)) => {
-                    wait = Duration::ZERO;
-                    // Some systems pass the mode of the listener on.
-                    if is_near(addr.ip()) && tcp.set_nonblocking(false).is_ok() {
-                        let (invitation, sender) = (invitation.clone(), sender.clone());
-                        thread::spawn(move || {
+        guests.retain(|guest| !guest.proof.is_finished());
+        match listener.accept() {
+            Ok((tcp, addr)) => {
+                wait = Duration::ZERO;
+                // Some systems pass the mode of the listener on.
+                if is_near(addr.ip())
+                    && tcp.set_nonblocking(false).is_ok()
+                    && let Ok(copy) = tcp.try_clone()
+                {
+                    if guests.len() == HANDSHAKES {
+                        let ips: Vec<_> = guests.iter().map(|guest| guest.ip).collect();
+                        let guest = guests.remove(crowding(&ips));
+                        let _ = guest.tcp.shutdown(Shutdown::Both);
+                    }
+                    let (invitation, sender) = (invitation.clone(), sender.clone());
+                    guests.push(Guest {
+                        ip: addr.ip(),
+                        tcp: copy,
+                        proof: thread::spawn(move || {
                             if let Ok(stream) = invitation.accept(tcp) {
                                 let _ = sender.send(stream);
                             }
-                        });
-                    }
+                        }),
+                    });
                 }
-                // Windows reports a peer that left before this as a reset.
-                Err(e) if matches!(e.kind(), ConnectionAborted | ConnectionReset | WouldBlock) => {}
-                Err(e) => return Err(e),
             }
+            // Windows reports a peer that left before this as a reset.
+            Err(e) if matches!(e.kind(), ConnectionAborted | ConnectionReset | WouldBlock) => {}
+            Err(e) => return Err(e),
         }
         if let Ok(stream) = proven.recv_timeout(wait) {
             return Ok(stream);
@@ -136,7 +165,15 @@ pub(super) fn join() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{net::TcpStream, time::Instant};
+    use std::time::Instant;
+
+    #[test]
+    fn the_address_with_the_most_connections_makes_room() {
+        let [phone, a, b] = [1, 2, 3].map(|n| IpAddr::from([192, 168, 0, n]));
+        assert_eq!(crowding(&[phone, a, b, a]), 1);
+        assert_eq!(crowding(&[b, phone, a, b, a]), 0);
+        assert_eq!(crowding(&[phone, a, b]), 0);
+    }
 
     #[test]
     fn silent_connections_do_not_hold_up_a_device_with_the_key() {
@@ -145,7 +182,7 @@ mod tests {
         let phone = Invitation::parse(&invitation.code()).unwrap();
         let stranger = Invitation::new(&format!("ws://{addr}")).unwrap();
         let start = Instant::now();
-        let _silent: Vec<_> = (0..HANDSHAKES - 2)
+        let _silent: Vec<_> = (0..2 * HANDSHAKES)
             .map(|_| TcpStream::connect(addr).unwrap())
             .collect();
         let host = thread::spawn(|| first_peer(listener, invitation));

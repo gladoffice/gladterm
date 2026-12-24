@@ -142,7 +142,7 @@ Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it wi
 
 **Ctrl+Alt+G** goes to the [permission question of an agent](../cli.md#permissions-of-agents) from everywhere in the main window and never reaches a program, whatever key you give it.
 
-In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling and font shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
+In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling, font and folding shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
 
 To restore every shortcut, click **Reset all keys** at the bottom left or press **Alt+R**. The dialog selects **Cancel** first. Press **Tab** then **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
 

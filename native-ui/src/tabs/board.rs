@@ -1,6 +1,9 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
-use super::{Access, Action, Placement, Route, Tabs, docks::Item};
+use super::{
+    Access, Action, Placement, Route, Tabs, control::ask::agent_title, docks::Item,
+    launcher::terminal,
+};
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
@@ -88,7 +91,7 @@ impl Message {
     pub fn origin(&self) -> String {
         match (&self.from.session, &self.from.agent) {
             (Some(session), agent) => {
-                let name = agent.as_deref().map_or_else(|| tr("Terminal"), agent_name);
+                let name = agent.as_deref().map_or_else(|| tr("Terminal"), agent_title);
                 msg("{}  ·  Session {}", &[&name, session])
             }
             (None, _) => tr("Message").into(),
@@ -239,17 +242,8 @@ pub(super) struct Board {
 }
 fn label(entry: &Summary) -> &str {
     match entry.agent.as_deref() {
-        Some(name) => agent_name(name),
+        Some(name) => agent_title(name),
         None => entry.program.as_deref().unwrap_or_else(|| tr("Terminal")),
-    }
-}
-
-fn agent_name(agent: &str) -> &str {
-    match agent {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "opencode" => "OpenCode",
-        name => name,
     }
 }
 
@@ -456,6 +450,7 @@ impl Tabs {
         let before = self.marks(cx);
         let board = self.board.as_mut().filter(|b| b.instance == instance)?;
         let visible = board.visible;
+        let mut named = false;
         let changed = match result {
             Ok(data) => {
                 let list = self.sessions.view.as_ref().map(|s| &s.list);
@@ -466,6 +461,7 @@ impl Tabs {
                 self.report_alerts(last, cx);
                 self.read_visible(cx);
                 let changed = self.sync_activity(cx) || changed;
+                named = self.sync_agents(cx);
                 if refresh {
                     self.update_sessions(false, cx);
                 }
@@ -479,7 +475,7 @@ impl Tabs {
             }
         };
         // Without a list on screen only the marks in the title bar can change.
-        if changed && (visible || before != self.marks(cx)) {
+        if named || changed && (visible || before != self.marks(cx)) {
             cx.notify();
         }
         Some(if visible { WATCHING } else { WAITING })
@@ -488,10 +484,7 @@ impl Tabs {
     /// What the title bar shows of the board: unread alerts and the state of
     /// each terminal.
     fn marks(&self, cx: &App) -> (bool, Vec<Option<State>>) {
-        let state = |(_, page): &(u64, gpui::Entity<super::Client>)| {
-            let view = &page.read(cx).view;
-            self.summary(&view.instance, view.id).map(|s| s.state)
-        };
+        let state = |(_, page): &(u64, gpui::Entity<super::Client>)| self.state_of(page.read(cx));
         let states = self.pages.iter().map(state).collect();
         (self.unread_notifications(), states)
     }
@@ -1018,6 +1011,30 @@ impl Tabs {
             .filter(|s| s.instance == instance)?;
         let index = data.sessions.binary_search_by_key(&id, |s| s.id).ok()?;
         Some(&data.sessions[index])
+    }
+
+    /// An open Chat receives events between two looks at the service.
+    pub(super) fn state_of(&self, client: &super::Client) -> Option<State> {
+        let view = &client.view;
+        let seen = || Some(self.summary(&view.instance, view.id)?.state);
+        client.live_activity().or_else(seen)
+    }
+
+    /// Name the tabs of agents that the service recognizes in a shell.
+    fn sync_agents(&self, cx: &mut Context<Self>) -> bool {
+        let mut changed = false;
+        for (_, page) in &self.pages {
+            let view = &page.read(cx).view;
+            let Some(summary) = self.summary(&view.instance, view.id) else {
+                continue;
+            };
+            let program = summary.agent.as_deref().and_then(terminal::program);
+            if page.read(cx).recognized != program {
+                changed = true;
+                page.update(cx, |page, _| page.recognized = program);
+            }
+        }
+        changed
     }
 
     pub(super) fn sync_activity(&mut self, cx: &gpui::App) -> bool {

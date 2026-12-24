@@ -385,18 +385,16 @@ impl Tabs {
             .bounds_for_item(index)
             .is_some_and(|b| b.left() + self.scroll.offset().x < self.scroll.bounds().left());
         let alert = if let Header::Terminal(client) = &header {
-            self.summary(&client.view.instance, client.view.id)
-                .map(|s| s.state)
-                .filter(|s| {
-                    matches!(
-                        s,
-                        crate::overview::State::Blocked
-                            | crate::overview::State::Approval
-                            | crate::overview::State::Working
-                            | crate::overview::State::Failed
-                            | crate::overview::State::Completed
-                    )
-                })
+            self.state_of(client).filter(|s| {
+                matches!(
+                    s,
+                    crate::overview::State::Blocked
+                        | crate::overview::State::Approval
+                        | crate::overview::State::Working
+                        | crate::overview::State::Failed
+                        | crate::overview::State::Completed
+                )
+            })
         } else {
             None
         };
@@ -597,7 +595,8 @@ impl Tabs {
                         }
                     },
                 )
-                .min_w(px(40.))
+                // The active tab keeps the start of its title.
+                .min_w(px(if index == self.group { 110. } else { 40. }))
                 .h(px(42.))
                 .w(px(if wide { 186. } else { 150. })),
             );

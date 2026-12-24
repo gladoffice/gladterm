@@ -31,6 +31,26 @@ def settings(wid, accent=classic.ACCENT):
     wait("appearance", lambda: count(accent, (860, 708, 918, 742)) > 800)
 
 
+def note_wraps(wid):
+    """The note below the saved permissions of agents is readable to its end."""
+
+    def lines():
+        body = screen().crop((236, 225, 440, 420)).convert("L")
+        text = [
+            max(body.crop((0, y, 204, y + 1)).get_flattened_data()) > 110
+            for y in range(195)
+        ]
+        return sum(b and not a for a, b in zip([False, *text], text))
+
+    settings(wid)
+    x("key", "ctrl+0", "ctrl+Tab")  # Tools, then Agent permissions
+    # The title, None and at least two lines of the note.
+    wait("wrapped note", lambda: lines() >= 4)
+    screen().save(ROOT / "native-ui/target/settings-permissions.png")
+    x("key", "Escape")
+    title(wid, "Session 1")
+
+
 def fonts(selected=classic.SELECTED):
     x("key", "ctrl+3")
     wait("terminal font", lambda: count(selected, (225, 178, 300, 209)) > 800)
@@ -169,6 +189,7 @@ def exercise(api):
         send(r"printf '\e[41m     \e[48;2;205;49;49m     \e[0m\n'")
         wait("color blocks", lambda: visible_color((205, 49, 49)))
         original = frame()
+        note_wraps(wid)
         settings(wid)
         screen().save(ROOT / "native-ui/target/settings.png")
         click(268, 466)  # ANSI 1 in the Terminal preview.

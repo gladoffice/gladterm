@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "탭 및 터미널 출력 검색",
   "Search this tab’s saved drafts…": "이 탭에 저장된 초안 검색…",
   "Search this window by tab name, session number or terminal output.": "이 창에서 탭 이름, 세션 번호 또는 터미널 출력으로 검색합니다.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Claude Code와 Codex의 로컬 기록에서 표시되는 메시지를 검색합니다. 색인은 저장되지 않습니다.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Claude Code와 Codex의 로컬 기록에서 표시되는 메시지를 검색합니다. 프롬프트와 답변의 텍스트가 담긴 비공개 색인은 이 컴퓨터에만 보관됩니다.",
   "Searching…": "검색 중…",
   "Second font": "두 번째 글꼴",
   "Select a commit for its diff": "차이를 보려면 커밋 선택",

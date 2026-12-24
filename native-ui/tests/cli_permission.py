@@ -3,9 +3,10 @@
 import json
 from time import sleep
 
+import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import APP, DENIED, HOME, USAGE, Agent, main, rules
-from flow import wait, x
+from flow import capture, click, screen, wait, x
 
 ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
 
@@ -130,6 +131,48 @@ def keyboard(cli, agent, pane):
     x("key", "ctrl+c")
 
 
+def small_window(cli, agent):
+    """A long command leaves the answers visible in the smallest window."""
+
+    def resize(width, height):
+        cli.text("window", "resize", "--width", width, "--height", height)
+
+        def ready():
+            state = cli.json("window", "get", "--window", cli.window)
+            return (state["width"], state["height"]) == (width, height)
+
+        wait("window size", ready)
+
+    def allow():
+        """The middle of the filled button, if all of it is in the window."""
+        image = screen()
+        rows = [
+            y
+            for y in range(60, 360)
+            if sum(image.getpixel((x, y)) == classic.ACCENT for x in range(540)) > 30
+        ]
+        if len(rows) < 15 or rows[-1] > 350:
+            return None
+        middle = rows[2]
+        columns = [
+            x for x in range(540) if image.getpixel((x, middle)) == classic.ACCENT
+        ]
+        return (columns[0] + columns[-1]) // 2, rows[len(rows) // 2]
+
+    before = cli.json("window", "get", "--window", cli.window)
+    resize(540, 360)
+    long = " ".join(f"word{i}" for i in range(150))
+    base = agent.start("terminal", "new", "--json", "--", "/bin/echo", long)
+    place = wait("a visible answer", allow)
+    capture("permission-small")
+    sleep(0.6)
+    click(*place)
+    code, out, err = agent.finish(base)
+    assert code == 0 and json.loads(out), err
+    wait("the question is gone", lambda: not asked())
+    resize(before["width"], before["height"])
+
+
 def older_commands(cli, agent, pane):
     """The commands from before the catalog, which MCP and Lua share."""
 
@@ -244,6 +287,7 @@ def exercise(cli):
     cli.text("permission", "revoke")
     assert ask(claude, "Deny", *window)[0] == DENIED
 
+    small_window(cli, claude)
     keyboard(cli, claude, active)
     x("type", "echo typed")
     older_commands(cli, claude, active)

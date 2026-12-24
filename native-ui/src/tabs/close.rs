@@ -518,9 +518,9 @@ impl Tabs {
                         cx,
                     )
                     .when(discard, |s| {
-                        s.text_color(rgb(0xffb2b5))
-                            .bg(rgb(0x432733))
-                            .hover(|s| s.bg(rgb(0x61313a)))
+                        s.text_color(rgb(ui.error))
+                            .bg(rgb(ui.danger))
+                            .hover(|s| s.bg(rgb(ui.danger_hover)))
                     })
                     .when(!discard, |s| {
                         s.text_color(rgb(ui.on_accent))

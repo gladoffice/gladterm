@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Hľadať karty a výstup terminálu",
   "Search this tab’s saved drafts…": "Hľadať v uložených konceptoch tejto karty…",
   "Search this window by tab name, session number or terminal output.": "Hľadajte v tomto okne podľa názvu karty, čísla relácie alebo výstupu terminálu.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Hľadajte vo viditeľných správach v miestnej histórii Claude Code a Codexu. Index sa neukladá.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Hľadajte vo viditeľných správach v miestnej histórii Claude Code a Codexu. Súkromný index s textom výziev a odpovedí zostáva v tomto počítači.",
   "Searching…": "Hľadá sa…",
   "Second font": "Druhé písmo",
   "Select a commit for its diff": "Vyberte commit na zobrazenie rozdielov",

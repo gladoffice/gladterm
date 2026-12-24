@@ -649,7 +649,8 @@ impl Client {
                     .cursor_pointer()
                     .flex()
                     .items_center()
-                    .min_w_0()
+                    // The detail beside it gives way first.
+                    .map(|s| if compact { s.min_w_0() } else { s.flex_none() })
                     .gap_2()
                     .h(px(25.))
                     .px_2()

@@ -1,6 +1,7 @@
 //! Search and marks refer to stable indexes in one picker snapshot. A filtered
 //! batch never reaches hidden rows, even when all marked rows are hidden.
 use super::{Batch, Route, Sessions, Tabs, wire};
+use crate::tabs::control::ask::agent_title;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::{Draft, TextEdit},
@@ -781,7 +782,7 @@ impl Tabs {
         let program = harness
             .map(|h| h.title())
             .or_else(|| chat.map(|c| c.harness.title.as_str()))
-            .or(entry.agent.as_deref())
+            .or(entry.agent.as_deref().map(agent_title))
             .or(entry.program.as_deref());
         let session = session_title(entry.id);
         let title = entry.name.as_deref().unwrap_or(&session);
@@ -1100,9 +1101,9 @@ impl SessionRow {
                 .rounded_md()
                 .px_1()
                 .py_1()
-                .bg(rgb(0x432733))
-                .hover(|s| s.bg(rgb(0x61313a)))
-                .text_color(rgb(0xffb2b5))
+                .bg(rgb(ui.danger))
+                .hover(|s| s.bg(rgb(ui.danger_hover)))
+                .text_color(rgb(ui.error))
                 .map(|s| {
                     if narrow {
                         s.tooltip(tip(tr(end_label))).child(if finished {

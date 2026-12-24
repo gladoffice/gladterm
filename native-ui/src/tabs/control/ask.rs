@@ -2,6 +2,7 @@
 //! keyboard focus itself, so that typing cannot answer it. Only a shortcut
 //! moves the focus into it, with Deny selected.
 use super::Tabs;
+use crate::tabs::launcher::terminal;
 use crate::{
     button::{button, ring},
     context_menu::popup,
@@ -236,8 +237,11 @@ fn shortened(line: String) -> SharedString {
     format!("{head}\n[… {} …]\n{tail}", count - HEAD - TAIL).into()
 }
 
-pub(in crate::tabs) fn agent_title(name: &str) -> String {
-    crate::chat::Harness::lookup(name).map_or_else(|| name.to_owned(), |h| h.title().to_owned())
+pub(in crate::tabs) fn agent_title(name: &str) -> &str {
+    crate::chat::Harness::lookup(name)
+        .map(|h| h.title())
+        .or_else(|| terminal::title(name))
+        .unwrap_or(name)
 }
 
 impl Tabs {
@@ -522,6 +526,7 @@ impl Tabs {
         let detail = |name: &'static str, value: String| {
             div()
                 .flex()
+                .flex_none()
                 .gap_2()
                 .child(div().flex_none().text_color(rgb(ui.muted)).child(tr(name)))
                 .child(div().flex_1().min_w_0().truncate().child(value))
@@ -555,7 +560,7 @@ impl Tabs {
             Subject::Permission(question) => {
                 lasting = question.level.can_last();
                 let agent = question.caller.agent.as_deref().unwrap_or_default();
-                let mut asked_by = agent_title(agent);
+                let mut asked_by = agent_title(agent).to_owned();
                 if let Some(session) = question.caller.session {
                     asked_by = format!("{asked_by} · {}", self.session_name(session, cx));
                 }
@@ -571,32 +576,20 @@ impl Tabs {
                 (tr("Restart service"), detail.clone(), String::new())
             }
         };
-        let card = popup(cx)
-            .id("permission-question")
-            .role(Role::AlertDialog)
-            .aria_label(format!("{title}. {about} {spoken}. {text}"))
-            .track_focus(focus)
-            // Only the shortcut moves the keyboard here.
-            .on_any_mouse_down(|_, w, _| w.prevent_default())
-            .occlude()
-            .when(selected.is_some(), |card| card.border_color(rgb(ui.link)))
-            .w(crate::theme::ui_width(cx, 480.))
-            .max_w(relative(0.94))
-            .p_4()
+        let mut body = div()
+            .id("permission-body")
+            .flex()
+            .flex_col()
+            .min_h_0()
             .gap_2()
-            .line_height(relative(1.4))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
-            )
-            .child(div().whitespace_normal().child(about))
+            // The command gives way first. In the lowest windows the rest
+            // scrolls too, so that the answers stay visible.
+            .overflow_y_scroll()
+            .child(div().flex_none().whitespace_normal().child(about.clone()))
             .children(details)
             .children(warnings.map(|text| {
                 div()
+                    .flex_none()
                     .whitespace_normal()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(text)
@@ -604,9 +597,13 @@ impl Tabs {
             .child(
                 div()
                     .relative()
+                    .flex()
+                    .flex_col()
+                    .min_h(px(44.))
                     .child(
                         div()
                             .id("permission-command")
+                            .min_h_0()
                             .max_h(px(160.))
                             .overflow_y_scroll()
                             .track_scroll(scroll)
@@ -619,15 +616,42 @@ impl Tabs {
                             .child(text.clone()),
                     )
                     .children(crate::scrollbar::vertical(scroll, cx)),
-            )
-            .when(lasting, |card| {
-                card.child(help_text(cx, ui).whitespace_normal().child(tr(
-                    "The answers for this session and for always cover every command of this kind.",
-                )))
-            })
+            );
+        if lasting {
+            body = body.child(help_text(cx, ui).flex_none().whitespace_normal().child(tr(
+                "The answers for this session and for always cover every command of this kind.",
+            )));
+        }
+        let top = px(crate::BAR + 8.);
+        let card = popup(cx)
+            .id("permission-question")
+            .role(Role::AlertDialog)
+            .aria_label(format!("{title}. {about} {spoken}. {text}"))
+            .track_focus(focus)
+            // Only the shortcut moves the keyboard here.
+            .on_any_mouse_down(|_, w, _| w.prevent_default())
+            .occlude()
+            .when(selected.is_some(), |card| card.border_color(rgb(ui.link)))
+            .w(crate::theme::ui_width(cx, 510.))
+            .max_w(relative(0.94))
+            .max_h(w.viewport_size().height - top - px(8.))
+            .p_4()
+            .gap_2()
+            .line_height(relative(1.4))
             .child(
                 div()
                     .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_2()
+                    .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
+            )
+            .child(body)
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
                     .flex_wrap()
                     .justify_end()
                     .gap_2()
@@ -636,12 +660,16 @@ impl Tabs {
             )
             .when(!key.is_empty(), |card| {
                 let title = tr(Action::Permission.spec().title);
-                card.child(help_text(cx, ui).child(format!("{key}   {title}")))
+                card.child(
+                    help_text(cx, ui)
+                        .flex_none()
+                        .child(format!("{key}   {title}")),
+                )
             });
         Some(
             div()
                 .absolute()
-                .top(px(crate::BAR + 8.))
+                .top(top)
                 .left_0()
                 .w_full()
                 .flex()

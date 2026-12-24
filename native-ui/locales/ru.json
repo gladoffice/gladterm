@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Поиск по вкладкам и выводу терминала",
   "Search this tab’s saved drafts…": "Поиск среди сохранённых черновиков вкладки…",
   "Search this window by tab name, session number or terminal output.": "Ищите в этом окне по имени вкладки, номеру сеанса или выводу терминала.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Ищите среди видимых сообщений в локальной истории Claude Code и Codex. Индекс не сохраняется.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Ищите среди видимых сообщений в локальной истории Claude Code и Codex. Личный индекс с текстом запросов и ответов остаётся на этом компьютере.",
   "Searching…": "Поиск…",
   "Second font": "Второй шрифт",
   "Select a commit for its diff": "Выберите коммит, чтобы посмотреть изменения",

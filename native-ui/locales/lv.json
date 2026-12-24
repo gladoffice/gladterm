@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Meklēt cilnēs un termināļa izvadē",
   "Search this tab’s saved drafts…": "Meklēt šīs cilnes saglabātajos melnrakstos…",
   "Search this window by tab name, session number or terminal output.": "Meklējiet šajā logā pēc cilnes nosaukuma, sesijas numura vai termināļa izvades.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Meklējiet redzamajos ziņojumos Claude Code un Codex lokālajā vēsturē. Indekss netiek saglabāts.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Meklējiet redzamajos ziņojumos Claude Code un Codex lokālajā vēsturē. Privāts indekss ar uzvedņu un atbilžu tekstu paliek šajā datorā.",
   "Searching…": "Meklē…",
   "Second font": "Otrais fonts",
   "Select a commit for its diff": "Atlasiet revīziju, lai skatītu tās izmaiņas",

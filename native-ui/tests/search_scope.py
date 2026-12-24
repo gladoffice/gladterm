@@ -6,6 +6,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from daily import copied
+from editor import clipboard
 from flow import (
     MATCH,
     RESULTS,
@@ -205,6 +206,11 @@ def exercise(api):
         x("windowfocus", "--sync", wid, "key", "ctrl+shift+f")
         title(wid, "Find")
         copied("buildscope 1")
+        # The next section searches for the same text, which typing replaces.
+        x("key", "ctrl+Tab")
+        title(wid, "File")
+        x("key", "ctrl+c")
+        wait("carried query", lambda: clipboard() == "buildscope")
         x("key", "Escape")
         title(wid, "Session 1")
 

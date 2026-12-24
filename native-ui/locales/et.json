@@ -1088,7 +1088,7 @@
   "Search tabs and terminal output": "Otsi kaartidelt ja terminali väljundist",
   "Search this tab’s saved drafts…": "Otsi kaardi salvestatud mustanditest…",
   "Search this window by tab name, session number or terminal output.": "Otsi selles aknas kaardi nime, seansi numbri või terminali väljundi järgi.",
-  "Search visible messages in local Claude Code and Codex history. No index is saved.": "Otsi nähtavatest sõnumitest Claude Code’i ja Codexi kohalikus ajaloos. Indeksit ei salvestata.",
+  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Otsi nähtavatest sõnumitest Claude Code’i ja Codexi kohalikus ajaloos. Privaatne indeks viipade ja vastuste tekstiga jääb sellesse arvutisse.",
   "Searching…": "Otsimine…",
   "Second font": "Teine font",
   "Select a commit for its diff": "Erinevuste vaatamiseks vali kommit",

@@ -139,6 +139,14 @@ impl Query {
             regex,
             ..
         } = options;
+        // People type either separator on Windows. Names are compared with slashes.
+        let typed;
+        let query = if cfg!(windows) && !options.contents && !regex {
+            typed = query.replace('\\', "/");
+            &typed
+        } else {
+            query
+        };
         if options.contents {
             let matcher = RegexMatcherBuilder::new()
                 .case_insensitive(!case_sensitive)
@@ -163,10 +171,16 @@ impl Query {
 
     fn name_hit(&self, relative: &Path, root: &Path, directory: bool) -> Option<Hit> {
         let text = relative.to_string_lossy();
-        let name = text.rsplit('/').next()?;
+        #[cfg(windows)]
+        let slashes = text.replace('\\', "/");
+        #[cfg(windows)]
+        let compared = slashes.as_str();
+        #[cfg(not(windows))]
+        let compared = &*text;
+        let name = compared.rsplit('/').next()?;
         let matched = match self {
             Self::Name(regex, full, ascii) => {
-                let target = if *full { &*text } else { name };
+                let target = if *full { compared } else { name };
                 let range = if let Some(needle) = ascii
                     && target.is_ascii()
                 {
@@ -577,7 +591,7 @@ fn search_folder(
                 reader.search_reader(matcher, Reader { input, stopped }, sink)
             } else {
                 if let Some(excluded) = excluded
-                    && entry.metadata().is_ok_and(|meta| excluded.contains(&meta))
+                    && files::link_info(entry.path()).is_ok_and(|meta| excluded.contains(&meta))
                 {
                     return WalkState::Continue;
                 }
@@ -616,7 +630,8 @@ fn search_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use crate::platform::files::symlink;
+    use std::fs;
 
     #[test]
     fn search_across_folders_shows_paths_once_and_respects_excluded_directories() {
@@ -669,7 +684,7 @@ mod tests {
                 );
                 assert_eq!(hit.line.is_some(), contents);
                 if !contents {
-                    assert!(hit.text.starts_with('/'));
+                    assert!(Path::new(&hit.text).is_absolute());
                 }
             }
         }
@@ -706,7 +721,10 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert!(hits[0].directory);
         opts.query = "tests/A".into();
-        assert_eq!(matches(&opts, HashMap::new())[0].text, "tests/A.RS");
+        assert_eq!(
+            Path::new(&matches(&opts, HashMap::new())[0].text),
+            Path::new("tests/A.RS")
+        );
         opts.query = "*.rs".into();
         assert_eq!(matches(&opts, HashMap::new()).len(), 1);
         opts.hidden = true;

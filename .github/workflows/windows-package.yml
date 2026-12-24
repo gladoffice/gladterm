@@ -1,0 +1,152 @@
+# The one Windows build of the installer and the ZIP. The release workflow can
+# call it once it publishes them, see docs/windows.md.
+name: Package for Windows
+on:
+  workflow_call:
+    inputs:
+      placeholder:
+        description: Stand-ins to package, all or desktop. Empty for the real programs
+        type: string
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: CPU
+        type: choice
+        options: [both, x86_64, aarch64]
+      placeholder:
+        description: Stand-ins to package, all or desktop. Empty for the real programs
+        type: string
+
+# A caller has to grant both.
+permissions:
+  actions: read # The packages of earlier runs
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.arch && inputs.arch != 'both' && format('["{0}"]', inputs.arch) || '["x86_64", "aarch64"]') }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-rights
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
+            --target "${{ matrix.arch }}-pc-windows-msvc"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.ref_type == 'branch'
+        with:
+          key: ${{ matrix.arch }}
+          workspaces: |
+            .
+            native-ui
+          cache-on-failure: true
+      - name: Build the installer and the ZIP
+        shell: bash
+        env:
+          PLACEHOLDER: ${{ inputs.placeholder }}
+          RELEASE: ${{ github.ref_type == 'tag' && '--release' || '' }}
+        run: |
+          python scripts/version.py --check
+          python scripts/package_windows.py ${PLACEHOLDER:+"--placeholder=$PLACEHOLDER"} $RELEASE ${{ matrix.arch }}
+          cat target/dist/*.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gladterm-windows-${{ matrix.arch }}
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      # x64 does not wait for the other CPU and a second runner.
+      - name: Install, update and remove GladTerm
+        if: matrix.arch == 'x86_64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACEHOLDER: ${{ inputs.placeholder }}
+        run: |
+          shopt -s nullglob
+          if [[ $GITHUB_REF_TYPE = branch && -z $PLACEHOLDER ]]; then
+            # A failed test does not keep a package from being used.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=gladterm-windows-x86_64&per_page=50" --jq "
+              [.artifacts[] | select(.expired | not) | .workflow_run
+                | select(.head_branch == \"$GITHUB_REF_NAME\" and .id != $GITHUB_RUN_ID) | .id] | .[:2][]" | tr -d '\r')
+            for run in $runs; do
+              gh run download "$run" --name gladterm-windows-x86_64 --dir "previous/$run"
+            done
+          fi
+          python tests/windows_package.py target/dist pictures --previous previous/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.arch == 'x86_64' }}
+        with:
+          name: gladterm-windows-pictures-x86_64
+          path: pictures
+          retention-days: 7
+
+  arm64:
+    needs: package
+    if: ${{ !cancelled() && inputs.arch != 'x86_64' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-rights
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-windows-aarch64
+          path: dist
+      - name: Install, update and remove GladTerm
+        run: python tests/windows_package.py dist pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gladterm-windows-pictures-aarch64
+          path: pictures
+          retention-days: 7
+
+  winget:
+    needs: package
+    if: ${{ !inputs.arch || inputs.arch == 'both' }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-windows-x86_64
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-windows-aarch64
+          path: dist
+      - name: Fill in and validate the WinGet manifests
+        run: |
+          python scripts/winget.py dist manifests
+          winget validate --manifest manifests --disable-interactivity
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gladterm-winget-manifests
+          path: manifests
+          retention-days: 7

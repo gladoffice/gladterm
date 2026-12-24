@@ -26,6 +26,72 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Inbox, Chat selection, typed paths and the Homebrew job
+
+| | |
+|---|---|
+| Code read | Changes from `90f90cef` to `780c4492` |
+| Models | One Claude Opus 5.6 reviewer at medium effort |
+| Read as a diff | All six commits, with the surrounding code in `board.rs`, `chat_view.rs`, `navigation.rs`, `control/git.rs`, `activity.rs` and the release workflows |
+| Not reviewed | CI results, the desktop tests beyond the changed parts, real signing and tap updates. Nothing was built or run. |
+| Findings | No P0, 1 P1, 3 P2, all from reading the code. A failed Homebrew update failed the release run, which skipped the website deployment and the installer checks. |
+| Outcome | All fixed in the commit that adds this entry. A failed Homebrew update now shows as an error without stopping the website. A result that a request of a subagent covered appears after the answer. A plain message no longer replaces an unread result. A Git view stays in a folder that the command names. |
+
+### 2026-12-24 · Merged branches and administrator rights on Windows
+
+| | |
+|---|---|
+| Code read | `integrate/beta` from `3d913366` to `8aad3043`, each squashed commit compared with its source branch, and `59101452` in full |
+| Models | One Claude Opus 5.6 reviewer at medium effort |
+| Not reviewed | The branches themselves again, vendored GPUI code, translation quality and the merges before `3d913366`. Nothing was built or run |
+| Findings | No P0, 2 P1, 4 P2, all from reading the code |
+| Outcome | The author fixed all six in `feature/win-review`. PowerShell marks carry a key and need PSReadLine. The check for administrator rights also covers logins without a linked token, and new Windows tests change the settings of the runner to see it refuse. Setup says at once why it cannot end sessions. The guides describe `sudo`, SSH and hidden input on Windows. The fixes were not reviewed. |
+
+### 2026-12-24 · Shell marks, notifications of programs and the pixel mouse
+
+| | |
+|---|---|
+| Code read | `feature/shell-marks` from `066369d2`, before the fixes in `a61c2d37` and `e5e967a8` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 8 |
+| Outcome | The author fixed all of them or corrected the guide. Marks now carry a key for each shell, and a report about a notification never goes to an interactive shell. The merge into `integrate/beta` was not reviewed. |
+
+### 2026-12-24 · Keyboard shortcuts and permission questions by keyboard
+
+| | |
+|---|---|
+| Code read | `feature/keys` at `094ec6fe` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 5, one of them serious. The rightmost button of the permission question had become **Always allow**. |
+| Outcome | The author fixed all of them in `35c91a28`. The rightmost button is **Allow once** again. The merge into `integrate/beta` was not reviewed. |
+
+### 2026-12-24 · Pictures in the terminal
+
+| | |
+|---|---|
+| Code read | `feature/graphics` from `066369d2`, before the fixes in `89847832` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 3 |
+| Outcome | The author fixed all three in `89847832`, which limits the work and memory for pictures and keeps pictures that a program sends ahead. The merge into `integrate/beta` was not reviewed. |
+
+### 2026-12-24 · Screen readers
+
+| | |
+|---|---|
+| Code read | `feature/assistive` from `066369d2`, before the fixes in `226383d4` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 7 |
+| Outcome | The author fixed all of them in `226383d4`. The new Chat and echo tests fail with the older programs. Nobody has tried Orca on a real desktop yet. The merge into `integrate/beta` was not reviewed. |
+
+### 2026-12-24 · Tab colors, copies and closed tabs
+
+| | |
+|---|---|
+| Code read | `feature/tab-tools` from `066369d2`, before the fixes in `5ad68ff2` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 7, two of them serious. A closed tab kept its SSH connection, and an agent that the user had quit came back. |
+| Outcome | The author fixed all of them in `5ad68ff2`. Two extended desktop tests failed as reported with the older programs. The branch was merged as one commit. Its link to agents that run as their original program was added during the merge and not reviewed. |
+
 ### 2026-12-24 · The last changes before alpha.1
 
 | | |
@@ -34,7 +100,7 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | Models | One Claude Opus 5.6 reviewer at high effort. Claude Opus 5.6 coordinated and read the release workflows and scripts. |
 | Not reviewed | Translations, `tests/macos-icon.sh`, parts of the update tests, real notarization and Apple silicon |
 | Findings | No P0 or P1, 6 P2, all from reading the code. |
-| Outcome | A failed update of the Homebrew tap is now visible, and the macOS guide explains the change from a disk image to Homebrew. Open: the tap must exist before the release, the signing identity should arrive after the build, narrow demo tabs can overlap, and Fedora with zypper gets the openSUSE command. |
+| Outcome | A failed update of the Homebrew tap is now visible, and the macOS guide explains the change from a disk image to Homebrew. Open: the tap must exist before the release, the signing identity should arrive after the build, narrow demo tabs can overlap (fixed in `c08e46c3`), and Fedora with zypper gets the openSUSE command (fixed in `59e257c9`). |
 
 The later fix `a2d78d1a` for selections in Chat was not part of this review.
 

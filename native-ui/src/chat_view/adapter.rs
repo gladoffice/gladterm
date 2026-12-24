@@ -3,6 +3,7 @@ use super::{
     Client,
     chat::{action, close_button},
 };
+use crate::speech::Spoken;
 use crate::{
     Mode, Projection,
     chat::Blocker,
@@ -10,7 +11,7 @@ use crate::{
     theme::{Preferences, Theme},
     worker::{acp, profile::Detector},
 };
-use gpui::{Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, MouseButton, accesskit::Live, div, prelude::*, px, rgb};
 
 impl acp::Status {
     fn context(&self) -> Option<(u64, u64, f32)> {
@@ -97,6 +98,9 @@ impl Client {
         let width = self.area.unwrap().w;
         let mut row = div()
             .id("acp-status")
+            .role(gpui::Role::Button)
+            .aria_label(tr("Adapter"))
+            .aria_expanded(chat.details_open)
             .flex()
             .flex_none()
             .items_center()
@@ -356,7 +360,11 @@ impl Client {
         panel.child(crate::scrollbar::Panel(details))
     }
 
-    pub(super) fn permission_panel(&self, p: &acp::Review, cx: &Context<Self>) -> Div {
+    pub(super) fn permission_panel(
+        &self,
+        p: &acp::Review,
+        cx: &Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let key = p.key;
         let control = |label, allow| {
             action(cx, label)
@@ -380,6 +388,7 @@ impl Client {
         };
         let details = div()
             .id(("request", key))
+            .spoken(p.detail.clone())
             .max_h(px((self.area.unwrap().h * 0.28).min(210.)))
             .overflow_y_scroll()
             .overflow_x_scroll()
@@ -389,7 +398,11 @@ impl Client {
             .line_height(crate::theme::terminal_text(cx) + px(5.))
             .whitespace_nowrap()
             .child(p.detail.clone());
+        let title = tr("Tool permission requested");
         div()
+            .id(("permission", key))
+            .role(gpui::Role::AlertDialog)
+            .aria_label(title)
             .flex_none()
             .mx_3()
             .mb_2()
@@ -400,11 +413,14 @@ impl Client {
             .bg(rgb(0x241f20))
             .child(
                 div()
+                    .id("permission-title")
+                    .spoken(title)
+                    .announced(Live::Assertive)
                     .text_size(crate::theme::ui_text(cx))
                     .mb_1()
                     .text_color(rgb(0xffc690))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Tool permission requested")),
+                    .child(title),
             )
             .child(crate::scrollbar::Panel(details))
             .child(

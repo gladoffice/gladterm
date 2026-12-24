@@ -193,7 +193,7 @@ impl Tabs {
     }
 
     pub(super) fn open_search(&mut self, request: Request, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         self.dismiss_menu(w, cx);
         cx.notify();
         if w.is_window_active() && self.search.typing.is_none() {

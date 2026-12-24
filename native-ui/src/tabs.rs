@@ -1,4 +1,5 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
+mod again;
 mod board;
 pub(crate) mod dialog;
 pub(crate) mod input_menu;
@@ -17,6 +18,7 @@ pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
 pub(crate) use preferences::{Families, Spectrum, Track};
+mod program_notices;
 mod project;
 mod reload;
 mod restart;
@@ -31,6 +33,7 @@ mod updates;
 mod welcome;
 use super::chat::Harness;
 use docks::Docks;
+use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
 use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
@@ -70,6 +73,8 @@ pub enum Action {
     NewWindow(Option<String>),
     RenameTab(usize),
     MoveTab(usize, usize),
+    ColorTab(usize, TabColor),
+    DuplicateTab(usize),
     Reconnect,
     Select(u64),
     Pin(u64, docks::Side),
@@ -185,6 +190,7 @@ pub struct Tabs {
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
+    closed: again::ClosedTabs,
     control: Option<control::Listener>,
     changes: control::Changes,
     layout_queue: control::Queue,
@@ -208,6 +214,7 @@ pub struct Tabs {
     /// The alerts of the other hosts that this window watched before.
     feeds: std::collections::HashMap<String, board::Activity>,
     messages: board::Messages,
+    program_notices: program_notices::ProgramNotices,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
     zoomed: Option<u64>,
@@ -224,6 +231,10 @@ pub struct Tabs {
     panel_motion: dialog::Motion,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
+    /// The button of a panel that has the keyboard first.
+    panel_first: gpui::FocusHandle,
+    /// The dock that had the keyboard before the panel.
+    panel_return: Option<gpui::FocusHandle>,
     scroll_shot: Option<scroll_shot::ScrollShot>,
     search: search_window::Link,
     resume: resume::Resume,
@@ -282,6 +293,7 @@ impl Tabs {
             focused: false,
             primary_instance: None,
             kept_drafts: Default::default(),
+            closed: Default::default(),
             control: None,
             changes: Default::default(),
             layout_queue: Default::default(),
@@ -302,6 +314,7 @@ impl Tabs {
             board: None,
             feeds: Default::default(),
             messages: Default::default(),
+            program_notices: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
             drag: None,
@@ -317,11 +330,15 @@ impl Tabs {
             panel_motion: Default::default(),
             dialog: None,
             panel_focus: cx.focus_handle(),
+            panel_first: cx.focus_handle().tab_stop(true),
+            panel_return: None,
             scroll_shot: None,
             search: Default::default(),
             resume: Default::default(),
         };
         tabs.resume.keep_saving(window, cx);
+        cx.observe_self(|tabs, cx| tabs.close_program_notices(cx))
+            .detach();
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
                 Ok(listener) => tabs.control = Some(listener),
@@ -407,7 +424,7 @@ impl Tabs {
             && let Some(bin) = &self.launchers
             && std::env::var_os("GLADTERM_WINDOW_STARTUP").is_some()
         {
-            Self::startup(bin.join("gladterm"), cx);
+            Self::startup(bin.join(gladterm_control::program_name("gladterm")), cx);
         }
     }
 
@@ -425,6 +442,7 @@ impl Tabs {
         if route == self.primary {
             self.primary_instance = Some(session.instance.clone());
         }
+        self.forget_closed(&session, window, cx);
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, route, session, settings, window, cx));
         self.restore_draft(&client, cx);
@@ -666,6 +684,14 @@ impl Tabs {
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
+            Action::ColorTab(i, color) => {
+                self.groups[i].color = color;
+                cx.notify();
+            }
+            Action::DuplicateTab(i) => {
+                let work = self.duplicate_tab(i, false, window, cx);
+                self.show_when_open(work, window, cx);
+            }
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.connect(None, Placement::Tab, window, cx),
@@ -944,6 +970,7 @@ impl Tabs {
                         cx,
                     ),
                 });
+                tabs.follow_programs(w, cx);
                 tabs.finish_pending(None, w, cx);
             });
         })
@@ -1241,8 +1268,8 @@ impl Client {
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         cx.on_release(|this, cx| {
-            for (_, img) in &this.frame.pictures {
-                cx.drop_image(img.clone(), None)
+            for image in crate::grid::pictures::unused(&this.frame.pictures, &Vec::new()) {
+                cx.drop_image(image, None)
             }
         })
         .detach();
@@ -1264,6 +1291,7 @@ impl Client {
             viewport: Some((frame.cols, frame.rows)),
             size_hint: None,
             cursor_timer: None,
+            picture_timer: None,
             frame: frame.into(),
             chat: None,
             acp_offer: None,
@@ -1276,11 +1304,13 @@ impl Client {
                 Mode::Terminal
             },
             handoff: None,
+            answered_review: false,
             ime_check: None,
             unconfirmed: false,
             grid: Grid::new(settings.metrics),
             conversation: ChatView::new(cx),
             agent: Default::default(),
+            speech: None,
         };
         if let Some(inline) = client.frame.clone().inline.as_deref() {
             client.bind_inline(inline);

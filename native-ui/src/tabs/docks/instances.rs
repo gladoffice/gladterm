@@ -2,7 +2,7 @@
 use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
 use crate::{
     tabs::search_window::Request,
-    views::{Follow, Open, OpenFile, ShowInFiles, instances},
+    views::{Follow, Open, OpenFile, ShowInFiles, instances, project::Choice},
 };
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::{
@@ -156,7 +156,7 @@ impl Tabs {
         self.docks.recent.push(item.clone());
     }
 
-    pub(super) fn activate_tool(&mut self, item: &Item, cx: &mut Context<Self>) {
+    pub(in crate::tabs) fn activate_tool(&mut self, item: &Item, cx: &mut Context<Self>) {
         let changed = matches!(item, Item::Builtin(Kind::Files, _))
             && self.existing(Kind::Files).as_ref() != Some(item);
         self.touch_tool(item);
@@ -242,7 +242,7 @@ impl Tabs {
         } else if let Some(saved) = &saved {
             saved.root.clone()
         } else if mode == Some(Follow::Fixed) {
-            PathBuf::from("/")
+            crate::platform::files::root()
         } else {
             self.project_root(cx)
         };
@@ -269,6 +269,7 @@ impl Tabs {
                     && let Some(path) = saved.file
                 {
                     view.restore_file(path, cx);
+                    view.restore_documents(saved.files, cx);
                 } else if kind == Kind::Git {
                     view.git_file(saved.file, cx);
                 }
@@ -305,6 +306,7 @@ impl Tabs {
                 }
                 if kind != Kind::Editor {
                     t.sync_follow(&source, &v, cx);
+                    t.link_projects(cx);
                 }
                 cx.notify();
             }),
@@ -321,6 +323,12 @@ impl Tabs {
                 tabs.open_tool(editor.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
             }),
         ];
+        if kind != Kind::Editor {
+            let source = item.clone();
+            subscriptions.push(cx.subscribe(&view, move |tabs, view, choice: &Choice, cx| {
+                tabs.choose_project(&source, &view, choice.clone(), cx);
+            }));
+        }
         if kind == Kind::Files {
             subscriptions.push(cx.subscribe_in(&view, w, |tabs, _, cd: &Cd, w, cx| {
                 tabs.change_terminal_directory(&cd.0, w, cx)
@@ -562,16 +570,19 @@ impl Tabs {
         self.note_inbox(w, cx);
         self.sync_board(cx);
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
-        if !tools
+        if tools
             .iter()
             .any(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-            && let Some(view) = self
-                .docks
-                .recent
-                .iter()
-                .rev()
-                .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-                .and_then(|i| self.docks.panes.get(i))
+        {
+            // Files leads from now on.
+            self.docks.chosen = None;
+        } else if let Some(view) = self
+            .docks
+            .recent
+            .iter()
+            .rev()
+            .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
+            .and_then(|i| self.docks.panes.get(i))
         {
             let v = view.view.read(cx);
             self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));

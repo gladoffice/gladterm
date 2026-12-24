@@ -3,11 +3,12 @@
 import json
 import os
 import shutil
+import signal
 from contextlib import closing
 from pathlib import Path
 
 from cli import DENIED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
-from flow import Connection, wait
+from flow import Connection, wait, x
 from history_search import transcript
 
 from tests.test_daemon import visible
@@ -246,6 +247,63 @@ def talk(cli, project):
     assert cli.active() == active, "the focus moved"
 
 
+def copy(cli):
+    """A copied tab starts the same agent with a conversation of its own."""
+    first = RUNNING[0]
+    place = cli.json("tab", "duplicate", "--pane", first.pane)
+    agent = Running(cli, place)
+    RUNNING.append(agent)
+    assert agent.session != first.session and agent.args["id"] != first.args["id"]
+    assert agent.args["cwd"] == first.args["cwd"]
+    assert "--resume" not in agent.args["args"]
+    assert "opus" not in agent.args["args"]
+    wait("agent reads its input", (agent.dir / "received").exists)
+    assert agent.received() == b""
+    cli.text("tab", "close", "--end", "--pane", agent.pane)
+
+
+def reopen(cli, project):
+    """A closed tab continues what its agent showed last, or nothing."""
+
+    def quit_agent(agent):
+        os.kill(int(agent.dir.name), signal.SIGTERM)
+        wait("agent ended", lambda: not Path(f"/proc/{agent.dir.name}").exists())
+
+    # The window has not saved the conversation yet when the tab closes.
+    agent = start(cli, "start", "claude", "--cwd", project, "--message", "first")
+    cli.text(*agent.on("wait", "--timeout", 20))
+    cli.text("tab", "close", "--end", "--pane", agent.pane)
+    cli.text("tab", "reopen", "--focus")
+    again = Running(cli, {"session": None, "pane": cli.active()})
+    RUNNING.append(again)
+    assert again.args["args"][-2:] == ["--resume", agent.args["id"]]
+
+    # Saving a layout looks for conversations, so the window knows this one.
+    cli.text("layout", "save", "agents")
+    quit_agent(again)
+    cli.text("tab", "close", "--pane", again.pane, "--keep")
+    before = len(list(HOME.glob("runs/*")))
+    count = len(cli.json("tab", "list")["tabs"])
+    cli.text("tab", "reopen", "--focus")
+    wait("tab without the agent", lambda: len(cli.json("tab", "list")["tabs"]) > count)
+    x("sleep", 2)
+    assert len(list(HOME.glob("runs/*"))) == before, "a finished agent came back"
+    cli.text("tab", "close", "--keep", "--pane", cli.active())
+
+    # Attached again and finished there, the older entry must not continue it.
+    agent = start(cli, "start", "claude", "--cwd", project, "--message", "second")
+    cli.text(*agent.on("wait", "--timeout", 20))
+    cli.text("layout", "save", "agents-again")
+    cli.text("tab", "close", "--keep", "--pane", agent.pane)
+    place = cli.json("tab", "new", "--attach", agent.session)
+    cli.text("pane", "split", "right", "--pane", place["pane"])
+    cli.text("pane", "close", "--end", "--force", "--pane", place["pane"])
+    before = len(list(HOME.glob("runs/*")))
+    cli.result("tab", "reopen", "--focus")
+    x("sleep", 2)
+    assert len(list(HOME.glob("runs/*"))) == before, "an old entry came back"
+
+
 def refuse(cli):
     """A refused message types nothing."""
     # No window controls this one, so the test can type into it.
@@ -321,6 +379,8 @@ def exercise(cli):
     talk(cli, project)
     refuse(cli)
     resume(cli, project)
+    copy(cli)
+    reopen(cli, project)
 
 
 if __name__ == "__main__":

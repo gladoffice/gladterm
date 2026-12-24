@@ -13,8 +13,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 from crash import window
 from editor import clipboard
-from flow import CLI, ROOT, SOCKET, click, count, screen, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    SOCKET,
+    chat_active,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 
+from tests.opencode_acp import copy_last_code
 from ui.wire import Connection
 
 PROMPT = "check the local adapter"
@@ -76,23 +86,13 @@ def exercise(api, sid):
         frame = api.call("poll", id=sid, after=0, wait=0)
         return "\n".join("".join(c[1] for c in line) for line in frame["lines"])
 
-    def composer():
-        return count((24, 35, 51), (120, 650, 800, 841)) > 20000
-
-    def code_header():
-        image = screen()
-        return next(
-            (y for y in range(120, 640) if image.getpixel((450, y)) == (32, 44, 60)),
-            None,
-        )
-
     wait("OpenCode selected the loopback model", lambda: "OfflineDemo" in raw())
-    wait("Chat opened the draft composer", composer)
+    wait("Chat opened the draft composer", chat_active)
     x("type", PROMPT)
     x("key", "ctrl+a", "ctrl+c")
     assert clipboard() == PROMPT and PROMPT not in raw()
     x("key", "F6")
-    wait("original TUI", lambda: not composer())
+    wait("original TUI", terminal_active)
     x("key", "ctrl+shift+v")
     wait("pasted draft", lambda: PROMPT in raw())
     x("key", "Return")
@@ -100,11 +100,10 @@ def exercise(api, sid):
     log = next(Path.home().glob("events-*/events.jsonl"))
     wait("OpenCode finished", lambda: "session.execution.succeeded" in log.read_text())
     wait("OpenCode rendered the same answer", lambda: CODE in raw())
-    y = wait("Chat code block", code_header)
+    wait("Chat replies", chat_active)
     if os.getenv("GLADTERM_CAPTURE"):
         screen().save(ROOT / "native-ui/target/chat-opencode.png")
-    click(815, y + 15)
-    assert clipboard() == CODE, clipboard()
+    copy_last_code(CODE)
     records = [json.loads(line) for line in log.read_text().splitlines()]
     assert len({r["session"] for r in records}) == 1
     names = [r["event"] for r in records]

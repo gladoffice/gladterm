@@ -13,6 +13,8 @@ pub enum Install {
     AppImage,
     Nix,
     MacApp,
+    WindowsSetup,
+    WindowsZip,
     /// The macOS application or the AppImage installed with a Homebrew Cask.
     Homebrew,
     Source,
@@ -30,10 +32,11 @@ impl Install {
     fn in_folder(dir: &Path, exists: impl Fn(&Path) -> bool) -> Self {
         // The deb, rpm and Arch packages share one layout. Ask which package
         // database this system has.
+        // Fedora also offers zypper, so a file of SUSE itself has to decide.
         const DATABASES: [(&str, Install); 5] = [
             ("/var/lib/dpkg/info/gladterm.list", Install::Deb),
             ("/var/lib/pacman/local", Install::Arch),
-            ("/usr/bin/zypper", Install::Zypper),
+            ("/etc/products.d/baseproduct", Install::Zypper),
             ("/usr/lib/sysimage/rpm", Install::Rpm),
             ("/var/lib/rpm", Install::Rpm),
         ];
@@ -66,6 +69,11 @@ impl Install {
             .is_some_and(|p| p.ends_with("gladterm/appimage"))
         {
             or_homebrew(Self::AppImage)
+        } else if exists(&dir.join("unins000.exe")) {
+            // Inno Setup puts its uninstaller beside the programs.
+            Self::WindowsSetup
+        } else if exists(&dir.join("gladterm-start.exe")) {
+            Self::WindowsZip
         } else if dir.ends_with("native-ui/target/release")
             // An extracted archive has the same folders without the sources.
             && dir.ancestors().nth(2).is_some_and(|ui| exists(&ui.join("Cargo.toml")))
@@ -77,7 +85,7 @@ impl Install {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -95,7 +103,7 @@ mod tests {
             (package, "/var/lib/pacman/local", Install::Arch),
             (package, "/usr/lib/sysimage/rpm", Install::Rpm),
             (package, "/var/lib/rpm", Install::Rpm),
-            (package, "/usr/bin/zypper", Install::Zypper),
+            (package, "/etc/products.d/baseproduct", Install::Zypper),
             (package, "", Install::Other),
             (
                 "/home/me/.cache/gladterm/appimage/1f2e",
@@ -126,6 +134,16 @@ mod tests {
                 checkout,
                 "/src/gladterm/native-ui/Cargo.toml",
                 Install::Source,
+            ),
+            (
+                "/Programs/GladTerm",
+                "/Programs/GladTerm/unins000.exe",
+                Install::WindowsSetup,
+            ),
+            (
+                "/tools/gladterm",
+                "/tools/gladterm/gladterm-start.exe",
+                Install::WindowsZip,
             ),
             (checkout, "", Install::Other),
             ("/opt/gladterm", "", Install::Other),

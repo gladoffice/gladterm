@@ -17,12 +17,12 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use futures_lite::future;
+use gladterm_control::{program_name, spawn_service, without_console};
 use gpui::{App, AppContext, Context, Task, Window};
 use std::{
     collections::HashSet,
     fs,
     io::{Read, Write},
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     thread,
@@ -61,17 +61,15 @@ async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> 
     result.recv().await.ok()
 }
 
-/// The next process. It ends if it does not take over.
+/// The next process. It ends if it does not take over. On Windows the launcher
+/// is gone by then, and the desktop ends itself when its input closes.
 struct Successor(Option<Child>);
 
 impl Successor {
     async fn start(mut command: Command) -> Result<Self> {
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            // The shell that started this window must not end the next one.
-            .process_group(0)
-            .spawn()?;
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        // The shell that started this window must not end the next one.
+        let mut child = spawn_service(&mut command)?;
         let mut output = child.stdout.take().unwrap();
         let next = Self(Some(child));
         let ready = aside(move || {
@@ -143,7 +141,7 @@ impl Handover {
         self.layouts = Layouts::own(&fs::read(&self.file)?)?;
         let mut problem = None;
         if !self.end.is_empty() {
-            let mut command = Command::new(bin.join("gladterm"));
+            let mut command = Command::new(bin.join(program_name("gladterm")));
             command
                 .arg("--internal-restart-service")
                 .arg(socket)
@@ -159,7 +157,7 @@ impl Handover {
             ] {
                 command.env_remove(name);
             }
-            let output = aside(move || command.output())
+            let output = aside(move || without_console(&mut command).output())
                 .await
                 .context("No result")??;
             if !output.status.success() {
@@ -317,7 +315,12 @@ impl Tabs {
             .check_restart(confirming, cx)
             .and_then(|()| self.describe_layouts(true, true, w, cx));
         let temporary = self.temporary && self.other_windows(cx).all(|tabs| tabs.temporary);
-        let mut command = Command::new(self.launchers.clone().unwrap_or_default().join("gladterm"));
+        let mut command = Command::new(
+            self.launchers
+                .clone()
+                .unwrap_or_default()
+                .join(program_name("gladterm")),
+        );
         command
             .arg("--internal-restart")
             .arg(self.primary.path())

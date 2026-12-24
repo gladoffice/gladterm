@@ -337,8 +337,9 @@ pub(super) fn import(FilePath(path): FilePath) -> Result<String> {
 }
 
 fn parse(text: &str) -> Result<Map<String, Value>> {
-    let values: Map<String, Value> = serde_json::from_str(text)
+    let mut values: Map<String, Value> = serde_json::from_str(text)
         .map_err(|e| anyhow::anyhow!("The file is not a JSON object with settings. {e}"))?;
+    values.remove("$schema");
     for key in values.keys() {
         find(key)?;
     }
@@ -746,6 +747,166 @@ mod tests {
         }
     }
 
+    /// The JSON Schema that `gladterm settings schema` prints.
+    fn schema() -> Value {
+        let saved = saved();
+        let mut properties = Map::new();
+        properties.insert("$schema".into(), json!({"type": "string"}));
+        for entry in entries() {
+            let setting = saved.setting(&entry);
+            let mut rule = match setting.kind.as_str() {
+                "boolean" => json!({"type": "boolean"}),
+                "integer" => {
+                    json!({"type": "integer", "minimum": setting.min, "maximum": setting.max})
+                }
+                "choice" => json!({"type": "string", "enum": setting.values}),
+                "fonts" => json!({
+                    "type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2
+                }),
+                _ => json!({"type": "string"}),
+            };
+            let mut text = match setting.kind.as_str() {
+                "fonts" => format!(
+                    "{} Two names, empty for automatic.",
+                    entry.control.spec().description
+                ),
+                "theme" => format!("{} See gladterm theme list.", setting.description),
+                "icons" => format!("{} See gladterm icons list.", setting.description),
+                _ => setting.description,
+            };
+            if setting.applies == Applies::NextStart {
+                text += " Takes effect when GladTerm starts the next time.";
+            }
+            if protected(entry.key) {
+                text += " An agent cannot change it.";
+            }
+            rule["title"] = setting.label.into();
+            rule["description"] = text.into();
+            // The default language is that of the system.
+            if entry.control != Control::Language {
+                rule["default"] = setting.default;
+            }
+            properties.insert(entry.key.into(), rule);
+        }
+        // These two have no entry in the list of settings.
+        properties.insert(
+            "agent_permissions".into(),
+            json!({
+                "type": "array",
+                "items": {"type": "object"},
+                "title": Control::AgentPermissions.spec().title,
+                "description": "See gladterm permission list. An agent cannot change it.",
+                "default": [],
+            }),
+        );
+        properties.insert(
+            "files".into(),
+            json!({
+                "type": "object",
+                "description": "How new Files panes show folders. The menus of Files change it.",
+            }),
+        );
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "GladTerm settings.json",
+            "type": "object",
+            "properties": properties,
+            "additionalProperties": false,
+        })
+    }
+
+    /// The part of JSON Schema that `schema` uses.
+    fn accepts(rule: &Value, value: &Value) -> bool {
+        let kind = match value {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "integer",
+            Value::String(_) => "string",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        };
+        let within = |low: &str, high: &str, n: Option<u64>| {
+            rule[low].as_u64().is_none_or(|low| n >= Some(low))
+                && rule[high].as_u64().is_none_or(|high| n <= Some(high))
+        };
+        rule["type"] == kind
+            && rule["enum"]
+                .as_array()
+                .is_none_or(|all| all.contains(value))
+            && within("minimum", "maximum", value.as_u64())
+            && value.as_array().is_none_or(|items| {
+                within("minItems", "maxItems", Some(items.len() as u64))
+                    && items.iter().all(|item| accepts(&rule["items"], item))
+            })
+            && value.as_object().is_none_or(|map| {
+                rule["properties"].as_object().is_none_or(|known| {
+                    map.iter()
+                        .all(|(key, value)| known.get(key).is_some_and(|rule| accepts(rule, value)))
+                })
+            })
+    }
+
+    /// `UPDATE_DOCS=1 cargo test schema_file` writes the file.
+    #[test]
+    fn the_schema_file_is_current() {
+        let file =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/bin/gladterm/settings.schema.json");
+        let schema = schema();
+        let text = serde_json::to_string_pretty(&schema).unwrap() + "\n";
+        if std::env::var_os("UPDATE_DOCS").is_some() {
+            fs::write(&file, &text).unwrap();
+        }
+        let saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert!(
+            saved == schema,
+            "Run the test with UPDATE_DOCS=1 or save this as {}\n{text}",
+            file.display()
+        );
+    }
+
+    #[test]
+    fn the_schema_accepts_what_the_desktop_reads() {
+        let schema = schema();
+        let load = |value: &Value| {
+            serde_json::from_value::<Preferences>(value.clone())
+                .is_ok_and(|options| options.validate().is_ok())
+        };
+        // GladTerm writes every setting. All of them need a rule.
+        let mut full = outside::values(&Preferences::default());
+        full.insert("$schema".into(), "./settings.schema.json".into());
+        full.insert(
+            "agent_permissions".into(),
+            json!([{"agent": "Codex", "level": "read"}]),
+        );
+        let full = Value::Object(full);
+        assert!(accepts(&schema, &full) && load(&full));
+        assert_eq!(
+            schema["properties"].as_object().unwrap().len(),
+            full.as_object().unwrap().len()
+        );
+        for (name, rule) in schema["properties"].as_object().unwrap() {
+            for value in rule["enum"].as_array().into_iter().flatten() {
+                assert!(load(&json!({name: value})), "{name}: {value}");
+            }
+            for limit in ["minimum", "maximum"] {
+                if !rule[limit].is_null() {
+                    assert!(load(&json!({name: rule[limit]})), "{name}: {limit}");
+                }
+            }
+        }
+        for wrong in [
+            json!({"font_size": 9}),
+            json!({"font_size": 33}),
+            json!({"font_size": "16"}),
+            json!({"editor_wrap": "on"}),
+            json!({"cursor_shape": "round"}),
+            json!({"font_fallbacks": ["Inter"]}),
+            json!({"font_sizes": 16}),
+        ] {
+            assert!(!accepts(&schema, &wrong) && !load(&wrong), "{wrong}");
+        }
+    }
+
     #[test]
     fn values_are_checked_before_saving() {
         let saved = saved();
@@ -786,7 +947,7 @@ mod tests {
         assert!(hint("connections").contains("gladterm host"));
         assert!(hint("terminal_size").contains("font_size"));
         assert!(hint("nothing").contains("settings list"));
-        assert!(parse(r#"{"font_size": 12}"#).is_ok());
+        assert!(parse(r#"{"$schema": "a", "font_size": 12}"#).is_ok());
         assert!(parse(r#"{"font_sizes": 12}"#).is_err());
         assert!(parse("[]").is_err());
     }

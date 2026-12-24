@@ -14,7 +14,7 @@ The default engine keeps scrollback in memory and discards the oldest rows as th
 
 Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Dialogs float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in the upper-right corner of a dialog to dismiss it.
+Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Dialogs float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in the upper-right corner of a dialog to dismiss it. **Tab**, **Shift+Tab** and the arrow keys move between its buttons, a ring marks the one that **Enter** presses, and **Esc** cancels. The keyboard then returns to the terminal or dock that had it. In a terminal, **Tab** and **Shift+Tab** always go to the program.
 
 - **Ctrl+Shift+P** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**. The search window closes and the command runs in the active tab.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
@@ -28,7 +28,7 @@ Drag from one edge of a character to the other to select just that character. Se
 
 Programs in the focused pane can copy text with OSC 52, for example when you select text in Claude Code. Vim, Neovim and tmux need their own OSC 52 option. This also works over SSH, needs no helper such as `wl-copy` and accepts up to about 768 KiB. GladTerm ignores requests from other panes, from inactive windows and from sessions you only watch. Programs can never read the clipboard. To turn this off, clear **Settings → Terminal → Let programs copy to the clipboard**. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 
-Programs that capture the mouse can receive vertical and horizontal wheel events. The default engine supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005) and SGR (1006). A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
+Programs that capture the mouse can receive vertical and horizontal wheel events. The default engine supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005), SGR (1006) and SGR pixels (1016). Pixels refer to cells of 9 by 19, the size that programs get when they ask. They stay the same at every font size and scale, in splits and over SSH. A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
 
 | In the terminal grid | Action |
 |---|---|
@@ -41,6 +41,18 @@ Programs that capture the mouse can receive vertical and horizontal wheel events
 | Ctrl+= or Ctrl++ / Ctrl+- / Ctrl+0 | Enlarge, shrink or reset the grid font in this pane |
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.
+
+## Use a screen reader
+
+GladTerm describes its window to Orca on Linux, VoiceOver on macOS and NVDA or Narrator on Windows. There is nothing to turn on. The description exists only while such a program runs.
+
+- A terminal offers the rows you see, the cursor and the selection. New output is read when it pauses. During a long stream the text updates every five seconds and only the last screen counts.
+- On Linux and macOS, while a program reads a password without showing it, the terminal becomes a password field without any text. This includes the text above the prompt. It returns after **Enter**.
+- Full-screen programs such as Vim offer their text for review. On macOS and Windows their changes are not read aloud.
+- Chat offers each message below a heading with its author. A reply is read once it is complete, up to 1,000 characters. Permission requests are read at once. Tool calls are not read aloud.
+- Tabs and panes that you cannot see offer nothing.
+
+GladTerm cannot detect a password prompt on Windows, inside SSH, tmux or a program that reads single keys, such as `sudo` when it shows asterisks. GladTerm gives out no characters that the program does not show, but the text around the prompt remains readable. A screen reader that speaks keys itself, such as NVDA or VoiceOver, can still speak what you type there. Turn off its key echo first. A session service from before an upgrade reports no hidden input until you [restart it](../linux-release.md#switch-the-daemon).
 
 ## Save a screenshot
 
@@ -114,11 +126,24 @@ When several sessions are checked, each result names its source. Press **Enter**
 
 Terminal search reads the original grid and retained output. Text hidden by a Chat display hook may still appear in it.
 
+## Show pictures
+
+Programs can show pictures between the text of a terminal. This works with the default engine and needs no setting.
+
+- **SIXEL** works with programs such as `img2sixel`, `chafa` and `gnuplot`. A picture belongs to its rows. It scrolls with them, and later text replaces what it covers. A narrower window cuts it at the edge.
+- **Kitty graphics** work with direct transfers in RGB, RGBA and PNG. Pictures can have several frames. Only pictures you can see move, and none does if the system asks for reduced motion.
+- **Unicode placeholders** let Kitty pictures work inside tmux. Allow them with `set -g allow-passthrough on` in tmux.
+- **iTerm2** inline pictures work as PNG.
+
+Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. Copying text next to a picture leaves the picture out.
+
+Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. The oldest pictures go first. A larger picture is not shown. All animations of a terminal together can paint about 33 million pixels. A program that needs more gets an error and can send the picture again. Programs cannot make GladTerm read a picture from a file or shared memory.
+
 ## Input methods
 
 Finish choosing a candidate or cancel composition before changing panes, switching views or sending a draft. If a yellow prompt appears, read the footer. A pending view switch may ask for plain **Esc** to confirm or **F6** to cancel. The input method may consume the first Esc. In a live terminal, Esc goes to the running program.
 
-On X11, Fcitx5 can report when the input method is inactive. Hidden candidates or unavailable status may require an extra confirmation. On Wayland, a slow input method can also delay switching. If paste opens a review, inspect the target and text before clicking **Paste once**. Resume typing as indicated in the footer.
+On X11, Fcitx5 can report when the input method is inactive. Hidden candidates or unavailable status may require an extra confirmation. On Wayland, a slow input method can also delay switching. If paste opens a review, inspect the target and text before clicking **Paste once**. With the keyboard, **Enter** cancels until you select **Paste once** with **→** or **Tab**. Resume typing as indicated in the footer.
 
 ## Chat
 

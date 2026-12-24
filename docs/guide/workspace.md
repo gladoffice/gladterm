@@ -15,6 +15,9 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
 | Find tabs and panes by label, session number or SSH destination, or search their output | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **Alt+A** for all sessions, **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
+| Mark a tab with a color | Right-click the tab and choose **Tab color** |
+| Open a copy of a tab | Right-click the tab and choose [**Duplicate tab**](#duplicate-a-tab) |
+| Bring back a closed tab | [**Ctrl+Alt+Shift+T**](#reopen-a-closed-tab) |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Give a pane its own tab | Drag its header or terminal grip to **New tab** in the title bar |
 | Move a tab or pane to a separate window | Drag it to [**New window**](#move-work-to-another-window) in the title bar |
@@ -27,6 +30,12 @@ Drag the empty part of the title bar to move the window. Dragging a maximized wi
 
 Dragging a tab moves its name and all its panes together. You can move a background tab while keeping the current pane focused. In a narrow window, tabs hide the close button and then the title as space runs out. Hover for the full name or press **Ctrl+Alt+P** to find a tab.
 
+A tab color is a light tint with a line along the bottom of the tab. It suits light and dark themes, moves with the tab to other windows and returns with the saved layout. Choose **None** to remove it. In a script, use `gladterm tab color blue`.
+
+### Duplicate a tab
+
+**Duplicate tab** opens a tab beside the original with the same splits, name, color and text size. Every terminal in it is a new shell in the current folder of the original. An agent started from GladTerm opens the same launcher with a new conversation. A program or an agent that you started in a shell does not start again, because GladTerm never repeats a command. Files, Editor, Git and Sessions show the same folder or files. Unsaved text stays in the original. Inbox and Lua views are left out. The command line has `gladterm tab duplicate`.
+
 ### Launch a tab or split
 
 Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
@@ -38,7 +47,11 @@ To choose the position yourself, hover over **+** for programs or **New pane** f
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
 2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose **Open in Terminal** or **Open in Chat (ACP)**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. To start an agent in a new tab with the keyboard, press **Ctrl+Shift+P** and type its name with `terminal` or `acp`. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. Inbox is the exception: a window has one, and choosing it again moves it. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
+Choosing a destination alone starts nothing. Press **Esc** to cancel.
+
+With the keyboard, open the **+** menu with **Ctrl+Alt+Shift+N** and the **New pane** menu with **Ctrl+Alt+Shift+P**. **↑** and **↓** change the row, **←**, **→** and **Tab** the icon. **Enter** selects a destination or starts the program or tool. **Esc** returns to where you were. To start an agent in a new tab by its name, press **Ctrl+Shift+P** and type its name with `terminal` or `acp`.
+
+To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. Inbox is the exception: a window has one, and choosing it again moves it. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 
 New tabs, splits and program windows inherit the selected terminal’s workspace and current working directory. For example, run `cd src`, then press **Ctrl+Shift+T** to start a second shell in `src`. When a tool tab has focus, GladTerm can use the last open terminal on the window’s original host.
 
@@ -90,6 +103,19 @@ When closing a local managed Chat tab with an unsent message, choose **Keep draf
 
 Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
+### Reopen a closed tab
+
+Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen closed tab**. The last closed tab returns to its position with its splits, name and color. Repeat to go further back. Each window remembers its last 10 closed tabs, in memory only.
+
+| When you closed the tab | What returns |
+|---|---|
+| You kept the session running | The same session. If another window controls it now, you watch it. |
+| You ended the session, or it ended later | A new shell in its last folder. Commands do not run again. |
+| It held an agent with a conversation | The last conversation, or a new shell if you had quit the agent. This works only if [**Continue agent conversations**](../agents.md) is on. |
+| It showed Files, Editor, Git or Sessions | The same folder, and all files of Editor. Text that you discarded is gone. |
+
+A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`.
+
 ## Docks and project tools
 
 Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specific tab or split. Use a shortcut or command to find a tool wherever you left it. If the tool is closed, the command opens it in a dock. A tool in a pane belongs to its tab. A pinned dock stays visible when you switch tabs.
@@ -124,7 +150,7 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The [address row of Files and Git](#change-the-project-of-files-and-git) names the computer, or the host of a [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
@@ -364,15 +390,32 @@ Some invisible characters change the direction of text and can make code or a fi
 
 Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
 
+### Change the project of Files and Git
+
+The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git.
+
+Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. Use the arrow keys and **Enter**, or **Esc** to change nothing.
+
+- **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
+- **Choose folder…** opens the folder dialog of your desktop.
+- **Recent projects** lists the last eight projects. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
+- **Open terminals** lists the current folders of the sessions on this computer, read when you open the list.
+
+The Files pane you used last leads, even from a tab behind Git. Git in **Auto** mode goes with it. Without a Files pane, the choice applies to Git alone.
+
+A Git pane with any other [source](#inspect-git-changes) stays where it is. Its source button turns orange, with **Own folder** beside the icon if there is room. Open the list and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the ones that do not lead show their source in orange. Click one to make its folder the project.
+
+Changing the project leaves unsaved files alone. A Git pane with an unfinished commit message keeps its repository, message and staged files, and turns into a pane with its own folder. Finish or clear the message, then choose **Rejoin the project**.
+
 ### Inspect Git changes
 
-Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. By default, **Auto** follows the Files pane you used most recently in this window. If this window has no Files pane, Git follows the active local terminal.
+Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. By default, **Auto** follows the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal.
 
 - Click the icon beside the path to follow a specific Files pane, the active terminal in this window, or a running local session. Files panes in other windows of this process are marked **Another window**.
 - Press **Ctrl+L** in Git, enter a folder and press **Enter** to pin the repository. You can also choose **Fixed folder** to stay here. Choose **Auto** to resume following.
 - Moving between subfolders of the same working tree keeps the selected commit and scroll position. To inspect a single file, open it in **Files** and choose **File** in Git.
 
-Before [staging or committing](git.md), check the path and branch. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose the source again.
+Before [staging or committing](git.md), check the path and branch. The address always names the repository that the buttons change. In a nested repository, a submodule or a linked worktree, that is the inner one. If a folder loses its own repository, **Refresh** moves the address to the outer one. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose the source again.
 
 1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
 2. Click a commit to read its patch. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.
@@ -385,7 +428,7 @@ Use trusted projects. History and Worktree need local Git and an initial commit.
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** shows or hides **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. The first row names the computer that the list belongs to. Click **This computer** to open **Hosts** and list the sessions of another machine. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** shows or hides **Inbox** in its own dock view.
 
 ### Filter and sort
 
@@ -405,7 +448,7 @@ In a filter menu, use **↑** and **↓** to move. Click an option or press **Sp
 
 ### How groups work
 
-Press **G** and choose a field. Click a group heading to collapse or expand it. Sorting applies within each group. Choose **No grouping** for the flat list.
+Press **G** and choose a field. Click a group heading to collapse or expand it. In the list, **←** collapses the group of the selected row and **→** expands all groups. Sorting applies within each group. Choose **No grouping** for the flat list.
 
 - **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
@@ -427,9 +470,21 @@ Click the **Inbox** button after **Tools** in the title bar. A yellow dot on it 
 
 Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert of a session that is visible in the active window counts as read, and showing a session marks its alerts read. An alert read in one window is also read in the other windows of the application. Check each request against the live session before acting.
 
-An alert appears when an agent completes a turn, fails, is interrupted, or waits for approval or an answer, and when a program exits. For agents whose [status comes from the screen](../agents.md#status-of-agents-without-events), only **Needs input** and **Ready** can appear. The end of an agent inside a shell that keeps running gives no alert. Each session has one alert: a new one replaces the old one and moves to the top. **Needs approval** and **Needs input** stay while a subagent still waits, even after the main turn completes. Messages sent with `gladterm notification show` are listed separately, and each one stays.
+An alert appears when an agent completes a turn, fails, is interrupted, or waits for approval or an answer, and when a program exits. For agents whose [status comes from the screen](../agents.md#status-of-agents-without-events), only **Needs input** and **Ready** can appear. The end of an agent inside a shell that keeps running gives no alert. Each session has one alert: a new one replaces the old one and moves to the top. **Needs approval** and **Needs input** stay while a subagent still waits, even after the main turn completes. The result of that turn follows once you answer. A plain message from a program does not replace an unread **Completed** or **Failed**. Messages sent with `gladterm notification show` are listed separately, and each one stays.
 
 Each window collects alerts for the host of its current tab, even while Inbox is closed. It looks every two seconds while Sessions or Inbox is visible, otherwise every five seconds. When a window opens, a session that already waits for you appears as an alert. Earlier completions do not. A window retains alerts of up to 64 sessions per host. They are still there when you return to a tab of that host. A remote host is watched only while one of its tabs is current. Notifications stop when the application closes.
+
+#### Notifications from programs
+
+A program can send a notification with the [Kitty protocol](https://sw.kovidgoyal.net/kitty/desktop-notifications/), OSC 99:
+
+```sh
+printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
+```
+
+It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in Inbox and, if the window is in the background, on your desktop. The first line always names the terminal, so a program cannot pose as GladTerm. A session can send 10 a minute. `gladterm notification mute` works for terminals on this computer. All sessions over SSH share the limits of one. A click only selects the pane. If the program asked for it, it learns that you opened or removed the notification, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
+
+This works for terminals that a window controls, also over SSH. Otherwise, the session gets an alert in Inbox without the text, as with OSC 9 and OSC 777. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 
 ## Reattach and restore
 
@@ -446,7 +501,7 @@ When an agent you started in a shell exits while its Chat is open, the footer sh
 | Watch | View a session controlled elsewhere. Press **W** on an unopened row to choose read-only access yourself. |
 | View | Inspect the final screen of an exited program |
 
-One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, then **Take control** on the other. The **A** shortcut affects the active pane. Check the session number on the control button first. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
+One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, which keeps watching, then **Take control** on the other. The **A** shortcut affects the active pane. Check the session number on the control button first. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
 
 ### Find and organize sessions
 

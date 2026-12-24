@@ -6,7 +6,10 @@ pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
-use gladterm_control::permission::{Policy, Rule, Saved};
+use gladterm_control::{
+    commands::tab::TabColor,
+    permission::{Policy, Rule, Saved},
+};
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf};
@@ -54,6 +57,19 @@ impl Color {
 
     pub fn ink(self, light: u32) -> u32 {
         if self.is_light() { 0x082439 } else { light }
+    }
+
+    /// The mark of a tab on this background.
+    pub fn tab_mark(self, color: TabColor) -> Option<Self> {
+        let (on_light, on_dark) = match color {
+            TabColor::None => return None,
+            TabColor::Red => (0xdc2626, 0xf87171),
+            TabColor::Yellow => (0xa16207, 0xfacc15),
+            TabColor::Green => (0x15803d, 0x4ade80),
+            TabColor::Blue => (0x2563eb, 0x60a5fa),
+            TabColor::Purple => (0x9333ea, 0xc084fc),
+        };
+        Some(Self(if self.is_light() { on_light } else { on_dark }))
     }
 
     /// Background and text of a search match on this background.
@@ -187,6 +203,9 @@ impl ClosePolicy {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
+    /// Editors read it. GladTerm only keeps it.
+    #[serde(rename = "$schema", skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub language: Language,
     pub cjk: crate::fonts::Cjk,
     pub editor_cjk_columns: bool,
@@ -241,6 +260,8 @@ pub struct Preferences {
     pub ctrl_v_paste: bool,
     pub ctrl_c_copy: bool,
     pub program_copy: bool,
+    /// Read by the launcher of a new Bash or Zsh, not by the desktop.
+    pub shell_marks: bool,
     pub wheel_lines: u8,
     pub screenshot_folder: String,
     pub check_updates: bool,
@@ -275,6 +296,7 @@ impl Default for Preferences {
     fn default() -> Self {
         let policy = Policy::default();
         Self {
+            schema: None,
             language: Language::default(),
             cjk: Default::default(),
             editor_cjk_columns: false,
@@ -329,6 +351,7 @@ impl Default for Preferences {
             ctrl_v_paste: false,
             ctrl_c_copy: false,
             program_copy: true,
+            shell_marks: true,
             wheel_lines: 3,
             screenshot_folder: String::new(),
             check_updates: true,
@@ -378,6 +401,19 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
         file.persist_noclobber(path)?;
     }
     Ok(())
+}
+
+/// Tell agents that open the settings folder about the commands. Only a new
+/// folder gets these files, so that a deleted one does not return.
+fn point_agents(dir: &std::path::Path) {
+    for (name, text) in [
+        ("AGENTS.md", include_str!("theme/agents.md")),
+        ("CLAUDE.md", "@AGENTS.md\n"),
+    ] {
+        if let Ok(mut file) = fs::File::create_new(dir.join(name)) {
+            let _ = file.write_all(text.as_bytes());
+        }
+    }
 }
 
 impl Preferences {
@@ -475,8 +511,12 @@ impl Preferences {
         // Pin only the initial language. Read-only profiles can still open a terminal.
         let initial = serde_json::json!({ "language": settings.language });
         let path = Self::path()?;
+        let dir = path.parent().filter(|dir| !dir.exists());
         if let Ok(file) = Self::stage(&path, &serde_json::to_vec_pretty(&initial)?) {
-            let _ = file.persist_noclobber(path);
+            let _ = file.persist_noclobber(&path);
+        }
+        if let Some(dir) = dir {
+            point_agents(dir);
         }
         Ok(settings)
     }
@@ -527,6 +567,26 @@ mod tests {
             p.background_opacity = value;
             assert_eq!(p.validate().is_ok(), (50..=100).contains(&value));
         }
+    }
+
+    #[test]
+    fn notes_for_agents_never_replace_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |name| fs::read_to_string(dir.path().join(name)).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "mine").unwrap();
+        point_agents(dir.path());
+        assert_eq!(read("CLAUDE.md"), "mine");
+        assert!(read("AGENTS.md").contains("gladterm guide"));
+    }
+
+    #[test]
+    fn a_schema_for_editors_is_kept() {
+        let text = r#"{"$schema":"./settings.schema.json"}"#;
+        let p: Preferences = serde_json::from_str(text).unwrap();
+        let saved = serde_json::to_value(&p).unwrap();
+        assert_eq!(saved["$schema"], "./settings.schema.json");
+        let saved = serde_json::to_value(Preferences::default()).unwrap();
+        assert!(saved.get("$schema").is_none());
     }
 
     #[test]
@@ -587,6 +647,26 @@ mod tests {
         }
         p.use_scheme_background = false;
         assert_eq!(p.code().background, Color(0x1e1e2e));
+    }
+    #[test]
+    fn tab_marks_stand_out_from_light_and_dark_tabs() {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let p = Preferences {
+                appearance,
+                ..Preferences::default()
+            };
+            let theme = p.colors();
+            for surface in [theme.tab, theme.background, theme.chat] {
+                assert_eq!(surface.tab_mark(TabColor::None), None);
+                for color in &TabColor::ALL[1..] {
+                    let mark = surface.tab_mark(*color).unwrap();
+                    assert!(mark.luma().abs_diff(surface.luma()) >= 75, "{color:?}");
+                    // The tint must not change the color of the title.
+                    let tinted = surface.mix(mark, 14);
+                    assert_eq!(tinted.is_light(), surface.is_light());
+                }
+            }
+        }
     }
     #[test]
     fn colors_are_selected_by_source_not_by_rgb() {

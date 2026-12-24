@@ -57,6 +57,28 @@ def exercise(cli):
     custom = cli.json("shortcut", "list", "--custom")["shortcuts"]
     assert {row["action"] for row in custom} == set(saved())
 
+    # An action can have several keys. The first one is for menus.
+    several = "ctrl-shift-u", "ctrl-alt-y"
+    assert cli.json("shortcut", "set", "pane.split_right", *several)["keys"] == [
+        *several
+    ]
+    added = cli.json("shortcut", "add", "pane.split_right", "ctrl-alt-shift-y")
+    assert added["keys"] == [*several, "ctrl-alt-shift-y"]
+    assert saved()["pane.split_right"] == added["keys"]
+    cli.fails(FAILED, "shortcut", "add", "pane.zoom", "ctrl-alt-y")
+    cli.fails(FAILED, "shortcut", "remove", "pane.split_right", "ctrl-alt-j")
+    cli.fails(USAGE, "shortcut", "add", "pane.zoom")
+    left = cli.json("shortcut", "remove", "pane.split_right", *several)
+    assert left["keys"] == ["ctrl-alt-shift-y"]
+    assert saved()["pane.split_right"] == "ctrl-alt-shift-y"
+    cli.text("shortcut", "remove", "pane.split_right")
+    assert saved()["pane.split_right"] == ""
+    # The defaults stay beside an added key.
+    assert cli.json("shortcut", "add", "pane.zoom", "ctrl-alt-j")["keys"] == [
+        *shortcut(cli, "pane.zoom")["default"],
+        "ctrl-alt-j",
+    ]
+
     copy = HOME / "keys-copy.json"
     cli.text("shortcut", "export", copy)
     cli.fails(FAILED, "shortcut", "export", copy)
@@ -68,6 +90,14 @@ def exercise(cli):
     assert saved() == {}
     cli.text("shortcut", "import", copy)
     assert saved() == json.loads(copy.read_text())
+    known = cli.json("shortcut", "schema")["schema"]["properties"]
+    actions = cli.json("shortcut", "list")["shortcuts"]
+    assert set(known) == {row["action"] for row in actions} | {"$schema"}
+    copy.write_text(json.dumps(saved() | {"$schema": "./keys.schema.json"}))
+    cli.text("shortcut", "import", copy)
+    assert cli.json("shortcut", "conflicts")["problem"] is None
+    cli.text("shortcut", "set", "pane.split_down", "ctrl-alt-z")
+    assert saved()["$schema"] == "./keys.schema.json"
     copy.write_text('{"tab.new": "y"}')
     cli.fails(FAILED, "shortcut", "import", copy)
     assert saved()["tab.new"] == "ctrl-shift-f"

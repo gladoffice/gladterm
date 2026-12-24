@@ -5,14 +5,14 @@ use crate::{
     BAR, Handoff,
     context_menu::Actions,
     i18n::{msg, tr},
-    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH},
+    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH, layout_button, zoom},
     theme::{Color, Theme, ui_text},
 };
-use gladterm_control::Action as Cmd;
+use gladterm_control::{Action as Cmd, commands::tab::TabColor};
 use gpui::{
     AccessibleAction, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels,
     Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window, div, point, prelude::*,
-    px, rgb,
+    px, rgb, rgba,
 };
 
 pub(super) struct TabDrag(pub(super) u64);
@@ -159,6 +159,17 @@ fn button_frame(cx: &gpui::App, label: &'static str, width: f32, selected: bool)
             s.hover(|s| s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff))))
                 .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
         })
+}
+
+fn color_name(color: TabColor) -> &'static str {
+    match color {
+        TabColor::None => "None",
+        TabColor::Red => "Red",
+        TabColor::Yellow => "Yellow",
+        TabColor::Green => "Green",
+        TabColor::Blue => "Blue",
+        TabColor::Purple => "Purple",
+    }
 }
 
 fn command_title(action: Cmd) -> &'static str {
@@ -365,6 +376,8 @@ impl Tabs {
         } else {
             theme.background
         };
+        let mark = surface.tab_mark(group.color);
+        let surface = mark.map_or(surface, |mark| surface.mix(mark, 14));
         // The sliver of a scrolled tab must remain a safe target for switching.
         let clipped = self
             .scroll
@@ -409,6 +422,18 @@ impl Tabs {
             .when(!compact, |s| s.pl(px(13.)).pr(px(8.)))
             .text_color(rgb(surface.ink(0xb4c6de)))
             .bg(rgb(surface.0))
+            .when_some(mark, |s, mark| {
+                s.aria_description(tr(color_name(group.color))).child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left(px(10.))
+                        .right(px(10.))
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(rgb(mark.0)),
+                )
+            })
             .when(selected, |s| {
                 s.text_color(rgb(surface.ink(0xf0f6ff)))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -717,7 +742,7 @@ impl Tabs {
         if self.tool_composing(cx) {
             return;
         }
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         let Some((_, client)) = self.active_page() else {
             return self.perform_action(action, w, cx);
         };
@@ -733,7 +758,7 @@ impl Client {
         if matches!(self.mode, Mode::Sending { .. }) {
             return bar.child(div().flex_1().child(gpui::text!(tr("Pasting…"))));
         }
-        if let Mode::Review { preview, .. } = &self.mode {
+        if let Mode::Review { preview, paste, .. } = &self.mode {
             return bar
                 .child(
                     div()
@@ -761,10 +786,12 @@ impl Client {
                 )
                 .child(
                     button(cx, "Cancel", 90., false)
+                        .when(!paste, |s| crate::button::ring(s, cx))
                         .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
                 )
                 .child(
                     button(cx, "Paste once", 112., true)
+                        .when(*paste, |s| crate::button::ring(s, cx))
                         .on_click(cx.listener(|this, _, w, cx| this.confirm(w, cx))),
                 );
         }
@@ -881,15 +908,37 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let mut menu = Actions::new(position, vec![]);
-        let rename = if index == self.group {
-            self.keys.label(Cmd::Rename)
-        } else {
-            String::new()
+        let shortcut = |cmd| {
+            if index == self.group {
+                self.keys.label(cmd)
+            } else {
+                String::new()
+            }
         };
+        menu.push(
+            tr("Rename tab"),
+            shortcut(Cmd::Rename),
+            Some(Handoff::Tab(Action::RenameTab(index))),
+        );
+        menu.submenu(tr("Tab color"), self.color_rows(index, position, cx));
+        menu.push(
+            tr("Duplicate tab"),
+            shortcut(Cmd::DuplicateTab),
+            Some(Handoff::Tab(Action::DuplicateTab(index))),
+        );
+        // Without a closed tab the row stays, so that people can find it.
+        let reopen = self
+            .command_unavailable(Cmd::ReopenTab, cx)
+            .is_none()
+            .then_some(Handoff::Tab(Action::Run(Cmd::ReopenTab)));
+        menu.push(
+            tr("Reopen closed tab"),
+            self.keys.label(Cmd::ReopenTab),
+            reopen,
+        );
         let mut add = |label: &'static str, key: String, action| {
             menu.push(tr(label), key, Some(Handoff::Tab(action)));
         };
-        add("Rename tab", rename, Action::RenameTab(index));
         add(
             "Search",
             self.keys.label(Cmd::Search),
@@ -927,6 +976,36 @@ impl Tabs {
             );
         }
         self.show_menu(menu, w, cx);
+    }
+
+    fn color_rows(
+        &self,
+        index: usize,
+        position: Point<Pixels>,
+        cx: &gpui::App,
+    ) -> Actions<Handoff> {
+        let popup = Theme::get(cx).toolbar;
+        let mut rows = Actions::new(position, vec![]);
+        for color in TabColor::ALL {
+            let action = Handoff::Tab(Action::ColorTab(index, color));
+            let row = rows.push(tr(color_name(color)), "", Some(action));
+            row.checked = self.groups[index].color == color;
+            // A transparent dot keeps the labels in line.
+            row.dot = Some(popup.tab_mark(color).map_or(rgba(0), |mark| rgb(mark.0)));
+        }
+        rows
+    }
+
+    /// The colors of the visible tab, below it.
+    pub(super) fn color_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let strip = self.scroll.bounds();
+        let left = self
+            .scroll
+            .bounds_for_item(self.group)
+            .map_or(strip.left(), |tab| tab.left() + self.scroll.offset().x);
+        let position = point(left.max(strip.left()), px(BAR));
+        let rows = self.color_rows(self.group, position, cx);
+        self.show_menu(rows, w, cx);
     }
 
     pub(super) fn pane_menu(
@@ -971,7 +1050,7 @@ impl Tabs {
         {
             return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
         }
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         let previous_focus = w.focused(cx).unwrap_or_else(|| self.panel_focus.clone());
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
@@ -986,7 +1065,7 @@ impl Tabs {
     pub(super) fn dismiss_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.view_menu.take() {
             if menu.focus.is_focused(w) {
-                w.focus(&menu.previous_focus, cx);
+                self.refocus(Some(menu.previous_focus), w, cx);
             }
             cx.notify();
         }
@@ -1037,7 +1116,10 @@ impl Tabs {
             .absolute()
             .inset_0()
             .occlude()
-            .track_focus(&menu.focus)
+            // A menu of actions takes the focus itself.
+            .when(!matches!(menu.content, Content::Actions(_)), |s| {
+                s.track_focus(&menu.focus)
+            })
             .capture_key_down(cx.listener(Self::view_menu_key))
             .on_any_mouse_down(cx.listener(|this, _, w, cx| {
                 w.prevent_default();
@@ -1047,12 +1129,14 @@ impl Tabs {
             .map(|s| match &menu.content {
                 Content::Tools(menu) => s.child(self.render_tools(menu, cx)),
                 Content::Update(details) => s.child(self.render_update(details, cx)),
-                Content::Actions(actions) => {
-                    s.child(actions.render(cx, |tabs, target, w, cx| match target {
+                Content::Actions(actions) => s.child(actions.render_focused(
+                    Some(&menu.focus),
+                    cx,
+                    |tabs, target, w, cx| match target {
                         Some(target) => tabs.menu_action(target, false, w, cx),
                         None => tabs.dismiss_menu(w, cx),
-                    }))
-                }
+                    },
+                )),
             })
     }
 }
@@ -1169,7 +1253,7 @@ pub(super) fn window_buttons(
                     .on_click(|_, w, _| w.minimize_window()),
             )
             .child(
-                control(
+                layout_button(control(
                     "maximize",
                     if window.is_maximized() {
                         crate::icon!("copy", 15.)
@@ -1181,9 +1265,13 @@ pub(super) fn window_buttons(
                     } else {
                         tr("Maximize")
                     },
-                )
+                ))
                 .aria_toggled(window.is_maximized().into())
-                .on_click(|_, w, _| w.zoom_window()),
+                .on_click(|_, w, cx| {
+                    // Windows would otherwise do it once more.
+                    cx.stop_propagation();
+                    zoom(w);
+                }),
             )
             .child(control("close", crate::icon!("x", 18.), tr("Close")).on_click(close)),
     ))

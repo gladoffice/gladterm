@@ -35,6 +35,14 @@ pub(super) enum Doomed {
     Window,
 }
 
+/// The tab that a command opens again.
+#[derive(Clone, Copy)]
+enum Again {
+    /// A copy of the tab with this pane.
+    Copy(u64),
+    Closed,
+}
+
 /// What the caller accepts to happen.
 #[derive(Clone, Copy)]
 pub(super) struct Terms {
@@ -80,7 +88,7 @@ fn folder(directory: Option<FilePath>) -> Result<Option<String>> {
     };
     // The service checks it again. It can hang on a network folder here.
     ensure!(
-        path.starts_with('/'),
+        std::path::Path::new(&path).is_absolute(),
         Failure::usage("Use an absolute folder.")
     );
     Ok(Some(path))
@@ -297,7 +305,80 @@ impl Tabs {
                 self.tab_renamed(index, w, cx);
                 Answer::now(Nothing)
             }
+            InWindow::Color { color } => {
+                let index = self.tab_with(order.pane()?).ok_or_else(gone)?;
+                self.groups[index].color = color;
+                cx.notify();
+                Answer::now(Nothing)
+            }
+            InWindow::Duplicate {} => {
+                let pane = order.pane()?;
+                self.again_command(Again::Copy(pane), order, w, cx)
+            }
+            InWindow::Reopen {} => self.again_command(Again::Closed, order, w, cx),
         }
+    }
+
+    /// Open a tab again. Agents need a permission to start other agents.
+    fn again_command(
+        &mut self,
+        again: Again,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let check = move |tabs: &Self, cx: &App| -> Result<bool> {
+            tabs.check_free(cx)?;
+            let (local, agent) = match again {
+                Again::Copy(pane) => {
+                    let index = tabs.tab_with(pane).ok_or_else(gone)?;
+                    tabs.describe_tab(index, cx).traits(true)
+                }
+                Again::Closed => tabs
+                    .closed
+                    .last()
+                    .ok_or_else(|| Failure::missing("This window has no closed tab to reopen."))?
+                    .traits(false),
+            };
+            ensure!(
+                local,
+                Failure::denied("This tab belongs to another host. Open it in the window.")
+            );
+            Ok(agent)
+        };
+        let agent = check(self, cx)?;
+        let allowed = agent
+            .then(|| self.permit(order, Level::Input, None, w, cx))
+            .transpose()?;
+        let order = order.clone();
+        let work = cx.spawn_in(w, async move |tabs, cx| {
+            if let Some(allowed) = allowed {
+                allowed.await?;
+            }
+            let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
+                // Another tab can be the last one after the question.
+                ensure!(
+                    !check(tabs, cx)? || agent,
+                    "The tabs changed meanwhile. Check tab list and try again."
+                );
+                match again {
+                    Again::Copy(pane) => {
+                        let index = tabs.tab_with(pane).ok_or_else(gone)?;
+                        tabs.duplicate_tab(index, order.focus, w, cx)
+                    }
+                    Again::Closed => tabs.reopen_tab(order.focus, w, cx),
+                }
+            })??;
+            let key = work.await?;
+            tabs.update_in(cx, |tabs, w, cx| {
+                if order.focus && tabs.check_free(cx).is_ok() {
+                    tabs.select_view(key, w, cx);
+                    w.activate_window();
+                }
+                tabs.place_of(key, order.window, cx)
+            })?
+        });
+        Answer::later(work, cx)
     }
 
     pub(in crate::tabs) fn tab_info(&self, index: usize, cx: &App) -> TabInfo {
@@ -315,6 +396,7 @@ impl Tabs {
             tab: index + 1,
             title: self.tab_title(index, cx),
             name: group.name.clone(),
+            color: group.color,
             active: index == self.group,
             pane: group.selected,
             panes,
@@ -776,6 +858,7 @@ impl Tabs {
                 .and_then(|view| self.tool_id(&self.editor_item(&view)?))
                 .is_some_and(|key| keys.contains(&key));
         let keyboard = w.focused(cx).filter(|_| !typing);
+        self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
         if visible && self.panel.is_none() {
             self.show(w, cx);

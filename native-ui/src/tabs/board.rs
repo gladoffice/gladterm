@@ -57,7 +57,8 @@ impl ReadAlerts {
     }
 }
 
-/// The notice of the service, or nothing for the end of the program.
+/// The offset of the notice of the service with the state shown for it, or
+/// nothing for the end of the program.
 type Event = Option<(u64, State)>;
 
 /// Numbers are unique in this process, so that a click on a system notification
@@ -165,23 +166,38 @@ impl Activity {
                 let i = old.sessions.binary_search_by_key(&entry.id, |s| s.id);
                 Some(&old.sessions[i.ok()?])
             });
-            let (event, state) = if old.is_none() {
+            let waits = matches!(entry.state, State::Approval | State::Blocked);
+            // A finished turn does not hide that a subagent still asks.
+            let shown = entry
+                .notice
+                .map(|(at, state)| (at, if waits { entry.state } else { state }));
+            let last = self.alerts.iter().find(|a| a.id == entry.id);
+            let event = if old.is_none() {
                 // The first look establishes a baseline. It replays no completion,
                 // but a program that waits still needs an answer.
-                if !matches!(entry.state, State::Approval | State::Blocked) {
+                if !waits {
                     continue;
                 }
-                (entry.notice.or(Some((0, entry.state))), entry.state)
+                shown.or(Some((0, entry.state)))
             } else if entry.state == State::Exited
                 && previous.is_none_or(|s| s.state != State::Exited)
             {
-                (None, State::Exited)
-            } else if let Some((_, state)) = entry.notice
-                && previous.and_then(|s| s.notice) != entry.notice
-            {
-                // A finished turn does not hide that a subagent still asks.
-                let waits = matches!(entry.state, State::Approval | State::Blocked);
-                (entry.notice, if waits { entry.state } else { state })
+                None
+            } else if let Some((at, state)) = shown {
+                // The result of the turn that a request covered until now.
+                let covered = !waits
+                    && last
+                        .and_then(|a| a.event)
+                        .is_some_and(|(of, was)| of == at && was != state);
+                // A plain message says less than the unread result of a turn.
+                let less = state == State::Unknown
+                    && last.is_some_and(|a| {
+                        !a.read && matches!(a.state, State::Completed | State::Failed)
+                    });
+                if less || !covered && previous.and_then(|s| s.notice) == entry.notice {
+                    continue;
+                }
+                shown
             } else {
                 continue;
             };
@@ -192,7 +208,7 @@ impl Activity {
                 id: entry.id,
                 event,
                 title: label(entry).to_owned(),
-                state,
+                state: event.map_or(State::Exited, |(_, state)| state),
                 read: false,
             });
             self.alerts.truncate(KEPT);
@@ -1203,6 +1219,39 @@ mod tests {
             feed.accept(one(1, now, Some((9, State::Completed))));
             let states: Vec<_> = feed.alerts.iter().map(|a| a.state).collect();
             assert_eq!(states, [shown]);
+        }
+    }
+
+    #[test]
+    fn a_covered_result_appears_once_the_subagent_has_its_answer() {
+        for result in [State::Failed, State::Completed] {
+            let mut feed = Activity::default();
+            feed.accept(one(1, State::Working, None));
+            feed.accept(one(1, State::Approval, Some((9, result))));
+            assert_eq!(feed.alerts[0].state, State::Approval);
+            let mut read = ReadAlerts::default();
+            read.add("test", &feed.alerts[0]);
+            feed.accept(one(1, State::Working, Some((9, result))));
+            assert_eq!(feed.alerts.len(), 1);
+            assert_eq!(feed.alerts[0].state, result);
+            assert!(!read.contains("test", &feed.alerts[0]));
+            // The same result is no news later.
+            let number = feed.alerts[0].number;
+            feed.accept(one(1, State::Ready, Some((9, result))));
+            assert_eq!(feed.alerts[0].number, number);
+        }
+    }
+
+    #[test]
+    fn a_plain_message_does_not_replace_an_unread_result() {
+        for (seen, shown) in [(false, State::Failed), (true, State::Unknown)] {
+            let mut feed = Activity::default();
+            feed.accept(one(1, State::Working, None));
+            feed.accept(one(1, State::Failed, Some((3, State::Failed))));
+            feed.alerts[0].read = seen;
+            feed.accept(one(1, State::Working, Some((5, State::Unknown))));
+            assert_eq!(feed.alerts.len(), 1);
+            assert_eq!(feed.alerts[0].state, shown);
         }
     }
 

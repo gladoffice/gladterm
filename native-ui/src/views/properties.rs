@@ -9,14 +9,17 @@ use super::{
     tr,
 };
 use crate::{
-    platform::process::{self, CancelOnDrop},
+    button::first_stop,
+    platform::{
+        files::{Inspect, MetadataExt},
+        process::{self, CancelOnDrop},
+    },
     tabs::dialog::{Dialog, Outcome, Prompt},
     theme::Theme,
 };
-use gpui::{Context, Render, Task, Window, div, prelude::*, px, rgb};
+use gpui::{Context, FocusHandle, Render, Task, Window, div, prelude::*, px, rgb};
 use std::{
     collections::HashSet,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -59,7 +62,7 @@ impl Total {
                 if process::load_canceled() {
                     return;
                 }
-                let Ok(meta) = entry.metadata() else {
+                let Ok(meta) = entry.info() else {
                     continue;
                 };
                 self.items.fetch_add(1, Relaxed);
@@ -87,6 +90,8 @@ struct Properties {
     rows: Vec<(Column, String)>,
     total: Option<Arc<Total>>,
     adding: Option<(Task<()>, CancelOnDrop)>,
+    /// The button that Tab reaches.
+    focus: FocusHandle,
     _load: Task<()>,
 }
 
@@ -100,7 +105,8 @@ pub(super) fn read(path: &Path) -> Option<Vec<(Column, String)>> {
         items: entry.is_dir.then(|| count_items(path, true)).flatten(),
         marks: None,
     };
-    let rows = ROWS.into_iter().filter_map(|column| {
+    let shown = ROWS.into_iter().filter(|column| column.exists());
+    let rows = shown.filter_map(|column| {
         let text = match column {
             Column::Path => Some(display_path(path)),
             Column::Size if !entry.is_dir => known.row()?.details.bytes.map(columns::exact_size),
@@ -140,6 +146,7 @@ impl Properties {
             rows: Vec::new(),
             total: None,
             adding: None,
+            focus: cx.focus_handle().tab_stop(true),
             _load: load,
         }
     }
@@ -206,13 +213,16 @@ impl Render for Properties {
             return rows;
         }
         let action = if self.adding.is_some() {
-            super::button(ui, "Cancel", false).on_click(cx.listener(|p, _, _, cx| {
-                p.adding = None;
-                p.total = None;
-                cx.notify();
-            }))
+            first_stop(super::button(ui, "Cancel", false), &self.focus, cx).on_click(cx.listener(
+                |p, _, _, cx| {
+                    p.adding = None;
+                    p.total = None;
+                    cx.notify();
+                },
+            ))
         } else {
-            super::button(ui, "Calculate", false).on_click(cx.listener(|p, _, _, cx| p.add_up(cx)))
+            first_stop(super::button(ui, "Calculate", false), &self.focus, cx)
+                .on_click(cx.listener(|p, _, _, cx| p.add_up(cx)))
         };
         let text = self.total.as_ref().map(|total| total.text());
         rows.child(
@@ -261,12 +271,13 @@ mod tests {
         fs::create_dir(&inner).unwrap();
         fs::write(inner.join("a"), [0; 1000]).unwrap();
         fs::hard_link(inner.join("a"), home.path().join("b")).unwrap();
-        std::os::unix::fs::symlink("/", home.path().join("root")).unwrap();
+        crate::platform::files::symlink("/", home.path().join("root")).unwrap();
         let total = Total::default();
         total.add(home.path());
         assert_eq!(total.items.load(Relaxed), 4);
-        // Links have the length of their target's path.
-        assert_eq!(total.bytes.load(Relaxed), 1001);
+        // Links have the length of their target's path, on Windows none.
+        let link = u64::from(cfg!(unix));
+        assert_eq!(total.bytes.load(Relaxed), 1000 + link);
         assert!(read(&home.path().join("gone")).is_none());
         let rows = read(&inner.join("a")).unwrap();
         assert!(rows.iter().any(|(_, text)| text.contains("1000 B")));

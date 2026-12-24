@@ -10,7 +10,7 @@ enum { HISTORY = 4000 };
 typedef struct {
     size_t history, offset;
     uint16_t cols, rows, x, y;
-    bool cursor, alternate, modes[8];
+    bool cursor, alternate, modes[9];
 } Meta;
 
 typedef struct {
@@ -124,6 +124,7 @@ static GhosttyResult capture(Vt *vt) {
         GHOSTTY_MODE_MOUSE_EVENT_NORMAL, GHOSTTY_MODE_MOUSE_EVENT_BUTTON,
         GHOSTTY_MODE_MOUSE_EVENT_ANY, GHOSTTY_MODE_MOUSE_FORMAT_SGR,
         GHOSTTY_MODE_FOCUS_EVENT, GHOSTTY_MODE_MOUSE_ALTERNATE_SCROLL,
+        GHOSTTY_MODE_MOUSE_FORMAT_SGR_PIXELS,
     };
     for (size_t i = 0; i < sizeof(modes) / sizeof(*modes); i++) {
         GhosttyTerminalModeConfig mode = { .mode = modes[i] };

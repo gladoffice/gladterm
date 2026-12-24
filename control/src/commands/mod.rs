@@ -123,7 +123,11 @@ impl Spec {
             args.insert(arg.key.into(), value);
         }
         // The receiver has another folder than the caller, such as a Lua script.
-        let relative = |value: &Json| value.as_str().is_some_and(|path| !path.starts_with('/'));
+        let relative = |value: &Json| {
+            value
+                .as_str()
+                .is_some_and(|path| !std::path::Path::new(path).is_absolute())
+        };
         for arg in self.args.iter().filter(|arg| arg.kind == Kind::Path) {
             let wrong = match &args[arg.key] {
                 Json::Array(list) => list.iter().any(relative),
@@ -457,6 +461,7 @@ groups! {
     update Update;
     restart Restart;
     permission Permission;
+    guide Guide;
     skill Skill;
     status Status;
 }

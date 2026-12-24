@@ -185,6 +185,21 @@ impl Reply for Exported {
 }
 
 record! {
+    pub struct Schema {
+        /// The JSON Schema
+        pub schema: Json,
+    }
+}
+
+impl Reply for Schema {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        serde_json::to_string_pretty(&self.schema).unwrap_or_default()
+    }
+}
+
+record! {
     pub struct Font {
         /// Name for settings set
         pub name: String,
@@ -416,7 +431,13 @@ commands! {
         }
     }
     service {}
-    launcher {}
+    launcher {
+        /// Print a JSON Schema of settings.json.
+        ///
+        /// It has the description, type, allowed values and default of every setting. No
+        /// window is needed. Themes and fonts can be any text.
+        Schema "schema" Layout on Nothing -> Schema, covers [] {}
+    }
 }
 
 #[cfg(test)]

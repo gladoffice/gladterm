@@ -3,7 +3,11 @@ use super::{
     Answer, Order,
     settings::{export, import},
 };
-use crate::tabs::{Tabs, palette::Bindings, settings_window::SettingsWindow};
+use crate::tabs::{
+    Tabs,
+    palette::{Bindings, Change},
+    settings_window::SettingsWindow,
+};
 use anyhow::{Result, ensure};
 use gladterm_control::{
     Action,
@@ -25,7 +29,7 @@ fn shortcut(keys: &Bindings, action: Action) -> Shortcut {
         action: action.id().into(),
         title: spec.title.into(),
         section: spec.group.into(),
-        keys: keys.keys(action),
+        keys: keys.keys(action).to_vec(),
         default: keys.defaults(spec),
         custom: keys.is_custom(action),
     }
@@ -69,16 +73,21 @@ impl Tabs {
                     reserved,
                 })
             }
-            InWindow::Set { action: id, key } => {
-                let action = action(&id)?;
-                let key = self.typed_key(&key)?;
-                self.edit_keys(|keys| keys.save(&[action], Some(key)), w, cx)?;
-                Answer::now(shortcut(&self.keys, action))
+            InWindow::Set { action, keys } => {
+                let keys = self.typed_keys(&keys, "Name a key or use shortcut remove.")?;
+                self.change_action(&action, Change::Set(keys), w, cx)
             }
-            InWindow::Remove { action: id } => {
-                let action = action(&id)?;
-                self.edit_keys(|keys| keys.save(&[action], Some(String::new())), w, cx)?;
-                Answer::now(shortcut(&self.keys, action))
+            InWindow::Add { action, keys } => {
+                let keys = self.typed_keys(&keys, "Name a key.")?;
+                self.change_action(&action, Change::Add(keys), w, cx)
+            }
+            InWindow::Remove { action, keys } => {
+                let change = if keys.is_empty() {
+                    Change::Set(vec![])
+                } else {
+                    Change::Remove(self.typed_keys(&keys, "")?)
+                };
+                self.change_action(&action, change, w, cx)
             }
             InWindow::Reset { actions, all } => {
                 if all != actions.is_empty() {
@@ -91,7 +100,7 @@ impl Tabs {
                 if all {
                     self.edit_keys(Bindings::reset, w, cx)?;
                 } else {
-                    self.edit_keys(|keys| keys.save(&actions, None), w, cx)?;
+                    self.edit_keys(|keys| keys.save(&actions, Change::Reset), w, cx)?;
                 }
                 Answer::now(self.shortcuts(|action| all || actions.contains(&action)))
             }
@@ -131,6 +140,25 @@ impl Tabs {
         self.keys
             .normal(key)
             .map_err(|e| Failure::usage(e.to_string()))
+    }
+
+    fn typed_keys(&self, keys: &[String], none: &str) -> Result<Vec<String>, Failure> {
+        if keys.is_empty() {
+            return Err(Failure::usage(none));
+        }
+        keys.iter().map(|key| self.typed_key(key)).collect()
+    }
+
+    fn change_action(
+        &mut self,
+        id: &str,
+        change: Change,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let action = action(id)?;
+        self.edit_keys(|keys| keys.save(&[action], change), w, cx)?;
+        Answer::now(shortcut(&self.keys, action))
     }
 
     fn shortcuts(&self, wanted: impl Fn(Action) -> bool) -> ShortcutList {

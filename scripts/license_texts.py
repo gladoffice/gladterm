@@ -50,7 +50,7 @@ def packages(target):
         for line in lines.splitlines():
             package, license = line.removesuffix(" (*)").split("|")
             name, version, *_ = package.split()
-            if " (/" in package and not (VENDOR / name).is_dir():
+            if re.search(r" \((/|[A-Z]:\\)", package) and not (VENDOR / name).is_dir():
                 continue
             yield name, version.removeprefix("v"), license
 
@@ -115,7 +115,8 @@ def collect(output, target):
         "Agent status rules: vendor/herdr (see NOTICE.md for the source)"
     )
     with output.open("w", encoding="utf-8") as file:
-        system = "macOS" if target and "darwin" in target else "Linux"
+        systems = {"darwin": "macOS", "windows": "Windows"}
+        system = next((s for t, s in systems.items() if t in (target or "")), "Linux")
         print(f"GladTerm {system} third-party notices\n", file=file)
         print(
             "Includes normal and build dependencies. Each text follows its source list.",

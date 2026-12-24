@@ -90,23 +90,35 @@ impl Views {
     pub(super) fn git_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source_open();
         let mut modes = div().flex().gap_1();
-        for (label, mode) in [("History", Mode::History), ("Worktree", Mode::Worktree)] {
-            modes = modes.child(button(ui, label, !source && self.git == mode).on_click(
-                cx.listener(move |views, _, _, cx| {
+        for (label, hint, mode) in [
+            (
+                "History",
+                tr("Commits of this repository, newest first"),
+                Mode::History,
+            ),
+            (
+                "Worktree",
+                tr("Changes to tracked files since the last commit"),
+                Mode::Worktree,
+            ),
+        ] {
+            let active = !source && self.git == mode;
+            modes = modes.child(hinted(ui, label, hint, active).on_click(cx.listener(
+                move |views, _, _, cx| {
                     views.change_git_view(mode.clone(), cx);
-                }),
-            ));
+                },
+            )));
         }
 
         let mut scope = div().flex().gap_1().pl_2();
-        for (label, file) in [("Project", false), ("File", true)] {
-            if !file
-                || self
-                    .file
-                    .as_ref()
-                    .is_some_and(|p| p.starts_with(&self.root))
-            {
-                scope = scope.child(button(ui, label, self.file_scope == file).on_click(
+        let selected = self.file.as_ref().filter(|p| p.starts_with(&self.root));
+        for (label, file, path) in [
+            ("Project", false, Some(&self.root)),
+            ("File", true, selected),
+        ] {
+            if let Some(path) = path {
+                let active = self.file_scope == file;
+                scope = scope.child(hinted(ui, label, &display_path(path), active).on_click(
                     cx.listener(move |views, _, _, cx| {
                         if views.file_scope != file {
                             views.file_scope = file;
@@ -125,11 +137,17 @@ impl Views {
             .border_b_1()
             .child(modes)
             .when(!source, |bar| bar.child(scope))
-            .child(button(ui, "Source Control", source).on_click(cx.listener(
-                |views, _, _, cx| {
+            .child(
+                hinted(
+                    ui,
+                    "Source Control",
+                    tr("Stage files, commit and switch branches"),
+                    source,
+                )
+                .on_click(cx.listener(|views, _, _, cx| {
                     views.open_source(cx);
-                },
-            )));
+                })),
+            );
         if let Some(blame) = &self.git_panel.blame {
             return self.blame_bar(bar, blame, ui, cx);
         }
@@ -151,6 +169,8 @@ impl Views {
             bar = bar.child(
                 div()
                     .id("git-commit")
+                    .role(gpui::Role::Button)
+                    .aria_label(format!("{} · {id}", tr("Copy")))
                     .flex_none()
                     .px_1()
                     .tooltip(tip(format!("{}  ·  {}", tr("Copy"), id)))
@@ -372,6 +392,10 @@ impl Views {
             .to_owned();
         div()
             .id(("git-history", index))
+            .role(gpui::Role::ListItem)
+            .aria_label(row.text.clone())
+            .aria_description(row.metadata.clone())
+            .aria_selected(self.git_panel.selected.as_ref() == Some(&commit))
             .flex()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -499,6 +523,9 @@ impl Views {
     ) -> Stateful<Div> {
         div()
             .id("git-files")
+            .role(gpui::Role::Button)
+            .aria_label(tr("File changes"))
+            .aria_expanded(self.git_panel.files)
             .cursor_pointer()
             .text_color(rgb(ui.link))
             .hover(move |s| s.bg(rgb(ui.hover)))
@@ -555,6 +582,8 @@ impl Views {
             content = content.child(
                 div()
                     .id(("git-file", line))
+                    .role(gpui::Role::ListItem)
+                    .aria_label(format!("{} {}", change.status, change.path))
                     .flex()
                     .items_center()
                     .gap_2()

@@ -238,14 +238,17 @@ impl Tabs {
 
     /// Reuse the connection of this window. Merely making a route dials nothing.
     fn host_route(&self, name: &str, cx: &App) -> Result<Route> {
-        let host = saved(name)?;
-        if let Some(route) = self.open_route(&host, cx)? {
+        self.route_to(&saved(name)?, cx)
+    }
+
+    pub(in crate::tabs) fn route_to(&self, host: &Host, cx: &App) -> Result<Route> {
+        if let Some(route) = self.open_route(host, cx)? {
             return Ok(route);
         }
         let browsed = self.sessions.view.as_ref().map(|view| &view.route);
-        match browsed.filter(|route| route.host() == Some(&host)) {
+        match browsed.filter(|route| route.host() == Some(host)) {
             Some(route) => Ok(route.clone()),
-            None => Ok(Route::new(host)?),
+            None => Ok(Route::new(host.clone())?),
         }
     }
 

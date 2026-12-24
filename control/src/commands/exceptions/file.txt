@@ -5,3 +5,5 @@ menu.files.CopyPath = replaces the clipboard of the user; the paths are in file 
 menu.files.CopyRelative = replaces the clipboard of the user; the paths are in file entries
 menu.files.CopyName = replaces the clipboard of the user; the paths are in file entries
 menu.files.CopyTree = replaces the clipboard of the user; a shell lists folders
+menu.files.Project = changes Files and Git together; file folder, file follow and git follow auto do the same
+menu.files.PickProject = opens a folder dialog; file folder takes the path

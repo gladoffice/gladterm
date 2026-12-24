@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: GladOffice.GladTerm
+PackageVersion: "@VERSION@"
+Platform:
+  - Windows.Desktop
+MinimumOSVersion: 10.0.17763.0
+InstallerType: inno
+Scope: user
+# Sessions keep running during an update unless the user adds /SESSIONS=end.
+UpgradeBehavior: install
+Commands:
+  - gladterm
+ProductCode: "@PRODUCT@"
+Installers:
+  - Architecture: x64
+    InstallerUrl: "@URL@/@X86_64_FILE@"
+    InstallerSha256: "@X86_64_SHA256@"
+  - Architecture: arm64
+    InstallerUrl: "@URL@/@AARCH64_FILE@"
+    InstallerSha256: "@AARCH64_SHA256@"
+ManifestType: installer
+ManifestVersion: 1.10.0

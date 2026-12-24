@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod fuzz;
 mod graphics;
+pub mod notices;
 mod output;
 mod protocol;
 mod reports;
@@ -10,7 +11,7 @@ use crate::{
     overview::State,
     resume::Programs,
     rules::Look,
-    terminal::{Link, Terminal, underline},
+    terminal::{CELL, Link, Terminal, underline},
 };
 use alacritty_terminal::{
     Term,
@@ -26,7 +27,7 @@ use alacritty_terminal::{
 use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     io,
     rc::Rc,
 };
@@ -43,12 +44,13 @@ impl Size {
         }
     }
 
+    #[cfg(unix)]
     pub fn winsize(self) -> rustix_openpty::rustix::termios::Winsize {
         rustix_openpty::rustix::termios::Winsize {
             ws_row: self.1,
             ws_col: self.0,
-            ws_xpixel: self.0 * 9,
-            ws_ypixel: self.1 * 19,
+            ws_xpixel: self.0 * CELL.0,
+            ws_ypixel: self.1 * CELL.1,
         }
     }
 }
@@ -85,8 +87,8 @@ impl EventListener for Replies {
             Event::TextAreaSizeRequest(f) => f(WindowSize {
                 num_cols,
                 num_lines,
-                cell_width: 9,
-                cell_height: 19,
+                cell_width: CELL.0,
+                cell_height: CELL.1,
             }),
             Event::ColorRequest(i, f) => f(palette(i)),
             _ => return,
@@ -104,9 +106,18 @@ impl Replies {
             queue.extend(data);
         }
     }
+
+    /// Answer a question that programs can repeat without need. A full queue
+    /// belongs to typed text and to the questions of VT.
+    fn offer(&self, data: &[u8]) {
+        if self.queue.borrow().len() + data.len() <= MAX_OFFERED {
+            self.push(data)
+        }
+    }
 }
 
 pub const MAX_PENDING: usize = 256 * 1024;
+const MAX_OFFERED: usize = 16 * 1024;
 #[derive(Clone, Copy, Default)]
 pub enum Engine {
     #[default]
@@ -155,6 +166,10 @@ pub enum Change {
     Finished(Option<i32>),
     Directory(String),
     Notification(String),
+    /// An OSC 99 notification for the window that controls the terminal.
+    Notice(notices::Notice),
+    /// The program took back the notification with this number.
+    Withdrawn(u64),
     /// More than `CHANGES` came at once, and this many are missing.
     Dropped(u64),
 }
@@ -284,6 +299,7 @@ pub struct Alacritty {
     copy: Option<Copied>,
     replies: Replies,
     reports: reports::Reports,
+    notices: notices::Notices,
     programs: Programs,
     changes: Vec<Change>,
     graphics: graphics::Graphics,
@@ -294,7 +310,11 @@ pub struct Alacritty {
     /// History size and top row of the primary screen when the alternate
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
+    /// SGR mouse reports in pixels, mode 1016. alacritty_terminal lacks it.
+    pixel_mouse: bool,
     evicted: u64,
+    /// Set by a shell of GladTerm. Then only marks with this key count.
+    mark_key: Option<Box<str>>,
     marks: output::Marks,
     sampled_seq: u64,
     compacted_lines: usize,
@@ -321,13 +341,16 @@ impl Alacritty {
             info: Default::default(),
             copy: None,
             reports: Default::default(),
+            notices: Default::default(),
             programs: Default::default(),
             changes: vec![],
             graphics: Default::default(),
             progress: String::new(),
             keyboards: Default::default(),
             primary: Default::default(),
+            pixel_mouse: false,
             evicted: 0,
+            mark_key: None,
             marks: Default::default(),
             parser: Processor::new(),
             osc: OscLimit::default(),
@@ -379,6 +402,7 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
         && row[Column(x + 1)].flags.contains(F::WIDE_CHAR_SPACER);
     let blank = f.contains(F::HIDDEN)
         || c.c.is_control()
+        || graphics::cells::is_picture(c.c)
         || (!wide
             && f.intersects(F::WIDE_CHAR | F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER));
 
@@ -436,28 +460,11 @@ impl Screen for Alacritty {
 
     fn compact_if_idle(&mut self, seq: u64) -> bool {
         // Two matching samples mean a whole interval without changes.
-        let grid = self.vt.grid();
-        if std::mem::replace(&mut self.sampled_seq, seq) != seq
-            || self.vt.mode().contains(M::ALT_SCREEN)
-            || grid.total_lines() == self.compacted_lines
-        {
+        if std::mem::replace(&mut self.sampled_seq, seq) != seq {
             return false;
         }
-
-        let grid = self.vt.grid_mut();
-        let history = grid.history_size();
-        let rows = grid.screen_lines();
-        if history == HISTORY_LIMIT {
-            // A full grid rotates without growing.
-            grid.truncate();
-        } else if history <= rows {
-            self.history_reserve = history + RESUME_ROWS;
-            reserve_history(grid, self.history_reserve);
-        } else {
-            return false;
-        }
-        self.compacted_lines = grid.total_lines();
-        true
+        let freed = self.sweep_idle(seq);
+        self.compact() || freed
     }
 
     fn reports_focus(&self) -> bool {
@@ -498,7 +505,11 @@ impl Screen for Alacritty {
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
         let history = self.vt.grid().history_size();
-        let reflow = self.vt.grid().columns() != size.columns();
+        let cols = self.vt.grid().columns();
+        let reflow = cols != size.columns();
+        if size.columns() < cols {
+            self.crop(size.columns());
+        }
         let top = (!reflow).then(|| self.row(0));
         if reflow {
             // Column reflow replaces the ring.
@@ -532,6 +543,7 @@ impl Screen for Alacritty {
             self.keep_numbers(|s| s.vt.clear_screen(ClearMode::Saved));
             self.info.prompts.retain(|y| *y >= 0);
             self.graphics.clear(false, true);
+            self.sweep();
             let grid = self.vt.grid_mut();
             grid.truncate();
             self.compacted_lines = grid.total_lines();
@@ -543,6 +555,7 @@ impl Screen for Alacritty {
         self.vt.grid().display_offset()
     }
     fn advance(&mut self, data: &[u8]) {
+        self.graphics.begin();
         // This is only an allocation hint. Wraps, cursor motion and partial
         // escape sequences still go through the terminal's own scroll logic.
         if self.history_reserve < 1000 && !self.vt.mode().contains(M::ALT_SCREEN) {
@@ -612,6 +625,7 @@ impl Screen for Alacritty {
     }
 
     fn flush(&mut self) {
+        self.graphics.begin();
         self.release()
     }
 
@@ -639,6 +653,44 @@ impl Screen for Alacritty {
 }
 
 impl Alacritty {
+    /// Return rows that an idle grid does not need.
+    fn compact(&mut self) -> bool {
+        let alt = self.vt.mode().contains(M::ALT_SCREEN);
+        let grid = self.vt.grid_mut();
+        if alt || grid.total_lines() == self.compacted_lines {
+            return false;
+        }
+
+        let history = grid.history_size();
+        let rows = grid.screen_lines();
+        if history == HISTORY_LIMIT {
+            // A full grid rotates without growing.
+            grid.truncate();
+        } else if history <= rows {
+            self.history_reserve = history + RESUME_ROWS;
+            reserve_history(grid, self.history_reserve);
+        } else {
+            return false;
+        }
+        self.compacted_lines = grid.total_lines();
+        true
+    }
+
+    /// Remember which program sent a notification.
+    pub fn notice_from(&mut self, number: u64, group: Option<u32>) {
+        self.notices.sent_by(number, group)
+    }
+
+    /// What to tell the program after the user opened or removed one.
+    pub fn answer_notice(&mut self, number: u64, opened: bool) -> Option<(Option<u32>, String)> {
+        self.notices.answer(number, opened)
+    }
+
+    /// No window shows the notification. Mark the session like OSC 9 does.
+    pub fn alert(&mut self) {
+        self.reports.notify(State::Unknown)
+    }
+
     fn render_rows(
         &self,
         seq: u64,
@@ -663,6 +715,9 @@ impl Alacritty {
         .into_iter()
         .filter_map(|(flag, name)| m.contains(flag).then_some(name))
         .collect();
+        if self.pixel_mouse {
+            modes.push("sgr_pixels");
+        }
         let style = self.vt.cursor_style();
         if style.blinking {
             modes.push("cursor_blink");
@@ -688,9 +743,7 @@ impl Alacritty {
         for y in &mut terminal.prompts {
             *y -= top
         }
-        let pictures =
-            self.graphics
-                .visible(m.contains(M::ALT_SCREEN), -top, rows, &mut terminal.images);
+        let mut tiles = graphics::cells::Tiles::default();
         let plain = Glyph::default();
         let fg = self.color(plain.fg);
         let bg = self.color(plain.bg);
@@ -753,10 +806,17 @@ impl Alacritty {
                         });
                     }
                 }
-                let (fg, bg) = if f.contains(F::INVERSE) {
-                    (c.bg, c.fg)
+                // The color of a picture cell is a number, not a color.
+                let ink = if graphics::cells::is_picture(c.c) {
+                    tiles.add(c, x, y);
+                    plain.fg
                 } else {
-                    (c.fg, c.bg)
+                    c.fg
+                };
+                let (fg, bg) = if f.contains(F::INVERSE) {
+                    (c.bg, ink)
+                } else {
+                    (ink, c.bg)
                 };
                 let decoration = match f & F::ALL_UNDERLINES {
                     F::UNDERLINE => underline::SINGLE,
@@ -796,6 +856,8 @@ impl Alacritty {
             trim_line(&mut line, wraps.last() == Some(&y), Some(17));
             lines.push(line);
         }
+        let alt = m.contains(M::ALT_SCREEN);
+        let pictures = self.graphics.visible(alt, -top, rows, tiles, &mut terminal);
         Ok(Frame {
             terminal,
             pictures,
@@ -956,6 +1018,11 @@ impl Frame {
             pictures: Vec<(u64, &'a str)>,
         }
         let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
+        // The data for a key never changes.
+        let known: HashSet<u64> = base
+            .iter()
+            .flat_map(|prev| prev.pictures.iter().map(|(key, _)| *key))
+            .collect();
         let mut shift = (!row_refs).then_some(0);
         let lines = self
             .lines
@@ -983,14 +1050,7 @@ impl Frame {
             pictures: self
                 .pictures
                 .iter()
-                .filter(|(key, image)| {
-                    graphics
-                        && !base.is_some_and(|prev| {
-                            prev.pictures
-                                .iter()
-                                .any(|(k, data)| k == key && Rc::ptr_eq(data, image))
-                        })
-                })
+                .filter(|(key, _)| graphics && !known.contains(key))
                 .map(|(key, v)| (*key, v.as_str()))
                 .collect(),
             lines,
@@ -1405,6 +1465,35 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn pixel_mouse_replaces_the_other_encodings_and_answers_queries() {
+        let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let mut read = |bytes: &[u8]| {
+            screen.advance(bytes);
+            let modes = screen.frame(1, None).unwrap().modes;
+            let encodings = ["utf8_mouse", "sgr_mouse", "sgr_pixels"];
+            encodings
+                .into_iter()
+                .filter(|m| modes.contains(m))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(b"\x1b[?1003;1006;1016h"), ["sgr_pixels"]);
+        assert_eq!(read(b"\x1b[?1016$p\x1b[?1006$p"), ["sgr_pixels"]);
+        assert_eq!(read(b"\x1b[?1006l\x1b[?25l"), ["sgr_pixels"]);
+        assert_eq!(read(b"\x1b[?1006h\x1b[?1016$p"), ["sgr_mouse"]);
+        assert_eq!(read(b"\x1b[?1016l"), ["sgr_mouse"]);
+        assert_eq!(read(b"\x1b[?1016h\x1b[?1005h"), ["utf8_mouse"]);
+        assert_eq!(read(b"\x1b[?1016h\x1b[?1016l"), [""; 0]);
+        assert_eq!(read(b"\x1b[?1016;1006h"), ["sgr_mouse"]);
+        assert_eq!(read(b"\x1b[?1016h\x1bc"), [""; 0]);
+        // Programs divide the size in pixels by the cells of the grid.
+        read(b"\x1b[14t");
+        assert_eq!(
+            replies.queue.borrow_mut().make_contiguous(),
+            b"\x1b[?1016;1$y\x1b[?1006;2$y\x1b[?1016;2$y\x1b[4;76;180t"
+        );
+    }
+
     #[test]
     fn terminal_mouse_encoding_and_cursor_blink_follow_private_modes_and_reset() {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();

@@ -9,7 +9,8 @@ mod original;
 pub(crate) use original::OriginalPrompt;
 mod paint;
 mod sections;
-use gladterm_plugin::{Composer, Section};
+use crate::speech::Spoken;
+use gladterm_plugin::{Composer, Section, SectionKind};
 use layout::{Layout, Row};
 
 use crate::i18n::tr;
@@ -324,6 +325,8 @@ enum EditorMode {
 pub struct ChatView {
     blocks: Vec<Block>,
     layout: Rc<Layout>,
+    /// Changes when a row can mean another message than before.
+    document: usize,
     rows: ListState,
     mode: EditorMode,
     selection: Option<Selection>,
@@ -335,11 +338,19 @@ pub struct ChatView {
     queue_listed: bool,
 }
 
+/// Whether every message keeps its place and new ones only follow.
+fn continues(old: &[Section], new: &[Section]) -> bool {
+    !old.is_empty()
+        && old.len() <= new.len()
+        && old.iter().zip(new).all(|(old, new)| old.id == new.id)
+}
+
 impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
             blocks: vec![],
             layout: Rc::default(),
+            document: 0,
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             mode: EditorMode::Hidden,
             selection: None,
@@ -353,6 +364,9 @@ impl ChatView {
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
         if blocks == self.blocks && sections == self.layout.sections {
             return;
+        }
+        if !continues(&self.layout.sections, &sections) {
+            self.document += 1;
         }
         let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
         let count = layout.len(blocks.len());
@@ -435,6 +449,7 @@ impl ChatView {
     pub fn reset(&mut self, cx: &mut Context<Client>) {
         self.blocks = Vec::new();
         self.layout = Rc::default();
+        self.document += 1;
         if self.editor.read(cx).composer.is_some() {
             self.editor
                 .update(cx, |draft, cx| draft.configure(None, cx));
@@ -478,6 +493,10 @@ impl ChatView {
             &self.focus
         };
         window.focus(&target.clone(), cx);
+    }
+    /// The focus of the messages. The composer has its own.
+    pub(crate) fn focus(&self) -> &FocusHandle {
+        &self.focus
     }
     pub(crate) fn text_focused(&self, window: &Window, cx: &App) -> bool {
         self.editor.read(cx).focus.is_focused(window)
@@ -681,9 +700,67 @@ impl ChatView {
         )
     }
 
+    /// Who wrote a message, or what a run of tools or a notice is about.
+    fn speaker<'a>(&self, section: &'a Section, agent: &'a str) -> &'a str {
+        let id = &section.id;
+        if id.starts_with("user-")
+            || id.starts_with(crate::worker::notice::ID)
+            || id.starts_with(crate::worker::PLAN)
+        {
+            tr(&section.title)
+        } else if id.starts_with(crate::worker::calls::ID)
+            || matches!(section.kind, SectionKind::Activity { .. })
+        {
+            &section.title
+        } else {
+            agent
+        }
+    }
+
+    /// Replies that are finished and follow the section `last`, and the
+    /// section to start after next time. Without `idle` the final one still grows.
+    pub(crate) fn unread_reply(
+        &self,
+        last: Option<&str>,
+        idle: bool,
+        speaker: &str,
+    ) -> (Option<String>, Option<String>) {
+        let sections = &self.layout.sections;
+        let end = sections.len() - usize::from(!idle && !sections.is_empty());
+        let Some(newest) = sections[..end].last() else {
+            return (last.map(str::to_owned), None);
+        };
+        let start = last.map_or(0, |last| {
+            let known = sections[..end].iter().position(|s| s.id == last);
+            known.map_or(end, |at| at + 1)
+        });
+        let texts = sections[start..end]
+            .iter()
+            .filter(|s| {
+                !s.id.starts_with("user-")
+                    && !s.id.starts_with(crate::worker::calls::ID)
+                    && !matches!(s.kind, SectionKind::Activity { .. })
+            })
+            .map(|s| {
+                let text = self.blocks[s.start..s.start + s.count]
+                    .iter()
+                    .map(|b| b.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!("{}: {text}", self.speaker(s, speaker))
+            })
+            .collect::<Vec<_>>();
+        (
+            Some(newest.id.clone()),
+            (!texts.is_empty()).then(|| texts.join("\n")),
+        )
+    }
+
+    /// `speaking` is the row at the top while assistive technology is active.
     fn render_row(
         &self,
         row: usize,
+        speaking: Option<usize>,
         chat: Option<&crate::chat::Profile>,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
@@ -702,7 +779,12 @@ impl ChatView {
         if chat.is_some()
             && let Some(Gutter::Table(columns, widths)) = gutter
         {
-            return self.table_row(row, block, marks, columns, widths, cx);
+            return self
+                .table_row(row, block, marks, columns, widths, cx)
+                .when(speaking.is_some(), |s| {
+                    s.spoken(block.text.replace('\t', " · "))
+                })
+                .into_any();
         }
         let theme = crate::theme::Theme::get(cx);
         // ChatView sections and fenced code paint their own dark backgrounds.
@@ -766,17 +848,45 @@ impl ChatView {
                 .child(self.code_header(index, line, cx));
         }
         let line = self.selectable(row, line, spans, cx);
-        line.id(("row", row)).into_any()
+        line.id(("row", row))
+            .when(speaking.is_some() && !block.text.trim().is_empty(), |s| {
+                // Only the text at the top can hide the name above it.
+                let cut = speaking == Some(row);
+                let speaker = chat
+                    .zip(section)
+                    .filter(|_| cut)
+                    .map(|(chat, i)| self.speaker(&self.layout.sections[i], &chat.title));
+                s.spoken(block.text.clone())
+                    .when_some(speaker, |s, name| s.aria_description(name.to_owned()))
+            })
+            .into_any()
     }
 
-    fn scroller(&self, margin: Pixels, cx: &Context<Client>) -> gpui::Stateful<Div> {
+    /// `speaking` while assistive technology is active, `menu` if an open menu
+    /// has the keys of the document.
+    fn scroller(
+        &self,
+        margin: Pixels,
+        speaking: bool,
+        menu: bool,
+        cx: &Context<Client>,
+    ) -> gpui::Stateful<Div> {
+        // GPUI borrows the list while it asks for rows.
+        let top = self.rows.logical_scroll_top().item_ix;
         div()
             // GPUI retains a press by element ID until release. A replacement
-            // document can reuse every row and button index.
-            .id(("document", Rc::as_ptr(&self.layout) as usize))
+            // document can reuse every row and button index. For a screen
+            // reader, a growing document must remain the same one.
+            .id(if speaking {
+                ("spoken-document", self.document)
+            } else {
+                ("document", Rc::as_ptr(&self.layout) as usize)
+            })
             .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
+            .role(gpui::Role::Log)
+            .aria_label(tr("Chat"))
             .line_height(px(20.))
-            .track_focus(&self.focus)
+            .when(!menu, |s| s.track_focus(&self.focus))
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -785,9 +895,10 @@ impl ChatView {
             .child(
                 list(
                     self.rows.clone(),
-                    cx.processor(|client, row, _, cx| {
+                    cx.processor(move |client, row, window: &mut Window, cx| {
                         client.conversation.render_row(
                             row,
+                            window.is_a11y_active().then_some(top),
                             client
                                 .in_chat()
                                 .then(|| &client.chat.as_ref().unwrap().harness),
@@ -907,6 +1018,27 @@ mod tests {
         assert_eq!(clean_paste(&hidden), "🏴");
         assert!(check_paste(&hidden, true).is_err());
         assert!(check_paste("a\u{202e}b", true).is_err());
+    }
+
+    #[test]
+    fn a_document_continues_only_while_its_messages_keep_their_places() {
+        let sections = |ids: &[&str]| {
+            let section = |id: &&str| Section {
+                id: (*id).into(),
+                title: String::new(),
+                kind: SectionKind::Card,
+                start: 0,
+                count: 1,
+            };
+            ids.iter().map(section).collect::<Vec<_>>()
+        };
+        let old = sections(&["user-0", "message-1"]);
+        assert!(continues(&old, &old));
+        assert!(continues(&old, &sections(&["user-0", "message-1", "x"])));
+        for new in [&["user-0"][..], &["user-0", "x", "message-1"], &["x"], &[]] {
+            assert!(!continues(&old, &sections(new)), "{new:?}");
+        }
+        assert!(!continues(&[], &old));
     }
 
     #[test]

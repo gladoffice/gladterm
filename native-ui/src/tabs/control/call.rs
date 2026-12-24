@@ -72,7 +72,7 @@ pub(super) async fn serve(
         Err(io::ErrorKind::ConnectionAborted.into())
     };
     let result = future::or(work, gone).await;
-    let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
+    let _ = tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx));
     result
 }
 
@@ -108,7 +108,7 @@ pub(super) async fn serve_older(
         Err(io::ErrorKind::ConnectionAborted.into())
     };
     let result = future::or(work, gone).await;
-    let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
+    let _ = tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx));
     result
 }
 
@@ -281,7 +281,7 @@ async fn ask(
     })
     .await;
     drop(answer);
-    let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
+    let _ = tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx));
     match choice {
         Some(Choice::Deny) => Err(Failure::denied(
             "The user denied this. Do not try another way.",
@@ -648,6 +648,7 @@ impl Tabs {
             Update(request) => self.update_command(request, order, w, cx),
             Restart(request) => self.restart_command(request, order, w, cx),
             Permission(request) => self.permission_command(request, order, w, cx),
+            Guide(request) => self.guide_command(request, order, w, cx),
             Skill(request) => self.skill_command(request, order, w, cx),
             Status(request) => self.status_command(request, order, w, cx),
         }

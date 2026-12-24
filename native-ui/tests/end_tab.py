@@ -12,9 +12,9 @@ from workspace import palette, send, title
 from tests.test_daemon import visible
 
 
-def end_tab(wid, left):
+def end_tab(wid, left, *up):
     x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
-    x("key", "Home", "Down", "Down", "Down", "Return")
+    x("key", "End", "Up", *up, "Return")
     title(wid, "End session")
 
 
@@ -35,15 +35,18 @@ def exercise(api, wid):
     assert set(before) == {1, 2, 3}
 
     end_tab(wid, 260)
-    x("key", "Return")
-    title(wid, "End session")
-    x("key", "Escape")
-    title(wid, "Session 3")
-    assert pids() == before
-    send("echo $((7*9))")
-    wait("canceled split still interactive", lambda: "\n63\n" in output(3))
+    # Enter presses Cancel, which has the keyboard first.
+    for cancel, factor in (("Return", 9), ("Escape", 8)):
+        x("key", cancel)
+        title(wid, "Session 3")
+        assert pids() == before
+        send(f"echo $((7*{factor}))")
+        wait(
+            "canceled split still interactive",
+            lambda n=7 * factor: f"\n{n}\n" in output(3),
+        )
+        end_tab(wid, 260)
 
-    end_tab(wid, 260)
     x("key", "y")
     title(wid, "Session 1")
     wait("only original shell remains", lambda: pids() == {1: before[1]})
@@ -73,7 +76,7 @@ def retained_draft():
         x("key", "ctrl+shift+t")
         title(wid, "Session 2")
         # A surviving tab avoids refreshing Sessions, which also prunes drafts.
-        end_tab(wid, 110)
+        end_tab(wid, 110, "Up")  # Past "Close tabs to the right"
         wait(
             "draft loss warning",
             lambda: count((255, 214, 154), (205, 385, 725, 525)) > 10,

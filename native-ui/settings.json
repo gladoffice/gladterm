@@ -47,7 +47,7 @@
         { "items": ["wheel_lines"], "top": 8 },
         { "items": ["cursor_shape"], "top": 8 },
         { "items": ["always_blink"], "top": 8 },
-        { "items": ["program_copy"], "top": 8 },
+        { "items": ["program_copy", "shell_marks"], "wrap": true, "top": 8 },
         { "divider": true, "top": 10 },
         { "heading": "Startup", "top": 4 },
         { "items": ["restore_layout"], "top": 8 },
@@ -134,6 +134,10 @@
     "program_copy": {
       "title": "Let programs copy to the clipboard", "description": "Programs in the focused pane can copy text, for example when you select text in Claude Code. They can never read the clipboard.",
       "type": "checkbox", "value": "program_copy", "keywords": "osc 52 osc52 clipboard selection claude tmux vim 复制 剪贴板 程序"
+    },
+    "shell_marks": {
+      "title": "Mark prompts and commands in Bash and Zsh", "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
+      "type": "checkbox", "value": "shell_marks", "keywords": "osc 133 osc133 shell integration bash zsh prompt exit code 命令 提示符 退出码"
     },
     "cursor_shape": {
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",

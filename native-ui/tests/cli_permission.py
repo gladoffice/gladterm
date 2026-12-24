@@ -41,6 +41,74 @@ def ask(agent, reply, *command):
     return agent.finish(base)
 
 
+def keyboard(cli, agent, pane):
+    """Only the shortcut gives the question the keyboard."""
+
+    def ask_again():
+        base = agent.start("pane", "list", "--json")
+        wait("question", asked)
+        sleep(0.6)
+        return base
+
+    def typed(text):
+        x("type", text)
+        wait(text, lambda: text in cli.text("cli", "get-text", "--pane-id", pane))
+
+    # The shell still waits for the key after an earlier Escape.
+    x("key", "Return")
+
+    # Deny comes first.
+    base = ask_again()
+    x("key", "ctrl+alt+g", "Return")
+    assert agent.finish(base)[0] == DENIED
+    typed("denied")
+
+    # The arrows and Tab select. Enter answers.
+    base = ask_again()
+    x("key", "ctrl+alt+g", "Right", "Tab", "shift+Tab", "sleep", 0.6, "key", "Return")
+    code, out, err = agent.finish(base)
+    assert code == 0 and json.loads(out), err
+    typed("allowed")
+
+    # Back from Allow once is Deny, not Always allow.
+    base = ask_again()
+    x("key", "ctrl+alt+g", "shift+Tab", "Right", "sleep", 0.6, "key", "Return")
+    assert agent.finish(base)[0] == DENIED
+    typed("returned")
+
+    # An Enter right after the switch or one that is held down allows nothing.
+    base = ask_again()
+    x(
+        "key",
+        "ctrl+alt+g",
+        "Right",
+        "keydown",
+        "Return",
+        "sleep",
+        1.5,
+        "keyup",
+        "Return",
+    )
+    assert asked()
+    # Escape, the shortcut or typing return to the terminal.
+    x("key", "Escape")
+    typed("escaped")
+    x("key", "ctrl+alt+g", "ctrl+alt+g")
+    typed("switched")
+    x("key", "ctrl+alt+g", "Right", "sleep", 0.6, "key", "y", "Return")
+    typed("continued")
+    assert asked()
+    answer("Deny")
+    assert agent.finish(base)[0] == DENIED
+    assert "[103;7u" not in cli.text("cli", "get-text", "--pane-id", pane)
+    # Without a question the shortcut only says so.
+    x("key", "ctrl+alt+g")
+    typed("ended")
+    # No program can move the keyboard.
+    assert cli.result("cli", "perform", "permission.focus").returncode != 0
+    x("key", "ctrl+c")
+
+
 def older_commands(cli, agent, pane):
     """The commands from before the catalog, which MCP and Lua share."""
 
@@ -155,6 +223,8 @@ def exercise(cli):
     cli.text("permission", "revoke")
     assert ask(claude, "Deny", *window)[0] == DENIED
 
+    keyboard(cli, claude, active)
+    x("type", "echo typed")
     older_commands(cli, claude, active)
 
     # A rule in Settings wins over all answers.

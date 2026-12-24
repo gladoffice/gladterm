@@ -379,7 +379,8 @@ mod tests {
 
     #[test]
     fn edits_name_their_text_and_document() {
-        let words = ["old", "", "--all", "--file", "/tmp/a"];
+        let path = crate::native("/tmp/a");
+        let words = ["old", "", "--all", "--file", &path];
         let InWindow::Replace {
             text,
             new,
@@ -391,7 +392,7 @@ mod tests {
             panic!()
         };
         assert_eq!((text.as_str(), new.as_str(), all), ("old", "", true));
-        assert_eq!(file.unwrap().0, "/tmp/a");
+        assert_eq!(file.unwrap().0, path);
         assert_eq!(
             request("editor replace", &["old"]).unwrap_err(),
             Code::Usage

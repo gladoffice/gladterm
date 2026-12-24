@@ -208,7 +208,7 @@ impl Search {
                 Action::Delete(root.clone(), contents)
             };
             manager::apply(action, &stopped).map(|catalog| {
-                let root = root.canonicalize().unwrap_or(root);
+                let root = crate::platform::files::canonicalize(&root).unwrap_or(root);
                 catalog
                     .entries
                     .into_iter()

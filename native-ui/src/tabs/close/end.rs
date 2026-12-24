@@ -1,6 +1,10 @@
 //! Use the existing control channels for tabs and claim reviewed detached sessions separately.
 use super::{HashSet, Panel, Tabs, background::Background, session_label, tr, wire};
-use crate::{Mode, theme::Theme};
+use crate::{
+    Mode,
+    button::{first_stop, stop},
+    theme::Theme,
+};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
 
 /// The panes whose session ended, and why the others did not.
@@ -12,13 +16,18 @@ impl Tabs {
         &self,
         keys: &HashSet<u64>,
         mode: wire::End,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> impl Future<Output = Ended> + use<> {
+        // The agents take what is known about them along.
+        self.read_closing_agents(keys, cx);
         // Keep the original channels. Never reacquire a session by its numeric ID.
         let requests: Vec<_> = self
             .closing_sessions(keys)
             .map(|(key, page)| {
                 let page = page.read(cx);
+                if self.on_this_computer(&page.route) {
+                    page.view.note_folder();
+                }
                 (*key, session_label(page), page.view.end(mode))
             })
             .collect();
@@ -111,6 +120,7 @@ impl Tabs {
                 let blocked = window && tabs.search_saving(cx);
                 if blocked || !failed.is_empty() {
                     if !ended.is_empty() {
+                        tabs.remember_closed(&ended, cx);
                         tabs.remove_pages(&ended, w, cx);
                     }
                     let error = (!failed.is_empty()).then(|| Panel::ViewError(failed.join("\n")));
@@ -154,7 +164,7 @@ impl Tabs {
         card.gap_3()
             .child(div().flex().items_center().gap_2().flex_none()
                 .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx)).child(tr(heading)))
-                .child(self.review_button(false, cx))
+                .child(stop(self.review_button(false, cx), cx).tab_index(1))
                 .child(Self::panel_close(cx)))
             .child(div().id("ending-tab").min_h_0().overflow_y_scroll().flex().flex_col().gap_2()
                 .child(div().flex_none().text_color(rgb(ui.link)).child(labels.join(", ")))
@@ -169,12 +179,12 @@ impl Tabs {
                     .child(tr("Closing this tab will discard its local drafts.")))))
             .child(div().flex().items_center().justify_end().flex_none().gap_3()
                 .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(tr("Y   Confirm     Esc   Cancel"))))
-                .child(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()
-                    .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel"))
-                    .on_click(cx.listener(|tabs,_,w,cx| tabs.show(w,cx))))
-                .when(allowed, |s| s.child(div().id("end-tab").role(gpui::Role::Button).aria_label(tr(if single {"End session"} else {"End sessions"})).cursor_pointer().rounded_md().py_1().px_3()
+                .child(first_stop(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()
+                    .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel")), &self.panel_first, cx)
+                    .on_click(cx.listener(|tabs,_,w,cx| tabs.dismiss_panel(w,cx))))
+                .when(allowed, |s| s.child(stop(div().id("end-tab").role(gpui::Role::Button).aria_label(tr(if single {"End session"} else {"End sessions"})).cursor_pointer().rounded_md().py_1().px_3()
                     .bg(rgb(0x432733)).text_color(rgb(0xffb2b5)).hover(|s| s.bg(rgb(0x61313a)))
-                    .child(tr(if single {"End session"} else {"End sessions"}))
+                    .child(tr(if single {"End session"} else {"End sessions"})), cx)
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.confirm_end_tab(w,cx))))))
     }
 }

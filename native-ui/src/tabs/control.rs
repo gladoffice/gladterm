@@ -9,6 +9,7 @@ mod editor;
 mod events;
 mod file;
 mod git;
+mod guide;
 mod host;
 mod icons;
 mod layout;
@@ -35,7 +36,7 @@ pub(super) use pane::Queue;
 
 use super::{Mode, Placement, Tabs};
 use anyhow::{Result, bail, ensure};
-use async_io::{Async, Timer};
+use async_io::Timer;
 use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -196,7 +197,7 @@ fn older_level(req: &Request) -> Level {
         Request::SendText { .. } | Request::Chat { .. } => Level::Input,
         Request::Perform { action } if super::Placement::chat(*action).is_some() => Level::Input,
         Request::Perform {
-            action: Action::Paste | Action::Primary,
+            action: Action::Paste | Action::Primary | Action::DuplicateTab | Action::ReopenTab,
         } => Level::Input,
         // Closing can end sessions, depending on the settings.
         Request::Perform {
@@ -217,10 +218,10 @@ fn older_level(req: &Request) -> Level {
 impl Tabs {
     pub(super) fn listen(w: &mut Window, cx: &mut Context<Self>) -> io::Result<Listener> {
         let (window_id, socket, guard) = gladterm_control::bind_window()?;
-        let socket = Async::new(socket)?;
+        let socket = crate::platform::local::Listener::new(socket)?;
         let task = cx.spawn_in(w, async move |this, cx| {
             loop {
-                let (mut client, _) = match socket.accept().await {
+                let mut client = match socket.accept().await {
                     Ok(c) => c,
                     Err(e) => {
                         eprintln!("Window listener stopped. {e}");
@@ -283,8 +284,9 @@ impl Tabs {
             return;
         }
         let job = cx.background_spawn(async move {
-            process::Command::new(bin)
-                .arg("lua")
+            let mut cmd = process::Command::new(bin);
+            gladterm_control::without_console(&mut cmd);
+            cmd.arg("lua")
                 .arg(script)
                 .env("GLADTERM_WINDOW", process::id().to_string())
                 .env("GLADTERM_NO_STARTUP", "1")
@@ -454,6 +456,8 @@ impl Tabs {
                     Action::ScreenshotArea | Action::ScreenshotScroll | Action::PickColor => {
                         bail!("Use the desktop to select an area or pick a color.")
                     }
+                    Action::TabColor => bail!("Use gladterm tab color."),
+                    Action::Permission => bail!("Only a person can answer an agent."),
                     Action::ClosePane
                     | Action::CloseTab
                     | Action::CloseOthers

@@ -1,4 +1,4 @@
-//! Scroll select has no source of pictures on macOS yet. Menus leave the
+//! Scroll select has no source of pictures on macOS and Windows yet. Menus leave the
 //! command out, so no value of these types ever exists.
 use anyhow::{Result, bail};
 use image::RgbImage;

@@ -136,7 +136,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to all windows. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -146,7 +146,7 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 Click the code button in Appearance, Language, Fonts & layout or Terminal to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
-To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field. If the file changed or could not be read since Settings opened, Save leaves it alone and keeps your edits in the form. Copy what you need from the JSON view, then reopen Settings.
+To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open windows [apply the file](guide/configuration.md#changes-from-other-programs) at once. Saving from Settings writes every field. If the file changed or could not be read since Settings opened, Save leaves it alone and keeps your edits in the form. Copy what you need from the JSON view, then reopen Settings.
 
 ```json
 {
@@ -162,6 +162,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "ctrl_v_paste": false,
   "ctrl_c_copy": false,
   "program_copy": true,
+  "shell_marks": true,
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,

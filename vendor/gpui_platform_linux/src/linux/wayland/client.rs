@@ -1698,7 +1698,11 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                     output.release();
                 }
                 if was_complete {
+                    let windows = state.windows.values().cloned().collect::<Vec<_>>();
                     drop(state);
+                    for window in windows {
+                        window.output_removed();
+                    }
                     this.report_displays_changed();
                 }
             }
@@ -1833,10 +1837,13 @@ impl Dispatch<wl_output::WlOutput, ()> for WaylandClientStatePtr {
                     return;
                 };
                 let id = output.id();
-                state.outputs.insert(id.clone(), complete.clone());
+                let new = state.outputs.insert(id.clone(), complete.clone()).is_none();
                 let windows = state.windows.values().cloned().collect::<Vec<_>>();
                 drop(state);
                 for window in windows {
+                    if new {
+                        window.output_added();
+                    }
                     window.handle_output_changed(&id, &complete);
                 }
                 this.report_displays_changed();

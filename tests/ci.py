@@ -1,4 +1,7 @@
-"""Run one share of tests/ci.txt: tests/ci.py INDEX TOTAL, counting from zero."""
+"""Run one share of a list of tests: tests/ci.py INDEX TOTAL [LIST], counting from zero.
+
+LIST is tests/ci.txt by default.
+"""
 
 import shlex
 import subprocess
@@ -9,9 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def shares(total):
+def shares(path, total):
     """Give each command, longest first, to the runner with the least work."""
-    lines = (ROOT / "tests/ci.txt").read_text().splitlines()
+    lines = path.read_text().splitlines()
     tests = [line.split(maxsplit=1) for line in lines if line and line[0] != "#"]
     result = [[] for _ in range(total)]
     load = [0] * total
@@ -23,10 +26,11 @@ def shares(total):
 
 
 def main():
-    index, total = map(int, sys.argv[1:])
+    index, total = map(int, sys.argv[1:3])
+    path = ROOT / (sys.argv[3] if sys.argv[3:] else "tests/ci.txt")
     failed = []
     # Tests share a runner's displays and temporary files, so run one at a time.
-    for command in shares(total)[index]:
+    for command in shares(path, total)[index]:
         print(f"::group::{command}", flush=True)
         start = time.monotonic()
         code = subprocess.run(shlex.split(command), check=False, cwd=ROOT).returncode

@@ -11,6 +11,8 @@ use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 #[derive(Clone)]
 pub(super) enum Action {
     Follow(Follow),
+    Project(super::project::Choice),
+    PickProject,
     Mount(PathBuf),
     Editor(Option<u64>),
     Open,
@@ -104,6 +106,17 @@ pub(super) struct Menu {
     pub(super) actions: Actions<Action>,
     pub(super) place: Place,
     pub(super) _loading: Option<Task<()>>,
+}
+
+impl Menu {
+    pub(super) fn at_pointer(actions: Actions<Action>, loading: Option<Task<()>>) -> Self {
+        Self {
+            entries: Batch::default(),
+            actions,
+            place: Place::Pointer,
+            _loading: loading,
+        }
+    }
 }
 
 impl Views {
@@ -235,12 +248,7 @@ impl Views {
                 cx.notify();
             });
         });
-        self.menu = Some(Menu {
-            entries: Batch::default(),
-            actions,
-            place: Place::Pointer,
-            _loading: Some(loading),
-        });
+        self.menu = Some(Menu::at_pointer(actions, Some(loading)));
         cx.notify();
     }
 
@@ -259,12 +267,7 @@ impl Views {
                 .push(label, suffix, Some(Action::Editor(Some(id))))
                 .checked = selected == Some(id);
         }
-        self.menu = Some(Menu {
-            entries: Batch::default(),
-            actions,
-            place: Place::Pointer,
-            _loading: None,
-        });
+        self.menu = Some(Menu::at_pointer(actions, None));
         cx.notify();
     }
 
@@ -313,9 +316,7 @@ impl Views {
         }
         self.menu = Some(Menu {
             entries,
-            actions,
-            place: Place::Pointer,
-            _loading: None,
+            ..Menu::at_pointer(actions, None)
         });
         cx.notify();
     }
@@ -328,6 +329,9 @@ impl Views {
     ) -> bool {
         if let Some(handled) = self.dropdown_key(e, w, cx) {
             return handled;
+        }
+        if self.menu.is_none() {
+            return self.project_key(e, w, cx);
         }
         let Some(menu) = &mut self.menu else {
             return false;
@@ -348,7 +352,7 @@ impl Views {
     ) {
         let Some(menu) = self.menu.take() else { return };
         cx.notify();
-        if let Place::Focused(Some(previous)) = &menu.place {
+        if let Place::Focused(Some(previous)) | Place::Line(Some(previous)) = &menu.place {
             w.focus(previous, cx);
         }
         if let Some(action) = action {
@@ -466,6 +470,8 @@ impl Views {
                 self.pin_directory(cx);
                 self.navigate(path, cx);
             }
+            (Action::Project(choice), _) => self.choose_project(choice, cx),
+            (Action::PickProject, _) => self.pick_project(cx),
             (Action::Follow(mode), _) => {
                 self.cancel_navigation();
                 self.follow = mode;
@@ -584,8 +590,7 @@ impl Views {
         self.selection = Some(link.clone());
         self.multi.clear();
         let job = cx.background_spawn(async move {
-            let target = link
-                .canonicalize()
+            let target = crate::platform::files::canonicalize(&link)
                 .map_err(|e| msg("Cannot list {}. {}", &[&link.display(), &e]))?;
             let is_dir = target.is_dir();
             Ok::<_, String>((target, is_dir))
@@ -621,7 +626,11 @@ impl Views {
         cx.spawn(async move |this, cx| {
             if let Err(e) = job.await {
                 let _ = this.update(cx, |v, cx| {
-                    let error = msg("Check the default app and GIO. {}", &[&e]);
+                    let error = if cfg!(windows) {
+                        msg("Cannot open {}. {}", &[&super::filename(&file), &e])
+                    } else {
+                        msg("Check the default app and GIO. {}", &[&e])
+                    };
                     match v.kind {
                         super::Kind::Editor if v.file.as_ref() == Some(&file) => {
                             v.nav.file_error = Some(error)
@@ -671,6 +680,7 @@ impl Views {
 
     pub(super) fn git_location(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let label = Self::mode_label(&self.follow);
+        let choose = tr("Choose which terminal to follow");
         let icon = match self.follow {
             Follow::Fixed => crate::icon!("pin", 16.),
             Follow::Active | Follow::Session { .. } | Follow::Closed => {
@@ -678,18 +688,20 @@ impl Views {
             }
             Follow::Auto | Follow::Files(_) => crate::icon!("folder-open", 16.),
         };
+        let own = self.own_hint();
         let number = match self.follow {
             Follow::Files(id) => instances::number(Kind::Files, id, cx).map(|n| n.to_string()),
             Follow::Session { id, .. } => Some(id.to_string()),
             _ => None,
         };
+        let room = self.line.room.clone();
         div()
             .flex()
             .flex_1()
-            .min_w(px(152.))
+            .min_w(px(200.))
             .items_center()
             .gap_1()
-            .child(self.folder_field(cx))
+            .child(self.project_line(self.folder_field(cx), ui, cx))
             .child(
                 crate::button::button("git-folder-source", label.clone())
                     .flex_none()
@@ -700,9 +712,19 @@ impl Views {
                     .rounded_md()
                     .bg(rgb(ui.control))
                     .hover(move |r| r.bg(rgb(ui.hover)))
-                    .when(self.menu.is_none(), |s| s.tooltip(tip(label)))
+                    .when(self.menu.is_none(), |s| {
+                        let own = own.map(|hint| format!("\n{hint}"));
+                        s.tooltip(tip(format!(
+                            "{label}  ·  {choose}{}",
+                            own.unwrap_or_default()
+                        )))
+                    })
+                    .when(own.is_some(), |s| s.text_color(rgb(ui.warning)))
                     .child(icon)
                     .children(number)
+                    .when(own.is_some() && self.line.room.get() >= px(420.), |s| {
+                        s.gap_1().child(tr("Own folder"))
+                    })
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -714,6 +736,14 @@ impl Views {
                         }),
                     ),
             )
+            .on_children_prepainted(move |children, w, _| {
+                if let (Some(line), Some(source)) = (children.first(), children.last()) {
+                    let width = line.union(source).size.width;
+                    if room.replace(width) != width {
+                        w.request_animation_frame();
+                    }
+                }
+            })
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -730,6 +760,7 @@ impl Views {
         } else {
             tr("Most recent editor").to_owned()
         };
+        let own = self.own_hint();
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(
@@ -747,12 +778,15 @@ impl Views {
                     .hover(move |r| r.bg(rgb(ui.hover)))
                     .aria_label(label.clone())
                     .when(self.menu.is_none(), |s| {
-                        if self.follow == Follow::Active {
-                            s.tooltip(tip(label.clone()))
-                        } else {
-                            s.tooltip(tip(tr("Choose which terminal to follow")))
-                        }
+                        // A narrow pane cuts the label off.
+                        let choose = tr("Choose which terminal to follow");
+                        let own = own.map(|hint| format!("\n{hint}"));
+                        s.tooltip(tip(format!(
+                            "{label}  ·  {choose}{}",
+                            own.unwrap_or_default()
+                        )))
                     })
+                    .when(own.is_some(), |s| s.text_color(rgb(ui.warning)))
                     .child(div().min_w_0().flex_1().truncate().child(label))
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(
@@ -819,6 +853,7 @@ impl Views {
             .flex()
             .flex_col()
             .child(self.menu_button(bar, ui, cx))
+            .children(self.host_row(ui, cx))
             .child(self.navigation_bar(ui, cx))
     }
 }

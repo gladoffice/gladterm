@@ -1,5 +1,5 @@
 //! File system calls and desktop handlers on macOS.
-use super::{DirectoryInfo, run};
+use super::{DirectoryInfo, unix::run};
 use objc2_foundation::{
     NSArray, NSData, NSFileManager, NSPropertyListMutabilityOptions, NSPropertyListSerialization,
     NSString, NSURL,

@@ -28,12 +28,15 @@ use std::ops::Range;
 const X: f32 = 20.;
 const Y: f32 = 12.;
 
-use crate::theme::{Preferences, Theme};
+use crate::{
+    terminal::CELL,
+    theme::{Preferences, Theme},
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Metrics {
     pub(super) font: f32,
-    cw: f32,
+    pub(crate) cw: f32,
     pub(crate) ch: f32,
 }
 
@@ -90,7 +93,20 @@ impl Metrics {
         (row.min(frame.rows - 1), col.min(frame.cols - 1))
     }
 
-    // Mouse protocols report cells. Text selection instead starts and ends
+    /// What a program with the mouse learns: the cell, or with mode 1016 the pixel
+    /// in cells of the size that the service tells programs. So the font, the
+    /// scale and the place of the pane do not matter.
+    fn reported(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
+        if !frame.mode("sgr_pixels") {
+            return self.cell(frame, pos);
+        }
+        let (w, h) = (usize::from(CELL.0), usize::from(CELL.1));
+        let row = ((f32::from(pos.y) - Y) / self.ch * h as f32) as usize;
+        let col = ((f32::from(pos.x) - X) / self.cw * w as f32) as usize;
+        (row.min(frame.rows * h - 1), col.min(frame.cols * w - 1))
+    }
+
+    // Text selection instead starts and ends
     // at the nearest edge, including the edge after the last column.
     fn edge(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
         let row = self.cell(frame, pos).0;
@@ -279,7 +295,7 @@ impl Grid {
         active: bool,
         window: &mut Window,
         cx: &mut App,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<std::time::Duration>> {
         let prefs = cx.global::<Preferences>();
         let family = crate::fonts::Face::Terminal.font(prefs);
         let theme = prefs.terminal();
@@ -323,7 +339,8 @@ impl Grid {
                 }
                 Ok(())
             };
-        self.paint_pictures(frame, bounds, true, window)?;
+        let still = cx.reduce_motion();
+        let below = self.paint_pictures(frame, bounds, true, still, window)?;
         let marks = self.search.as_ref().map(|search| search.marks(frame));
         let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
         for row in visible.clone() {
@@ -354,7 +371,7 @@ impl Grid {
                 overlay(row, range, theme.selection.0, theme.selected_text.0, window)?;
             }
         }
-        self.paint_pictures(frame, bounds, false, window)?;
+        let above = self.paint_pictures(frame, bounds, false, still, window)?;
         for link in &frame.terminal.links {
             if link.row >= frame.rows || link.end > frame.cols || link.end <= link.start {
                 continue;
@@ -425,7 +442,7 @@ impl Grid {
             window.paint_quad(fill(area, rgb(theme.foreground.0)));
             layout::paint(&line, origin, area, rgb(theme.background.0), window)?;
         }
-        Ok(())
+        Ok([below, above].into_iter().flatten().min())
     }
 }
 
@@ -443,6 +460,12 @@ impl Client {
         self.grid
             .metrics
             .cell(&self.frame, self.local_position(position))
+    }
+
+    fn reported(&self, position: Point<Pixels>) -> Cell {
+        self.grid
+            .metrics
+            .reported(&self.frame, self.local_position(position))
     }
 
     pub(super) fn stop_blink(&mut self) {
@@ -472,7 +495,25 @@ impl Client {
         }
     }
 
+    /// Repaint for the next frame of a picture. Only painting starts this, so
+    /// a hidden tab or window has no timer.
+    fn animate(&mut self, delay: std::time::Duration, w: &Window, cx: &mut Context<Self>) {
+        if w.visibility() == gpui::WindowVisibility::Hidden {
+            self.picture_timer = None;
+            return;
+        }
+        let delay = delay.max(std::time::Duration::from_millis(16));
+        self.picture_timer = Some(cx.spawn(async move |this, cx| {
+            async_io::Timer::after(delay).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        }));
+    }
+
     pub fn grid(&self, cx: &mut Context<Self>) -> Div {
+        self.speaking_grid(self.plain_grid(cx))
+    }
+
+    fn plain_grid(&self, cx: &mut Context<Self>) -> Div {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
         let focus = self.focus.clone();
@@ -481,8 +522,17 @@ impl Client {
             .in_chat()
             .then(|| self.chat.as_ref().unwrap().original.origin.clone());
         let preview = self.in_chat() && !self.original_active();
+        let page = cx.weak_entity();
+        // The text of a cropped prompt gets its place while it is painted.
+        let locate = self.speech.as_ref().map(|speech| speech.locate());
+        let locate_crop = self.speech.as_ref().map(|speech| speech.locate());
+        let cropped = origin.is_some();
         let canvas = canvas(
-            |_, _, _| (),
+            move |bounds, _, _| {
+                if let Some(locate) = locate.filter(|_| !cropped) {
+                    locate(bounds.origin);
+                }
+            },
             move |mut bounds, (), window, cx| {
                 if let Some(origin) = origin {
                     // Clip the original grid, keeping its caret, mouse coordinates
@@ -495,18 +545,25 @@ impl Client {
                     let left = x.saturating_sub(cols.saturating_sub(1));
                     bounds.origin -= m.offset(left, top);
                     origin.set(bounds.origin);
+                    if let Some(locate) = locate_crop {
+                        locate(bounds.origin);
+                    }
                 }
                 if let Some(entity) = input {
                     window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                 }
-                if let Err(e) = grid.paint(
+                match grid.paint(
                     &frame,
                     bounds,
                     !preview && focus.is_focused(window) && window.is_window_active(),
                     window,
                     cx,
                 ) {
-                    eprintln!("Cannot draw terminal text: {e}");
+                    Ok(None) => {}
+                    Ok(Some(delay)) => {
+                        let _ = page.update(cx, |page, cx| page.animate(delay, window, cx));
+                    }
+                    Err(e) => eprintln!("Cannot draw terminal text: {e}"),
                 }
             },
         )
@@ -593,6 +650,9 @@ impl Client {
     }
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(speech) = &mut self.speech {
+            speech.typed = Some(std::time::Instant::now());
+        }
         if !data.is_empty()
             && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))
@@ -792,7 +852,7 @@ impl Client {
             let Some(button) = mouse::button(e.button) else {
                 return;
             };
-            let data = frame.mouse(point, e.modifiers, button, false);
+            let data = frame.mouse(self.reported(e.position), e.modifiers, button, false);
             if !data.is_empty() {
                 self.grid.buttons.retain(|&b| b != button);
                 self.grid.buttons.push(button);
@@ -829,7 +889,7 @@ impl Client {
             self.grid.last_motion = None;
             let frame = &self.frame;
             self.raw(
-                frame.mouse(self.cell(e.position), e.modifiers, button, true),
+                frame.mouse(self.reported(e.position), e.modifiers, button, true),
                 window,
                 cx,
             );
@@ -867,8 +927,9 @@ impl Client {
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && !self.grid.buttons.is_empty())
         {
-            // These protocols report character cells. Sub-cell pointer
-            // movement would send identical bytes ahead of the next key.
+            // Movement below the reported unit, usually a cell, would send
+            // identical bytes ahead of the next key.
+            let point = self.reported(e.position);
             if self.grid.last_motion == Some((point, e.modifiers)) {
                 return;
             }
@@ -917,7 +978,7 @@ impl Client {
             return;
         }
         if reporting {
-            let at = self.cell(e.position);
+            let at = self.reported(e.position);
             let mut data = Vec::new();
             for (base, count) in [(64, steps), (66, horizontal)] {
                 if count != 0 {

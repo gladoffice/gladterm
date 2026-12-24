@@ -13,7 +13,7 @@ use std::{
 
 #[derive(Default)]
 pub(in crate::views) struct Status {
-    pub(super) snapshot: status::Snapshot,
+    pub(in crate::views) snapshot: status::Snapshot,
     task: Option<Task<()>>,
     // Files changed since the running query started.
     dirty: bool,
@@ -116,8 +116,18 @@ impl Views {
     fn show_status(&mut self, snapshot: status::Snapshot, cx: &mut Context<Self>) {
         let current = &mut self.file_status.snapshot;
         let sync = current.watch != snapshot.watch;
+        let moved = current.repo != snapshot.repo;
+        let branch = moved || current.branch != snapshot.branch;
         let repaint = current.paths != snapshot.paths;
         *current = snapshot;
+        if branch {
+            let repo = current.repo.clone();
+            if moved && !repo.as_os_str().is_empty() {
+                Self::remember_project(&repo, cx);
+            }
+            Self::branch_changed(&repo, cx);
+            cx.notify();
+        }
         if sync && self.monitor.is_some() {
             self.sync_watches(cx);
         }

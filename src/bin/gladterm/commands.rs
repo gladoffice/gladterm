@@ -5,15 +5,14 @@ use gladterm_control::{
     Client, PaneInfo, Request, WindowInfo,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
+    file::no_wait,
     permission::{Decision, Level, Query, Verdict},
 };
-use rustix_openpty::rustix::fs::OFlags;
 use serde_json::{Value, json};
 use std::{
     cell::OnceCell,
     fs::File,
     io::{self, Seek, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf, absolute},
     thread,
     time::{Duration, Instant},
@@ -216,15 +215,16 @@ pub fn send(
             LauncherRequest::Screenshot(request) => match request {},
             LauncherRequest::Notification(request) => match request {},
             LauncherRequest::Events(request) => match request {},
-            LauncherRequest::Settings(request) => match request {},
+            LauncherRequest::Settings(request) => crate::guide::settings(request),
             LauncherRequest::Theme(request) => match request {},
             LauncherRequest::Icons(request) => match request {},
-            LauncherRequest::Shortcut(request) => match request {},
+            LauncherRequest::Shortcut(request) => crate::guide::shortcuts(request),
             LauncherRequest::Plugin(request) => match request {},
             LauncherRequest::Host(request) => match request {},
             LauncherRequest::Update(request) => match request {},
             LauncherRequest::Restart(request) => match request {},
             LauncherRequest::Permission(request) => match request {},
+            LauncherRequest::Guide(request) => crate::guide::run(request),
             LauncherRequest::Skill(request) => crate::skill::run(socket, &call, request),
             LauncherRequest::Status(request) => match request {},
         },
@@ -442,11 +442,7 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
 /// Copy a regular file, so that later changes to it do not matter.
 pub fn snapshot(file: &str) -> io::Result<File> {
     // Without this a named pipe blocks.
-    let nonblocking = OFlags::NONBLOCK.bits() as i32;
-    let mut source = File::options()
-        .read(true)
-        .custom_flags(nonblocking)
-        .open(file)?;
+    let mut source = no_wait(File::options().read(true)).open(file)?;
     if !source.metadata()?.is_file() {
         return Err(io::Error::other("choose a regular file"));
     }
@@ -533,7 +529,8 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::BufRead, os::unix::net::UnixListener};
+    use gladterm_control::UnixListener;
+    use std::io::BufRead;
 
     #[test]
     fn an_older_service_still_names_the_agent() {

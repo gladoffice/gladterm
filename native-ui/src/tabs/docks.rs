@@ -226,6 +226,8 @@ pub(super) struct Docks {
     pub slots: [Dock; 3],
     pub(super) panes: HashMap<Item, Pane>,
     recent: Vec<Item>,
+    /// The folder that the user chose while no Files pane was there to lead.
+    chosen: Option<PathBuf>,
     closed_tree: Option<(PathBuf, Vec<PathBuf>)>,
     reopen: HashMap<u64, SavedPane>,
     pub(super) initial_folder: Option<crate::views::Follow>,
@@ -240,6 +242,7 @@ impl Docks {
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
             panes: HashMap::new(),
             recent: Vec::new(),
+            chosen: None,
             closed_tree: None,
             initial_folder: None,
             plugins: HashMap::new(),
@@ -286,17 +289,24 @@ pub(super) struct Snapshot {
     root: PathBuf,
     #[serde(default)]
     panes: Vec<(u64, SavedPane)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chosen: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent: Vec<PathBuf>,
     #[serde(skip_serializing)]
     file: Option<PathBuf>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SavedPane {
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct SavedPane {
     root: PathBuf,
     file: Option<PathBuf>,
-    editor: Option<u64>,
+    pub(super) editor: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<crate::views::Look>,
+    /// All files of an Editor. Only for a tab that opens again.
+    #[serde(skip)]
+    files: Vec<PathBuf>,
 }
 
 pub(super) struct Pane {
@@ -346,6 +356,11 @@ impl Snapshot {
         });
     }
 
+    /// A layout that the user can pass on names no other projects.
+    pub(super) fn forget_recent(&mut self) {
+        self.recent.clear();
+    }
+
     /// The sizes come from a file that anybody can edit.
     pub(super) fn check(&mut self) {
         for slot in &mut self.slots {
@@ -376,6 +391,8 @@ impl Docks {
                 }
             }),
             root: self.project.clone(),
+            chosen: self.chosen.clone(),
+            recent: crate::views::project::recent(cx),
             file: None,
             panes: self
                 .panes
@@ -384,25 +401,52 @@ impl Docks {
                     let Item::Builtin(kind, id) = item else {
                         return None;
                     };
-                    let v = p.view.read(cx);
-                    Some((
-                        *id,
-                        SavedPane {
-                            root: v.root().to_owned(),
-                            file: v.file().map(PathBuf::from),
-                            editor: (*kind == Kind::Files)
-                                .then_some(v.editor_target)
-                                .flatten()
-                                .filter(|target| {
-                                    self.panes
-                                        .contains_key(&Item::Builtin(Kind::Editor, *target))
-                                }),
-                            look: (*kind == Kind::Files).then(|| v.look.clone()),
-                        },
-                    ))
+                    Some((*id, self.saved_pane(*kind, p.view.read(cx))))
                 })
                 .collect(),
         }
+    }
+
+    fn saved_pane(&self, kind: Kind, v: &Views) -> SavedPane {
+        SavedPane {
+            root: v.root().to_owned(),
+            file: v.file().map(PathBuf::from),
+            editor: (kind == Kind::Files)
+                .then_some(v.editor_target)
+                .flatten()
+                .filter(|target| {
+                    self.panes
+                        .contains_key(&Item::Builtin(Kind::Editor, *target))
+                }),
+            look: (kind == Kind::Files).then(|| v.look.clone()),
+            files: vec![],
+        }
+    }
+
+    /// What one view shows, or will show once it becomes visible.
+    pub(super) fn saved_view(&self, item: &Item, cx: &gpui::App) -> Option<SavedPane> {
+        let Item::Builtin(kind, id) = item else {
+            return None;
+        };
+        match self.panes.get(item) {
+            Some(pane) => {
+                let view = pane.view.read(cx);
+                let files = view.document_files();
+                // A new document in front has nothing to show again.
+                let file = view.file().map(PathBuf::from);
+                Some(SavedPane {
+                    file: file.or_else(|| files.last().cloned()),
+                    files,
+                    ..self.saved_pane(*kind, view)
+                })
+            }
+            None => self.reopen.get(id).cloned(),
+        }
+    }
+
+    /// Show the same in a view that opens later.
+    pub(super) fn reopen_view(&mut self, item: &Item, saved: SavedPane) {
+        self.reopen.insert(item.id(), saved);
     }
 }
 
@@ -412,8 +456,11 @@ impl Tabs {
         self.docks.reopen.extend(snapshot.panes);
     }
 
-    pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
-        self.docks.project = snapshot.root.canonicalize().unwrap_or(snapshot.root);
+    pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+        crate::views::project::restore_recent(snapshot.recent, cx);
+        self.docks.chosen = snapshot.chosen;
+        self.docks.project =
+            crate::platform::files::canonicalize(&snapshot.root).unwrap_or(snapshot.root);
         self.docks.reopen = snapshot.panes.into_iter().collect();
         if let Some(file) = snapshot.file {
             self.docks.reopen.insert(
@@ -423,6 +470,7 @@ impl Tabs {
                     file: Some(file),
                     editor: None,
                     look: None,
+                    files: vec![],
                 },
             );
         }
@@ -463,7 +511,7 @@ impl Tabs {
     }
 
     pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         cx.notify();
         let added = self.default_sidebar(Some(cx));
         // Git opened on its own belongs at the bottom. The sidebar shortcut
@@ -504,7 +552,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         if !self.can_move_view(cx) || matches!(item, Item::Agent(..)) {
             return;
         }
@@ -852,6 +900,13 @@ impl Tabs {
         let ui = crate::theme::Theme::get(cx).ui();
         let mut tabs = div()
             .id(("dock-tabs", side.map_or(3, |s| s as usize)))
+            .role(gpui::Role::TabList)
+            .aria_label(tr(match side {
+                Some(Side::Left) => "Fixed left dock",
+                Some(Side::Right) => "Fixed right dock",
+                Some(Side::Bottom) => "Fixed bottom dock",
+                None => "Tabs",
+            }))
             .flex()
             .flex_1()
             .min_w_0()
@@ -872,6 +927,11 @@ impl Tabs {
             tabs = tabs.child(super::pane_drag::draggable(
                 div()
                     .id(("view", i))
+                    .role(gpui::Role::Tab)
+                    .aria_label(title.clone())
+                    .aria_selected(selected == pos)
+                    .aria_position_in_set(pos)
+                    .aria_size_of_set(items.len())
                     .px_2()
                     .flex_none()
                     .h(px(STRIP))

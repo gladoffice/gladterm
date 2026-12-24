@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / "native-ui/locales"
 ANDROID = ROOT / "mobile/android/app/src/main/res"
 IOS = ROOT / "mobile/ios/App"
+WINDOWS = ROOT / "packaging/windows"
 
 # Resource identifiers and markup are ASCII. OpenCC only changes text in Chinese.
 PAIRS = {
@@ -16,6 +17,7 @@ PAIRS = {
     "android": [
         (ANDROID / "values-zh-rCN/strings.xml", ANDROID / "values-zh-rTW/strings.xml"),
     ],
+    "windows": [(WINDOWS / "zh-CN.isl", WINDOWS / "zh-TW.isl")],
     "ios": [
         (IOS / "zh-Hans.lproj" / name, IOS / "zh-Hant.lproj" / name)
         for name in ("Localizable.strings", "InfoPlist.strings")

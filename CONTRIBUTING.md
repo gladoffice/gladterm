@@ -38,7 +38,8 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 |---|---|---|
 | PTY lifetime, input ordering, working directory | [CLI](src/bin/gladterm.rs), [request dispatch](src/main.rs), [sessions](src/session.rs), desktop `wire.rs` | `tests/run.sh tests.test_daemon`, `launch_menu.py` |
 | Agent status in Sessions | [precedence](src/activity.rs), [agents](src/agents.rs), [rule engine](src/rules.rs), [own rules](src/rules/), [upstream rules](vendor/herdr) | `cargo test --release --locked`, `tests/run.sh tests.test_agents` |
-| macOS and Linux differences of the service | [processes](src/process/), [bound helpers](src/bound_child/), [sockets and paths](control/src/platform/) | `tests/run.sh tests.test_daemon tests.test_acp` on both, [macOS guide](docs/macos.md) |
+| Linux, macOS and Windows differences of the service | [processes](src/process/), [terminals](src/pty/), [bound helpers](src/bound_child/), [sockets and paths](control/src/platform/) | `tests/run.sh tests.test_daemon tests.test_acp` on Linux and macOS, `python tests/windows/test_service.py` on Windows, guides for [macOS](docs/macos.md) and [Windows](docs/windows.md) |
+| Windows packages | [script](scripts/package_windows.py), [installer, icon and manifest](packaging/windows/) | [`tests/windows_package.py`](docs/windows.md#build-the-packages) on a disposable computer |
 | Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `tools.py` |
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |
 | Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
@@ -87,7 +88,23 @@ tests/run.sh tests.test_daemon
 
 For the desktop, follow the [GPUI test and Clippy instructions](native-ui/README.md#checks). For example, `native-ui/tests/run.sh native-ui/tests/grid.py` checks keyboard, mouse and clipboard behavior on a private display.
 
-The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, ShellCheck, translation and dependency checks, unit tests and isolated desktop tests. The end-to-end tests are listed in [tests/ci.txt](tests/ci.txt), one command per line after its usual seconds. To run a new test on every push, add a line there. [tests/ci.py](tests/ci.py) spreads them over four runners. Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
+The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, ShellCheck, translation and dependency checks, unit tests and isolated desktop tests. The end-to-end tests are listed in [tests/ci.txt](tests/ci.txt), one command per line after its usual seconds. To run a new test on every push, add a line there. [tests/ci.py](tests/ci.py) spreads them over four runners. A failed run keeps the pictures of its tests for three days.
+
+Tests with the real Codex, Claude Code, OpenCode and ACP bridges are listed in [tests/ci-agents.txt](tests/ci-agents.txt) and run in a job of their own. [tests/agents/install.sh](tests/agents/install.sh) downloads the pinned versions to `target/agents`. A failure in that step comes from the download, not from GladTerm. The tests use temporary home directories and model servers inside the test, without an account, a secret or a network. To run one yourself on Linux x64, build GladTerm, run the script once and copy a line from the list. When you move a pin, change [package.json](tests/agents/package.json) with its lock file, or the version and checksum of OpenCode in the script. Claude Code is not open source. Each run downloads it from its publisher, so never upload these programs as an artifact or keep them in a shared cache.
+
+Some checks still need a person or a special machine:
+
+- [macos.sh](native-ui/tests/macos.sh) and the other Mac tests run in the [macOS workflow](.github/workflows/macos.yml), and [appimage.py](native-ui/tests/appimage.py) runs with the [packages](.github/workflows/preview.yml).
+- [remote_agents.py](native-ui/tests/remote_agents.py) runs only with Codex, as Claude Code calls its service before the menu that this test needs.
+- [opencode_children.py](tests/opencode_children.py) was written for OpenCode 2.0.32 and fails with the pinned 2.6.7, where the parent finishes before its subagent asks for permission.
+- [bash_resize.py](native-ui/tests/bash_resize.py) fails with the Bash 5.3.9 of Ubuntu 26.04, which sends extra backspaces after a resize.
+- [chat_capture.py](native-ui/tests/chat_capture.py) records new prompt samples and checks nothing.
+- The Ghostty engine needs its own build. The `--scale` and `--measure` modes measure time and memory, which vary too much on shared runners.
+- Real accounts, cloud models, a real graphics card and a daily desktop session stay manual.
+
+The [website workflow](.github/workflows/site.yml) builds the site and runs its Chromium tests after a push that changes the site, the documentation or a README file.
+
+Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
 
 Write commits in English. Use three to six lines in the body to explain the change, checks and numerical results. In the pull request, tell reviewers how to try the change and mention any checks you could not run.
 

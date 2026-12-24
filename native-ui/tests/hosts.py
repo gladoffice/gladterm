@@ -177,6 +177,16 @@ def exercise(local, remote, accept, unknown=None):
             x("key", "ctrl+shift+w")
             title("Session 2")
             wait("last tab closes tunnel", lambda: not path.parent.exists())
+        # The closed tab connects again, and its tunnel ends with it as well.
+        x("key", "ctrl+alt+shift+t")
+        with accept():
+            title("Session 1 · workstation")
+            path = forward()[1]
+            command("echo $((n*7))")
+            wait("reopened remote Bash", lambda: "\n42\n" in raw(remote))
+            x("key", "ctrl+shift+w")
+            title("Session 2")
+            wait("tunnel of the reopened tab ends", lambda: not path.parent.exists())
         x("key", "ctrl+shift+h")
         title("Hosts")
         x("type", "unfinished-host")

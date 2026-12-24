@@ -1,10 +1,12 @@
 //! Track an opened log by file identity. Notifications only wake the reader.
 //! Each batch and its revision refer to the same prefix of the file.
+use super::files::{self, Inspect, MetadataExt};
 use anyhow::{Context as _, Result, ensure};
-use std::{fs::File, io::Read, os::unix::fs::MetadataExt, path::Path};
+use std::{fs::File, io::Read, path::Path};
 
 #[cfg_attr(target_os = "macos", path = "log/kqueue.rs")]
-#[cfg_attr(not(target_os = "macos"), path = "log/inotify.rs")]
+#[cfg_attr(target_os = "linux", path = "log/inotify.rs")]
+#[cfg_attr(windows, path = "log/windows.rs")]
 mod system;
 
 pub use crate::event_log::Revision;
@@ -34,8 +36,8 @@ impl<'a> LogFile<'a> {
 
     pub fn managed(&self, after: u64) -> Result<crate::event_log::Batch> {
         let batch = crate::event_log::Batch::read(&self.file, after)?;
-        let current = self.path.symlink_metadata()?;
-        let opened = self.file.metadata()?;
+        let current = files::link_info(self.path)?;
+        let opened = self.file.info()?;
         ensure!(
             current.dev() == opened.dev() && current.ino() == opened.ino(),
             "Event log changed or truncated. Check its source before reopening."
@@ -45,11 +47,8 @@ impl<'a> LogFile<'a> {
 
     pub fn append_to(&mut self, data: &mut Vec<u8>) -> Result<Revision> {
         use crate::event_log::LIMIT;
-        let current = self
-            .path
-            .symlink_metadata()
-            .context("Event log missing. Check Terminal.")?;
-        let opened = self.file.metadata()?;
+        let current = files::link_info(self.path).context("Event log missing. Check Terminal.")?;
+        let opened = self.file.info()?;
         ensure!(
             current.dev() == opened.dev()
                 && current.ino() == opened.ino()

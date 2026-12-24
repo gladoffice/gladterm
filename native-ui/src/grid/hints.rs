@@ -1,5 +1,6 @@
 mod location;
 use super::{Cell, Client, Frame, Grid};
+use crate::speech::Spoken;
 use crate::{
     Mode,
     i18n::msg,
@@ -206,6 +207,7 @@ impl Client {
         Some(
             div()
                 .id("program-hints")
+                .spoken(text.clone())
                 .max_w(px(width * 0.41))
                 .truncate()
                 .text_color(rgb(color))
@@ -232,7 +234,7 @@ impl Client {
             .child(crate::icon!("terminal", 16.));
         for (_, picture) in &frame.pictures {
             bar = bar.child(
-                img(picture.clone())
+                img(picture.frame(true).0.clone())
                     .object_fit(gpui::ObjectFit::Contain)
                     .flex_none()
                     .w(px(90.))
@@ -248,6 +250,8 @@ impl Client {
             bar = bar.child(
                 div()
                     .id(("pty-link", i))
+                    .role(gpui::Role::Link)
+                    .aria_label(uri.clone())
                     .flex_none()
                     .max_w(px(280.))
                     .truncate()

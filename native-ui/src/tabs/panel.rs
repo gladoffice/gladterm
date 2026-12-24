@@ -3,7 +3,10 @@ mod batch;
 mod edits;
 mod sessions;
 use super::{Access, Close, Route, Tabs, docks::Item, wire};
-use crate::i18n::{msg, tr};
+use crate::{
+    button::{first_stop, step, stop},
+    i18n::{msg, tr},
+};
 use batch::{Batch, Confirm};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px, rgb,
@@ -42,6 +45,23 @@ impl Panel {
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
             Self::Error(_) => "GladTerm · Connection failed",
         }
+    }
+
+    /// Whether Tab and the arrows move between the buttons.
+    fn has_buttons(&self) -> bool {
+        self.starts_on_button() || matches!(self, Self::SaveFailed(_))
+    }
+
+    /// The first button loses nothing, so the keyboard starts there.
+    fn starts_on_button(&self) -> bool {
+        matches!(
+            self,
+            Self::ConfirmSessions(..)
+                | Self::DiscardWindow(_)
+                | Self::Detach(_)
+                | Self::EndTab(_)
+                | Self::Error(_)
+        )
     }
 }
 
@@ -192,15 +212,33 @@ impl Tabs {
             .on_click(cx.listener(|tabs, _, w, cx| match &tabs.panel {
                 Some(Panel::ConfirmSessions(..)) => tabs.cancel_confirmation(w, cx),
                 Some(Panel::Unsaved(_)) => tabs.resolve_edits(0, w, cx),
-                _ => tabs.show(w, cx),
+                _ => tabs.dismiss_panel(w, cx),
             }))
             .child(crate::icon!("x", 16.))
     }
 
+    /// Cancel a panel. The keyboard returns to the view that had it.
+    pub(super) fn dismiss_panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.panel_return.take();
+        self.show(w, cx);
+        if let Some(previous) = previous.filter(|focus| focus.is_rendered(w)) {
+            w.focus(&previous, cx);
+            if let Some(item) = self.focused_tool(w, cx) {
+                self.activate_tool(&item, cx);
+            }
+            if self.sessions.focus.contains_focused(w, cx) {
+                w.set_window_title(tr("GladTerm · Sessions"));
+            }
+        }
+    }
+
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        self.view_menu = None;
-        self.launcher = Default::default();
+        self.dismiss_menu(window, cx);
+        self.close_launcher(window, cx);
         if self.panel.is_none() {
+            // The terminal gets the keyboard back without this.
+            let docked = self.focused_tool(window, cx).is_some();
+            self.panel_return = window.focused(cx).filter(|_| docked);
             self.drag = None;
             if let Some((_, page)) = self.active_page() {
                 page.update(cx, |p, cx| p.blur(cx));
@@ -208,9 +246,14 @@ impl Tabs {
         }
         window.set_window_title(tr(panel.title()));
         self.panel_motion = Default::default();
+        let focus = if panel.starts_on_button() {
+            &self.panel_first
+        } else {
+            &self.panel_focus
+        };
+        window.focus(focus, cx);
         self.panel = Some(panel);
         self.search.cancel_typing();
-        window.focus(&self.panel_focus, cx);
         cx.notify();
     }
 
@@ -705,6 +748,23 @@ impl Tabs {
         if matches!(self.panel, Some(Panel::Titles(_))) {
             return self.title_key(key, window, cx);
         }
+        if window.is_window_active() && self.panel.as_ref().is_some_and(Panel::has_buttons) {
+            let k = &key.keystroke;
+            let plain = k.modifiers == gpui::Modifiers::default();
+            let back = k.key == "tab" && k.modifiers == gpui::Modifiers::shift();
+            match k.key.as_str() {
+                // GPUI presses the focused button.
+                "enter" | "space"
+                    if plain && !key.is_held && !self.panel_focus.is_focused(window) =>
+                {
+                    return;
+                }
+                "tab" | "left" | "right" | "up" | "down" if plain || back => {
+                    step(back || matches!(k.key.as_str(), "left" | "up"), window, cx);
+                }
+                _ => {}
+            }
+        }
         cx.stop_propagation();
         if !window.is_window_active() {
             return;
@@ -739,7 +799,7 @@ impl Tabs {
             return;
         }
         if key == "escape" && !matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
-            self.show(window, cx)
+            self.dismiss_panel(window, cx)
         }
     }
 
@@ -815,21 +875,24 @@ impl Tabs {
                     "Check your state directory permissions and available space.",
                 ))
                 .child(
-                    actions().child(button("Close without saving").on_click(cx.listener(
-                        |this, _, w, cx| {
+                    actions().child(stop(button("Close without saving"), cx).on_click(
+                        cx.listener(|this, _, w, cx| {
                             if !this.search_saving(cx) && !this.stop_transfer(w, cx) {
                                 w.remove_window();
                             }
-                        },
-                    ))),
+                        }),
+                    )),
                 ),
             Panel::Error(e) => card
                 .child(title("Could not connect"))
                 .child(tr(e).to_owned())
                 .child(tr("Check the socket and start ./gladterm serve if needed."))
-                .child(actions().child(
-                    button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
-                )),
+                .child(
+                    actions().child(
+                        first_stop(button("Retry list"), &self.panel_first, cx)
+                            .on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
+                    ),
+                ),
             Panel::CheckingClose { .. } => {
                 card.child(title("Checking the foreground application…"))
             }
@@ -904,11 +967,7 @@ impl Tabs {
                         )
                     }
                 };
-                let host = match route.host() {
-                    Some(host) => format!("SSH  {}", host.target),
-                    None if self.launchers.is_some() => tr("This computer").to_owned(),
-                    None => route.path().to_owned(),
-                };
+                let host = self.host_label(route);
                 card.gap_3()
                     .py_3()
                     .child(title(prompt).flex_none())
@@ -920,19 +979,14 @@ impl Tabs {
                             .gap_2()
                             .text_color(rgb(ui.link))
                             .child(summary)
-                            .when(
-                                route.host().is_some() || !matches!(kind, Confirm::End(_)),
-                                |row| {
-                                    row.child(
-                                        div()
-                                            .id("session-host")
-                                            .min_w_0()
-                                            .flex_1()
-                                            .truncate()
-                                            .tooltip(super::toolbar::tip(host.clone()))
-                                            .child(host),
-                                    )
-                                },
+                            .child(
+                                div()
+                                    .id("session-host")
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .tooltip(super::toolbar::tip(host.clone()))
+                                    .child(host),
                             ),
                     )
                     .child(
@@ -964,11 +1018,13 @@ impl Tabs {
                                     .text_color(rgb(ui.muted))
                                     .child(tr("Y   Confirm     Esc   Cancel")),
                             )
-                            .child(button("Cancel").on_click(
-                                cx.listener(|this, _, w, cx| this.cancel_confirmation(w, cx)),
-                            ))
                             .child(
-                                crate::button::button("confirm-sessions", tr(action))
+                                first_stop(button("Cancel"), &self.panel_first, cx).on_click(
+                                    cx.listener(|this, _, w, cx| this.cancel_confirmation(w, cx)),
+                                ),
+                            )
+                            .child(
+                                stop(crate::button::button("confirm-sessions", tr(action)), cx)
                                     .rounded_md()
                                     .py_1()
                                     .px_3()
@@ -992,6 +1048,14 @@ impl Tabs {
             }
         };
         self.panel_motion.wrap(root, content, cx)
+    }
+
+    fn host_label(&self, route: &Route) -> String {
+        match route.host() {
+            Some(host) => format!("SSH  {}", host.target),
+            None if self.launchers.is_some() => tr("This computer").to_owned(),
+            None => route.path().to_owned(),
+        }
     }
 
     pub(super) fn render_sessions(
@@ -1127,24 +1191,43 @@ impl Tabs {
                         .flex()
                         .flex_none()
                         .items_center()
-                        .gap_3()
-                        .when(narrow, |s| s.gap_1())
+                        .gap_1()
                         .child(button("Refresh", || crate::icon!("rotate-cw", 15.))
                             .tooltip(tip(format!("{}    F5", tr("Refresh"))))
                             .on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
-                        .child(div().flex_1())
+                        .child(div().flex_1().min_w_0().flex().when(route.host().is_none(), |row| {
+                            let host = self.host_label(route);
+                            row.child(
+                                super::picker::control(ui, "session-computer", host.clone())
+                                    .min_w_0()
+                                    .px_2()
+                                    .text_color(rgb(ui.link))
+                                    .tooltip(tip(format!("{host}  ·  {}", tr("Hosts"))))
+                                    .map(|s| if narrow {
+                                        s.flex().items_center().h(px(27.)).child(crate::icon!("server", 15.))
+                                    } else {
+                                        s.child(div().truncate().child(host))
+                                    })
+                                    .on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx))),
+                            )
+                        }))
                         .when_some(self.access_target(route,list,cx), |row, current| {
                             let id = current.view.id;
-                            let (action, icon): (_, fn() -> Div) = if current.view.watching() {
-                                ("Take control", || crate::icon!("key", 15.))
+                            let (action, hint, icon): (_, _, fn() -> Div) = if current.view.watching() {
+                                ("Take control", "", || crate::icon!("key", 15.))
                             } else {
-                                ("Release", || crate::icon!("eye", 15.))
+                                (
+                                    "Release",
+                                    tr("Let another window or device control this session. This one keeps watching."),
+                                    || crate::icon!("eye", 15.),
+                                )
                             };
+                            let title = format!("{} · {}    A", tr(action), sessions::session_title(id));
                             row.child(
                                 button(action, icon)
                                     .whitespace_nowrap()
                                     .text_color(rgb(ui.warning))
-                                    .tooltip(tip(format!("{} · {}    A", tr(action), sessions::session_title(id))))
+                                    .tooltip(tip(format!("{title}\n{hint}").trim_end().to_owned()))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
                         })
@@ -1155,7 +1238,7 @@ impl Tabs {
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),
                         ),
                 )
-                .when(route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
+                .when(narrow && route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))

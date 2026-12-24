@@ -1,7 +1,10 @@
 //! An explicit Git index workflow. Commands operate on one literal path or
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
-use super::{Document, check_filters, git, git_base, patch_document, run, run_output, tr};
+use super::{
+    Document, check_filters, foreign_filter, git, git_base, home, patch_document, run, run_output,
+    tr,
+};
 pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
     fs,
@@ -66,11 +69,7 @@ fn changed() -> String {
 fn config(mut cmd: Command) -> Command {
     cmd.env_remove("GIT_CONFIG_GLOBAL")
         .env_remove("GIT_CONFIG_NOSYSTEM");
-    for key in ["HOME", "XDG_CONFIG_HOME"] {
-        if let Some(value) = std::env::var_os(key) {
-            cmd.env(key, value);
-        }
-    }
+    cmd.envs(home());
     cmd
 }
 
@@ -108,9 +107,7 @@ pub(in crate::views) fn location(folder: &Path) -> Result<(PathBuf, PathBuf), St
     };
     if !root.is_absolute()
         || !dir.is_absolute()
-        || !folder
-            .canonicalize()
-            .is_ok_and(|path| path.starts_with(&root))
+        || !crate::platform::files::canonicalize(folder).is_ok_and(|path| path.starts_with(&root))
     {
         return Err(unsupported());
     }
@@ -434,10 +431,10 @@ mod tests {
         let dir = repository();
         let root = dir.path();
         let sub = root.join("src");
+        let path = if cfg!(windows) { "[a]" } else { ":(glob)*" };
         fs::create_dir(&sub).unwrap();
-        fs::write(root.join(":(glob)*"), "first\n").unwrap();
+        fs::write(root.join(path), "first\n").unwrap();
         fs::write(sub.join("untouched"), "untracked\n").unwrap();
-        let path = ":(glob)*";
         let repo = Repo::load(&sub).unwrap();
         assert_eq!(repo.branch, "main");
         let index = find(&repo, Group::Untracked, path);
@@ -468,8 +465,8 @@ mod tests {
             git_at(root, &["log", "-1", "--format=%s"]),
             "Initial message\n"
         );
-        assert_eq!(git_at(root, &["ls-files"]), ":(glob)*\n");
-        assert_eq!(git_at(root, &["show", "HEAD::(glob)*"]), "first\n");
+        assert_eq!(git_at(root, &["ls-files"]), format!("{path}\n"));
+        assert_eq!(git_at(root, &["show", &format!("HEAD:{path}")]), "first\n");
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "second\n");
         let repo = Repo::load(root).unwrap();
         repo.apply(&Action::Toggle(find(&repo, Group::Changes, path)))
@@ -538,6 +535,7 @@ mod tests {
             let home = tempdir().unwrap();
             let status = Command::new(std::env::current_exe().unwrap())
                 .env_clear()
+                .envs(crate::platform::process::needed())
                 .env("HOME", home.path())
                 .env("GLADTERM_HOOK_TEST_HOME", home.path())
                 .args([
@@ -564,6 +562,36 @@ mod tests {
         hook("pre-push");
         Repo::load(root).unwrap().apply(&commit).unwrap();
         assert_eq!(git_at(root, &["log", "-1", "--format=%s"]), "Update\n");
+    }
+
+    #[test]
+    fn a_folder_without_a_repository_and_a_missing_one_say_why() {
+        let dir = tempdir().unwrap();
+        let error = |folder: &Path| Repo::load(folder).err().unwrap();
+        assert_eq!(
+            error(dir.path()),
+            tr("This folder is not in a Git repository. Choose another folder.")
+        );
+        let missing = dir.path().join("missing");
+        assert!(error(&missing).contains(&missing.display().to_string()));
+        assert!(!error(&missing).contains("Cannot start Git"));
+    }
+
+    #[test]
+    fn a_folder_that_loses_its_repository_reports_the_outer_root() {
+        let dir = repository();
+        let root = dir.path().canonicalize().unwrap();
+        let nested = root.join("nested");
+        fs::create_dir(&nested).unwrap();
+        git_at(&nested, &["init", "-q"]);
+        fs::write(nested.join("inner"), "text").unwrap();
+        let repo = Repo::load(&nested).unwrap();
+        assert_eq!(repo.root, nested);
+        fs::rename(nested.join(".git"), root.join("moved")).unwrap();
+        // A list from before never writes to the outer repository.
+        assert!(repo.apply(&Action::Toggle(0)).is_err());
+        assert_eq!(git_at(&root, &["ls-files"]), "");
+        assert_eq!(Repo::load(&nested).unwrap().root, root);
     }
 
     #[test]

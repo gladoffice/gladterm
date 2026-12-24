@@ -4,15 +4,22 @@
 mod acp;
 #[path = "../../bound_child.rs"]
 mod bound_child;
+mod console;
+#[path = "../../ending.rs"]
+mod ending;
 mod history;
 #[path = "../../../shared/journal.rs"]
 mod journal;
+#[path = "../../../shared/local_socket.rs"]
+mod local_socket;
 mod permission;
 mod status;
 
 use acp::{Command, Event, Reply, Review, Status};
+use console::Quiet;
 use gladterm_control::Note;
 use journal::{Journal, Kind};
+use local_socket::{UnixListener, UnixStream};
 use permission::Pending;
 use serde_json::{Value, json};
 use std::{
@@ -24,7 +31,6 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::{UnixListener, UnixStream},
     process::{ChildStdin, ChildStdout},
     time::{Instant, sleep_until, timeout},
 };
@@ -578,12 +584,7 @@ enum Launch {
 }
 
 async fn run() -> Result<()> {
-    // Diagnostics are read-only even for a terminal attached over the wire.
-    // Ctrl-S must not block the single RPC task on its next status line.
-    use rustix_openpty::rustix::termios::{self, InputModes, LocalModes, OptionalActions};
-    use termios::SpecialCodeIndex as Key;
-    use tokio::signal::unix::{SignalKind, signal};
-    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut interrupt = ending::interrupt()?;
     let mut args = env::args_os().skip(1);
     let first = args.next().ok_or("Choose a project directory.")?;
     if first == "--check" || first == "--list-sessions" {
@@ -617,20 +618,9 @@ async fn run() -> Result<()> {
         None
     };
     let inline = env::var_os("GLADTERM_INLINE").is_some();
-    let original = termios::tcgetattr(io::stdin())?;
-    let mut tty = original.clone();
-    tty.input_modes.remove(InputModes::IXON);
-    tty.local_modes.remove(LocalModes::ECHO);
-    tty.local_modes.set(LocalModes::ISIG, inline);
-    if inline {
-        tty.special_codes[Key::VINTR] = 3;
-        tty.special_codes[Key::VQUIT] = 0;
-        tty.special_codes[Key::VSUSP] = 0;
-    }
-    termios::tcsetattr(io::stdin(), OptionalActions::Now, &tty)?;
+    let console = Quiet::start(inline)?;
     let result = serve(Launch::Chat { inline, resume }, &dir, args, &mut interrupt).await;
-    // Never let queued diagnostics keystrokes reach the shell.
-    termios::tcsetattr(io::stdin(), OptionalActions::Flush, &original)?;
+    console.end()?;
     result
 }
 
@@ -638,7 +628,7 @@ async fn serve(
     launch: Launch,
     dir: &Path,
     mut args: impl Iterator<Item = std::ffi::OsString>,
-    interrupt: &mut tokio::signal::unix::Signal,
+    interrupt: &mut ending::Interrupt,
 ) -> Result<()> {
     let program = args.next().ok_or("Choose an ACP agent.")?;
     let log = Log(Journal::open(&dir.join("events.jsonl"))?);
@@ -679,7 +669,7 @@ async fn serve(
         log,
         note: Some(dir.to_owned()),
     };
-    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
+    let mut hangup = ending::hangup()?;
     let result = match launch {
         Launch::List(query) => tokio::select! {
             _ = interrupt.recv() => Ok(()),
@@ -731,7 +721,7 @@ async fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::MetadataExt};
+    use std::fs;
 
     #[test]
     fn rolling_preserves_absolute_offsets_turn_numbers_and_last_prior_status() {
@@ -782,9 +772,10 @@ mod tests {
             log.append(Event::Finished("end_turn".into())).unwrap();
         }
         assert_eq!(rolls, 3);
+        let number = |info: fs::Metadata| gladterm_control::file::identity(&info).1;
         assert_eq!(
-            file.as_file().metadata().unwrap().ino(),
-            fs::metadata(file.path()).unwrap().ino()
+            number(file.as_file().metadata().unwrap()),
+            number(fs::metadata(file.path()).unwrap())
         );
     }
 }

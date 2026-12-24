@@ -653,6 +653,17 @@ impl Tabs {
                 .find(|(_, k)| k.eq_ignore_ascii_case(key))
         {
             self.toggle_menu(field, w, cx);
+        } else if plain && matches!(key, "left" | "right") && !focused {
+            // Fold the group of the selected row, or open all of them.
+            if key == "right" {
+                picker.folded.clear();
+            } else if let Some(title) = current.and_then(|i| picker.filters.group(&list.entries[i]))
+            {
+                picker.folded.insert(title);
+            }
+            picker.rebuild(list);
+            picker.reveal();
+            cx.notify();
         } else if plain && !e.is_held && key == "i" {
             self.reverse_sessions(w, cx);
         } else if plain

@@ -38,7 +38,10 @@ fn window() -> Build {
 
 /// Ask the program next to this window. An update replaces it on disk.
 fn installed(bin: Option<PathBuf>) -> Option<Build> {
-    let output = std::process::Command::new(bin?.join("gladterm"))
+    let program = bin?.join(gladterm_control::program_name("gladterm"));
+    let mut cmd = std::process::Command::new(program);
+    gladterm_control::without_console(&mut cmd);
+    let output = cmd
         .arg("--version")
         .stdin(std::process::Stdio::null())
         .output()

@@ -1,7 +1,10 @@
 //! End every session and start the installed service. It speaks only the
 //! requests that every earlier service knows.
 use super::{Result, call, lock_runtime, skill::started_by_agent, start_local, stop_idle};
-use gladterm_control::commands::{Call, Code, Failure, restart::Restart};
+use gladterm_control::{
+    commands::{Call, Code, Failure, restart::Restart},
+    program_name,
+};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -21,7 +24,7 @@ fn ids(sessions: &[Value]) -> Vec<u64> {
 /// End the sessions that the user has seen. A session that started since then
 /// stops the restart before anything ends.
 pub fn service(bin: &Path, socket: &Path, instance: &str, confirmed: &[u64]) -> Result<()> {
-    let program = bin.join("gladtermd");
+    let program = bin.join(program_name("gladtermd"));
     if !program.is_file() {
         return Err(format!(
             "Missing {}. Reinstall GladTerm. Nothing was ended.",
@@ -90,7 +93,11 @@ fn describe(socket: &Path, session: &Value) -> String {
 pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Value, Failure> {
     let failed = |e: Box<dyn std::error::Error>| Failure::new(Code::Failed, e.to_string());
     let own = gladterm_control::runtime_dir()?.join("control");
-    if socket.canonicalize().ok() != own.canonicalize().ok() {
+    // Windows cannot resolve the path of a socket itself.
+    let folder = |path: &Path| path.parent()?.canonicalize().ok();
+    if socket.file_name() != own.file_name()
+        || folder(socket).is_none_or(|dir| Some(dir) != folder(&own))
+    {
         return Err(Failure::denied(
             "This restarts only the local service. Run it on its own computer without --socket.",
         ));

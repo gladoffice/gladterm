@@ -265,6 +265,9 @@ impl Conversation {
         let text = StyledText::new(SharedString::from(entry.text.clone()));
         div()
             .id(("conversation-message", index))
+            .role(gpui::Role::ListItem)
+            .aria_label(format!("{}: {}", self.author(entry), entry.text))
+            .aria_selected(self.marked.contains(&index))
             .w_full()
             .px_3()
             .py_2()

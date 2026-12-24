@@ -339,6 +339,7 @@ impl Tabs {
         self.input_menu = None;
         self.drag = None;
         self.zoomed = None;
+        self.remember_closed(&remove, cx);
         self.docks = docks::Docks::new(self.docks.project.clone());
         self.remove_pages(&remove, w, cx);
     }
@@ -521,7 +522,7 @@ impl Tabs {
                     }
                 }
                 if needs_shell {
-                    this.restore_docks(layout.docks);
+                    this.restore_docks(layout.docks, cx);
                     return this.connect(None, Placement::First(layout.instance), window, cx);
                 }
                 this.adopt(*layout, true, HashMap::new(), sessions, window, cx);
@@ -542,7 +543,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         if docks {
-            self.restore_docks(layout.docks);
+            self.restore_docks(layout.docks, cx);
         } else {
             self.remember_views(layout.docks);
         }

@@ -366,11 +366,9 @@ pub(in crate::tabs) fn check_agent(
 ) -> Result<String> {
     let program = program(&agent)?;
     let helper = helper.ok_or_else(|| anyhow::anyhow!("gladterm-acp"))?;
-    let out = std::process::Command::new(helper)
-        .arg("--check")
-        .arg(program)
-        .args(agent.args)
-        .output()?;
+    let mut cmd = std::process::Command::new(helper);
+    gladterm_control::without_console(&mut cmd);
+    let out = cmd.arg("--check").arg(program).args(agent.args).output()?;
     ensure!(
         out.status.success(),
         "{}",

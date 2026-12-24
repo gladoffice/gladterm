@@ -23,7 +23,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         let dest = target.and_then(|_| self.groups.get(self.group).map(|g| g.selected));
         // There is one Inbox in a window. Choosing it again moves it.
         let source = match self.tool_id(&item) {

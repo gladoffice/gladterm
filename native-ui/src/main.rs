@@ -1,5 +1,7 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
 #![deny(unsafe_code)]
+// Windows would open a console next to the window.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 mod agents;
 mod button;
 mod capture;
@@ -30,8 +32,11 @@ mod plugins;
 mod project_search;
 mod rules;
 mod spacing;
+mod speech;
 
 mod scrollbar;
+#[path = "../../shared/sixel.rs"]
+mod sixel;
 mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;
@@ -52,6 +57,7 @@ use platform::{
     input::{InputMethod, Switch},
     shortcuts::switches_chat,
 };
+use speech::Spoken;
 use std::rc::Rc;
 use tabs::{Action, Tabs};
 use wire::{Access, Foreground, Frame, View};
@@ -100,6 +106,8 @@ enum Mode {
         seq: u64,
         preview: String,
         data: Vec<u8>,
+        /// Enter pastes. It cancels until the user selects Paste once.
+        paste: bool,
     },
     // Queueing a paste is not acceptance by the daemon. A following Enter
     // must not reach a changed prompt while the sequence check is pending.
@@ -121,6 +129,8 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
+    // Enter answered a paste review. Its repeats must not submit the line.
+    answered_review: bool,
     // The connection dropped before a prompt or paste was confirmed.
     unconfirmed: bool,
     route: tabs::Route,
@@ -129,6 +139,8 @@ struct Client {
     viewport: Option<(usize, usize)>,
     size_hint: Option<Task<()>>,
     cursor_timer: Option<Task<()>>,
+    /// Waits for the next frame of a picture in the grid.
+    picture_timer: Option<Task<()>>,
 
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
@@ -141,6 +153,8 @@ struct Client {
     conversation: ChatView,
     notice: String,
     agent: tabs::Memory,
+    /// Only while assistive technology is active.
+    speech: Option<Box<speech::Speech>>,
 }
 
 // GPUI uses one XIM context for this window. A saved Fcitx configuration
@@ -396,14 +410,8 @@ impl Client {
             self.grid.copied_at = Some(std::time::Instant::now());
             self.accept_copy(window, cx);
         }
-        for (_, img) in &self.frame.pictures {
-            if !frame
-                .pictures
-                .iter()
-                .any(|(_, p)| std::sync::Arc::ptr_eq(img, p))
-            {
-                cx.drop_image(img.clone(), Some(window))
-            }
+        for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
+            cx.drop_image(image, Some(window))
         }
         if self.change_inline(&frame, window, cx)
             && matches!(self.mode, Mode::Sleeping)
@@ -484,6 +492,7 @@ impl Client {
                 seq,
                 preview,
                 data,
+                paste: false,
             },
             window,
             cx,
@@ -560,7 +569,12 @@ impl Client {
             cx.notify();
         }
         let k = &e.keystroke;
-        if !self.active || !window.is_window_active() || matches!(self.mode, Mode::Sending { .. }) {
+        self.answered_review &= e.is_held;
+        if !self.active
+            || !window.is_window_active()
+            || self.answered_review
+            || matches!(self.mode, Mode::Sending { .. })
+        {
             cx.stop_propagation();
             return;
         }
@@ -621,6 +635,28 @@ impl Client {
             }
             cx.stop_propagation();
             return;
+        }
+        if let Mode::Review { paste, .. } = &mut self.mode {
+            let plain = k.modifiers == gpui::Modifiers::default();
+            let shift = k.modifiers == gpui::Modifiers::shift();
+            match k.key.as_str() {
+                "left" | "right" if plain => *paste = k.key == "right",
+                "tab" if plain || shift => *paste = !*paste,
+                "enter" if plain && !e.is_held => {
+                    let paste = *paste;
+                    self.answered_review = true;
+                    if paste {
+                        self.confirm(window, cx);
+                    } else {
+                        self.show_grid(window, cx);
+                    }
+                }
+                _ => {}
+            }
+            if matches!(k.key.as_str(), "left" | "right" | "tab" | "enter") {
+                cx.notify();
+                return cx.stop_propagation();
+            }
         }
         let key = if switches_chat(k) { "f6" } else { &k.key };
         match key {
@@ -722,6 +758,7 @@ impl Client {
 impl Render for Client {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.update_blink(window, cx);
+        self.update_speech(window, cx);
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();
         let root = div()
@@ -741,9 +778,16 @@ impl Render for Client {
             .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(px(f32::from(prefs.ui_size)))
             .line_height(px(22.));
+        // An open menu claims the focus in place of the element that has it.
+        let draft = self.conversation.editor.read(cx);
+        let menu_focus = window.focused(cx).filter(|focus| {
+            self.menu.is_some()
+                && [&self.focus, &draft.focus, self.conversation.focus()].contains(&focus)
+        });
+        draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
         let root = if self.in_chat() {
             root.when_some(self.attachments(cx), |root, items| root.child(items))
-                .child(self.render_chat(cx))
+                .child(self.render_chat(menu_focus.as_ref(), cx))
         } else if matches!(self.mode, Mode::Chat(_)) {
             root
         } else {
@@ -767,6 +811,8 @@ impl Render for Client {
             };
             (!state.is_empty()).then(|| {
                 div()
+                    .id("meter")
+                    .when(self.speech.is_some(), |s| s.spoken(state.clone()))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -792,8 +838,9 @@ impl Render for Client {
             None => &self.notice,
         };
         let grip = self.footer_grip(cx);
+        let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));
         root.when_some(self.menu.as_deref(), |root, menu| {
-            root.child(menu.render(cx))
+            root.child(menu.render(menu_focus.as_ref(), cx))
         })
         .child(
             prefs
@@ -838,6 +885,10 @@ impl Render for Client {
                         .when(self.handoff.is_some(), |s| {
                             s.text_color(rgb(theme.ui().warning))
                         })
+                        .id("status")
+                        .when(self.speech.is_some() && !notice.is_empty(), |s| {
+                            s.spoken(tr(notice).to_owned())
+                        })
                         .child(tr(notice).to_owned()),
                 )
                 .when_some(self.report_hint(width, cx), |footer, hint| {
@@ -852,6 +903,32 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
+    #[cfg(windows)]
+    let command = platform::process::use_console();
+    #[cfg(windows)]
+    if let Err(e) = gladterm_control::refuse_elevated() {
+        if command {
+            return Err(e.into());
+        }
+        // Without the settings, which every program of the user can change.
+        i18n::set_language(i18n::Language::default());
+        return platform::window::windows::report(Err(anyhow::anyhow!(
+            i18n::tr(&e.to_string()).to_owned()
+        )));
+    }
+    #[cfg(windows)]
+    if !command {
+        platform::process::keep_log();
+        return platform::window::windows::report(match std::env::args_os().len() {
+            // Started from Explorer. The service opens the window.
+            1 => platform::process::start_service(),
+            _ => run(),
+        });
+    }
+    run()
+}
+
+fn run() -> Result<()> {
     platform::process::limit_heap();
     let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID]]";
     let mut args = std::env::args().skip(1).peekable();
@@ -879,7 +956,7 @@ fn main() -> Result<()> {
             "--project" => {
                 // Previews and file operations never follow links below the root.
                 let path = std::path::absolute(args.next().context(usage)?)?;
-                project = path.canonicalize().unwrap_or(path);
+                project = platform::files::canonicalize(&path).unwrap_or(path);
             }
             "--watch" => access = Access::Watch,
             "--temporary" => temporary = true,
@@ -922,6 +999,9 @@ fn main() -> Result<()> {
     let (app, rasterizer) = platform::text::application();
     app.run(move |cx: &mut App| {
         cx.set_global(rasterizer);
+        // Windows shows notifications only of applications it knows.
+        #[cfg(windows)]
+        cx.set_app_identity(app_id, "GladTerm");
         file_index::manager::start();
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");

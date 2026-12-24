@@ -1,0 +1,55 @@
+[workspace]
+
+[package]
+name = "gladterm-start"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+autobins = false
+
+[features]
+# Stand-ins to test the packages before the real programs run on Windows.
+placeholder = []
+
+[[bin]]
+name = "gladterm-start"
+path = "src/start.rs"
+
+[[bin]]
+name = "gladterm"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[[bin]]
+name = "gladtermd"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[[bin]]
+name = "gladterm-adapter"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[[bin]]
+name = "gladterm-acp"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[[bin]]
+name = "gladterm-codex"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[[bin]]
+name = "gladterm-claude"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[[bin]]
+name = "gladterm-ui"
+path = "src/placeholder.rs"
+required-features = ["placeholder"]
+
+[profile.release]
+strip = "debuginfo"

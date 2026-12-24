@@ -214,34 +214,41 @@ impl Style {
     fn images(&self, frame: &Frame, number: usize, below: bool, cw: usize, row: &mut RgbImage) {
         let ch = row.height() as usize;
         for p in &frame.terminal.images {
-            let y = number as i64 - i64::from(p.y);
-            if (p.z < 0) != below
-                || p.x >= frame.cols
-                || y < 0
-                || y as usize >= p.rows
-                || p.cols > 4096
-                || p.rows > 4096
-            {
+            if (p.z < 0) != below || !super::pictures::valid(p, frame) {
                 continue;
             }
             let Some((_, image)) = frame.pictures.iter().find(|(k, _)| *k == p.key) else {
                 continue;
             };
-            let Some(bytes) = image.as_bytes(0) else {
+            let Some(bytes) = image.frame(false).0.as_bytes(0) else {
                 continue;
             };
             let width = p.width as usize;
             let height = p.height as usize;
-            if width > 8192 || height > 8192 || bytes.len() != 4 * width * height {
+            if width * height == 0 || bytes.len() != 4 * width * height {
                 continue;
             }
+            let view = p.view();
+            // The pixel of the picture below the middle of a pixel on the screen.
+            let source = |at: usize, cell: f32, first: f32, axis: usize, side: usize| {
+                let start = (first + view.area[axis]) * cell;
+                let done = (at as f32 + 0.5 - start) / (view.area[axis + 2] * cell);
+                let pixel = view.part[axis] + done * view.part[axis + 2];
+                ((0. ..1.).contains(&done) && pixel >= 0.).then(|| (pixel as usize).min(side - 1))
+            };
+            let cells = p.x..(p.x + p.cols).min(frame.cols);
             for dy in 0..ch {
-                let sy = (y as usize * ch + dy) * height / (p.rows * ch);
-                for dx in 0..p.cols.min(frame.cols - p.x) * cw {
-                    let sx = dx * width / (p.cols * cw);
+                let y = number * ch + dy;
+                let Some(sy) = source(y, ch as f32, p.y as f32, 1, height) else {
+                    continue;
+                };
+                for x in cells.start * cw..cells.end * cw {
+                    let Some(sx) = source(x, cw as f32, p.x as f32, 0, width) else {
+                        continue;
+                    };
                     let at = (sy * width + sx) * 4;
                     blend(
-                        row.get_pixel_mut((p.x * cw + dx) as u32, dy as u32),
+                        row.get_pixel_mut(x as u32, dy as u32),
                         Rgb([bytes[at + 2], bytes[at + 1], bytes[at]]),
                         bytes[at + 3],
                     );

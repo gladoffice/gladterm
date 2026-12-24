@@ -2,6 +2,7 @@
 //! coordinates; neither the composer nor the live footer is part of that list.
 use super::{ChatView, Client, Gutter, Rc};
 use crate::i18n::{msg, tr};
+use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
 use crate::{
     Handoff,
@@ -9,8 +10,8 @@ use crate::{
 };
 use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
-    App, ClipboardItem, Context, Div, FontWeight, MouseButton, Window, div, prelude::*, px, rgb,
-    size,
+    App, ClipboardItem, Context, Div, FontWeight, MouseButton, Window, accesskit::Live, div,
+    prelude::*, px, rgb, size,
 };
 use pulldown_cmark::Alignment;
 
@@ -184,15 +185,20 @@ impl ChatView {
         };
         let tool = badge.is_some();
         let background = if tool { theme.tab } else { theme.chat };
-        let title = if user || notice {
-            tr(&section.title).to_owned()
-        } else if tool || work {
-            section.title.clone()
-        } else {
-            h.title.clone()
+        let title = self.speaker(section, &h.title).to_owned();
+        let state = match section.kind {
+            SectionKind::Activity { state } => {
+                format!("{title} · {}", tr(super::sections::activity_badge(state).0))
+            }
+            _ => title.clone(),
         };
         let mut bar = div()
             .id(("message", index))
+            .when(!tool && !quiet, |s| {
+                s.role(gpui::Role::Heading)
+                    .aria_level(2)
+                    .aria_label(title.clone())
+            })
             .w_full()
             .flex()
             .items_center()
@@ -214,6 +220,9 @@ impl ChatView {
             .min_w_0();
         let heading = div()
             .id("fold-message")
+            .role(gpui::Role::Button)
+            .aria_label(state)
+            .aria_expanded(!folded)
             .cursor_pointer()
             .flex()
             .flex_1()
@@ -340,7 +349,7 @@ impl ChatView {
         alignment: [Alignment; 8],
         widths: [u8; 8],
         cx: &Context<Client>,
-    ) -> gpui::AnyElement {
+    ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<Preferences>();
         let font = f32::from(prefs.chat_size);
         let theme = *prefs.colors();
@@ -416,7 +425,6 @@ impl ChatView {
         }
         self.selectable(row, cells, spans, cx)
             .id(("table-row", row))
-            .into_any()
     }
     pub(super) fn message_line(
         &self,
@@ -519,7 +527,12 @@ impl Client {
         cx.notify();
     }
 
-    pub(crate) fn render_chat(&mut self, cx: &mut Context<Self>) -> Div {
+    /// `menu` is the focus that an open menu has taken over.
+    pub(crate) fn render_chat(
+        &mut self,
+        menu: Option<&gpui::FocusHandle>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let chat = self.chat.as_ref().unwrap();
         let h = &chat.harness;
         let s = chat.state;
@@ -628,6 +641,10 @@ impl Client {
             .child(
                 div()
                     .id("chat-status")
+                    .role(gpui::Role::Button)
+                    .aria_label(status)
+                    .aria_expanded(chat.details_open)
+                    .announced(Live::Polite)
                     .tooltip(crate::tabs::tip(tr("Adapter")))
                     .cursor_pointer()
                     .flex()
@@ -649,6 +666,8 @@ impl Client {
             .when(!detail.is_empty() && detail != status, |row| {
                 row.child(
                     div()
+                        .id("chat-detail")
+                        .spoken(detail)
                         .min_w_0()
                         .truncate()
                         .text_size(crate::theme::ui_text(cx))
@@ -762,6 +781,9 @@ impl Client {
         if let Some(message) = chat.live.as_ref().and_then(|live| live.issue.as_ref()) {
             root = root.child(
                 div()
+                    .id("chat-issue")
+                    .spoken(message.clone())
+                    .announced(Live::Assertive)
                     .flex_none()
                     .px_5()
                     .py_2()
@@ -801,7 +823,12 @@ impl Client {
                     }),
                 ))
         } else {
-            messages.child(self.conversation.scroller(side, cx))
+            messages.child(self.conversation.scroller(
+                side,
+                self.speech.is_some(),
+                menu == Some(self.conversation.focus()),
+                cx,
+            ))
         });
         root = root.children(self.conversation.queued(pad + side, cx));
         let terminal_colors = cx.global::<Preferences>().terminal();
@@ -1160,6 +1187,9 @@ impl Client {
                     actions = actions.child(
                         div()
                             .id(if can_send { "send" } else { "send-paused" })
+                            .role(gpui::Role::Button)
+                            .aria_label(tr("Send"))
+                            .when(!can_send, |s| s.aria_description(hint))
                             .rounded_lg()
                             .flex()
                             .flex_none()

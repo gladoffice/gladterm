@@ -52,7 +52,7 @@ cargo build --release --locked
 
 点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框的顶部，可以查看后面仍在刷新的窗格。搜索和命令面板在独立窗口中打开，可以移到一旁。
 
-- 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**会话**、**Git**和**收件箱**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
+- 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**会话**、**Git**和**收件箱**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。**文件**和**Git**的地址行写明所在的电脑、文件夹和分支，点击电脑图标可[同时更换两者的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
 
 在Mac上，这些快捷键大多用Command代替Ctrl，例如按**Command+N**打开新窗口。**Ctrl+Tab**保持不变。不同的按键请查看[macOS键盘表](docs/macos.md#keyboard)。
@@ -123,7 +123,7 @@ cargo build --release --locked
 
 可在文件的位置菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 
-在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。地址栏上方的视图按钮可切换[图标、列表和详细视图](docs/guide/workspace.md#icons-list-and-details)，详细视图可按列排序。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定目录**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上，确认后即可移动，点**撤销**可移回原处。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，键盘焦点留在文件列表，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
+在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。地址栏上方的视图按钮可切换[图标、列表和详细视图](docs/guide/workspace.md#icons-list-and-details)，详细视图可按列排序。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定文件夹**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上，确认后即可移动，点**撤销**可移回原处。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，键盘焦点留在文件列表，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
@@ -132,7 +132,7 @@ cargo build --release --locked
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
 
-默认终端支持Kitty直接传输的静态RGB、RGBA和PNG图片以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
+默认终端可显示[图片](docs/guide/terminal.md#show-pictures)，支持SIXEL、Kitty图形协议（含动画和Unicode占位符）以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、99、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
 
 ## 从Shell或智能体控制GladTerm
 
@@ -147,7 +147,7 @@ cargo build --release --locked
 
 `./gladterm --help`列出所有命令组，[命令参考](docs/commands.md)列出全部选项。在脚本中请加`--json`。旧的`gladterm cli`命令仍可使用。
 
-AI智能体也用同一套命令。智能体要读取其他终端、向其中输入、启动程序、更改设置或结束会话时，GladTerm会[先询问你](docs/cli.md#permissions-of-agents)。这能防止误操作，但拦不住以你的用户身份运行的恶意程序。运行`gladterm skill --install claude`或`gladterm skill --install codex`，可让智能体学会这些命令。
+AI智能体也用同一套命令。智能体要读取其他终端、向其中输入、启动程序、更改设置或结束会话时，GladTerm会[先询问你](docs/cli.md#permissions-of-agents)。这能防止误操作，但拦不住以你的用户身份运行的恶意程序。运行`gladterm skill --install claude`或`gladterm skill --install codex`，可让智能体学会这些命令。之后也可以让它[更改GladTerm](docs/guide/configuration.md#let-an-agent-change-gladterm)，例如字体或快捷键。
 
 [示例脚本](examples/window.lua)会新建一个名为**Development**的标签页，里面有三个Shell。用`./gladterm lua examples/window.lua "$PWD"`运行。
 
@@ -246,7 +246,7 @@ print("Starting " .. argv[1])
 ./gladterm attach 1
 ```
 
-**交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。在原窗口按**Ctrl+Shift+O**，点**释放**，再到旁观窗口点**接管**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会释放控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个服务。另见[手机访问](mobile/README.md)。
+**交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。在原窗口按**Ctrl+Shift+O**，点**交出控制权**，再到旁观窗口点**接管**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会交出控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个服务。另见[手机访问](mobile/README.md)。
 
 如果只需在另一台电脑或手机上[临时查看终端文字](docs/remote.md#pair-without-ssh)，按**Ctrl+Shift+H**，选择**共享这台电脑**。同一网络选**局域网**，跨网络选[Cloudflare Tunnel](docs/remote.md#use-your-own-cloudflare-tunnel)。没有域名也可以试用，在主机上运行`cloudflared tunnel --url http://127.0.0.1:7676`，填入临时的`trycloudflare.com`域名即可。建议先选只读，私下发送一次性邀请，用完停止共享并关闭隧道。
 

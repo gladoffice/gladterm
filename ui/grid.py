@@ -293,8 +293,12 @@ class Grid(Gtk.DrawingArea):
 
     def _mouse(self, event, button, release=False):
         y, x = self._cell(event)
+        pixels = "sgr_pixels" in self.modes
+        if pixels:
+            y = max(0, min(self.rows * CH - 1, int(event.y)))
+            x = max(0, min(self.cols * CW - 1, int(event.x)))
         mods = 8 * bool(event.state & ALT) + 16 * bool(event.state & CTRL)
-        if "sgr_mouse" in self.modes:
+        if pixels or "sgr_mouse" in self.modes:
             end = "m" if release else "M"
             self.send(f"\x1b[<{button + mods};{x + 1};{y + 1}{end}".encode())
         elif x < 223 and y < 223:

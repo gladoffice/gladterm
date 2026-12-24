@@ -216,8 +216,8 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
         ".claude/projects/demo/session.jsonl",
         &[row.clone(), row],
     );
-    std::os::unix::fs::symlink(&path, path.with_file_name("link.jsonl")).unwrap();
-    std::os::unix::fs::symlink(path.parent().unwrap(), home.join(".claude/projects/linked"))
+    crate::platform::files::symlink(&path, path.with_file_name("link.jsonl")).unwrap();
+    crate::platform::files::symlink(path.parent().unwrap(), home.join(".claude/projects/linked"))
         .unwrap();
     assert_eq!(find(home, "query", None).len(), 2);
     let cancel = AtomicBool::new(false);

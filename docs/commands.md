@@ -241,7 +241,7 @@ Permission: layout
 | JSON field | Meaning |
 |---|---|
 | `window` | Number of the window |
-| `tabs` | One entry per tab: tab, title, name, active, pane, panes, sessions, tool |
+| `tabs` | One entry per tab: tab, title, name, color, active, pane, panes, sessions, tool |
 
 #### tab new
 
@@ -466,6 +466,86 @@ Options
 
 Permission: layout
 ```
+
+#### tab color
+
+```text
+Usage: gladterm tab color COLOR [OPTIONS]
+Give a tab a color.
+
+Arguments
+  COLOR                    Name of the color, or none. One of none, red, yellow, green, blue, purple.
+
+Options
+  --current                The caller's own pane, the default inside GladTerm
+  --pane N                 A pane number from pane list
+  --session N              A session number
+  --tab N                  A tab by its position, from 1
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+Permission: layout
+```
+
+#### tab duplicate
+
+```text
+Usage: gladterm tab duplicate [OPTIONS]
+Open a copy of a tab beside it.
+
+The copy has the same folders, splits, title and color. Terminals start a new
+shell and agents a new conversation. Programs and commands that ran in a shell
+do not start again. Copying an agent needs the input permission.
+
+Options
+  --current                The caller's own pane, the default inside GladTerm
+  --pane N                 A pane number from pane list
+  --session N              A session number
+  --tab N                  A tab by its position, from 1
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+JSON fields: window, tab, pane, session, active
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `window` | Number of the window |
+| `tab` | Position in the window, from 1 |
+| `pane` | The selected pane |
+| `session` | The session in that pane, or null for a tool |
+| `active` | Whether the tab is visible in its window |
+
+#### tab reopen
+
+```text
+Usage: gladterm tab reopen [OPTIONS]
+Open the tab that was closed last in this window.
+
+Sessions that still run come back. Others start a new shell in the same folder,
+and agents continue their saved conversation when the tab is shown, which needs
+the input permission. A window remembers its last 10 closed tabs until it closes.
+
+Options
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+JSON fields: window, tab, pane, session, active
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `window` | Number of the window |
+| `tab` | Position in the window, from 1 |
+| `pane` | The selected pane |
+| `session` | The session in that pane, or null for a tool |
+| `active` | Whether the tab is visible in its window |
 
 ### pane
 
@@ -5016,6 +5096,27 @@ Permission: input
 |---|---|
 | `message` | The answer of the agent |
 
+#### settings schema
+
+```text
+Usage: gladterm settings schema [OPTIONS]
+Print a JSON Schema of settings.json.
+
+It has the description, type, allowed values and default of every setting. No
+window is needed. Themes and fonts can be any text.
+
+Options
+  --json                   Print the result as JSON
+
+JSON fields: schema
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `schema` | The JSON Schema |
+
 ### theme
 
 Color themes.
@@ -5524,16 +5625,46 @@ Permission: layout
 #### shortcut set
 
 ```text
-Usage: gladterm shortcut set ACTION KEY [OPTIONS]
-Give an action a key.
+Usage: gladterm shortcut set ACTION [KEY ...] [OPTIONS]
+Give an action one or more keys.
 
-Example: shortcut set pane.split_right ctrl-shift-l
-The key replaces all keys of the action. It needs Ctrl or Alt. If
-another action has it, remove or change that shortcut first.
+Example: shortcut set pane.split_right ctrl-shift-l ctrl-alt-r
+They replace all keys of the action. Menus show the first one. A key
+needs Ctrl or Alt. If another action has it, change that one first.
 
 Arguments
   ACTION                   ID from shortcut list.
-  KEY                      Such as ctrl-shift-l or ctrl-alt-left.
+  KEY ...                  Such as ctrl-shift-l or ctrl-alt-left.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: action, title, section, keys, default, custom
+
+Permission: manage
+```
+
+| JSON field | Meaning |
+|---|---|
+| `action` | ID of the action |
+| `title` | Its name in the window |
+| `section` | Section in the list of the window |
+| `keys` | Keys that run it now |
+| `default` | Keys after a reset |
+| `custom` | Whether the user changed or removed its keys |
+
+#### shortcut add
+
+```text
+Usage: gladterm shortcut add ACTION [KEY ...] [OPTIONS]
+Give an action more keys and keep those it has.
+
+Example: shortcut add tab.new ctrl-alt-n
+
+Arguments
+  ACTION                   ID from shortcut list.
+  KEY ...                  Such as ctrl-shift-l or ctrl-alt-left.
 
 Options
   --window N               A window number from window list
@@ -5556,11 +5687,12 @@ Permission: manage
 #### shortcut remove
 
 ```text
-Usage: gladterm shortcut remove ACTION [OPTIONS]
-Leave an action without a key.
+Usage: gladterm shortcut remove ACTION [KEY ...] [OPTIONS]
+Remove keys of an action. Without KEY it has none left.
 
 Arguments
   ACTION                   ID from shortcut list.
+  KEY ...                  Only these keys.
 
 Options
   --window N               A window number from window list
@@ -5673,6 +5805,26 @@ Permission: manage
 | JSON field | Meaning |
 |---|---|
 | `shortcuts` | One entry per action: action, title, section, keys, default, custom |
+
+#### shortcut schema
+
+```text
+Usage: gladterm shortcut schema [OPTIONS]
+Print a JSON Schema of keys.json.
+
+It has the ID of every action. No window is needed.
+
+Options
+  --json                   Print the result as JSON
+
+JSON fields: schema
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `schema` | The JSON Schema |
 
 ### plugin
 
@@ -6264,6 +6416,35 @@ Options
 
 Permission: layout
 ```
+
+### guide
+
+The user guide of this version.
+
+#### guide
+
+```text
+Usage: gladterm guide [TOPIC] [OPTIONS]
+Print how to change or extend GladTerm.
+
+Lists the topics without TOPIC. The text belongs to the installed
+version and needs no window, service or network.
+
+Arguments
+  TOPIC                    What to read about. One of settings, shortcuts, themes, lua, plugins, chat, agents, commands.
+
+Options
+  --json                   Print the result as JSON
+
+JSON fields: topic, text
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `topic` | The topic, null for the list of topics |
+| `text` | The guide or the list of topics as Markdown |
 
 ### skill
 

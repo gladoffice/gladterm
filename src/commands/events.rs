@@ -28,15 +28,18 @@ const PER_SECOND: u64 = 1000;
 pub struct Changes(RefCell<Option<broadcast::Sender<Rc<str>>>>);
 
 impl Changes {
-    pub fn report(&self, name: &str, session: u64, data: impl FnOnce() -> Value) {
+    /// Returns whether somebody listens.
+    pub fn report(&self, name: &str, session: u64, data: impl FnOnce() -> Value) -> bool {
         let mut sender = self.0.borrow_mut();
-        let Some(listeners) = &*sender else { return };
+        let Some(listeners) = &*sender else {
+            return false;
+        };
         if listeners.receiver_count() == 0 {
             // Release the buffer after the last listener.
             sender.take();
-            return;
+            return false;
         }
-        let _ = listeners.send(line(name, session, data()).into());
+        listeners.send(line(name, session, data()).into()).is_ok()
     }
 
     fn listen(&self) -> broadcast::Receiver<Rc<str>> {
@@ -44,6 +47,24 @@ impl Changes {
         sender
             .get_or_insert_with(|| broadcast::channel(BACKLOG).0)
             .subscribe()
+    }
+}
+
+/// The windows that show notifications of programs.
+#[derive(Default)]
+pub struct Windows {
+    lines: Changes,
+    processes: RefCell<Vec<u32>>,
+}
+
+impl Windows {
+    /// Whether this process shows them. An old desktop or a phone does not.
+    pub fn include(&self, process: Option<u32>) -> bool {
+        process.is_some_and(|pid| self.processes.borrow().contains(&pid))
+    }
+
+    pub fn tell(&self, name: &str, session: u64, data: impl FnOnce() -> Value) -> bool {
+        self.lines.report(name, session, data)
     }
 }
 
@@ -58,7 +79,8 @@ impl Change {
             Self::Started => "command.started",
             Self::Finished(_) => "command.finished",
             Self::Directory(_) => "session.directory",
-            Self::Notification(_) => "session.notification",
+            Self::Notification(_) | Self::Notice(_) => "session.notification",
+            Self::Withdrawn(_) => "session.withdrawn",
             Self::Dropped(_) => "events.dropped",
         }
     }
@@ -69,6 +91,8 @@ impl Change {
             Self::Finished(code) => json!({"exit_code":code}),
             Self::Directory(path) => json!({"directory":path}),
             Self::Notification(text) => json!({"text":text}),
+            Self::Notice(notice) => json!({"text":notice.line()}),
+            Self::Withdrawn(number) => json!({"number":number}),
             Self::Dropped(count) => json!({"count":count}),
         }
     }
@@ -118,6 +142,44 @@ impl Server {
             .collect();
         let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
         Ok(sessions.into_iter().map(|s| (s.id, s)).collect())
+    }
+
+    /// Send OSC 99 notifications to a window until it leaves. Nothing else runs
+    /// here, so an idle window costs nothing.
+    pub async fn follow_notices(
+        &self,
+        client: impl AsyncBufRead + Unpin,
+        w: impl AsyncWrite + Unpin,
+        process: Option<u32>,
+    ) -> io::Result<()> {
+        let notices = self.notices.lines.listen();
+        self.notices.processes.borrow_mut().extend(process);
+        let result = self.send_notices(client, w, notices).await;
+        let mut processes = self.notices.processes.borrow_mut();
+        if let Some(i) = processes.iter().position(|pid| Some(*pid) == process) {
+            processes.swap_remove(i);
+        }
+        result
+    }
+
+    async fn send_notices(
+        &self,
+        mut client: impl AsyncBufRead + Unpin,
+        mut w: impl AsyncWrite + Unpin,
+        mut notices: broadcast::Receiver<Rc<str>>,
+    ) -> io::Result<()> {
+        let hello = format!("{}\n", json!({"instance":self.instance}));
+        send(&mut w, hello.as_bytes()).await?;
+        loop {
+            tokio::select! {
+                _ = client.fill_buf() => return Ok(()),
+                notice = notices.recv() => match notice {
+                    Ok(line) => send(&mut w, line.as_bytes()).await?,
+                    Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return Ok(()),
+                },
+            }
+        }
     }
 
     /// Send every change until the client leaves. A client that does not read

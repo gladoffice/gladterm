@@ -116,8 +116,48 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSError", "NSFileManager", "NSLocale", "NSPropertyList", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSColor", "NSColorSampler", "NSColorSpace"] }
 
+[target.'cfg(windows)'.dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+gpui_platform = { version = "=0.3.0", default-features = false }
+blocking = "1"
+# Windows has no database of time zones.
+jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-platform"] }
+log = "0.4"
+# The attribute that implements a COM interface names this crate.
+windows-core = "0.62"
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+    "Wdk_System_Threading",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_Xps",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_JobObjects",
+    "Win32_System_Kernel",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = { version = "=0.3.0", default-features = false }
+
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = "=0.3.0"
 
 [profile.dev]
 debug = 0
@@ -135,3 +175,5 @@ gpui_platform_linux = { path = "../vendor/gpui_platform_linux" }
 # Let color emoji fonts take their place in the font order. Windows share GPU
 # pipelines, since compiling them took most of the time to open one.
 gpui_renderer_wgpu = { path = "../vendor/gpui_renderer_wgpu" }
+# Find bundled fonts before those of Windows and draw their color emoji.
+gpui_platform_windows = { path = "../vendor/gpui_platform_windows" }

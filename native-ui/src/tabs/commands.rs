@@ -138,6 +138,9 @@ impl Tabs {
                     | Cmd::ScreenshotAll
                     | Cmd::ScreenshotScroll
                     | Cmd::PickColor
+                    | Cmd::ReopenTab
+                    | Cmd::TabMenu
+                    | Cmd::PaneMenu
             ) || self
                 .active_page()
                 .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
@@ -216,8 +219,12 @@ impl Tabs {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git | Palette
             | Keys | Help | Settings | NewWindow | Minimize | Maximize | Fullscreen | Tools
-            | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates => {
+            | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates
+            | TabMenu | PaneMenu => {
                 return None;
+            }
+            Permission => {
+                return (!self.question_open()).then_some("No agent is asking for permission.");
             }
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
@@ -225,6 +232,9 @@ impl Tabs {
                 return Some("Requires a local launcher");
             }
             NewTab | Claude | Codex | OpenCode if page.is_none() => return None,
+            ReopenTab => {
+                return self.closed.is_empty().then_some("No closed tab to reopen");
+            }
             _ => {}
         }
         if self.groups.is_empty() {
@@ -248,7 +258,8 @@ impl Tabs {
             {
                 return Some("Switch to another tab first");
             }
-            Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers | CloseRight => {
+            Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers | CloseRight
+            | TabColor => {
                 return None;
             }
             Reconnect => return (!disconnected).then_some("Available after disconnection"),
@@ -313,6 +324,15 @@ impl Tabs {
                 self.open_search(Request::Section(cmd), w, cx)
             }
             Rename => self.open_titles(i, w, cx),
+            TabColor => self.color_menu(w, cx),
+            DuplicateTab => {
+                let work = self.duplicate_tab(i, false, w, cx);
+                self.show_when_open(work, w, cx);
+            }
+            ReopenTab => {
+                let work = self.reopen_tab(false, w, cx);
+                self.show_when_open(work, w, cx);
+            }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),
             Last => self.select_view(self.last_tab.unwrap(), w, cx),
@@ -421,10 +441,12 @@ impl Tabs {
 
             NewWindow => self.new_program_window(None, w, cx),
             Minimize => w.minimize_window(),
-            Maximize => w.zoom_window(),
+            Maximize => crate::platform::window::zoom(w),
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
             Tools => self.open_tools(true, w, cx),
+            TabMenu | PaneMenu => self.open_launcher(cmd == PaneMenu, w, cx),
+            Permission => self.focus_question(w, cx),
             ScreenshotArea => self.screenshot_area(cx),
             ScreenshotAll => return self.capture_current(w, cx),
             ScreenshotScroll if self.scroll_shot_active() => self.stop_scroll_shot(cx),

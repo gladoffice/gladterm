@@ -1,10 +1,10 @@
 //! Git's NUL-delimited paths are relative to the worktree, even for nested roots.
 use super::{check_filters, git, run_bytes, run_output};
+use crate::platform::files;
 use std::{
     collections::HashMap,
-    ffi::{OsStr, OsString},
+    ffi::OsString,
     fs,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
@@ -20,6 +20,7 @@ pub(in crate::views) struct Marks {
 pub(in crate::views) struct Snapshot {
     pub paths: HashMap<PathBuf, Marks>,
     pub repo: PathBuf,
+    pub branch: String,
     pub watch: Option<PathBuf>,
 }
 
@@ -64,6 +65,8 @@ pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
         cmd.args([
             "status",
             "--porcelain=v1",
+            "--branch",
+            "--no-ahead-behind",
             "-z",
             "--ignore-submodules=all",
             "--untracked-files=all",
@@ -76,11 +79,45 @@ pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
     if truncated {
         return None;
     }
+    let (branch, records) = head(&bytes)?;
     Some(Snapshot {
-        paths: parse(&bytes, top, root)?,
+        paths: parse(records, top, root)?,
         repo: top.to_owned(),
+        branch,
         watch: admin(top),
     })
+}
+
+/// The branch comes first, as "## main...origin/main", and names it like the
+/// second format of Git does.
+fn head(bytes: &[u8]) -> Option<(String, &[u8])> {
+    let end = bytes.iter().position(|&b| b == 0)?;
+    let line = String::from_utf8_lossy(bytes[..end].strip_prefix(b"## ")?);
+    let name = line.strip_prefix("No commits yet on ").unwrap_or(&line);
+    let branch = if name == "HEAD (no branch)" {
+        "(detached)"
+    } else {
+        // Two dots never occur in the name of a branch.
+        name.split_once("...").map_or(name, |(branch, _)| branch)
+    };
+    Some((branch.to_owned(), &bytes[end + 1..]))
+}
+
+#[test]
+fn the_status_names_the_branch_like_source_control() {
+    for (line, branch) in [
+        ("main", "main"),
+        ("feature/x...origin/feature/x [gone]", "feature/x"),
+        ("No commits yet on main...origin/main", "main"),
+        ("HEAD (no branch)", "(detached)"),
+    ] {
+        let bytes = format!("## {line}\0 M a.txt\0");
+        assert_eq!(
+            head(bytes.as_bytes()).unwrap(),
+            (branch.into(), &b" M a.txt\0"[..])
+        );
+    }
+    assert!(head(b" M a.txt\0").is_none());
 }
 
 fn parse(bytes: &[u8], top: &Path, root: &Path) -> Option<HashMap<PathBuf, Marks>> {
@@ -98,7 +135,15 @@ fn parse(bytes: &[u8], top: &Path, root: &Path) -> Option<HashMap<PathBuf, Marks
             // -z writes the new path first, followed by the old one.
             entries.next()?;
         }
-        let file = top.join(OsStr::from_bytes(name));
+        let file = {
+            let file = top.join(files::os_str(name).ok()?);
+            // Git writes slashes on Windows too.
+            if cfg!(windows) {
+                file.components().collect()
+            } else {
+                file
+            }
+        };
         let conflict = xy.contains(&b'U') || matches!(&xy, b"DD" | b"AA");
         let deleted = !conflict && xy.contains(&b'D');
         let added = matches!(x, b'?' | b'A' | b'C');

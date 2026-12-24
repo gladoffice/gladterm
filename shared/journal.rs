@@ -1,12 +1,12 @@
 //! Built-in Chat producers share an inode with readers that may stay attached
 //! through many turns. Rewrite only at a submission while holding its lock.
+use gladterm_control::file::{lock, no_follow, read_exact_at, unlock, write_all_at};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashSet},
     fs::File,
     io::{self, Error},
-    os::unix::fs::{FileExt, OpenOptionsExt},
     path::Path,
 };
 
@@ -32,11 +32,7 @@ pub struct Journal(File);
 
 impl Journal {
     pub fn open(path: &Path) -> io::Result<Self> {
-        let file = File::options()
-            .read(true)
-            .write(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(path)?;
+        let file = no_follow(File::options().read(true).write(true)).open(path)?;
         Ok(Self(file))
     }
 
@@ -48,9 +44,9 @@ impl Journal {
                 "Chat event exceeds 1 MiB. Start a new session.",
             ));
         }
-        self.0.lock()?;
+        lock(&self.0)?;
         let result = self.write_locked(&line, kind);
-        result.and(self.0.unlock())
+        result.and(unlock(&self.0))
     }
 
     fn write_locked(&self, line: &[u8], kind: Kind) -> io::Result<()> {
@@ -65,24 +61,23 @@ impl Journal {
         // the feed, no later hook may append or discard the error.
         if let Some(offset) = len.checked_sub(ERROR.len() as u64) {
             let mut tail = [0; ERROR.len()];
-            file.read_exact_at(&mut tail, offset)?;
+            read_exact_at(file, &mut tail, offset)?;
             if tail == ERROR {
                 return Ok(());
             }
         }
         if kind == Kind::Submit && len > ROLL as u64 {
             let mut old = vec![0; len as usize];
-            file.read_exact_at(&mut old, 0)?;
+            read_exact_at(file, &mut old, 0)?;
             if let Some(next) = compact(&old, line)? {
                 // A hook can be killed between overwriting the prefix and
                 // truncating the old tail. Both readers and writers reject
                 // this sparse length until the rewrite or rollback finishes.
                 file.set_len(LIMIT as u64 + 1)?;
-                let rewrite = file
-                    .write_all_at(&next, 0)
-                    .and_then(|_| file.set_len(next.len() as u64));
+                let rewrite =
+                    write_all_at(file, &next, 0).and_then(|_| file.set_len(next.len() as u64));
                 if let Err(e) = rewrite {
-                    file.write_all_at(&old, 0)?;
+                    write_all_at(file, &old, 0)?;
                     file.set_len(len)?;
                     return Err(e);
                 }
@@ -97,7 +92,7 @@ impl Journal {
         if len as usize + line.len() > limit {
             return Err(Error::other("Chat journal is full. Start a new session."));
         }
-        if let Err(e) = file.write_all_at(line, len) {
+        if let Err(e) = write_all_at(file, line, len) {
             // Keep the previous complete line readable after a short write.
             file.set_len(len)?;
             return Err(e);

@@ -87,6 +87,22 @@ def exercise(api):
         send("tab.new")
         x("key", "BackSpace")
         wait("default restored", lambda: json.loads(keys.read_text()) == {})
+        # The plus takes another key, and Delete removes the selected one.
+        x("key", "Return")
+        wait("record a second key", recording)
+        x("key", "Right", "ctrl+alt+n")
+        several = {"tab.new": ["ctrl-shift-t", "ctrl-alt-n"]}
+        wait("two keys", lambda: json.loads(keys.read_text()) == several)
+        screen().save("native-ui/target/shortcut-keys.png")
+        x("key", "Return")
+        wait("record with two keys", recording)
+        x("key", "Delete")
+        only = {"tab.new": "ctrl-alt-n"}
+        wait("first key removed", lambda: json.loads(keys.read_text()) == only)
+        x("key", "Return")
+        wait("record again after Delete", recording)
+        x("key", "BackSpace")
+        wait("default restored again", lambda: json.loads(keys.read_text()) == {})
         x("key", "Escape")
         title(wid, "Session 3")
         x("key", "ctrl+shift+t")

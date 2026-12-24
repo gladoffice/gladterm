@@ -2,7 +2,7 @@
 
 [User guide](../docs/guide/README.md) · [Desktop actions](../docs/actions.md) · [Extension guide](../docs/extensions/README.md) · [Plugin reference](../docs/worker.md) · [Agent sessions](../docs/agents.md) · [Run the checks](#checks)
 
-This is the Rust and GPUI client for Linux, tested on X11 and Wayland. An early preview also runs on [macOS](#macos). It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
+This is the Rust and GPUI client for Linux, tested on X11 and Wayland. An early preview also runs on [macOS](#macos). [Windows](#windows) builds from source. It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
 
 ## Desktop platform boundary
 
@@ -31,6 +31,14 @@ These features are missing or differ:
 - The system hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew. The memory limit of these tools is checked at intervals.
 - File systems without persistent file IDs, such as exFAT, check the real path of an opened folder again before each use.
+
+### Windows
+
+The files named `windows.rs` below [platform](src/platform/mod.rs) hold what differs. GPUI draws with Direct3D 11 and finds fonts through DirectWrite. Our copy of its [Windows backend](../vendor/gpui_platform_windows) looks at bundled fonts first and draws their color emoji. The window keeps the frame of the system, and GladTerm draws the title bar with its buttons.
+
+File operations work on `\\?\` paths, so long and unusual names are safe. While GladTerm checks and changes an item, it holds the folders above it open, and nobody can replace them. Helpers belong to a job that ends with the window. The [guide for Windows](../docs/windows.md#desktop) lists what is missing.
+
+On Windows, build with `cargo build --release --locked` here and in the root, and copy `gladterm-ui.exe` next to `gladterm.exe`. `python tests/windows/test_desktop.py` drives a real window with keys and mouse.
 
 ## Build and run
 
@@ -186,15 +194,17 @@ native-ui/tests/run.sh native-ui/tests/accessibility.py
 native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland
 native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
 native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland --large-light
+native-ui/tests/run.sh native-ui/tests/screen_reader.py
+native-ui/tests/run.sh native-ui/tests/screen_reader.py --chat
 native-ui/tests/run.sh native-ui/tests/tab_titles.py
 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
 ```
 
-The accessibility test operates the title bar on a private D-Bus session through Linux AT-SPI. It activates New tab, verifies tab selection and search, opens the command palette and the Plugins page, closes Sessions and Settings with Esc, then pastes two lines containing CJK text into Bash. Only pressing Enter should execute the commands. The Wayland variant runs a native client inside nested Weston. These tests do not establish that a screen reader announces each change or that IME preedit works. The tab title test exercises keyboard and pointer input. The shortcut test uses an isolated Bash alias and test executables to check managed and ordinary launches.
+The accessibility test operates the title bar on a private D-Bus session through Linux AT-SPI. It activates New tab, verifies tab selection and search, opens the command palette and the Plugins page, closes Sessions and Settings with Esc, then pastes two lines containing CJK text into Bash. Only pressing Enter should execute the commands. The Wayland variant runs a native client inside nested Weston. The screen reader test reads terminal text, the caret, a selection, a hidden password line and Chat, and checks what the events of new output contain. These tests do not establish that a person can follow a screen reader or that IME preedit works. The tab title test exercises keyboard and pointer input. The shortcut test uses an isolated Bash alias and test executables to check managed and ordinary launches.
 
 For a manual screen reader check, start GNOME Orca in a test desktop. Open a shell, press **Ctrl+Shift+T** and **Ctrl+Tab**, and listen for the changed session title. Click the logo and press **Ctrl+Tab**. Check that the selected settings page is announced and **Esc** returns to the previous pane. Check the active tab at high zoom, with long names and in a narrow window. Run `research/ime/native.sh --on-the-spot chat-send` with the [IME test dependencies](../research/ime/native.md) to check composition and cancellation before sending.
 
-The title bar exposes controls, selected tabs and menu focus through GPUI's AccessKit bridge. Terminal text, Chat content and full keyboard operation across every panel still need dedicated support. Track them in the [release checklist](../TODO.md).
+[speech.rs](src/speech.rs) adds the text of terminals and input fields to GPUI's AccessKit tree. It exists only while assistive technology is active. A pane then keeps the text it last gave out and replaces it when output pauses, or every five seconds while it does not. On Linux it first removes the rows that scrolled away, because AT-SPI describes a change by the shared start and end of two texts. Orca reads text that a terminal inserts. macOS and Windows get an announcement of at most ten lines instead. The service reports `hidden_input` when a terminal reads whole lines without echo.
 
 ### Build and test commands
 
@@ -292,7 +302,7 @@ GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/in
 native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude "$(command -v claude)"
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py  # Also needs OpenCode 2
-native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"  # Also needs the OpenSSH fixture
+native-ui/tests/run.sh native-ui/tests/remote_agents.py codex "$(command -v codex)"  # Or claude. Also needs the OpenSSH fixture
 native-ui/tests/run.sh native-ui/tests/pair.py  # Needs zbarimg and a private IPv4 LAN. See docs/remote.md
 native-ui/tests/run.sh native-ui/tests/ime_wayland.py  # Needs Sway, Fcitx5 and Rime. See docs/ime.md
 # Build a Ghostty-enabled service as described in docs/vt.md.

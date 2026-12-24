@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -85,7 +85,7 @@ impl Inline {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Frame<R = Row, I = Arc<gpui::RenderImage>> {
+pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     #[serde(default)]
     pub terminal: crate::terminal::Terminal,
     #[serde(default)]
@@ -188,13 +188,20 @@ fn fits(runs: &[Run], cols: usize) -> bool {
 }
 
 impl WireFrame {
-    fn apply(self, base: &[Row], pictures: &crate::grid::pictures::Pictures) -> io::Result<Frame> {
+    fn apply(
+        mut self,
+        base: &[Row],
+        pictures: &crate::grid::pictures::Pictures,
+    ) -> io::Result<Frame> {
         // Painting and selection index these cells. A faulty host must not
         // crash or stall local tabs. The service has the same size limits.
         let invalid = || io::Error::other("Invalid terminal frame");
         if !(1..=400).contains(&self.cols)
             || !(1..=200).contains(&self.rows)
             || self.lines.len() != self.rows
+            || self
+                .cursor
+                .is_some_and(|(x, y)| x >= self.cols || y >= self.rows)
         {
             return Err(invalid());
         }
@@ -220,11 +227,7 @@ impl WireFrame {
             lines.push(line);
         }
         Ok(Frame {
-            pictures: crate::grid::pictures::resolve(
-                &self.terminal.images,
-                &self.pictures,
-                pictures,
-            ),
+            pictures: crate::grid::pictures::resolve(&mut self.terminal, &self.pictures, pictures),
             terminal: self.terminal,
             lines,
             inline: self.inline,
@@ -461,7 +464,7 @@ pub(crate) async fn acp(
 
 type Event = Result<Frame, String>;
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
     Control,
@@ -544,6 +547,18 @@ pub struct Entry {
     pub pid: u32,
     pub exit: Option<String>,
     pub controlled: bool,
+}
+
+/// Shared, because the answer can arrive after the pane is gone.
+pub type LastFolder = Arc<Mutex<Option<String>>>;
+
+/// Remember where a process on this computer is now. This only reads its name,
+/// because the folder itself can be on a network drive that does not answer.
+pub fn note_folder(pid: u32, found: &LastFolder) {
+    let folder = crate::platform::process::working_directory(pid).ok();
+    if let Some(folder) = folder.and_then(|path| path.into_os_string().into_string().ok()) {
+        *found.lock().unwrap() = Some(folder);
+    }
 }
 
 #[derive(Deserialize)]
@@ -638,13 +653,24 @@ pub struct Changes(Connection);
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
+        Self::follow(path, "changes").await
+    }
+
+    /// The OSC 99 notifications of all sessions.
+    pub async fn notices(path: &str) -> io::Result<Self> {
+        Self::follow(path, "notices").await
+    }
+
+    async fn follow(path: &str, op: &str) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
             #[serde(rename = "instance")]
             _instance: String,
         }
         let mut control = Connection::open(path).await?;
-        decode_reply::<Hello>(&control.call(&json!({"op":"changes"})).await?)?;
+        let hello = control.call(&json!({"op":op})).await?;
+        // A service without this feature answers. Tell that from a broken line.
+        decode_reply::<Hello>(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
         Ok(Self(control))
     }
 
@@ -832,6 +858,11 @@ enum Command {
     #[serde(skip)]
     End(End),
     #[serde(skip)]
+    Folder {
+        id: u64,
+        found: LastFolder,
+    },
+    #[serde(skip)]
     Prompt {
         id: u64,
         instance: String,
@@ -855,6 +886,11 @@ enum Command {
     Focus {
         id: u64,
         active: bool,
+    },
+    Notified {
+        id: u64,
+        number: u64,
+        opened: bool,
     },
     Claim {
         id: u64,
@@ -931,6 +967,8 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
+    /// Where the session started, or a later folder once somebody looked.
+    pub folder: LastFolder,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
     _io: gpui::Task<()>,
@@ -1063,7 +1101,7 @@ impl Session {
             instance,
             remote_chat: _,
             launched: _,
-            directory: _,
+            directory,
             events: _,
             access,
             frame,
@@ -1074,11 +1112,12 @@ impl Session {
         let (pacing, intervals) = async_channel::bounded(1);
         let (events, updates) = async_channel::bounded(1);
         let base = (frame.lines.clone(), frame.pictures.clone());
+        let decoder = executor.clone();
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
             let result = future::or(write_commands(&mut control, &queue, &events), async {
-                poll(frames, id, 0, base, intervals, &events)
+                poll(frames, id, 0, base, intervals, &events, &decoder)
                     .await
                     .map(|()| None)
             })
@@ -1109,6 +1148,7 @@ impl Session {
                 id,
                 instance,
                 access,
+                folder: Arc::new(Mutex::new(directory)),
                 commands,
                 pacing,
                 _io: task,
@@ -1158,6 +1198,16 @@ impl View {
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
         self.request(next.command(self.id, Some(&self.instance)))
     }
+    /// Find the folder before a local session ends, so that its tab can open again.
+    pub fn note_folder(&self) {
+        let _ = self.send(
+            Command::Folder {
+                id: self.id,
+                found: self.folder.clone(),
+            },
+            None,
+        );
+    }
     pub fn end(&self, mode: End) -> impl Future<Output = Result<(), String>> + use<> {
         let reply = self.request(Command::End(mode));
         async move {
@@ -1186,6 +1236,12 @@ impl View {
             },
             None,
         )
+    }
+    /// The user opened or removed a notification of the program.
+    pub fn notified(&self, number: u64, opened: bool) -> Accepted {
+        let id = self.id;
+        let message = Command::Notified { id, number, opened };
+        self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
         self.send(
@@ -1324,6 +1380,19 @@ async fn write_commands(
         if let Command::End(mode) = request {
             return Ok(done.map(|done| (mode, done)));
         }
+        if let Command::Folder { id, found } = request {
+            let data = control.call(&json!({"op":"overview", "id":id})).await?;
+            // The end of the session must not depend on this answer.
+            let overview = serde_json::from_slice::<crate::overview::Overview>(&data).ok();
+            let session = overview.and_then(|o| o.sessions.into_iter().find(|s| s.id == id));
+            if let Some(session) = session
+                && session.state != crate::overview::State::Exited
+            {
+                note_folder(session.pid, &found);
+            }
+            batch = 0;
+            continue;
+        }
         // Spinners and status lines outrun the paint stream. Sample once on the
         // control connection and require an empty live prompt. The daemon then
         // accepts the sole write only for that exact frame.
@@ -1442,6 +1511,7 @@ async fn poll(
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
     intervals: Receiver<Duration>,
     output: &Sender<Event>,
+    executor: &gpui::BackgroundExecutor,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
     loop {
@@ -1460,7 +1530,14 @@ async fn poll(
             .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
-            Ok(delta) => delta.apply(&base.0, &base.1)?,
+            Ok(delta) if delta.pictures.is_empty() => delta.apply(&base.0, &base.1)?,
+            // Decoding pictures can take a while. Input shares this task, so
+            // it must not wait for them.
+            Ok(delta) => {
+                let (lines, pictures) = std::mem::take(&mut base);
+                let frame = executor.spawn(async move { delta.apply(&lines, &pictures) });
+                frame.await?
+            }
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
                 if status == json!({"seq":seq}) {
@@ -1494,7 +1571,7 @@ mod tests {
     #[test]
     fn a_late_reply_cannot_revive_an_expired_connection() {
         async_io::block_on(async {
-            let (client, mut peer) = local::Stream::pair().unwrap();
+            let (client, mut peer) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
             let mut reply = std::pin::pin!(connection.call(&Command::Watch { id: 1 }));
             assert!(future::poll_once(reply.as_mut()).await.is_none());
@@ -1508,7 +1585,7 @@ mod tests {
     #[test]
     fn a_change_that_never_ends_is_an_error() {
         async_io::block_on(async {
-            let (client, mut host) = local::Stream::pair().unwrap();
+            let (client, mut host) = local::pair().unwrap();
             let mut changes = Changes(Connection(BufReader::new(client)));
             host.write_all(b"{\"session\":1}\n").await.unwrap();
             assert_eq!(changes.next().await.unwrap()["session"], 1);
@@ -1523,9 +1600,35 @@ mod tests {
     }
 
     #[test]
+    fn an_old_service_differs_from_a_broken_connection() {
+        use gladterm_control::UnixListener;
+        use std::io::Read;
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = UnixListener::bind(&path).unwrap();
+        let replies: [&[u8]; 3] = [b"{\"error\":\"unknown\"}\n", b"", b"{\"instance\":\"a\"}\n"];
+        let service = std::thread::spawn(move || {
+            for reply in replies {
+                let mut peer = listener.accept().unwrap().0;
+                let _ = peer.read(&mut [0; 256]).unwrap();
+                std::io::Write::write_all(&mut peer, reply).unwrap();
+            }
+        });
+        let open = || {
+            let opened = async_io::block_on(Changes::notices(path.to_str().unwrap()));
+            opened.map(|_| ()).map_err(|e| e.kind())
+        };
+        assert_eq!(open(), Err(io::ErrorKind::Unsupported));
+        assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
+        assert_eq!(open(), Ok(()));
+        service.join().unwrap();
+        assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
+    }
+
+    #[test]
     fn a_delayed_writer_keeps_the_first_key_and_return_separate() {
         async_io::block_on(async {
-            let (client, server) = local::Stream::pair().unwrap();
+            let (client, server) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
@@ -1575,12 +1678,14 @@ mod tests {
         assert!(
             local_reader("build.chat.lua")
                 .unwrap()
+                .replace('\\', "/")
                 .ends_with("/gladterm/plugins/build.chat.lua")
         );
     }
     #[test]
     fn changed_acp_helper_receives_no_prompt_bytes() {
-        use std::{io::Read, os::unix::net::UnixListener};
+        use gladterm_control::UnixListener;
+        use std::io::Read;
         let home = tempfile::tempdir().unwrap();
         let listener = UnixListener::bind(home.path().join("acp.sock")).unwrap();
         let command = crate::worker::acp::Command::Prompt {
@@ -1597,6 +1702,7 @@ mod tests {
         assert!(bytes.is_empty());
     }
 
+    #[cfg(unix)]
     #[test]
     fn managed_log_stays_next_to_the_private_control_socket() {
         use std::{
@@ -1733,6 +1839,23 @@ mod tests {
         assert!(Arc::ptr_eq(&row, &frame.lines[1]));
         assert!(Arc::ptr_eq(&frame.lines[2], &frame.lines[3]));
         assert_eq!(frame.logical_lines(), ["ok", "ok", "", ""]);
+    }
+
+    #[test]
+    fn a_cursor_outside_the_grid_is_rejected() {
+        let apply = |x: usize, y: usize| {
+            let packet = format!(
+                r##"{{"seq":1,"cols":8,"rows":1,"offset":0,"history":0,"cursor":[{x},{y}],
+                    "modes":[],"lines":[[]],"wraps":[],"exit":null}}"##
+            );
+            serde_json::from_str::<WireFrame>(&packet)
+                .unwrap()
+                .apply(&[], &Vec::new())
+        };
+        assert_eq!(apply(7, 0).unwrap().cursor, Some((7, 0)));
+        for (x, y) in [(8, 0), (0, 1), (usize::MAX, 0), (0, usize::MAX)] {
+            assert!(apply(x, y).is_err(), "{x},{y}");
+        }
     }
 
     #[test]

@@ -3,8 +3,24 @@
 use super::{Link, MAX_LINKS};
 use std::ops::Range;
 
+/// The part behind a drive such as `C:` in a complete path of Windows.
+pub(crate) fn after_drive(path: &str) -> &str {
+    match path.as_bytes() {
+        [letter, b':', b'\\' | b'/', ..] if cfg!(windows) && letter.is_ascii_alphabetic() => {
+            &path[2..]
+        }
+        _ => path,
+    }
+}
+
 /// Both grid diagnostics and Chat use one-based lines and zero-based columns.
 pub(crate) fn location_suffix(text: &str) -> Option<(&str, usize, usize)> {
+    let rest = after_drive(text);
+    let (path, line, column) = suffix(rest)?;
+    Some((&text[..text.len() - rest.len() + path.len()], line, column))
+}
+
+fn suffix(text: &str) -> Option<(&str, usize, usize)> {
     fn positive(s: &str) -> Option<usize> {
         if !s.bytes().all(|b| b.is_ascii_digit()) {
             return None;
@@ -55,6 +71,21 @@ fn file_name(name: &str) -> bool {
 }
 
 pub(crate) fn chat_path(text: &str) -> Option<(&str, usize, usize)> {
+    if !cfg!(windows) {
+        return named_file(text);
+    }
+    // The same rules apply to `C:\src\main.rs`. A single backslash at the start
+    // is more often an escape than a path.
+    let rest = after_drive(text);
+    if rest.len() == text.len() && text.starts_with('\\') {
+        return None;
+    }
+    let slashes = rest.replace('\\', "/");
+    let (path, line, column) = named_file(&slashes)?;
+    Some((&text[..text.len() - rest.len() + path.len()], line, column))
+}
+
+fn named_file(text: &str) -> Option<(&str, usize, usize)> {
     let (path, line, column) = if text.contains([':', '#']) {
         location_suffix(text)?
     } else {
@@ -173,7 +204,7 @@ fn url_end(tail: &str, markdown: bool) -> usize {
 }
 
 pub(crate) fn detect(text: &str) -> Vec<Link> {
-    if !text.contains(['/', '.']) && !NAMES.iter().any(|&name| text.contains(name)) {
+    if !text.contains(['/', '.', '\\']) && !NAMES.iter().any(|&name| text.contains(name)) {
         return Vec::new();
     }
     let mut ranges = Vec::new();

@@ -6,22 +6,30 @@ mod chunks;
 mod commands;
 #[path = "../shared/event_log.rs"]
 mod event_log;
+#[cfg(unix)]
 mod exit_watch;
 #[cfg(feature = "ghostty")]
 mod ghostty;
 #[path = "../shared/input.rs"]
 mod input;
+#[path = "../shared/local_socket.rs"]
+mod local_socket;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
+mod pty;
 mod resume;
 mod rules;
 mod screen;
 mod session;
+#[path = "../shared/sixel.rs"]
+mod sixel;
 mod startup;
 #[path = "../shared/terminal.rs"]
 mod terminal;
 
+use gladterm_control::SocketFile;
+use local_socket::{UnixListener, UnixStream, peer_pid};
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
 use serde_json::json;
@@ -29,15 +37,13 @@ use session::{Session, aside, soon, touch};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
-    io::{self, Read},
-    os::unix::fs::MetadataExt,
+    io,
     path::PathBuf,
     rc::Rc,
     time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
-    net::{UnixListener, UnixStream},
     task::{JoinSet, LocalSet},
     time::timeout,
 };
@@ -113,6 +119,12 @@ enum Request {
         id: u64,
         active: bool,
     },
+    /// The user opened or removed a notification of a program.
+    Notified {
+        id: u64,
+        number: u64,
+        opened: bool,
+    },
     Input {
         id: u64,
         target: Option<session::Foreground>,
@@ -169,6 +181,8 @@ enum Request {
     },
     /// Every change of the sessions as JSON lines until the client leaves.
     Changes,
+    /// OSC 99 notifications as JSON lines until the window leaves.
+    Notices,
     /// Whether the process behind a window command has the permission.
     Authorize(gladterm_control::permission::Query),
     /// What the user has to decide. Only for windows.
@@ -199,6 +213,7 @@ struct Server {
     questions: commands::Questions,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
+    notices: Rc<commands::events::Windows>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -305,6 +320,7 @@ impl Server {
         self.next.set(id);
         let pid = s.pid;
         let _ = s.changes.set((id, self.changes.clone()));
+        let _ = s.notices.set(self.notices.clone());
         s.report("session.opened", || json!({"directory":s.cwd}));
         self.sessions.borrow_mut().insert(id, s);
         self.questions.started(id, agent);
@@ -478,11 +494,7 @@ impl Server {
                     if query.approved {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
                     }
-                    query.pid = peer
-                        .peer_cred()?
-                        .pid()
-                        .and_then(|pid| pid.try_into().ok())
-                        .ok_or_else(|| io::Error::other("Cannot identify the calling process."))?;
+                    query.pid = peer_pid(peer)?;
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
@@ -505,7 +517,7 @@ impl Server {
                 }
                 self.questions.answer(question, reply)?;
             }
-            Request::Command(_) | Request::Changes => unreachable!("see serve"),
+            Request::Command(_) | Request::Changes | Request::Notices => unreachable!("see serve"),
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -656,6 +668,14 @@ impl Server {
             Request::Focus { id, active } => {
                 self.session(id)?.control(writer()?, |s| s.focus(active))?
             }
+            Request::Notified { id, number, opened } => {
+                // The terminal can have ended or changed hands. Then nobody waits.
+                if let Ok(session) = self.session(id)
+                    && session.owns_control(writer()?).unwrap_or(false)
+                {
+                    let _ = session.answer_notice(number, opened);
+                }
+            }
             Request::Input {
                 id,
                 data,
@@ -760,9 +780,13 @@ impl Server {
             }
             let request = match serde_json::from_slice(&line) {
                 Ok(Request::Changes) => return self.follow_changes(r, w).await,
+                Ok(Request::Notices) => {
+                    let pid = peer_pid(r.get_ref().as_ref()).ok();
+                    return self.follow_notices(r, w, pid).await;
+                }
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
-                    let pid = r.get_ref().as_ref().peer_cred()?.pid();
+                    let pid = peer_pid(r.get_ref().as_ref()).ok();
                     let result = tokio::select! {
                         result = self.command(call, pid) => result,
                         // The caller has gone, so nobody waits for the result.
@@ -827,6 +851,10 @@ async fn send(w: &mut (impl AsyncWrite + Unpin), mut data: &[u8]) -> io::Result<
 }
 
 fn main() -> io::Result<()> {
+    #[cfg(windows)]
+    gladterm_control::refuse_elevated()?;
+    #[cfg(windows)]
+    gladterm_control::crash_log::start("gladtermd", env!("GLADTERM_VERSION"));
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let (engine, path) = match args.as_slice() {
         [opt, path, argv @ ..] if opt == "--startup" => startup::run(path.as_ref(), argv),
@@ -855,24 +883,39 @@ fn trim_heap() {
     unsafe { libc::malloc_trim(0) };
 }
 
+/// A request of the system to end this service.
+#[cfg(unix)]
+fn terminate() -> io::Result<tokio::signal::unix::Signal> {
+    use tokio::signal::unix::{SignalKind, signal};
+    signal(SignalKind::terminate())
+}
+
+/// Closing the console of `gladterm serve`. Ending the login needs no answer.
+#[cfg(windows)]
+fn terminate() -> io::Result<tokio::signal::windows::CtrlClose> {
+    // Whoever started this service can have turned off Ctrl+C for itself.
+    // Every program in a terminal would inherit that.
+    // SAFETY: without a function the call only changes this setting.
+    unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 0) };
+    tokio::signal::windows::ctrl_close()
+}
+
 async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
-    let dir = std::fs::metadata(path.parent().unwrap())?;
-    if dir.mode() & 0o077 != 0 || dir.uid() != rustix_openpty::rustix::process::geteuid().as_raw() {
+    if !gladterm_control::is_private(path.parent().unwrap())? {
         return Err(io::Error::other("use a private directory (mode 0700)"));
     }
     // A session number is only meaningful for one lifetime of the service.
-    let mut nonce = [0; 16];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut nonce)?;
+    let nonce = gladterm_control::random()?;
     let listener = UnixListener::bind(&path)?;
     let _listening = gladterm_control::Listening::mark(&path)?;
-    let node = std::fs::symlink_metadata(&path)?;
+    let node = SocketFile::open(&path)?;
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
         socket: std::path::absolute(&path)?,
         engine,
         ..Default::default()
     });
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut terminate = terminate()?;
     let tasks = LocalSet::new();
     tasks
         .run_until(async {
@@ -891,7 +934,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                             Ok((stream, _)) => stream,
                             // A full descriptor table leaves the listener readable.
                             // Back off without stopping PTYs or established clients.
-                            Err(e) if matches!(e.raw_os_error(), Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)) => {
+                            Err(e) if local_socket::exhausted(&e) => {
                                 tokio::time::sleep(Duration::from_millis(100)).await;
                                 continue;
                             }
@@ -913,14 +956,10 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                 s.close();
             }
             // An unlinked socket may already have been replaced by another service.
-            match std::fs::symlink_metadata(&path) {
-                Ok(current) if (current.dev(), current.ino()) == (node.dev(), node.ino()) => {
-                    std::fs::remove_file(path)
-                }
-                Ok(_) => Ok(()),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(e),
+            if node.is_at(&path) {
+                std::fs::remove_file(path)?;
             }
+            io::Result::Ok(())
         })
         .await?;
     // Only session tasks remain. Wait for the children to be reaped.

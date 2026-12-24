@@ -4,6 +4,9 @@ use std::{
     process::Command,
 };
 
+#[path = "packaging/windows/resources.rs"]
+mod resources;
+
 /// Ask Git about this checkout, not about an enclosing repository.
 fn git(args: &[&str]) -> Option<String> {
     if !Path::new(".git").exists() {
@@ -39,6 +42,22 @@ fn version() {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     version();
+    resources::embed(
+        "packaging/windows".as_ref(),
+        &[
+            ("gladterm", "GladTerm command line"),
+            ("gladtermd", "GladTerm session service"),
+            ("gladterm-adapter", "GladTerm Chat adapter"),
+            ("gladterm-acp", "GladTerm ACP adapter"),
+            ("gladterm-codex", "GladTerm Codex adapter"),
+            ("gladterm-claude", "GladTerm Claude Code adapter"),
+        ],
+        true,
+    );
+    // The first thread gets one megabyte on Windows and eight on Linux.
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
     if env::var_os("CARGO_FEATURE_GHOSTTY").is_none() {
         return;
     }

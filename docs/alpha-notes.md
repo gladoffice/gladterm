@@ -22,6 +22,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
 - **Edit settings files with any program.** All windows apply changes of `settings.json`, `keys.json`, `acp.json` and color themes at once. A file with an error keeps the values in use and [shows the place](guide/configuration.md#changes-from-other-programs).
 - **Restart after an update.** **Settings → About** and `gladterm restart` start the installed version. A window comes back with its running sessions. The service first lists what it would end and waits for you, then the layout returns and saved agent conversations continue. See [what stays](guide/README.md#restart-after-an-update).
+- **Unplug a monitor safely.** On GNOME with Wayland, a maximized window no longer returns to a monitor that is gone when you restore its size.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
 ### Agents and sessions
@@ -41,8 +42,9 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Save and restore layouts by name** with [`gladterm layout`](cli.md#layouts), and follow changes as JSON lines with [`gladterm events`](cli.md#events).
 - **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes files or settings, or ends sessions. The question appears in an open window. Without one, the command fails. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
 - **Teach your agent** the commands with `gladterm skill --install claude` or `gladterm skill --install codex`.
+- **Ask an agent to change GladTerm.** [`gladterm guide`](guide/configuration.md#let-an-agent-change-gladterm) prints the guides to settings, shortcuts, themes, Lua scripts and plugins of the installed version, without a window or network. `gladterm settings schema` helps editors check `settings.json`.
 
-**Restart after an upgrade.** Open windows and a running service keep their old version. Close and reopen the windows to use the new commands. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions also need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
+**Restart after an upgrade.** Open windows and a running service keep their old version. [Restart the window](guide/README.md#restart-after-an-update) to use the new commands. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions also need a [restarted service](guide/README.md#restart-after-an-update). Finish the work in your sessions first.
 
 ### Chat and saved conversations
 

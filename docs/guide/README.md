@@ -5,7 +5,7 @@ GladTerm runs your shell or program in a terminal session on a Linux or macOS ho
 | I want to… | Start here |
 |---|---|
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
-| Copy, paste, search, take a screenshot or use an input method | [Terminal and keyboard](terminal.md) · [Screenshots](terminal.md#save-a-screenshot) |
+| Copy, paste, search, take a screenshot, use an input method or a screen reader | [Terminal and keyboard](terminal.md) · [Screenshots](terminal.md#save-a-screenshot) · [Screen readers](terminal.md#use-a-screen-reader) |
 | Read Markdown or work with an agent | [Chat](terminal.md#chat) |
 | Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Large files](large-files.md) · [Code folding](editing.md#fold-code-in-the-file-editor) · [Search indexes](index.md) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) · [Agent status](../agents.md#status-of-agents-without-events) · [Continue agents after a restart](../agents.md#continuing-after-a-restart) |
@@ -73,6 +73,7 @@ Update GladTerm the way you installed it. The [installation guide](../linux-rele
 | Nix profile | Run `nix profile upgrade gladterm` |
 | macOS app | Quit GladTerm and replace it in Applications |
 | Homebrew | Run `brew update && brew upgrade --cask gladterm` |
+| Windows installer or ZIP | [Run the new installer or replace the folder](../windows.md#update) |
 | GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
 | Source checkout | Check out the new release and follow the steps below |
 

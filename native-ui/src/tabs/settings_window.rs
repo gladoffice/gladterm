@@ -231,7 +231,7 @@ impl Tabs {
     ) -> async_channel::Receiver<anyhow::Result<()>> {
         let (done, opened) = async_channel::bounded(1);
         if activate {
-            self.launcher = Default::default();
+            self.close_launcher(w, cx);
             self.dismiss_menu(w, cx);
             cx.notify();
         }

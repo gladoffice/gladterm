@@ -1,0 +1,146 @@
+"""The address row of Files and Git changes the project of both together."""
+
+import subprocess as sp
+
+from builtin_views import text_at
+from cli import HOME, main
+from editor import clipboard, keys
+from flow import capture, click, screen, terminal_active, wait, x
+from navigation_scope import repository, staged
+from workspace import send
+
+WORK = HOME.resolve() / "work"
+FILES, GIT = (104, 143), (366, 658)
+
+
+def exercise(cli):
+    def view(kind):
+        return cli.json(kind, "views")["views"][0]
+
+    def shows(kind, folder, follow):
+        def ready():
+            info = view(kind)
+            return (info["folder"], info["follow"]) == (str(folder), follow)
+
+        wait(f"{kind} {follow} in {folder.name}", ready)
+
+    def choose(line, *names):
+        x("sleep", 0.6)  # A command returns before the window shows its result.
+        if line:
+            click(*line)
+        else:
+            click(120, 500)  # An empty part of the pane in the left dock.
+            x("sleep", 0.4)
+            keys("alt+p")
+        x("sleep", 0.4)
+        keys(*names)
+
+    def draft():
+        click(200, 748)  # Below the note that the repository is held.
+        # An empty clipboard would end the wait for a copy.
+        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        keys("ctrl+a", "ctrl+c")
+        return clipboard()
+
+    shop, lib, plain = WORK / "shop", WORK / "lib", WORK / "plain"
+    for folder in (shop, lib):
+        repository(folder)
+        (folder / "a.txt").write_text("changed\n")
+    plain.mkdir()
+
+    wait("first shell", terminal_active)
+    cli.text("dock", "show", "files")
+    cli.text("dock", "show", "git")
+    for folder in (lib, shop):
+        cli.text("file", "folder", folder)
+        shows("git", folder, "auto")
+    capture("project-line")
+
+    # Follow, Choose folder, then the recent projects: shop and lib.
+    choose(GIT, "Home", "Down", "Down", "Down")
+    capture("project-list")
+    keys("Return")
+    shows("file", lib, "fixed")
+    shows("git", lib, "auto")
+
+    # An unfinished message holds its repository, and so does the stage button.
+    cli.text("git", "status")
+    wait("message field", lambda: text_at((20, 698, 110, 716)))
+    click(200, 706)
+    x("type", "Not done")
+    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    shows("file", shop, "fixed")
+    shows("git", lib, "fixed")
+    capture("project-own")
+    assert draft() == "Not done"
+    wait("list of lib", lambda: view("git")["files"])
+    x("sleep", 0.6)
+    click(920, 810)
+    wait("staged in lib", lambda: staged(lib) == "a.txt")
+    assert staged(shop) == ""
+
+    # Without a message the pane rejoins. Esc in the list changes nothing.
+    assert draft() == "Not done"
+    keys("BackSpace")
+    choose(GIT, "Escape")
+    assert view("git")["follow"] == "fixed"
+    choose(GIT, "Home", "Return")
+    shows("git", shop, "auto")
+
+    # A pinned pane stays, and so do sessions that a pane follows.
+    cli.text("git", "follow", "fixed")
+    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    shows("file", lib, "fixed")
+    assert view("git")["folder"] == str(shop)
+    cli.text("git", "follow", "auto")
+    shows("git", lib, "auto")
+
+    # Files leads from behind another tab of the same dock.
+    cli.text("dock", "move", "git", "left")
+    choose(None, "Home", "Return")
+    shows("file", HOME.resolve(), "active")
+    click(600, 400)
+    send(f"cd {shop}")
+    shows("git", shop, "auto")
+    capture("project-stacked")
+
+    # The mark of an own folder never changes the width that decides about it.
+    cli.text("git", "follow", "fixed")
+    for size in (440, 470, 500):
+        cli.text("dock", "resize", "left", "--size", size)
+        x("sleep", 0.8)
+        bars = []
+        for _ in range(8):
+            bars.append(screen().crop((0, 86, size - 8, 200)).tobytes())
+            x("sleep", 0.03)
+        assert len(set(bars)) == 1, size
+    cli.text("dock", "resize", "left", "--size", 252)
+    cli.text("git", "follow", "auto")
+
+    # Outside Git both panes say so, and a deleted folder changes neither.
+    cli.text("file", "folder", plain)
+    shows("git", plain, "auto")
+    cli.text("dock", "hide", "files")
+    shows("git", shop, "auto")
+
+    # Without Files the choice is for Git. Files opens there, not where it was
+    # closed, and the choice ends with it.
+    choose(None, "Home", "Down", "Down", "Down", "Return")
+    shows("git", lib, "auto")
+    cli.text("dock", "show", "files")
+    wait("Files at the choice", lambda: view("file")["folder"] == str(lib))
+    cli.text("dock", "show", "git")
+    shows("git", lib, "auto")
+    cli.text("file", "folder", plain)
+    shows("git", plain, "auto")
+    cli.text("dock", "hide", "files")
+    shows("git", shop, "auto")
+
+    lib.rename(WORK / "gone")
+    choose(None, "Home", "Down", "Down", "Down", "Return")
+    wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
+    assert view("git")["folder"] == str(shop)
+
+
+if __name__ == "__main__":
+    main(exercise)

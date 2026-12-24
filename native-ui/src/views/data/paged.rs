@@ -1,13 +1,16 @@
 //! Seek by byte without building a line index. Each anchor chooses the same
 //! nearby line break from either direction. A single line can span many pages.
 use super::{Encoding, Source, files, msg, relative_file, tr};
-use crate::platform::process::load_canceled;
+use crate::platform::{
+    files::{Inspect, Metadata, MetadataExt},
+    process::load_canceled,
+};
 use crop::Rope;
+use gladterm_control::file::read_exact_at;
 use std::{
-    fs::{File, Metadata},
+    fs::File,
     io::{self, Read, Seek, SeekFrom},
     ops::Range,
-    os::unix::fs::{FileExt, MetadataExt},
     path::Path,
 };
 
@@ -81,7 +84,7 @@ fn boundary(file: &File, anchor: u64, total: u64) -> io::Result<u64> {
         return Ok(total);
     }
     let mut bytes = vec![0; LOOK as usize + 1];
-    file.read_exact_at(&mut bytes, anchor - 1)?;
+    read_exact_at(file, &mut bytes, anchor - 1)?;
     if let Some(i) = bytes.iter().position(|&b| b == b'\n') {
         return Ok(anchor + i as u64);
     }
@@ -109,8 +112,8 @@ fn containing(file: &File, at: u64, total: u64) -> io::Result<Page> {
 
 fn read(file: &File, metadata: Metadata, encoding: Encoding, page: Page) -> io::Result<Source> {
     let mut bytes = vec![0; (page.end - page.start) as usize];
-    file.read_exact_at(&mut bytes, page.start)?;
-    if !same_version(&metadata, &file.metadata()?) {
+    read_exact_at(file, &mut bytes, page.start)?;
+    if !same_version(&metadata, &file.info()?) {
         return Err(changed());
     }
     let decoder = if page.start == 0 {
@@ -148,7 +151,7 @@ pub fn load_segment(
     let relative = relative_file(root, path)?;
     files::with_project_file(root, relative, |target_path| {
         let file = files::open_no_follow(target_path)?;
-        let metadata = file.metadata()?;
+        let metadata = file.info()?;
         if !same_version(original.metadata(), &metadata) {
             return Err(changed());
         }
@@ -214,7 +217,7 @@ pub fn segment_location(
     let relative = relative_file(root, path)?;
     let at = files::with_project_file(root, relative, |p| {
         let file = files::open_no_follow(p)?;
-        if !same_version(original.metadata(), &file.metadata()?) {
+        if !same_version(original.metadata(), &file.info()?) {
             return Err(changed());
         }
         offset(file, original, line, column)
@@ -243,7 +246,7 @@ pub fn segment_location(
 mod tests {
     use super::super::{View, load_view, save_text};
     use super::*;
-    use std::{fs, io::Write, os::unix::fs::PermissionsExt};
+    use std::{fs, io::Write};
 
     #[test]
     fn saving_a_middle_segment_preserves_other_bytes_bom_and_permissions() {
@@ -256,7 +259,8 @@ mod tests {
         for _ in 0..68 {
             file.write_all(block.as_bytes()).unwrap();
         }
-        file.set_permissions(fs::Permissions::from_mode(0o640))
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o640))
             .unwrap();
         drop(file);
 
@@ -282,7 +286,8 @@ mod tests {
         assert_eq!(next.page.unwrap().start, after.end);
 
         let mut f = File::open(&path).unwrap();
-        assert_eq!(f.metadata().unwrap().mode() & 0o777, 0o640);
+        #[cfg(unix)]
+        assert_eq!(f.info().unwrap().mode() & 0o777, 0o640);
         let mut bom = [0; 3];
         f.read_exact(&mut bom).unwrap();
         assert_eq!(bom, [0xef, 0xbb, 0xbf]);
@@ -302,7 +307,7 @@ mod tests {
             assert!(bytes == block.as_bytes(), "Unexpected change in block {i}");
         }
         assert_eq!(f.stream_position().unwrap(), after.total);
-        assert_eq!(f.metadata().unwrap().len(), after.total);
+        assert_eq!(f.info().unwrap().len(), after.total);
 
         // A change elsewhere in the file must also prevent saving this page.
         let mut writer = File::options().write(true).open(&path).unwrap();

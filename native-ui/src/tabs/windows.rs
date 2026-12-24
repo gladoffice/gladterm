@@ -49,7 +49,7 @@ impl Tabs {
     }
 
     fn open_desktop(&mut self, action: Open, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         cx.notify();
         if !self.can_move_view(cx) {
             return;
@@ -184,7 +184,7 @@ impl Tabs {
         if !self.temporary {
             // Another window of the same service now saves its layout on closing.
             // Without one, this window still has to replace the old layout.
-            for other in others {
+            for other in &others {
                 let heir = other.update(cx, |tabs, _, _| {
                     let same = tabs.primary == self.primary;
                     if same {
@@ -202,6 +202,15 @@ impl Tabs {
             }
         }
         if self.should_close(w, cx) {
+            // The tab that closed this window can come back in another one.
+            let mut closed = self.closed.take();
+            for other in others {
+                let _ = other.update(cx, |tabs, _, _| {
+                    if tabs.primary == self.primary {
+                        tabs.closed.add(std::mem::take(&mut closed));
+                    }
+                });
+            }
             w.remove_window();
         }
     }

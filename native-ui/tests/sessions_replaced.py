@@ -53,6 +53,9 @@ def exercise():
                 click(150, wait("old session still listed", selected_row))
                 title(wid, "Connection failed")
                 x("type", "never-sent")
+                # The keyboard returns to the list, then to the tab.
+                x("key", "Escape")
+                title(wid, "Sessions")
                 x("key", "Escape")
                 title(wid, "Session 1")
                 send("echo $((6*7))")

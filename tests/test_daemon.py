@@ -454,7 +454,7 @@ result = b''
 while select.select([0], [], [], 0.5)[0]:
     result += os.read(0, 65536)
 size = len(result)
-whole = size > 0 and result == b'\x1b[?6c' * (size // 5)
+whole = size > 0 and result == b'\x1b[?62;4;22c' * (size // 11)
 os.write(1, b'\x1b[6n')
 print("whole" if whole else "cut", len(os.read(0, 100)) > 0)
 """)
@@ -480,6 +480,108 @@ input()
         self.assertEqual((frame["offset"], frame["lines"][0]), (1, view["lines"][0]))
         self.rpc("scroll", id=self.sid, delta=-1)
         self.wait_for("done")
+
+    def test_frame_tells_when_the_terminal_reads_a_line_without_echo(self):
+        self.spawn(
+            "import getpass; input('name '); getpass.getpass('secret '); input('done ')"
+        )
+        self.assertNotIn("hidden_input", self.wait_for("name")["modes"])
+        self.rpc("claim", id=self.sid)
+        self.rpc("input", id=self.sid, data=[13])
+        self.assertIn("hidden_input", self.wait_for("secret")["modes"])
+        self.rpc("input", id=self.sid, data=[13])
+        self.assertNotIn("hidden_input", self.wait_for("done")["modes"])
+
+    def test_echo_changes_reach_a_waiting_client_without_output(self):
+        self.spawn(
+            "import sys, termios, time\n"
+            "def echo(on):\n"
+            "    tty = termios.tcgetattr(0)\n"
+            "    tty[3] = tty[3] | termios.ECHO if on else tty[3] & ~termios.ECHO\n"
+            "    termios.tcsetattr(0, termios.TCSANOW, tty)\n"
+            "print('Password: ', end='', flush=True); time.sleep(0.5); echo(False)\n"
+            "sys.stdin.readline(); print(flush=True); time.sleep(0.5); echo(True)\n"
+            "time.sleep(30)"
+        )
+        frame = self.wait_for("Password:")
+        self.assertNotIn("hidden_input", frame["modes"])
+
+        def change():
+            for _ in range(4):
+                reply = self.rpc("poll", id=self.sid, after=frame["seq"], wait=1000)
+                if "modes" in reply:
+                    return reply
+            self.fail("The change of echo never arrived.")
+
+        frame = change()
+        self.assertIn("hidden_input", frame["modes"])
+        # Without another change the client keeps waiting.
+        same = self.rpc("poll", id=self.sid, after=frame["seq"], wait=300)
+        self.assertNotIn("modes", same)
+        self.rpc("claim", id=self.sid)
+        self.type_bytes(b"secret\r")
+        while "hidden_input" in frame["modes"]:
+            frame = change()
+        self.assertNotIn("secret", visible(frame))
+
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
+    def test_notification_report_never_types_at_a_shell_prompt(self):
+        argv = ["/bin/bash", "--norc", "--noprofile", "-i"]
+        self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("$")
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        with self.connect() as window, window.makefile("rb") as notices:
+            window.sendall(request("notices"))
+            self.assertIn("instance", json.loads(notices.readline()))
+            line = r"printf '\e]99;i=zz:a=report:c=1;hi\e\\'; echo sh''own" + "\r"
+            owner.call("input", id=self.sid, data=list(line.encode()))
+            notice = json.loads(notices.readline())
+            self.assertEqual((notice["name"], notice["title"]), ("notice", "hi"))
+            self.wait_for("shown")
+            number = notice["number"]
+            owner.call("notified", id=self.sid, number=number, opened=True)
+            line = "echo af''ter\r"
+            owner.call("input", id=self.sid, data=list(line.encode()))
+            screen = visible(self.wait_for("\nafter"))
+            self.assertIn("$ echo af''ter", screen)
+            self.assertEqual(screen.count("i=zz"), 1, screen)
+
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
+    def test_notification_is_not_left_to_a_window_without_control(self):
+        self.spawn(r"""
+import os, tty
+tty.setraw(0)
+print('ready')
+os.read(0, 1)
+os.write(1, b'\x1b]99;i=zz:c=1;hi\x1b\\')
+result = b''
+while not result.endswith(b'\\'):
+    result += os.read(0, 1024)
+print(repr(result))
+""")
+        self.wait_for("ready")
+        listener = """
+import socket, sys
+client = socket.socket(socket.AF_UNIX)
+client.connect(sys.argv[1])
+client.sendall(b'{"op":"notices"}\\n')
+print(client.recv(4096), flush=True)
+client.recv(1)
+"""
+        argv = [sys.executable, "-c", listener, self.path]
+        other = subprocess.Popen(argv, stdout=subprocess.PIPE)
+        self.addCleanup(other.stdout.close)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.assertIn(b"instance", other.stdout.readline())
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=[ord("x")])
+        self.wait_for("99;i=zz:p=close;", exited=True)
 
     def test_unclosed_synchronized_update_becomes_visible_without_more_output(self):
         self.spawn(r"""

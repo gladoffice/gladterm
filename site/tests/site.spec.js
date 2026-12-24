@@ -413,6 +413,28 @@ test('share a conversation between Terminal and Chat while keeping Bash separate
   await expect(messages).toHaveCount(1);
 });
 
+test('the demo has the sidebar and title bar buttons of the app', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  await expect(demo.locator('[data-side]')).toHaveText(['Files', 'Sessions', 'Git', 'Inbox']);
+  await demo.locator('[data-side=git]').click();
+  await expect(demo.locator('.commits li').first()).toContainText('HEAD · main');
+  await demo.getByRole('button', { name: 'Worktree' }).click();
+  await expect(demo.locator('.worktree')).toHaveText('Working tree clean');
+  await demo.getByLabel('Demo editor').fill('fn main() {}');
+  await demo.getByRole('button', { name: 'Worktree' }).click();
+  await expect(demo.locator('.worktree button')).toContainText('main.rs');
+  await demo.getByRole('button', { name: 'Unread alerts' }).click();
+  await expect(demo.locator('#demo-inbox')).not.toHaveAttribute('data-unread');
+  await expect(demo.locator('.inbox')).toContainText('Completed');
+  await demo.getByRole('button', { name: 'Clear' }).click();
+  await expect(demo.locator('.inbox')).not.toContainText('Completed');
+  await demo.getByRole('button', { name: 'Tools' }).click();
+  await expect(demo.locator('.matches button')).toHaveText(['Screenshot', 'Pick a color']);
+  await demo.locator('.matches button').last().click();
+  await expect(page).toHaveURL(/docs\/guide\/terminal\/#pick-a-color$/);
+});
+
 test('find a file, resize panes and switch to hex in a maximized demo', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');

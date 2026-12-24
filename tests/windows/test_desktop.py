@@ -29,7 +29,12 @@ NO_WINDOW = subprocess.CREATE_NO_WINDOW
 user = ctypes.WinDLL("user32", use_last_error=True)
 user.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
 user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-user.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+user.SendMessageW.argtypes = [
+    wintypes.HWND,
+    wintypes.UINT,
+    ctypes.c_size_t,
+    ctypes.c_ssize_t,
+]
 user.SendMessageW.restype = ctypes.c_ssize_t
 user.PostMessageW.argtypes = user.SendMessageW.argtypes
 user.LoadKeyboardLayoutW.restype = ctypes.c_void_p
@@ -126,11 +131,14 @@ def services():
     rows = subprocess.run(
         ["tasklist", "/fi", "imagename eq gladtermd.exe", "/fo", "csv", "/nh"],
         capture_output=True,
+        check=False,
         encoding="utf-8",
         errors="replace",
         creationflags=NO_WINDOW,
     ).stdout
-    return sorted(row.split('","')[1] for row in rows.splitlines() if row.startswith('"glad'))
+    return sorted(
+        row.split('","')[1] for row in rows.splitlines() if row.startswith('"glad')
+    )
 
 
 def crashes():
@@ -138,10 +146,13 @@ def crashes():
     return subprocess.run(
         [
             *("powershell", "-NoProfile", "-Command"),
-            "Get-WinEvent -MaxEvents 40 -FilterHashtable @{LogName='Application';Level=2}|"
-            "?{$_.Message -match 'gladterm'}|%{$_.Message}",
+            (
+                "Get-WinEvent -MaxEvents 40 -FilterHashtable @{LogName='Application';Level=2}|"
+                "?{$_.Message -match 'gladterm'}|%{$_.Message}"
+            ),
         ],
         capture_output=True,
+        check=False,
         encoding="utf-8",
         errors="replace",
     ).stdout
@@ -206,7 +217,12 @@ class Desktop(unittest.TestCase):
         }
         before = {handle for handle, _, _ in windows()}
         done = subprocess.run(
-            [cls.program], env=cls.env, cwd=cls.work, capture_output=True, timeout=90
+            [cls.program],
+            env=cls.env,
+            cwd=cls.work,
+            capture_output=True,
+            timeout=90,
+            check=False,
         )
         if done.returncode:
             raise RuntimeError(done.stderr.decode(errors="replace"))
@@ -257,6 +273,7 @@ class Desktop(unittest.TestCase):
             env=cls.env,
             cwd=cls.work,
             capture_output=True,
+            check=False,
             encoding="utf-8",
             timeout=60,
             creationflags=NO_WINDOW,
@@ -266,7 +283,9 @@ class Desktop(unittest.TestCase):
     def cli(cls, *args):
         done = cls.run_cli(*args, "--json")
         if done.returncode:
-            raise AssertionError(f"{args}: {done.returncode} {done.stdout}{done.stderr}")
+            raise AssertionError(
+                f"{args}: {done.returncode} {done.stdout}{done.stderr}"
+            )
         return json.loads(done.stdout) if done.stdout.strip() else None
 
     def picture(self, name):
@@ -285,7 +304,9 @@ class Desktop(unittest.TestCase):
         self.focus()
         sid = self.cli("tab", "new", "--focus", "--directory", self.work)["session"]
         until(
-            lambda: self.cli("terminal", "get", "--session", sid).get("shell") == "prompt",
+            lambda: (
+                self.cli("terminal", "get", "--session", sid).get("shell") == "prompt"
+            ),
             "prompt",
             60,
         )
@@ -312,7 +333,12 @@ class Desktop(unittest.TestCase):
     def test_the_clipboard_keeps_text_and_pastes_it(self):
         sid = self.terminal()
         subprocess.run(
-            ["powershell", "-NoProfile", "-Command", "Set-Clipboard 'echo pasted-声音'"],
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Set-Clipboard 'echo pasted-声音'",
+            ],
             check=True,
         )
         self.focus()
@@ -334,6 +360,7 @@ class Desktop(unittest.TestCase):
         text = subprocess.run(
             ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
             capture_output=True,
+            check=False,
             encoding="utf-8",
         ).stdout
         self.assertEqual(text.strip(), "copyme")
@@ -355,7 +382,9 @@ class Desktop(unittest.TestCase):
         sid = self.terminal()
         layout = user.LoadKeyboardLayoutW("00000407", 1)
         self.assertTrue(layout)
-        before = user.GetKeyboardLayout(user.GetWindowThreadProcessId(self.window, None))
+        before = user.GetKeyboardLayout(
+            user.GetWindowThreadProcessId(self.window, None)
+        )
         user.PostMessageW(self.window, WM_INPUTLANGCHANGEREQUEST, 0, layout)
         time.sleep(1)
         press(LCTRL, RALT, ord("7"))
@@ -381,7 +410,9 @@ class Desktop(unittest.TestCase):
         self.assertEqual(hit, HTMAXBUTTON)
         user.SetCursorPos(left + 300, top + 1)
         time.sleep(0.3)
-        hit = user.SendMessageW(self.window, WM_NCHITTEST, 0, ((top + 1) << 16) | (left + 300))
+        hit = user.SendMessageW(
+            self.window, WM_NCHITTEST, 0, ((top + 1) << 16) | (left + 300)
+        )
         self.assertEqual(hit, HTTOP)
         click(maximize, y)
         until(lambda: user.IsZoomed(self.window), "maximized window")
@@ -424,8 +455,10 @@ class Desktop(unittest.TestCase):
         found = subprocess.run(
             [
                 *("powershell", "-NoProfile", "-Command"),
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-                "(New-Object -ComObject Shell.Application).Namespace(10).Items()|%{$_.Name}",
+                (
+                    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                    "(New-Object -ComObject Shell.Application).Namespace(10).Items()|%{$_.Name}"
+                ),
             ],
             capture_output=True,
             encoding="utf-8",
@@ -445,15 +478,29 @@ class Desktop(unittest.TestCase):
         count = len(self.cli("window", "list")["windows"])
         before = {handle for handle, _, _ in windows()}
         # A click on the desktop program itself starts everything too.
-        subprocess.run([self.bin / "gladterm-ui.exe"], env=self.env, cwd=self.work, timeout=60)
-        until(lambda: len(self.cli("window", "list")["windows"]) > count, "second window", 30)
+        subprocess.run(
+            [self.bin / "gladterm-ui.exe"],
+            env=self.env,
+            cwd=self.work,
+            timeout=60,
+            check=False,
+        )
+        until(
+            lambda: len(self.cli("window", "list")["windows"]) > count,
+            "second window",
+            30,
+        )
         kinds = [kind for _, _, kind in windows()]
         self.assertNotIn("ConsoleWindowClass", kinds)
         new = [window for window in windows() if window[0] not in before]
         self.assertEqual(len(new), 1, new)
         # The taskbar and Alt+F4 send this. Settings keep the sessions.
         user.PostMessageW(new[0][0], WM_CLOSE, 0, 0)
-        until(lambda: len(self.cli("window", "list")["windows"]) == count, "closed window", 10)
+        until(
+            lambda: len(self.cli("window", "list")["windows"]) == count,
+            "closed window",
+            10,
+        )
 
 
 if __name__ == "__main__":

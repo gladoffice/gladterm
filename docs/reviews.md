@@ -26,6 +26,27 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-23 · Chat replay, stability and dropped files
+
+| | |
+|---|---|
+| Code read | `feature/chat-replay` at `90478e34` and `feature/stability` at `f349a928`, both from `066369d2`, and `feature/drop-files` at `9ca713c8` |
+| Models | Two Claude Opus 5.6 reviewers at medium effort, one for each of the first two branches. Claude Opus 5.6 coordinated and read the dropped files, the corrections of the Chat findings and most of the corrected session start. |
+| Not reviewed | Translations, the full recordings of conversations and parts of the new tests |
+| Findings | No P0, 3 P1, 15 P2, all from reading the code. Chat refused messages after **Esc** or a failed Codex turn, and during a first Claude turn that a notice started. A new program could run before the service knew its session and so skip a permission question. |
+| Outcome | The authors checked and answered all findings in `51c76f6d` and `deb6480c`. The service again starts and registers a session in one step. |
+
+### 2026-12-23 · Trust boundaries
+
+| | |
+|---|---|
+| Code read | `066369d2`, then the fixes on `feature/security` |
+| Models | One Claude Opus 5.6 reviewer at medium effort. Claude Opus 5.6 coordinated and read the changes to the terminal state. |
+| Read in full or in large part | Session control and ownership, permission questions, clipboard, terminal replies, imports of themes and icons, previews, Git calls, SSH and pairing, update check, workflows, Lua adapters, `gladterm-codex`, file transfer, packaging scripts and the changes to vendored code |
+| Not reviewed | Running on macOS, real pairing and SSH, Git 2.54 and upstream GPUI code |
+| Findings | 2 P1 and 6 P2. Thousands of terminal queries ended a session. The large icon view drew a local file that an imported icon theme named. Output below fixed rows could drop the connection of a window that was scrolled back. Change reports from a remote host had no size limit. Invisible direction characters were not marked. Three P2 findings concerned a lost byte after a split character, picture positions on the alternate screen and workflow secrets. |
+| Outcome | All fixed on the same branch. The two P1 findings and the lost connection were reproduced on dev.8. A test with random broken output and a fixed seed was added. [The guide for an outside reviewer](security-review.md) lists the boundaries and tests. Previews still run without a system sandbox. |
+
 ### 2026-12-23 · The last commits and the release workflow
 
 | | |

@@ -9,6 +9,8 @@ pub(super) struct Sent {
     pub links: Vec<gladterm_plugin::Link>,
     pub bookmark: Option<QueueBookmark>,
     pub withdrawn: bool,
+    /// How many notices there were when it was sent.
+    pub notices: usize,
 }
 
 pub(crate) struct Scan(Vec<(usize, QueueBookmark, String)>);

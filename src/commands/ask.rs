@@ -101,6 +101,12 @@ impl Questions {
             .retain(|(caller, _)| session.is_some() && caller.session != session);
     }
 
+    /// A closed session never comes back.
+    pub fn forget(&self, session: u64) {
+        self.revoke(Some(session));
+        self.driven.borrow_mut().remove(&session);
+    }
+
     /// An agent may write to a terminal or start a program.
     pub fn drives(&self, caller: &Caller, session: Option<u64>, call: &Call) {
         let Some(agent) = &caller.agent else {
@@ -279,6 +285,13 @@ mod tests {
         assert_eq!(questions.approved(&manage.call), [manage]);
         questions.revoke(Some(2));
         assert_eq!(questions.granted(&asked.caller), [Level::Read]);
+        questions.forget(2);
+        assert_eq!(questions.granted(&asked.caller), [Level::Read]);
+        questions.forget(1);
+        assert!(questions.granted(&asked.caller).is_empty());
+        questions
+            .answer(questions.open(asked.clone()), Reply::Session)
+            .unwrap();
         questions.revoke(None);
         assert!(questions.granted(&asked.caller).is_empty());
     }

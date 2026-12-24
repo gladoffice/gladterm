@@ -173,15 +173,7 @@ impl Tabs {
         )
     }
 
-    pub(super) fn drop_from_window(
-        &mut self,
-        paths: &ExternalPaths,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !paths.0.is_empty() {
-            return;
-        }
+    pub(super) fn drop_from_window(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(drag) = cx.try_global::<Transfer>().cloned() else {
             return;
         };

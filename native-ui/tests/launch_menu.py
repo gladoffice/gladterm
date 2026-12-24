@@ -82,7 +82,7 @@ def exercise(api, wid):
     x("mousemove", 332, 73)
     # The command follows the name and extends past the edge of the popup.
     wait(
-        "OpenCode ACP command in the tooltip",
+        "OpenCode command in the tooltip",
         lambda: screen().crop((420, 82, 500, 101)).getextrema()[0][1] > 170,
     )
     x("mousemove", 224, 26)
@@ -110,18 +110,22 @@ def exercise(api, wid):
     send("cd ../second")
     click(153, 143)
     wait("Files follows cd", lambda: at("second"))
-    x("mousemove", 145, 68, "click", 2)  # Close Git first.
+    x("mousemove", 187, 68, "click", 2)  # Close Inbox and Git first.
+    wait("Inbox removed", lambda: screen().crop((172, 57, 205, 80)).getcolors(1))
+    x("mousemove", 145, 68, "click", 2)
     click(364, 68)
     title(wid, "Sessions")
     x("key", "Escape")
     title(wid, "Session 1")
     hover_panes()
     wait(
-        "four tools centered over the dock and split rows",
-        lambda: icons(220, 260, 300, 340),
+        "five tools centered over the dock and split rows",
+        lambda: icons(200, 240, 280, 320, 360),
     )
-    assert not icons(180) and not icons(380)
-    click(220, 73)  # The list icon opens Sessions without starting a shell.
+    # Stay inside the popup. The terminal's text is visible left of x=150.
+    assert not icons(164) and not icons(396)
+    screen().save("native-ui/target/launch-panes.png")
+    click(200, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1
     x("key", "Escape")

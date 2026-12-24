@@ -218,13 +218,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(Item, Entity<Views>, gpui::FocusHandle)> {
-        let holder = || {
-            self.views_of(Kind::Editor).into_iter().find(|item| {
-                let pane = self.docks.panes.get(item);
-                pane.is_some_and(|pane| pane.view.read(cx).has_document(&file.path))
-            })
-        };
-        let view = view.or_else(|| holder().map(|item| item.id()));
+        let view = view.or_else(|| self.editor_with(&file.path, cx).map(|item| item.id()));
         if let Some((_, pane)) = self
             .find_view(Kind::Editor, view)?
             .and_then(|item| Some((item.clone(), self.docks.panes.get(&item)?)))

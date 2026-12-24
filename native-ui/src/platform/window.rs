@@ -107,11 +107,17 @@ pub mod windows {
         }
     }
 
-    /// The contents of the window as RGB, also below other windows.
-    pub fn picture(w: &Window) -> Option<image::RgbImage> {
+    /// The number of the window for `picture`.
+    pub fn number(w: &Window) -> Option<isize> {
+        handle(w).map(|window| window.0 as isize)
+    }
+
+    /// The contents of the window as RGB, also below other windows. The window
+    /// draws itself meanwhile, so call this from another thread.
+    pub fn picture(number: isize) -> Option<image::RgbImage> {
         const PW_CLIENTONLY: u32 = 1;
         const PW_RENDERFULLCONTENT: u32 = 2;
-        let window = handle(w)?;
+        let window = HWND(number as *mut _);
         // SAFETY: every object is released below and the bits are read into a
         // buffer of the size that the header describes.
         unsafe {

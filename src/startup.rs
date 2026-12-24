@@ -22,6 +22,10 @@ pub fn config_dir() -> Option<PathBuf> {
 }
 
 fn script() -> io::Result<Option<PathBuf>> {
+    // Every program of the user can write this file on Windows.
+    if cfg!(windows) && gladterm_control::privileged() {
+        return Ok(None);
+    }
     let Some(path) = config_dir().map(|dir| dir.join("startup.lua")) else {
         return Ok(None);
     };

@@ -87,7 +87,7 @@ class FileMoves(ProjectDesktop):
             click(370, 340)
             hover_panes()
             click(220, 122)
-            click(260, 73)
+            click(240, 73)
             wait("second Files dock", lambda: src_folder() and src_folder(580))
 
             # The right tree starts collapsed while the left keeps src open.
@@ -128,7 +128,7 @@ class FileMoves(ProjectDesktop):
             click(370, 340)
             hover_panes()
             click(220, 122)
-            click(260, 73)
+            click(240, 73)
             wait("second Files dock", lambda: src_folder() and src_folder(580))
             click(673, file_row(0))
             keys("Return")
@@ -367,7 +367,7 @@ class FileMoves(ProjectDesktop):
             wait("terminal", terminal_active)
             hover_panes()
             click(180, 164)  # Split left
-            click(260, 73)
+            click(240, 73)
             title(wid, "Files")
             wait("Files on the left", src_folder)
             click(100, file_row(0))

@@ -246,7 +246,7 @@ impl Change {
             Some(files::canonicalize(folder).map_err(|error| {
                 msg(
                     "Cannot transfer {}. Check the destination and permissions. {}",
-                    &[&folder.display(), &error],
+                    &[&display_path(folder), &error],
                 )
             })?)
         } else {
@@ -267,7 +267,7 @@ impl Change {
                 }
                 let name = entry.path.file_name().unwrap();
                 if !seen.insert(name) || folder.join(name).symlink_metadata().is_ok() {
-                    conflicts.push(name.to_string_lossy());
+                    conflicts.push(display_path(Path::new(name)));
                 }
             }
         }
@@ -327,13 +327,13 @@ impl Change {
             ),
             _ if matches!(self, Self::Trash) => msg(
                 "Cannot move {} to Trash. Check GIO and folder permissions. {}",
-                &[&path.display(), &e],
+                &[&display_path(path), &e],
             ),
             // These messages already say what to do.
             io::ErrorKind::Other => e.to_string(),
             _ => msg(
                 "Cannot transfer {}. Check the destination and permissions. {}",
-                &[&path.display(), &e],
+                &[&display_path(path), &e],
             ),
         };
         let dest = match self {
@@ -389,7 +389,7 @@ impl Change {
         let warning = written.map(|name| {
             msg(
                 "{} changed during the copy. Check the copy, or copy again when no program is writing to it.",
-                &[&Path::new(&name).display()],
+                &[&display_path(Path::new(&name))],
             )
         });
         Ok((dest, warning))

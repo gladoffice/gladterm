@@ -1,7 +1,10 @@
 //! An explicit Git index workflow. Commands operate on one literal path or
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
-use super::{Document, check_filters, git, git_base, home, patch_document, run, run_output, tr};
+use super::{
+    Document, check_filters, foreign_filter, git, git_base, home, patch_document, run, run_output,
+    tr,
+};
 pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
     fs,

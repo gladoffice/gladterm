@@ -1,6 +1,9 @@
 //! Lay out text of several sizes together with formulas and pictures.
 //! GPUI's own text elements have one size and no inline objects.
-use super::parse::{ATOM, Align, Inline, Length, Style};
+use super::{
+    super::mark_directions,
+    parse::{ATOM, Align, Inline, Length, Style},
+};
 use gpui::{
     App, Bounds, Element, ElementId, Font, FontStyle, FontWeight, GlobalElementId, Hitbox,
     HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point, RenderImage,
@@ -429,7 +432,7 @@ impl Flow {
             }
             let pad = self.pad(segment.class);
             let line = window.text_system().shape_line(
-                SharedString::new(&self.text[segment.range.clone()]),
+                SharedString::new(&*mark_directions(&self.text[segment.range.clone()])),
                 segment.size,
                 &segment.runs,
                 None,
@@ -587,7 +590,7 @@ impl Flow {
                         cursor.take_until(local.end)
                     } else {
                         system.shape_line(
-                            SharedString::new(&self.text[part.clone()]),
+                            SharedString::new(&*mark_directions(&self.text[part.clone()])),
                             segment.size,
                             &slice(&segment.runs, local),
                             None,

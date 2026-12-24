@@ -4,6 +4,9 @@
 mod activity;
 #[path = "../../../shared/journal.rs"]
 mod journal;
+#[cfg(test)]
+#[path = "../../../shared/replay.rs"]
+mod replay;
 
 use super::local_socket::{self, UnixStream};
 use futures_util::{SinkExt, StreamExt};
@@ -213,6 +216,8 @@ fn describe(item: &Value, fields: &mut Value) {
         "mcpToolCall" => format!("{}.{}", text("server"), text("tool")),
         "webSearch" => text("query").to_owned(),
         "imageView" => short(text("path")).to_owned(),
+        "imageGeneration" => short(text("savedPath")).to_owned(),
+        "dynamicToolCall" => text("tool").to_owned(),
         "subAgentActivity" if item["kind"] == "started" => text("agentPath").to_owned(),
         _ => return,
     };
@@ -228,6 +233,9 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
         return None;
     }
     let method = message["method"].as_str()?;
+    // A review reports its start under the turn that also holds its items.
+    let turn = p["turn"].get("rootTurnId").filter(|id| id.is_string());
+    let turn = turn.unwrap_or(&p["turn"]["id"]);
     // Deliberately omit user prompts, command output, approval contents and
     // all unrecognized fields. A call keeps only the line that Chat shows.
     let mut event = match method {
@@ -240,6 +248,12 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
                 // Codex shows a proposed plan as a reply.
                 fields["item"] = "agentMessage".into();
                 fields["text"] = item["text"].clone();
+            } else if item["type"] == "userMessage"
+                && item.get("clientId").is_some_and(Value::is_null)
+            {
+                // The TUI names each message that somebody typed. Codex wrote
+                // this one, for example to start a review.
+                fields["automatic"] = true.into();
             }
             describe(item, &mut fields);
             fields
@@ -260,16 +274,20 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
             json!({"turnId":p["turnId"],"itemId":p["itemId"],"item":"agentMessage","text":p["delta"]})
         }
         "turn/started" | "turn/completed" => {
-            json!({"turnId":p["turn"]["id"],"status":p["turn"]["status"]})
+            json!({"turnId":turn,"status":p["turn"]["status"]})
         }
         "thread/status/changed" => json!({"status":p["status"]["type"]}),
         "item/permissions/requestApproval"
         | "item/fileChange/requestApproval"
         | "item/commandExecution/requestApproval"
+        | "item/tool/requestUserInput"
+        | "mcpServer/elicitation/request"
         | "serverRequest/resolved" => {
             json!({"requestId":p.get("requestId").unwrap_or(&message["id"])})
         }
-        // Codex shows an error once it stops trying again.
+        // Codex shows an error once it stops trying again. Until then the turn
+        // goes on.
+        "error" if p["willRetry"] == true => return None,
         "error" if p["willRetry"] == false => {
             let text = p["error"]["message"].as_str().unwrap_or_default();
             json!({"text":activity::clip(text, 2 * LINE)})
@@ -278,10 +296,13 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
         _ => return None,
     };
     // Older desktops skip an item they do not know, but no other event.
-    event["event"] = if method == "turn/plan/updated" {
-        "item/completed"
-    } else {
-        method
+    event["event"] = match method {
+        "turn/plan/updated" => "item/completed",
+        // A question waits for the user just like a request for approval.
+        "item/tool/requestUserInput" | "mcpServer/elicitation/request" => {
+            "item/permissions/requestApproval"
+        }
+        _ => method,
     }
     .into();
     event["threadId"] = thread.into();
@@ -380,6 +401,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_message_records_the_replayed_journal() {
+        replay::check("codex", |log, message| {
+            if let Some(event) = project("t", message) {
+                Log::open(log).unwrap().send(&event).unwrap();
+            }
+        });
+    }
+
+    #[test]
+    fn a_command_that_ends_after_its_turn_does_not_stop_rolling() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut log = Log::open(file.path()).unwrap();
+        let mut send = |event: &str, turn: usize, text: usize| {
+            log.send(
+                &json!({"event":event,"threadId":"t","turnId":turn.to_string(),
+                "item":"agentMessage","itemId":"a","text":"x".repeat(text)}),
+            )
+            .unwrap();
+        };
+        for turn in 1..12 {
+            send("turn/started", turn, 0);
+            send("item/completed", turn - 1, 0);
+            send("item/completed", turn, 700 * 1024);
+        }
+        let data = std::fs::read_to_string(file.path()).unwrap();
+        assert!(data.len() < 4 * 1024 * 1024);
+        let header: Value = serde_json::from_str(data.lines().next().unwrap()).unwrap();
+        let kept = data.matches("turn/started").count();
+        assert_eq!(header["prompts"].as_u64().unwrap() as usize + kept, 11);
+    }
+
+    #[test]
     fn only_a_verified_persistent_root_is_a_conversation() {
         let mut info = json!({"id":"t","source":"vscode","ephemeral":false});
         assert!(conversation("t", &info).unwrap());
@@ -412,6 +465,14 @@ mod tests {
             project("t", &approval),
             Some(json!({"threadId":"t","event":"item/permissions/requestApproval","requestId":2}))
         );
+        for method in [
+            "item/tool/requestUserInput",
+            "mcpServer/elicitation/request",
+        ] {
+            let question = json!({"id":2,"method":method,"params":{"threadId":"t",
+                "questions":[{"question":"private"}],"message":"private"}});
+            assert_eq!(project("t", &question), project("t", &approval));
+        }
     }
 
     #[test]
@@ -464,10 +525,10 @@ mod tests {
         let error = |retry: bool| {
             let error = json!({"method":"error","params":{"threadId":"t","turnId":"x",
                 "willRetry":retry,"error":{"message":"Usage limit"}}});
-            project("t", &error).unwrap()["text"].clone()
+            project("t", &error)
         };
-        assert_eq!(error(false), "Usage limit");
-        assert!(error(true).is_null());
+        assert_eq!(error(false).unwrap()["text"], "Usage limit");
+        assert!(error(true).is_none());
     }
 
     #[tokio::test]

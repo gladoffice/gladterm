@@ -136,7 +136,7 @@ commands! {
         /// List the notifications in the Inbox.
         ///
         /// An asterisk marks unread ones. Changes of the status of other sessions
-        /// appear only while Inbox or Sessions is open, see dock show. Use events or wait for those.
+        /// appear within a few seconds. Use events or wait to follow them.
         List "list" Read on Window -> Inbox, covers [] {
             /// Only unread ones.
             unread: bool = "--unread",

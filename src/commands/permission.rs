@@ -18,7 +18,8 @@ impl Server {
     ) -> Result<Value, Failure> {
         match request {
             InService::List {} => {
-                let caller = self.caller(order.pid, order.call.caller.as_deref())?;
+                let origin = self.origin(order.pid, order.call.caller.clone()).await?;
+                let caller = self.caller(origin)?;
                 let policy = startup::config_dir()
                     .map(|dir| Policy::load(&dir))
                     .unwrap_or_default();

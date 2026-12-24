@@ -48,6 +48,8 @@ pub(super) enum Request {
 pub(super) enum Choice {
     Command(Cmd),
     View(String, PathBuf),
+    /// An entry of the New menu.
+    Agent(String),
 }
 
 /// Runs in the search window once it shows what was asked for.
@@ -345,6 +347,7 @@ impl Tabs {
         match choice {
             Choice::Command(cmd) => self.command(cmd, w, cx),
             Choice::View(name, path) => self.open_plugin_view(name, path, w, cx),
+            Choice::Agent(reader) => self.launch_at(Some(&reader), None, w, cx),
         }
     }
 }

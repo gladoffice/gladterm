@@ -30,7 +30,10 @@ pub fn rasterizer() -> Arc<dyn PlatformTextSystem> {
     // The macOS platform belongs to the main thread, which tests do not have.
     #[cfg(target_os = "macos")]
     return Arc::new(gpui_platform_apple::AppleTextSystem::new());
-    #[cfg(not(target_os = "macos"))]
+    // Without a window the Windows platform draws no text.
+    #[cfg(windows)]
+    return Arc::new(gpui_platform_windows::DirectWriteTextSystem::new().unwrap());
+    #[cfg(target_os = "linux")]
     gpui_platform::current_platform(true).text_system()
 }
 

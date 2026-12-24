@@ -1,6 +1,8 @@
 //! Same text-only Lua environment and budgets in the launcher and Chat.
 //! Each invocation context owns its state. Hooks cannot interrupt C functions.
 use gladterm_control::file;
+#[cfg(windows)]
+use gladterm_control::thread_time as busy;
 use mlua::{
     Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
 };
@@ -13,17 +15,31 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 pub struct Script {
     pub lua: Lua,
     pub(crate) entry: Function,
-    budget: Rc<Cell<(u32, Instant)>>,
+    budget: Rc<Cell<(u32, Duration)>>,
 }
 
-fn budget() -> (u32, Instant) {
-    (2_000, Instant::now() + Duration::from_millis(100))
+fn budget() -> (u32, Duration) {
+    (2_000, busy() + Duration::from_millis(100))
+}
+
+/// The time this thread worked. Waiting for a processor on a busy computer is
+/// not the fault of the script.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn busy() -> Duration {
+    // SAFETY: an all-zero timespec is valid, and the system only writes to it.
+    let time = unsafe {
+        let mut time = std::mem::zeroed();
+        libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time);
+        time
+    };
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
 }
 
 impl Script {
@@ -78,7 +94,7 @@ impl Script {
                 if stopped.load(Ordering::Relaxed) {
                     return Err(Error::runtime("Chat closed"));
                 }
-                if n <= 1 || Instant::now() >= deadline {
+                if n <= 1 || busy() >= deadline {
                     return Err(Error::runtime(
                         "Lua execution limit reached. Simplify the script.",
                     ));
@@ -109,4 +125,26 @@ impl Script {
         self.budget.set(budget());
         self.entry.call(input)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_work_of_a_script_counts() {
+    use std::io::Write;
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    writeln!(
+        file,
+        "function view(event) event.pause(); for i = 1, 5000 do end; return {{}} end"
+    )
+    .unwrap();
+    let path = file.path().to_str().unwrap();
+    let (script, _) = Script::load(path, "view", Default::default()).unwrap();
+    let event = script.lua.create_table().unwrap();
+    // A busy computer gives the thread no processor for a while.
+    let pause = script.lua.create_function(|_, ()| {
+        std::thread::sleep(Duration::from_millis(150));
+        Ok(())
+    });
+    event.set("pause", pause.unwrap()).unwrap();
+    script.call(event).unwrap();
 }

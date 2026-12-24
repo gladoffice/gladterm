@@ -2,9 +2,11 @@
 //! it between edges.
 mod arrange;
 mod follow;
+mod incoming;
 mod instances;
 
 pub(super) use arrange::Spot;
+pub(super) use incoming::Incoming;
 
 use super::{
     Action, Close, Panel, Tabs,
@@ -465,16 +467,19 @@ impl Tabs {
         self.launcher = Default::default();
         cx.notify();
         let added = self.default_sidebar(Some(cx));
-        if self.existing(Kind::Git).is_none() {
-            // Git opened on its own belongs at the bottom. The sidebar shortcut
-            // stacks it with Files and Sessions without moving any existing tools.
-            let git = Item::Builtin(Kind::Git, 0).fresh();
+        // Git opened on its own belongs at the bottom. The sidebar shortcut
+        // stacks it with Files and Sessions without moving any existing tools.
+        let git = self.existing(Kind::Git).is_none();
+        let git = git.then(|| Item::Builtin(Kind::Git, 0).fresh());
+        let inbox = (!self.has_inbox()).then_some(Item::Inbox);
+        let missing: Vec<_> = git.into_iter().chain(inbox).collect();
+        if let Some(first) = missing.first().cloned() {
             let left = &mut self.docks.slots[Side::Left as usize];
-            let selected = left.active().cloned();
-            left.insert(git, None);
-            if let Some(active @ (Item::Builtin(Kind::Files, _) | Item::Sessions(_))) = selected {
-                left.select(active);
+            let shown = left.active().cloned().unwrap_or(first);
+            for item in missing {
+                left.insert(item, None);
             }
+            left.select(shown);
         } else if !added {
             return;
         }

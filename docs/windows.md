@@ -145,7 +145,7 @@ The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\
 
 An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. `crash.log` is then in `$XDG_RUNTIME_DIR\gladterm\`. Windows limits socket paths to 107 bytes.
 
-The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot open, because its terminals have more rights.
+The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot connect to or change, because its terminals have more rights. It refuses a directory without this protection, and it ignores `startup.lua`, which ordinary programs can change.
 
 ## Programs of npm
 
@@ -155,6 +155,7 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 
 - Chat inside the terminal of a running shell works for ACP agents only. Use `gladterm claude` or `gladterm codex` for a new tab.
 - Programs that a terminal opened as another user or with more rights do not end with it.
+- Command Prompt and Git Bash do not tell GladTerm that a built-in command or a batch file runs. Closing the terminal then gives no warning.
 - The Ghostty engine is not built for Windows.
 
 ## Build and test the service

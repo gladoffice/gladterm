@@ -114,3 +114,36 @@ native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex
 ```
 
 [The capture script](../native-ui/tests/chat_capture.py) uses a fresh home directory, control socket and X display. It checks that pressing **Enter** in Chat leaves the request pending. It then opens the full terminal, presses **Escape** and checks that no file was created. Each command writes or replaces the JSON sample for that version. Only three rows per state are retained. Row numbers are relative to that strip, uniform divider cells are combined, and event IDs are replaced with local identifiers. Review the saved data for identifying details before adding a sample to `CAPTURES` in [chat.rs](../native-ui/src/chat.rs).
+
+#### Recorded conversations
+
+The [recordings](../native-ui/tests/chat_replay/) are written by hand after the formats of the versions below. Each step holds one hook of Claude Code or one app-server message of Codex, and says when a dialog opens or closes and when the program can take a prompt. The launchers turn the steps into journals, and the desktop compares what Chat shows with what the program showed. For Claude Code it also reads the transcript, as Chat does when `claude` was typed in a shell. A test fails if Chat or **Sessions** looks free while a dialog waits or the program works, or if Chat shows text marked as private.
+
+```bash
+cargo test --release --locked replay
+(cd native-ui && cargo test --release --locked replay::)
+```
+
+After a deliberate change to a launcher, set `GLADTERM_UPDATE_REPLAY=1` for the first command to write the journals again. Review the difference.
+
+To compare versions, stock CLIs ran the same script against a loopback test server in temporary home directories on Linux. No model was paid for. Claude Code sent the same 77 hooks with the same fields in all four versions.
+
+| Recorded behavior | Claude Code 2.1.354–2.1.357 | Codex 0.179.0 |
+| --- | --- | --- |
+| Replies, calls and failed calls in the order of the program | Yes, even when hooks finish out of order | Yes |
+| Messages typed during a turn | Yes | Yes |
+| **Esc** during a call or a reply | Yes | Yes. Chat can send again at once. A command that ends during the next turn keeps its place. |
+| Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending, but Chat does not show its text. |
+| Plans | Full plan below the call | Checklist and proposed plan |
+| Failed requests | Error of the program | Error of the program. Retries stay **Working**. |
+| Compaction | Yes | Yes |
+| Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
+| Pictures and long output | Name of the call. Output stays in the program. | Same |
+| Resumed conversation | New messages. Earlier ones only if `claude` was typed in a shell. | New messages |
+| `/compact`, `/init` and `/review` | Yes. Local commands such as `/status` stay in the program. | Yes |
+| `!` shell commands | Only if `claude` was typed in a shell | Yes |
+| Journal rotation and partial records | Yes | Yes |
+
+Claude Code 2.1.353 has only the drafts and approval sample above. Claude Code runs no hook for a call that it refuses before asking, so a managed session leaves out that call. Codex reports `sleep` and calls between agents that Chat leaves out too.
+
+The recordings do not cover the screen. Separate tests check prompts that wrap, or that a resized program has not drawn again. Sending waits in both cases.

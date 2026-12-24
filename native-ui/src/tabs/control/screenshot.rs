@@ -1,7 +1,7 @@
 //! `gladterm screenshot`
 use super::{Answer, Order};
 use crate::{
-    capture::Png,
+    capture::{Png, Scale},
     platform::{files::Place, portal},
     tabs::{
         Tabs,
@@ -125,12 +125,13 @@ async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(R
 
 #[cfg(windows)]
 async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(RgbImage, f32)> {
-    window
-        .update(cx, |_, w, _| {
-            let picture = crate::platform::window::windows::picture(w);
-            Some((picture?, w.scale_factor()))
-        })
-        .map_err(|_| Failure::missing("The window closed."))?
+    use crate::platform::window::windows::{number, picture};
+    let (number, scale) = window
+        .update(cx, |_, w, _| (number(w), w.scale_factor()))
+        .map_err(|_| Failure::missing("The window closed."))?;
+    cx.background_spawn(async move { picture(number?) })
+        .await
+        .map(|picture| (picture, scale))
         .ok_or_else(|| {
             let error = "The window is not drawn now. Restore it if it is minimized.";
             Failure::new(Code::Failed, error).into()
@@ -236,9 +237,12 @@ impl Tabs {
                         w,
                         cx,
                         async move |tabs, place, cx| {
-                            let saved =
-                                tabs.update(cx, |tabs, cx| tabs.export(pane, all, place, cx))??;
-                            Ok((saved.recv().await??, Some(1.)))
+                            let saved = tabs.update_in(cx, |tabs, w, cx| {
+                                let scale = Scale::new(w.scale_factor());
+                                tabs.export(pane, all, place, scale, cx)
+                            })??;
+                            let (path, scale) = saved.recv().await??;
+                            Ok((path, Some(scale)))
                         },
                     );
                 }
@@ -448,19 +452,21 @@ impl Tabs {
         pane: u64,
         all: bool,
         place: Place,
+        scale: Scale,
         cx: &mut Context<Self>,
-    ) -> Result<Receiver<Result<PathBuf>>> {
+    ) -> Result<Receiver<Result<(PathBuf, f32)>>> {
         const NOTHING: &str = "This pane has nothing to save now.";
         ensure!(!self.tools_button.busy, BUSY);
         let job = if let Some(page) = self.terminal_in(pane) {
             ensure!(self.can_capture(page.entity_id(), cx), NOTHING);
             page.clone()
-                .update(cx, |page, cx| page.capture(place, all, cx))
+                .update(cx, |page, cx| page.capture(place, all, scale, cx))
         } else {
             let item = self.tools.get(&pane).ok_or_else(closed)?;
             let view = &self.docks.panes.get(item).ok_or_else(closed)?.view;
             ensure!(self.can_capture(view.entity_id(), cx), NOTHING);
-            view.clone().update(cx, |view, cx| view.capture(place, cx))
+            view.clone()
+                .update(cx, |view, cx| view.capture(place, scale, cx))
         };
         self.hold_tools(job, cx)
     }

@@ -101,8 +101,6 @@ impl Client {
     }
 
     /// After the answer neither the hint nor the original prompt is needed.
-    /// The composer returns without the keys: those still on their way were
-    /// meant for the original prompt and must not change or send a draft.
     pub(crate) fn settle_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         const HINTS: [&str; 2] = [
             "F6: review the permission request.",
@@ -123,16 +121,23 @@ impl Client {
             self.event_hint(cx);
         }
         if back {
-            let focus = if self.focus.is_focused(w) {
-                Some(self.conversation.focus().clone())
-            } else {
-                w.focused(cx)
-            };
-            self.set_original(false, w, cx);
-            match focus {
-                Some(focus) => w.focus(&focus, cx),
-                None => w.blur(cx),
-            }
+            self.leave_original(w, cx);
+        }
+    }
+
+    /// Close the original prompt without an action of the user. The composer
+    /// returns without the keys: those still on their way were meant for the
+    /// original prompt and must not change or send a draft.
+    pub(crate) fn leave_original(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let focus = if self.focus.is_focused(w) {
+            Some(self.conversation.focus().clone())
+        } else {
+            w.focused(cx)
+        };
+        self.set_original(false, w, cx);
+        match focus {
+            Some(focus) => w.focus(&focus, cx),
+            None => w.blur(cx),
         }
     }
 

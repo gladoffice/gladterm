@@ -158,6 +158,11 @@ def exercise(daemon, api):
         wait(
             "second approval requires a new click", lambda: (prompt_y() or 900) < y + 30
         )
+        # A key for the first request cannot join the draft.
+        x("type", "1")
+        x("key", "Return")
+        sleep(0.4)
+        click(400, 750)
         blocked()
         hook("PostToolUse", tool_name="Bash")
         blocked()
@@ -205,7 +210,8 @@ def exercise(daemon, api):
         x("key", "Return")
         sleep(0.4)
         assert received.read_bytes() == b""
-        click(400, 750)
+        # The shortcut in the status bar gives the keys to the open composer.
+        x("key", "ctrl+shift+e")
         check_kept_draft(DRAFT)
         assert received.read_bytes() == b""
         # The same program opens another conversation and comes back. Chat

@@ -411,7 +411,13 @@ impl Client {
             .children(p.fields.iter().map(|(label, value)| {
                 div()
                     .flex()
-                    .child(div().flex_none().w(column).child(label.clone()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(column)
+                            .max_w(gpui::relative(0.4))
+                            .child(label.clone()),
+                    )
                     .child(div().flex_1().min_w_0().child(value.clone()))
             }));
         let title = tr("Tool permission requested");

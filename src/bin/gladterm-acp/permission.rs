@@ -218,6 +218,27 @@ mod tests {
     }
 
     #[test]
+    fn an_older_window_refuses_what_it_cannot_show() {
+        #[derive(Debug, Deserialize)]
+        #[allow(dead_code)]
+        struct Older {
+            key: u64,
+            detail: String,
+            can_allow: bool,
+        }
+        let shown = review("rm x");
+        assert!(shown.can_allow);
+        let sent = serde_json::to_value(&shown).unwrap();
+        let error = serde_json::from_value::<Older>(sent).unwrap_err();
+        assert!(error.to_string().contains("can_allow"), "{error}");
+        // An older helper still gets its answer from this window.
+        let sent = json!({"key": 1, "detail": "Command    \"rm x\"", "can_allow": true});
+        let shown: Review = serde_json::from_value(sent).unwrap();
+        assert!(shown.can_allow && shown.fields.is_empty());
+        assert_eq!(shown.detail, "Command    \"rm x\"");
+    }
+
+    #[test]
     fn characters_without_a_shape_are_escapes() {
         for c in [
             '\u{ad}',

@@ -183,6 +183,12 @@ impl Client {
             return;
         }
         if let Some(open) = self.event_draft() {
+            // An open composer may have lost the keys to the messages.
+            if open && self.conversation.focus().is_focused(window) {
+                self.conversation.focus_input(window, cx);
+                window.invalidate_character_coordinates();
+                return cx.notify();
+            }
             self.feed.as_mut().unwrap().draft = !open;
             self.configure_draft(!open, window, cx);
             self.event_hint(cx);
@@ -358,7 +364,7 @@ impl Client {
                                     this.ime_check = None;
                                 }
                                 if this.original_active() {
-                                    this.set_original(false, window, cx);
+                                    this.leave_original(window, cx);
                                 }
                             } else if asked {
                                 this.pause(

@@ -224,7 +224,7 @@ impl Tabs {
         self.docks.panes[&item].view.clone()
     }
 
-    fn create_pane(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_pane(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
         let Item::Builtin(kind, id) = item else {
             return;
         };

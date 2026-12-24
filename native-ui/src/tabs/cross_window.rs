@@ -67,7 +67,8 @@ pub(super) fn start(
 }
 
 type Split = Option<(Axis, bool)>;
-enum Landing {
+/// Where a view from elsewhere goes.
+pub(super) enum Landing {
     Tab(usize),
     Pane(u64, Split),
     Dock(Side, Item, Split),
@@ -84,11 +85,23 @@ fn highlight(area: Rect, split: Split) -> Rect {
 impl Tabs {
     /// Highlights use this while drawing, so it must not read the other window.
     /// GPUI would then run the callbacks of that window in this one.
-    fn landing(&self, drag: &Transfer, w: &Window, cx: &App) -> Option<(Landing, Rect)> {
-        if drag.owner.window_id() == w.window_handle().window_id()
-            || self.dialog.is_some()
-            || !self.can_move_view(cx)
-        {
+    fn transfer_landing(&self, drag: &Transfer, w: &Window, cx: &App) -> Option<(Landing, Rect)> {
+        if drag.owner.window_id() == w.window_handle().window_id() {
+            return None;
+        }
+        self.landing(drag.tool.as_ref(), drag.multiple, w, cx)
+    }
+
+    /// Where the pointer would drop something, and what to highlight. Only a
+    /// single `tool` can go to a dock. `multiple` panes cannot join a stack.
+    pub(super) fn landing(
+        &self,
+        tool: Option<&Item>,
+        multiple: bool,
+        w: &Window,
+        cx: &App,
+    ) -> Option<(Landing, Rect)> {
+        if self.dialog.is_some() || !self.can_move_view(cx) {
             return None;
         }
         let pos = w.mouse_position();
@@ -116,7 +129,7 @@ impl Tabs {
                 {
                     return None;
                 }
-                if drag.multiple && split.is_none() {
+                if multiple && split.is_none() {
                     return Some((
                         Landing::Tab(self.groups.len()),
                         Rect {
@@ -130,9 +143,7 @@ impl Tabs {
                 return Some((Landing::Pane(key, split), highlight(area, split)));
             }
         }
-        if !drag.multiple
-            && let Some(item) = &drag.tool
-        {
+        if !multiple && let Some(item) = tool {
             for &(side, key, area) in &self.geometry.docks {
                 if area.contains(pos) {
                     let split = target(
@@ -156,7 +167,7 @@ impl Tabs {
             return None;
         }
         let drag = cx.try_global::<Transfer>()?;
-        let (_, area) = self.landing(drag, w, cx)?;
+        let (_, area) = self.transfer_landing(drag, w, cx)?;
         let accent = crate::theme::Theme::get(cx).accent.0;
         // The mark between two tabs is narrow and seldom under the pointer.
         // Show every highlight while the pointer is anywhere in this window.
@@ -177,7 +188,7 @@ impl Tabs {
         let Some(drag) = cx.try_global::<Transfer>().cloned() else {
             return;
         };
-        let Some((landing, _)) = self.landing(&drag, w, cx) else {
+        let Some((landing, _)) = self.transfer_landing(&drag, w, cx) else {
             return;
         };
         let Some(id) = self.receive_group(drag.owner, drag.source, drag.whole, w, cx) else {

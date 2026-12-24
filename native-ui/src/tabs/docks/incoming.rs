@@ -1,16 +1,18 @@
-//! Files dropped from another program, and files dragged from Files onto an
-//! Editor. The paths are on this computer, whatever host a terminal shows.
-use super::{Item, Kind, Tabs};
+//! Files dropped from another program, and files dragged out of Files. They go
+//! where a dragged view would go. The paths are on this computer, whatever
+//! host a terminal shows.
+use super::{Group, Item, Kind, Tabs};
 use crate::{
+    BAR,
     context_menu::popup,
     i18n::{msg, tr},
     platform::files,
-    tabs::layout::Rect,
+    tabs::{cross_window::Landing, layout::Rect, pane_drag::Source, toolbar, windows},
     theme::Theme,
     views::{Batch, Open, OpenFile},
 };
 use gpui::{
-    Context, Div, DragMoveEvent, ExternalPaths, Pixels, Point, Task, Window, div, prelude::*, px,
+    App, Context, Div, DragMoveEvent, ExternalPaths, Stateful, Task, Window, div, prelude::*, px,
     rgb, rgba,
 };
 use std::path::PathBuf;
@@ -19,7 +21,7 @@ const LIMIT: usize = 20;
 
 /// What a drag over this window brings.
 pub(in crate::tabs) struct Incoming {
-    /// From a Files pane of this window. It opens only in an Editor.
+    /// From a Files pane of this window. Files panes take it as a move.
     own: bool,
     /// Known after looking at the disk.
     folders_only: Option<bool>,
@@ -37,10 +39,11 @@ fn sort(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
         .partition(|path| path.is_dir())
 }
 
-/// Folders cannot open in an Editor.
-fn files(entries: &Batch) -> Vec<PathBuf> {
-    let files = entries.iter().filter(|entry| !entry.is_dir);
-    files.map(|entry| entry.path.clone()).collect()
+/// The files of a selection in Files, or its folders if there is no file.
+fn chosen(entries: &Batch) -> Vec<PathBuf> {
+    let folders_only = entries.iter().all(|entry| entry.is_dir);
+    let chosen = entries.iter().filter(|entry| entry.is_dir == folders_only);
+    chosen.map(|entry| entry.path.clone()).collect()
 }
 
 impl Tabs {
@@ -70,10 +73,10 @@ impl Tabs {
             }),
         )
         .on_drag_move(cx.listener(|tabs, e: &DragMoveEvent<Batch>, _, cx| {
-            if tabs.incoming.is_none() && e.drag(cx).iter().any(|entry| !entry.is_dir) {
+            if tabs.incoming.is_none() {
                 tabs.incoming = Some(Incoming {
                     own: true,
-                    folders_only: Some(false),
+                    folders_only: Some(e.drag(cx).iter().all(|entry| entry.is_dir)),
                     _check: None,
                 });
             }
@@ -83,33 +86,65 @@ impl Tabs {
                 tabs.drop_from_window(w, cx);
             } else {
                 w.activate_window();
-                tabs.open_local(paths.0.to_vec(), w, cx);
+                tabs.drop_paths(paths.0.to_vec(), w, cx);
             }
         }))
         .on_drop(cx.listener(|tabs, entries: &Batch, w, cx| {
-            let over = tabs.tool_at(w.mouse_position());
-            if matches!(over, Some((Item::Builtin(Kind::Editor, _), _))) {
-                tabs.open_local(files(entries), w, cx);
+            if !tabs.over_files(w) {
+                tabs.drop_paths(chosen(entries), w, cx);
             }
         }))
     }
 
-    fn tool_at(&self, at: Point<Pixels>) -> Option<(&Item, Rect)> {
-        let panes = self.geometry.panes.iter();
-        let docks = self.geometry.docks.iter();
-        panes
-            .map(|(key, area)| (self.tools.get(key), *area))
-            .chain(docks.map(|&(side, key, area)| {
-                (
-                    self.docks.slots[side as usize].items.get(key as usize),
-                    area,
-                )
+    /// Let New tab or New window in the title bar take files, too.
+    pub(in crate::tabs) fn take_files_at(
+        target: Stateful<Div>,
+        new_window: bool,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let open =
+            move |tabs: &mut Self, paths: Vec<PathBuf>, w: &mut Window, cx: &mut Context<Self>| {
+                if !paths.is_empty() {
+                    let to = (!new_window).then_some(Landing::Tab(usize::MAX));
+                    w.activate_window();
+                    tabs.open_paths(paths, to, w, cx);
+                }
+            };
+        target
+            .on_drop(cx.listener(move |tabs, paths: &ExternalPaths, w, cx| {
+                open(tabs, paths.0.to_vec(), w, cx);
             }))
-            .find(|(_, area)| area.contains(at))
-            .and_then(|(item, area)| Some((item?, area)))
+            .on_drop(cx.listener(move |tabs, entries: &Batch, w, cx| {
+                open(tabs, chosen(entries), w, cx);
+            }))
     }
 
-    /// Frame the Editor below the pointer, or else the whole window.
+    /// Files moves its own entries, so they never open there.
+    fn over_files(&self, w: &Window) -> bool {
+        let at = w.mouse_position();
+        let is_files = |item: Option<&Item>| matches!(item, Some(Item::Builtin(Kind::Files, _)));
+        let geometry = &self.geometry;
+        let mut panes = geometry.panes.iter();
+        let mut docks = geometry.docks.iter();
+        panes.any(|(key, area)| area.contains(at) && is_files(self.tools.get(key)))
+            || docks.any(|&(side, key, area)| {
+                let items = &self.docks.slots[side as usize].items;
+                area.contains(at) && is_files(items.get(key as usize))
+            })
+    }
+
+    /// The place below the pointer, by the rules for a view of another window.
+    fn file_landing(&self, w: &Window, cx: &App) -> Option<(Landing, Rect)> {
+        let at = w.mouse_position();
+        // Beside the tabs, only New tab and New window take files.
+        if f32::from(at.y) < BAR && toolbar::insertion(&self.scroll, at).is_none() {
+            return None;
+        }
+        let view = Item::Builtin(Kind::Editor, 0);
+        self.landing(Some(&view), false, w, cx)
+    }
+
+    /// Show where a drop would go, exactly as for a view.
     pub(in crate::tabs) fn incoming_highlight(
         &mut self,
         w: &Window,
@@ -119,16 +154,13 @@ impl Tabs {
             self.incoming = None;
         }
         let incoming = self.incoming.as_ref()?;
-        if self.panel.is_some() || self.dialog.is_some() {
+        if incoming.own && self.over_files(w) {
             return None;
         }
-        let folders_only = incoming.folders_only == Some(true);
-        let area = match self.tool_at(w.mouse_position()) {
-            Some((Item::Builtin(Kind::Editor, _), area)) if !folders_only => area,
-            _ if incoming.own => return None,
-            _ => Rect::from_window(w.viewport_size()),
-        };
-        let label = incoming.folders_only.map(|_| {
+        let (_, area) = self.file_landing(w, cx)?;
+        // The mark between two tabs has no room for a label.
+        let label = incoming.folders_only.filter(|_| area.y >= BAR);
+        let label = label.map(|folders_only| {
             tr(if folders_only {
                 "Open folder"
             } else {
@@ -148,54 +180,140 @@ impl Tabs {
         )
     }
 
-    /// Open files in the Editor below the pointer or the usual one, and a
-    /// folder in Files. Nothing here reaches a terminal.
-    fn open_local(&mut self, paths: Vec<PathBuf>, w: &mut Window, cx: &mut Context<Self>) {
-        let over = self
-            .tool_at(w.mouse_position())
-            .map(|(item, _)| item.clone());
+    fn drop_paths(&mut self, paths: Vec<PathBuf>, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some((to, _)) = self.file_landing(w, cx) {
+            return self.open_paths(paths, Some(to), w, cx);
+        }
+        let at = w.mouse_position();
+        if let Some(reason) = self.no_new_view(cx) {
+            self.show_result(tr(reason).into(), cx);
+        } else if self.geometry.panes.iter().any(|(_, r)| r.contains(at)) {
+            let reason = "Enlarge this pane or close another view before splitting it again.";
+            self.show_result(tr(reason).into(), cx);
+        }
+    }
+
+    /// Why this window cannot open a view right now.
+    fn no_new_view(&self, cx: &App) -> Option<&'static str> {
+        (self.dialog.is_some() || !self.can_move_view(cx)).then(|| {
+            self.blocked(cx)
+                .unwrap_or("Finish the current operation in the main window first.")
+        })
+    }
+
+    /// Open files in a new Editor, or a folder in a new Files pane, at a place
+    /// in this window. Without a place they get a window of their own. Nothing
+    /// here reaches a terminal.
+    pub(in crate::tabs) fn open_paths(
+        &mut self,
+        paths: Vec<PathBuf>,
+        to: Option<Landing>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let job = cx.background_spawn(async move { sort(paths) });
         cx.spawn_in(w, async move |tabs, cx| {
-            let (folders, files) = job.await;
+            let sorted = job.await;
             let _ = tabs.update_in(cx, |tabs, w, cx| {
-                if let Some(reason) = tabs.blocked(cx) {
+                if let Some(reason) = tabs.no_new_view(cx) {
                     return tabs.show_result(tr(reason).into(), cx);
                 }
-                let over = over.filter(|item| tabs.docks.panes.contains_key(item));
-                if folders.len() > 1 || files.len() > LIMIT {
-                    let limit = msg("At most {} files and one folder open at once.", &[&LIMIT]);
-                    tabs.show_result(limit, cx);
-                }
-                if let Some(folder) = folders.into_iter().next() {
-                    let item = over
-                        .clone()
-                        .filter(|item| matches!(item, Item::Builtin(Kind::Files, _)))
-                        .unwrap_or_else(|| tabs.shown_files());
-                    tabs.open_tool(item.clone(), w, cx);
-                    let view = &tabs.docks.panes[&item].view;
-                    view.update(cx, |v, cx| v.navigate(folder, cx));
-                }
-                let editor = over.filter(|item| matches!(item, Item::Builtin(Kind::Editor, _)));
-                for path in files.into_iter().take(LIMIT) {
-                    let Some(root) = path.parent().map(ToOwned::to_owned) else {
-                        continue;
-                    };
-                    let item = editor
-                        .clone()
-                        .or_else(|| tabs.editor_with(&path, cx))
-                        .unwrap_or_else(|| tabs.builtin(Kind::Editor));
-                    tabs.file_opened(&path, cx);
-                    let file = OpenFile {
-                        root,
-                        path,
-                        how: Open::Keep,
-                        location: None,
-                    };
-                    tabs.receive_file(item, None, file, w, cx);
+                match to {
+                    Some(to) => tabs.open_sorted(sorted, to, w, cx),
+                    None => tabs.open_desktop(windows::Open::Paths(sorted), w, cx),
                 }
             });
         })
         .detach();
+    }
+
+    /// Files take the place. A folder that comes with them opens in the usual
+    /// Files pane.
+    pub(in crate::tabs) fn open_sorted(
+        &mut self,
+        (folders, mut files): (Vec<PathBuf>, Vec<PathBuf>),
+        to: Landing,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if folders.len() > 1 || files.len() > LIMIT {
+            let limit = msg("At most {} files and one folder open at once.", &[&LIMIT]);
+            self.show_result(limit, cx);
+        }
+        files.truncate(LIMIT);
+        let mut folder = folders.into_iter().next();
+        let kind = if files.is_empty() {
+            Kind::Files
+        } else {
+            Kind::Editor
+        };
+        // The center of a view of this kind means the view itself.
+        let over = match &to {
+            Landing::Pane(key, None) => self.tools.get(key),
+            Landing::Dock(_, item, None) => Some(item),
+            _ => None,
+        };
+        let over = over
+            .filter(|item| matches!(item, Item::Builtin(k, _) if *k == kind))
+            .filter(|item| self.docks.panes.contains_key(item))
+            .cloned();
+        let new = over.is_none();
+        let item = over.unwrap_or_else(|| Item::Builtin(kind, 0).fresh());
+        if new {
+            self.create_pane(item.clone(), w, cx);
+        }
+        if let Some(last) = files.last() {
+            self.file_opened(last, cx);
+        }
+        self.docks.panes[&item].view.update(cx, |v, cx| {
+            if kind == Kind::Files
+                && let Some(folder) = folder.take()
+            {
+                v.navigate(folder, cx);
+            }
+            // Editors share the edits of a file that is open in several.
+            for path in files {
+                let file = OpenFile {
+                    root: path.parent().unwrap_or(&path).to_owned(),
+                    path,
+                    how: Open::Keep,
+                    location: None,
+                };
+                v.receive_file(file, cx);
+            }
+        });
+        if new {
+            self.land(item.clone(), to, w, cx);
+        } else {
+            self.open_tool(item.clone(), w, cx);
+        }
+        if let Some(folder) = folder {
+            let files = self.shown_files();
+            self.open_tool(files.clone(), w, cx);
+            let view = &self.docks.panes[&files].view;
+            view.update(cx, |v, cx| v.navigate(folder, cx));
+            self.open_tool(item, w, cx);
+        }
+    }
+
+    /// Put a new view where a drag ended. A place that is gone by now becomes
+    /// a new tab.
+    fn land(&mut self, item: Item, to: Landing, w: &mut Window, cx: &mut Context<Self>) {
+        let end = self.groups.len();
+        let slot = match to {
+            Landing::Pane(key, split) if self.tab_with(key).is_some() => {
+                return self.place_view(Source::Pinned(item), Some(key), split, w, cx);
+            }
+            Landing::Dock(side, anchor, split) if self.docks.edge(&anchor) == Some(side) => {
+                return self.drop_tool(side, item, anchor, split, w, cx);
+            }
+            Landing::Tab(slot) => slot.min(end),
+            _ => end,
+        };
+        self.next_key += 1;
+        self.tools.insert(self.next_key, item);
+        let group = Group::new(self.next_key);
+        self.add_tab_quietly(group, Some(slot + 1), true, w, cx);
     }
 }
 

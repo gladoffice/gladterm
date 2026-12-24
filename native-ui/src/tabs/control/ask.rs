@@ -32,9 +32,9 @@ const SETTLE: Duration = Duration::from_millis(400);
 /// More questions than this at once are refused, so that no program can keep
 /// the user busy.
 const WAITING: usize = 16;
-/// Characters of a very long command that the card shows.
-const HEAD: usize = 2000;
-const TAIL: usize = 1000;
+/// Characters of the longest command that the card shows. A longer one is
+/// refused: a part would hide something, and all of it would slow down frames.
+const LONGEST: usize = 20_000;
 const TAG: &str = "gladterm-permission";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,9 +139,8 @@ struct Card {
     scroll: ScrollHandle,
     /// Everything else above the answers.
     details: ScrollHandle,
-    /// Whether the last frame showed enough of the text. Until then the only
-    /// answer is no: nobody can allow what they cannot see.
-    seen: Rc<Cell<bool>>,
+    note: ScrollHandle,
+    seen: Rc<Cell<Seen>>,
     since: Instant,
     reply: Sender<Choice>,
     focus: FocusHandle,
@@ -231,16 +230,35 @@ pub(in crate::tabs) fn kind(level: Level) -> &'static str {
     tr(&control.spec().title)
 }
 
-/// A very long command would hide its end and slow down every frame. Line breaks
-/// of the command are escaped, so it cannot imitate the note.
-fn shortened(line: String) -> SharedString {
+/// The whole command, or why nobody can be asked about it.
+pub(super) fn readable(line: String) -> Result<SharedString, String> {
     let count = line.chars().count();
-    if count <= HEAD + TAIL {
-        return line.into();
+    if count > LONGEST {
+        return Err(format!(
+            "This command has {count} characters. The user can only be asked about {LONGEST} at once. Use a shorter command, for example with the text in a file."
+        ));
     }
-    let head: String = line.chars().take(HEAD).collect();
-    let tail: String = line.chars().skip(count - TAIL).collect();
-    format!("{head}\n[… {} …]\n{tail}", count - HEAD - TAIL).into()
+    Ok(line.into())
+}
+
+/// What the last frame showed in full. Until then the only answer is no:
+/// nobody can allow what they cannot see.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Seen {
+    /// Two lines of the command, or all of a shorter one. The rest scrolls.
+    text: bool,
+    /// The note about the answers that last.
+    note: bool,
+}
+
+impl Seen {
+    fn allows(self, choice: Choice) -> bool {
+        match choice {
+            Choice::Deny => true,
+            Choice::Once => self.text,
+            Choice::Session | Choice::Always => self.text && self.note,
+        }
+    }
 }
 
 pub(in crate::tabs) fn agent_title(name: &str) -> &str {
@@ -254,10 +272,10 @@ impl Tabs {
     pub(super) fn show_question(
         &mut self,
         question: Question,
+        text: SharedString,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
-        let text = shortened(question.call.line());
         self.show_card(Subject::Permission(question), text, w, cx)
     }
 
@@ -300,6 +318,7 @@ impl Tabs {
             text,
             scroll: ScrollHandle::new(),
             details: ScrollHandle::new(),
+            note: ScrollHandle::new(),
             seen: Rc::default(),
             since: Instant::now(),
             reply,
@@ -461,9 +480,12 @@ impl Tabs {
     }
 
     fn answer_question(&mut self, choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.questions.card.as_ref().is_some_and(|card| {
-            card.since.elapsed() > SETTLE && (choice == Choice::Deny || card.seen.get())
-        }) {
+        if !self
+            .questions
+            .card
+            .as_ref()
+            .is_some_and(|card| card.since.elapsed() > SETTLE && card.seen.get().allows(choice))
+        {
             return;
         }
         self.leave_question(w, cx);
@@ -519,6 +541,7 @@ impl Tabs {
             text,
             scroll,
             details: details_scroll,
+            note,
             seen,
             focus,
             keyboard,
@@ -539,7 +562,7 @@ impl Tabs {
                 .child(div().flex_1().min_w_0().truncate().child(value))
         };
         let permission = matches!(subject, Subject::Permission(_));
-        let allowed = seen.get();
+        let shown = seen.get();
         let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
                 .px_3()
@@ -554,9 +577,7 @@ impl Tabs {
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))
                 })
-                .when(!allowed && choice != Choice::Deny, |s| {
-                    s.opacity(0.4).cursor_default()
-                })
+                .when(!shown.allows(choice), |s| s.opacity(0.4).cursor_default())
                 .when(selected == Some(i), |s| {
                     // Screen readers follow the answer, as the card keeps the focus.
                     ring(s, cx).aria_active_descendant()
@@ -587,8 +608,9 @@ impl Tabs {
                 (tr("Restart service"), detail.clone(), String::new())
             }
         };
-        // The details and the hint give way before the command does.
-        let first = 1000.;
+        // The details and the hint give way first, then the note about lasting
+        // answers and at last the command.
+        let (first, second) = (1e6, 1e3);
         let line = crate::theme::ui_text(cx) * 1.4;
         let details = div()
             .id("permission-details")
@@ -598,7 +620,7 @@ impl Tabs {
             .gap_2()
             .overflow_y_scroll()
             .track_scroll(details_scroll)
-            .when(!allowed, |s| {
+            .when(!subject.choices().iter().all(|c| shown.allows(c.1)), |s| {
                 s.child(
                     div()
                         .flex_none()
@@ -624,22 +646,24 @@ impl Tabs {
                     .whitespace_normal()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(text)
-            }))
-            .when(lasting, |s| {
-                s.child(help_text(cx, ui).flex_none().whitespace_normal().child(tr(
-                    "The answers for this session and for always cover every command of this kind.",
-                )))
-            });
+            }));
+        // Two lines with their padding.
+        let least = line * 2. + px(16.);
+        let height = w.viewport_size().height;
+        // A small window has room for less of it, so that the note fits.
+        let most = px(160.).min(height * 0.25).max(least);
         let top = px(crate::BAR + 8.);
-        let (shown, seen) = (scroll.clone(), seen.clone());
+        let (command, noted, seen) = (scroll.clone(), note.clone(), seen.clone());
         let card = popup(cx)
             .on_children_prepainted(move |children, w, _| {
                 // The command is the second child, below the details.
-                let visible = shown.bounds().intersect(&children[1]).size.height;
-                let hidden = shown.max_offset().y + shown.bounds().size.height - visible;
-                // Two lines with their padding, or all of a shorter text.
-                let enough = visible >= line * 2. + px(14.) || hidden < px(2.);
-                if seen.replace(enough) != enough {
+                let visible = command.bounds().intersect(&children[1]).size.height;
+                let hidden = command.max_offset().y + command.bounds().size.height - visible;
+                let now = Seen {
+                    text: visible >= least - px(2.) || hidden < px(2.),
+                    note: noted.bounds().size.height > px(2.) && noted.max_offset().y < px(2.),
+                };
+                if seen.replace(now) != now {
                     w.request_animation_frame();
                 }
             })
@@ -653,7 +677,7 @@ impl Tabs {
             .when(selected.is_some(), |card| card.border_color(rgb(ui.link)))
             .w(crate::theme::ui_width(cx, 510.))
             .max_w(relative(0.94))
-            .max_h(w.viewport_size().height - top - px(8.))
+            .max_h(height - top - px(8.))
             .p_4()
             .gap_2()
             .line_height(relative(1.4))
@@ -677,7 +701,7 @@ impl Tabs {
                         div()
                             .id("permission-command")
                             .min_h_0()
-                            .max_h(px(160.))
+                            .max_h(most)
                             .overflow_y_scroll()
                             .track_scroll(scroll)
                             .px_3()
@@ -688,8 +712,22 @@ impl Tabs {
                             .whitespace_normal()
                             .child(text.clone()),
                     )
-                    .children(crate::scrollbar::vertical(scroll, cx)),
+                    .child(crate::scrollbar::always(scroll, cx)),
             )
+            .when(lasting, |card| {
+                card.child(
+                    help_text(cx, ui)
+                        .id("permission-note")
+                        .flex_shrink(second)
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(note)
+                        .whitespace_normal()
+                        .child(tr(
+                            "The answers for this session and for always cover every command of this kind.",
+                        )),
+                )
+            })
             .child(
                 div()
                     .flex()
@@ -710,15 +748,19 @@ impl Tabs {
                         .child(format!("{key}   {title}")),
                 )
             });
+        // Menus and lists are deferred too. None of them may cover the command.
         Some(
-            div()
-                .absolute()
-                .top(top)
-                .left_0()
-                .w_full()
-                .flex()
-                .justify_center()
-                .child(card),
+            gpui::deferred(
+                div()
+                    .absolute()
+                    .top(top)
+                    .left_0()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .child(card),
+            )
+            .with_priority(usize::MAX),
         )
     }
 }
@@ -766,12 +808,25 @@ mod tests {
     use gladterm_control::commands::{Call, find};
 
     #[test]
-    fn a_long_command_shows_its_start_and_its_end() {
-        assert_eq!(shortened("pane list".into()), "pane list");
-        let long = format!("{}{}end", "字".repeat(HEAD), "x".repeat(5000));
-        let text = shortened(long);
-        assert!(text.contains("\n[… 4003 …]\n") && text.ends_with("xend"));
-        assert_eq!(text.matches('字').count(), HEAD);
+    fn a_command_is_shown_whole_or_refused() {
+        let longest = "字".repeat(LONGEST);
+        assert_eq!(readable(longest.clone()).unwrap(), longest);
+        let error = readable(longest + "x").unwrap_err();
+        assert!(error.contains("20001"), "{error}");
+    }
+
+    #[test]
+    fn an_answer_needs_what_it_covers_on_screen() {
+        let allowed = |text, note| {
+            CHOICES
+                .iter()
+                .filter(|c| Seen { text, note }.allows(c.1))
+                .count()
+        };
+        assert_eq!(allowed(false, false), 1);
+        assert_eq!(allowed(false, true), 1);
+        assert_eq!(allowed(true, false), 2);
+        assert_eq!(allowed(true, true), 4);
     }
 
     #[test]

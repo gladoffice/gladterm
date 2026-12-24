@@ -132,6 +132,53 @@ def keyboard(cli, agent, pane):
     x("key", "ctrl+c")
 
 
+def whole_command(cli, agent):
+    """The card shows all of a long command, above every menu."""
+
+    def spoken():
+        """The card is named after everything that it asks."""
+        return [
+            node.get_name()
+            for node in descendants(Atspi.get_desktop(0))
+            if "word0 word1" in (node.get_name() or "")
+        ]
+
+    def start(words):
+        text = " ".join(f"word{i}" for i in range(words))
+        return agent.start("terminal", "new", "--json", "--", "/bin/echo", text)
+
+    base = start(1500)
+    wait("question", asked)
+    assert any("word700 word701" in name and "word1499" in name for name in spoken())
+    answer("Deny")
+    assert agent.finish(base)[0] == DENIED
+
+    # Nobody is asked about more than the card can show.
+    code, _, err = agent.finish(start(3000))
+    assert code == DENIED and "20000" in json.loads(err)["error"], err
+    assert not asked()
+
+    def card():
+        base = start(150)
+        wait("question", asked)
+        x("mousemove", 1200, 980, "sleep", 0.6)
+        image = screen().crop((260, 70, 680, 240)).tobytes()
+        answer("Deny")
+        assert agent.finish(base)[0] == DENIED
+        return image
+
+    alone = card()
+    before = screen().crop((480, 110, 600, 200)).tobytes()
+    x("mousemove", 470, 100, "click", 3)
+    wait(
+        "menu of the terminal",
+        lambda: screen().crop((480, 110, 600, 200)).tobytes() != before,
+    )
+    assert card() == alone
+    capture("permission-menu")
+    x("key", "Escape")
+
+
 def small_window(cli, agent):
     """Nobody can allow a command that the smallest window does not show."""
 
@@ -181,6 +228,11 @@ def small_window(cli, agent):
         capture(f"permission-small-{size}")
         assert command_height(place[1]) >= 2 * size
         sleep(0.6)
+        if size == 24:
+            # The note about lasting answers has no room, so they do not count.
+            button("Always allow").do_action(0)
+            sleep(0.6)
+            assert asked()
         click(*place)
         code, out, err = agent.finish(base)
         assert code == 0 and json.loads(out), err
@@ -331,6 +383,7 @@ def exercise(cli):
     cli.text("permission", "revoke")
     assert ask(claude, "Deny", *window)[0] == DENIED
 
+    whole_command(cli, claude)
     small_window(cli, claude)
     keyboard(cli, claude, active)
     x("type", "echo typed")

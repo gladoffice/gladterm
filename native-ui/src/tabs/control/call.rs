@@ -1,6 +1,9 @@
 //! Commands from the catalog: find the target, check the permission, run the
 //! handler of the group and send the result.
-use super::{Answer, Order, ask::Choice};
+use super::{
+    Answer, Order,
+    ask::{Choice, readable},
+};
 use crate::{Client, platform::local::Stream, tabs::Tabs, wire};
 use async_io::Timer;
 use futures_lite::{
@@ -257,6 +260,7 @@ async fn ask(
     cx: &mut AsyncWindowContext,
 ) -> Result<Choice, Failure> {
     let question = wire::question(service, number).await?;
+    let text = readable(question.call.line()).map_err(Failure::denied)?;
     let since = Instant::now();
     let turn = tabs
         .update(cx, |tabs, _| tabs.questions.turn())
@@ -273,7 +277,7 @@ async fn ask(
         return Ok(choice);
     }
     let answer = tabs
-        .update_in(cx, |tabs, w, cx| tabs.show_question(question, w, cx))
+        .update_in(cx, |tabs, w, cx| tabs.show_question(question, text, w, cx))
         .map_err(failure)?;
     let choice = future::or(async { answer.recv().await.ok() }, async {
         Timer::after(permission::ANSWER_LIMIT).await;

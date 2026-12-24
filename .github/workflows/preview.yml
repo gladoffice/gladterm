@@ -105,7 +105,8 @@ jobs:
       MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
 
   # ARM64 packages have not passed their installation test yet. To release them,
-  # follow docs/windows.md.
+  # remove the line with arch and follow docs/windows.md. The jobs below use the
+  # packages that this job made.
   windows:
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     permissions:
@@ -144,15 +145,19 @@ jobs:
       - &windows-packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-x86_64
+          pattern: gladterm-windows-{x86_64,aarch64}
+          merge-multiple: true
           path: dist
 
       - name: Check all tested packages
         working-directory: dist
+        env:
+          WINDOWS: ${{ needs.windows.outputs.cpus }}
         run: |
-          files=(*.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage *-macos-{x86_64,aarch64}.dmg
-                 *-windows-x86_64{.zip,-setup.exe})
-          test "${#files[@]}" -eq 14
+          read -ra cpus <<< "${WINDOWS:?Missing Windows packages}"
+          files=(*.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage *-macos-{x86_64,aarch64}.dmg)
+          for cpu in "${cpus[@]}"; do files+=(*-windows-"$cpu"{.zip,-setup.exe}); done
+          test "${#files[@]}" -eq $((12 + 2 * ${#cpus[@]}))
           sha256sum -c "${files[@]/%/.sha256}"
           sha256sum "${files[@]}" > "$RUNNER_TEMP/packages.sha256"
 
@@ -198,6 +203,7 @@ jobs:
         env:
           PHASE: ${{ needs.preview.outputs.phase }}
           NOTARIZED: ${{ needs.macos.outputs.notarized }}
+          WINDOWS: ${{ needs.windows.outputs.cpus }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -214,8 +220,15 @@ jobs:
           files=("$name"-{x86_64,aarch64}.{tar.gz,rpm,AppImage} "$name"-{amd64,arm64}.deb
                  "gladterm-${version/-/}-1-"{x86_64,aarch64}.pkg.tar.zst)
           # These appear with their checksum files.
-          others=("gladterm-$version-macos-"{x86_64,aarch64}.dmg
-                  "gladterm-$version-windows-x86_64"{-setup.exe,.zip})
+          others=("gladterm-$version-macos-"{x86_64,aarch64}.dmg)
+          for cpu in ${WINDOWS:?Missing Windows packages}; do
+            others+=("gladterm-$version-windows-$cpu"{-setup.exe,.zip})
+          done
+          if [[ $WINDOWS == *aarch64* ]]; then
+            windows='x64 and ARM64' choose=' Use **x86_64** on x64 or **aarch64** on ARM64.'
+          else
+            windows=x64 choose=
+          fi
           sha256sum -c "${files[@]/%/.sha256}" "${others[@]/%/.sha256}"
           # A previous attempt can succeed even if its response was lost.
           published=$(gh release view "$tag" --json isDraft,assets \
@@ -227,7 +240,7 @@ jobs:
             macos='**macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations]'
           fi
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          **Linux x64 and ARM64** · **macOS and Windows x64 early previews** · $tag ($stage)
+          **Linux x64 and ARM64** · **macOS and Windows $windows early previews** · $tag ($stage)
 
           GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
 
@@ -245,7 +258,7 @@ jobs:
 
           $macos(https://github.com/$GH_REPO/blob/$tag/docs/macos.md) first. Use the **x86_64** .dmg on Intel or the **aarch64** .dmg on Apple silicon.
 
-          **Windows is a new, unsigned early preview** for Windows 11 on x64. It has hardly been tried on real computers. Choose the **setup.exe** installer or the portable **.zip**. Microsoft Defender SmartScreen warns about an unknown publisher. Read [how to check and install it, and its limitations](https://github.com/$GH_REPO/blob/$tag/docs/windows.md) first.
+          **Windows is a new, unsigned early preview** for Windows 11 on $windows. It has hardly been tried on real computers. Choose the **setup.exe** installer or the portable **.zip**.$choose Microsoft Defender SmartScreen warns about an unknown publisher. Read [how to check and install it, and its limitations](https://github.com/$GH_REPO/blob/$tag/docs/windows.md) first.
 
           Verify the downloaded package with [GitHub CLI](https://cli.github.com/). Substitute your filename for your architecture and format.
 

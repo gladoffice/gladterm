@@ -238,14 +238,12 @@ The job `windows` in [preview.yml](../.github/workflows/preview.yml) builds and 
 
 To add ARM64 after its installation test has passed:
 
-1. Remove `arch: x86_64` from the job `windows`. The default builds and tests both CPUs.
-2. Download `gladterm-windows-aarch64` beside `gladterm-windows-x86_64` in `attest` and `publish`.
-3. Write `*-windows-{x86_64,aarch64}{.zip,-setup.exe}` in `attest`, raise its count from 14 to 16 and add the two files to `others` in `publish`.
-4. Add the packages to the release notes, the READMEs, the website and this guide.
+1. Remove `arch: x86_64` from the job `windows`. The default builds and tests both CPUs and validates the WinGet manifests. Signing, publishing and the text on the release page follow the packages of that job.
+2. Add the packages to the [release notes](alpha-notes.md), the READMEs, the website and this guide.
 
 ### WinGet
 
-[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with the installers or their `.sha256` files. It leaves out ARM64 if there is no such installer. A manual run of the package workflow for both CPUs validates the result. A release does not, so run the second command yourself.
+[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with the installers or their `.sha256` files. It leaves out ARM64 if there is no such installer. A manual run of the package workflow for both CPUs validates the result. A release with only x64 does not, so run the second command yourself.
 
 ```powershell
 python scripts\winget.py target\dist manifests

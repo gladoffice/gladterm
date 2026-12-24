@@ -274,6 +274,23 @@ impl Tabs {
                 keys.insert(id);
             });
         }
+        let views = keys.iter().filter_map(|k| self.tools.get(k));
+        if let Some(message) = self.commit_message(views, cx) {
+            return self.ask_discard_message(message, w, cx, move |this, w, cx| {
+                this.close_after_message(target, tabs.clone(), keys.clone(), w, cx)
+            });
+        }
+        self.close_after_message(target, tabs, keys, w, cx);
+    }
+
+    fn close_after_message(
+        &mut self,
+        target: Close,
+        tabs: Vec<usize>,
+        keys: HashSet<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let closing: Vec<_> = keys
             .iter()
             .filter_map(|k| self.tools.get(k).and_then(|i| self.editor(i)))

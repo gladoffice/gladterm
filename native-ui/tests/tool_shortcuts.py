@@ -1,10 +1,13 @@
 """Shortcuts of the window with the keyboard in a docked tool."""
 
+import subprocess as sp
 from time import sleep
 
+import classic
+from builtin_views import text_at
 from cli import HOME, main
-from editor import keys
-from flow import click, title, wait, x
+from editor import check_draft, keys
+from flow import click, screen, title, wait, x
 
 
 def exercise(cli):
@@ -56,6 +59,8 @@ def exercise(cli):
     wait("the shortcut of Inbox hides it", lambda: not shown("inbox"))
 
     closes_tools(cli, shown, terminal)
+    loses_its_field(cli, shown, terminal)
+    asks_for_a_commit_message(cli, shown)
     asks_for_unsaved_text(cli, edit, shown, tabs)
     assert source.read_text() == "one\ntwo"
 
@@ -95,13 +100,13 @@ def commands_from_editor(wid, edit, tabs):
     assert tabs() == 2
 
 
+def sessions(cli):
+    return [tab["sessions"] for tab in cli.json("tab", "list")["tabs"]]
+
+
 def closes_tools(cli, shown, terminal):
     """Ctrl+Shift+W closes the tool with the keyboard and no terminal."""
-
-    def sessions():
-        return [tab["sessions"] for tab in cli.json("tab", "list")["tabs"]]
-
-    before = sessions()
+    before = sessions(cli)
     for key, kind in [
         ("ctrl+shift+m", "inbox"),
         ("ctrl+shift+o", "sessions"),
@@ -113,7 +118,59 @@ def closes_tools(cli, shown, terminal):
         wait(f"{kind} opened", lambda kind=kind: shown(kind))
         keys("ctrl+shift+w")
         wait(f"{kind} closed", lambda kind=kind: not shown(kind))
-        assert sessions() == before, kind
+        assert sessions(cli) == before, kind
+
+
+def loses_its_field(cli, shown, terminal):
+    """Another folder removes the filter of Files while it has the keyboard."""
+    folder = HOME.resolve() / "moved"
+    folder.mkdir()
+    before = sessions(cli)
+    terminal()
+    keys("ctrl+shift+b")
+    wait("Files opened", lambda: shown("files"))
+    cli.json("file", "follow", "active")
+    keys("ctrl+f")
+    x("type", "a")
+    cli.text("terminal", "send", f"cd {folder}", "--enter", "--session", 1)
+    wait(
+        "Files followed the terminal",
+        lambda: any(
+            view["folder"] == str(folder) and not view["loading"]
+            for view in cli.json("file", "views")["views"]
+        ),
+    )
+    keys("ctrl+shift+w")
+    wait("Files closed", lambda: not shown("files"))
+    assert sessions(cli) == before
+
+
+def asks_for_a_commit_message(cli, shown):
+    repo = HOME.resolve() / "repo"
+    repo.mkdir()
+    (repo / "a.txt").write_text("one\n")
+    user = ("-c", "user.name=Demo", "-c", "user.email=demo@example.org")
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "base"]):
+        sp.run(["git", *user, *command], cwd=repo, check=True, timeout=5)
+    (repo / "a.txt").write_text("two\n")
+    before = sessions(cli)
+    cli.json("git", "history", "--directory", repo, "--focus")
+    wait("commit listed", lambda: text_at((49, 685, 95, 716)))
+    click(286, 658)  # Source Control
+    wait(
+        "message field",
+        lambda: screen().getpixel((180, 706)) == classic.UI["input"],
+    )
+    click(75, 706)
+    x("type", "Draft")
+    for answer in (["Escape"], ["Tab", "Return"]):
+        check_draft("Draft")
+        keys("ctrl+shift+w")
+        wait("question", lambda: text_at((311, 394, 612, 477)))
+        assert shown("git")
+        keys(*answer)
+    wait("Git closed", lambda: not shown("git"))
+    assert sessions(cli) == before
 
 
 def asks_for_unsaved_text(cli, edit, shown, tabs):

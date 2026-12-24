@@ -253,7 +253,7 @@ impl Tabs {
             .filter_map(|p| Some(row(p.view.entity_id(), p.view.read(cx).capture_title(cx)?)))
             .collect();
         tools.sort_by(|a, b| a.label.cmp(&b.label));
-        let current = self.current_view(w);
+        let current = self.current_view(w, cx);
         let mut rows = vec![];
         for list in [&mut terminals, &mut tools] {
             if let Some(i) = list.iter().position(|row| row.view == current) {
@@ -271,8 +271,8 @@ impl Tabs {
 
     /// The view with the keyboard. The selected tab stands in for a terminal,
     /// menu or dialog that holds focus itself.
-    fn current_view(&self, w: &Window) -> Option<EntityId> {
-        if let Some(view) = self.focused_views(w) {
+    fn current_view(&self, w: &Window, cx: &App) -> Option<EntityId> {
+        if let Some(view) = self.focused_views(w, cx) {
             return Some(view.entity_id());
         }
         let key = self.groups.get(self.group)?.selected;
@@ -288,7 +288,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<(), &'static str> {
         let view = self
-            .current_view(w)
+            .current_view(w, cx)
             .filter(|&id| self.can_capture(id, cx))
             .ok_or("This view has nothing to save.")?;
         if self.tools_button.busy {

@@ -241,7 +241,7 @@ impl Tabs {
         self.show(w, cx);
         if let Some(previous) = previous.filter(|focus| focus.is_rendered(w)) {
             w.focus(&previous, cx);
-            if let Some(item) = self.focused_tool(w) {
+            if let Some(item) = self.focused_tool(w, cx) {
                 self.activate_tool(&item, cx);
             }
             if self.sessions.focus.contains_focused(w, cx) {
@@ -255,7 +255,7 @@ impl Tabs {
         self.close_launcher(window, cx);
         if self.panel.is_none() {
             // The terminal gets the keyboard back without this.
-            let docked = self.focused_tool(window).is_some();
+            let docked = self.focused_tool(window, cx).is_some();
             self.panel_return = window.focused(cx).filter(|_| docked);
             self.drag = None;
             if let Some((_, page)) = self.active_page() {

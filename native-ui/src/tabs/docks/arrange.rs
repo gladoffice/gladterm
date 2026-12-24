@@ -131,14 +131,27 @@ impl Tabs {
 
     /// The tool that has the keyboard, in any of its fields. `render_tool` names
     /// each tool in the tree that GPUI searches for the focus.
-    pub(in crate::tabs) fn focused_tool(&self, w: &Window) -> Option<Item> {
+    pub(in crate::tabs) fn focused_tool(&self, w: &Window, cx: &App) -> Option<Item> {
         let path = w.context_stack();
         self.items()
             .find(|item| {
                 let name = item.name();
                 path.iter().any(|context| context.contains(&name))
             })
+            // A window that is not drawn has an old tree.
+            .or_else(|| self.items().find(|item| self.holds_focus(item, w, cx)))
             .cloned()
+    }
+
+    fn holds_focus(&self, item: &Item, w: &Window, cx: &App) -> bool {
+        match item {
+            Item::Inbox => self.inbox_focus.is_focused(w),
+            Item::Sessions(_) => *item == self.session_item() && self.sessions.focus.is_focused(w),
+            _ => self.docks.panes.get(item).is_some_and(|pane| {
+                let editor = pane.view.read(cx).editor_focus();
+                pane.focus.is_focused(w) || editor.is_some_and(|focus| focus.is_focused(w))
+            }),
+        }
     }
 
     /// Arrange something. Without `focus` the keyboard, the selected pane and
@@ -155,7 +168,7 @@ impl Tabs {
             return work(self, w, cx);
         }
         let keyboard = w.focused(cx);
-        let owner = self.focused_tool(w);
+        let owner = self.focused_tool(w, cx);
         let before = self.groups.get(self.group).map(|group| group.selected);
         let (zoomed, last_tab, last_terminal) = (self.zoomed, self.last_tab, self.last_terminal);
         let recent = self.docks.recent.clone();
@@ -421,7 +434,7 @@ impl Tabs {
         Ok(())
     }
 
-    /// Close views, but never one with unsaved changes.
+    /// Close views, but never one with unsaved changes or a commit message.
     pub(in crate::tabs) fn close_views(
         &mut self,
         items: &[Item],
@@ -432,6 +445,10 @@ impl Tabs {
         ensure!(
             !self.needs_save(&editors, cx),
             "Save or discard the unsaved changes in the Editor first."
+        );
+        ensure!(
+            self.commit_message(items, cx).is_none(),
+            "Commit or clear the message in Git first."
         );
         for item in items {
             if let Some(side) = self.docks.edge(item) {

@@ -15,7 +15,7 @@ use gladterm_control::{
     },
     permission::Level,
 };
-use gpui::{AppContext, Context, Window, WindowHandle};
+use gpui::{App, AppContext, Context, Window, WindowHandle};
 
 impl From<dock::Side> for Side {
     fn from(side: dock::Side) -> Self {
@@ -163,7 +163,7 @@ impl Tabs {
                 if matches!(goal.to, Place::Window) {
                     self.arrangeable(cx)?;
                     self.check_idle_view(&item, cx)?;
-                    self.check_typing(&item, false, order.focus, w)?;
+                    self.check_typing(&item, false, order.focus, w, cx)?;
                     let open = Open::Move(self.view_source(&item), false);
                     return self.view_window(open, item, order, w, cx);
                 }
@@ -174,8 +174,8 @@ impl Tabs {
             }
             InWindow::Pin { view, side } => {
                 let item = self.view_named(&view)?;
-                let keeps = self.focused_tool(w).is_some();
-                self.check_typing(&item, keeps, order.focus, w)?;
+                let keeps = self.focused_tool(w, cx).is_some();
+                self.check_typing(&item, keeps, order.focus, w, cx)?;
                 self.quietly(order.focus, w, cx, |tabs, w, cx| {
                     tabs.pin_view(&item, side.map(Into::into), w, cx)
                 })?;
@@ -292,13 +292,21 @@ impl Tabs {
 
     /// Refuse to take a view away from the keyboard, as `pane move` does. `keeps`
     /// says that the view still has it afterwards.
-    fn check_typing(&self, item: &Item, keeps: bool, focus: bool, w: &Window) -> Result<()> {
+    fn check_typing(
+        &self,
+        item: &Item,
+        keeps: bool,
+        focus: bool,
+        w: &Window,
+        cx: &App,
+    ) -> Result<()> {
         if focus || keeps {
             return Ok(());
         }
         let own = self.tool_id(item);
         let selected = self.groups.get(self.group).map(|group| group.selected);
-        let typed = own.is_some() && own == selected || self.focused_tool(w).as_ref() == Some(item);
+        let typed =
+            own.is_some() && own == selected || self.focused_tool(w, cx).as_ref() == Some(item);
         // Without another pane nothing else can get the text.
         let alone = match own {
             Some(pane) => self.groups.len() == 1 && self.single_tab(pane),
@@ -339,7 +347,7 @@ impl Tabs {
                 let visible = |pane| self.tab_with(pane) == Some(self.group);
                 let keeps =
                     self.tool_id(item).is_some() || split.is_some() && target.is_some_and(visible);
-                self.check_typing(item, keeps, goal.focus, w)?;
+                self.check_typing(item, keeps, goal.focus, w, cx)?;
                 return self.put_view(item, Spot::Tab(target, split), goal.position, w, cx);
             }
         };
@@ -349,8 +357,8 @@ impl Tabs {
             .map(|name| self.view_named(name))
             .transpose()?;
         // Files, Editor and Sessions take their keyboard focus along.
-        let keeps = self.focused_tool(w).is_some();
-        self.check_typing(item, keeps, goal.focus, w)?;
+        let keeps = self.focused_tool(w, cx).is_some();
+        self.check_typing(item, keeps, goal.focus, w, cx)?;
         self.put_view(item, Spot::Dock(side, target, split), goal.position, w, cx)
     }
 
@@ -380,7 +388,7 @@ impl Tabs {
     ) -> Result<Answer> {
         self.arrangeable(cx)?;
         self.check_idle_view(&item, cx)?;
-        self.check_typing(&item, false, order.focus, w)?;
+        self.check_typing(&item, false, order.focus, w, cx)?;
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
         let source = self.view_source(&item);
         let focus = order.focus;

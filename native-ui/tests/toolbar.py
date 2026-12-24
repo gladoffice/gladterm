@@ -47,7 +47,8 @@ def mapped_window(app):
         lambda: tuple(pixels()[top + 26, left + 13]) != classic.TOOLBAR,
     )
     x("mousemove", left + width // 2, top + 300)
-    return bounds
+    # A fading wallpaper can have the color of the title bar next to it.
+    return wait("bounds at rest", origin)
 
 
 def maximized_drag(api, desktop, bounds):

@@ -365,6 +365,10 @@ class Service(unittest.TestCase):
         self.wait_text(sid, "hook False", 60)
         self.wait_text(sid, "PS ")
         self.assertNotIn(self.get(sid).get("shell"), ("prompt", "running"))
+        # The first command can take seconds. Without marks, a pause of about
+        # two seconds counts as its end.
+        self.type(sid, "echo warm")
+        self.wait_text(sid, "\nwarm", 60)
         done = self.cli("terminal", "run", "echo one", "--timeout", 30, "--session", sid)
         self.assertNotEqual(done["source"], "shell")
         self.assertIn("one", done["output"]["text"])
@@ -501,7 +505,8 @@ class Service(unittest.TestCase):
         self.type(sid, "echo $((40 + 2)) && uname -o")
         self.wait_text(sid, "Msys", 60)
         self.assertIn("42", self.text(sid))
-        self.assertEqual(self.get(sid)["program"], "bash")
+        # Its prompt runs git for a moment.
+        until(lambda: self.get(sid)["program"] == "bash", "Bash at its prompt")
         self.type(sid, "echo 你好 && cd /c/Windows && pwd")
         until(lambda: self.text(sid).count("你好") == 2, "Chinese in Bash")
         self.wait_text(sid, "\n/c/Windows")

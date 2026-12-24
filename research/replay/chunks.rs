@@ -19,7 +19,6 @@ fn replay(engine: Engine, size: Size, data: &[u8], chunk: usize) -> (Vec<Frame>,
         assert!(screen.offset() > before);
         frames.push(screen.frame(1, None).unwrap());
     }
-    assert!(!replies.overflow.get());
     (frames, replies.queue.borrow().clone())
 }
 

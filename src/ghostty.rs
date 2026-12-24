@@ -1,6 +1,6 @@
 //! One libghostty-vt instance per PTY, pinned to its owning event loop.
 //! The C side owns the iterator lifetimes. All snapshots passed up are owned.
-use crate::screen::{Frame, FrameColor, Replies, Run, Screen, Size, palette, trim_line};
+use crate::screen::{Frame, FrameColor, Replies, Run, Screen, Size, TURN, palette, trim_line};
 use std::{
     cell::Cell,
     ffi::c_void,
@@ -93,6 +93,21 @@ fn check(result: i32) -> io::Result<()> {
 pub struct Ghostty {
     vt: Handle,
     effects: Rc<Effects>,
+    /// Output that waits for another turn.
+    later: Vec<u8>,
+}
+
+/// How much to parse before a look at the clock. One command can repeat a
+/// character 65535 times or fill the screen (DECALN). Stop behind everything
+/// that could be the end of the first or the start of the second.
+fn step(data: &[u8]) -> usize {
+    let data = &data[..data.len().min(4096)];
+    if memchr::memchr(27, data).is_none() {
+        return data.len();
+    }
+    memchr::memchr2_iter(b'b', b'#', data)
+        .find(|&i| i == 0 || !matches!(data[i - 1], b' '..=b'/' | b':'..=b'~'))
+        .map_or(data.len(), |i| i + 1)
 }
 
 impl Drop for Ghostty {
@@ -125,7 +140,11 @@ impl Ghostty {
                 hold,
             )
         })?;
-        Ok(Self { vt, effects })
+        Ok(Self {
+            vt,
+            effects,
+            later: Vec::new(),
+        })
     }
 
     fn line(&mut self, cols: u16, wrap: bool) -> io::Result<Vec<Run>> {
@@ -178,8 +197,26 @@ impl Screen for Ghostty {
         unsafe { gladtermvt_reports_focus(self.vt) }
     }
 
-    fn advance(&mut self, data: &[u8]) {
-        unsafe { gladtermvt_write(self.vt, data.as_ptr(), data.len()) }
+    fn behind(&self) -> bool {
+        !self.later.is_empty()
+    }
+
+    fn feed(&mut self, data: &[u8]) {
+        if self.behind() && !data.is_empty() {
+            return self.later.extend_from_slice(data);
+        }
+        let start = Instant::now();
+        let later = std::mem::take(&mut self.later);
+        let mut rest = if later.is_empty() { data } else { &later };
+        while !rest.is_empty() {
+            let (part, next) = rest.split_at(step(rest));
+            unsafe { gladtermvt_write(self.vt, part.as_ptr(), part.len()) }
+            rest = next;
+            if !rest.is_empty() && start.elapsed() >= TURN {
+                break;
+            }
+        }
+        self.later.extend_from_slice(rest)
     }
 
     fn sync_deadline(&self) -> Option<Instant> {

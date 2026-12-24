@@ -30,6 +30,7 @@ use std::{
     collections::{HashSet, VecDeque},
     io,
     rc::Rc,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy)]
@@ -188,7 +189,23 @@ pub struct Reported {
 
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
-    fn advance(&mut self, data: &[u8]);
+    /// Parse output for one turn and keep the rest. While `behind`, this only
+    /// adds more, and a call without data takes the next turn.
+    fn feed(&mut self, data: &[u8]);
+    /// Whether output waits for another turn.
+    fn behind(&self) -> bool;
+    /// Whether the screen shows the first part of a synchronized update that
+    /// takes several turns.
+    fn torn(&self) -> bool {
+        false
+    }
+    #[cfg(test)]
+    fn advance(&mut self, data: &[u8]) {
+        self.feed(data);
+        while self.behind() {
+            self.feed(&[])
+        }
+    }
     fn activity(&self) -> Reported {
         Reported::default()
     }
@@ -200,7 +217,8 @@ pub trait Screen {
     fn compact_if_idle(&mut self, _seq: u64) -> bool {
         false
     }
-    fn sync_deadline(&self) -> Option<std::time::Instant>;
+    fn sync_deadline(&self) -> Option<Instant>;
+    /// End a synchronized update that is still open. Takes one turn like `feed`.
     fn flush(&mut self);
     fn resize(&mut self, size: Size) -> io::Result<()>;
     fn scroll(&mut self, delta: i32);
@@ -237,6 +255,9 @@ pub trait Screen {
 }
 
 pub const HISTORY_LIMIT: usize = 4000;
+/// How long one terminal can parse before the others get their turn. Ordinary
+/// reads take far less.
+pub const TURN: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 10 });
 const RESUME_ROWS: usize = 32;
 
 /// vte keeps a whole OSC in memory. Without this limit, one that never ends
@@ -295,6 +316,12 @@ pub struct Alacritty {
     scanner: protocol::Scanner,
     /// Bytes of a synchronized update that has not ended.
     held: Vec<u8>,
+    /// An update that has ended, of which `released` bytes are parsed.
+    update: Vec<u8>,
+    released: usize,
+    /// Output that waits for another turn, behind `update`.
+    later: Vec<u8>,
+    turn: protocol::Turn,
     info: Terminal,
     copy: Option<Copied>,
     replies: Replies,
@@ -338,6 +365,10 @@ impl Alacritty {
             replies,
             scanner: Default::default(),
             held: Default::default(),
+            update: Default::default(),
+            released: 0,
+            later: Default::default(),
+            turn: Default::default(),
             info: Default::default(),
             copy: None,
             reports: Default::default(),
@@ -554,7 +585,20 @@ impl Screen for Alacritty {
     fn offset(&self) -> usize {
         self.vt.grid().display_offset()
     }
-    fn advance(&mut self, data: &[u8]) {
+    fn behind(&self) -> bool {
+        self.torn() || !self.later.is_empty()
+    }
+    fn torn(&self) -> bool {
+        !self.update.is_empty()
+    }
+    fn feed(&mut self, data: &[u8]) {
+        if self.behind() {
+            if !data.is_empty() {
+                return self.later.extend_from_slice(data);
+            }
+            let later = std::mem::take(&mut self.later);
+            return self.parse(&later);
+        }
         self.graphics.begin();
         // This is only an allocation hint. Wraps, cursor motion and partial
         // escape sequences still go through the terminal's own scroll logic.
@@ -620,13 +664,16 @@ impl Screen for Alacritty {
         self.progress.clear();
     }
 
-    fn sync_deadline(&self) -> Option<std::time::Instant> {
+    fn sync_deadline(&self) -> Option<Instant> {
         self.parser.sync_timeout().sync_timeout()
     }
 
     fn flush(&mut self) {
-        self.graphics.begin();
-        self.release()
+        if !self.behind() {
+            self.graphics.begin();
+            self.end_update();
+            self.parse(&[])
+        }
     }
 
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
@@ -747,6 +794,8 @@ impl Alacritty {
         let plain = Glyph::default();
         let fg = self.color(plain.fg);
         let bg = self.color(plain.bg);
+        // Check a long address once, not for every cell of its text.
+        let (mut seen, mut refused) = (None, false);
         for y in 0..rows {
             let row = &grid[Line(top + y as i32)];
             if row[..].iter().all(|c| {
@@ -787,24 +836,27 @@ impl Alacritty {
                     && let Some(h) = c.hyperlink()
                 {
                     let uri = h.uri();
+                    let same = seen.as_ref() == Some(&h);
+                    refused &= same;
+                    let web = uri.starts_with("https://") || uri.starts_with("http://");
                     if let Some(last) = terminal.links.last_mut()
                         && last.row == y
                         && last.end == x
-                        && last.uri == uri
+                        && (same || last.uri == uri)
                     {
                         last.end += width;
-                    } else if terminal.links.len() < 256
-                        && uri.len() <= 4096
-                        && reports::clean(uri)
-                        && (uri.starts_with("https://") || uri.starts_with("http://"))
-                    {
-                        terminal.links.push(Link {
-                            row: y,
-                            start: x,
-                            end: x + width,
-                            uri: uri.to_owned(),
-                        });
+                    } else if web && uri.len() <= 4096 && terminal.links.len() < 256 && !refused {
+                        refused = !reports::clean(uri);
+                        if !refused {
+                            terminal.links.push(Link {
+                                row: y,
+                                start: x,
+                                end: x + width,
+                                uri: uri.to_owned(),
+                            });
+                        }
                     }
+                    seen = Some(h);
                 }
                 // The color of a picture cell is a number, not a color.
                 let ink = if graphics::cells::is_picture(c.c) {

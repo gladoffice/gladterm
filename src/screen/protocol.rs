@@ -1,6 +1,6 @@
 use super::{
     Alacritty, CHANGES, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen,
-    Scroll, graphics, notices::Effect, reports,
+    Scroll, TURN, graphics, notices::Effect, reports,
 };
 use crate::{
     overview::State,
@@ -8,6 +8,7 @@ use crate::{
     terminal::{CELL, Terminal},
 };
 use base64::prelude::*;
+use std::time::Instant;
 
 const COPY: &[u8] = b"\x1b]52;";
 /// The longest OSC 52 command, about 768 KiB of text.
@@ -16,6 +17,9 @@ const COPY_BYTES: usize = 1024 * 1024;
 const KEYBOARD_MODES: usize = 4096;
 const MAX_TITLE: usize = 512;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
+/// Written cells and read bytes between two looks at the clock.
+/// Tests take a turn for every command, so they all check how parsing goes on.
+pub(super) const STEP: usize = if cfg!(test) { 1 } else { 16 * 1024 };
 
 // Keep ANSI processing in vte. Only retain a fragmented string or a CSI whose
 // final byte has not arrived. Ordinary text is handed over in contiguous runs.
@@ -49,6 +53,26 @@ fn redraw_prefix(data: &[u8]) -> usize {
         start += 3 + n;
     }
     data.len()
+}
+
+/// Ends a call of `feed` after `TURN`. A few bytes can change every cell, so
+/// count the work and look at the clock only now and then.
+#[derive(Default)]
+pub(super) struct Turn {
+    pub(super) work: usize,
+    start: Option<Instant>,
+    over: bool,
+}
+
+impl Turn {
+    fn ends(&mut self) -> bool {
+        if self.work >= STEP {
+            self.work = 0;
+            let start = *self.start.get_or_insert_with(Instant::now);
+            self.over = start.elapsed() >= TURN;
+        }
+        self.over
+    }
 }
 
 impl Alacritty {
@@ -174,14 +198,24 @@ impl Alacritty {
         }
     }
 
+    /// Parse until the turn is over, and keep the rest in `update` and `later`.
     pub(super) fn parse(&mut self, mut data: &[u8]) {
-        while !data.is_empty() {
+        self.turn = Turn::default();
+        loop {
+            self.release();
+            if self.turn.over {
+                break;
+            }
+            if data.is_empty() {
+                return;
+            }
             data = if self.sync_deadline().is_some() {
                 self.hold(data)
             } else {
                 self.scan(data, false)
             }
         }
+        self.later.extend_from_slice(data)
     }
 
     // Keep a synchronized update as raw bytes until it ends, so images and
@@ -198,20 +232,33 @@ impl Alacritty {
         }
         let end = end.unwrap_or(self.held.len());
         self.held.truncate(end);
-        self.release();
+        self.end_update();
         &data[end - old..]
     }
 
-    pub(super) fn release(&mut self) {
+    pub(super) fn end_update(&mut self) {
         self.parser.stop_sync(&mut self.vt);
-        let held = std::mem::take(&mut self.held);
-        self.scan(&held, true);
+        self.update = std::mem::take(&mut self.held)
+    }
+
+    fn release(&mut self) {
+        if self.update.is_empty() {
+            return;
+        }
+        let update = std::mem::take(&mut self.update);
+        let rest = self.scan(&update[self.released..], true).len();
+        if rest > 0 {
+            self.released = update.len() - rest;
+            self.update = update;
+            return;
+        }
+        self.released = 0;
         // The held bytes can end by starting another update, which has no timer.
         self.parser.stop_sync(&mut self.vt);
     }
 
-    // Returns the rest once an update starts. While releasing one, ignore a
-    // second start inside it.
+    // Returns the rest once an update starts or the turn is over. While
+    // releasing an update, ignore a second start inside it.
     fn scan<'a>(&mut self, mut data: &'a [u8], releasing: bool) -> &'a [u8] {
         let mut scanner = std::mem::take(&mut self.scanner);
         let mut rest: &[u8] = &[];
@@ -223,6 +270,10 @@ impl Alacritty {
                 }
                 self.parser.stop_sync(&mut self.vt);
             }
+            if self.turn.ends() {
+                rest = data;
+                break;
+            }
             if scanner.st {
                 scanner.st = false;
                 if first == b'\\' {
@@ -232,14 +283,23 @@ impl Alacritty {
                 scanner.escape.push(27);
             }
             if scanner.escape.is_empty() {
+                let run = &data[..data.len().min(HISTORY_LIMIT)];
                 let n = if self.info.prompts.is_empty() && !self.graphics.active() {
-                    redraw_prefix(data)
+                    redraw_prefix(run)
                 } else {
-                    memchr::memchr(27, data).unwrap_or(data.len())
+                    memchr::memchr(27, run).unwrap_or(run.len())
                 };
-                self.ansi(&data[..n]);
-                if n == data.len() {
-                    break;
+                self.ansi(&run[..n]);
+                // In insert mode every character moves the rest of its row.
+                let each = if self.vt.mode().contains(M::INSERT) {
+                    self.vt.grid().columns()
+                } else {
+                    1
+                };
+                self.turn.work += n * each + self.info.prompts.len();
+                if n == run.len() {
+                    data = &data[n..];
+                    continue;
                 }
                 scanner.escape.push(27);
                 data = &data[n + 1..];
@@ -277,6 +337,9 @@ impl Alacritty {
                         self.primary = Default::default();
                     }
                     self.ansi(buf);
+                    if matches!(first, b'c' | b'#') {
+                        self.turn.work += self.area();
+                    }
                     if let Some(bottom) = bottom {
                         self.renumber(bottom)
                     }
@@ -328,7 +391,13 @@ impl Alacritty {
                 match buf[1] {
                     b'[' if end != 27 => {
                         buf.push(end);
-                        self.csi(buf)
+                        self.csi(buf);
+                        self.turn.work += match end {
+                            b'J' | b'L' | b'M' | b'S' | b'T' | b'b' | b'h' | b'l' | b'I' | b'Z' => {
+                                self.area()
+                            }
+                            _ => self.vt.grid().columns(),
+                        }
                     }
                     b']' => self.osc_command(buf, end),
                     b'P' if end == 27 && sixel::starts(&buf[2..]) => self.sixel(&buf[2..]),
@@ -440,6 +509,10 @@ impl Alacritty {
         chosen
     }
 
+    fn area(&self) -> usize {
+        self.vt.grid().columns() * self.vt.grid().screen_lines()
+    }
+
     // A few bytes can ask for 65535 repetitions. More than a full screen adds
     // nothing, and marks without a width would pile up in one cell.
     fn repeat(&mut self, data: &[u8]) {
@@ -449,18 +522,25 @@ impl Alacritty {
         if !digits.bytes().all(|b| b.is_ascii_digit()) {
             return;
         }
-        let grid = self.vt.grid();
-        let cells = grid.columns() * grid.screen_lines();
-        let count = digits.parse().unwrap_or(1).clamp(1, cells);
+        let count = digits.parse().unwrap_or(1).clamp(1, self.area());
         let cursor = |s: &Self| {
             let cursor = &s.vt.grid().cursor;
             (cursor.point, cursor.input_needs_wrap)
         };
         let before = cursor(self);
         self.ansi(b"\x1b[b");
-        if count > 1 && cursor(self) != before {
-            self.ansi(format!("\x1b[{}b", count - 1).as_bytes())
+        if count == 1 || cursor(self) == before {
+            return;
         }
+        let mut left = count - 1;
+        // A row filled to its end looks the same without moving its old cells
+        // for every character. Only the last row can keep some of them.
+        let columns = self.vt.grid().columns();
+        if left > columns && self.vt.mode().contains(M::INSERT) {
+            self.ansi(format!("\x1b[4l\x1b[{}b\x1b[4h", left - columns).as_bytes());
+            left = columns
+        }
+        self.ansi(format!("\x1b[{left}b").as_bytes())
     }
 
     // Follow the depth of the stack of this screen. Returns false for a push
@@ -854,6 +934,65 @@ mod tests {
     }
 
     #[test]
+    fn repeating_in_insert_mode_matches_typing() {
+        for (count, wrap, letter) in [
+            (3, true, "x"),
+            (45, true, "x"),
+            (76, true, "中"),
+            (45, false, "x"),
+            (200, true, "x"),
+        ] {
+            for start in ["\x1b[2;4H", "\x1b[1;20H", "\x1b[4;18H"] {
+                let run = |repeat: &str| {
+                    let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+                    let rows = ["0123456789abcdefghij"; 4].join("\r\n");
+                    let mode = if wrap { "" } else { "\x1b[?7l" };
+                    screen
+                        .advance(format!("{rows}{mode}\x1b[4h{start}{letter}{repeat}").as_bytes());
+                    (screen.frame(1, None).unwrap(), screen.transcript().unwrap())
+                };
+                // More than a full screen adds nothing.
+                let typed = letter.repeat(count.min(80));
+                assert_eq!(
+                    run(&format!("\x1b[{count}b")),
+                    run(&typed),
+                    "{count} {start}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_update_takes_turns_and_stays_whole() {
+        for end in [&b"\x1b[?2026l"[..], b""] {
+            let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+            screen.advance(b"old\x1b[?2026h");
+            screen.advance(&b"\x1b#8\x1b[6n".repeat(100));
+            screen.feed(end);
+            if end.is_empty() {
+                screen.flush();
+            }
+            let mut turns = 0;
+            while screen.torn() {
+                assert!(screen.sync_deadline().is_none());
+                if turns == 0 {
+                    screen.feed(b"\x1b[2J\x1b[Hlater\x1b[c");
+                }
+                screen.feed(&[]);
+                turns += 1;
+            }
+            assert!(turns > 100, "{turns}");
+            screen.advance(b"!");
+            assert_eq!(screen.look().unwrap().text, "later!");
+            let answers = "\x1b[1;4R".repeat(100) + "\x1b[?62;4;22c";
+            assert_eq!(
+                replies.queue.borrow_mut().make_contiguous(),
+                answers.as_bytes()
+            );
+        }
+    }
+
+    #[test]
     fn a_long_title_is_cut_between_characters() {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
         screen.advance(format!("\x1b]2;{}\x07ok", "好".repeat(9000)).as_bytes());
@@ -950,6 +1089,7 @@ mod tests {
         assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [0]);
         screen.flush();
         assert!(screen.sync_deadline().is_none());
+        screen.advance(b"");
         assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [-2]);
     }
 

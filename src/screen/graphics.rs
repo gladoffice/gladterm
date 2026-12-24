@@ -4,7 +4,7 @@
 mod animation;
 pub(super) mod cells;
 
-use super::{Alacritty, Column, Dimensions, Glyph, Handler, Line, M, Size};
+use super::{Alacritty, Column, Dimensions, Glyph, Handler, Line, M, Size, protocol::STEP};
 use crate::{
     sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
     terminal::{self, Placement, SIXEL, Terminal, View},
@@ -646,6 +646,7 @@ impl Alacritty {
 
     /// Show the SIXEL picture in `P1;P2;P3q…`. Like text, it lives in cells.
     pub(super) fn sixel(&mut self, data: &[u8]) {
+        self.turn.work += STEP;
         let Some(shape) = sixel::measure(data) else {
             return;
         };
@@ -774,6 +775,7 @@ impl Alacritty {
     }
 
     pub(super) fn graphic(&mut self, header: &str, data: &[u8]) {
+        self.turn.work += STEP;
         let mut args = Args(header);
         // Asking what is supported touches nothing, not even an upload.
         if args.action() == "q" && args.get("e").is_some() {

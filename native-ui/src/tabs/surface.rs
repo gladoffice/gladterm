@@ -725,7 +725,6 @@ impl Render for Tabs {
         // An overlay owns input above the same live workspace as a normal frame.
         root.child(toolbar)
             .children(self.cross_highlight(window, cx))
-            .children(self.incoming_highlight(window, cx))
             .group(super::cross_window::GROUP)
             .map(|root| Self::take_files(root, cx))
             .children(super::toolbar::window_edges(window, cx))
@@ -751,6 +750,7 @@ impl Render for Tabs {
                 root.child(self.render_panel(panel, cx))
             })
             .children(self.dialog.clone())
+            .children(self.incoming_highlight(window, cx))
             .children(self.render_question(window, cx))
     }
 }

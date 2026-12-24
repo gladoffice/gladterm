@@ -71,6 +71,7 @@ def carry(uris, at, *, back=False, name=None, clear=None):
 def exercise(cli):
     (WORK / "folder").mkdir(parents=True)
     (WORK / "other").mkdir()
+    (WORK / "other/link").symlink_to(WORK / "folder")
     first, second, third = (WORK / n for n in ("a b.txt", "c.txt", "d.md"))
     # A name like a remote path stays a local file.
     remote = WORK / "user@host.example:etc"
@@ -237,11 +238,23 @@ def exercise(cli):
     wait("folder and file", lambda: folders() == [str(WORK / "other")])
     assert shown(second) and len(active()["panes"]) == 2
 
+    # A link to a folder, dragged out of Files, opens as this folder.
+    drag(615, file_row(0), 233, 480)
+    wait(
+        "folder behind the link",
+        lambda: sorted(folders()) == [str(WORK / "folder"), str(WORK / "other")],
+    )
+
     # More than 4 KiB of names, and more files than open at once.
     carry([path.as_uri() + "?" + "x" * 200 for path in many], (233, 480))
     wait("the first files", lambda: opened(*many[:20]))
     assert not opened(many[20])
     screen().save(ROOT / "native-ui/target/drop-many.png")
+
+    # The notice about the limit lies over the right pane and takes no drop away.
+    carry([third.as_uri()], (800, 84), name="drop-notice", clear=(5, 300, 460, 850))
+    view = wait("file dropped on the notice", lambda: shown(third))
+    assert views("editor")[view]["stack"] == [files["name"], f"editor:{view}"]
 
     assert received.read_bytes() == before, received.read_bytes()
     assert {p.name for p in WORK.iterdir()} == {

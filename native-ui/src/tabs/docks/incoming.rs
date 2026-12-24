@@ -25,7 +25,7 @@ pub(in crate::tabs) struct Incoming {
     own: bool,
     /// Known after looking at the disk.
     folders_only: Option<bool>,
-    _check: Option<Task<()>>,
+    _check: Task<()>,
 }
 
 /// Folders and files. A link stands for what it leads to, as in Files.
@@ -39,61 +39,61 @@ fn sort(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
         .partition(|path| path.is_dir())
 }
 
-/// The files of a selection in Files, or its folders if there is no file.
-fn chosen(entries: &Batch) -> Vec<PathBuf> {
-    let folders_only = entries.iter().all(|entry| entry.is_dir);
-    let chosen = entries.iter().filter(|entry| entry.is_dir == folders_only);
-    chosen.map(|entry| entry.path.clone()).collect()
+fn paths(entries: &Batch) -> Vec<PathBuf> {
+    entries.iter().map(|entry| entry.path.clone()).collect()
 }
 
 impl Tabs {
     pub(in crate::tabs) fn take_files(root: Div, cx: &Context<Self>) -> Div {
-        root.on_drag_move(
-            cx.listener(|tabs, e: &DragMoveEvent<ExternalPaths>, _, cx| {
-                // A tab from another GladTerm window has no paths.
-                if tabs.incoming.is_some() || e.drag(cx).0.is_empty() {
-                    return;
+        let root = root
+            .on_drag_move(
+                cx.listener(|tabs, e: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    // A tab from another GladTerm window has no paths.
+                    if tabs.incoming.is_none() && !e.drag(cx).0.is_empty() {
+                        tabs.note_drag(false, e.drag(cx).0.to_vec(), cx);
+                    }
+                }),
+            )
+            .on_drag_move(cx.listener(|tabs, e: &DragMoveEvent<Batch>, _, cx| {
+                if tabs.incoming.is_none() {
+                    tabs.note_drag(true, paths(e.drag(cx)), cx);
                 }
-                let paths = e.drag(cx).0.to_vec();
-                let job =
-                    cx.background_spawn(async move { paths.iter().all(|path| path.is_dir()) });
-                tabs.incoming = Some(Incoming {
-                    own: false,
-                    folders_only: None,
-                    _check: Some(cx.spawn(async move |this, cx| {
-                        let folders_only = job.await;
-                        let _ = this.update(cx, |tabs, cx| {
-                            if let Some(incoming) = &mut tabs.incoming {
-                                incoming.folders_only = Some(folders_only);
-                                cx.notify();
-                            }
-                        });
-                    })),
+            }));
+        Self::take_drops(root, cx)
+    }
+
+    fn note_drag(&mut self, own: bool, paths: Vec<PathBuf>, cx: &Context<Self>) {
+        let job = cx.background_spawn(async move { paths.iter().all(|path| path.is_dir()) });
+        self.incoming = Some(Incoming {
+            own,
+            folders_only: None,
+            _check: cx.spawn(async move |this, cx| {
+                let folders_only = job.await;
+                let _ = this.update(cx, |tabs, cx| {
+                    if let Some(incoming) = &mut tabs.incoming {
+                        incoming.folders_only = Some(folders_only);
+                        cx.notify();
+                    }
                 });
             }),
-        )
-        .on_drag_move(cx.listener(|tabs, e: &DragMoveEvent<Batch>, _, cx| {
-            if tabs.incoming.is_none() {
-                tabs.incoming = Some(Incoming {
-                    own: true,
-                    folders_only: Some(e.drag(cx).iter().all(|entry| entry.is_dir)),
-                    _check: None,
-                });
-            }
-        }))
-        .on_drop(cx.listener(|tabs, paths: &ExternalPaths, w, cx| {
-            if paths.0.is_empty() {
-                tabs.drop_from_window(w, cx);
-            } else {
-                w.activate_window();
-                tabs.drop_paths(paths.0.to_vec(), w, cx);
-            }
-        }))
-        .on_drop(cx.listener(|tabs, entries: &Batch, w, cx| {
-            if !tabs.over_files(w) {
-                tabs.drop_paths(chosen(entries), w, cx);
-            }
-        }))
+        });
+    }
+
+    fn take_drops(target: Div, cx: &Context<Self>) -> Div {
+        target
+            .on_drop(cx.listener(|tabs, paths: &ExternalPaths, w, cx| {
+                if paths.0.is_empty() {
+                    tabs.drop_from_window(w, cx);
+                } else {
+                    w.activate_window();
+                    tabs.drop_paths(paths.0.to_vec(), w, cx);
+                }
+            }))
+            .on_drop(cx.listener(|tabs, entries: &Batch, w, cx| {
+                if !tabs.over_files(w) {
+                    tabs.drop_paths(paths(entries), w, cx);
+                }
+            }))
     }
 
     /// Let New tab or New window in the title bar take files, too.
@@ -115,7 +115,7 @@ impl Tabs {
                 open(tabs, paths.0.to_vec(), w, cx);
             }))
             .on_drop(cx.listener(move |tabs, entries: &Batch, w, cx| {
-                open(tabs, chosen(entries), w, cx);
+                open(tabs, paths(entries), w, cx);
             }))
     }
 
@@ -144,7 +144,9 @@ impl Tabs {
         self.landing(Some(&view), false, w, cx)
     }
 
-    /// Show where a drop would go, exactly as for a view.
+    /// Show where a drop would go, exactly as for a view. It lies above
+    /// notices and menus, which would keep the drop from the root, and takes
+    /// the drop itself.
     pub(in crate::tabs) fn incoming_highlight(
         &mut self,
         w: &Window,
@@ -159,7 +161,8 @@ impl Tabs {
         }
         let (_, area) = self.file_landing(w, cx)?;
         // The mark between two tabs has no room for a label.
-        let label = incoming.folders_only.filter(|_| area.y >= BAR);
+        let mark = area.y < BAR;
+        let label = incoming.folders_only.filter(|_| !mark);
         let label = label.map(|folders_only| {
             tr(if folders_only {
                 "Open folder"
@@ -168,8 +171,16 @@ impl Tabs {
             })
         });
         let accent = Theme::get(cx).accent.0;
+        let highlight = Self::take_drops(area.element(), cx);
         Some(
-            area.element()
+            highlight
+                // Below the permission card it neither shows nor takes a drop.
+                // The pointer is rarely on the mark itself.
+                .when(!mark, |s| {
+                    s.invisible()
+                        .drag_over::<ExternalPaths>(|s, _, _, _| s.visible())
+                        .drag_over::<Batch>(|s, _, _, _| s.visible())
+                })
                 .flex()
                 .items_center()
                 .justify_center()

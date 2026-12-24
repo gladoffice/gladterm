@@ -45,6 +45,9 @@ fn reject(message: &str) -> Value {
 
 impl Bridge {
     fn call(&mut self, packet: Value) -> Result<Value> {
+        // Without a known screen, the service waits up to 25 seconds for a whole one.
+        let limit = if packet["after"] == 0 { 30 } else { 5 };
+        (self.socket.get_ref()).set_read_timeout(Some(Duration::from_secs(limit)))?;
         let mut bytes = serde_json::to_vec(&packet)?;
         bytes.push(b'\n');
         self.socket.get_mut().write_all(&bytes)?;
@@ -160,14 +163,26 @@ impl Bridge {
             _ if !self.writable => Ok(reject(
                 "This device has read-only access. Change its authorization on the host, then reconnect.",
             )),
-            (Request::Claim, Some(Screen { id, .. })) => {
-                let response = self.call(json!({"op":"claim","id":id}))?;
+            (Request::Claim, Some(shown)) => {
+                // Wait for a busy terminal before taking control, not with it.
+                let mut reply = self.frame(shown.id, false, 0)?;
+                if self.screen.is_none() {
+                    return Ok(reply);
+                }
+                let response = self.call(json!({"op":"claim","id":shown.id}))?;
                 if response["ok"] != true {
+                    // The phone never sees the new screen, so the next poll brings it.
+                    self.screen = Some(shown);
                     return Ok(reject(
                         "Could not take control. Release control in the original window, then try again.",
                     ));
                 }
-                self.frame(id, true, 0)
+                self.screen = self.screen.map(|screen| Screen {
+                    controlled: true,
+                    ..screen
+                });
+                reply["result"]["controlled"] = json!(true);
+                Ok(reply)
             }
             (
                 _,
@@ -224,9 +239,7 @@ fn valid_input(text: &str) -> bool {
 impl Bridge {
     pub(super) fn open(path: &Path, writable: bool) -> Result<Self> {
         let stream = connect(path)?;
-        let timeout = Some(Duration::from_secs(5));
-        stream.set_read_timeout(timeout)?;
-        stream.set_write_timeout(timeout)?;
+        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
         Ok(Self {
             socket: BufReader::new(stream),
             writable,
@@ -270,6 +283,51 @@ pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_busy_terminal_is_shown_before_the_phone_takes_control() {
+        let (stream, service) = UnixStream::pair().unwrap();
+        let service = std::thread::spawn(move || {
+            let mut service = BufReader::new(service);
+            let mut asked = Vec::new();
+            let mut line = String::new();
+            while service.read_line(&mut line).unwrap() > 0 {
+                let request: Value = serde_json::from_str(&line).unwrap();
+                line.clear();
+                let op = request["op"].as_str().unwrap().to_owned();
+                let reply = if op == "poll" {
+                    if asked.is_empty() {
+                        std::thread::sleep(Duration::from_secs(6));
+                    }
+                    json!({"seq":7, "lines":[], "offset":0, "exit":null, "modes":[]})
+                } else {
+                    json!({"ok":true})
+                };
+                asked.push(op);
+                writeln!(service.get_mut(), "{reply}").unwrap();
+            }
+            asked
+        });
+        let screen = Screen {
+            id: 1,
+            seq: 3,
+            controlled: false,
+            live: true,
+            app_cursor: false,
+        };
+        let mut bridge = Bridge {
+            socket: BufReader::new(stream),
+            writable: true,
+            screen: Some(screen),
+        };
+        let reply = bridge.reply(br#"{"op":"claim"}"#).unwrap();
+        assert_eq!(reply["result"]["revision"], 7);
+        assert_eq!(reply["result"]["controlled"], true);
+        assert!(bridge.screen.is_some_and(|s| s.controlled && s.seq == 7));
+        drop(bridge);
+        assert_eq!(service.join().unwrap(), ["poll", "claim"]);
+    }
 
     #[test]
     fn text_cannot_smuggle_an_enter_or_a_control_sequence() {

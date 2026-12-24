@@ -185,10 +185,18 @@ async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle
         })
 }
 
-async fn timed<T>(expired: MobileError, task: impl Future<Output = Result<T>>) -> Result<T> {
-    timeout(Duration::from_secs(10), task)
-        .await
-        .map_err(|_| expired)?
+/// How long most answers may take.
+const ANSWER: Duration = Duration::from_secs(10);
+/// How long the first screen may take. The host waits up to 30 seconds for a
+/// terminal that is busy with its output.
+const SCREEN: Duration = Duration::from_secs(35);
+
+async fn timed<T>(
+    limit: Duration,
+    expired: MobileError,
+    task: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    timeout(limit, task).await.map_err(|_| expired)?
 }
 
 fn unreachable_host() -> MobileError {
@@ -199,6 +207,7 @@ fn unreachable_host() -> MobileError {
 pub fn host_fingerprint(host: String, port: u16) -> Result<String> {
     let observed = Arc::new(OnceLock::new());
     runtime()?.block_on(timed(
+        ANSWER,
         unreachable_host(),
         connect(&host, port, ServerKey::Inspect(observed.clone())),
     ))?;
@@ -283,6 +292,10 @@ enum Transport {
 
 impl Transport {
     fn request(&mut self, request: Value) -> Result<Value> {
+        let limit = match request["op"].as_str() {
+            Some("watch" | "claim" | "release" | "live") => SCREEN,
+            _ => ANSWER,
+        };
         let mut bytes = request.to_string().into_bytes();
         bytes.push(b'\n');
         match self {
@@ -292,9 +305,10 @@ impl Transport {
                     "Connection timed out. Reconnect and check the screen. Sent input may have taken effect.",
                 );
                 ssh.runtime
-                    .block_on(timed(expired, link.exchange(&mut bytes)))?;
+                    .block_on(timed(limit, expired, link.exchange(&mut bytes)))?;
             }
             Self::Paired(stream) => {
+                stream.get_mut().set_timeout(limit).map_err(lost)?;
                 stream.get_mut().write_all(&bytes).map_err(lost)?;
                 bytes.clear();
                 stream
@@ -331,9 +345,7 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
     let mut stream = offer.connect().map_err(|_| {
         disconnected("Could not connect. Check the network and scan a new code from GladTerm.")
     })?;
-    stream
-        .set_timeout(Duration::from_secs(10))
-        .map_err(pairing_failed)?;
+    stream.set_timeout(ANSWER).map_err(pairing_failed)?;
     stream.write_all(b"mobile\n").map_err(pairing_failed)?;
     let mut reply = [0; 3];
     stream.read_exact(&mut reply).map_err(pairing_failed)?;
@@ -385,6 +397,7 @@ impl Mobile {
     ) -> Result<Arc<Self>> {
         let runtime = runtime()?;
         let link = runtime.block_on(timed(
+            ANSWER,
             unreachable_host(),
             Link::open(&host, port, user, fingerprint, &secret),
         ))?;
@@ -446,6 +459,28 @@ mod tests {
         let (sentence, detail) = reason.split_once('\n').unwrap();
         assert!(sentence.starts_with("SSH connection failed."));
         assert!(!detail.is_empty());
+    }
+
+    #[test]
+    fn phone_waits_for_the_first_screen_of_a_busy_terminal() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let code = offer.code();
+        let server = thread::spawn(move || {
+            let mut socket =
+                io::BufReader::new(offer.accept(listener.accept().unwrap().0).unwrap());
+            let mut line = String::new();
+            socket.read_line(&mut line).unwrap();
+            socket.get_mut().write_all(b"ok\n").unwrap();
+            socket.read_line(&mut line).unwrap();
+            thread::sleep(ANSWER + Duration::from_secs(1));
+            let screen =
+                json!({"text":"after","revision":1,"offset":0,"controlled":false,"exit":null});
+            let reply = format!("{}\n", json!({"result":screen}));
+            socket.get_mut().write_all(reply.as_bytes()).unwrap();
+        });
+        assert_eq!(connect_pair(code).unwrap().watch(1).unwrap().text, "after");
+        server.join().unwrap();
     }
 
     #[test]

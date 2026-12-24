@@ -4,7 +4,7 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, Read},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, symlink},
-    path::Path,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -36,7 +36,7 @@ pub fn copy_into(
     super::rename_new(&probe, &inside.join("probed"))?;
     let staged = inside.join("item");
     let mut changed = None;
-    let slow = super::slow(destination);
+    let slow = super::slow(&location(&directory, destination));
     copy_entry(source, &staged, canceled, slow, &mut changed)?;
     super::rename_new(&staged, destination)?;
     Ok(changed)
@@ -59,6 +59,12 @@ fn copy_contents(input: &mut File, output: &mut File, canceled: &AtomicBool) -> 
 fn written_since(input: &File, before: &Metadata) -> io::Result<bool> {
     let after = input.metadata()?;
     Ok(after.len() != before.len() || after.modified()? != before.modified()?)
+}
+
+/// Where a copy is made. The pinned path of a destination hides its mount on
+/// macOS, so ask the open folder beside it.
+fn location(staging: &File, destination: &Path) -> PathBuf {
+    system::real_path(staging).unwrap_or_else(|_| destination.to_owned())
 }
 
 /// A network drive can report a full disk or a lost connection only when the
@@ -190,6 +196,19 @@ mod tests {
         assert_eq!(output.metadata()?.len(), CHUNK);
         copy_contents(&mut File::open(&source)?, &mut output, &RUN)?;
         assert_eq!(output.metadata()?.len(), 4 * CHUNK);
+        Ok(())
+    }
+
+    #[test]
+    fn a_pinned_destination_shows_its_real_folder() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let staging = root.path().join("staging");
+        fs::create_dir(&staging)?;
+        let parent = system::pin_entry(root.path())?;
+        let destination = system::pinned_path(&parent)?.join("copy");
+        let directory = system::pin_entry(&staging)?;
+        let found = location(&directory, &destination);
+        assert_eq!(found, staging.canonicalize()?);
         Ok(())
     }
 

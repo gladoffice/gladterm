@@ -4,7 +4,8 @@ import ctypes
 import os
 import signal
 import subprocess as sp
-from contextlib import closing, contextmanager
+import sys
+from contextlib import closing, contextmanager, suppress
 from pathlib import Path
 from time import sleep
 
@@ -15,6 +16,7 @@ from flow import (
     capture,
     keep_sessions,
     pick,
+    screen,
     terminal_active,
     title,
     wait,
@@ -68,6 +70,11 @@ def window(sid=None, cli=CLI):
             ]
             x("windowmove", win, 0, 0, "windowfocus", win, "mousemove", 1200, 980)
             yield win
+        except Exception:
+            # Keep what the user would have seen when the test failed.
+            with suppress(OSError, sp.SubprocessError):
+                screen().save(f"native-ui/target/failed-{Path(sys.argv[0]).stem}.png")
+            raise
         finally:
             app.terminate()
 

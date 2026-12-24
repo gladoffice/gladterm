@@ -3,7 +3,8 @@ on:
   pull_request:
     paths: &inputs
       - site/**
-      - docs/**/*.md
+      - docs/**
+      - README*.md
       - assets/fonts/**
       - assets/brand/**
       - assets/files/**
@@ -20,7 +21,7 @@ on:
       - scripts/logo-kit.mjs
       - .github/workflows/site.yml
   push:
-    branches: [main]
+    branches: ['**']
     paths: *inputs
   workflow_run:
     workflows: ['Linux preview packages']

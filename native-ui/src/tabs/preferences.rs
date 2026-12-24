@@ -1828,6 +1828,8 @@ impl Editor {
         let ui = self.options.colors().ui();
         let saved = &self.options.agent_permissions;
         div()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap_2()
@@ -1889,7 +1891,15 @@ impl Editor {
                     },
                     cx,
                 )
-                .max_w(crate::theme::ui_width(cx, 260.)),
+                .map(|field| match c {
+                    Control::CursorShape | Control::CloseTab | Control::CloseWindow => {
+                        field.max_w(crate::theme::ui_width(cx, 260.))
+                    }
+                    // The names of the rules are longer. They wrap to one column.
+                    _ => field
+                        .min_w(crate::theme::ui_width(cx, 290.))
+                        .max_w(crate::theme::ui_width(cx, 320.)),
+                }),
             Widget::Permissions => self.saved_permissions(cx),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
@@ -2128,7 +2138,8 @@ impl Editor {
                     }))
                 })
             };
-            body = body.child(content.mt(px(group.top)));
+            // A divider keeps its own distance unless the form gives another.
+            body = body.child(content.when(group.top != 0., |s| s.mt(px(group.top))));
         }
         self.frame(card, body, Some(page), cx)
     }

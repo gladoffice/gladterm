@@ -630,7 +630,7 @@ impl Client {
                     self.toggle_history(window, cx);
                 } else {
                     let message = match self.conversation.remember(cx) {
-                        Ok(()) => "Saved in this tab’s history. Press Ctrl R to search.",
+                        Ok(()) => "Saved in this tab’s history. Press Ctrl+R to search.",
                         Err(error) => error,
                     };
                     self.status(message, cx);

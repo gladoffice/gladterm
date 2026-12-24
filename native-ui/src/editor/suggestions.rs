@@ -274,7 +274,7 @@ impl Draft {
             );
             if count == 0 && !self.composing() {
                 let tip = if menu.history.is_empty() {
-                    "No drafts yet. Use Ctrl S in the editor to save one."
+                    "No drafts yet. Use Ctrl+S in the editor to save one."
                 } else {
                     "No match. Try a shorter search."
                 };

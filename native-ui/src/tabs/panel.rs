@@ -1257,7 +1257,7 @@ impl Tabs {
                         .child(self.session_rows(route, list, picker, narrow, cx))
                 })
                 .map(|card| if list.entries.is_empty() {
-                    card.child(div().text_size(crate::theme::pane_text(cx)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
+                    card.child(div().text_size(crate::theme::pane_text(cx)).text_color(rgb(ui.muted)).child(tr("Ctrl+Shift+T   New shell")))
                 } else {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
                         return card.child(actions().flex_none().text_size(crate::theme::pane_text(cx))

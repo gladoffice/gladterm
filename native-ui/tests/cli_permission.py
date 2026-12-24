@@ -207,11 +207,14 @@ def small_window(cli, agent):
         ]
         return (columns[0] + columns[-1]) // 2, rows[len(rows) // 2]
 
-    def command_height(bottom):
-        """The black field of the command above the answers."""
+    def command_height(left, bottom):
+        """The field of the command above the answers, beside its text."""
         image = screen()
         return sum(
-            all(image.getpixel((x, y)) == classic.BACKGROUND for x in range(36, 42))
+            all(
+                image.getpixel((x, y)) == classic.BACKGROUND
+                for x in range(left, left + 6)
+            )
             for y in range(60, bottom)
         )
 
@@ -221,12 +224,16 @@ def small_window(cli, agent):
 
     before = cli.json("window", "get", "--window", cli.window)
     resize(540, 360)
-    for size in (14, 24):
+    # The card is wider with a larger font, so its field starts further left.
+    for size, left in ((14, 67), (24, 36)):
         cli.text("settings", "set", f"ui_size={size}")
+        # The last click left the pointer on the answer. GPUI keeps the hover
+        # color until the pointer moves to another place in the window.
+        x("mousemove", 5, 200)
         base = ask_long()
         place = wait("a visible answer", allow)
         capture(f"permission-small-{size}")
-        assert command_height(place[1]) >= 2 * size
+        assert command_height(left, place[1]) >= 2 * size
         sleep(0.6)
         if size == 24:
             # The note about lasting answers has no room, so they do not count.

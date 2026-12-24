@@ -488,7 +488,7 @@
     },
     "shell_marks": {
       "type": "boolean",
-      "title": "Mark prompts and commands in Bash and Zsh",
+      "title": "Mark prompts and commands in shells",
       "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
       "default": true
     },

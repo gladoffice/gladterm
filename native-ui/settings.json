@@ -136,8 +136,8 @@
       "type": "checkbox", "value": "program_copy", "keywords": "osc 52 osc52 clipboard selection claude tmux vim 复制 剪贴板 程序"
     },
     "shell_marks": {
-      "title": "Mark prompts and commands in Bash and Zsh", "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
-      "type": "checkbox", "value": "shell_marks", "keywords": "osc 133 osc133 shell integration bash zsh prompt exit code 命令 提示符 退出码"
+      "title": "Mark prompts and commands in shells", "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
+      "type": "checkbox", "value": "shell_marks", "keywords": "osc 133 osc133 shell integration bash zsh powershell prompt exit code 命令 提示符 退出码"
     },
     "cursor_shape": {
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",

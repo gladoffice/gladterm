@@ -263,16 +263,6 @@ fn shell_scripts(bin: &Path) -> PathBuf {
     }
 }
 
-/// Whether Bash and Zsh mark their commands. The setting of the desktop.
-#[cfg(unix)]
-fn shell_marks() -> bool {
-    let settings = plugin_paths::config_dir()
-        .and_then(|dir| std::fs::read(dir.join("settings.json")))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    settings.is_none_or(|settings| settings["shell_marks"] != false)
-}
-
 // Run inside the new PTY, using the service's shell, environment and directory.
 // exec preserves the session leader and leaves no helper process running.
 #[cfg(unix)]
@@ -285,7 +275,13 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
     let bashrc = scripts.join("gladterm-bashrc");
     let zsh = scripts.join("gladterm-zsh");
     // Only the scripts below read it, and they do not export it.
-    let marks = || if shell_marks() { "1" } else { "0" };
+    let marks = || {
+        let config = plugin_paths::config_dir();
+        let on = config
+            .ok()
+            .is_none_or(|dir| gladterm_control::shell_marks(&dir));
+        if on { "1" } else { "0" }
+    };
     match Path::new(&shell).file_name().and_then(|s| s.to_str()) {
         Some("bash") if bashrc.is_file() => {
             cmd.env("GLADTERM_CHAT_CLI", executable)

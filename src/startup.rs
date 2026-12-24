@@ -43,8 +43,9 @@ pub fn default_shell() -> Vec<String> {
     shell.map_or_else(|| vec!["cmd.exe".into()], |shell| shell.argv)
 }
 
-/// Add marks to the prompt of PowerShell. Without a separate launcher no other
-/// process waits for the shell.
+/// Add marks to the prompt of PowerShell, or only the current folder if the user
+/// turned the marks off. Without a separate launcher no other process waits for
+/// the shell.
 #[cfg(windows)]
 fn with_marks(mut argv: Vec<String>) -> Vec<String> {
     let name = Path::new(&argv[0])
@@ -54,11 +55,14 @@ fn with_marks(mut argv: Vec<String>) -> Vec<String> {
         name.map(str::to_lowercase).as_deref(),
         Some("pwsh" | "powershell")
     ) {
-        // A script file would need permission from the execution policy.
+        let marks = config_dir().is_none_or(|dir| gladterm_control::shell_marks(&dir));
+        // A script file would need permission from the execution policy. The
+        // script is one block, which takes the setting as its argument.
+        let script = include_str!("../shell/gladterm.ps1").trim_end();
         argv.extend([
             "-NoExit".into(),
             "-Command".into(),
-            include_str!("../shell/gladterm.ps1").into(),
+            format!("{script} {}", if marks { "$true" } else { "$false" }),
         ]);
     }
     argv

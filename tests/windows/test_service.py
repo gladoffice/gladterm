@@ -354,6 +354,24 @@ class Service(unittest.TestCase):
     def test_windows_powershell(self):
         self.check_powershell(["Windows PowerShell"], "powershell")
 
+    def test_a_setting_turns_off_the_marks_of_powershell(self):
+        settings = self.home / "config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text('{"shell_marks": false}')
+        self.addCleanup(settings.write_text, "{}")
+        for name in ([], ["Windows PowerShell"]):
+            sid, _ = self.new(self.program, "--internal-shell", *name)
+            self.wait_text(sid, "PS ", 60)
+            self.type(sid, "cd $env:SystemRoot; 'mo' + 'ved'")
+            self.wait_text(sid, "\nmoved", 60)
+            # The prompt still tells the folder.
+            until(
+                lambda sid=sid: (self.get(sid)["current_directory"] or "").lower()
+                == os.environ["SystemRoot"].lower(),
+                "the new folder",
+            )
+            self.assertNotIn(self.get(sid).get("shell"), ("prompt", "running"))
+
     def test_powershell_without_psreadline_has_no_marks(self):
         script = ROOT / "shell/gladterm.ps1"
         sid, _ = self.new(

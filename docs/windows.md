@@ -130,7 +130,7 @@ GladTerm uses the OpenSSH client of Windows for remote hosts. It cannot forward 
 
 A new terminal starts the first of these that exists: PowerShell 7, Windows PowerShell, cmd. An absolute path of a program in the user variable `SHELL` goes first. GladTerm also finds the Bash of Git for Windows and the distributions of WSL.
 
-GladTerm adds marks to the prompt of both PowerShells. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. The marks need PSReadLine, which both load by default. In other shells the commands work without exit codes.
+GladTerm adds marks to the prompt of both PowerShells. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. The marks need PSReadLine, which both load by default. In other shells the commands work without exit codes. To turn the marks off for new tabs, clear **Settings → Terminal → Mark prompts and commands in shells**. PowerShell then still tells the current folder.
 
 Windows has no foreground process group. GladTerm takes the latest program that a shell started as the one in the foreground. Programs with windows of their own do not count.
 

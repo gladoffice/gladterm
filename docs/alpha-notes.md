@@ -1,8 +1,8 @@
-# GladTerm v1.0.0-alpha.0.dev.8 pre-alpha for Linux
+# GladTerm v1.0.0-alpha.0.dev.8 pre-alpha
 
-This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
+This preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-The first alpha is made for Linux first. The same release has an [early macOS preview](#first-macos-preview) with much less testing.
+The first alpha is made for Linux first, on x64 and ARM64. The same release has early previews for [macOS](#first-macos-preview) and [Windows 11 on x64](#first-windows-preview) with much less testing.
 
 The first section lists what is new in alpha.1, the first public alpha. The sections after it cover the dev.4 to dev.8 previews, with instructions updated for the current version.
 
@@ -10,6 +10,12 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 ### Terminal and windows
 
+- **See pictures in the terminal.** GladTerm now shows [SIXEL, animations of the Kitty protocol and Unicode placeholders](guide/terminal.md#show-pictures), which let pictures work inside tmux. The number and size of the pictures in each terminal are limited.
+- **Color, copy and reopen tabs.** Right-click a tab to [give it a color](guide/workspace.md#arrange-tabs-and-panes) or [duplicate it](guide/workspace.md#duplicate-a-tab). **Ctrl+Alt+Shift+T** [reopens the last closed tab](guide/workspace.md#reopen-a-closed-tab). Commands do not run again.
+- **Several keys for one action.** [Keyboard shortcuts](guide/configuration.md#keyboard-shortcuts) shows all keys of an action and adds or removes them one by one. The **+** and **New pane** menus, paste review and dialogs work without a mouse.
+- **Marks for prompts.** New Bash and Zsh tabs [mark their prompts and commands](startup.md#marks-of-prompts-and-commands). **Ctrl+Shift+Up** jumps to the previous prompt, and `gladterm terminal run` knows the exit code. Your shell files stay unchanged, and you can turn this off.
+- **Use a screen reader.** Terminals, Chat, input fields and menus now [describe themselves](guide/terminal.md#use-a-screen-reader) to screen readers. Automated tests check this only on Linux, through the interface that Orca uses. Nobody has tried Orca on a real desktop yet.
+- **Notifications of programs.** Programs can send [OSC 99 notifications](guide/workspace.md#notifications-from-programs) and use the [pixel mouse](vt.md#mode-1016-and-osc-99).
 - **Search in its own window.** Terminal, File, AI conversations, Commands and Help now open in one window that you can move aside. While you search terminal output, the terminals highlight every match. Pick the [sessions to search](guide/terminal.md#choose-sessions) in one list with checkboxes. It replaces the four search scopes. A terminal search starts with the current terminal, ignores case and stays open when you jump to a match.
 - **Open windows faster.** New windows, including Search and Settings, reuse the graphics pipelines of open ones instead of compiling them again.
 - **Paste while a program redraws.** Earlier versions often refused a paste while Claude Code was working. A paste now arrives in order with the keys you type.
@@ -36,13 +42,13 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 ### Command line for people and agents
 
 - **Control everything from a shell.** `gladterm GROUP COMMAND` works with windows, tabs, panes, docks, layouts, terminals, agents, files, search, screenshots, notifications, settings, themes and hosts. Start with `gladterm window list` or `gladterm --help`. Most commands need an open window. Commands for a terminal that you name by session number usually work without one. Every command has `--json` and clear exit codes. It leaves your keyboard focus alone unless you add `--focus`. See the [guide](cli.md) and [all commands](commands.md). The older `gladterm cli` commands still work.
-- **Run, read and wait.** [`gladterm terminal`](cli.md#terminals) types into any session, reads its history and waits for text or the end of a command. The exit code of a command in your shell needs OSC 133 marks, which GladTerm does not add. `gladterm terminal new --wait` always knows it.
+- **Run, read and wait.** [`gladterm terminal`](cli.md#terminals) types into any session, reads its history and waits for text or the end of a command. The exit code of a command in your shell needs [marks](startup.md#marks-of-prompts-and-commands), which new Bash and Zsh tabs have. `gladterm terminal new --wait` always knows it.
 - **Save and restore layouts by name** with [`gladterm layout`](cli.md#layouts), and follow changes as JSON lines with [`gladterm events`](cli.md#events).
-- **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes files or settings, or ends sessions. The question appears in an open window. Without one, the command fails. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
+- **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes files or settings, or ends sessions. The question appears in an open window. **Ctrl+Alt+G** lets you answer it with the keyboard. Without a window, the command fails. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
 - **Teach your agent** the commands with `gladterm skill --install claude` or `gladterm skill --install codex`.
 - **Ask an agent to change GladTerm.** [`gladterm guide`](guide/configuration.md#let-an-agent-change-gladterm) prints the guides to settings, shortcuts, themes, Lua scripts and plugins of the installed version, without a window or network. `gladterm settings schema` helps editors check `settings.json`.
 
-**Restart after an upgrade.** Open windows and a running service keep their old version. Close and reopen the windows to use the new commands. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions also need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
+**Restart after an upgrade.** Open windows and a running service keep their old version. Close and reopen the windows to use the new commands. The status of agents in a plain shell, reported resume commands, the new pictures and notifications, most commands for terminals and agents, and the permission questions also need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
 
 ### Chat and saved conversations
 
@@ -54,6 +60,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 ### Files and Editor
 
+- **See which project you are in.** The address row of Files and Git names the computer, the folder and the branch. Click the computer or press **Alt+P** to [change the project of both](guide/workspace.md#change-the-project-of-files-and-git).
 - **See files as icons, a list or details.** The view button above the address switches between large icons with previews, the tree and [sortable columns](guide/workspace.md#icons-list-and-details). Filter names with **Ctrl+F**, duplicate with **Ctrl+D** and show properties with **Alt+Enter**.
 - **Moving by drag asks first.** The question shows the names, the old folder and the new one. Afterwards, a note offers **Undo**. Drop on the address bar or an empty place to move to the root folder. Standard folders such as Documents have [extra protection](guide/workspace.md#browse-local-folders).
 - **A click previews a file and the keyboard stays in Files.** So **Delete**, **F2** and **Ctrl+C** act on the file, and typed text does not reach the document. Double-click or press **Enter** to go to Editor.
@@ -78,9 +85,19 @@ The release has a disk image for Intel and one for Apple silicon, for macOS 11 o
 - **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard).
 - **Some features are missing**, such as **Scroll select**, GladTerm Daily, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
 
+### First Windows preview
+
+The release has an installer and a portable ZIP for Windows 11 on x64. Both contain the desktop, the background service and the command line. Read [GladTerm on Windows](windows.md) before you install it.
+
+- **It is not signed.** Microsoft Defender SmartScreen warns about an unknown publisher until you [choose to run it](windows.md#open-an-unsigned-installer). Smart App Control can block it completely.
+- **It is new and hardly tried on real computers.** Automated tests ran only on GitHub's Windows Server, without a graphics card.
+- **An update keeps your sessions.** The installer [asks whether to keep or end them](windows.md#update).
+- **It does not run as administrator.** Use [`sudo` in a tab](windows.md#administrator-rights) instead.
+- **Some features are missing**, such as **Scroll select**, screenshots of an area, the color picker and GladTerm Daily. See what differs on the [desktop](windows.md#desktop) and the other [limitations](windows.md#limitations). There is no ARM64 package yet.
+
 ### Speed and memory
 
-We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-test-build-december-23-2026) and found no clear change in startup time or typing delay. With 50 tabs, the window used about 11 MiB more memory and the service about 2 MiB more, mostly because the program files are larger.
+We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-test-build-december-23-2026) and found no clear change in startup time or typing delay. With 50 tabs, the window used about 11 MiB more memory and the service about 2 MiB more, mostly because the program files are larger. That build did not have the new pictures, prompt marks and screen reader support yet. Their effect on speed has not been compared with dev.8.
 
 ## Changes in dev.8
 
@@ -193,10 +210,11 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 - The status of agents without events was tested with recorded Claude Code and Codex prompts and written screens for the others. No agent was tested live.
 - The [command line](cli.md) is new and its options can still change before a stable release. Names in `--json` can also change.
 - The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on GitHub's Intel Macs with macOS 15 and used stand-ins for the agent programs. One person tried it on macOS 11. macOS 12 to 14 are untested. The Apple silicon version was built but has never been run. The window test covers typing, pasting, tabs, splits, a second window, switching to Chat, Files, Search, Settings, Editor, picture editing and quitting. It does not cover a conversation with a real agent, input methods, SSH hosts, pairing or screenshots. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
+- The Windows application is unsigned. Automated tests ran only on GitHub's Windows Server for x64 and used stand-ins for the agent programs. They do not cover Windows 10, screen readers, SSH hosts or a conversation with a real agent. Do not use remote hosts on a computer that others use at the same time. The [Windows guide](windows.md#limitations) lists more limits.
 - Versions through dev.8 have no update check, so they cannot tell you about alpha.1 or later releases. Check the [releases page](https://github.com/gladoffice/gladterm/releases) and update them by hand.
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
 - In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.
 - A session survives only while its daemon runs. Rebooting ends sessions. Supported agents can continue their conversations in a new session. Other programs and unsaved drafts cannot be recovered.
 - Built-in agent launchers show each agent’s own mark. Install shells and agent CLIs separately. Additional scripts may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
 
-For feedback, include your distribution, desktop, display server, the output of `gladterm --version`, steps and expected result. Remove private terminal contents, hostnames and file paths from examples. [Report possible vulnerabilities privately](https://github.com/gladoffice/gladterm/security/advisories/new). See the included SECURITY.md for guidance.
+For feedback, include your operating system, the desktop and display server on Linux, the output of `gladterm --version`, steps and expected result. Remove private terminal contents, hostnames and file paths from examples. [Report possible vulnerabilities privately](https://github.com/gladoffice/gladterm/security/advisories/new). See the included SECURITY.md for guidance.

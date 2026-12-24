@@ -561,7 +561,7 @@ test('choose the current Linux packages and open their verification guide', asyn
   const release = await page.locator('.pitch .version').getAttribute('href');
   const tag = release.split('/').pop();
   await page.getByRole('link', { name: 'All platforms' }).click();
-  await expect(page.locator('#download table')).toHaveCount(2);
+  await expect(page.locator('#download table')).toHaveCount(3);
   const phase = readFileSync('../Cargo.toml', 'utf8').match(/^release-phase = "([^"]+)"/m)[1];
   await expect(page.locator('.pitch .version')).toHaveText(tag + ' (' + phase + ')');
   await expect(page.locator('#download .version')).toHaveText(tag + ' (' + phase + ')');
@@ -569,7 +569,7 @@ test('choose the current Linux packages and open their verification guide', asyn
   const prefix = release.replace('/tag/', '/download/') + '/gladterm-';
   const version = tag.slice(1);
   for (const [name, arch, deb] of [['x64', 'x86_64', 'amd64'], ['ARM64', 'aarch64', 'arm64']]) {
-    const links = page.locator('.package [data-arch="' + name + '"] a');
+    const links = page.locator('[data-system="Linux"] .package [data-arch="' + name + '"] a');
     const files = [
       version + '-linux-' + arch + '.AppImage',
       version + '-linux-' + deb + '.deb',
@@ -587,12 +587,18 @@ test('choose the current Linux packages and open their verification guide', asyn
     const image = page.getByRole('link', { name: 'Download (macOS .dmg ' + name + ')' });
     await expect(image).toHaveAttribute('href', prefix + version + '-macos-' + arch + '.dmg');
   }
+  for (const type of ['-setup.exe', '.zip']) {
+    const file = page.getByRole('link', { name: 'Download (Windows ' + type + ' x64)' });
+    await expect(file).toHaveAttribute('href', prefix + version + '-windows-x86_64' + type);
+  }
   await page.setViewportSize({ width: 320, height: 640 });
   for (const row of await page.locator('.package').all()) {
-    const [x64, arm] = await Promise.all((await row.getByRole('link').all()).map((link) => link.boundingBox()));
-    expect(x64.x + x64.width).toBeLessThan(arm.x);
-    expect(arm.x + arm.width).toBeLessThanOrEqual(320);
-    expect(arm.height).toBeGreaterThanOrEqual(44);
+    const boxes = await Promise.all((await row.getByRole('link').all()).map((link) => link.boundingBox()));
+    const last = boxes.at(-1);
+    // Windows has packages for one CPU only.
+    if (boxes.length > 1) expect(boxes[0].x + boxes[0].width).toBeLessThan(last.x);
+    expect(last.x + last.width).toBeLessThanOrEqual(320);
+    expect(last.height).toBeGreaterThanOrEqual(44);
   }
   await page.getByText('Verify and install').click();
   await expect(page.locator('article')).toContainText('refs/tags/' + tag);

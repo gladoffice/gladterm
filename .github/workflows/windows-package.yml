@@ -1,12 +1,15 @@
-# The one Windows build of the installer and the ZIP. The release workflow can
-# call it once it publishes them, see docs/windows.md.
+# The one Windows build of the installer and the ZIP, used by branches and by
+# the release workflow. See docs/windows.md.
 name: Package for Windows
 on:
   workflow_call:
     inputs:
-      placeholder:
-        description: Stand-ins to package, all or desktop. Empty for the real programs
+      arch:
+        description: CPU, x86_64 or aarch64. Empty for both
         type: string
+      release:
+        description: Leave the mark of a test build out of the filenames
+        type: boolean
   workflow_dispatch:
     inputs:
       arch:
@@ -59,7 +62,7 @@ jobs:
         shell: bash
         env:
           PLACEHOLDER: ${{ inputs.placeholder }}
-          RELEASE: ${{ github.ref_type == 'tag' && '--release' || '' }}
+          RELEASE: ${{ inputs.release && '--release' || '' }}
         run: |
           python scripts/version.py --check
           python scripts/package_windows.py ${PLACEHOLDER:+"--placeholder=$PLACEHOLDER"} $RELEASE ${{ matrix.arch }}
@@ -78,9 +81,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLACEHOLDER: ${{ inputs.placeholder }}
+          RELEASE: ${{ inputs.release }}
         run: |
           shopt -s nullglob
-          if [[ $GITHUB_REF_TYPE = branch && -z $PLACEHOLDER ]]; then
+          if [[ $RELEASE != true && $GITHUB_REF_TYPE = branch && -z $PLACEHOLDER ]]; then
             # A failed test does not keep a package from being used.
             runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=gladterm-windows-x86_64&per_page=50" --jq "
               [.artifacts[] | select(.expired | not) | .workflow_run

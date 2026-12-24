@@ -1,6 +1,6 @@
 ---
 import { Image } from 'astro:assets';
-import { ArrowRight, ArrowUpRight, Check, Copy, Laptop } from 'lucide';
+import { ArrowRight, ArrowUpRight, Check, Copy, Laptop, Monitor } from 'lucide';
 import tux from '../assets/tux.png';
 import Icon from './Icon.astro';
 import PackageTable from './PackageTable.astro';
@@ -35,6 +35,7 @@ const macs = [
   ['Apple Silicon', 'aarch64'],
   ['Intel', 'x86_64'],
 ].map(([name, arch]) => ({ name, href: (type: string) => base + version + '-macos-' + arch + type }));
+const windows = [{ name: 'x64', href: (type: string) => base + version + '-windows-x86_64' + type }];
 ---
 <section class="wrap downloads" id="download">
   <div>
@@ -66,11 +67,22 @@ const macs = [
     <PackageTable system="macOS" {locale} columns={macs} packages={[['.dmg', t('Early preview, unsigned')]]}>
       <Icon icon={Laptop} size={28} />
     </PackageTable>
+    <PackageTable
+      system="Windows"
+      {locale}
+      columns={windows}
+      packages={[['-setup.exe', t('Early preview, unsigned')], ['.zip', t('Portable archive')]]}
+    >
+      <Icon icon={Monitor} size={28} />
+    </PackageTable>
     <p class="muted">
       {t('GladTerm is made for Linux first. The macOS preview needs macOS 11 or later and was tested only on macOS 11 and 15 with Intel. The Apple silicon version has never been run. Apple has not notarized it, so macOS blocks the first launch until you allow it.')}{' '}
       <a href={url('docs/macos/')}>{t('macOS guide')}</a>
     </p>
-    <slot />
+    <p class="muted">
+      {t('The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64. The installer is not signed, so Windows warns about an unknown publisher.')}{' '}
+      <a href={url('docs/windows/')}>{t('Windows guide')}</a>
+    </p>
     <a href={url('docs/#build-and-install')}>
       {t('Build from source')} <Icon icon={ArrowUpRight} />
     </a>

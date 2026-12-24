@@ -1,13 +1,10 @@
 ---
-import { Monitor } from 'lucide';
 import Shell from '../../components/Shell.astro';
 import Downloads from '../../components/Downloads.astro';
-import Icon from '../../components/Icon.astro';
-import PackageTable from '../../components/PackageTable.astro';
 import { home } from '../../lib/pages';
 import '../../styles/landing.css';
 
-// Only the local Astro development server should serve unreleased formats.
+// Only the local Astro development server serves this page.
 export function getStaticPaths() {
   return import.meta.env.DEV ? [{ params: { design: 'downloads' } }] : [];
 }
@@ -24,16 +21,6 @@ export function getStaticPaths() {
           <option>macOS · Intel</option>
           <option>Windows · x64</option>
         </select>
-        <small>The Windows packages are not available yet.</small>
-      </div>
-      <div class="other">
-        <PackageTable
-          system="Windows"
-          columns={[{ name: 'x64' }]}
-          packages={[['.exe', 'Windows installer'], ['.zip', 'Portable archive']]}
-        >
-          <Icon icon={Monitor} size={28} />
-        </PackageTable>
       </div>
     </Downloads>
   </div>
@@ -89,43 +76,18 @@ export function getStaticPaths() {
     border-radius: 8px;
     padding: 10px;
   }
-  .controls small {
-    grid-column: 1 / -1;
-    color: var(--muted);
-    font-size: 15px;
-  }
-  .other :global([data-system="Windows"] .system svg) {
-    color: #1687e8;
-  }
-  .other {
-    display: grid;
-    gap: 24px;
-    align-self: stretch;
-  }
-  .other :global(button:disabled) {
-    color: inherit;
-    cursor: not-allowed;
-  }
   @media (max-width: 930px) {
     .preview :global(.downloads > div:first-child),
     .preview :global(.packages) {
       display: block;
     }
-    .controls, .other {
+    .controls {
       margin-top: 24px;
     }
   }
   @media (max-width: 480px) {
     .controls {
       grid-template-columns: 1fr;
-    }
-    .other :global(.system) {
-      gap: 7px;
-      font-size: 17px;
-    }
-    .other :global(.system svg) {
-      width: 22px;
-      height: 22px;
     }
   }
 </style>

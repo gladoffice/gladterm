@@ -81,8 +81,8 @@ def update(version, build):
     guide = "docs/linux-release.md"
     edit(
         "docs/alpha-notes.md",
-        r"^# GladTerm v.* for Linux$",
-        f"# GladTerm v{version} {label.lower()} for Linux",
+        r"^# GladTerm v.*",
+        f"# GladTerm v{version} {label.lower()}",
     )
     edit(
         guide,

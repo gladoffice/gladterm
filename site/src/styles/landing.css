@@ -328,7 +328,7 @@ html[data-theme='dark'] .packages {
   font-size: 14px;
   color: var(--muted);
 }
-.package :is(a, button) {
+.package a {
   position: absolute;
   inset: 0;
   display: grid;

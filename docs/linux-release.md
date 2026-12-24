@@ -185,7 +185,7 @@ objdump -T target/release/* native-ui/target/release/gladterm-ui |
     grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n1
 ```
 
-To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages and both macOS images. If a macOS build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS images. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
+To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the two Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
 ## Install from source
 
@@ -250,4 +250,4 @@ Once you have removed the newer version, run `"./$bundle/scripts/install.sh"` as
 - A session survives closing the window only while its daemon runs. Rebooting ends sessions, and signing out may stop them. Supported agents can [continue their conversations](agents.md#continuing-after-a-restart).
 - Use matching desktop and host builds. After a network interruption, inspect the live terminal before sending anything again. A previous submission may have reached the program.
 - Agent features depend on the program and launch method. Return to Terminal to review an unfamiliar prompt or approval.
-- Screen reader coverage is incomplete, especially terminal text and Chat. See the [release checklist](../TODO.md) and [troubleshooting guide](guide/troubleshooting.md).
+- [Screen readers](guide/terminal.md#use-a-screen-reader) get terminal text and Chat, but nobody has tried Orca on a real desktop yet. See the [release checklist](../TODO.md) and [troubleshooting guide](guide/troubleshooting.md).

@@ -6,6 +6,7 @@ import subprocess as sp
 from pathlib import Path
 from time import sleep
 
+import classic
 import numpy as np
 from automation import APP, panes, run
 from crash import shell
@@ -19,7 +20,7 @@ from tests.test_daemon import visible
 
 def outlined():
     """Pixels in the color that marks where a view lands and which pane is active."""
-    return int((pixels() == (0x66, 0xCC, 0xFF)).all(axis=-1).sum())
+    return int((pixels() == classic.ACCENT).all(axis=-1).sum())
 
 
 def exercise(app, api):

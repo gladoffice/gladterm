@@ -60,7 +60,7 @@ def exercise(cli):
     # Two rows of pixels above its text show the width of the field.
     wait(
         "room for the address",
-        lambda: count(classic.BACKGROUND, (116, 130, 246, 132)) >= 2 * 80,
+        lambda: count(classic.UI["input"], (116, 130, 246, 132)) >= 2 * 80,
     )
     capture("project-line")
 

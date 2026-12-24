@@ -268,6 +268,13 @@ class BuiltinViews(ProjectDesktop):
             )
             click(96, 709)
             wait("first-parent diff", committed_row)
+            head = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+            copy_row(200, 698, head)  # Commit, above the patch
+            x("mousemove", 936, 815, "mousedown", 1)
+            x("mousemove", 936, 790, "mousemove", 936, 762, "mouseup", 1)
+            x("mousemove", 450, 470)
+            wait("patch bar moved the patch", lambda: not added_row())
+            copy_row(200, 698, head)  # The details stayed.
             click(65, 852)  # File changes
             wait(
                 "commit message instead of patch",

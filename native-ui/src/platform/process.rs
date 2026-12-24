@@ -82,8 +82,8 @@ pub fn trim_heap() {
     }
 }
 
-/// Variables without which programs on Windows cannot start or find their
-/// libraries. They stay when a helper gets an environment of its own.
+/// The time zone, and variables without which programs on Windows cannot
+/// start or find their libraries. They stay when a helper gets an environment of its own.
 pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
     let names: &[&str] = if cfg!(windows) {
         &[
@@ -95,7 +95,8 @@ pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
             "TMP",
         ]
     } else {
-        &[]
+        // Git shows times in this zone.
+        &["TZ", "TZDIR"]
     };
     names
         .iter()

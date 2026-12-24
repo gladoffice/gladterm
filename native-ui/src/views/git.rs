@@ -648,15 +648,19 @@ impl Views {
 
 /// The fields and the message of a commit. A click copies the value of a
 /// field or a line of the message.
-pub(super) fn details(message: &str, ui: UiColors) -> Div {
+pub(super) fn details(message: &[Row], ui: UiColors) -> Div {
     let mut fields = true;
     div()
         .flex()
         .flex_col()
-        .children(message.lines().enumerate().map(|(index, line)| {
+        .children(message.iter().enumerate().map(|(index, row)| {
+            let line = &*row.text;
             fields &= !line.is_empty();
             let field = line.split_once(": ").filter(|_| fields);
-            let value = field.map_or(line, |(_, value)| value).to_owned();
+            let mut value = row.copy_text();
+            if let Some((label, _)) = field {
+                value.drain(..label.len() + 2);
+            }
             let text = StyledText::new(if line.is_empty() { " " } else { line }.to_owned());
             div()
                 .id(("git-detail", index))

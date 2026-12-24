@@ -369,7 +369,7 @@ fn history_page(root: &Path, file: Option<&Path>, mut cursor: Cursor) -> Result<
 pub(in crate::views) struct Patch {
     pub split: Vec<SplitLine>,
     pub highlights: Vec<Option<std::ops::Range<usize>>>,
-    pub message: String,
+    pub message: Vec<Row>,
     pub files: Vec<Change>,
 }
 
@@ -415,6 +415,9 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Each line of the details is an element of its own.
+const DETAIL_ROWS: usize = 200;
 
 /// What the pane shows above the patch of a commit.
 const DETAILS: &str = "--format=Commit: %H%nParents: %P%nAuthor: %an <%ae>%nAuthor Date: %ad%n\
@@ -522,23 +525,23 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     let mut clipped = truncated;
     let changes = if commit {
         let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
-        let mut fields = true;
-        patch.message = message
-            .trim_end()
+        let (fields, text) = message.split_once("\n\n").unwrap_or((message, ""));
+        let fields = fields
             .lines()
             // The first commit has no parents.
             .filter(|line| *line != "Parents: ")
-            .map(|line| {
-                fields &= !line.is_empty();
-                match line.split_once(" Date: ") {
-                    Some((who @ ("Author" | "Committer"), date)) if fields => {
-                        format!("{who} Date: {}", utc(date))
-                    }
-                    _ => display(line, &mut clipped),
+            .map(|line| match line.split_once(" Date: ") {
+                Some((who @ ("Author" | "Committer"), date)) => {
+                    format!("{who} Date: {}", utc(date))
                 }
+                _ => line.to_owned(),
             })
             .collect::<Vec<_>>()
             .join("\n");
+        let mut details = lines(format!("{fields}\n\n{text}").trim_end(), false);
+        clipped |= details.truncated || details.rows.len() > DETAIL_ROWS;
+        details.rows.truncate(DETAIL_ROWS);
+        patch.message = details.rows;
         rest.trim_start_matches(['\0', '\n'])
     } else {
         text

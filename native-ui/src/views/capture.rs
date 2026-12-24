@@ -73,9 +73,10 @@ impl Views {
                     title.push_str(&id[..8]);
                     // An empty line separates the fields from the message.
                     let message = &page.doc.patch.as_ref()?.message;
-                    if let Some(subject) = message.lines().skip_while(|l| !l.is_empty()).nth(1) {
+                    if let Some(subject) = message.iter().skip_while(|r| !r.text.is_empty()).nth(1)
+                    {
                         title.push(' ');
-                        title.push_str(subject);
+                        title.push_str(&subject.text);
                     }
                 } else if let git::Mode::Compare(from, to) = &self.git {
                     title.push_str(&format!("{}..{}", &from[..8], &to[..8]));

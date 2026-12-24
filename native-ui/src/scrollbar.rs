@@ -142,14 +142,19 @@ struct Drag {
     last: f32,
 }
 
+#[track_caller]
 pub fn vertical(area: impl Into<Area>, cx: &App) -> Option<gpui::AnyElement> {
-    cx.global::<Preferences>()
-        .vertical_scrollbars
-        .then(|| always(area, cx))
+    if !cx.global::<Preferences>().vertical_scrollbars {
+        return None;
+    }
+    Some(always(area, cx))
 }
 
 /// Where the user must notice that there is more, whatever the settings say.
+#[track_caller]
 pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
+    // Two bars in one element must not share a drag.
+    let caller = gpui::ElementId::CodeLocation(*std::panic::Location::caller());
     let area = area.into();
     let use_grid_bounds = matches!(area, Area::History { .. });
     let ink = Theme::get(cx).ui().muted;
@@ -177,7 +182,7 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
                 return;
             };
             let drag = w
-                .use_state(cx, |_, _| Rc::new(Cell::new(None::<Drag>)))
+                .use_keyed_state(caller, cx, |_, _| Rc::new(Cell::new(None::<Drag>)))
                 .read(cx)
                 .clone();
             let id = hit.id;

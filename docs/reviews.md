@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Details of a commit
+
+| | |
+|---|---|
+| Code read | `d707215d`, `699be620` and `f2597824` with parts of the surrounding code |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | `views/git/source.rs` beyond its changes and translations. Nothing was built. A few read-only Git commands checked date formats |
+| Findings | No P0, 2 P1, 3 P2, all from reading the code. Two scroll bars in one element shared their drag, so dragging the bar of the patch moved the details. The permission question had the same fault. A commit message with thousands of lines could slow down or hang the window. Times ignored the `TZ` variable, a message line that reads `Parents: ` disappeared, and copied lines could differ from the commit. |
+| Outcome | Fixed in the commit that adds this entry. The details show up to 200 lines. `builtin_views.py` now copies the commit ID and drags the bar of the patch. Field names stay in English, like the output of Git. |
+
 ### 2026-12-24 · Last changes before alpha.1
 
 | | |

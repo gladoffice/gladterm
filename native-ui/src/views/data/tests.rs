@@ -300,7 +300,7 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
     assert_eq!(merge.text, "0004");
     let patch = load_view(root, None, View::Diff(merge.commit.clone())).unwrap();
     let info = patch.patch.unwrap();
-    assert!(info.message.contains("0004"));
+    assert!(info.message.iter().any(|row| row.text == "0004"));
     assert_eq!(info.files[0].path, "topic.txt");
     assert_eq!(info.files[0].status, 'A');
     assert!(
@@ -941,7 +941,7 @@ fn hidden_directions_show_in_a_diff_and_copy_as_they_are() {
     assert_eq!(row.text, "+if (admin⇄) // שלום");
     assert_eq!(row.copy_text(), format!("+{line}"));
     let patch = doc.patch.unwrap();
-    let fields: Vec<_> = patch.message.lines().collect();
+    let fields: Vec<_> = patch.message.iter().map(|r| &*r.text).collect();
     let id = history[0].commit.as_ref().unwrap();
     assert_eq!(fields[0], format!("Commit: {id}"));
     // The first commit names no parents.
@@ -949,6 +949,7 @@ fn hidden_directions_show_in_a_diff_and_copy_as_they_are() {
     assert!(fields[2].starts_with("Author Date: ") && fields[2].contains(" UTC"));
     assert!(fields[4].starts_with("Committer Date: ") && fields[4].contains(" UTC"));
     assert_eq!(fields[5..], ["", "Fix⇄ it", "", "مرحبا⇄"]);
+    assert_eq!(patch.message[6].copy_text(), "Fix\u{202e} it");
     assert_eq!(patch.files[0].path, "photo⇄gpj.sh");
     let file = patch.files[0].path_in_project.as_deref();
     assert_eq!(file, Some(root.join(name).as_path()));

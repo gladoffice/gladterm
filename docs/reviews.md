@@ -56,7 +56,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Four Claude Opus 5.6 testers |
 | Not covered | Real agents, remote hosts, input methods in Chat, a graphics card, scaling above 100% on Windows, right-to-left languages on macOS and Windows |
 | Findings | No crash and no lost data. 3 P1: window shortcuts did nothing in a docked Editor, a long command of an ACP agent was cut in its approval card, and Chat dropped the beginning of a long conversation without a hint. 25 P2. At rest hidden tabs cost nothing measurable. An animated picture in Editor used about 22% of a core. |
-| Outcome | Fixed for alpha.1 except the refresh timer of X11, which wakes a resting window about 60 times a second for about 0.4% of a core. |
+| Outcome | Fixed for alpha.1 except the refresh timer of X11, which wakes a resting window about 60 times a second for about 0.4% of a core. Measured again on `7ffe2218`: the animated picture takes about 12% of a core instead of 23% with the same script, and a resting window wakes 76 instead of 98 times a second. |
 
 ### 2026-12-24 · Translations and documentation
 

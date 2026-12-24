@@ -116,8 +116,8 @@ pub(super) fn shape(
     let emoji = is_emoji(text, cells);
     if emoji {
         font = crate::fonts::emoji(font);
-    } else if symbol.is_some() && cells == 1 {
-        font = crate::fonts::symbols(font);
+    } else if let Some(ch) = symbol.filter(|_| cells == 1) {
+        font = crate::fonts::symbols(font, ch);
     } else if text.starts_with(crate::fonts::is_segment_edge) {
         font = crate::fonts::segment_edges(font);
     }

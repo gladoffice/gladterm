@@ -213,14 +213,22 @@ impl Face {
 
 /// Try a monospaced symbol font before the regional one, whose symbols are too
 /// wide for one cell. The user's own second and third fonts still come first.
-pub(crate) fn symbols(mut font: Font) -> Font {
+/// The icon font draws hearts and arrows of its own at odd sizes, so it only
+/// goes first for icons.
+pub(crate) fn symbols(mut font: Font, ch: char) -> Font {
     let mut chain = font
         .fallbacks
         .take()
         .map_or_else(Vec::new, |f| f.0.to_vec());
     // The chain ends with the regional, emoji and icon families.
     let end = chain.len().saturating_sub(3);
-    chain.splice(end..end, [ICONS.to_owned(), "JuliaMono".to_owned()]);
+    let families = match ch {
+        // The branch, the line number and the lock of prompts.
+        '\u{e0a0}'..='\u{e0a2}' => [MONO[0], ICONS],
+        _ if is_private(ch) => [ICONS, "JuliaMono"],
+        _ => ["JuliaMono", ICONS],
+    };
+    chain.splice(end..end, families.map(str::to_owned));
     font.fallbacks = Some(FontFallbacks::from_fonts(chain));
     font
 }
@@ -474,17 +482,20 @@ mod tests {
             *names(Face::Chat),
             [Cjk::Jp.family(), EMOJI.as_str(), ICONS]
         );
-        assert_eq!(
-            *symbols(Face::Status.font(&prefs)).fallbacks.unwrap().0,
-            [
-                "DejaVu Serif",
-                ICONS,
-                "JuliaMono",
-                Cjk::Jp.family(),
-                EMOJI.as_str(),
-                ICONS
-            ]
-        );
+        let status = |ch| symbols(Face::Status.font(&prefs), ch).fallbacks.unwrap().0;
+        let regional = [Cjk::Jp.family(), EMOJI.as_str(), ICONS];
+        for (ch, families) in [
+            ('\u{276f}', ["JuliaMono", ICONS]),
+            ('\u{f07b}', [ICONS, "JuliaMono"]),
+            ('\u{e0a0}', [MONO[0], ICONS]),
+        ] {
+            let expected: Vec<_> = ["DejaVu Serif"]
+                .into_iter()
+                .chain(families)
+                .chain(regional)
+                .collect();
+            assert_eq!(*status(ch), expected, "{ch:?}");
+        }
     }
 
     #[test]

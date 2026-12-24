@@ -26,7 +26,7 @@ For a quick tour, use a project with an ordinary shell and no custom startup scr
 3. Click the top-right **×** and choose **Keep running**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm`. The two shells should reopen side by side. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
 
-The service starts on demand and inherits its launch environment, including `SHELL` and `PATH`. It falls back to `/bin/sh` if `SHELL` is unset. Sessions depend on that service staying alive. Logging out can stop user processes, and rebooting ends them. Supported agents can [continue their conversations](../agents.md#continuing-after-a-restart) afterwards.
+The service starts on demand and inherits its launch environment, including `SHELL` and `PATH`. It falls back to `/bin/sh` if `SHELL` is unset. Windows [chooses PowerShell first](../windows.md#shells). Sessions depend on that service staying alive. Logging out can stop user processes, and rebooting ends them. Supported agents can [continue their conversations](../agents.md#continuing-after-a-restart) afterwards.
 
 To run a specific program, put its command after `--`, for example `gladterm open -- top`. To start a shell without opening a desktop window, use `gladterm open --detach` and attach later from Sessions.
 

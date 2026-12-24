@@ -70,7 +70,7 @@ fi
 
 ## Format a running window with Lua
 
-Create `~/.config/gladterm/window-events.lua` on the desktop. Use `$XDG_CONFIG_HOME/gladterm` if you set an absolute config directory. Save Settings with **Ctrl+,** then **Ctrl+S** to load or reload this file without closing your sessions. Each window has its own Lua state. For example, count tab switches while keeping your original names in [window search](guide/terminal.md#scroll-and-find) (**Ctrl+Alt+P**) and the CLI.
+Create `~/.config/gladterm/window-events.lua` on the desktop. Use `$XDG_CONFIG_HOME/gladterm` if you set an absolute config directory. Save Settings with **Ctrl+,** then **Ctrl+S** or run `gladterm plugin reload window-events` to load or reload this file without closing your sessions. Each window has its own Lua state. For example, count tab switches while keeping your original names in [window search](guide/terminal.md#scroll-and-find) (**Ctrl+Alt+P**) and the CLI.
 
 ```lua
 local switches = 0
@@ -99,7 +99,7 @@ The callback receives a fresh table with the current values. Always derive label
 | `focused`, `watching` | Active desktop window and read-only access flags. |
 | `width`, `height` | Window dimensions in logical pixels. |
 
-The local desktop checks this file on launch and when you save Settings. Saving recreates the Lua state. Remove the file and save Settings to stop it. Launches with `--socket` or `GLADTERM_NO_STARTUP=1` skip the script. Dialogs and SSH panes use their regular titles. Handlers receive no terminal output or keystrokes and cannot issue commands. Use [layout scripts](cli.md) for actions.
+The local desktop checks this file on launch, when you save Settings and with `gladterm plugin reload window-events`. Reloading recreates the Lua state. Remove the file and save Settings to stop it. Launches with `--socket` or `GLADTERM_NO_STARTUP=1` skip the script. Dialogs and SSH panes use their regular titles. Handlers receive no terminal output or keystrokes and cannot issue commands. Use [layout scripts](cli.md) for actions.
 
 Only use scripts you trust. When enabled, a worker sleeps between changes and runs the same [restricted Lua environment](../shared/lua_script.rs) as Chat hooks, with a 256 KiB source limit, 8 MiB Lua memory limit and execution checks every 1,000 instructions. The hook cannot interrupt native functions. A script error stops the worker and restores normal labels. Fix the file and save Settings to try again.
 

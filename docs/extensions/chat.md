@@ -100,7 +100,7 @@ The launcher sets `OPENCODE_CONFIG_CONTENT` for this process and starts a privat
 
 ## Managed Claude Code and Codex
 
-Use `./gladterm claude` or `./gladterm codex`. In a local tab, hover over **+** to [choose a destination](../guide/workspace.md#launch-a-tab-or-split) and select **New Claude Code** or **New Codex**. The shortcuts **Ctrl+Shift+A** and **Ctrl+Shift+D** launch those agents in new tabs. These launches create separate PTYs using the source tab's starting directory. For an exact directory pass `--cd DIR` on the command line. The daemon must find the original CLI on its PATH. Complete setup, trust and login in the original UI. Once the host recognizes a ready empty prompt, Chat can open automatically.
+Use `./gladterm claude` or `./gladterm codex`. In a local tab, hover over **+** to [choose a destination](../guide/workspace.md#launch-a-tab-or-split) and click **Claude Code** or **Codex**. The shortcuts **Ctrl+Shift+A** and **Ctrl+Shift+D** launch those agents in new tabs. These launches create separate PTYs using the source tab's current directory. For an exact directory pass `--cd DIR` on the command line. The daemon must find the original CLI on its PATH. Complete setup, trust and login in the original UI. Once the host recognizes a ready empty prompt, Chat can open automatically.
 
 - **Claude Code** uses temporary per-session `--settings` command hooks. Assistant content requires `MessageDisplay` and permission to run hooks. The [observer](../../src/bin/gladterm-claude.rs) writes selected events, skipping subagent records. A `UserPromptSubmit` marker indicates receipt by the program. It says nothing about model completion. Chat forwards [commands](../agents.md#native-commands-in-chat) to the original CLI and shows the terminal for interactive choices. Handle permissions and cancellation there.
 - **Codex** uses a private app-server per session and an observer. The original executable needs Unix socket support for `app-server --listen` and `--remote`. The [adapter](../../native-ui/src/worker/adapters.rs) tracks one main conversation. Changing conversations, disconnection or unexpected ordering can interrupt projection. Start a fresh managed session if the conversation changes. Distinguishing placeholder text from a real draft can require dim style information from the default Alacritty backend. An older daemon or a different engine may lack it.
@@ -147,7 +147,7 @@ end
 
 ## Live ACP
 
-From a local tab, hover over **+** and choose **New OpenCode** or run `gladterm cli chat opencode`. Select the [status strip](../agents.md#reading-live-acp-status) for reported model, effort, context, usage and activity. Agent-supplied values are indicators. They cannot authorize a tool.
+From a local tab, hover over **+**, right-click **OpenCode** and choose **Open in Chat (ACP)**. You can also find **New OpenCode** in the command palette or run `gladterm cli chat opencode`. Select the [status strip](../agents.md#reading-live-acp-status) for reported model, effort, context, usage and activity. Agent-supplied values are indicators. They cannot authorize a tool.
 
 A local ACP v1 stdio connection starts one new agent session. **F6** shows a read-only diagnostic terminal in this mode. The agent communicates over standard streams and has no interactive TUI in this session. Install and authenticate the chosen program separately. Each program determines supported accounts, models and billing.
 

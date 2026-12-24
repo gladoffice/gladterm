@@ -2,11 +2,11 @@
 
 [Guide](README.md) · [Action reference](../actions.md) · [Extension guide](../extensions/README.md)
 
-Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` changes this to `$XDG_CONFIG_HOME/gladterm/`. Appearance, keyboard shortcuts, host profiles and Chat adapters belong to the desktop computer. The startup script belongs to the machine running the terminal service.
+Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` changes this to `$XDG_CONFIG_HOME/gladterm/`. On Windows, the folder is `%APPDATA%\gladterm\`. Appearance, keyboard shortcuts, host profiles and Chat adapters belong to the desktop computer. The startup script belongs to the machine running the terminal service.
 
 | Settings page | Local storage |
 | --- | --- |
-| Appearance, Language, Fonts & layout, Terminal | `settings.json` |
+| Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions, About | `settings.json` |
 | Custom color palettes | `themes/*.gladtheme.json` |
 | Imported file icon themes | `icons/*.gladicons` |
 | Keyboard shortcuts | `keys.json` |
@@ -16,7 +16,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and ACP, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
 
-The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
+The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. On Windows, look in `%LOCALAPPDATA%\gladterm\`. See [the workspace guide](workspace.md) for what reopens. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
 
 ### Changes from other programs
 
@@ -75,7 +75,7 @@ When you close the last local workspace, the prompt also lists running local ses
 
 With **Ask every time**, the close prompt lists sessions that may still have running programs. The red button ends all affected sessions immediately. For example, **End 5 sessions** ends all five even if the warning lists only two. Save your work first.
 
-The Linux service checks for an idle interactive shell and looks for child processes, including background jobs. The list shows the foreground program, which may be the shell for a background job. **Status unknown** means the service could not identify the program.
+The service checks for an idle interactive shell and looks for child processes, including background jobs. The list shows the foreground program, which may be the shell for a background job. **Status unknown** means the service could not identify the program.
 
 With **End sessions** as the default, GladTerm asks once with **Cancel** selected if any affected session might still be busy. Confirmed idle shells close without a prompt. Turning off **Confirm before automatically ending sessions** skips this protection for automatic closes.
 
@@ -103,7 +103,7 @@ In Settings, press **Ctrl+2** to open **Language**. Choose an [interface languag
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Search. **Ctrl+0** opens Tools. Agent permissions and About have no number. Switching pages preserves edits. In Appearance, Language, Fonts & layout, Terminal, Tools and About, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Search. **Ctrl+0** opens Tools. Agent permissions and About have no number. Switching pages preserves edits. In Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. The editor follows the terminal by default. **Always use scheme background** gives both panes the window background and preserves the theme text colors. Turn it off to see each theme’s own background. [Compare the pairs offline](../color-study.html). **Edit colors** (Alt+8) [imports and exports](../theme.md#save-and-exchange-colors) themes from VS Code, Zed, iTerm2, Ghostty and other apps. **File icon theme** changes the icons in Files and Editor and [imports VS Code icon extensions](../theme.md#file-icon-themes). Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
 - **Search** (Ctrl+9) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. Changes take effect immediately.
@@ -114,7 +114,7 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
 - In Fonts & layout, select a role, open the font list and type to search bundled and installed families. Use a fixed-width family for **Terminal**. Add optional second and third families in fallback order. Adjust **Font size (px)** and **Ligatures** separately for Terminal, Editor, Global UI, Tool panes, Chat, Input, Status bar and Chat statusline. The Editor font and size apply to text files and to the offsets, bytes and characters in hex views. Use **Alt+2** for Editor, **Alt+3** for Global UI, **Alt+4** for Tool panes, **Alt+7** for Status bar and **Alt+8** for Chat statusline on the Fonts page. The **Wrap lines in text editor** switch controls soft wrapping in text files and the Settings JSON editor. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
 
-**Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Language, Fonts & layout, Terminal, Tools and About to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
+**Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -122,7 +122,7 @@ Press **Ctrl+F** and type in the sidebar to filter all pages by label, descripti
 
 ### Edit settings.json
 
-In Appearance, Language, Fonts & layout, Terminal, Tools or About, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
+In Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions or About, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
 For larger draft text and full-width Chat, set these fields in `settings.json`.
 

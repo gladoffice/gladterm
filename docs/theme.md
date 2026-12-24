@@ -144,7 +144,7 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 ## Edit the file by hand
 
-Click the code button in Appearance, Language, Fonts & layout or Terminal to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
+Click the code button in Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions or About to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
 To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open windows [apply the file](guide/configuration.md#changes-from-other-programs) at once. Saving from Settings writes every field. If the file changed or could not be read since Settings opened, Save leaves it alone and keeps your edits in the form. Copy what you need from the JSON view, then reopen Settings.
 
@@ -210,7 +210,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file and reopen GladTerm.
+Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file. Open windows then apply it.
 
 ```json
 {
@@ -247,7 +247,7 @@ Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete c
 }
 ```
 
-Use the same sections (`ui`, `terminal`, `editor`, or any combination) in both `light` and `dark`. Each section must include all its colors. If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
+Use the same sections (`ui`, `terminal`, `editor`, or any combination) in both `light` and `dark`. Each section must include all its colors. If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values. Fix the file in an editor or choose another scheme.
 
 ## Which terminal colors change
 

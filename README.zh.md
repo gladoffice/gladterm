@@ -44,7 +44,7 @@ cargo build --release --locked
 
 ### 安装到当前Linux用户
 
-构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动默认只打开一个终端。以后启动时会尽可能恢复上次的布局。点击**新建窗格**可在左栏打开**文件**、**会话**和**Git**。要新开一个窗口并保留主窗口的布局，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
+构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动默认只打开一个终端。以后启动时会尽可能恢复上次的布局。点击**新建窗格**可在左栏打开**文件**、**会话**、**Git**和**收件箱**。要新开一个窗口并保留主窗口的布局，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
 要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**。它有独立的命令、程序、设置、插件、窗口布局和会话。跟着[GladTerm自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
@@ -110,7 +110,7 @@ cargo build --release --locked
 
 在**设置→字体与布局**中，可分别为终端、编辑器、全局界面、工具窗格、对话、输入框、状态栏和对话状态行选择主字体和最多两个后备字体，并独立设置**字号（px）**和**连字**。编辑器的设置同时适用于文本和十六进制视图。预览中可对比多种文字和`4!=9`等运算符的显示效果。终端和编辑器的字号范围为10–32像素，其余六类为10–24像素。**重置**只影响当前分类。
 
-点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言、字体与布局和终端共用`settings.json`。快捷键、主机和自定义ACP启动器分别使用`keys.json`、`hosts.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
+点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言、字体与布局、终端、工具、智能体权限和关于共用`settings.json`。快捷键、主机和自定义ACP启动器分别使用`keys.json`、`hosts.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
 
 点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、自定义ACP代理、已安装的插件和会话都会保留。
 
@@ -130,7 +130,7 @@ cargo build --release --locked
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
-- **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容、拾取颜色或打开命令面板。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。
+- **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容或拾取颜色。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。
 - **选择和复制**　双击选词，三击选行。单击起点，滚动后按住**Shift**单击终点即可跨屏选择，也可以在拖选时滚动。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。在**设置→终端**中可分别开启**Ctrl+C**复制选区和**Ctrl+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
@@ -166,7 +166,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
 
-请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Linux Bash或Zsh窗格中输入`claude`或`codex`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。对于`opencode`、`agy`、`dsh`等已识别的ACP程序，点击**对话**会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
+请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`或`codex`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。对于`opencode`、`agy`、`dsh`等已识别的ACP程序，点击**对话**会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 
 点击左侧的**对话**和右侧的**终端**可在同一Claude Code或Codex进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
@@ -219,7 +219,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 
 ### 为每个新终端运行脚本
 
-在运行服务的主机上，将以下内容保存为`~/.config/gladterm/startup.lua`。若已设置绝对路径`XDG_CONFIG_HOME`，用它替换`~/.config`。每个新PTY执行一次，切换视图、切换标签页或重新连接时，程序会继续运行，脚本不会重复执行。文件不存在时直接启动原程序。
+在运行服务的主机上，将以下内容保存为`~/.config/gladterm/startup.lua`。在Windows上保存为`%APPDATA%\gladterm\startup.lua`。若已设置绝对路径`XDG_CONFIG_HOME`，用它替换前面的目录。每个新PTY执行一次，切换视图、切换标签页或重新连接时，程序会继续运行，脚本不会重复执行。文件不存在时直接启动原程序。
 
 ```lua
 env.EDITOR = "vim"

@@ -3,7 +3,7 @@
   "Switch from CLI to Chat and back.": [
     "Passez de la CLI au chat et inversement.",
     "Cambie de la CLI al chat y viceversa.",
-    "在CLI与聊天之间切换。",
+    "在CLI与对话之间切换。",
     "CLIとチャットを切り替えてみてください。",
     "CLI와 채팅을 자유롭게 전환하세요."
   ],
@@ -173,7 +173,7 @@
     "デモを暗い配色にする",
     "데모에 어두운 색상 사용"
   ],
-  "Chat mode": ["Mode chat", "Modo chat", "聊天模式", "チャットモード", "채팅 모드"],
+  "Chat mode": ["Mode chat", "Modo chat", "对话模式", "チャットモード", "채팅 모드"],
   "Terminal mode": [
     "Mode terminal",
     "Modo terminal",
@@ -358,7 +358,7 @@
   "Chat with Claude Code": [
     "Discuter avec Claude Code",
     "Chatear con Claude Code",
-    "与Claude Code聊天",
+    "与Claude Code对话",
     "Claude Codeとチャット",
     "Claude Code와 채팅"
   ],
@@ -379,7 +379,7 @@
   "Chat message": [
     "Message de chat",
     "Mensaje de chat",
-    "聊天消息",
+    "对话消息",
     "チャットメッセージ",
     "채팅 메시지"
   ],

@@ -104,6 +104,12 @@ a {
   outline: 3px solid #fe7550;
   outline-offset: 3px;
 }
+/* The monospace font has a ligature that hides the space before the dashes in “gladterm --help”.
+   The font shorthand in later rules would turn ligatures on again. */
+code {
+  font-family: var(--mono);
+  font-variant-ligatures: none !important;
+}
 svg {
   display: block;
   flex: none;

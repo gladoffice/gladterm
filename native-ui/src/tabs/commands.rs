@@ -421,7 +421,7 @@ impl Tabs {
 
             NewWindow => self.new_program_window(None, w, cx),
             Minimize => w.minimize_window(),
-            Maximize => w.zoom_window(),
+            Maximize => crate::platform::window::zoom(w),
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
             Tools => self.open_tools(true, w, cx),

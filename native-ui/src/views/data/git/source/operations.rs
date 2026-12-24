@@ -96,12 +96,13 @@ impl Repo {
 
     pub(super) fn switch_command(&self, action: &Action, cmd: &mut Command) -> Result<(), String> {
         self.check_operation(false)?;
-        let keys = read(command(&self.root).args(["config", "-z", "--list", "--name-only"]))?;
-        if keys
-            .split('\0')
-            .any(|k| k.starts_with("filter.") && k.ends_with(".smudge"))
-        {
-            return Err(unsupported());
+        let list = ["config", "-z", "--list", "--name-only", "--show-scope"];
+        let list = read(command(&self.root).args(list))?;
+        let mut fields = list.split('\0');
+        while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+            if foreign_filter(scope, key, &[".smudge"]) {
+                return Err(unsupported());
+            }
         }
         cmd.args([
             "switch",

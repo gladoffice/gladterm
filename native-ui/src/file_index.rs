@@ -1,12 +1,11 @@
 //! Local, opt-in name and content indexes. A worker validates the name
 //! directory tree and refreshes changed branches on demand. Invalid snapshots
 //! fall back to ordinary live search, without appending duplicate results.
-use crate::platform::files::{self, directory_info};
+use crate::platform::files::{self, Inspect, MetadataExt, directory_info};
 use ignore::WalkBuilder;
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufWriter, Seek, Write},
-    os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
@@ -80,6 +79,10 @@ pub(crate) fn sensitive(path: &Path) -> bool {
     {
         return true;
     }
+    #[cfg(windows)]
+    if files::system_folder(path) {
+        return true;
+    }
     // Many distributions mount removable drives below /run/media.
     (path.starts_with("/run") && !path.starts_with("/run/media"))
         || ["/proc", "/dev", "/sys", "/etc/ssl/private"]
@@ -87,7 +90,7 @@ pub(crate) fn sensitive(path: &Path) -> bool {
             .any(|base| path.starts_with(base))
         || path.components().any(|part| {
             matches!(
-                part.as_os_str().as_bytes(),
+                part.as_os_str().as_encoded_bytes(),
                 b".git"
                     | b".ssh"
                     | b".gnupg"
@@ -110,7 +113,7 @@ pub(crate) fn sensitive(path: &Path) -> bool {
 // Rules in a directory that cannot be entered apply to nothing. Granting access
 // changes the directory.
 fn rule(path: &Path, hash: &mut DefaultHasher) -> io::Result<bool> {
-    match path.symlink_metadata() {
+    match files::link_info(path) {
         Ok(m) => {
             (path, m.ino(), m.len(), m.ctime(), m.ctime_nsec()).hash(hash);
             Ok(true)
@@ -164,7 +167,12 @@ fn root_digest(root: &Path, root_stamp: u64) -> io::Result<DefaultHasher> {
 }
 
 fn digest(entry: &Entry<'_>, hash: &mut DefaultHasher) {
-    (entry.path.as_os_str().as_bytes(), entry.stamp, entry.rules).hash(hash);
+    (
+        entry.path.as_os_str().as_encoded_bytes(),
+        entry.stamp,
+        entry.rules,
+    )
+        .hash(hash);
 }
 
 // Do not copy exclusions for unrelated projects into this folder's snapshot.
@@ -316,7 +324,7 @@ impl Snapshot {
     fn build(&self, excluded: &[PathBuf], cancelled: &AtomicBool) -> io::Result<Stats> {
         cancelled_or_continue(cancelled)?;
         files::SearchRoot::new(&self.root)?;
-        let root = self.root.canonicalize()?;
+        let root = files::canonicalize(&self.root)?;
         let scoped = scope_exclusions(&root, excluded)?;
         self.write(&root, &scoped, cancelled, None)
     }
@@ -340,7 +348,7 @@ impl Snapshot {
         let _lock = self.lock()?;
         // Never recreate a list deleted during validation or overwrite a newer build.
         if let Some(source) = old.as_ref()
-            && source.input.get_ref().metadata()?.ino() != self.path().symlink_metadata()?.ino()
+            && source.input.get_ref().info()?.ino() != files::link_info(&self.path())?.ino()
         {
             return Err(io::ErrorKind::Interrupted.into());
         }
@@ -350,7 +358,7 @@ impl Snapshot {
             root,
             excluded,
             cancelled,
-            cache: self.dir.canonicalize()?,
+            cache: files::canonicalize(&self.dir)?,
             stats: Stats::default(),
             out: BufWriter::with_capacity(128 * 1024, staging.as_file_mut()),
             hash: root_digest(root, root_stamp)?,
@@ -373,7 +381,7 @@ impl Snapshot {
         builder.out.flush()?;
         drop(builder);
         cancelled_or_continue(cancelled)?;
-        staging.persist(self.path()).map_err(|error| error.error)?;
+        files::publish(staging, &self.path())?;
         Ok(stats)
     }
 
@@ -384,7 +392,7 @@ impl Snapshot {
         let Some(mut source) = self.open()? else {
             return Ok(None);
         };
-        let canonical = self.root.canonicalize()?;
+        let canonical = files::canonicalize(&self.root)?;
         if sensitive(&canonical) {
             return Ok(None);
         }

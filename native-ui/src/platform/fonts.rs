@@ -90,7 +90,63 @@ pub fn monospace() -> HashSet<String> {
         .collect()
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Ask the system for the family of each font that the user can choose.
+#[cfg(windows)]
+pub fn monospace() -> HashSet<String> {
+    use windows::{
+        Win32::Graphics::DirectWrite::{
+            DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory3, IDWriteFont1,
+        },
+        core::{Interface, w},
+    };
+    let find = || -> windows::core::Result<HashSet<String>> {
+        let mut names = HashSet::new();
+        // SAFETY: every interface stays in this function, and each name has
+        // room for its length and the final zero.
+        unsafe {
+            let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let mut fonts = None;
+            factory.GetSystemFontCollection(false, &mut fonts, false)?;
+            let Some(fonts) = fonts else {
+                return Ok(names);
+            };
+            for i in 0..fonts.GetFontFamilyCount() {
+                let family = fonts.GetFontFamily(i)?;
+                let Ok(font) = family
+                    .GetFont(0)
+                    .and_then(|font| font.cast::<IDWriteFont1>())
+                else {
+                    continue;
+                };
+                if !font.IsMonospacedFont().as_bool() {
+                    continue;
+                }
+                let texts = family.GetFamilyNames()?;
+                let (mut at, mut found) = (0, false.into());
+                texts.FindLocaleName(w!("en-us"), &mut at, &mut found)?;
+                let at = if found.as_bool() { at } else { 0 };
+                let mut name = vec![0; texts.GetStringLength(at)? as usize + 1];
+                texts.GetString(at, &mut name)?;
+                names.insert(String::from_utf16_lossy(&name[..name.len() - 1]));
+            }
+        }
+        Ok(names)
+    };
+    // Family names still give a useful ranking without this.
+    find().unwrap_or_default()
+}
+
+#[cfg(windows)]
+#[test]
+fn consolas_has_a_fixed_width() {
+    let names = monospace();
+    assert!(
+        names.contains("Consolas") && !names.contains("Arial"),
+        "{names:?}"
+    );
+}
+
+#[cfg(target_os = "linux")]
 pub fn monospace() -> HashSet<String> {
     let Ok(result) = Command::new("fc-list")
         .args(["--format", "%{spacing}\\t%{family}\\n"])

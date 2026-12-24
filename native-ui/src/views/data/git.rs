@@ -5,6 +5,7 @@ use crate::{
     platform::process,
 };
 use std::{
+    ffi::OsString,
     io,
     path::Path,
     process::{Command, Stdio},
@@ -19,12 +20,71 @@ pub(in crate::views) fn git(root: &Path) -> Command {
     cmd
 }
 
+/// Where Git finds the settings of the user. The last ones belong to Windows.
+const HOME: &[&str] = if cfg!(windows) {
+    &[
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "ProgramData",
+    ]
+} else {
+    &["HOME", "XDG_CONFIG_HOME"]
+};
+
+fn home() -> impl Iterator<Item = (&'static str, OsString)> {
+    HOME.iter()
+        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
+}
+
+/// Automatic queries skip the user's settings, because these can run programs.
+#[cfg(not(windows))]
+fn safe_settings() -> &'static str {
+    process::NULL_DEVICE
+}
+
+/// Git for Windows converts line ends for every user. Without this setting all
+/// text files would look changed. A file, unlike an option, leaves the last
+/// word to the repository.
+#[cfg(windows)]
+fn safe_settings() -> &'static Path {
+    use io::Write as _;
+    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let file = FILE.get_or_init(|| {
+        let folder = gladterm_control::runtime_dir().ok()?;
+        gladterm_control::private_dir(&folder).ok()?;
+        let mut cmd = Command::new("git");
+        gladterm_control::without_console(&mut cmd);
+        cmd.current_dir(&folder)
+            .env_clear()
+            .envs(process::needed())
+            .envs(home())
+            .args(["config", "--get", "core.autocrlf"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let (value, _) = run_output(&mut cmd, true).ok()?;
+        let value = value.trim().to_lowercase();
+        if !matches!(&*value, "true" | "input") {
+            return None;
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&folder).ok()?;
+        writeln!(file, "[core]\n\tautocrlf = {value}").ok()?;
+        let path = folder.join("git-settings");
+        file.persist(&path).ok()?;
+        Some(path)
+    });
+    file.as_deref().unwrap_or(Path::new(process::NULL_DEVICE))
+}
+
 fn git_base(root: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.current_dir(root)
-        .env_clear()
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", process::NULL_DEVICE)
+    gladterm_control::without_console(&mut cmd);
+    cmd.current_dir(root).env_clear().envs(process::needed());
+    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", safe_settings())
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "")
         .args([
@@ -67,7 +127,7 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
         match result {
             Ok(status)
                 if status.success()
-                    || (diff_exit && status.code() == Some(1) && err.is_empty()) => {}
+                    || (diff_exit && status.code() == Some(1) && only_warnings(&err)) => {}
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
                 return Err(
                     tr("Git timed out. Select a single file or try a smaller repository.").into(),
@@ -80,6 +140,13 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
     }
     out.truncate(BYTES);
     Ok((out, truncated))
+}
+
+/// Git warns about line ends that it will convert, but the diff is complete.
+fn only_warnings(messages: &[u8]) -> bool {
+    messages
+        .split(|byte| *byte == b'\n')
+        .all(|line| line.is_empty() || line.starts_with(b"warning: "))
 }
 
 fn full_id(id: &str) -> bool {
@@ -294,6 +361,14 @@ pub(in crate::views) struct Change {
     pub row: usize,
 }
 
+/// Git for Windows sets up Git LFS for every user. Only repositories that ask
+/// for it run it, and only an administrator can change this entry.
+fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
+    key.starts_with("filter.")
+        && kinds.iter().any(|kind| key.ends_with(kind))
+        && !(cfg!(windows) && scope == "system" && key.starts_with("filter.lfs."))
+}
+
 fn check_filters(cmd: &mut Command) -> Result<(), String> {
     // --no-ext-diff and --no-textconv do not disable clean filters.
     let (list, truncated) =
@@ -309,8 +384,7 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
         {
             return Err(tr("Use Git in the terminal for this repository.").into());
         }
-        filter |=
-            key.starts_with("filter.") && (key.ends_with(".clean") || key.ends_with(".process"));
+        filter |= foreign_filter(scope, key, &[".clean", ".process"]);
     }
     if filter {
         return Err(tr(

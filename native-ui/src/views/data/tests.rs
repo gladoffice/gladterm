@@ -1,8 +1,8 @@
 use super::*;
-use std::{
-    os::unix::fs::{PermissionsExt, symlink},
-    process::Command,
-};
+use crate::platform::files::symlink;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 
 #[test]
 fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
@@ -37,6 +37,7 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
     assert_eq!(hex.source.unwrap().bytes, b"\0ABC\xff1234");
 }
 
+#[cfg(unix)]
 #[test]
 fn listing_a_mount_point_records_the_inode_used_by_transfers() {
     let entries = load_dir(Path::new("/")).unwrap();
@@ -94,6 +95,7 @@ fn run_git_at(root: &Path, date: &str, args: &[&str]) {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn files_status_scopes_changes_and_keeps_raw_names_and_deleted_counts() {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
@@ -150,7 +152,9 @@ fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own(
         let home = tempfile::tempdir().unwrap();
         let status = Command::new(std::env::current_exe().unwrap())
             .env_clear()
+            .envs(crate::platform::process::needed())
             .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
             .env("GLADTERM_STATUS_TEST_HOME", home.path())
             .args([
                 "--exact",
@@ -190,7 +194,7 @@ fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own(
 #[test]
 fn files_status_watches_the_index_of_a_linked_worktree() {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
+    let base = crate::platform::files::canonicalize(dir.path()).unwrap();
     let main = base.join("main");
     let linked = base.join("linked");
     fs::create_dir(&main).unwrap();
@@ -211,7 +215,11 @@ fn history_opens_exact_commit_and_diff_uses_literal_paths_without_external_tools
     let root = dir.path();
     assert!(load_view(root, None, View::History).is_err());
     run_git(root, &["init", "-q"]);
-    let path = root.join(":(glob)*中文 [1].rs");
+    let path = root.join(if cfg!(windows) {
+        "中文 [1].rs"
+    } else {
+        ":(glob)*中文 [1].rs"
+    });
     fs::write(&path, "原文\n").unwrap();
     fs::write(root.join("other"), "old\n").unwrap();
     run_git(root, &["add", "--all"]);
@@ -352,6 +360,8 @@ fn a_type_change_does_not_shift_the_files_after_it() {
     }
 }
 
+// Git for Windows does not know these years.
+#[cfg(unix)]
 #[test]
 fn history_lists_commits_dated_after_the_year_9999() {
     let dir = tempfile::tempdir().unwrap();
@@ -439,6 +449,7 @@ fn git_dock_switches_from_a_scoped_commit_to_current_changes_and_back() {
     assert_eq!(show(&Mode::History, Some(&selected))[0].text, "Write notes");
 }
 
+#[cfg(unix)]
 #[test]
 fn code_and_hex_edits_preserve_exact_bytes_and_file_mode() {
     let dir = tempfile::tempdir().unwrap();
@@ -622,8 +633,8 @@ fn conflicting_save_keeps_external_edits_and_cleans_up() {
     let writer = fs::File::open(&path).unwrap();
     writer.lock().unwrap();
     assert!(save(root, &path, &source, b"edited").is_err());
-    assert_eq!(fs::read(&path).unwrap(), b"old");
     drop(writer);
+    assert_eq!(fs::read(&path).unwrap(), b"old");
     fs::write(&path, "new").unwrap();
     assert!(save(root, &path, &source, b"edited").is_err());
     assert_eq!(fs::read(&path).unwrap(), b"new");
@@ -637,6 +648,7 @@ fn conflicting_save_keeps_external_edits_and_cleans_up() {
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -706,6 +718,7 @@ fn language_families_highlight_edited_source_beyond_the_reader_budget() {
     assert!(syntax::spans("notes.txt", "const value = 'ok';").is_empty());
 }
 
+#[cfg(unix)]
 #[test]
 fn files_footer_shows_permissions_and_sizes_without_counting_directory_contents() {
     let dir = tempfile::tempdir().unwrap();
@@ -862,7 +875,7 @@ fn a_log_that_grows_during_the_read_still_opens() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("build.log");
     fs::write(&path, "one\n").unwrap();
-    let before = fs::metadata(&path).unwrap();
+    let before = path.info().unwrap();
     let read = || {
         let mut file = fs::File::open(&path).unwrap();
         read_utf8(&mut file, String::new(), &[], &before)

@@ -166,7 +166,7 @@ pub(super) fn tiles(paths: &AgentPath, entries: Vec<Agent>) -> Vec<Tile> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{collections::BTreeSet, fs, os::unix::fs::PermissionsExt};
+    use std::{collections::BTreeSet, fs};
 
     #[test]
     fn every_agent_with_screen_rules_has_a_terminal_program_and_a_logo() {
@@ -187,9 +187,13 @@ mod tests {
     fn one_tile_per_agent_prefers_its_terminal_program() {
         let bin = tempfile::tempdir().unwrap();
         let install = |name: &str| {
-            let file = bin.path().join(name);
+            let file = bin.path().join(gladterm_control::program_name(name));
             fs::write(&file, "").unwrap();
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+            }
         };
         // Two executables, one for both, one of each kind alone.
         for name in [

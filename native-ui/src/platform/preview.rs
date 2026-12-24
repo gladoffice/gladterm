@@ -16,6 +16,8 @@ const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
             "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin",
         ),
     ]
+} else if cfg!(windows) {
+    &[]
 } else {
     &[("LC_ALL", "C.UTF-8")]
 };
@@ -27,8 +29,16 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     // Reopen the descriptor to start at zero without sharing the browser's offset.
     let input = files::reopen(file)?;
     let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    let path = files::path(file)?;
+    #[cfg(windows)]
+    let args = args.iter().map(|arg| match *arg {
+        STDIN => path.as_os_str(),
+        arg => arg.as_ref(),
+    });
     cmd.args(args)
         .env_clear()
+        .envs(process::needed())
         .envs(ENVIRONMENT.iter().copied())
         .current_dir("/")
         .stdin(input)
@@ -38,6 +48,7 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     process::limit_memory(&mut cmd, MEMORY);
 
     let mut child = cmd.spawn()?;
+    process::adopt(&child)?;
     let mut out = Vec::new();
     let status = process::output_within(&mut child, &mut out, &mut Vec::new(), max_bytes, MEMORY)?;
     if !status.success() {
@@ -49,7 +60,7 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     Ok(out)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::io::{Seek, Write};

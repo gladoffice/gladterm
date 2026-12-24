@@ -1,8 +1,9 @@
 //! Process ownership and byte streams for the native desktop client.
 #[cfg_attr(target_os = "macos", path = "process/macos.rs")]
-#[cfg_attr(not(target_os = "macos"), path = "process/linux.rs")]
+#[cfg_attr(target_os = "linux", path = "process/linux.rs")]
+#[cfg_attr(windows, path = "process/windows.rs")]
 mod system;
-use async_io::{Async, Timer};
+use async_io::Timer;
 use futures_lite::{
     future,
     io::{AsyncRead, AsyncReadExt, copy, sink},
@@ -20,6 +21,36 @@ use std::{
 };
 
 pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
+#[cfg(windows)]
+pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
+/// A pipe of a child without waiting for it. Windows can only read these with
+/// another thread.
+#[cfg(windows)]
+pub type Pipe<T> = blocking::Unblock<T>;
+#[cfg(unix)]
+pub type Pipe<T> = async_io::Async<T>;
+
+#[cfg(windows)]
+pub fn pipe<T>(pipe: T) -> io::Result<Pipe<T>> {
+    Ok(Pipe::new(pipe))
+}
+
+#[cfg(unix)]
+pub fn pipe<T: std::os::fd::AsFd>(pipe: T) -> io::Result<Pipe<T>> {
+    Pipe::new(pipe)
+}
+
+/// `kill_with_parent` is enough here.
+#[cfg(unix)]
+pub fn adopt(_: &Child) -> io::Result<()> {
+    Ok(())
+}
+
+/// Let the index work in the background.
+#[cfg(unix)]
+pub fn lower_priority() {
+    let _ = rustix::process::nice(10);
+}
 pub use system::{STDIN, working_directory};
 
 /// Keep buffers of photos out of the heap. By default glibc learns from the
@@ -43,7 +74,27 @@ pub fn trim_heap() {
     }
 }
 
-pub const NULL_DEVICE: &str = "/dev/null";
+/// Variables without which programs on Windows cannot start or find their
+/// libraries. They stay when a helper gets an environment of its own.
+pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
+    let names: &[&str] = if cfg!(windows) {
+        &[
+            "PATH",
+            "PATHEXT",
+            "SystemRoot",
+            "SystemDrive",
+            "TEMP",
+            "TMP",
+        ]
+    } else {
+        &[]
+    };
+    names
+        .iter()
+        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
+}
+
+pub const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
 async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> io::Result<()> {
     if pipe.take(limit as u64 + 1).read_to_end(out).await? > limit {
@@ -126,8 +177,8 @@ pub(super) fn output_within(
     let result = async_io::block_on(future::or(
         async {
             future::try_zip(
-                read(Async::new(child.stdout.take().unwrap())?, out, limit),
-                read_errors(Async::new(child.stderr.take().unwrap())?, err),
+                read(pipe(child.stdout.take().unwrap())?, out, limit),
+                read_errors(pipe(child.stderr.take().unwrap())?, err),
             )
             .await?;
             loop {

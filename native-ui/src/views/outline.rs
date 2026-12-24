@@ -202,8 +202,8 @@ mod tests {
             fs::write(root.join(file), "x").unwrap();
         }
         // A cycle that must not be followed, and a missing target.
-        std::os::unix::fs::symlink("..", root.join("src/up")).unwrap();
-        std::os::unix::fs::symlink("missing", root.join("link")).unwrap();
+        crate::platform::files::symlink("..", root.join("src/up")).unwrap();
+        crate::platform::files::symlink("missing", root.join("link")).unwrap();
         (dir, root)
     }
 

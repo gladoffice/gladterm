@@ -16,7 +16,7 @@ use crate::{
     i18n::{msg, tr},
     theme::Theme,
 };
-use gladterm_control::Action as Cmd;
+use gladterm_control::{Action as Cmd, program_name};
 use gpui::{Context, MouseButton, MouseDownEvent, Pixels, Task, Window, div, prelude::*, px, rgb};
 use std::{io, path::Path, time::Duration};
 
@@ -76,7 +76,12 @@ pub(super) fn command(
         // The service can have another PATH than this window. An npm program
         // needs the Node.js installation beside it, which the helper adds.
         let helper = launchers
-            .and_then(|bin| bin.join("gladterm").into_os_string().into_string().ok())
+            .and_then(|bin| {
+                bin.join(program_name("gladterm"))
+                    .into_os_string()
+                    .into_string()
+                    .ok()
+            })
             .ok_or_else(|| io::Error::other("Requires a local launcher"))?;
         let argv = vec![helper, "--internal-agent".into(), program];
         return Ok((argv, None));
@@ -90,7 +95,7 @@ pub(super) fn command(
     };
     let helper = launchers
         .ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?
-        .join(format!("gladterm-{name}"));
+        .join(program_name(&format!("gladterm-{name}")));
     if !helper.is_file() {
         return Err(io::Error::other(format!(
             "Reinstall GladTerm to restore {}.",

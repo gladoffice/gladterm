@@ -1577,5 +1577,10 @@
   "Hide GladTerm": "Slėpti „GladTerm“",
   "Quit GladTerm": "Baigti „GladTerm“ darbą",
   "Not available on macOS.": "„macOS“ sistemoje nepasiekiama.",
+  "Not available on Windows.": "„Windows“ sistemoje nepasiekiama.",
+  "Windows does not allow this name. Choose a different one.": "„Windows“ neleidžia šio pavadinimo. Pasirinkite kitą.",
+  "Cannot move {} to the Recycle Bin. {}": "Nepavyko perkelti {} į šiukšlinę. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Šiame diske nėra šiukšlinės. Ištrinkite elementą naršyklėje „Explorer“.",
+  "Windows could not finish replacing the file. Your version is in {}.": "„Windows“ nepavyko užbaigti failo pakeitimo. Jūsų versija yra {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "„GladTerm“ negali atidaryti savo lango. „macOS“ pranešė apie grafikos klaidą."
 }

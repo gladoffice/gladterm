@@ -242,7 +242,7 @@ impl Tabs {
         } else if let Some(saved) = &saved {
             saved.root.clone()
         } else if mode == Some(Follow::Fixed) {
-            PathBuf::from("/")
+            crate::platform::files::root()
         } else {
             self.project_root(cx)
         };

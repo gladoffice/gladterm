@@ -1,6 +1,7 @@
 //! Changes in the expanded directories of a Files pane.
 #[cfg_attr(target_os = "macos", path = "watch/fsevents.rs")]
-#[cfg_attr(not(target_os = "macos"), path = "watch/inotify.rs")]
+#[cfg_attr(target_os = "linux", path = "watch/inotify.rs")]
+#[cfg_attr(windows, path = "watch/windows.rs")]
 mod system;
 use async_io::Timer;
 use futures_lite::future;

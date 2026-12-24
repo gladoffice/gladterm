@@ -4,6 +4,7 @@ use super::{Item, Kind, Tabs};
 use crate::{
     context_menu::popup,
     i18n::{msg, tr},
+    platform::files,
     tabs::layout::Rect,
     theme::Theme,
     views::{Batch, Open, OpenFile},
@@ -30,7 +31,7 @@ fn sort(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
     paths
         .into_iter()
         .map(|path| match path.is_symlink() {
-            true => path.canonicalize().unwrap_or(path),
+            true => files::canonicalize(&path).unwrap_or(path),
             false => path,
         })
         .partition(|path| path.is_dir())
@@ -205,16 +206,21 @@ mod tests {
     #[test]
     fn links_open_what_they_lead_to_and_missing_paths_are_files() {
         let home = tempfile::tempdir().unwrap();
-        let home = home.path().canonicalize().unwrap();
-        let (folder, file) = (home.join("folder"), home.join("host:notes.txt"));
+        let home = files::canonicalize(home.path()).unwrap();
+        // Windows reserves the colon.
+        let name = if cfg!(windows) {
+            "notes.txt"
+        } else {
+            "host:notes.txt"
+        };
+        let (folder, file) = (home.join("folder"), home.join(name));
         std::fs::create_dir(&folder).unwrap();
         std::fs::write(&file, "").unwrap();
         let missing = home.join("missing");
         let mut paths = vec![folder.clone(), file.clone(), missing.clone()];
         let mut expected = (vec![folder.clone()], vec![file.clone(), missing]);
-        #[cfg(unix)]
         for (name, target) in [("a", &folder), ("b", &file)] {
-            std::os::unix::fs::symlink(target, home.join(name)).unwrap();
+            files::symlink(target, home.join(name)).unwrap();
             paths.push(home.join(name));
             let side = if name == "a" {
                 &mut expected.0

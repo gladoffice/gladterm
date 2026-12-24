@@ -3,9 +3,10 @@ use super::Helper;
 use crate::{
     chat_view::Draft,
     i18n::{msg, tr},
+    platform::process::{Pipe, pipe},
     theme::Theme,
 };
-use async_io::{Async, Timer};
+use async_io::Timer;
 use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -54,13 +55,14 @@ enum Content {
 }
 
 async fn exchange(
-    input: &mut Async<ChildStdin>,
-    output: &mut BufReader<Async<ChildStdout>>,
+    input: &mut Pipe<ChildStdin>,
+    output: &mut BufReader<Pipe<ChildStdout>>,
     request: &Value,
 ) -> io::Result<Reply> {
     let mut bytes = serde_json::to_vec(request)?;
     bytes.push(b'\n');
     input.write_all(&bytes).await?;
+    input.flush().await?;
     bytes.clear();
     output
         .take(16 * 1024 * 1024)
@@ -127,9 +129,10 @@ impl Device {
                         .stderr(Stdio::null())
                         .spawn()?,
                 );
-                let mut input = Async::new(client.0.stdin.take().unwrap())?;
-                let mut output = BufReader::new(Async::new(client.0.stdout.take().unwrap())?);
+                let mut input = pipe(client.0.stdin.take().unwrap())?;
+                let mut output = BufReader::new(pipe(client.0.stdout.take().unwrap())?);
                 input.write_all(line.as_bytes()).await?;
+                input.flush().await?;
                 drop(line);
                 let mut request = json!({"op":"sessions"});
                 let mut automatic = true;

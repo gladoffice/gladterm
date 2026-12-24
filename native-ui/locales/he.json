@@ -1577,5 +1577,10 @@
   "Hide GladTerm": "הסתר את GladTerm",
   "Quit GladTerm": "סגור את GladTerm",
   "Not available on macOS.": "לא זמין ב-macOS.",
+  "Not available on Windows.": "לא זמין ב-Windows.",
+  "Windows does not allow this name. Choose a different one.": "‏Windows אינו מאפשר שם זה. בחר שם אחר.",
+  "Cannot move {} to the Recycle Bin. {}": "לא ניתן להעביר את {} לסל המיחזור. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "לכונן זה אין סל מיחזור. מחק את הפריט בסייר הקבצים.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows לא הצליחה להשלים את החלפת הקובץ. הגרסה שלך נמצאת ב-{}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm לא יכול לפתוח את החלון שלו. macOS דיווח על שגיאת גרפיקה."
 }

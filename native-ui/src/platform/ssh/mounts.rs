@@ -34,12 +34,18 @@ pub(crate) fn folders() -> Vec<Mount> {
     mounts
 }
 
-#[cfg(not(target_os = "macos"))]
+/// SSHFS-Win makes network drives, which stand among the other drives.
+#[cfg(windows)]
+pub(crate) fn folders() -> Vec<Mount> {
+    Vec::new()
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn folders() -> Vec<Mount> {
     linux::folders()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 mod linux {
     use super::Mount;
     use std::{

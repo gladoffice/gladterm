@@ -92,7 +92,7 @@ fn save(dest: &Path, mut src: impl Read, previous: Option<&str>) -> Result<()> {
     io::copy(&mut src, &mut tmp)?;
     if let Some(previous) = previous {
         // Serialize the compare-and-replace across local installer windows.
-        let guard = fs::File::open(dir)?;
+        let guard = files::lock_file(&files::canonicalize(dir)?)?;
         guard
             .try_lock()
             .context(tr("Another update is in progress. Try again."))?;
@@ -243,4 +243,14 @@ pub fn command(args: &[String]) -> Result<()> {
             "Usage: ./gladterm plugin install FILE | list | remove NAME | replay NAME EVENTS.jsonl"
         ),
     }
+}
+
+#[test]
+fn an_update_replaces_only_the_reviewed_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("x.chat.lua");
+    save(&dest, &b"one"[..], None).unwrap();
+    save(&dest, &b"two"[..], Some("one")).unwrap();
+    assert!(save(&dest, &b"three"[..], Some("one")).is_err());
+    assert_eq!(installed_text(&dest).unwrap().as_deref(), Some("two"));
 }

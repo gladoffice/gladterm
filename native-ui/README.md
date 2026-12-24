@@ -2,7 +2,7 @@
 
 [User guide](../docs/guide/README.md) · [Desktop actions](../docs/actions.md) · [Extension guide](../docs/extensions/README.md) · [Plugin reference](../docs/worker.md) · [Agent sessions](../docs/agents.md) · [Run the checks](#checks)
 
-This is the Rust and GPUI client for Linux, tested on X11 and Wayland. An early preview also runs on [macOS](#macos). It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
+This is the Rust and GPUI client for Linux, tested on X11 and Wayland. An early preview also runs on [macOS](#macos). [Windows](#windows) builds from source. It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
 
 ## Desktop platform boundary
 
@@ -31,6 +31,14 @@ These features are missing or differ:
 - The system hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew. The memory limit of these tools is checked at intervals.
 - File systems without persistent file IDs, such as exFAT, check the real path of an opened folder again before each use.
+
+### Windows
+
+The files named `windows.rs` below [platform](src/platform/mod.rs) hold what differs. GPUI draws with Direct3D 11 and finds fonts through DirectWrite. Our copy of its [Windows backend](../vendor/gpui_platform_windows) looks at bundled fonts first and draws their color emoji. The window keeps the frame of the system, and GladTerm draws the title bar with its buttons.
+
+File operations work on `\\?\` paths, so long and unusual names are safe. While GladTerm checks and changes an item, it holds the folders above it open, and nobody can replace them. Helpers belong to a job that ends with the window. The [guide for Windows](../docs/windows.md#desktop) lists what is missing.
+
+On Windows, build with `cargo build --release --locked` here and in the root, and copy `gladterm-ui.exe` next to `gladterm.exe`. `python tests/windows/test_desktop.py` drives a real window with keys and mouse.
 
 ## Build and run
 

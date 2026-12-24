@@ -5,17 +5,37 @@ use std::{
     io::{self, ErrorKind},
 };
 
-const MACOS: bool = cfg!(target_os = "macos");
+#[cfg(windows)]
+mod windows;
 
-/// The tar of macOS also reads the formats of 7-Zip.
+/// Windows has the same tar.
+const BSD: bool = cfg!(any(target_os = "macos", windows));
+
+/// The tar of the system, not that of Homebrew or Git.
+pub fn tar_program() -> String {
+    if cfg!(windows) {
+        let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        system + r"\System32\tar.exe"
+    } else if BSD {
+        "/usr/bin/tar".into()
+    } else {
+        "tar".into()
+    }
+}
+
+/// The tar of macOS and Windows also reads the formats of 7-Zip.
 pub fn reads_all() -> bool {
-    MACOS
+    BSD
 }
 
 pub fn list(file: &File, tar: bool, max_bytes: usize) -> io::Result<Vec<u8>> {
-    if MACOS {
+    #[cfg(windows)]
+    if BSD {
+        return windows::list(file, &tar_program(), max_bytes);
+    }
+    if BSD {
         let args = ["--numeric-owner", "-tvf", "-"];
-        return preview::run(file, "/usr/bin/tar", &args, max_bytes);
+        return preview::run(file, &tar_program(), &args, max_bytes);
     }
     if tar {
         // GNU tar recognizes the compression stream when given a seekable filename.
@@ -32,7 +52,7 @@ pub fn list(file: &File, tar: bool, max_bytes: usize) -> io::Result<Vec<u8>> {
 
 /// The size and the name in a row of tar.
 pub fn tar_row(line: &str) -> Option<(u64, &str)> {
-    if MACOS { bsd_row(line) } else { gnu_row(line) }
+    if BSD { bsd_row(line) } else { gnu_row(line) }
 }
 
 fn gnu_row(line: &str) -> Option<(u64, &str)> {
@@ -73,12 +93,16 @@ fn bsd_row(line: &str) -> Option<(u64, &str)> {
 
 /// A locale that every system of this kind has.
 #[cfg(test)]
-pub const UTF8: &str = if MACOS { "en_US.UTF-8" } else { "C.UTF-8" };
+pub const UTF8: &str = if BSD { "en_US.UTF-8" } else { "C.UTF-8" };
 
 /// How a listing shows an invisible character. The tar of macOS escapes parts
 /// of it itself.
 #[cfg(test)]
-pub const INVISIBLE: &str = if MACOS { "�\\200�" } else { "�" };
+pub const INVISIBLE: &str = if cfg!(target_os = "macos") {
+    "�\\200�"
+} else {
+    "�"
+};
 
 #[cfg(test)]
 mod tests {

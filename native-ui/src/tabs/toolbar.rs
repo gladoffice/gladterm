@@ -5,7 +5,7 @@ use crate::{
     BAR, Handoff,
     context_menu::Actions,
     i18n::{msg, tr},
-    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH},
+    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH, layout_button, zoom},
     theme::{Color, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
@@ -1169,7 +1169,7 @@ pub(super) fn window_buttons(
                     .on_click(|_, w, _| w.minimize_window()),
             )
             .child(
-                control(
+                layout_button(control(
                     "maximize",
                     if window.is_maximized() {
                         crate::icon!("copy", 15.)
@@ -1181,9 +1181,13 @@ pub(super) fn window_buttons(
                     } else {
                         tr("Maximize")
                     },
-                )
+                ))
                 .aria_toggled(window.is_maximized().into())
-                .on_click(|_, w, _| w.zoom_window()),
+                .on_click(|_, w, cx| {
+                    // Windows would otherwise do it once more.
+                    cx.stop_propagation();
+                    zoom(w);
+                }),
             )
             .child(control("close", crate::icon!("x", 18.), tr("Close")).on_click(close)),
     ))

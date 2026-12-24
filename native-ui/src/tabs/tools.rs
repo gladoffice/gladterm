@@ -189,7 +189,11 @@ impl Tabs {
                 RowKind::Command(Action::Run(cmd)),
             )
         };
-        let mut shots = vec![command("Select an area", Cmd::ScreenshotArea)];
+        let available = |cmd| crate::platform::unsupported(cmd).is_none();
+        let mut shots = Vec::new();
+        if available(Cmd::ScreenshotArea) {
+            shots.push(command("Select an area", Cmd::ScreenshotArea));
+        }
         let exports = self.exports(w, cx);
         if !exports.is_empty() {
             shots.push(Row::new(
@@ -198,20 +202,24 @@ impl Tabs {
                 RowKind::Submenu(exports),
             ));
         }
-        if crate::platform::unsupported(Cmd::ScreenshotScroll).is_none() {
+        if available(Cmd::ScreenshotScroll) {
             shots.push(Row {
                 note: Some("Experimental"),
                 ..command("Scroll select", Cmd::ScreenshotScroll)
             });
         }
-        vec![
-            Row::new(
+        let mut rows = Vec::new();
+        if !shots.is_empty() {
+            rows.push(Row::new(
                 tr("Screenshot"),
                 self.keys.label(Cmd::ScreenshotArea),
                 RowKind::Submenu(shots),
-            ),
-            command("Pick a color", Cmd::PickColor),
-        ]
+            ));
+        }
+        if available(Cmd::PickColor) {
+            rows.push(command("Pick a color", Cmd::PickColor));
+        }
+        rows
     }
 
     /// Every view that can save its whole content: the current one, then the

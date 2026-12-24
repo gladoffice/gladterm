@@ -510,7 +510,13 @@ impl Check {
     }
 }
 
-/// Before the first byte of a prompt. The user can send it again.
+/// Whoever sent it no longer waits, as after a switch to Terminal. The draft
+/// is still there, so a late prompt could be sent twice.
+fn abandoned(done: &Option<Sender<Response>>) -> bool {
+    done.as_ref().is_some_and(Sender::is_closed)
+}
+
+/// Nothing was written. Chat may try again for a moment and repeats every check.
 fn refuse(done: Option<Sender<Response>>) {
     if let Some(done) = done {
         let _ = done.try_send(Err(crate::chat::PROMPT_CHANGED.into()));
@@ -1479,7 +1485,8 @@ async fn write_commands(
             continue;
         }
         if matches!(request, Command::Prompt { .. }) && screen.is_none() {
-            if check.is_some() {
+            // One that was given up makes room for the next.
+            if check.as_ref().is_some_and(|c| !abandoned(&c.done)) {
                 refuse(done);
             } else {
                 check = Some(Check::start(socket, request, done));
@@ -1505,7 +1512,8 @@ async fn write_commands(
                 refuse(done);
                 continue;
             };
-            if inline != latest.inline || !harness.accepts_prompt(&latest) {
+            // From here to the write nothing waits.
+            if abandoned(&done) || inline != latest.inline || !harness.accepts_prompt(&latest) {
                 refuse(done);
                 continue;
             }
@@ -1752,6 +1760,91 @@ mod tests {
         });
     }
 
+    fn prompt() -> Command {
+        Command::Prompt {
+            id: 1,
+            instance: "a".into(),
+            harness: crate::chat::Harness::Claude,
+            inline: None,
+            review: crate::feed::Review::Viewport(1),
+            target: Foreground {
+                group: 1,
+                program: "claude".into(),
+            },
+            data: b"prompt\r".to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_prompt_that_nobody_waits_for_is_never_submitted() {
+        let run = |col: usize, text: &str, width: usize| {
+            json!([col, text, "#ffffff", "#000000", 0, width])
+        };
+        let border = json!([run(0, "────", 4)]);
+        let empty_prompt = json!({
+            "seq": 7, "cols": 4, "rows": 3, "offset": 0, "history": 0, "cursor": [2, 1],
+            "modes": ["bracketed"], "wraps": [], "exit": null, "inline": null,
+            "lines": [border, [run(0, "❯", 1), run(1, "\u{a0}", 1)], border],
+        });
+        let screen = format!("{empty_prompt}\n");
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let service = gladterm_control::UnixListener::bind(&path).unwrap();
+        async_io::block_on(async {
+            let service = local::Listener::new(service).unwrap();
+            for again in [false, true] {
+                let (client, server) = local::pair().unwrap();
+                let mut connection = Connection(BufReader::new(client));
+                let mut peer = BufReader::new(server);
+                let (tx, rx) = async_channel::bounded(8);
+                let (events, _updates) = async_channel::bounded(1);
+                let user = async {
+                    let mut packet = String::new();
+                    let (done, waiting) = async_channel::bounded(1);
+                    tx.try_send((prompt(), Some(done))).unwrap();
+                    let mut busy = BufReader::new(service.accept().await.unwrap());
+                    busy.read_line(&mut packet).await.unwrap();
+                    // The user leaves Chat before the screen arrives.
+                    drop(waiting);
+                    if again {
+                        let (done, waiting) = async_channel::bounded(1);
+                        tx.try_send((prompt(), Some(done))).unwrap();
+                        let mut busy = BufReader::new(service.accept().await.unwrap());
+                        busy.read_line(&mut packet).await.unwrap();
+                        busy.get_mut().write_all(screen.as_bytes()).await.unwrap();
+                        packet.clear();
+                        peer.read_line(&mut packet).await.unwrap();
+                        let sent: Value = serde_json::from_str(&packet).unwrap();
+                        assert_eq!(sent["data"], json!(b"prompt\r"));
+                        assert_eq!(sent["expected"], 7);
+                        peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+                        assert!(waiting.recv().await.unwrap().is_ok());
+                    } else {
+                        busy.get_mut().write_all(screen.as_bytes()).await.unwrap();
+                        // The connection closes once the screen was read.
+                        assert_eq!(busy.read_line(&mut packet).await.unwrap(), 0);
+                    }
+                    // The next command is the first thing to follow.
+                    let focus = Command::Focus {
+                        id: 1,
+                        active: true,
+                    };
+                    tx.try_send((focus, None)).unwrap();
+                    packet.clear();
+                    peer.read_line(&mut packet).await.unwrap();
+                    let sent: Value = serde_json::from_str(&packet).unwrap();
+                    assert_eq!(sent["op"], "focus");
+                };
+                let writer = async {
+                    let path = path.to_str().unwrap();
+                    let end = write_commands(path, &mut connection, &rx, &events).await;
+                    panic!("ended early: {}", end.is_ok());
+                };
+                future::or(writer, user).await;
+            }
+        });
+    }
+
     #[test]
     fn a_prompt_that_waits_for_its_screen_neither_blocks_nor_follows_keys() {
         // This service accepts connections but never sends a screen.
@@ -1764,18 +1857,6 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, _updates) = async_channel::bounded(1);
-            let prompt = || Command::Prompt {
-                id: 1,
-                instance: "a".into(),
-                harness: crate::chat::Harness::Claude,
-                inline: None,
-                review: crate::feed::Review::Viewport(1),
-                target: Foreground {
-                    group: 1,
-                    program: "claude".into(),
-                },
-                data: b"prompt\r".to_vec(),
-            };
             let (first, waiting) = async_channel::bounded(1);
             let (second, refused) = async_channel::bounded(1);
             tx.try_send((prompt(), Some(first))).unwrap();

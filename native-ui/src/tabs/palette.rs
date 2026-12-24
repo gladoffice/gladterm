@@ -16,6 +16,7 @@ use gpui::{
     px, rgb,
 };
 use std::{
+    cell::Cell,
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{ErrorKind, Write},
@@ -25,12 +26,36 @@ use std::{
 use tempfile::NamedTempFile;
 
 // Keep the file's entries verbatim so a save never drops one GladTerm cannot use.
+// An action has one key as a string or several as a list. Both can be empty.
 type Entries = BTreeMap<String, serde_json::Value>;
+
+/// The keys of an entry, or `None` if it has another form.
+fn entry_keys(value: &serde_json::Value) -> Option<Vec<&str>> {
+    match value {
+        serde_json::Value::String(key) if key.is_empty() => Some(vec![]),
+        serde_json::Value::String(key) => Some(vec![key]),
+        serde_json::Value::Array(keys) => keys.iter().map(|key| key.as_str()).collect(),
+        _ => None,
+    }
+}
+
+/// A change of the keys of one action.
+#[derive(Clone)]
+pub(crate) enum Change {
+    Set(Vec<String>),
+    Add(Vec<String>),
+    Remove(Vec<String>),
+    /// Put the second key in the place of the first.
+    Replace(String, String),
+    Reset,
+}
 
 #[derive(Clone)]
 pub(super) struct Bindings {
     index: HashMap<Modifiers, HashMap<String, Cmd>>,
-    labels: HashMap<Cmd, String>,
+    /// The working keys of each action, the one for menus first.
+    keys: HashMap<Cmd, Vec<String>>,
+    custom: HashSet<Cmd>,
     entries: Entries,
     os: OperatingSystem,
     error: Option<String>,
@@ -123,7 +148,8 @@ impl Bindings {
     fn build(entries: Entries, os: OperatingSystem) -> Self {
         let mut keys = Self {
             index: HashMap::new(),
-            labels: HashMap::new(),
+            keys: HashMap::new(),
+            custom: HashSet::new(),
             entries: Entries::new(),
             os,
             error: None,
@@ -133,31 +159,37 @@ impl Bindings {
             .filter(|id| Cmd::named(id).is_none())
             .map(|id| msg("Unknown action {}.", &[id]))
             .collect();
-        let mut custom = HashSet::new();
         for row in Cmd::ALL {
             let id = row.action.id();
             let Some(value) = entries.get(id) else {
                 continue;
             };
-            let claim = match value.as_str() {
-                Some("") => Ok(()),
-                Some(key) => keys
-                    .check(row.action, key)
-                    .map(|k| keys.insert(row.action, key, k)),
-                None => Err(anyhow::anyhow!(msg("Invalid shortcut {}", &[value]))),
+            let Some(list) = entry_keys(value) else {
+                let e = msg("Invalid shortcut {}", &[value]);
+                skipped.push(format!("{id}: {e}"));
+                continue;
             };
-            match claim {
-                Ok(()) => {
-                    custom.insert(row.action);
+            if list.is_empty() {
+                keys.custom.insert(row.action);
+            }
+            for key in list {
+                match keys.check(row.action, key) {
+                    Ok(k) => {
+                        keys.insert(row.action, k);
+                        keys.custom.insert(row.action);
+                    }
+                    Err(e) => skipped.push(format!("{id}: {e}")),
                 }
-                Err(e) => skipped.push(format!("{id}: {e}")),
             }
         }
-        for row in Cmd::ALL.iter().filter(|r| !custom.contains(&r.action)) {
+        for row in Cmd::ALL {
+            if keys.custom.contains(&row.action) {
+                continue;
+            }
             for key in defaults(row, os == OperatingSystem::Mac) {
                 let k = Keystroke::parse_with_os(&key, os).unwrap();
                 if keys.lookup(&k).is_none() {
-                    keys.insert(row.action, &key, k);
+                    keys.insert(row.action, k);
                 }
             }
         }
@@ -168,12 +200,17 @@ impl Bindings {
         keys
     }
 
-    fn insert(&mut self, cmd: Cmd, key: &str, k: Keystroke) {
-        self.index
+    fn insert(&mut self, cmd: Cmd, k: Keystroke) {
+        let name = k.unparse(self.os);
+        let old = self
+            .index
             .entry(k.modifiers)
             .or_default()
             .insert(k.key, cmd);
-        self.labels.entry(cmd).or_insert_with(|| key.to_owned());
+        // A list can name the same key twice.
+        if old.is_none() {
+            self.keys.entry(cmd).or_default().push(name);
+        }
     }
 
     fn check(&self, cmd: Cmd, key: &str) -> Result<Keystroke> {
@@ -181,12 +218,17 @@ impl Bindings {
             .map_err(|_| anyhow::anyhow!(msg("Invalid shortcut {}", &[&key])))?;
         let m = k.modifiers;
         let mac = self.os == OperatingSystem::Mac;
+        // Some default keys have only Shift. They can stay beside a new one.
+        let default = defaults(cmd.spec(), mac)
+            .iter()
+            .any(|key| Keystroke::parse_with_os(key, self.os).is_ok_and(|other| other == k));
         ensure!(
-            !k.key.is_empty()
-                && (m.control || m.alt || m.platform)
-                && (mac || !m.platform)
-                && !m.function
-                && !k.key.contains(char::is_control),
+            default
+                || !k.key.is_empty()
+                    && (m.control || m.alt || m.platform)
+                    && (mac || !m.platform)
+                    && !m.function
+                    && !k.key.contains(char::is_control),
             tr("Use Ctrl or Alt with a key.")
         );
         ensure!(
@@ -199,12 +241,16 @@ impl Bindings {
 
     fn unassigned(&self, cmd: Cmd, key: &str, k: &Keystroke) -> Result<()> {
         if let Some(other) = self.lookup(k).filter(|&other| other != cmd) {
-            anyhow::bail!(msg(
-                "{} is assigned to {}. Clear it there first.",
-                &[&pretty(key), &tr(other.spec().title)],
-            ));
+            anyhow::bail!(self.assigned(key, other));
         }
         Ok(())
+    }
+
+    fn assigned(&self, key: &str, other: Cmd) -> String {
+        msg(
+            "{} is assigned to {}. Clear it there first.",
+            &[&pretty(key), &tr(other.spec().title)],
+        )
     }
 
     fn path() -> Result<PathBuf> {
@@ -252,30 +298,13 @@ impl Bindings {
         (self.lookup(&k), reserved(&k, self.os))
     }
 
-    /// The usable entry of the user. It is empty for a removed shortcut.
-    fn own(&self, cmd: Cmd) -> Option<&str> {
-        let key = self.entries.get(cmd.id())?.as_str()?;
-        (key.is_empty() || self.runs(cmd, key)).then_some(key)
-    }
-
-    fn runs(&self, cmd: Cmd, key: &str) -> bool {
-        Keystroke::parse_with_os(key, self.os).is_ok_and(|k| self.lookup(&k) == Some(cmd))
-    }
-
     pub(super) fn is_custom(&self, cmd: Cmd) -> bool {
-        self.own(cmd).is_some()
+        self.custom.contains(&cmd)
     }
 
-    pub(super) fn keys(&self, cmd: Cmd) -> Vec<String> {
-        match self.own(cmd) {
-            Some("") => vec![],
-            Some(key) => vec![key.to_owned()],
-            None => {
-                let mut keys = self.defaults(cmd.spec());
-                keys.retain(|key| self.runs(cmd, key));
-                keys
-            }
-        }
+    /// The keys that work now, the one for menus first.
+    pub(super) fn keys(&self, cmd: Cmd) -> &[String] {
+        self.keys.get(&cmd).map_or(&[], Vec::as_slice)
     }
 
     /// The keys after a reset. macOS has its own.
@@ -313,34 +342,64 @@ impl Bindings {
         serde_json::json!(self.entries)
     }
 
+    /// The key for menus and buttons.
     pub(super) fn label(&self, cmd: Cmd) -> String {
-        pretty(self.labels.get(&cmd).map_or("", String::as_str))
+        self.labels(cmd).next().unwrap_or_default()
     }
 
-    fn change(&self, cmd: Cmd, shortcut: Option<String>) -> Result<Self> {
+    fn labels(&self, cmd: Cmd) -> impl Iterator<Item = String> {
+        self.keys(cmd).iter().map(|key| pretty(key))
+    }
+
+    fn change(&self, cmd: Cmd, change: Change) -> Result<Self> {
         let mut entries = self.entries.clone();
-        if let Some(key) = shortcut {
-            if !key.is_empty() {
-                self.check(cmd, &key)?;
+        let mut keys = self.keys(cmd).to_vec();
+        match change {
+            Change::Set(list) => keys = list,
+            Change::Add(list) => keys.extend(list),
+            Change::Remove(list) => {
+                if let Some(key) = list.iter().find(|key| !keys.contains(key)) {
+                    anyhow::bail!("{} has no key {key}. See gladterm shortcut list.", cmd.id());
+                }
+                keys.retain(|key| !list.contains(key));
             }
-            entries.insert(cmd.id().to_owned(), key.into());
-        } else {
-            for key in defaults(cmd.spec(), self.os == OperatingSystem::Mac) {
-                let k = Keystroke::parse_with_os(&key, self.os).unwrap();
-                self.unassigned(cmd, &key, &k)?;
+            Change::Replace(old, new) => {
+                // Another window can have removed the old one.
+                match keys.iter_mut().find(|key| **key == old) {
+                    Some(key) => *key = new,
+                    None => keys.push(new),
+                }
             }
-            entries.remove(cmd.id());
+            Change::Reset => {
+                for key in self.defaults(cmd.spec()) {
+                    let k = Keystroke::parse_with_os(&key, self.os).unwrap();
+                    self.unassigned(cmd, &key, &k)?;
+                }
+                entries.remove(cmd.id());
+                return Ok(Self::build(entries, self.os));
+            }
         }
+        for key in &keys {
+            self.check(cmd, key)?;
+        }
+        let mut seen = HashSet::new();
+        keys.retain(|key| seen.insert(key.clone()));
+        // One key stays a string, which older versions read too.
+        let entry = match keys.as_slice() {
+            [] => "".into(),
+            [key] => key.as_str().into(),
+            _ => keys.into(),
+        };
+        entries.insert(cmd.id().to_owned(), entry);
         Ok(Self::build(entries, self.os))
     }
 
-    /// `None` restores the default and an empty key leaves the actions without one.
-    pub(super) fn save(&mut self, cmds: &[Cmd], shortcut: Option<String>) -> Result<()> {
+    pub(super) fn save(&mut self, cmds: &[Cmd], change: Change) -> Result<()> {
         // Apply only this change to disk so a second window keeps its edits.
         let mut updated = Self::read(self.os)
             .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&format_args!("{e:#}")])))?;
         for &cmd in cmds {
-            updated = updated.change(cmd, shortcut.clone())?;
+            updated = updated.change(cmd, change.clone())?;
         }
         updated.error = None;
         self.persist(updated)
@@ -491,6 +550,8 @@ pub(super) struct Palette {
     scroll: ScrollHandle,
     feedback: Option<Result<Cmd, String>>,
     disabled: HashMap<Cmd, &'static str>,
+    /// Default keys that another action has, for the shortcuts page.
+    taken: HashMap<Cmd, String>,
 }
 
 impl Palette {
@@ -520,6 +581,16 @@ impl Palette {
     }
 
     fn update(&mut self, keys: &Bindings, cx: &App) {
+        self.taken.clear();
+        if self.mode == Cmd::Keys {
+            for (key, cmd, other) in keys.conflicts() {
+                let note = self.taken.entry(cmd).or_default();
+                if !note.is_empty() {
+                    note.push('\n');
+                }
+                note.push_str(&keys.assigned(&key, other));
+            }
+        }
         let query = self.input.read(cx).text().trim().to_lowercase();
         let hits = |label: String| {
             let text = label.to_lowercase();
@@ -541,7 +612,7 @@ impl Palette {
                     hits(format!(
                         "{title} {group} {} {}",
                         s.action.id(),
-                        keys.label(s.action)
+                        keys.labels(s.action).collect::<Vec<_>>().join(" ")
                     ))
                 })
                 .map(|s| Row::Command(s.action));
@@ -612,6 +683,7 @@ impl Palette {
             _subscription: sub,
             _load: load,
             disabled: HashMap::new(),
+            taken: HashMap::new(),
             rows: Vec::new(),
             selected: 0,
             keyboard_cursor: false,
@@ -774,13 +846,13 @@ impl Palette {
             );
         }
         for (i, &row) in p.rows.iter().enumerate() {
-            let (title, group, key, detail, reason, mark) = match row {
+            let (title, group, caps, detail, reason, mark) = match row {
                 Row::Guide(id) => {
                     let (title, key, detail) = GUIDE[id];
                     (
                         gpui::SharedString::from(tr(title)),
                         "",
-                        shortcut(tr(key)).to_owned(),
+                        vec![shortcut(tr(key)).to_owned()],
                         Some(tr(detail)),
                         None,
                         None,
@@ -791,8 +863,11 @@ impl Palette {
                     (
                         title.into(),
                         group,
-                        keys.label(cmd),
-                        None,
+                        match p.mode {
+                            Cmd::Keys => keys.labels(cmd).collect(),
+                            _ => keys.labels(cmd).take(1).collect(),
+                        },
+                        p.taken.get(&cmd).map(String::as_str),
                         p.disabled
                             .get(&cmd)
                             .copied()
@@ -804,7 +879,7 @@ impl Palette {
                 Row::View(id) => (
                     p.views[id].0.clone().into(),
                     tr("Lua view"),
-                    String::new(),
+                    vec![],
                     None,
                     None,
                     None,
@@ -815,7 +890,7 @@ impl Palette {
                     (
                         label.clone().into(),
                         tr("Agent"),
-                        String::new(),
+                        vec![],
                         None,
                         p.disabled.get(&Cmd::OpenCode).copied().map(tr),
                         crate::icons::agent_mark(agent, 18.),
@@ -834,8 +909,8 @@ impl Palette {
                         div()
                             .text_size(crate::theme::ui_text(cx))
                             .line_height(crate::theme::ui_text(cx) + px(4.))
-                            .text_color(rgb(ui.muted))
-                            .child(line),
+                            .text_color(rgb(if shortcuts { ui.warning } else { ui.muted }))
+                            .child(line.to_owned()),
                     )
                 });
             rows = rows.child(
@@ -844,8 +919,10 @@ impl Palette {
                     .role(Role::ListBoxOption)
                     .aria_label(title)
                     .aria_selected(active)
-                    .when(!key.is_empty(), |d| d.aria_keyshortcuts(key.clone()))
-                    .when_some(reason.or(detail), |d, text| d.aria_description(text))
+                    .when(!caps.is_empty(), |d| d.aria_keyshortcuts(caps.join(" ")))
+                    .when_some(reason.or(detail), |d, text| {
+                        d.aria_description(text.to_owned())
+                    })
                     .flex()
                     .items_center()
                     .gap_3()
@@ -879,7 +956,7 @@ impl Palette {
                     .when(reason.is_some(), |d| d.opacity(0.58))
                     .when_some(mark, |s, mark| s.child(mark))
                     .child(info)
-                    .when(!key.is_empty(), |d| d.child(keycap(cx, ui, key, false)))
+                    .children(caps.into_iter().map(|key| keycap(cx, ui, key, false)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |t, _, w, cx| pick(t, i, w, cx))),
             );
@@ -971,6 +1048,7 @@ impl SettingsWindow {
             scroll: ScrollHandle::new(),
             feedback: keys.error.clone().map(Err),
             disabled: HashMap::new(),
+            taken: HashMap::new(),
         };
         p.update(keys, cx);
         p
@@ -995,19 +1073,30 @@ impl SettingsWindow {
         p.keyboard_cursor = false;
         p.feedback = None;
         let parent = cx.weak_entity();
+        let change = Rc::new(Cell::new(None));
+        let chosen = change.clone();
         Dialog::open(
             msg("Press keys for {}", &[&tr(cmd.spec().title)]),
             tr(
                 "Ctrl or Alt + key    ·    Delete clears    ·    Backspace resets    ·    Esc cancels",
             ),
             Prompt::Shortcut {
-                current: self.keys.label(cmd),
+                keys: self
+                    .keys
+                    .keys(cmd)
+                    .iter()
+                    .map(|key| (key.clone(), pretty(key)))
+                    .collect(),
+                selected: 0,
+                change,
                 os: self.keys.os,
             },
             w,
             cx,
-            move |value, _, _, cx| {
-                parent.update(cx, |s, cx| s.bind(Some(cmd), value, cx))??;
+            move |_, _, _, cx| {
+                if let Some(change) = chosen.take() {
+                    parent.update(cx, |s, cx| s.bind(Some(cmd), change, cx))??;
+                }
                 Ok(Outcome::Done)
             },
         );
@@ -1029,7 +1118,7 @@ impl SettingsWindow {
             w,
             cx,
             move |_, _, _, cx| {
-                parent.update(cx, |s, cx| s.bind(None, None, cx))??;
+                parent.update(cx, |s, cx| s.bind(None, Change::Reset, cx))??;
                 Ok(Outcome::Done)
             },
         );
@@ -1051,12 +1140,7 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn bind(
-        &mut self,
-        cmd: Option<Cmd>,
-        value: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
+    fn bind(&mut self, cmd: Option<Cmd>, value: Change, cx: &mut Context<Self>) -> Result<()> {
         self.main.update(cx, |tabs, _, cx| {
             let change = |keys: &mut Bindings| match cmd {
                 Some(cmd) => keys.save(&[cmd], value),
@@ -1131,6 +1215,16 @@ pub(super) fn keycap(
     text: String,
     listening: bool,
 ) -> Div {
+    keycap_frame(cx, ui, listening).map(|d| {
+        if text.is_empty() {
+            d.child(crate::icon!("keyboard", 16.))
+        } else {
+            d.child(text)
+        }
+    })
+}
+
+pub(super) fn keycap_frame(cx: &gpui::App, ui: crate::theme::UiColors, listening: bool) -> Div {
     div()
         .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(ui.text))
@@ -1145,13 +1239,6 @@ pub(super) fn keycap(
                 .border_color(rgb(ui.link))
                 .text_color(rgb(ui.link))
         })
-        .map(|d| {
-            if text.is_empty() {
-                d.child(crate::icon!("keyboard", 16.))
-            } else {
-                d.child(text)
-            }
-        })
 }
 
 #[cfg(test)]
@@ -1163,6 +1250,10 @@ mod tests {
 
     fn build(entries: serde_json::Value) -> Bindings {
         Bindings::build(serde_json::from_value(entries).unwrap(), OS)
+    }
+
+    fn set(keys: &[&str]) -> Change {
+        Change::Set(keys.iter().map(|&key| key.into()).collect())
     }
 
     fn bound(keys: &Bindings, key: &str) -> Option<Cmd> {
@@ -1253,17 +1344,15 @@ mod tests {
     #[test]
     fn changes_keep_other_unusable_entries() {
         let keys = build(json!({"tab.rename": "x", "pane.retired": "ctrl-alt-r"}));
-        let keys = keys
-            .change(Cmd::NewTab, Some("ctrl-shift-l".into()))
-            .unwrap();
+        let keys = keys.change(Cmd::NewTab, set(&["ctrl-shift-l"])).unwrap();
         let saved = json!({
             "tab.new": "ctrl-shift-l", "tab.rename": "x", "pane.retired": "ctrl-alt-r",
         });
         assert_eq!(serde_json::to_value(&keys.entries).unwrap(), saved);
         let keys = keys
-            .change(Cmd::Rename, Some("ctrl-alt-n".into()))
+            .change(Cmd::Rename, set(&["ctrl-alt-n"]))
             .unwrap()
-            .change(Cmd::NewTab, None)
+            .change(Cmd::NewTab, Change::Reset)
             .unwrap();
         let saved = json!({"tab.rename": "ctrl-alt-n", "pane.retired": "ctrl-alt-r"});
         assert_eq!(serde_json::to_value(&keys.entries).unwrap(), saved);
@@ -1285,6 +1374,52 @@ mod tests {
         let conflict = ("ctrl-shift-t".to_owned(), Cmd::NewTab, Cmd::Find);
         assert_eq!(keys.conflicts(), [conflict]);
         assert!(keys.problem().unwrap().contains("tab.rename"));
+    }
+
+    #[test]
+    fn an_action_can_have_several_keys() {
+        let keys = build(json!({
+            "tab.new": ["ctrl-shift-l", "x", "ctrl-alt-n", "ctrl-shift-l"],
+            "pane.zoom": [],
+            "tab.rename": ["ctrl-shift-r", 7],
+        }));
+        assert_eq!(keys.keys(Cmd::NewTab), ["ctrl-shift-l", "ctrl-alt-n"]);
+        assert_eq!(keys.label(Cmd::NewTab), "Ctrl+Shift+L");
+        assert_eq!(bound(&keys, "ctrl-alt-n"), Some(Cmd::NewTab));
+        assert_eq!(bound(&keys, "ctrl-shift-t"), None);
+        assert!(keys.is_custom(Cmd::Zoom) && keys.keys(Cmd::Zoom).is_empty());
+        assert!(!keys.is_custom(Cmd::Rename));
+        let error = keys.error.unwrap();
+        assert!(error.contains("tab.new") && error.contains("tab.rename"));
+    }
+
+    #[test]
+    fn keys_are_added_replaced_and_removed_one_by_one() {
+        let add = |keys: &Bindings, cmd, key: &str| keys.change(cmd, Change::Add(vec![key.into()]));
+        let entry = |keys: &Bindings, cmd: Cmd| keys.entries[cmd.id()].clone();
+        // The defaults stay, also one that has only Shift.
+        let keys = add(&build(json!({})), Cmd::Primary, "ctrl-alt-v").unwrap();
+        assert_eq!(
+            entry(&keys, Cmd::Primary),
+            json!(["shift-insert", "ctrl-alt-v"])
+        );
+        assert!(keys.error.is_none());
+        assert!(add(&keys, Cmd::NewTab, "shift-insert").is_err());
+        assert!(add(&keys, Cmd::NewTab, "ctrl-alt-v").is_err());
+        assert!(add(&keys, Cmd::NewTab, "shift-f2").is_err());
+
+        let replace = Change::Replace("shift-insert".into(), "ctrl-alt-n".into());
+        let keys = keys.change(Cmd::Primary, replace).unwrap();
+        assert_eq!(keys.keys(Cmd::Primary), ["ctrl-alt-n", "ctrl-alt-v"]);
+        let remove = |keys: &Bindings, key: &str| {
+            keys.change(Cmd::Primary, Change::Remove(vec![key.into()]))
+        };
+        assert!(remove(&keys, "ctrl-alt-z").is_err());
+        let keys = remove(&keys, "ctrl-alt-n").unwrap();
+        assert_eq!(entry(&keys, Cmd::Primary), json!("ctrl-alt-v"));
+        let keys = remove(&keys, "ctrl-alt-v").unwrap();
+        assert_eq!(entry(&keys, Cmd::Primary), json!(""));
+        assert!(keys.keys(Cmd::Primary).is_empty());
     }
 
     #[test]
@@ -1311,12 +1446,12 @@ mod tests {
     #[test]
     fn recording_a_used_key_is_refused_until_it_is_cleared() {
         let keys = build(json!({"pane.balance": "ctrl-shift-t"}));
-        let record = |keys: &Bindings, cmd, key: &str| keys.change(cmd, Some(key.into()));
+        let record = |keys: &Bindings, cmd, key: &str| keys.change(cmd, set(&[key]));
         assert!(record(&keys, Cmd::NewTab, "ctrl-shift-f").is_err());
         assert!(record(&keys, Cmd::NewTab, "ctrl-shift-t").is_err());
         assert!(record(&keys, Cmd::NewTab, "x").is_err());
-        assert!(keys.change(Cmd::NewTab, None).is_err());
-        let keys = record(&keys, Cmd::Find, "").unwrap();
+        assert!(keys.change(Cmd::NewTab, Change::Reset).is_err());
+        let keys = keys.change(Cmd::Find, set(&[])).unwrap();
         let keys = record(&keys, Cmd::NewTab, "ctrl-shift-f").unwrap();
         assert_eq!(bound(&keys, "ctrl-shift-f"), Some(Cmd::NewTab));
         assert_eq!(keys.label(Cmd::Find), "");

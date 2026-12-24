@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "Peida GladTerm",
   "Quit GladTerm": "Lõpeta GladTerm",
   "Not available on macOS.": "macOS-is pole saadaval.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast.",
+  "New tab menu": "Uue kaardi menüü",
+  "New pane menu": "Uue paani menüü",
+  "Choose what to open and where.": "Vali, mida ja kus avada.",
+  "Go to permission question": "Mine loaküsimuse juurde",
+  "Answer an agent with the keyboard. Deny is selected first.": "Vasta agendile klaviatuurilt. Esmalt on valitud keeldumine.",
+  "No agent is asking for permission.": "Ükski agent ei küsi luba.",
+  "Add key": "Lisa klahv"
 }

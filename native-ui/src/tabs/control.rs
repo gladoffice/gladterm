@@ -454,6 +454,7 @@ impl Tabs {
                         bail!("Use the desktop to select an area or pick a color.")
                     }
                     Action::TabColor => bail!("Use gladterm tab color."),
+                    Action::Permission => bail!("Only a person can answer an agent."),
                     Action::ClosePane
                     | Action::CloseTab
                     | Action::CloseOthers

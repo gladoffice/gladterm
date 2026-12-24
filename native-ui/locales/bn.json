@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "GladTerm লুকান",
   "Quit GladTerm": "GladTerm থেকে প্রস্থান করুন",
   "Not available on macOS.": "macOS-এ উপলভ্য নয়।",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm তার উইন্ডো খুলতে পারছে না। macOS একটি গ্রাফিক্স ত্রুটি জানিয়েছে।"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm তার উইন্ডো খুলতে পারছে না। macOS একটি গ্রাফিক্স ত্রুটি জানিয়েছে।",
+  "New tab menu": "নতুন ট্যাব মেনু",
+  "New pane menu": "নতুন প্যান মেনু",
+  "Choose what to open and where.": "কী এবং কোথায় খুলবেন তা বেছে নিন।",
+  "Go to permission question": "অনুমতির প্রশ্নে যান",
+  "Answer an agent with the keyboard. Deny is selected first.": "কীবোর্ড দিয়ে এজেন্টকে উত্তর দিন। শুরুতে প্রত্যাখ্যান বাছাই করা থাকে।",
+  "No agent is asking for permission.": "কোনো এজেন্ট অনুমতি চাইছে না।",
+  "Add key": "কী যোগ করুন"
 }

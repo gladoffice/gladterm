@@ -70,6 +70,9 @@ use gpui::{
 };
 use gpui_renderer_wgpu::{CompositorGpuHint, GpuContext};
 
+/// Two presses by a person are further apart.
+const REPEAT_GAP_MS: u32 = 2;
+
 /// Value for DeviceId parameters which selects all devices.
 pub(crate) const XINPUT_ALL_DEVICES: xinput::DeviceId = 0;
 
@@ -229,6 +232,10 @@ pub struct X11ClientState {
     pub(crate) pre_edit_text: Option<String>,
     pub(crate) composing: bool,
     pub(crate) pre_key_char_down: Option<Keystroke>,
+    /// The key and time of the last release.
+    pub(crate) last_release: Option<(u8, u32)>,
+    /// The key and time of the waiting presses that a held key repeats.
+    pub(crate) repeats: Vec<(u8, u32)>,
     pub(crate) cursor_handle: cursor::Handle,
     pub(crate) cursor_styles: FxHashMap<xproto::Window, CursorStyle>,
     pub(crate) cursor_cache: FxHashMap<CursorStyle, Option<xproto::Cursor>>,
@@ -550,6 +557,8 @@ impl X11Connection {
                 compose_state,
                 pre_edit_text: None,
                 pre_key_char_down: None,
+                last_release: None,
+                repeats: Vec::new(),
                 composing: false,
 
                 cursor_handle,
@@ -685,7 +694,9 @@ impl X11Client {
                             Event::Expose(expose_event) => {
                                 windows_to_refresh.insert(expose_event.window);
                             }
-                            Event::KeyRelease(_) => {
+                            Event::KeyRelease(key_release) => {
+                                self.0.borrow_mut().last_release =
+                                    Some((key_release.detail, key_release.time));
                                 if let Some(last_keymap_change_event) =
                                     last_keymap_change_event.take()
                                 {
@@ -698,6 +709,20 @@ impl X11Client {
                                 last_key_release = Some(event);
                             }
                             Event::KeyPress(key_press) => {
+                                // The server creates the release and the press of a repeat
+                                // together. The release can arrive in an earlier batch.
+                                let mut state = self.0.borrow_mut();
+                                if state.last_release.is_some_and(|(key, time)| {
+                                    key == key_press.detail
+                                        && key_press.time.saturating_sub(time) <= REPEAT_GAP_MS
+                                }) {
+                                    // An input method can keep presses for itself.
+                                    if state.repeats.len() > 256 {
+                                        state.repeats.clear();
+                                    }
+                                    state.repeats.push((key_press.detail, key_press.time));
+                                }
+                                drop(state);
                                 if let Some(last_keymap_change_event) =
                                     last_keymap_change_event.take()
                                 {
@@ -1237,6 +1262,11 @@ impl X11Client {
                 let mut state = self.0.borrow_mut();
 
                 let modifiers = modifiers_from_state(event.state);
+                let repeat = (event.detail, event.time);
+                let index = state.repeats.iter().position(|press| *press == repeat);
+                if let Some(index) = index {
+                    state.repeats.drain(..=index);
+                }
                 state.modifiers = modifiers;
                 state.pre_key_char_down.take();
                 let key_event_state = xkb_state_for_key_event(&state.xkb, event.state);
@@ -1299,7 +1329,7 @@ impl X11Client {
                 }
                 window.handle_input(PlatformInput::KeyDown(gpui::KeyDownEvent {
                     keystroke,
-                    is_held: false,
+                    is_held: index.is_some(),
                     prefer_character_input: false,
                 }));
             }

@@ -139,6 +139,8 @@ impl Tabs {
                     | Cmd::ScreenshotScroll
                     | Cmd::PickColor
                     | Cmd::ReopenTab
+                    | Cmd::TabMenu
+                    | Cmd::PaneMenu
             ) || self
                 .active_page()
                 .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
@@ -217,8 +219,12 @@ impl Tabs {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git | Palette
             | Keys | Help | Settings | NewWindow | Minimize | Maximize | Fullscreen | Tools
-            | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates => {
+            | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates
+            | TabMenu | PaneMenu => {
                 return None;
+            }
+            Permission => {
+                return (!self.question_open()).then_some("No agent is asking for permission.");
             }
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
@@ -439,6 +445,8 @@ impl Tabs {
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
             Tools => self.open_tools(true, w, cx),
+            TabMenu | PaneMenu => self.open_launcher(cmd == PaneMenu, w, cx),
+            Permission => self.focus_question(w, cx),
             ScreenshotArea => self.screenshot_area(cx),
             ScreenshotAll => return self.capture_current(w, cx),
             ScreenshotScroll if self.scroll_shot_active() => self.stop_scroll_shot(cx),

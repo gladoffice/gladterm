@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "Paslēpt GladTerm",
   "Quit GladTerm": "Iziet no GladTerm",
   "Not available on macOS.": "Nav pieejams operētājsistēmā macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu.",
+  "New tab menu": "Jaunas cilnes izvēlne",
+  "New pane menu": "Jaunas rūts izvēlne",
+  "Choose what to open and where.": "Izvēlieties, ko un kur atvērt.",
+  "Go to permission question": "Pāriet uz atļaujas jautājumu",
+  "Answer an agent with the keyboard. Deny is selected first.": "Atbildiet aģentam ar tastatūru. Sākumā ir atlasīts noraidījums.",
+  "No agent is asking for permission.": "Neviens aģents nelūdz atļauju.",
+  "Add key": "Pievienot taustiņu"
 }

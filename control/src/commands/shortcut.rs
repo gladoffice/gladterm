@@ -136,21 +136,32 @@ commands! {
             /// Such as ctrl-shift-t, ctrl-alt-left or ctrl-=.
             key: String = "KEY",
         }
-        /// Give an action a key.
+        /// Give an action one or more keys.
         ///
-        /// Example: shortcut set pane.split_right ctrl-shift-l
-        /// The key replaces all keys of the action. It needs Ctrl or Alt. If
-        /// another action has it, remove or change that shortcut first.
+        /// Example: shortcut set pane.split_right ctrl-shift-l ctrl-alt-r
+        /// They replace all keys of the action. Menus show the first one. A key
+        /// needs Ctrl or Alt. If another action has it, change that one first.
         Set "set" Manage on Nothing -> Shortcut, covers ["setting.bindings"] {
             /// ID from shortcut list.
             action: String = "ACTION",
             /// Such as ctrl-shift-l or ctrl-alt-left.
-            key: String = "KEY",
+            keys: Vec<String> = "KEY ...",
         }
-        /// Leave an action without a key.
+        /// Give an action more keys and keep those it has.
+        ///
+        /// Example: shortcut add tab.new ctrl-alt-n
+        Add "add" Manage on Nothing -> Shortcut, covers [] {
+            /// ID from shortcut list.
+            action: String = "ACTION",
+            /// Such as ctrl-shift-l or ctrl-alt-left.
+            keys: Vec<String> = "KEY ...",
+        }
+        /// Remove keys of an action. Without KEY it has none left.
         Remove "remove" Manage on Nothing -> Shortcut, covers [] {
             /// ID from shortcut list.
             action: String = "ACTION",
+            /// Only these keys.
+            keys: Vec<String> = "KEY ...",
         }
         /// Restore the default keys of actions.
         Reset "reset" Manage on Nothing -> ShortcutList, covers [] {

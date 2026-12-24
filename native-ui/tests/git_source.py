@@ -194,10 +194,16 @@ class SourceControl(ProjectDesktop):
     def test_commit_draft_keeps_the_reviewed_repository(self):
         other = Path.cwd().parent / "other"
         git("init", "-qb", "main", str(other))
-        with self.project_window():
+        with self.project_window() as wid:
             self.open_list()
             click(75, 706)
-            x("type", "Keep this draft")
+            x("type", "Keep this")
+            # A canceled dialog returns the keyboard to the message.
+            x("mousemove", 106, 26, "click", 3, "sleep", 0.5, "key", "Down", "Return")
+            title(wid, "Rename tab")
+            x("key", "Escape")
+            wait("dialog closed", lambda: "Rename" not in x("getwindowname", wid))
+            x("type", " draft")
             click(136, 146)
             enter_path(other)
             wait(

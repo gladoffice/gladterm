@@ -1,4 +1,5 @@
 //! Hover is a preview. Neither opening it nor choosing a target changes focus.
+//! A shortcut opens the same menu with the keyboard in it.
 pub(super) mod acp;
 mod icons;
 pub(super) mod terminal;
@@ -11,14 +12,26 @@ use super::{
 use crate::views::Kind;
 use crate::{
     Handoff,
+    button::{first_stop, step, stop},
     chat::Harness,
     context_menu,
     i18n::{msg, tr},
     theme::Theme,
 };
 use gladterm_control::Action as Cmd;
-use gpui::{Context, MouseButton, MouseDownEvent, Pixels, Task, Window, div, prelude::*, px, rgb};
+use gpui::{
+    Context, FocusHandle, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, Pixels,
+    ScrollHandle, Task, Window, div, prelude::*, px, rgb,
+};
 use std::{io, path::Path, time::Duration};
+
+/// The rows of tiles from top to bottom, as tab indices. The rows of installed
+/// agents have the numbers between these.
+const FIRST_ROW: isize = 0;
+const DOCKS: isize = 1000;
+const TARGETS: isize = 1001;
+/// A tile that the keyboard skips.
+const DISABLED: isize = -1;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Destination {
@@ -41,8 +54,17 @@ impl Default for Destination {
     }
 }
 
+/// The keyboard is in the menu.
+struct Keyboard {
+    focus: FocusHandle,
+    first: FocusHandle,
+    previous: Option<FocusHandle>,
+}
+
 #[derive(Default)]
 pub(super) struct Launcher {
+    keyboard: Option<Keyboard>,
+    scroll: ScrollHandle,
     pub anchor: Option<Pixels>,
     pub tools: super::tools::Hover,
     target: Destination,
@@ -134,7 +156,136 @@ impl Item {
     }
 }
 
+fn row(w: &Window, cx: &gpui::App) -> Option<isize> {
+    w.focused(cx).map(|focus| focus.tab_index)
+}
+
+/// Move to the first tile of the next or previous row.
+fn step_row(back: bool, w: &mut Window, cx: &mut gpui::App) {
+    // A menu has far fewer tiles. This ends the search if it has only one row.
+    const TILES: usize = 1000;
+    let start = row(w, cx);
+    for _ in 0..TILES {
+        step(back, w, cx);
+        if row(w, cx) != start {
+            break;
+        }
+    }
+    let found = row(w, cx);
+    if back && found != start {
+        for _ in 0..TILES {
+            step(true, w, cx);
+            if row(w, cx) != found {
+                return step(false, w, cx);
+            }
+        }
+    }
+}
+
+impl Keyboard {
+    // The first tile has the focus before it is drawn.
+    fn focused(&self, w: &Window, cx: &gpui::App) -> bool {
+        self.first.is_focused(w) || self.focus.contains_focused(w, cx)
+    }
+}
+
 impl Tabs {
+    /// Open the menu of + or New pane with the keyboard in it, or close it.
+    pub(super) fn open_launcher(&mut self, panes: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let same = self.launcher.keyboard.is_some() && self.launcher.panes == panes;
+        self.close_launcher(w, cx);
+        self.dismiss_menu(w, cx);
+        if same {
+            return;
+        }
+        // A disconnected tab offers no programs, only destinations.
+        let start = if panes || self.command_unavailable(Cmd::NewTab, cx).is_none() {
+            FIRST_ROW
+        } else {
+            TARGETS
+        };
+        let first = cx.focus_handle().tab_stop(true).tab_index(start);
+        self.launcher = Launcher {
+            panes,
+            target: Destination::initial(panes),
+            anchor: Some(w.viewport_size().width / 2.),
+            keyboard: Some(Keyboard {
+                focus: cx.focus_handle(),
+                previous: w.focused(cx),
+                first: first.clone(),
+            }),
+            ..Default::default()
+        };
+        w.focus(&first, cx);
+        if !panes && self.command_unavailable(Cmd::OpenCode, cx).is_none() {
+            // The agents appear as soon as they are found.
+            self.launcher.transition = Some(cx.spawn(async move |this, cx| {
+                let installed = cx.background_spawn(async { acp::installed() }).await;
+                let _ = this.update(cx, |tabs, cx| {
+                    tabs.launcher.installed = installed;
+                    cx.notify();
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    /// Close the menu. If the keyboard is in it, it returns where it was.
+    pub(super) fn close_launcher(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let launcher = std::mem::take(&mut self.launcher);
+        if launcher.anchor.is_some() || launcher.tools.menu.is_some() {
+            cx.notify();
+        }
+        if let Some(keyboard) = launcher.keyboard
+            && keyboard.focused(w, cx)
+        {
+            self.refocus(keyboard.previous, w, cx);
+        }
+    }
+
+    /// Whether the open menu took the key. GPUI presses the focused tile.
+    pub(super) fn launcher_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(keyboard) = &self.launcher.keyboard else {
+            return false;
+        };
+        if !keyboard.focused(w, cx) {
+            self.close_launcher(w, cx);
+            return false;
+        }
+        let k = &e.keystroke;
+        let plain = k.modifiers == Modifiers::default();
+        let shift = k.modifiers == Modifiers::shift();
+        match k.key.as_str() {
+            "enter" | "space" if plain && !e.is_held => return true,
+            "tab" if plain || shift => step(shift, w, cx),
+            "left" | "right" if plain => step(k.key == "left", w, cx),
+            "up" | "down" if plain => step_row(k.key == "up", w, cx),
+            "escape" if !e.is_held => self.close_launcher(w, cx),
+            _ if e.is_held => {}
+            _ => {
+                if let Some(cmd @ (Cmd::TabMenu | Cmd::PaneMenu)) = self.keys.lookup(k) {
+                    self.open_launcher(cmd == Cmd::PaneMenu, w, cx);
+                }
+            }
+        }
+        if let Some(row) = row(w, cx).filter(|row| (1..DOCKS).contains(row)) {
+            self.launcher.scroll.scroll_to_item(row as usize - 1);
+        }
+        w.prevent_default();
+        cx.stop_propagation();
+        cx.notify();
+        true
+    }
+
+    pub(super) fn launcher_has_keyboard(&self) -> bool {
+        self.launcher.keyboard.is_some()
+    }
+
     pub(super) fn hover_launcher(
         &mut self,
         panes: bool,
@@ -143,6 +294,9 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.launcher.keyboard.is_some() {
+            return;
+        }
         if self.launcher.panes != panes || self.launcher.search != search {
             if !over {
                 return;
@@ -163,6 +317,9 @@ impl Tabs {
     }
 
     fn update_launcher(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.launcher.keyboard.is_some() {
+            return;
+        }
         self.launcher.transition = None;
         // A single move can enter the popup before GPUI reports leaving +.
         let over = self.launcher.over_button || self.launcher.over_popup;
@@ -207,7 +364,9 @@ impl Tabs {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
-        let tile = |id: gpui::SharedString| {
+        let keyboard = self.launcher.keyboard.as_ref();
+        let first = std::cell::Cell::new(keyboard.map(|keyboard| &keyboard.first));
+        let tile = |id: gpui::SharedString, row: isize| {
             div()
                 .id(id)
                 .role(gpui::Role::Button)
@@ -219,6 +378,15 @@ impl Tabs {
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .active(|s| s.bg(rgb(ui.selected)))
+                .when(keyboard.is_some() && row != DISABLED, |tile| {
+                    match first.get().filter(|first| row == first.tab_index) {
+                        Some(focus) => {
+                            first.set(None);
+                            first_stop(tile, focus, cx)
+                        }
+                        None => stop(tile, cx).tab_index(row),
+                    }
+                })
         };
         let width = if self.launcher.search { 306. } else { 260. };
         let inset = if self.launcher.search {
@@ -239,14 +407,14 @@ impl Tabs {
             .p(px(10.))
             .gap(px(7.))
             .occlude()
+            .when_some(keyboard, |popup, keyboard| {
+                popup.track_focus(&keyboard.focus)
+            })
             .on_hover(cx.listener(|tabs, over: &bool, w, cx| {
                 tabs.launcher.over_popup = *over;
                 tabs.update_launcher(w, cx);
             }))
-            .on_mouse_down_out(cx.listener(|tabs, _, _, cx| {
-                tabs.launcher = Default::default();
-                cx.notify();
-            }))
+            .on_mouse_down_out(cx.listener(|tabs, _, w, cx| tabs.close_launcher(w, cx)))
             .on_any_mouse_down(|_, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
@@ -281,12 +449,18 @@ impl Tabs {
             Destination::Fixed(_) => unreachable!(),
         };
         let row = || div().flex().items_center().justify_center().w_full();
+        // Only one of these two rows is shown.
+        let (programs_row, tools_row) = if self.launcher.panes {
+            (DISABLED, FIRST_ROW)
+        } else {
+            (FIRST_ROW, DISABLED)
+        };
         let installed = &self.launcher.installed;
         let mut programs = row().gap(px(8.));
         if self.command_unavailable(Cmd::NewTab, cx).is_none() {
             let label = tr("Terminal");
             programs = programs.child(
-                tile(Cmd::NewTab.id().into())
+                tile(Cmd::NewTab.id().into(), programs_row)
                     .aria_label(label)
                     .tooltip(tip(label))
                     .child(icons::terminal(ui.text))
@@ -295,10 +469,10 @@ impl Tabs {
                     })),
             );
         }
-        let agent_tile = |agent: &terminal::Tile| {
+        let agent_tile = |agent: &terminal::Tile, row: isize| {
             let choices = agent.choices();
             let reader = choices[0].1.clone();
-            tile(reader.clone().into())
+            tile(reader.clone().into(), row)
                 .aria_label(agent.label())
                 .tooltip(tip(agent.hint()))
                 .child(
@@ -324,7 +498,12 @@ impl Tabs {
         };
         let local = self.command_unavailable(Cmd::OpenCode, cx).is_none();
         if local {
-            programs = programs.children(installed.featured.iter().map(agent_tile));
+            programs = programs.children(
+                installed
+                    .featured
+                    .iter()
+                    .map(|agent| agent_tile(agent, programs_row)),
+            );
         }
         let mut extras = div()
             .id("installed-agents")
@@ -333,13 +512,14 @@ impl Tabs {
             .gap_1()
             // Leave both fixed rows reachable even at the minimum window height.
             .max_h((w.viewport_size().height - px(215.)).clamp(px(36.), px(156.)))
+            .track_scroll(&self.launcher.scroll)
             .overflow_y_scroll();
-        for group in installed.agents.chunks(5) {
+        for (group, i) in installed.agents.chunks(5).zip(1..) {
             extras = extras.child(
                 row()
                     .gap(px(4.))
                     .flex_none()
-                    .children(group.iter().map(agent_tile)),
+                    .children(group.iter().map(|agent| agent_tile(agent, i))),
             );
         }
         let mut tools = row().gap(px(4.));
@@ -352,7 +532,7 @@ impl Tabs {
         ] {
             let label = gpui::SharedString::from(item.title().to_owned());
             tools = tools.child(
-                tile(label.clone())
+                tile(label.clone(), tools_row)
                     .aria_label(label.clone())
                     .tooltip(tip(label))
                     .child(item.icon(21.))
@@ -394,7 +574,7 @@ impl Tabs {
                 "Enlarge this pane or close another view before splitting it again."
             });
             targets = targets.child(
-                tile(name.into())
+                tile(name.into(), if enabled { TARGETS } else { DISABLED })
                     .aria_label(tr(name))
                     .aria_toggled((selected == Destination::Local(split)).into())
                     .tooltip(tip(hint))
@@ -422,7 +602,7 @@ impl Tabs {
         }
         let active = selected == Destination::Window;
         targets = targets.child(
-            tile("new-window".into())
+            tile("new-window".into(), TARGETS)
                 .aria_label(tr("New window"))
                 .aria_toggled(active.into())
                 .tooltip(tip(tr("New window")))
@@ -447,7 +627,7 @@ impl Tabs {
             popup
                 .child(programs)
                 .when(!installed.agents.is_empty() && local, |s| {
-                    s.child(crate::scrollbar::Panel(extras))
+                    s.child(extras.children(crate::scrollbar::vertical(&self.launcher.scroll, cx)))
                 })
                 .children(
                     installed
@@ -468,7 +648,7 @@ impl Tabs {
                     };
                     let active = selected == Destination::Fixed(side);
                     fixed = fixed.child(
-                        tile(name.into())
+                        tile(name.into(), DOCKS)
                             .aria_label(tr(name))
                             .aria_toggled(active.into())
                             .tooltip(tip(tr(name)))

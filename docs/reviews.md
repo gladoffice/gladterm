@@ -26,6 +26,15 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Keyboard shortcuts and permission questions by keyboard
+
+| | |
+|---|---|
+| Code read | `feature/keys` at `094ec6fe` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 5, one of them serious. The rightmost button of the permission question had become **Always allow**. |
+| Outcome | The author fixed all of them in `35c91a28`. The rightmost button is **Allow once** again. The merge into `integrate/beta` was not reviewed. |
+
 ### 2026-12-24 · Pictures in the terminal
 
 | | |

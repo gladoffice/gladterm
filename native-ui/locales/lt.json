@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "Slėpti „GladTerm“",
   "Quit GladTerm": "Baigti „GladTerm“ darbą",
   "Not available on macOS.": "„macOS“ sistemoje nepasiekiama.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "„GladTerm“ negali atidaryti savo lango. „macOS“ pranešė apie grafikos klaidą."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "„GladTerm“ negali atidaryti savo lango. „macOS“ pranešė apie grafikos klaidą.",
+  "New tab menu": "Naujos kortelės meniu",
+  "New pane menu": "Naujos srities meniu",
+  "Choose what to open and where.": "Pasirinkite, ką ir kur atverti.",
+  "Go to permission question": "Eiti į leidimo klausimą",
+  "Answer an agent with the keyboard. Deny is selected first.": "Atsakykite agentui klaviatūra. Pirmiausia pažymėtas atmetimas.",
+  "No agent is asking for permission.": "Joks agentas neprašo leidimo.",
+  "Add key": "Pridėti klavišą"
 }

@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "Сакриј GladTerm",
   "Quit GladTerm": "Затвори GladTerm",
   "Not available on macOS.": "Није доступно на macOS-у.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може да отвори свој прозор. macOS је пријавио графичку грешку."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може да отвори свој прозор. macOS је пријавио графичку грешку.",
+  "New tab menu": "Мени нове картице",
+  "New pane menu": "Мени новог панела",
+  "Choose what to open and where.": "Изаберите шта и где да отворите.",
+  "Go to permission question": "Иди на питање о дозволи",
+  "Answer an agent with the keyboard. Deny is selected first.": "Одговорите агенту тастатуром. Прво је изабрано одбијање.",
+  "No agent is asking for permission.": "Ниједан агент не тражи дозволу.",
+  "Add key": "Додај тастер"
 }

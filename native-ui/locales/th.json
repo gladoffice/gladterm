@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "ซ่อน GladTerm",
   "Quit GladTerm": "ออกจาก GladTerm",
   "Not available on macOS.": "ไม่มีให้ใช้งานบน macOS",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm เปิดหน้าต่างไม่ได้ macOS รายงานข้อผิดพลาดด้านกราฟิก"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm เปิดหน้าต่างไม่ได้ macOS รายงานข้อผิดพลาดด้านกราฟิก",
+  "New tab menu": "เมนูแท็บใหม่",
+  "New pane menu": "เมนูช่องใหม่",
+  "Choose what to open and where.": "เลือกสิ่งที่จะเปิดและตำแหน่ง",
+  "Go to permission question": "ไปที่คำถามขออนุญาต",
+  "Answer an agent with the keyboard. Deny is selected first.": "ตอบเอเจนต์ด้วยแป้นพิมพ์ โดยเลือกปฏิเสธไว้ก่อน",
+  "No agent is asking for permission.": "ไม่มีเอเจนต์ขออนุญาต",
+  "Add key": "เพิ่มปุ่ม"
 }

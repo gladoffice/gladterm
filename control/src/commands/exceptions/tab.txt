@@ -5,3 +5,5 @@ menu.tab.ChatPath = A click on a folder link in Chat. The file commands show fol
 menu.tab.Capture = The button of a pane for the screenshot commands
 menu.tab.Access = Decides who may type into a session. A person makes this choice in the window
 menu.tab.Reconnect = Pauses until a person has checked what was delivered before the connection broke
+launcher.tab = Opens a menu. tab new and pane split have its entries.
+launcher.pane = Opens a menu. dock show and pane split have its entries.

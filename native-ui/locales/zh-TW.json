@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "隱藏GladTerm",
   "Quit GladTerm": "退出GladTerm",
   "Not available on macOS.": "在macOS上不可用。",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm無法開啟視窗。macOS報告了圖形錯誤。"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm無法開啟視窗。macOS報告了圖形錯誤。",
+  "New tab menu": "新建標籤頁選單",
+  "New pane menu": "新建窗格選單",
+  "Choose what to open and where.": "選擇開啟什麼以及在哪裡開啟。",
+  "Go to permission question": "轉到許可權請求",
+  "Answer an agent with the keyboard. Deny is selected first.": "用鍵盤答覆智慧體。預設先選中“拒絕”。",
+  "No agent is asking for permission.": "沒有智慧體請求許可權。",
+  "Add key": "新增按鍵"
 }

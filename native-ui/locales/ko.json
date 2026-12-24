@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "GladTerm 가리기",
   "Quit GladTerm": "GladTerm 종료",
   "Not available on macOS.": "macOS에서는 사용할 수 없습니다.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다.",
+  "New tab menu": "새 탭 메뉴",
+  "New pane menu": "새 창 영역 메뉴",
+  "Choose what to open and where.": "무엇을 어디에 열지 선택합니다.",
+  "Go to permission question": "권한 질문으로 이동",
+  "Answer an agent with the keyboard. Deny is selected first.": "키보드로 에이전트에게 답합니다. 처음에는 거부가 선택되어 있습니다.",
+  "No agent is asking for permission.": "권한을 요청하는 에이전트가 없습니다.",
+  "Add key": "키 추가"
 }

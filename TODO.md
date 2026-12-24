@@ -33,12 +33,15 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [ ] Let the default Bash and Zsh tabs mark prompts and commands with OSC 133, so that `gladterm terminal run` and `gladterm events` know exit codes. Leave the shell files of the user alone.
-- [ ] Allow several custom keys for one action.
+- [x] Allow [several custom keys](docs/guide/configuration.md) for one action.
 - [x] Add [tab colors, duplicate tab and reopen closed tab](docs/guide/workspace.md#arrange-tabs-and-panes), each with a command.
 - [ ] Let `gladterm tab reopen` open an older local tab when the tab closed last belongs to another host. It refuses now.
 - [ ] Run the desktop test for hosts, `native-ui/tests/hosts.py`, in CI with a private SSH server as in `tests/ssh_tunnel.py`. It covers the SSH connection of a closed and reopened tab.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
-- [ ] Answer the permission question of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
+- [x] Answer the [permission question](docs/cli.md#permissions-of-agents) of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
+- [ ] Name the focused launcher icon.
+- [ ] Check held Enter on Wayland and macOS. A repeat must never answer a permission question.
+- [ ] Let a screen reader follow the selected answer of a permission question and of a paste review.
 
 ## Before beta
 
@@ -52,7 +55,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
 - [x] Support [indentation-based code folding](docs/guide/editing.md#fold-code-in-the-file-editor) without an LSP. Verify nested blocks, navigation, selection and editing in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
-- [ ] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
+- [x] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
 - [x] Expose terminal text, selection, Chat messages, composer and status to [assistive technology](docs/guide/terminal.md#use-a-screen-reader).
 - [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.

@@ -1,0 +1,1 @@
+permission.focus = Moves the keyboard into the question. Only a person may answer it.

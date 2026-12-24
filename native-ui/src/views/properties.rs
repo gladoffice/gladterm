@@ -9,11 +9,12 @@ use super::{
     tr,
 };
 use crate::{
+    button::first_stop,
     platform::process::{self, CancelOnDrop},
     tabs::dialog::{Dialog, Outcome, Prompt},
     theme::Theme,
 };
-use gpui::{Context, Render, Task, Window, div, prelude::*, px, rgb};
+use gpui::{Context, FocusHandle, Render, Task, Window, div, prelude::*, px, rgb};
 use std::{
     collections::HashSet,
     os::unix::fs::MetadataExt,
@@ -87,6 +88,8 @@ struct Properties {
     rows: Vec<(Column, String)>,
     total: Option<Arc<Total>>,
     adding: Option<(Task<()>, CancelOnDrop)>,
+    /// The button that Tab reaches.
+    focus: FocusHandle,
     _load: Task<()>,
 }
 
@@ -140,6 +143,7 @@ impl Properties {
             rows: Vec::new(),
             total: None,
             adding: None,
+            focus: cx.focus_handle().tab_stop(true),
             _load: load,
         }
     }
@@ -206,13 +210,16 @@ impl Render for Properties {
             return rows;
         }
         let action = if self.adding.is_some() {
-            super::button(ui, "Cancel", false).on_click(cx.listener(|p, _, _, cx| {
-                p.adding = None;
-                p.total = None;
-                cx.notify();
-            }))
+            first_stop(super::button(ui, "Cancel", false), &self.focus, cx).on_click(cx.listener(
+                |p, _, _, cx| {
+                    p.adding = None;
+                    p.total = None;
+                    cx.notify();
+                },
+            ))
         } else {
-            super::button(ui, "Calculate", false).on_click(cx.listener(|p, _, _, cx| p.add_up(cx)))
+            first_stop(super::button(ui, "Calculate", false), &self.focus, cx)
+                .on_click(cx.listener(|p, _, _, cx| p.add_up(cx)))
         };
         let text = self.total.as_ref().map(|total| total.text());
         rows.child(

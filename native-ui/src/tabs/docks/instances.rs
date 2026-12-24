@@ -156,7 +156,7 @@ impl Tabs {
         self.docks.recent.push(item.clone());
     }
 
-    pub(super) fn activate_tool(&mut self, item: &Item, cx: &mut Context<Self>) {
+    pub(in crate::tabs) fn activate_tool(&mut self, item: &Item, cx: &mut Context<Self>) {
         let changed = matches!(item, Item::Builtin(Kind::Files, _))
             && self.existing(Kind::Files).as_ref() != Some(item);
         self.touch_tool(item);

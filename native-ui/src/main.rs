@@ -104,6 +104,8 @@ enum Mode {
         seq: u64,
         preview: String,
         data: Vec<u8>,
+        /// Enter pastes. It cancels until the user selects Paste once.
+        paste: bool,
     },
     // Queueing a paste is not acceptance by the daemon. A following Enter
     // must not reach a changed prompt while the sequence check is pending.
@@ -125,6 +127,8 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
+    // Enter answered a paste review. Its repeats must not submit the line.
+    answered_review: bool,
     // The connection dropped before a prompt or paste was confirmed.
     unconfirmed: bool,
     route: tabs::Route,
@@ -486,6 +490,7 @@ impl Client {
                 seq,
                 preview,
                 data,
+                paste: false,
             },
             window,
             cx,
@@ -562,7 +567,12 @@ impl Client {
             cx.notify();
         }
         let k = &e.keystroke;
-        if !self.active || !window.is_window_active() || matches!(self.mode, Mode::Sending { .. }) {
+        self.answered_review &= e.is_held;
+        if !self.active
+            || !window.is_window_active()
+            || self.answered_review
+            || matches!(self.mode, Mode::Sending { .. })
+        {
             cx.stop_propagation();
             return;
         }
@@ -623,6 +633,28 @@ impl Client {
             }
             cx.stop_propagation();
             return;
+        }
+        if let Mode::Review { paste, .. } = &mut self.mode {
+            let plain = k.modifiers == gpui::Modifiers::default();
+            let shift = k.modifiers == gpui::Modifiers::shift();
+            match k.key.as_str() {
+                "left" | "right" if plain => *paste = k.key == "right",
+                "tab" if plain || shift => *paste = !*paste,
+                "enter" if plain && !e.is_held => {
+                    let paste = *paste;
+                    self.answered_review = true;
+                    if paste {
+                        self.confirm(window, cx);
+                    } else {
+                        self.show_grid(window, cx);
+                    }
+                }
+                _ => {}
+            }
+            if matches!(k.key.as_str(), "left" | "right" | "tab" | "enter") {
+                cx.notify();
+                return cx.stop_propagation();
+            }
         }
         let key = if switches_chat(k) { "f6" } else { &k.key };
         match key {

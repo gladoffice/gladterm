@@ -1587,5 +1587,12 @@
   "Hide GladTerm": "Ẩn GladTerm",
   "Quit GladTerm": "Thoát GladTerm",
   "Not available on macOS.": "Không khả dụng trên macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm không thể mở cửa sổ. macOS đã báo lỗi đồ họa."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm không thể mở cửa sổ. macOS đã báo lỗi đồ họa.",
+  "New tab menu": "Menu thẻ mới",
+  "New pane menu": "Menu ngăn mới",
+  "Choose what to open and where.": "Chọn nội dung cần mở và vị trí.",
+  "Go to permission question": "Đi đến câu hỏi xin quyền",
+  "Answer an agent with the keyboard. Deny is selected first.": "Trả lời tác nhân bằng bàn phím. Từ chối được chọn trước.",
+  "No agent is asking for permission.": "Không có tác nhân nào xin quyền.",
+  "Add key": "Thêm phím"
 }

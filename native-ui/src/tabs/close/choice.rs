@@ -267,7 +267,7 @@ impl Tabs {
                 self.panel = Some(Panel::ChooseClose(choice));
                 cx.notify();
             }
-            Action::Cancel => self.show(w, cx),
+            Action::Cancel => self.dismiss_panel(w, cx),
             Action::Keep => self.commit_close(choice, ClosePolicy::Keep, w, cx),
             Action::End => self.commit_close(choice, ClosePolicy::End, w, cx),
         }

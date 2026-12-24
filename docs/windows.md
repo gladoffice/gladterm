@@ -192,7 +192,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 
 ### How a package is made
 
-The [workflow](../.github/workflows/windows-package.yml) runs only on demand and for a release. A manual run builds and tests both CPUs or the one you choose. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the package of the last successful run on that branch, with its window and session open.
+The [workflow](../.github/workflows/windows-package.yml) runs only on demand and for a release. A manual run builds and tests both CPUs or the one you choose. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the last two packages of that branch, with a window and a session open.
 
 `--placeholder all` packages stand-ins in place of every program, `--placeholder desktop` only for the desktop. Both test the installer when a program does not build. Add any further file to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
 

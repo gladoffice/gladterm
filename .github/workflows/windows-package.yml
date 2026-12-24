@@ -19,7 +19,7 @@ on:
 
 # A caller has to grant both.
 permissions:
-  actions: read # The package of an earlier run
+  actions: read # The packages of earlier runs
   contents: read
 
 concurrency:
@@ -78,18 +78,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PLACEHOLDER: ${{ inputs.placeholder }}
         run: |
-          previous=()
+          shopt -s nullglob
           if [[ $GITHUB_REF_TYPE = branch && -z $PLACEHOLDER ]]; then
-            run=$(gh run list --workflow windows-package.yml --branch "$GITHUB_REF_NAME" \
-              --status success --limit 1 --json databaseId --jq '.[].databaseId')
-            if [[ $run ]] && gh run download "$run" --name gladterm-windows-x86_64 --dir previous; then
-              ls previous
-              previous=(--previous previous)
-            else
-              echo "::warning::No earlier package to update from"
-            fi
+            # A failed test does not keep a package from being used.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=gladterm-windows-x86_64&per_page=50" --jq "
+              [.artifacts[] | select(.expired | not) | .workflow_run
+                | select(.head_branch == \"$GITHUB_REF_NAME\" and .id != $GITHUB_RUN_ID) | .id] | .[:2][]" | tr -d '\r')
+            for run in $runs; do
+              gh run download "$run" --name gladterm-windows-x86_64 --dir "previous/$run"
+            done
           fi
-          python tests/windows_package.py target/dist pictures "${previous[@]}"
+          python tests/windows_package.py target/dist pictures --previous previous/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && matrix.arch == 'x86_64' }}
         with:

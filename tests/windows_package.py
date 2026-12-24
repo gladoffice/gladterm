@@ -292,7 +292,7 @@ def test_previous(package, previous):
         wait("a window after the update", desktops, 60)
         wait("a session after the update", lambda: services() and cli("list"))
         time.sleep(8)
-        picture(PICTURES, f"previous-{sessions}")
+        picture(PICTURES, f"{previous.name.split('-')[-1]}-{sessions}")
         close_desktop()
         end()
     keep_logs()
@@ -518,7 +518,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="folder with both packages")
     parser.add_argument("pictures", type=Path, help="folder for screenshots")
-    parser.add_argument("--previous", type=Path, help="folder with an earlier package")
+    parser.add_argument(
+        "--previous",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="folders with earlier packages",
+    )
     args = parser.parse_args()
     if APP.exists() or STATE.exists():
         parser.error("GladTerm is installed here. Use a disposable computer.")
@@ -536,9 +542,10 @@ if __name__ == "__main__":
         for test in tests:
             print(test.__name__, flush=True)
             test(package)
-        if args.previous:
-            print("test_previous", flush=True)
-            test_previous(package, Package(args.previous.resolve()))
+        for folder in args.previous:
+            previous = Package(folder.resolve())
+            print("test_previous", previous.name, flush=True)
+            test_previous(package, previous)
     except BaseException:
         picture(PICTURES, "failure")
         raise

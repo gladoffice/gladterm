@@ -33,6 +33,7 @@ mod project_search;
 mod rules;
 mod spacing;
 mod speech;
+mod svg;
 
 mod scrollbar;
 #[path = "../../shared/sixel.rs"]

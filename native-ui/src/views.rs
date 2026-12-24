@@ -17,7 +17,7 @@ mod git;
 mod hex;
 pub(crate) mod icons;
 mod image;
-pub(crate) use image::{fits, swap_channels};
+pub(crate) use image::{fits, fonts as system_fonts, swap_channels};
 mod inspection;
 pub(crate) mod instances;
 mod loader;

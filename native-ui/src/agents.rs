@@ -1,8 +1,8 @@
 //! Local ACP overrides. Looking up an entry never starts its executable.
 use crate::i18n::{msg, tr};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use gpui::{Image, ImageFormat};
-use resvg::{tiny_skia, usvg};
+use resvg::usvg;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -74,12 +74,12 @@ pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {
         .map_err(|e| anyhow::anyhow!(msg("Cannot preview {}. {}", &[&"SVG", &e])))?;
     let size = tree.size();
     let scale = 96. / size.width().max(size.height());
-    let mut pixmap = tiny_skia::Pixmap::new(96, 96).unwrap();
-    let transform = tiny_skia::Transform::from_scale(scale, scale).post_translate(
+    let transform = usvg::Transform::from_scale(scale, scale).post_translate(
         (96. - size.width() * scale) * 0.5,
         (96. - size.height() * scale) * 0.5,
     );
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    let pixmap = crate::svg::draw(&tree, transform, (96, 96))
+        .with_context(|| tr("Image too large. Open a smaller image or inspect the source."))?;
     ensure!(
         pixmap.pixels().iter().any(|p| p.alpha() > 0),
         "{}",

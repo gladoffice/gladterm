@@ -3,6 +3,7 @@
 use super::library::{check_name, user_id};
 use crate::i18n::{msg, tr};
 use anyhow::{Context, Result, ensure};
+use resvg::usvg;
 use std::{
     borrow::Cow,
     collections::BTreeMap,
@@ -193,8 +194,9 @@ impl Set {
         find(self.section(4), icon)
     }
 
-    /// The SVG of an icon, unless it draws an image. The renderer would open
-    /// any file that the theme names, also one on another computer.
+    /// The SVG of an icon, unless it draws an image or takes too much memory
+    /// or time. The renderer would open any file that the theme names, also one
+    /// on another computer.
     pub fn drawing(&self, icon: &str) -> Option<&str> {
         let options = roxmltree::ParsingOptions {
             allow_dtd: true,
@@ -202,8 +204,8 @@ impl Set {
         };
         self.svg(icon).filter(|svg| {
             roxmltree::Document::parse_with_options(svg, options).is_ok_and(|document| {
-                let mut nodes = document.descendants();
-                nodes.all(|node| !matches!(node.tag_name().name(), "image" | "feImage"))
+                let has = |name| document.descendants().any(|n| n.tag_name().name() == name);
+                !has("image") && !has("feImage") && is_light(&document, has("text"))
             })
         })
     }
@@ -212,6 +214,23 @@ impl Set {
         let rest = &self.text[HEADER.len() + self.name.len()..];
         Self::parse(format!("{HEADER}{name}{rest}").into()).unwrap()
     }
+}
+
+/// GPUI draws an icon at twice its own size first and then at the size of the
+/// largest icons at most, which takes 512 pixels.
+fn is_light(document: &roxmltree::Document, has_text: bool) -> bool {
+    let mut options = usvg::Options::default();
+    if has_text {
+        options.fontdb = crate::views::system_fonts();
+    }
+    usvg::Tree::from_xmltree(document, &options).is_ok_and(|tree| {
+        let size = tree.size();
+        let longest = size.width().max(size.height());
+        let scale = (longest * 2.).clamp(512., 8192.) / longest;
+        let side = |side: f32| (side * scale).ceil() as u32;
+        let canvas = (side(size.width()), side(size.height()));
+        crate::svg::fits(&tree, usvg::Transform::from_scale(scale, scale), canvas)
+    })
 }
 
 fn directory() -> Result<PathBuf> {
@@ -445,6 +464,14 @@ mod tests {
         ] {
             assert!(!svg(&body), "{body}");
         }
+        let nested = format!(
+            "{head} viewBox='0 0 9000 9000'>{}",
+            "<g opacity='.5'>".repeat(9)
+        );
+        let end = "</g>".repeat(9);
+        assert!(!svg(&format!(
+            "{nested}<path d='M0 0h9000v9000H0'/>{end}</svg>"
+        )));
     }
 
     #[test]

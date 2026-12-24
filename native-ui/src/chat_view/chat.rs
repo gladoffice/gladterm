@@ -550,7 +550,7 @@ impl Client {
         let refused = tr("Chat sends text only. The picture was not added.");
         if self.native_target().is_some() {
             let hint = tr("F6 opens the original terminal and keeps your draft.");
-            self.status(format!("{refused}   ·   {hint}"), cx);
+            self.status([refused, hint].join("   ·   "), cx);
         } else {
             self.status(refused, cx);
         }

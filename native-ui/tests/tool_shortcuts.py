@@ -8,6 +8,7 @@ from builtin_views import text_at
 from cli import FAILED, HOME, main
 from editor import check_draft, keys
 from flow import click, screen, title, wait, x
+from sessions import close_window
 
 
 def exercise(cli):
@@ -177,6 +178,11 @@ def asks_for_a_commit_message(cli, shown):
     cli.json("dock", "move", git, "bottom", "--focus")
     wait("Git back in its dock", lambda: sessions(cli) == before and shown("git"))
     click(75, 706)
+    here = ("--window", cli.window)
+    assert "Commit message" in cli.fails(FAILED, "restart", "window", *here)
+    close_window(cli.wid)
+    wait("question of the window", lambda: text_at((311, 394, 612, 477)))
+    keys("Escape")
     for answer in (["Escape"], ["Tab", "Return"]):
         check_draft("Draft")
         keys("ctrl+shift+w")

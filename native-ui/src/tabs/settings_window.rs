@@ -702,6 +702,7 @@ impl Render for SettingsWindow {
                     .child(content),
             )
             .children(toolbar::window_edges(w, cx))
+            .child(crate::platform::window::hover_end())
             .when_some(self.theme_dialog(cx), |root, dialog| {
                 root.child(
                     div()

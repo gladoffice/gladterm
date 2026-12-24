@@ -1,6 +1,7 @@
 use gpui::{
-    App, MouseDownEvent, MouseMoveEvent, Pixels, Point, Size, TitlebarOptions, Window,
-    WindowBounds, WindowDecorations, WindowOptions,
+    App, DispatchPhase, IntoElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent, Pixels,
+    PlatformInput, Point, Size, Styled, TitlebarOptions, Window, WindowBounds, WindowDecorations,
+    WindowOptions,
 };
 
 /// macOS draws its own window buttons on the left of our title bar, and its
@@ -32,6 +33,33 @@ pub fn with_own_title_bar(options: WindowOptions) -> WindowOptions {
         app_owns_titlebar_drag: NATIVE_BUTTONS,
         ..options
     }
+}
+
+/// GPUI keeps the last position when the pointer leaves the window, and paints
+/// what was there as hovered. Move it out, unless a drag goes on outside.
+pub fn hover_end() -> impl IntoElement {
+    let paint = |_, (), w: &mut Window, _: &mut App| {
+        w.on_mouse_event(|e: &MouseExitEvent, phase, w, cx| {
+            // After a key, nothing looks hovered until the pointer moves again.
+            if phase != DispatchPhase::Bubble
+                || e.pressed_button.is_some()
+                || cx.has_active_drag()
+                || w.last_input_was_keyboard()
+            {
+                return;
+            }
+            let modifiers = e.modifiers;
+            w.defer(cx, move |w, cx| {
+                let outside = MouseMoveEvent {
+                    position: gpui::point(gpui::px(-1.), gpui::px(-1.)),
+                    pressed_button: None,
+                    modifiers,
+                };
+                w.dispatch_event(PlatformInput::MouseMove(outside), cx);
+            });
+        });
+    };
+    gpui::canvas(|_, _, _| (), paint).absolute()
 }
 
 /// Show the window in front of other programs and give it the keyboard. On

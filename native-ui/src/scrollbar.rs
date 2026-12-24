@@ -143,9 +143,13 @@ struct Drag {
 }
 
 pub fn vertical(area: impl Into<Area>, cx: &App) -> Option<gpui::AnyElement> {
-    if !cx.global::<Preferences>().vertical_scrollbars {
-        return None;
-    }
+    cx.global::<Preferences>()
+        .vertical_scrollbars
+        .then(|| always(area, cx))
+}
+
+/// Where the user must notice that there is more, whatever the settings say.
+pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
     let area = area.into();
     let use_grid_bounds = matches!(area, Area::History { .. });
     let ink = Theme::get(cx).ui().muted;
@@ -153,111 +157,109 @@ pub fn vertical(area: impl Into<Area>, cx: &App) -> Option<gpui::AnyElement> {
         Area::Transcript(list) => list.viewport_bounds().size.width,
         _ => px(0.),
     };
-    Some(
-        canvas(
-            move |bounds, w, _| {
-                // GPUI discards height estimates on the first layout and width changes.
-                // Keep measured heights and seed the remaining rows without rendering them.
-                if let Area::Transcript(list) = &area
-                    && list.viewport_bounds().size.width != previous_width
-                    && list.item_count() > 0
+    canvas(
+        move |bounds, w, _| {
+            // GPUI discards height estimates on the first layout and width changes.
+            // Keep measured heights and seed the remaining rows without rendering them.
+            if let Area::Transcript(list) = &area
+                && list.viewport_bounds().size.width != previous_width
+                && list.item_count() > 0
+            {
+                list.clone().with_uniform_item_height(CHAT_ROW_HEIGHT);
+                w.request_animation_frame();
+            }
+            let track = area.track(bounds)?;
+            let hit = w.insert_hitbox(track.rect, gpui::HitboxBehavior::BlockMouseExceptScroll);
+            Some((area, track, hit))
+        },
+        move |_, state, w, cx| {
+            let Some((area, track, hit)) = state else {
+                return;
+            };
+            let drag = w
+                .use_state(cx, |_, _| Rc::new(Cell::new(None::<Drag>)))
+                .read(cx)
+                .clone();
+            let id = hit.id;
+            let owner = w.current_view();
+            let hover = hit.is_hovered(w);
+            let active = hover || drag.get().is_some();
+            let width = px(if active { 8. } else { 4. });
+            let thumb = Bounds::new(
+                point(track.rect.right() - width - px(2.), track.top),
+                size(width, track.thumb),
+            );
+            w.paint_quad(
+                fill(thumb, rgba((ink << 8) | if active { 0xf0 } else { 0x99 }))
+                    .corner_radii(width / 2.),
+            );
+            w.set_cursor_style(gpui::CursorStyle::Arrow, &hit);
+            let start = drag.clone();
+            let source = area.clone();
+            w.on_mouse_event(move |e: &MouseDownEvent, phase, w, cx| {
+                if phase != DispatchPhase::Bubble
+                    || !id.is_hovered(w)
+                    || e.button != MouseButton::Left
                 {
-                    list.clone().with_uniform_item_height(CHAT_ROW_HEIGHT);
-                    w.request_animation_frame();
-                }
-                let track = area.track(bounds)?;
-                let hit = w.insert_hitbox(track.rect, gpui::HitboxBehavior::BlockMouseExceptScroll);
-                Some((area, track, hit))
-            },
-            move |_, state, w, cx| {
-                let Some((area, track, hit)) = state else {
                     return;
+                }
+                w.prevent_default();
+                cx.stop_propagation();
+                let within = e.position.y - track.top;
+                let mut d = Drag {
+                    grab: within / track.thumb,
+                    last: track.position,
                 };
-                let drag = w
-                    .use_state(cx, |_, _| Rc::new(Cell::new(None::<Drag>)))
-                    .read(cx)
-                    .clone();
-                let id = hit.id;
-                let owner = w.current_view();
-                let hover = hit.is_hovered(w);
-                let active = hover || drag.get().is_some();
-                let width = px(if active { 8. } else { 4. });
-                let thumb = Bounds::new(
-                    point(track.rect.right() - width - px(2.), track.top),
-                    size(width, track.thumb),
-                );
-                w.paint_quad(
-                    fill(thumb, rgba((ink << 8) | if active { 0xf0 } else { 0x99 }))
-                        .corner_radii(width / 2.),
-                );
-                w.set_cursor_style(gpui::CursorStyle::Arrow, &hit);
-                let start = drag.clone();
-                let source = area.clone();
-                w.on_mouse_event(move |e: &MouseDownEvent, phase, w, cx| {
-                    if phase != DispatchPhase::Bubble
-                        || !id.is_hovered(w)
-                        || e.button != MouseButton::Left
-                    {
-                        return;
-                    }
-                    w.prevent_default();
-                    cx.stop_propagation();
-                    let within = e.position.y - track.top;
-                    let mut d = Drag {
-                        grab: within / track.thumb,
-                        last: track.position,
-                    };
-                    if let Area::Transcript(list) = &source {
-                        list.scrollbar_drag_started();
-                    }
-                    if within < px(0.) || within > track.thumb {
-                        d.grab = 0.5;
-                        d.last = track.target(e.position.y, track.thumb * d.grab);
-                        source.scroll(d.last, track.position, cx);
-                    }
-                    start.set(Some(d));
+                if let Area::Transcript(list) = &source {
+                    list.scrollbar_drag_started();
+                }
+                if within < px(0.) || within > track.thumb {
+                    d.grab = 0.5;
+                    d.last = track.target(e.position.y, track.thumb * d.grab);
+                    source.scroll(d.last, track.position, cx);
+                }
+                start.set(Some(d));
+                cx.notify(owner);
+            });
+            let motion = drag.clone();
+            let source = area.clone();
+            w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                if phase != DispatchPhase::Bubble {
+                    return;
+                }
+                if let Some(mut d) = motion.get()
+                    && e.dragging()
+                {
+                    let target = track.target(e.position.y, track.thumb * d.grab);
+                    source.scroll(target, d.last, cx);
+                    d.last = target;
+                    motion.set(Some(d));
                     cx.notify(owner);
-                });
-                let motion = drag.clone();
-                let source = area.clone();
-                w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
-                    if phase != DispatchPhase::Bubble {
-                        return;
+                    cx.stop_propagation();
+                } else if hover != id.is_hovered(w) {
+                    cx.notify(owner);
+                }
+            });
+            w.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture
+                    && e.button == MouseButton::Left
+                    && drag.take().is_some()
+                {
+                    if let Area::Transcript(list) = &area {
+                        list.scrollbar_drag_ended();
                     }
-                    if let Some(mut d) = motion.get()
-                        && e.dragging()
-                    {
-                        let target = track.target(e.position.y, track.thumb * d.grab);
-                        source.scroll(target, d.last, cx);
-                        d.last = target;
-                        motion.set(Some(d));
-                        cx.notify(owner);
-                        cx.stop_propagation();
-                    } else if hover != id.is_hovered(w) {
-                        cx.notify(owner);
-                    }
-                });
-                w.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture
-                        && e.button == MouseButton::Left
-                        && drag.take().is_some()
-                    {
-                        if let Area::Transcript(list) = &area {
-                            list.scrollbar_drag_ended();
-                        }
-                        cx.notify(owner);
-                        cx.stop_propagation();
-                    }
-                });
-            },
-        )
-        // GPUI measures absolute children too. A full-size overlay includes
-        // the padding, which the scroll container then adds a second time.
-        // Only the terminal grid needs the canvas itself to supply bounds.
-        .absolute()
-        .when(use_grid_bounds, |s| s.inset_0())
-        .into_any_element(),
+                    cx.notify(owner);
+                    cx.stop_propagation();
+                }
+            });
+        },
     )
+    // GPUI measures absolute children too. A full-size overlay includes
+    // the padding, which the scroll container then adds a second time.
+    // Only the terminal grid needs the canvas itself to supply bounds.
+    .absolute()
+    .when(use_grid_bounds, |s| s.inset_0())
+    .into_any_element()
 }
 
 /// For panels that do not already keep a handle for keyboard navigation.

@@ -208,6 +208,8 @@ pub struct Session {
     published_seq: Cell<u64>,
     /// Whether the last frame reported hidden input.
     hidden: Cell<bool>,
+    /// What programs had reported when the screen was last whole.
+    reported: Cell<crate::screen::Reported>,
     changed: Notify,
     wake: Notify,
     closed: Cell<bool>,
@@ -270,6 +272,7 @@ impl Session {
             seq: Cell::new(1),
             published_seq: Cell::new(1),
             hidden: Cell::default(),
+            reported: Cell::default(),
             changed: Notify::new(),
             wake: Notify::new(),
             closed: Cell::new(false),
@@ -287,7 +290,7 @@ impl Session {
             // A descendant may keep the slave open after the session leader exits.
             let grace = Duration::from_millis(300);
             let result = tokio::select! {
-                result = owner.pump(&pty) => {
+                result = owner.pump(&pty, None) => {
                     // EOF means no slave descriptors remain. A redirected
                     // build can still be writing to a file. Closing the
                     // master here would send SIGHUP to the running job.
@@ -302,9 +305,7 @@ impl Session {
                 },
                 _ = child.wait() => {
                     pty::finish(&pty);
-                    timeout(pty::DRAIN, owner.pump(&pty)).await.unwrap_or_else(|_| {
-                        Err(io::Error::other("session leader exited; output drain timed out"))
-                    })
+                    owner.pump(&pty, Some(Instant::now() + pty::DRAIN)).await
                 }
             };
             owner.inline_pty.take();
@@ -477,7 +478,7 @@ impl Session {
     }
 
     /// Whether output that has been read still waits for its turn.
-    fn behind(&self) -> bool {
+    pub fn behind(&self) -> bool {
         self.screen.borrow().behind()
     }
 
@@ -492,30 +493,38 @@ impl Session {
         self.drawn();
     }
 
-    /// Publish what was drawn, but never the first part of an update.
+    /// Publish what was drawn, but never a part of what was read.
     fn drawn(&self) {
-        if !self.screen.borrow().torn() {
+        if !self.behind() {
+            self.reported.set(self.screen.borrow().activity());
             self.bump()
         }
     }
 
-    /// Whether a synchronized update is not on the screen or only a part of it.
+    /// Whether output that the service already holds will change the screen.
     fn updating(&self) -> bool {
-        let screen = self.screen.borrow();
-        screen.sync_deadline().is_some() || screen.torn()
+        self.behind() || self.screen.borrow().sync_deadline().is_some()
     }
 
-    /// Wait for the rest of an update that takes several turns.
-    async fn whole(&self, until: Instant) -> bool {
-        while self.screen.borrow().torn() && !self.closed.get() {
-            if timeout_at(until.into(), self.changed.notified())
-                .await
-                .is_err()
-            {
-                return false;
-            }
+    /// Wait until no output waits for its turn, so that the screen is whole.
+    /// What follows without another `await` sees the same screen.
+    pub async fn settled(&self) -> io::Result<()> {
+        while self.behind() {
+            self.next_change(self.revision()).await?;
         }
-        true
+        Ok(())
+    }
+
+    /// The same for a request that must be answered.
+    pub async fn whole(&self) -> io::Result<()> {
+        timeout_at(soon().into(), self.settled())
+            .await
+            .unwrap_or_else(|_| {
+                Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "This terminal is still busy with earlier output. Try again.",
+                ))
+            })
     }
 
     /// Change the screen and tell the listeners what programs reported.
@@ -546,10 +555,10 @@ impl Session {
         let listens = self.notices.get().is_some_and(|all| all.include(owner));
         if listens && self.tell_windows("notice", || serde_json::json!(notice)) {
             let group = self.foreground_group();
-            let _ = self.text(|vt| vt.notice_from(number, group));
+            let _ = self.state(|vt| vt.notice_from(number, group));
             return;
         }
-        let _ = self.text(Alacritty::alert);
+        let _ = self.state(Alacritty::alert);
         let _ = self.answer_notice(number, false);
     }
 
@@ -570,14 +579,14 @@ impl Session {
     /// program, so nobody gets it. An interactive shell would read it as typed
     /// text at its prompt.
     pub fn answer_notice(&self, number: u64, opened: bool) -> io::Result<()> {
-        let answer = self.text(|vt| vt.answer_notice(number, opened))?;
+        let answer = self.state(|vt| vt.answer_notice(number, opened))?;
         let Some((group, report)) = answer else {
             return Ok(());
         };
         if self.hung_up.get()
             || self.exit.borrow().is_some()
             || group.is_some_and(|group| Some(group) != self.foreground_group())
-            || self.text(|vt| vt.runs_command())? == Some(false)
+            || self.state(|vt| vt.runs_command())? == Some(false)
             || self
                 .foreground()
                 .is_some_and(|f| crate::process::is_interactive_shell(f.group, &f.program))
@@ -596,14 +605,19 @@ impl Session {
         Ok(data.len())
     }
 
-    async fn pump(&self, shell: &Pty) -> io::Result<()> {
+    /// Read output until it ends, or fail at `end`. The time to parse output that
+    /// takes several turns does not count for that, up to a limit: a program in
+    /// the background can go on forever.
+    async fn pump(&self, shell: &Pty, mut end: Option<Instant>) -> io::Result<()> {
         // All PTYs on this reactor share one thread. A change since our last
         // read means another PTY also produced output while we yielded.
         thread_local! {
             static READ_TURN: Cell<u64> = const { Cell::new(0) };
         }
+        let limit = Instant::now() + Duration::from_secs(30);
         let mut last_turn = None;
         while !self.closed.get() {
+            let mut start = Instant::now();
             let inline = self.inline_master();
             let pty = inline.as_deref().unwrap_or(shell);
             let deadline = self.screen.borrow().sync_deadline();
@@ -628,9 +642,13 @@ impl Session {
                 }
                 // Read no more before this is done, so that the program waits.
                 _ = std::future::ready(()), if behind => self.catch_up(),
+                _ = sync_timer(end) => {
+                    return Err(io::Error::other("session leader exited; output drain timed out"));
+                }
                 // Keep full reads for a lone producer and isolated redraws.
                 // Competing streams take shorter turns until the backlog drains.
                 result = pty.async_io(Interest::READABLE, |file| {
+                    start = Instant::now();
                     let turn = READ_TURN.get();
                     let result = if last_turn.is_some_and(|last| last != turn) {
                         self.read_output::<1024>(file)
@@ -654,7 +672,10 @@ impl Session {
                     if ended && inline.is_some() {
                         // macOS revokes the Chat terminal when its program
                         // exits, even from us. The watcher switches back.
-                        self.wake.notified().await;
+                        tokio::select! {
+                            _ = self.wake.notified() => {}
+                            _ = sync_timer(end) => {}
+                        }
                         continue;
                     }
                     if ended {
@@ -665,6 +686,11 @@ impl Session {
             }
             // A permanently readable PTY must not starve other sessions.
             task::yield_now().await;
+            if let Some(end) = &mut end
+                && (behind || self.behind())
+            {
+                *end = limit.min(*end + start.elapsed());
+            }
         }
         Ok(())
     }
@@ -690,6 +716,9 @@ impl Session {
     }
 
     pub fn reported_activity(&self) -> crate::screen::Reported {
+        if self.behind() {
+            return self.reported.get();
+        }
         self.screen.borrow().activity()
     }
 
@@ -712,11 +741,10 @@ impl Session {
     }
 
     pub fn look(&self) -> Option<crate::rules::Look> {
-        let screen = self.screen.borrow();
-        if screen.torn() {
+        if self.behind() {
             return None;
         }
-        let mut look = screen.look()?;
+        let mut look = self.screen.borrow().look()?;
         look.seq = self.seq.get();
         Some(look)
     }
@@ -834,8 +862,17 @@ impl Session {
         })?)
     }
 
-    /// Numbered rows and marked commands of the screen.
-    pub fn text<T>(&self, read: impl FnOnce(&mut crate::screen::Alacritty) -> T) -> io::Result<T> {
+    /// Numbered rows and marked commands of the whole screen. After `settled`
+    /// it always is.
+    pub fn text<T>(&self, read: impl FnOnce(&mut Alacritty) -> T) -> io::Result<T> {
+        if self.behind() {
+            return Err(io::Error::other("Screen update in progress. Try again."));
+        }
+        self.state(read)
+    }
+
+    /// The same for what does not depend on the text.
+    fn state<T>(&self, read: impl FnOnce(&mut Alacritty) -> T) -> io::Result<T> {
         self.screen.borrow_mut().text().map(read).ok_or_else(|| {
             io::Error::other("Reading text needs the Alacritty backend of the service.")
         })
@@ -906,19 +943,17 @@ impl Session {
             )
             .await;
         }
-        // Who has a frame keeps it. Others soon get what there is.
-        let known = (1..=self.seq.get()).contains(&after);
-        let until = if known {
-            Instant::now() + Duration::from_millis(wait.min(1000))
+        // Never show a part of what was read. Who has a frame keeps it.
+        if (1..=self.seq.get()).contains(&after) {
+            let wait = Duration::from_millis(wait.min(1000));
+            if self.behind() && timeout(wait, self.settled()).await.is_err() {
+                return Ok(None);
+            }
         } else {
-            soon()
-        };
-        let whole = self.whole(until).await;
+            self.whole().await?;
+        }
         if self.closed.get() {
             return Err(io::Error::other("session closed"));
-        }
-        if known && !whole {
-            return Ok(None);
         }
         // A program can turn echo off or on without any output. Look while
         // somebody waits for this screen anyway.
@@ -964,7 +999,7 @@ impl Session {
             Ok(Some(runs)) => !runs,
             _ => !self.typed.get(),
         };
-        self.only_shell(target) && (cfg!(unix) || waits())
+        self.only_shell(target) && (cfg!(unix) || !self.behind() && waits())
     }
 
     /// Whether an interactive shell has no other programs.

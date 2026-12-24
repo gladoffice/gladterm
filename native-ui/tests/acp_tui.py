@@ -48,7 +48,7 @@ def exercise(api, wid):
         wait("original input", lambda name=name: f"{name} 1 FIRST" in output())
         wait(
             "new Chat action",
-            lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
+            lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
         )
         assert terminal_active() and len(api.call("list")["sessions"]) == sid - 1
         click(CHAT_X, 26)
@@ -76,7 +76,7 @@ def exercise(api, wid):
         )
         wait(
             "Chat action gone",
-            lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
+            lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
         )
 
     # Native installers symlink the command to a versioned ELF file.
@@ -86,12 +86,12 @@ def exercise(api, wid):
     send("grok")
     wait(
         "versioned native launcher",
-        lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
+        lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
     )
     x("key", "ctrl+d")
     wait(
         "versioned launcher exited",
-        lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
+        lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
     )
 
 

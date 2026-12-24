@@ -146,7 +146,13 @@ class FileBrowser(ProjectDesktop):
 
     def test_clipped_addresses_follow_the_end_and_show_the_full_path_on_hover(self):
         def tooltip():
-            return count((31, 42, 47), (155, 145, 370, 176)) > 1200
+            return (
+                count(
+                    classic.mix(classic.TOOLBAR, classic.ACCENT, 10),
+                    (155, 145, 370, 176),
+                )
+                > 1200
+            )
 
         with self.project_window():
             click(58, file_row(1))

@@ -74,7 +74,13 @@ class Scrollbars(Desktop):
             click(761, 132)
 
             def tinted_help():
-                return count((154, 189, 207), (226, 210, 560, 239)) > 0
+                return (
+                    count(
+                        classic.mix(classic.MUTED, classic.ACCENT, 35),
+                        (226, 210, 560, 239),
+                    )
+                    > 0
+                )
 
             def thumb(y):
                 return screen().getpixel((930, y))[1] > 80

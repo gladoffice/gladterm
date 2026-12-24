@@ -63,7 +63,7 @@ class SourceControl(ProjectDesktop):
     def list_ready():
         image = screen()
         return (
-            image.getpixel((180, 706)) == classic.BACKGROUND
+            image.getpixel((180, 706)) == classic.UI["input"]
             and image.crop((35, 759, 106, 775)).getextrema()[1][1] > 120
             and image.crop((912, 759, 928, 775)).getextrema()[1][1] > 120
         )

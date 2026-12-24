@@ -72,7 +72,9 @@ def keyboard_only(wid):
 
     settings(wid)
     x("key", "Tab", "ctrl+c")
-    wait("Tab enters at Hex", lambda: clipboard() == "#66ccff")
+    wait(
+        "Tab enters at Hex", lambda: clipboard() == classic.hexadecimal(classic.ACCENT)
+    )
     x("key", "ctrl+Tab", "Return", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
     x("key", "Tab", "space")  # Chinese punctuation

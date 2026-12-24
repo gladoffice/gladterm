@@ -409,8 +409,8 @@ fn picture(path: &PathBuf, width: Option<f32>, limit: f32, scale: f32) -> Result
             .ok()
             .filter(|text| bytes.len() <= image::SVG_LIMIT && image::is_svg(text))
             .ok_or_else(|| image::Failure::Invalid.message().to_owned())?;
-        let fonts = text.contains("<text").then(image::fonts);
-        return vector(text, fonts, width, scale, 0.);
+        image::check(text).map_err(|e| e.message().to_owned())?;
+        return vector(text, image::fonts_for(text), width, scale, 0.);
     };
     let mut frames = frames.map_err(|e| e.message().to_owned())?;
     let Some((width, height)) = frames.first().map(|f| f.buffer().dimensions()) else {

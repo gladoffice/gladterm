@@ -12,7 +12,10 @@ use super::{
     UiColors, Views,
     browser::{tool, tool_icon},
 };
-use crate::i18n::{msg, tr};
+use crate::{
+    i18n::{msg, tr},
+    platform::preview,
+};
 use gpui::{
     AnyElement, Context, Div, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, Size, Stateful,
     div, img, prelude::*, px,
@@ -25,7 +28,7 @@ use image::{
 use resvg::usvg;
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Cursor, Read, Seek},
+    io::{BufRead, BufReader, Cursor, Read, Seek, Write},
     sync::{Arc, LazyLock},
 };
 
@@ -510,6 +513,7 @@ fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header
 /// The size that a drawing gives itself.
 pub(super) fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let text = std::str::from_utf8(bytes).ok()?;
+    check(text).ok()?;
     let size = parse(text, None).ok()?.size();
     Some((size.width().round() as u32, size.height().round() as u32))
 }
@@ -706,6 +710,52 @@ fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Ve
     Ok(frames)
 }
 
+/// Make the desktop only read an SVG from its standard input.
+pub(crate) const CHECK_SVG: &str = "--check-svg";
+
+pub(crate) fn check_svg() -> anyhow::Result<()> {
+    // Report only that reading ends. The window explains what is wrong.
+    let text = std::io::read_to_string(std::io::stdin())?;
+    let _ = parse(&text, fonts_for(&text));
+    Ok(())
+}
+
+/// Definitions that refer to each other can keep the parser busy for minutes,
+/// and nothing can interrupt it. Read such a drawing in a helper process first,
+/// which ends after a few seconds.
+pub(super) fn check(text: &str) -> Result<(), Failure> {
+    let parts = [
+        "pattern", "mask", "marker", "clipPath", "filter", "<!ENTITY",
+    ];
+    if !parts.iter().any(|part| text.contains(part)) {
+        return Ok(());
+    }
+    let run = || {
+        let mut file = tempfile::NamedTempFile::new()?;
+        file.write_all(text.as_bytes())?;
+        // An update may have replaced the file of this program.
+        let program = if cfg!(target_os = "linux") {
+            std::path::PathBuf::from("/proc/self/exe")
+        } else {
+            std::env::current_exe()?
+        };
+        let args: &[&str] = if cfg!(test) {
+            &["views::image::tests::svg_helper", "--exact", "--ignored"]
+        } else {
+            &[CHECK_SVG]
+        };
+        preview::run(file.as_file(), &program.to_string_lossy(), args, 4096)
+    };
+    use std::io::ErrorKind::{Interrupted, InvalidData, OutOfMemory, TimedOut};
+    match run() {
+        Err(e) if matches!(e.kind(), Interrupted | InvalidData | OutOfMemory | TimedOut) => {
+            Err(Failure::TooLarge)
+        }
+        // Without the helper, open it as before.
+        _ => Ok(()),
+    }
+}
+
 pub(super) const SVG_LIMIT: usize = 4 * 1024 * 1024;
 
 pub(super) fn from_svg(text: &crop::Rope) -> Picture {
@@ -720,10 +770,14 @@ fn svg(bytes: &[u8], side: u32) -> Result<(Frame, usvg::Size), Failure> {
         return Err(Failure::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
-    let fonts = text.contains("<text").then(fonts);
-    draw(text, fonts, |size| {
+    check(text)?;
+    draw(text, fonts_for(text), |size| {
         side as f32 / size.width().max(size.height())
     })
+}
+
+pub(super) fn fonts_for(text: &str) -> Option<Arc<usvg::fontdb::Database>> {
+    text.contains("<text").then(fonts)
 }
 
 pub(crate) fn fonts() -> Arc<usvg::fontdb::Database> {
@@ -899,6 +953,36 @@ mod tests {
         assert!(matches!(pixels[3], 127 | 128));
         assert_eq!(pixels.last(), Some(&0));
         assert!(!is_svg("<html><svg></svg></html>"));
+    }
+
+    /// `check` runs this in its helper process, because the test program does
+    /// not know the option of the desktop.
+    #[test]
+    #[ignore = "reads its standard input"]
+    fn svg_helper() {
+        check_svg().unwrap();
+    }
+
+    #[test]
+    fn a_drawing_that_takes_too_long_to_read_ends_and_the_next_one_opens() {
+        let head = "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>";
+        let rect = |id| format!("<rect width='8' height='8' fill='url(#p{id})'/>");
+        let drawing = |count: usize| {
+            let patterns: String = (1..=count)
+                .map(|id| {
+                    let inside = rect(id + 1).repeat(2);
+                    format!("<pattern id='p{id}' width='1' height='1'>{inside}</pattern>")
+                })
+                .collect();
+            let last = count + 1;
+            let end =
+                format!("<linearGradient id='p{last}'><stop/><stop offset='1'/></linearGradient>");
+            from_bytes(format!("{head}{patterns}{end}{}</svg>", rect(1)).as_bytes())
+        };
+        let start = std::time::Instant::now();
+        assert!(matches!(drawing(45).0, Err(Failure::TooLarge)));
+        assert!(start.elapsed().as_secs() < 20);
+        assert!(drawing(1).0.is_ok());
     }
 
     #[test]

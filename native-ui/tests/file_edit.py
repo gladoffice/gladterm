@@ -5,6 +5,7 @@ import os
 import subprocess as sp
 import unittest
 from pathlib import Path
+from time import sleep
 
 import classic
 from builtin_views import (
@@ -980,6 +981,42 @@ class FileEdit(ProjectDesktop):
             keys("Down")
             current(41)
             click(380, 380)
+
+    def test_typing_in_a_lower_layout_block_keeps_the_first_line(self):
+        lines = [f"let a{i:04} = 1;" for i in range(600)]
+        self.source.write_text("\n".join(lines))
+
+        def rows(first, last):
+            return screen().crop((585, 125 + first * 20, 920, 145 + last * 20))
+
+        def caret_line():
+            return count(classic.CURRENT_LINE, (930, 145, 931, 835)) >= 19
+
+        with self.project_window():
+            self.edit(1, lambda: text_at((640, 146, 760, 165)))
+            before = rows(1, 30)
+            click(700, 155)
+            # The second block begins at line 138. Show the end of the first one
+            # above it, then put the caret into the second one.
+            keys("ctrl+g", *"150", "Return")
+            wait("second block", lambda: rows(1, 30) != before)
+            sleep(0.5)
+            x("mousemove", 750, 400, "click", 4, "click", 4)
+            sleep(0.5)
+            click(850, 135 + 25 * 20)
+            sleep(0.5)
+            above, line = rows(1, 20), rows(25, 25)
+            keys("x")
+            wait("typed letter", lambda: rows(25, 25) != line)
+            sleep(0.5)
+            self.assertEqual(rows(1, 20), above)
+            # A caret out of view still comes back, from either side.
+            for button in (4, 5):
+                x("mousemove", 750, 400, "click", "--repeat", 60, "--delay", 10, button)
+                wait("caret out of view", lambda: not caret_line())
+                keys("x")
+                wait("caret in view", caret_line)
+            self.discard()
 
     def test_up_visits_every_row_of_wrapped_lines_between_blocks(self):
         lines = [f"// line {n:03} " + "wrapped " * 20 for n in range(1, 120)]

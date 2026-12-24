@@ -521,16 +521,22 @@ impl Draft {
         let rows = view.rows.clone();
         let reveal = std::mem::take(&mut self.reveal);
         let target = view.regions.item(rope, self.buffer.head);
-        if reveal
-            && target != rows.logical_scroll_top().item_ix
-            && rows
-                .bounds_for_item(target)
-                .is_none_or(|b| !b.intersects(&rows.viewport_bounds()))
-        {
-            rows.scroll_to(ListOffset {
-                item_ix: target,
-                offset_in_item: px(0.),
-            });
+        let to_target = ListOffset {
+            item_ix: target,
+            offset_in_item: px(0.),
+        };
+        let top = rows.logical_scroll_top().item_ix;
+        let mut check = None;
+        if reveal && target != top {
+            match rows.bounds_for_item(target) {
+                // An edit or a fold drops the height of the caret's block, which
+                // can still be on the screen. Scroll only if it is not painted.
+                None if (top..top + 64).contains(&target) => {
+                    check = Some(view.regions.range(rope, target).start);
+                }
+                Some(b) if b.intersects(&rows.viewport_bounds()) => {}
+                _ => rows.scroll_to(to_target),
+            }
         }
         let visible = if reveal {
             self.buffer.head
@@ -561,6 +567,8 @@ impl Draft {
             self.code.as_mut().unwrap().clear_far();
         }
         view.frames = Default::default();
+        let frames = view.frames.clone();
+        let list_state = rows.clone();
         let width = view.width.clone();
         let focus = self.focus.clone();
         let entity = cx.entity();
@@ -629,6 +637,18 @@ impl Draft {
                 canvas(
                     |_, _, _| (),
                     move |bounds, (), w, cx| {
+                        if let Some(base) = check
+                            && !frames.borrow().iter().any(|f| f.base == base)
+                        {
+                            list_state.scroll_to(to_target);
+                            let draft = entity.clone();
+                            w.on_next_frame(move |_, cx| {
+                                draft.update(cx, |draft, cx| {
+                                    draft.reveal = true;
+                                    cx.notify();
+                                });
+                            });
+                        }
                         w.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                     },
                 )

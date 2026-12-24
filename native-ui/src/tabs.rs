@@ -62,6 +62,7 @@ pub(crate) use workspace::SavedWindow;
 pub enum Action {
     Run(gladterm_control::Action),
     ForegroundAcp,
+    ConnectionLog(u64),
     OpenLocation(PathBuf, usize, usize),
     OpenPicture(PathBuf),
     ChatPath(PathBuf, usize, usize),
@@ -703,6 +704,13 @@ impl Tabs {
                     cx,
                 );
             }
+            Action::ConnectionLog(key) => {
+                let page = self.pages.iter().find(|(id, _)| *id == key);
+                if let Some(page) = page.map(|(_, page)| page.clone()) {
+                    self.select_view(key, window, cx);
+                    page.update(cx, |page, cx| page.terminal(window, cx));
+                }
+            }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::OpenInbox => self.open_inbox(window, cx),
@@ -1262,6 +1270,9 @@ impl Client {
                         };
                         if page.acp_offer != acp {
                             page.acp_offer = acp;
+                            if page.notice == crate::ACP_HINT {
+                                page.notice.clear();
+                            }
                             cx.notify();
                         }
                     })

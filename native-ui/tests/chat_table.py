@@ -6,7 +6,7 @@ from automation import APP
 from chat_links import agent
 from crash import window
 from editor import clipboard, keys
-from flow import ROOT, chat_active, click, drag, screen, wait, x
+from flow import ROOT, click, drag, screen, wait, x
 from hosts import local_service
 from workspace import send
 
@@ -25,7 +25,7 @@ TABLE = """| 名称 | URL | 分类 |
 
 
 def exercise():
-    wait("Chat open", lambda: chat_active() and ready(), timeout=55)
+    wait("Chat open", ready, timeout=55)
     send("show links")
 
     def links():

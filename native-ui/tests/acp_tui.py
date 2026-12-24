@@ -1,9 +1,10 @@
-"""Start an unmodified CLI, open a separate ACP Chat and resume the same CLI."""
+"""Start an unmodified CLI, open a separate ACP conversation and resume the CLI."""
 
 import os
 import shutil
 import subprocess as sp
 from contextlib import closing
+from time import sleep
 
 import classic
 from automation import APP, HOME
@@ -30,6 +31,19 @@ def exercise(api, wid):
     def output():
         return visible(api.call("poll", id=1, after=0, wait=0))
 
+    def switch():
+        """Chat and Terminal in the title bar."""
+        return count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8
+
+    def footer():
+        return screen().crop((390, 838, 760, 866)).tobytes()
+
+    def palette(action):
+        x("key", "ctrl+shift+p")
+        title(wid, "Command palette")
+        x("type", action)
+        x("key", "Return")
+
     title(wid, "Session 1")
     wait(
         "default Bash",
@@ -46,12 +60,16 @@ def exercise(api, wid):
         wait("original TUI", lambda name=name: f"original {name}" in output())
         send("first")
         wait("original input", lambda name=name: f"{name} 1 FIRST" in output())
-        wait(
-            "new Chat action",
-            lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
-        )
+        sleep(1.5)  # The window looks for the foreground program.
+        assert not switch()
+        before = footer()
+        x("key", "F6")
+        wait("where to find ACP", lambda before=before: footer() != before)
+        # The program never saw F6.
+        send("second")
+        wait("untouched input", lambda name=name: f"{name} 2 SECOND" in output())
         assert terminal_active() and len(api.call("list")["sessions"]) == sid - 1
-        click(CHAT_X, 26)
+        palette("chat.acp")
         title(wid, f"Session {sid}")
         wait(f"{name} ACP Chat", ready)
         row = next(
@@ -64,19 +82,26 @@ def exercise(api, wid):
             "agent reported usage",
             lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15,
         )
+        assert not switch()
+        if sid == 2:
+            palette("chat.log")
+            title(wid, f"Session {sid}")
+            wait("connection log", lambda: not ready())
+            click(780, 26)  # Return to Chat
+            wait("Chat again", ready)
+            x("key", "F6")
+            wait("log with F6", lambda: not ready())
+            x("key", "F6")
+            wait("Chat with F6", ready)
         x("key", "ctrl+alt+1")
         title(wid, "Session 1")
         wait("original terminal", terminal_active)
-        send("second")
-        wait("original process", lambda name=name: f"{name} 2 SECOND" in output())
+        send("third")
+        wait("original process", lambda name=name: f"{name} 3 THIRD" in output())
         send("quit")
         wait(
             "shell",
             lambda: "bracketed" in api.call("poll", id=1, after=0, wait=0)["modes"],
-        )
-        wait(
-            "Chat action gone",
-            lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
         )
 
     # Native installers symlink the command to a versioned ELF file.
@@ -84,15 +109,11 @@ def exercise(api, wid):
     shutil.copy("/bin/bash", executable)
     (HOME / "grok").symlink_to(executable)
     send("grok")
-    wait(
-        "versioned native launcher",
-        lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
-    )
+    sleep(1.5)
+    before = footer()
+    x("key", "F6")
+    wait("versioned native launcher", lambda: footer() != before)
     x("key", "ctrl+d")
-    wait(
-        "versioned launcher exited",
-        lambda: count(classic.TEXT, (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
-    )
 
 
 if __name__ == "__main__":

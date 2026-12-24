@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "Keskusteluloki on liian suuri. Tarkista alkuperäinen ohjelma.",
   "Chat log truncated. Check the original program.": "Keskusteluloki on katkaistu. Tarkista alkuperäinen ohjelma.",
   "Chat mode": "Keskustelutila",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "Uusi keskustelu avautuu uudelle välilehdelle. Nykyinen istunto ja luonnos säilyvät tässä.",
   "Chat statusline": "Keskustelun tilarivi",
   "Chat width": "Keskustelun leveys",
   "Chat with {}": "Keskustele: {}",

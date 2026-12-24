@@ -90,7 +90,7 @@ impl Client {
             std::mem::discriminant(&self.mode),
             self.event_draft(),
             self.conversation.hidden_draft(cx).is_some(),
-            self.feed.is_some() || self.acp_offer.is_some(),
+            self.feed.is_some(),
             self.view.watching(),
         )
     }

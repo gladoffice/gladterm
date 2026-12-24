@@ -8,7 +8,7 @@ from pathlib import Path
 
 import classic
 from crash import window
-from flow import CLI, Connection, chat_active, count, screen, terminal_active, wait
+from flow import CLI, Connection, count, screen, terminal_active, wait
 
 from tests.test_acp import STATUS_AGENT
 
@@ -51,7 +51,7 @@ def desktop(name):
 
 def chat():
     # The composer keeps its place when Sessions narrows the pane.
-    return chat_active() and count(classic.ACCENT, (700, 700, 930, 855)) > 440
+    return count(classic.ACCENT, (700, 700, 930, 855)) > 440
 
 
 def frame(api):

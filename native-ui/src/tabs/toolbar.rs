@@ -842,20 +842,10 @@ impl Client {
             );
         }
         let mode = |name, icon, selected: bool| {
-            crate::button::mode(name, icon, 32., selected, cx)
-                .when(selected || self.feed.is_some(), |s| {
-                    s.aria_toggled(selected.into())
-                })
+            crate::button::mode(name, icon, 32., selected, cx).aria_toggled(selected.into())
         };
-        let offer = self
-            .acp_offer
-            .as_ref()
-            .filter(|_| self.feed.is_none() && self.frame.exit.is_none() && !self.view.watching());
-        let name = if offer.is_some() {
-            "Chat starts a new conversation in a new tab. Your current session and draft stay here."
-        } else {
-            "Chat mode"
-        };
+        // A conversation over ACP has no program in its terminal to switch to.
+        let acp = self.is_acp_chat();
         let chat = include_bytes!("../../../assets/chat.svg");
         let terminal = include_bytes!("../../../assets/terminal.svg");
         bar.when(self.view.watching(), |bar| {
@@ -867,20 +857,28 @@ impl Client {
                     })),
             )
         })
-        .when(self.feed.is_some() || offer.is_some(), |bar| {
+        .when(
+            acp && !reading && !matches!(self.mode, Mode::Sleeping),
+            |bar| {
+                bar.child(
+                    button_frame(cx, "Return to Chat", 126., false)
+                        .gap_1()
+                        .child(crate::icons::symbol("chat", chat, 18.))
+                        .child(tr("Return to Chat"))
+                        .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Chat, w, cx))),
+                )
+            },
+        )
+        .when(self.feed.is_some() && !acp, |bar| {
             bar.child(
                 crate::button::switch(3., cx)
                     .child(
-                        mode(name, crate::icons::symbol("chat", chat, 20.), reading).on_click(
-                            cx.listener(move |this, _, w, cx| {
-                                let target = if this.acp_offer.is_some() {
-                                    Handoff::Tab(Action::ForegroundAcp)
-                                } else {
-                                    Handoff::Chat
-                                };
-                                this.request(target, w, cx)
-                            }),
-                        ),
+                        mode(
+                            "Chat mode",
+                            crate::icons::symbol("chat", chat, 20.),
+                            reading,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Chat, w, cx))),
                     )
                     .child(
                         mode(
@@ -977,6 +975,7 @@ impl Tabs {
                 add(side.label(), String::new(), Action::Pin(selected, side));
             }
         }
+        self.acp_rows(&mut menu, selected, cx);
         let close = |target| Some(Handoff::Tab(Action::Close(target)));
         menu.push(tr("Close tab"), "", close(Close::Tab(index)))
             .divider = true;
@@ -999,6 +998,23 @@ impl Tabs {
             );
         }
         self.show_menu(menu, w, cx);
+    }
+
+    /// What a pane offers for ACP. The offer exists only in the active pane.
+    fn acp_rows(&self, menu: &mut Actions<Handoff>, pane: u64, cx: &gpui::App) {
+        let Some((_, page)) = self.pages.iter().find(|(key, _)| *key == pane) else {
+            return;
+        };
+        let page = page.read(cx);
+        let (cmd, action) = if page.offers_acp() {
+            (Cmd::AcpChat, Action::ForegroundAcp)
+        } else if page.is_acp_chat() {
+            (Cmd::ConnectionLog, Action::ConnectionLog(pane))
+        } else {
+            return;
+        };
+        let title = tr(cmd.spec().title);
+        menu.push(title, self.keys.label(cmd), Some(Handoff::Tab(action)));
     }
 
     fn color_rows(
@@ -1039,6 +1055,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let mut menu = Actions::new(position, vec![]);
+        self.acp_rows(&mut menu, id, cx);
         let label = if self.tools.contains_key(&id) {
             "Close view"
         } else {

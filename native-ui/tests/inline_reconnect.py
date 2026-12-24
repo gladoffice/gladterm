@@ -5,7 +5,7 @@ import signal
 
 from acp_fixture import chat, desktop, frame, kill, typing
 from editor import check_draft, check_kept_draft
-from flow import chat_active, click, wait, x
+from flow import click, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -28,7 +28,7 @@ def exercise(daemon, api, wid):
     daemon.send_signal(signal.SIGSTOP)
     try:
         os.waitid(os.P_PID, daemon.pid, os.WSTOPPED)
-        wait("offline", lambda: not chat_active())
+        wait("offline", lambda: not chat())
         kill(group)
     finally:
         daemon.send_signal(signal.SIGCONT)
@@ -42,7 +42,7 @@ def exercise(daemon, api, wid):
     x("type", "never-sent")
     x("key", "Return")
     x("sleep", 0.3)
-    assert not chat_active()
+    assert not chat()
     assert "never-sent" not in visible(frame(api))
     click(400, 500)
     wait("click resumed the shell", lambda: typing(api))

@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "Дневник ћаскања је превелик. Проверите изворни програм.",
   "Chat log truncated. Check the original program.": "Дневник ћаскања је скраћен. Проверите изворни програм.",
   "Chat mode": "Режим ћаскања",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "Ћаскање започиње нов разговор на новој картици. Текућа сесија и нацрт остају овде.",
   "Chat statusline": "Статус ћаскања",
   "Chat width": "Ширина ћаскања",
   "Chat with {}": "Ћаскање са {}",

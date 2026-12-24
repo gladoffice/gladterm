@@ -233,7 +233,7 @@ def inline(api, provider):
     send(f'"{CLI[0]}" inline opencode')
     wait_ready()
     x("key", "F6")
-    wait("diagnostics", terminal_active)
+    wait("diagnostics", lambda: not ready())
     x("key", "ctrl+c")
     back(2)
 

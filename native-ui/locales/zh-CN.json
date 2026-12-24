@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "对话日志过大。请检查原程序。",
   "Chat log truncated. Check the original program.": "对话日志被截断。请检查原程序。",
   "Chat mode": "对话模式",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "将在新标签页中开始新对话，当前会话和草稿会保留在这里。",
   "Chat statusline": "对话状态行",
   "Chat width": "对话宽度",
   "Chat with {}": "与{}对话",
@@ -1676,5 +1675,13 @@
   "Waiting for your answer": "正在等待你的回答",
   "Answer the question above first.": "请先回答上方的问题。",
   "Your answer to “{}” was not sent. Confirm it first.": "你对“{}”的回答尚未发送。请先确认。",
-  "Send feedback": "发送意见"
+  "Send feedback": "发送意见",
+  "New ACP conversation": "新建ACP对话",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "与此终端中的智能体开始独立对话。对话在同一文件夹的新标签页中打开。",
+  "Connection log": "连接日志",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "显示ACP对话连接的只读终端。",
+  "Return to Chat": "返回对话",
+  "Start an agent with ACP in this terminal first": "请先在此终端中启动支持ACP的智能体",
+  "Open a Chat over ACP first": "请先打开一个ACP对话",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右键点击标签页，选择“新建ACP对话”即可与此智能体对话。"
 }

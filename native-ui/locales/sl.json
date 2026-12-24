@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "Dnevnik klepeta je prevelik. Preverite izvirni program.",
   "Chat log truncated. Check the original program.": "Dnevnik klepeta je skrajšan. Preverite izvirni program.",
   "Chat mode": "Način klepeta",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "Klepet začne nov pogovor v novem zavihku. Trenutna seja in osnutek ostaneta tukaj.",
   "Chat statusline": "Stanje klepeta",
   "Chat width": "Širina klepeta",
   "Chat with {}": "Klepet z {}",

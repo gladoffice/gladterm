@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "チャットログが大きすぎます。元のプログラムを確認してください。",
   "Chat log truncated. Check the original program.": "チャットログが切り詰められました。元のプログラムを確認してください。",
   "Chat mode": "チャットモード",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "新しいタブで新しい会話を始めます。現在のセッションと下書きはここに残ります。",
   "Chat statusline": "チャットのステータス行",
   "Chat width": "チャット幅",
   "Chat with {}": "{}とチャット",

@@ -7,7 +7,7 @@ from time import sleep
 from chat_links import agent as agent_program
 from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from crash import window
-from flow import chat_active, focused, wait, x
+from flow import focused, wait, x
 from history_search import copied_result, said
 from workspace import title
 
@@ -223,7 +223,7 @@ def exercise(cli):
     with window(
         cli=[APP, "run", "python3", "--acp", "--", "-c", agent_program("Hi")]
     ) as wid:
-        wait("Chat open", lambda: chat_active() and ready(), timeout=55)
+        wait("Chat open", ready, timeout=55)
         here = ("--window", int(x("getwindowpid", wid)), "--focus")
         cli.text("search", "window", "--conversation", hit["conversation"], *here)
         title(wid, "AI conversations")

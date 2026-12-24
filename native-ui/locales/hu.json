@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "A csevegés naplója túl nagy. Ellenőrizze az eredeti programot.",
   "Chat log truncated. Check the original program.": "A csevegési napló csonkolva lett. Ellenőrizze az eredeti programot.",
   "Chat mode": "Csevegési mód",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "A csevegés új beszélgetést indít új lapon. Az aktuális munkamenet és a piszkozat itt marad.",
   "Chat statusline": "Csevegés állapotsora",
   "Chat width": "Csevegés szélessége",
   "Chat with {}": "Csevegés: {}",

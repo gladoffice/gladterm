@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "對話日誌過大。請檢查原程式。",
   "Chat log truncated. Check the original program.": "對話日誌被截斷。請檢查原程式。",
   "Chat mode": "對話模式",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "將在新標籤頁中開始新對話，當前會話和草稿會保留在這裡。",
   "Chat statusline": "對話狀態行",
   "Chat width": "對話寬度",
   "Chat with {}": "與{}對話",
@@ -1676,5 +1675,13 @@
   "Waiting for your answer": "正在等待你的回答",
   "Answer the question above first.": "請先回答上方的問題。",
   "Your answer to “{}” was not sent. Confirm it first.": "你對“{}”的回答尚未傳送。請先確認。",
-  "Send feedback": "傳送意見"
+  "Send feedback": "傳送意見",
+  "New ACP conversation": "新建ACP對話",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "與此終端中的智慧體開始獨立對話。對話在同一資料夾的新標籤頁中開啟。",
+  "Connection log": "連線日誌",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "顯示ACP對話連線的只讀終端。",
+  "Return to Chat": "返回對話",
+  "Start an agent with ACP in this terminal first": "請先在此終端中啟動支援ACP的智慧體",
+  "Open a Chat over ACP first": "請先開啟一個ACP對話",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右鍵點選標籤頁，選擇“新建ACP對話”即可與此智慧體對話。"
 }

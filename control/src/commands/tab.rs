@@ -137,7 +137,7 @@ commands! {
         /// A shell starts in the folder of the calling terminal. Without --focus the
         /// tab opens in the background. Several calls can run at the same time.
         New "new" Layout on Window focus -> TabPlace, covers [
-            "tab.new", "menu.tab.Launch", "menu.tab.Open", "menu.tab.ForegroundAcp",
+            "tab.new", "menu.tab.Launch", "menu.tab.Open", "menu.tab.ForegroundAcp", "chat.acp",
         ] {
             /// Start an agent from the New menu, such as claude, codex or opencode.
             agent: Option<String> = "--agent NAME",

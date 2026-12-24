@@ -5,7 +5,7 @@ Start with [one local Linux window](guide/README.md#first-launch). Keep your she
 - **Find a command** with Ctrl+Shift+P. Search by label, action ID or shortcut. Ctrl+Shift+X opens Plugins.
 - **Change keys** with Ctrl+Alt+K. Ctrl+Alt+H opens help. Use `gladterm actions` for the action IDs installed with your build.
 - **Keep a program running** with Ctrl+Shift+W and **Keep running**, or choose **Detach pane** in the command palette. Ctrl+Shift+O lists sessions on the active host so you can attach again.
-- **Return to the original screen** with F6 in a managed TUI session. A [live ACP session](extensions/chat.md#live-acp) opens diagnostics instead. If you started a separate Chat from a running TUI, return to its original tab.
+- **Return to the original screen** with F6 in a managed TUI session. A [live ACP session](extensions/chat.md#live-acp) opens diagnostics instead. If you started a separate ACP conversation from a running TUI, return to its original tab.
 
 Jump to [scripts](#port-a-script), [keys](#move-your-key-bindings), [CLI](#control-a-window-from-the-shell), [events](#replace-window-event-handlers), [remote sessions](#move-between-machines) or [terminal behavior](#check-terminal-behavior).
 

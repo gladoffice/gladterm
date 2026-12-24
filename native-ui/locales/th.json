@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "บันทึกแชตใหญ่เกินไป ตรวจสอบโปรแกรมต้นทาง",
   "Chat log truncated. Check the original program.": "บันทึกแชตถูกตัดทอน ตรวจสอบโปรแกรมต้นทาง",
   "Chat mode": "โหมดแชต",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "แชตจะเริ่มบทสนทนาใหม่ในแท็บใหม่ เซสชันและฉบับร่างปัจจุบันจะยังอยู่ที่นี่",
   "Chat statusline": "สถานะแชต",
   "Chat width": "ความกว้างแชต",
   "Chat with {}": "แชตกับ {}",

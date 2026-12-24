@@ -204,7 +204,12 @@ fn older_level(req: &Request) -> Level {
         Request::SendText { .. } | Request::Chat { .. } => Level::Input,
         Request::Perform { action } if super::Placement::chat(*action).is_some() => Level::Input,
         Request::Perform {
-            action: Action::Paste | Action::Primary | Action::DuplicateTab | Action::ReopenTab,
+            action:
+                Action::Paste
+                | Action::Primary
+                | Action::DuplicateTab
+                | Action::ReopenTab
+                | Action::AcpChat,
         } => Level::Input,
         // Closing can end sessions, depending on the settings.
         Request::Perform {

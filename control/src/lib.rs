@@ -124,6 +124,8 @@ catalog! {
         Claude "chat.claude" "New Claude Code" "Launch the original Claude Code with its local event adapter." ["ctrl-shift-a"];
         OpenCode "chat.opencode" "New OpenCode" "Start OpenCode over ACP in a local tab." [];
         Codex "chat.codex" "New Codex" "Launch the original Codex with its local event adapter." ["ctrl-shift-d"];
+        AcpChat "chat.acp" "New ACP conversation" "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder." [];
+        ConnectionLog "chat.log" "Connection log" "Show the read-only terminal of the connection in a Chat over ACP." [];
         Reconnect "session.reconnect" "Reconnect" "Reconnect a disconnected pane to the same host service." [];
     }
     "Workspace" => {

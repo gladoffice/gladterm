@@ -681,6 +681,12 @@ impl Palette {
                 .iter()
                 .filter(|s| crate::platform::unsupported(s.action).is_none())
                 .filter(|s| {
+                    // Few tabs have these, so the palette hides them elsewhere.
+                    self.mode != Cmd::Palette
+                        || !matches!(s.action, Cmd::AcpChat | Cmd::ConnectionLog)
+                        || !self.disabled.contains_key(&s.action)
+                })
+                .filter(|s| {
                     let (title, group) = self.labels(s);
                     hits(format!(
                         "{title} {group} {} {}",

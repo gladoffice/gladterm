@@ -1,6 +1,6 @@
 # Launching other ACP agents
 
-For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. Running an original ACP CLI in the terminal leaves its TUI open. Click **Chat** to start a separate conversation in a new tab.
+For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. Running an original ACP CLI in the terminal leaves its TUI open. Right-click its tab and choose **New ACP conversation** to start a separate conversation in a new tab.
 
 In a local desktop window, hover over **+**. Each time the launcher opens, it checks for installed programs, including Claude Code, Codex and OpenCode. Only executable files appear. Select a destination, then click the agent. An agent whose [terminal program GladTerm recognizes](agents.md#launch-from-the-desktop) starts there. Right-click it and choose **Open in Chat (ACP)** for ACP. Agents with only an ACP command start Chat at once. Hover over the agent to check what a click runs. The menu checks executable paths without running agents or signing you in. It skips the VS Code Copilot installer shim. An executable name alone cannot establish compatibility.
 

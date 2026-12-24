@@ -315,6 +315,12 @@ impl Tabs {
             }
             Reconnect => return (!disconnected).then_some("Available after disconnection"),
             _ if disconnected => return Some("Reconnect this tab first"),
+            AcpChat if !page.is_some_and(Client::offers_acp) => {
+                return Some("Start an agent with ACP in this terminal first");
+            }
+            ConnectionLog if !page.is_some_and(Client::is_acp_chat) => {
+                return Some("Open a Chat over ACP first");
+            }
             Promote if matches!(self.groups[self.group].tree, Tile::Pane(_)) => {
                 return Some("Split a pane first");
             }
@@ -474,6 +480,10 @@ impl Tabs {
 
             Claude | Codex | OpenCode => {
                 self.connect(None, Placement::chat(cmd).unwrap(), w, cx);
+            }
+            AcpChat => self.perform_action(super::Action::ForegroundAcp, w, cx),
+            ConnectionLog => {
+                self.perform_action(super::Action::ConnectionLog(self.terminal().0), w, cx)
             }
             Reconnect => self.reconnect(w, cx),
             FilesIcons | FilesList | FilesDetails | FilesHidden => {

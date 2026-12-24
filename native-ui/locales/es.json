@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "El registro del chat es demasiado grande. Comprueba el programa original.",
   "Chat log truncated. Check the original program.": "Se truncó el registro del chat. Comprueba el programa original.",
   "Chat mode": "Modo de chat",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "El chat inicia una conversación en una pestaña nueva. La sesión actual y el borrador se quedan aquí.",
   "Chat statusline": "Estado del chat",
   "Chat width": "Ancho del chat",
   "Chat with {}": "Chatear con {}",

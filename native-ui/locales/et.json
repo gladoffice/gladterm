@@ -161,7 +161,6 @@
   "Chat log too large. Check the original program.": "Vestluse logi on liiga suur. Kontrolli algset programmi.",
   "Chat log truncated. Check the original program.": "Vestluse logi on kärbitud. Kontrolli algset programmi.",
   "Chat mode": "Vestlusrežiim",
-  "Chat starts a new conversation in a new tab. Your current session and draft stay here.": "Vestlus avab uuel kaardil uue vestluse. Praegune seanss ja mustand jäävad siia.",
   "Chat statusline": "Vestluse olekurida",
   "Chat width": "Vestluse laius",
   "Chat with {}": "Vestlus agendiga {}",

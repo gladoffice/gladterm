@@ -57,6 +57,8 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `chat.claude` | ctrl-shift-a | **New Claude Code** Launch the original Claude Code with its local event adapter. |
 | `chat.opencode` |  | **New OpenCode** Start OpenCode over ACP in a local tab. |
 | `chat.codex` | ctrl-shift-d | **New Codex** Launch the original Codex with its local event adapter. |
+| `chat.acp` |  | **New ACP conversation** Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder. |
+| `chat.log` |  | **Connection log** Show the read-only terminal of the connection in a Chat over ACP. |
 | `session.reconnect` |  | **Reconnect** Reconnect a disconnected pane to the same host service. |
 
 ## Workspace

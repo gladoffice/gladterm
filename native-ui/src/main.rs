@@ -66,6 +66,8 @@ use wire::{Access, Foreground, Frame, View};
 const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
 const COMPOSING: &str = "Finish composing or press Escape first.";
+const ACP_HINT: &str =
+    "Right-click the tab and choose New ACP conversation to chat with this agent.";
 
 enum Projection {
     Resolving {
@@ -231,10 +233,23 @@ impl Client {
         self.resize(window, cx);
     }
 
+    /// Its terminal is only the log of the connection.
+    fn is_acp_chat(&self) -> bool {
+        self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
+    }
+
+    /// The program in this terminal can also start a new conversation over ACP.
+    fn offers_acp(&self) -> bool {
+        self.acp_offer.is_some()
+            && self.feed.is_none()
+            && self.frame.exit.is_none()
+            && !self.view.watching()
+    }
+
     fn terminal_help(&self) -> &'static str {
         if self.view.watching() {
             "Watching only   ·   Select to copy   ·   Take control to type"
-        } else if self.chat.as_ref().is_some_and(|c| c.harness.is_acp()) {
+        } else if self.is_acp_chat() {
             "ACP diagnostics   ·   Read only   ·   F6   Return to Chat"
         } else {
             ""
@@ -692,12 +707,11 @@ impl Client {
                 self.keyboard_switch(Handoff::Terminal, window, cx)
             }
             "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
-            "f6" if self.acp_offer.is_some()
-                && self.chat.is_none()
-                && !e.is_held
+            "f6" if self.offers_acp()
+                && matches!(self.mode, Mode::Terminal)
                 && !k.modifiers.shift =>
             {
-                self.keyboard_switch(Handoff::Tab(Action::ForegroundAcp), window, cx)
+                self.status(ACP_HINT, cx)
             }
             "f6" if self.feed.is_none() && matches!(self.mode, Mode::Terminal) => {
                 return self.terminal_key(e, window, cx);

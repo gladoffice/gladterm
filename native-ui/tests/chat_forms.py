@@ -1,0 +1,382 @@
+"""Answer the dialogs of a local stand-in for Claude Code with forms in Chat."""
+
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+
+import classic
+from automation import APP, BASH
+from chat_recovery import ordinary_service
+from crash import window
+from flow import (
+    CHAT_X,
+    chat_active,
+    click,
+    count,
+    terminal_active,
+    terminal_selected,
+    wait,
+    x,
+)
+
+# Draws the dialogs of Claude Code 2.1.358 and reacts to the keys that their
+# footers name. Everything it receives and answers goes to a file.
+AGENT = r"""
+import json, os, signal, sys, tty
+
+DIM, BLUE, GREEN, INVERSE, END = "\x1b[2m", "\x1b[34m", "\x1b[32m", "\x1b[1;7m", "\x1b[0m"
+OTHER, CHANGE = "Type something else", "Tell Claude what to change"
+ONE = {"title": "Lunch", "question": "What do you want to eat today?",
+       "options": [("Noodles", "Hot, with an egg"), ("Rice", "Ready in ten minutes")]}
+MANY = {"title": "工具", "question": "平时用哪些工具？", "several": True,
+        "options": [("搜索", "查找文件"), ("编辑器", "修改文件"), ("终端", "运行命令")]}
+PLAN = {"question": "Would you like to proceed?", "plan": True, "options": [
+    ("Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session", ""),
+    ("Yes, manually approve edits", "")]}
+DIALOGS = {"one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "stuck": [ONE]}
+
+
+class Dialog:
+    def __init__(self, name):
+        self.name, self.pages = name, DIALOGS[name]
+        self.tab = self.row = 0
+        self.checked = [set() for _ in self.pages]
+        self.text = ["" for _ in self.pages]
+        self.answers = [None for _ in self.pages]
+        self.done = None
+
+    @property
+    def summary(self):
+        return self.tab == len(self.pages)
+
+    @property
+    def page(self):
+        return self.pages[self.tab]
+
+    def rows(self):
+        if self.summary:
+            return 2
+        return len(self.page["options"]) + 1 + bool(self.page.get("several"))
+
+    def typing(self):
+        return not self.summary and self.row == len(self.page["options"])
+
+    def answer(self):
+        page, text = self.page, self.text[self.tab]
+        if not page.get("several"):
+            return text if self.typing() else page["options"][self.row][0]
+        labels = [page["options"][i][0] for i in sorted(self.checked[self.tab])]
+        return ", ".join(labels + [text] * bool(text))
+
+    def advance(self, answer):
+        if self.summary:
+            self.done = self.answers if self.row == 0 else "cancelled"
+            return
+        self.answers[self.tab] = answer
+        self.tab, self.row = self.tab + 1, 0
+        if len(self.pages) == 1:
+            self.tab, self.done = 0, self.answers
+
+    def key(self, key):
+        text = self.typing() and self.text[self.tab]
+        if key == "\x1b":
+            self.done = "cancelled"
+        elif key in ("\x1b[A", "\x1b[B") and self.name != "stuck":
+            self.row = max(0, min(self.rows() - 1, self.row + (1 if key[-1] == "B" else -1)))
+        elif key in ("\x1b[C", "\x1b[D") and len(self.pages) > 1 and not text:
+            self.tab = max(0, min(len(self.pages), self.tab + (1 if key[-1] == "C" else -1)))
+            self.row = 0
+        elif key == "\x1b[Z" and self.page.get("plan") and text:
+            self.done = "approved: " + text
+        elif key == "\r" and not (self.typing() and not text):
+            several = not self.summary and self.page.get("several")
+            if not several or self.row == self.rows() - 1:
+                self.advance(None if self.summary else self.answer())
+        elif self.typing() and key.isprintable():
+            self.text[self.tab] += key
+        elif key == " " and not self.summary and self.row < len(self.page["options"]):
+            self.checked[self.tab] ^= {self.row}
+
+    def tabs(self):
+        names = [page["title"] + (" ✔" if done else "") for page, done in zip(self.pages, self.answers)]
+        cells = [f" {name} " for name in [*names, "Submit"]]
+        cells[self.tab] = INVERSE + cells[self.tab] + END
+        return "  Ask " + " ".join(cells)
+
+    def lines(self, cols):
+        single = len(self.pages) == 1
+        plan = not self.summary and self.page.get("plan")
+        switch = "" if single else "←/→ to switch · "
+        if self.summary:
+            yield "─" * cols
+            yield self.tabs()
+            yield ""
+            for page, answer in zip(self.pages, self.answers):
+                yield f"  {page['title']}:  {answer}"
+            yield ""
+            for i, label in enumerate(["Submit answers", "Cancel"]):
+                yield f"  {self.arrow(i)}{i + 1}. {label}"
+            yield ""
+            yield f"  ↑/↓ to navigate · {switch}enter to select · esc to cancel"
+            return
+        page, text = self.page, self.text[self.tab]
+        several = page.get("several")
+        if plan:
+            yield " Here is Claude's plan:"
+            yield "  " + "─" * (cols - 4)
+            yield f"   {page['question']}"
+            yield ""
+        else:
+            yield "─" * cols
+            yield f"  \x1b[1mAsk {END}· {page['title']}" if single else self.tabs()
+            yield ""
+            yield f"  {DIM}│ {END}{page['question']}" if single else f"  {page['question']}"
+        base = "   " if plan else "  "
+        for i, (label, detail) in enumerate(page["options"]):
+            box = f"[{'✔' if i in self.checked[self.tab] else ' '}] " if several else ""
+            tick = f"{GREEN} ✔{END}" if not several and self.answers[self.tab] == label else ""
+            yield f"{base}{self.arrow(i)}{i + 1}. {box}{label}{tick}"
+            if detail:
+                yield base + " " * (9 if several else 5) + detail
+        last = len(page["options"])
+        box = f"[{'✔' if text else ' '}] " if several else ""
+        yield f"{base}{self.arrow(last)}{last + 1}. {box}{text or (CHANGE if plan else OTHER)}"
+        if several:
+            finish = "Submit" if single else "Next"
+            yield f"  {self.arrow(last + 1)}   {finish}"
+        if plan:
+            yield "        shift+tab to approve with this feedback"
+            yield ""
+            yield "   ctrl+g to edit in Editor · ~…/calm-lake-of-f00.md · esc to cancel"
+            return
+        yield ""
+        if self.typing() and text:
+            yield "  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Editor · esc to cancel"
+        else:
+            action = "space to toggle" if several else "enter to select"
+            yield f"  ↑/↓ to navigate · {switch}{action} · esc to cancel"
+
+    def arrow(self, row):
+        return f"{BLUE}❯{END} " if row == self.row else "  "
+
+
+dialog = None
+
+
+def draw(*_):
+    cols = os.get_terminal_size(1).columns
+    if dialog:
+        text = "\x1b[?25l" + "\r\n".join(["● Earlier output", *dialog.lines(cols)])
+    else:
+        line = "─" * cols
+        text = f"{line}\r\n\x1b[1m❯{END}\u00a0\r\n{line}\x1b[2;3H\x1b[?25h"
+    # One update per frame, as Claude does.
+    os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{text}\x1b[?2026l".encode())
+
+
+def keys(data):
+    while data:
+        size = 3 if data.startswith("\x1b[") else 1
+        if data[0].isprintable() and data != " ":
+            size = len(data)
+        yield data[:size]
+        data = data[size:]
+
+
+def note(**row):
+    with open("events", "a") as file:
+        file.write(json.dumps(row) + "\n")
+
+
+def opened(*_):
+    global dialog
+    dialog = Dialog(open("dialog").read())
+    draw()
+
+
+def closed(*_):
+    global dialog
+    dialog = None
+    draw()
+
+
+def main():
+    global dialog
+    tty.setraw(0)
+    signal.signal(signal.SIGWINCH, draw)
+    signal.signal(signal.SIGUSR1, opened)
+    signal.signal(signal.SIGUSR2, closed)
+    draw()
+    note(ready=True)
+    while data := os.read(0, 4096):
+        for key in keys(data.decode()):
+            note(key=key)
+            if dialog:
+                dialog.key(key)
+                if dialog.done is not None:
+                    done, dialog = dialog.done, None
+                    note(done=done)
+        draw()
+
+
+if __name__ == "__main__":
+    main()
+"""
+
+
+def exercise(api):
+    home = Path.home()
+    work = home / "forms"
+    work.mkdir()
+    program = home / "claude"
+    shutil.copy("/usr/bin/python3", program)
+    script = work / "agent.py"
+    script.write_text(AGENT)
+    claude = home / ".claude"
+    project = claude / "projects" / re.sub("[^A-Za-z0-9]", "-", str(work))
+    for folder in (project, claude / "sessions", claude / "plans"):
+        folder.mkdir(parents=True, exist_ok=True)
+    log = project / "f00.jsonl"
+    log.write_text(
+        json.dumps({"type": "user", "message": {"content": "Ask me"}}) + "\n"
+    )
+    plan = claude / "plans/calm-lake-of-f00.md"
+    plan.write_text("# Paint the boat\n\n1. Sand it\n2. Paint it\n")
+    events = work / "events"
+
+    def notes(kind):
+        rows = (
+            map(json.loads, events.read_text().splitlines()) if events.exists() else []
+        )
+        return [row[kind] for row in rows if kind in row]
+
+    def foreground():
+        target = api.call("foreground", id=1).get("target")
+        return target and target["program"] == "claude" and target["group"]
+
+    def report(status, waiting=None):
+        row = {
+            "pid": pid,
+            "procStart": start,
+            "sessionId": "f00",
+            "cwd": str(work),
+            "status": status,
+        }
+        if waiting:
+            row["waitingFor"] = waiting
+        new = home / "status"
+        new.write_text(json.dumps(row))
+        new.replace(claude / "sessions" / f"{pid}.json")
+
+    def form():
+        """Only a form has a large area of this color above the composer."""
+        return count(classic.PANEL, (20, 120, 920, 700)) > 30000
+
+    def ask(name, waiting="input needed"):
+        (work / "dialog").write_text(name)
+        os.kill(pid, 10)
+        report("waiting", waiting)
+        wait(f"form of {name}", form)
+        x("key", "Tab")
+
+    def done(answer):
+        count_before = len(answers)
+        wait("answer", lambda: len(notes("done")) > count_before)
+        assert notes("done")[-1] == answer, notes("key")
+        answers.append(answer)
+        report("idle")
+        wait("form closed", lambda: not form())
+        x("key", "ctrl+shift+e")
+
+    answers = []
+    with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
+        wait("shell", terminal_active)
+        x("type", f"{program} -I {script}")
+        x("key", "Return")
+        pid = wait("plain Claude", foreground)
+        wait("its prompt", lambda: notes("ready"))
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        start = stat.rpartition(")")[2].split()[19]
+        report("idle")
+        wait("Chat offered for it", terminal_selected)
+        click(CHAT_X, 26)
+        wait("Chat", chat_active)
+
+        # Enter chooses the marked row first and confirms it the second time.
+        ask("one")
+        x("key", "Down", "Return")
+        assert notes("key") == []
+        x("key", "Return")
+        done(["Rice"])
+        assert notes("key") == ["\x1b[B", "\r"]
+
+        # Digits only change the form. Typed text checks its own box.
+        ask("many")
+        x("key", "1", "3", "4")
+        x("type", "red, green")
+        x("key", "Return")
+        done(["搜索, 终端, red, green"])
+        row = {
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "q"}]},
+            "toolUseResult": {
+                "questions": [{"question": "平时用哪些工具？", "multiSelect": True}],
+                "answers": {"平时用哪些工具？": "搜索"},
+            },
+        }
+        with log.open("a") as file:
+            file.write(json.dumps(row) + "\n")
+
+        # Each question takes its own confirmation, and one can be revised.
+        ask("tabs")
+        x("key", "1", "Return")
+        wait("second question", lambda: notes("key")[-1] == "\r")
+        wait("its form", form)
+        x("key", "Left")
+        wait("back at the first question", lambda: notes("key")[-1] == "\x1b[D")
+        wait("the first form", form)
+        x("sleep", "0.5", "key", "2", "Return")
+        wait("changed answer", lambda: notes("key")[-1] == "\r")
+        x("sleep", "0.5", "key", "2", "Return")
+        x("sleep", "1.5", "key", "Return")
+        done(["Rice", "编辑器"])
+
+        # Nothing is chosen in advance. Escape cancels in the program.
+        ask("plan", "permission prompt")
+        before = len(notes("key"))
+        x("key", "3")
+        x("type", "Use blue")
+        x("key", "Return")
+        done(["Use blue"])
+        assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "Use blue", "\r"]
+        ask("one")
+        x("key", "Escape")
+        done("cancelled")
+
+        # One key without its effect ends the attempt.
+        ask("stuck")
+        before = len(notes("key"))
+        x("key", "2", "Return")
+        wait("original prompt instead", lambda: not form())
+        assert notes("key")[before:] == ["\x1b[B"]
+        os.kill(pid, 12)
+        report("idle")
+
+        # Without its file a plan stays in the original prompt.
+        plan.unlink()
+        (work / "dialog").write_text("plan")
+        os.kill(pid, 10)
+        report("waiting", "permission prompt")
+        x("sleep", "1.5")
+        assert not form()
+        assert notes("done") == answers
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    with ordinary_service() as api:
+        exercise(api)
+    print("Answered a choice, boxes, tabs and a plan, and cancelled a question.")

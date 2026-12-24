@@ -160,7 +160,7 @@ class Panes(unittest.TestCase):
             palette(wid, "pane.split_right", "Session 4")
             # The title changes before the split is painted.
             wait(
-                "painted split", lambda: count((17, 17, 17), (200, 56, 340, 82)) > 3000
+                "painted split", lambda: count(classic.PANEL, (200, 56, 340, 82)) > 3000
             )
             drag(106, 26, 1080, 26)
             wait(
@@ -221,7 +221,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 2")
             # The title changes before the tabs above the stack are painted.
             wait(
-                "painted stack", lambda: count((17, 17, 17), (400, 56, 600, 82)) > 5000
+                "painted stack", lambda: count(classic.PANEL, (400, 56, 600, 82)) > 5000
             )
             click(60, 68)
             title(wid, "Session 1")

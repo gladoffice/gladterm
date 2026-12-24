@@ -26,7 +26,7 @@
       "type": "string",
       "title": "Color scheme",
       "description": "Apply a palette or edit individual colors. See gladterm theme list.",
-      "default": "classic"
+      "default": "graphite-gray"
     },
     "terminal_theme": {
       "type": "string",

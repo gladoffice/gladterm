@@ -3,11 +3,12 @@
 import subprocess as sp
 from time import sleep
 
+import classic
 from builtin_views import file_row
 from cli import HOME, main
 from flow import ROOT, count, drag, screen, wait, x
 
-ACCENT = (102, 204, 255)
+ACCENT = classic.ACCENT
 WORK = HOME.resolve() / "work"
 URIS = HOME / "uris"
 SOURCE = """

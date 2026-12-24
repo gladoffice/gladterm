@@ -33,7 +33,7 @@ impl Layer {
     }
     pub fn default_id(self) -> &'static str {
         match self {
-            Self::Ui => "classic",
+            Self::Ui => "graphite-gray",
             Self::Terminal => "gladterm",
             Self::Editor => FOLLOW,
         }

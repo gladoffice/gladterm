@@ -245,7 +245,8 @@ function token(text) {
   const modes = studio.querySelectorAll<HTMLButtonElement>('.modes button');
   let mode = 'dark';
   function paint() {
-    scheme.options[0].textContent = mode === 'light' ? 'Classic White' : 'Classic Black';
+    scheme.querySelector('[value=Classic]')!.textContent =
+      mode === 'light' ? 'Classic White' : 'Classic Black';
     const { ui } = palette.get(scheme.value)[mode];
     const { terminal } = palette.get(term.value)[mode];
     const { editor } = palette.get(edit.value || term.value)[mode];

@@ -800,7 +800,9 @@ test('preview the real editor and terminal palettes, then copy the three-pane Lu
   await expect(edit.locator('option').nth(1)).toHaveText('GladTerm');
   await expect(sample.locator('.keyword').first()).toHaveCSS('color', 'rgb(250, 132, 144)');
   await studio.getByLabel('Light theme').click();
-  await expect(scheme.locator('option:checked')).toHaveText('Classic White');
+  await expect(scheme.locator('option:checked')).toHaveText('Graphite Gray');
+  await expect(scheme.locator('option').nth(1)).toHaveText('Sky');
+  await expect(scheme.locator('option').nth(2)).toHaveText('Classic White');
   await expect(sample).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await shared.uncheck();
   await expect(sample).toHaveCSS('background-color', 'rgb(248, 251, 255)');
@@ -867,10 +869,10 @@ test('follow the system until a visitor chooses a site theme, independently of t
   await page.goto('/');
   const root = page.locator('html');
   await expect(root).toHaveCSS('color-scheme', 'dark');
-  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(27, 27, 27)');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveCSS('color-scheme', 'light');
-  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(27, 27, 27)');
   await page.getByLabel('Use light demo colors').click();
   await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.locator('#fonts .cjk')).toHaveCSS(

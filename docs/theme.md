@@ -14,7 +14,7 @@ Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to
 
 Switching modes keeps the current scheme, including an unsaved selection. For example, choose **Ember** in Dark and switch to Light to preview the light version of **Ember**. Editing an individual color makes the scheme **Custom**. Each mode keeps its own custom colors. **Cancel** discards changes to both modes.
 
-1. Open **Color scheme** with **Alt+1** and choose **Classic Black** (**Classic White** in light mode), **Sky**, **Graphite Gray**, **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Classic is the default in both modes. This controls window and Chat colors. Choose the terminal and editor separately.
+1. Open **Color scheme** with **Alt+1** and choose **Graphite Gray**, **Sky**, **Classic Black** (**Classic White** in light mode), **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Graphite Gray is the default in both modes. This controls window and Chat colors. Choose the terminal and editor separately.
 2. Click the pencil next to the palette you want to edit. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
 4. Lower **Background opacity** to see the desktop through pane backgrounds after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
@@ -151,7 +151,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 ```json
 {
   "appearance": "dark",
-  "color_scheme": "classic",
+  "color_scheme": "graphite-gray",
   "terminal_theme": "gladterm",
   "editor_theme": "follow_terminal",
   "file_icons": "material",

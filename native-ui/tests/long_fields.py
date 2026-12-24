@@ -2,6 +2,7 @@
 
 import unittest
 
+import classic
 from flow import Desktop, capture, click, paste, screen, wait, x
 from workspace import title
 
@@ -31,7 +32,7 @@ class LongFields(Desktop):
                 title(wid, name)
                 wait(
                     "search window painted",
-                    lambda edge=(400, top - 8): screen().getpixel(edge) != (0, 0, 0),
+                    lambda edge=(400, top - 8): screen().getpixel(edge) != classic.BACKGROUND,
                 )
                 x("sleep", 0.3)
                 before = screen()

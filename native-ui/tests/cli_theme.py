@@ -26,7 +26,7 @@ def saved():
 
 def read(cli):
     listing = cli.json("theme", "list")
-    assert listing["mode"] == "dark" and listing["interface"] == "classic"
+    assert listing["mode"] == "dark" and listing["interface"] == "graphite-gray"
     assert listing["terminal"] == "gladterm" and listing["editor"] == "follow_terminal"
     github = next(t for t in listing["themes"] if t["theme"] == "github")
     assert github["source"] == "builtin" and github["used_by"] == []
@@ -94,7 +94,7 @@ def change(cli):
     cli.fails(USAGE, "theme", "delete", "github", "--yes")
     cli.fails(USAGE, "theme", "delete", "Mine")
     cli.text("theme", "delete", "Mine", "--yes")
-    assert saved()["color_scheme"] == "classic"
+    assert saved()["color_scheme"] == "graphite-gray"
     cli.text("theme", "delete", "Mine (2)", "--yes")
     assert not list(THEMES.iterdir())
     cli.text("theme", "reset")

@@ -97,7 +97,7 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 
 | Task | Where to start |
 |---|---|
-| Choose colors | **Settings → Appearance** starts with **Classic Black**, **GladTerm** and **Follow terminal**. Each of the 17 theme pairs has a light and a dark variant. Switch modes without losing the selected pair. |
+| Choose colors | **Settings → Appearance** starts with **Graphite Gray**, **GladTerm** and **Follow terminal**. Each of the 17 theme pairs has a light and a dark variant. Switch modes without losing the selected pair. |
 | Match pane backgrounds | **Always use scheme background** is on by default. Turn it off to see each theme’s own background. GladTerm keeps the terminal and editor backgrounds identical in both modes. |
 | Share a palette | Use **Edit colors** to save, import or export a [custom palette](docs/theme.md#save-and-exchange-colors). GladTerm reads themes from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. |
 | Change file icons | **File icon theme** in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. [Import or export](docs/theme.md#file-icon-themes) VS Code icon extensions. |

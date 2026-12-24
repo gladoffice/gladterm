@@ -1,13 +1,28 @@
-"""Expected GPUI colors of Classic Black, the default dark scheme."""
+"""Expected GPUI colors of the default dark scheme."""
 
-ACCENT = (102, 204, 255)
-SELECTED = (34, 54, 64)
-HOVER = (28, 41, 47)
-CONTROL = (41, 41, 41)
-TOOLBAR = (24, 24, 24)
-BACKGROUND = (0, 0, 0)
-PANEL = (17, 17, 17)
-COMPOSER = (24, 24, 24)
+import json
+from pathlib import Path
+
+BUILTINS = Path(__file__).parents[1] / "src/theme/builtins.json"
+UI = {
+    name: tuple(bytes.fromhex(color[1:]))
+    for name, color in json.loads(BUILTINS.read_bytes())[0][1]["dark"]["ui"].items()
+}
+
+
+def mix(base, other, percent):
+    pairs = zip(base, other, strict=True)
+    return tuple((a * (100 - percent) + b * percent) // 100 for a, b in pairs)
+
+
+ACCENT = UI["accent"]
+CONTROL = UI["tab"]
+TOOLBAR = UI["toolbar"]
+BACKGROUND = UI["background"]
+PANEL = UI["status"]
+COMPOSER = UI["composer"]
+SELECTED = mix(PANEL, ACCENT, 20)
+HOVER = mix(PANEL, ACCENT, 13)
 
 # The GladTerm terminal and editor are independent of the window colors.
 TERMINAL = (17, 21, 31)
@@ -22,8 +37,6 @@ KEYWORD = (250, 132, 144)
 
 
 def theme(config, key):
-    import json
-
     name = json.loads(config.read_bytes())[key].removeprefix("user:")
     return json.loads(
         (config.parent / "themes" / f"{name}.gladtheme.json").read_bytes()
@@ -31,12 +44,7 @@ def theme(config, key):
 
 
 def custom(config, ui, editor):
-    import json
-    from pathlib import Path
-
-    palettes = dict(
-        json.loads((Path(__file__).parents[1] / "src/theme/builtins.json").read_bytes())
-    )
+    palettes = dict(json.loads(BUILTINS.read_bytes()))
     pair = palettes["gladterm"]
     pair["name"] = "Example"
     for mode in ("light", "dark"):

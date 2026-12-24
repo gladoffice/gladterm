@@ -97,7 +97,7 @@ cargo build --release --locked
 
 | 操作 | 用法 |
 |---|---|
-| 选择颜色 | **设置→外观**默认使用**经典黑**、**GladTerm**和**跟随终端**。17组主题都有深浅两种版本，切换模式会保留已选的主题组合。 |
+| 选择颜色 | **设置→外观**默认使用**石墨灰**、**GladTerm**和**跟随终端**。17组主题都有深浅两种版本，切换模式会保留已选的主题组合。 |
 | 统一背景 | 默认勾选**始终使用配色方案背景**。取消勾选后，终端和编辑器恢复各自的主题背景。GladTerm主题下两者的背景在深浅模式中都保持一致。 |
 | 分享配色 | 通过**编辑颜色**保存、导入或导出[自定义主题](docs/theme.md#save-and-exchange-colors)。支持导入VS Code、Zed、iTerm2、Ghostty、Kitty、Alacritty、WezTerm、Windows Terminal、Sublime Text、TextMate和JetBrains的主题。 |
 | 更换文件图标 | **设置→外观**中的**文件图标主题**有Material、Catppuccin、Symbols和Seti可选，也可以[导入或导出](docs/theme.md#file-icon-themes)VS Code图标扩展。 |

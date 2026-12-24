@@ -401,7 +401,7 @@ def exercise(api):
         for index, (name, rgb) in enumerate(
             [
                 ("Sky", (16, 21, 30)),
-                ("Graphite Gray", (27, 27, 27)),
+                ("Classic Black", (0, 0, 0)),
                 ("Orchid", (23, 20, 32)),
                 ("Ember", (35, 28, 26)),
                 ("Deep Brown", (15, 8, 4)),
@@ -415,7 +415,7 @@ def exercise(api):
             x("key", "alt+1", "Home", *(["Down"] * index), "Return")
             x("key", "alt+2", "Home", *(["Down"] * 5), "Return")
             wait(name, lambda rgb=rgb: count(rgb, (588, 314, 626, 352)) > 500)
-        x("key", "alt+1", "Home", "Return")
+        x("key", "alt+1", "Home", "Down", "Down", "Return")
         wait(
             "pure black preview", lambda: count((0, 0, 0), (230, 405, 566, 452)) > 5000
         )

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import keys
 from flow import CLI, click, count, return_to_main, screen, title, wait, x
@@ -20,7 +21,7 @@ def warning_visible():
 
 def review_ready():
     # Choices replace the foreground check. Input before that is lost.
-    return count((102, 204, 255), (390, 300, 750, 800)) > 2000
+    return count(classic.ACCENT, (390, 300, 750, 800)) > 2000
 
 
 def click_end():

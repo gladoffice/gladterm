@@ -44,9 +44,11 @@ To use the ZIP, extract its folder to a place you can write to and open `gladter
 
 Run the new installer over the old version. If the session service is running, the installer asks what to do.
 
-- **Keep all sessions running** is the default. The installer moves the programs in use aside as `*.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch the service, end your sessions and run `gladterm stop`. The next update removes the old files.
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch the service, end your sessions and run `gladterm stop`. The next update removes the old files.
 - **End all sessions** also ends the programs in them. If a session does not end, no files change.
 - **Cancel** changes nothing.
+
+The installer asks before it replaces a newer version. A silent installation replaces it without a question.
 
 Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself.
 
@@ -74,13 +76,6 @@ The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupc
 The uninstaller `unins000.exe` accepts `/VERYSILENT /SUPPRESSMSGBOXES`. Without a window it never ends sessions on its own. It changes nothing and exits with an error while GladTerm runs. Add `/SESSIONS=end` to end sessions. Open windows still stop it. `/DELETEDATA` also deletes settings and history.
 
 An update keeps the earlier folder and options.
-
-The desktop is a project of its own. Build it and put it next to the other programs. Then start `gladterm.exe` or `gladterm-ui.exe`.
-
-```powershell
-cargo build --release --locked --manifest-path native-ui/Cargo.toml
-copy native-ui\target\release\gladterm-ui.exe target\release\
-```
 
 ## Desktop
 
@@ -196,7 +191,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 
 ### How a package is made
 
-A push to a branch builds x64 only. A manual run of the [workflow](../.github/workflows/windows-package.yml) also builds and tests ARM64. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the package of the last successful run on that branch, with its window and session open.
+The [workflow](../.github/workflows/windows-package.yml) runs only on demand and for a release. A manual run builds and tests both CPUs or the one you choose. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the package of the last successful run on that branch, with its window and session open.
 
 `--placeholder all` packages stand-ins in place of every program, `--placeholder desktop` only for the desktop. Both test the installer when a program does not build. Add any further file to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
 

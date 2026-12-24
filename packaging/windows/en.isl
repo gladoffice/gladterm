@@ -2,6 +2,7 @@
 PathTask=Add the gladterm command to PATH
 FolderTask=Add "Open in GladTerm" to the menu of folders
 OpenFolder=Open in GladTerm
+Older=GladTerm %1 is installed. This installer has the older version %2.%n%nReplace the newer version?
 SessionsTitle=Sessions Are Running
 SessionsSubtitle=What should happen to your terminal sessions?
 SessionsText=GladTerm keeps your terminal sessions in a background service that is running now. The update can leave it alone.

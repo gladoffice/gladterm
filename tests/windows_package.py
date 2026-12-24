@@ -194,14 +194,28 @@ def test_update(package):
     assert value("Environment", "Path")[0].count("GladTerm") == 1
 
     end()
+    mine = APP / "mine.old-1"
+    mine.write_text("mine")
     package.install()
-    assert not list(APP.glob("*.old-*"))
+    assert list(APP.glob("*.old-*")) == [mine]
 
     start()
     package.install("/SESSIONS=end")
     assert not services()
-    assert not list(APP.glob("*.old-*"))
+    assert list(APP.glob("*.old-*")) == [mine]
+    mine.unlink()
     package.install("/SESSIONS=unknown", code=1)
+
+    # A program of Windows stands in for a newer version.
+    program = APP / "gladterm.exe"
+    shutil.copy(Path(os.environ["WINDIR"]) / "System32/cmd.exe", program)
+    newer = program.read_bytes()
+    with subprocess.Popen([package.setup, "/LANG=en"]) as setup:
+        press("Setup", "No")
+        assert setup.wait(30) != 0
+    assert program.read_bytes() == newer
+    package.install()
+    assert program.read_bytes() != newer
 
 
 def test_folder_menu(package):
@@ -287,18 +301,21 @@ def test_uninstall(package):
     for file in settings:
         file.parent.mkdir(exist_ok=True)
         file.write_text("mine")
-    (APP / "mine.txt").write_text("mine")
+    mine = [APP / "mine.old-1", APP / "mine.txt"]
+    for file in mine:
+        file.write_text("mine")
     start()
     assert package.uninstall() != 0
     assert services() and entry() and SHORTCUT.exists()
     assert package.uninstall("/SESSIONS=end") == 0
     wait("the uninstaller", lambda: not (APP / "unins000.exe").exists())
     assert not services()
-    assert [path.name for path in APP.iterdir()] == ["mine.txt"]
+    assert sorted(APP.iterdir()) == mine
     assert entry() is None and not SHORTCUT.exists()
     assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
     assert all(file.read_text() == "mine" for file in settings)
-    (APP / "mine.txt").unlink()
+    for file in mine:
+        file.unlink()
 
     package.install()
     assert package.uninstall("/DELETEDATA") == 0

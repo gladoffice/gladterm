@@ -81,6 +81,7 @@ LaunchProgram=執行%1
 PathTask=將gladterm命令新增到PATH
 FolderTask=在資料夾選單中新增“在GladTerm中開啟”
 OpenFolder=在GladTerm中開啟
+Older=已安裝GladTerm %1。此安裝程式包含較舊的版本%2。%n%n要替換較新的版本嗎？
 SessionsTitle=會話正在執行
 SessionsSubtitle=如何處理您的終端會話？
 SessionsText=GladTerm在後臺服務中保留您的終端會話，該服務正在執行。更新可以不影響它。

@@ -59,7 +59,7 @@ Name: "folder"; Description: "{cm:FolderTask}"; Flags: unchecked
 
 [InstallDelete]
 ; Programs that earlier updates moved aside. Those still running stay.
-Type: files; Name: "{app}\*.old-*"
+Type: files; Name: "{app}\gladterm*.exe.old-*"
 
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
@@ -90,7 +90,7 @@ Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gla
 Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: files; Name: "{app}\*.old-*"
+Type: files; Name: "{app}\gladterm*.exe.old-*"
 ; Setup leaves a folder that existed before the installation.
 Type: dirifempty; Name: "{app}"
 
@@ -201,12 +201,33 @@ begin
     Log('Cannot change PATH.');
 end;
 
+{ Without a window, a script or WinGet chose the version. }
+function MayReplace: Boolean;
+var
+  Key, Folder, Installed: String;
+  Old, New: Int64;
+begin
+  Result := True;
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{DCA74AF4-CFF6-488B-89F2-D17AF5AC402B}_is1';
+  if WizardSilent or not StrToVersion('{#Numbers}', New) or
+    not RegQueryStringValue(HKCU, Key, 'InstallLocation', Folder) or
+    not RegQueryStringValue(HKCU, Key, 'DisplayVersion', Installed) or
+    { Its last number is the build, which grows with every version. }
+    not GetPackedVersion(AddBackslash(Folder) + 'gladterm.exe', Old) then
+    Exit;
+  if ComparePackedVersion(Old, New) > 0 then
+    Result := MsgBox(FmtMessage(CustomMessage('Older'), [Installed, '{#Version}']), mbConfirmation,
+      MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
 function InitializeSetup: Boolean;
 begin
   Moved := TStringList.Create;
   Result := Pos(' ' + SessionsParameter + ' ', '  keep end cancel ') > 0;
   if not Result then
-    SuppressibleMsgBox('Use /SESSIONS=keep, /SESSIONS=end or /SESSIONS=cancel.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Use /SESSIONS=keep, /SESSIONS=end or /SESSIONS=cancel.', mbError, MB_OK, IDOK)
+  else
+    Result := MayReplace;
 end;
 
 procedure InitializeWizard;

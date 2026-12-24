@@ -12,8 +12,8 @@ use crate::{
 };
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, Div, FontWeight, HighlightStyle, ListAlignment,
-    ListOffset, ListState, MouseButton, SharedString, StyledText, Window, div, list, prelude::*,
-    px, rgb,
+    ListOffset, ListState, MouseButton, Pixels, SharedString, StyledText, Window, div, list,
+    prelude::*, px, rgb,
 };
 use std::{
     collections::BTreeSet,
@@ -32,6 +32,8 @@ pub(super) struct Conversation {
     list: ListState,
     /// The message that moves with the arrow keys.
     selected: usize,
+    /// The match in the opened message, until the first layout shows it.
+    reveal: Option<usize>,
     /// Where a range starts.
     anchor: usize,
     marked: BTreeSet<usize>,
@@ -40,6 +42,20 @@ pub(super) struct Conversation {
     loading: Option<Job>,
     info: Info,
     _info: Job,
+}
+
+/// Where the opened result is in its message. A line can hold the text again.
+fn found(entry: &Entry, line: Option<&str>) -> Option<usize> {
+    let mut start = 0;
+    let mut from = 0;
+    for part in entry.text.split_inclusive('\n') {
+        if Some(part.trim_end_matches(['\r', '\n'])) == line {
+            from = start;
+        }
+        start += part.len();
+    }
+    let mut starts = entry.matches.iter().map(|range| range.start);
+    starts.find(|&at| at >= from)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,7 +98,9 @@ impl Conversation {
             item_ix: page.selected,
             offset_in_item: px(0.),
         });
+        let opened = page.entries.get(page.selected);
         Self {
+            reveal: opened.and_then(|entry| found(entry, hit.excerpt.line.as_deref())),
             older: page.before,
             newer: page.next,
             list,
@@ -123,6 +141,7 @@ impl Conversation {
 
     /// `extend` selects everything from the anchor. `toggle` keeps the rest.
     fn select(&mut self, index: usize, extend: bool, toggle: bool) {
+        self.reveal = None;
         if !toggle {
             self.marked.clear();
         }
@@ -135,6 +154,17 @@ impl Conversation {
             if !self.marked.remove(&index) {
                 self.marked.insert(index);
             }
+        }
+    }
+
+    /// Scroll to the match if the first screen of the message ends above it.
+    fn reveal(&mut self, offset: Pixels) {
+        let height = self.list.viewport_bounds().size.height;
+        if self.reveal.take().is_some() && offset > height * 0.6 {
+            self.list.scroll_to(ListOffset {
+                item_ix: self.selected,
+                offset_in_item: offset - height * 0.3,
+            });
         }
     }
 
@@ -263,7 +293,31 @@ impl Conversation {
         };
         let highlights = entry.matches.iter().map(|range| (range.clone(), style));
         let text = StyledText::new(SharedString::from(entry.text.clone()));
+        let reveal = self.reveal.filter(|_| index == self.selected);
+        let layout = text.layout().clone();
+        let search = cx.weak_entity();
         div()
+            .when_some(reveal, |row, at| {
+                row.on_children_prepainted(move |children, w, cx| {
+                    let (Some(top), Some(at)) = (children.first(), layout.position_for_index(at))
+                    else {
+                        return;
+                    };
+                    let offset = at.y - top.top();
+                    let search = search.clone();
+                    // The list is in use until this frame is done.
+                    w.defer(cx, move |_, cx| {
+                        let _ = search.update(cx, |search, cx| {
+                            if let Section::Project(p) = &mut search.section
+                                && let Some(page) = &mut p.detail
+                            {
+                                page.reveal(offset);
+                                cx.notify();
+                            }
+                        });
+                    });
+                })
+            })
             .id(("conversation-message", index))
             .role(gpui::Role::ListItem)
             .aria_label(format!("{}: {}", self.author(entry), entry.text))
@@ -490,4 +544,22 @@ pub(super) fn project(path: Option<&Path>, cx: &Context<SearchWindow>) -> Option
             .text_color(rgb(Theme::get(cx).ui().muted))
             .child(path?.display().to_string()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_opened_line_is_found_below_other_matches() {
+        let entry = Entry {
+            role: Author::Assistant,
+            text: "a key\nmore\nthe key\r\nend".into(),
+            time: String::new(),
+            matches: vec![2..5, 15..18],
+        };
+        assert_eq!(found(&entry, None), Some(2));
+        assert_eq!(found(&entry, Some("the key")), Some(15));
+        assert_eq!(found(&entry, Some("gone")), Some(2));
+    }
 }

@@ -1,26 +1,60 @@
 //! Apply settings files that an editor, agent or script changed to every
 //! window. hosts.json needs no reload because its readers open it when used.
 use super::{Tabs, settings_window::SettingsWindow};
-use crate::{agents, platform::files::watch, plugin_paths::config_dir};
+use crate::{
+    agents,
+    platform::files::{Inspect, MetadataExt, watch},
+    plugin_paths::config_dir,
+};
 use gpui::{App, prelude::*};
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
-/// The settings folder, its themes and the folders of linked files. Editors
-/// replace files, so watching a file itself would lose it.
+const FILES: [&str; 3] = ["settings.json", "keys.json", "acp.json"];
+
+/// The settings folder, its themes and on Linux the folders of linked files.
+/// Editors replace files, so watching a file itself would lose it. The other
+/// systems report whole trees, and a link can point into a home folder.
 fn folders() -> HashSet<PathBuf> {
     let Ok(config) = config_dir() else {
         return HashSet::new();
     };
-    let files = ["settings.json", "keys.json", "acp.json"]
+    let own = [config.clone(), config.join("themes")];
+    let linked = FILES
         .into_iter()
+        .filter(|_| cfg!(target_os = "linux"))
         .filter_map(|name| {
             let path = config.join(name).canonicalize().ok()?;
-            Some(path.parent()?.to_owned())
+            // Files in the Nix store never change. Only the link does.
+            Some(path.parent()?.to_owned()).filter(|dir| !dir.starts_with("/nix/store"))
         });
-    let own = [config.clone(), config.join("themes")];
     own.iter()
         .filter_map(|dir| dir.canonicalize().ok())
-        .chain(files)
+        .chain(linked)
+        .collect()
+}
+
+/// Which version of a file this is: number, size and time of the last change.
+type Stamp = (u64, u64, i64, i64);
+
+/// The files that count, through their links. Other files change nothing.
+fn stamps() -> HashMap<PathBuf, Stamp> {
+    let Ok(config) = config_dir() else {
+        return HashMap::new();
+    };
+    let themes = std::fs::read_dir(config.join("themes"));
+    let themes = themes.into_iter().flatten().flatten().map(|e| e.path());
+    FILES
+        .map(|name| config.join(name))
+        .into_iter()
+        .chain(themes)
+        .filter_map(|path| {
+            let info = path.info().ok()?;
+            let stamp = (info.ino(), info.len(), info.mtime(), info.mtime_nsec());
+            Some((path, stamp))
+        })
         .collect()
 }
 
@@ -30,11 +64,10 @@ pub(crate) fn watch_settings(cx: &mut App) {
         let (updates, changes) = async_channel::bounded(1);
         let worker = cx.background_spawn(watch::monitor(subscriptions, updates));
         let mut watched = None;
+        let mut known = cx.background_spawn(async { stamps() }).await;
         let mut shown = None;
         loop {
             let next = cx.background_spawn(async { folders() }).await;
-            // The first answer only confirms the subscription.
-            let first = watched.is_none();
             if watched.as_ref() != Some(&next) {
                 let _ = paths.try_send(next.clone());
                 watched = Some(next);
@@ -42,7 +75,9 @@ pub(crate) fn watch_settings(cx: &mut App) {
             if changes.recv().await.is_err() {
                 break;
             }
-            if !first {
+            let now = cx.background_spawn(async { stamps() }).await;
+            if now != known {
+                known = now;
                 cx.update(|cx| apply(&mut shown, cx));
             }
         }

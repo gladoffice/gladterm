@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Vnovični zagon ni bil dokončan. {} Če kaj manjka, zaženite gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Nameščeni program se ni zagnal. To okno ostane odprto. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "S tem se končajo vsi terminali krajevne storitve, tudi tisti, ki jih uporabljajo druga okna ali naprave. Nato se vrne postavitev, lupine pa se znova zaženejo v svojih mapah.",
-  "Saved agent conversations continue when you open their tabs.": "Shranjeni pogovori agentov se nadaljujejo, ko odprete njihove zavihke."
+  "Saved agent conversations continue when you open their tabs.": "Shranjeni pogovori agentov se nadaljujejo, ko odprete njihove zavihke.",
+  "Restarting…": "Vnovični zagon…",
+  "Close the plugin views first. A restart does not bring them back.": "Najprej zaprite poglede vtičnikov. Vnovični zagon jih ne vrne.",
+  "The service already is the installed version. A restart does not change it.": "Storitev je že nameščena različica. Vnovični zagon je ne spremeni.",
+  "Another program runs now. Check the list again.": "Zdaj teče še en program. Znova preverite seznam.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ta kopija GladTerm vedno zažene isto različico. Zaprite njena okna, odprite novo različico in po potrebi tam znova zaženite storitev."
 }

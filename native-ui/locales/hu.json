@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Az újraindítás nem fejeződött be. {} Ha hiányzik valami, futtassa: gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "A telepített program nem indult el. Ez az ablak nyitva marad. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Ez a helyi szolgáltatás összes terminálját bezárja, azokat is, amelyeket más ablakok vagy eszközök használnak. Ezután visszatér az elrendezés, és a parancsértelmezők újraindulnak a mappáikban.",
-  "Saved agent conversations continue when you open their tabs.": "Az ügynökök mentett beszélgetései folytatódnak, amikor megnyitja a lapjaikat."
+  "Saved agent conversations continue when you open their tabs.": "Az ügynökök mentett beszélgetései folytatódnak, amikor megnyitja a lapjaikat.",
+  "Restarting…": "Újraindítás…",
+  "Close the plugin views first. A restart does not bring them back.": "Előbb zárja be a bővítmények nézeteit. Az újraindítás nem hozza vissza őket.",
+  "The service already is the installed version. A restart does not change it.": "A szolgáltatás már a telepített verzió. Az újraindítás nem változtat rajta.",
+  "Another program runs now. Check the list again.": "Most egy másik program is fut. Ellenőrizze újra a listát.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "A GladTerm e példánya mindig ugyanazt a verziót indítja. Zárja be az ablakait, nyissa meg az új verziót, és szükség esetén ott indítsa újra a szolgáltatást."
 }

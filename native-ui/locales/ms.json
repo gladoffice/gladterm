@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Permulaan semula tidak selesai. {} Jika ada yang tiada, jalankan gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Program yang dipasang tidak bermula. Tetingkap ini kekal terbuka. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Ini menamatkan semua terminal perkhidmatan setempat, termasuk yang digunakan oleh tetingkap atau peranti lain. Kemudian susun atur kembali dan shell bermula semula dalam folder masing-masing.",
-  "Saved agent conversations continue when you open their tabs.": "Perbualan ejen yang disimpan bersambung apabila anda membuka tabnya."
+  "Saved agent conversations continue when you open their tabs.": "Perbualan ejen yang disimpan bersambung apabila anda membuka tabnya.",
+  "Restarting…": "Memulakan semula…",
+  "Close the plugin views first. A restart does not bring them back.": "Tutup paparan pemalam dahulu. Permulaan semula tidak mengembalikannya.",
+  "The service already is the installed version. A restart does not change it.": "Perkhidmatan ini sudah pun versi yang dipasang. Permulaan semula tidak mengubahnya.",
+  "Another program runs now. Check the list again.": "Satu lagi program sedang berjalan. Semak senarai itu semula.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Salinan GladTerm ini sentiasa memulakan versi yang sama. Tutup tetingkapnya, buka versi baharu dan mulakan semula perkhidmatan di sana jika perlu."
 }

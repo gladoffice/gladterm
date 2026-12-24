@@ -24,6 +24,8 @@ When an editor, an agent or a script changes `settings.json`, `keys.json`, `acp.
 
 If the file has an error, the windows keep the values in use and one of them shows the file and the place of the error. A theme that is missing or broken keeps the current colors. GladTerm does not save over a `settings.json` or `keys.json` that it cannot read. Only **Reset all** and **Reset all keys** replace it. Deleting a file changes nothing until the next start.
 
+The files can be links. On Linux, a change of the linked file applies at once too. On macOS and Windows it applies with the next change in the settings folder.
+
 An open Settings window takes over the change and keeps your other unsaved edits. If you have edited the same setting there, your edit stays, a message says that the file changed and **Save** does not overwrite it. Copy what you need and reopen Settings.
 
 ## Let an agent change GladTerm

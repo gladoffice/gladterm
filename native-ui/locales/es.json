@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "El reinicio no ha terminado. {} Si falta algo, ejecuta gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "El programa instalado no se ha iniciado. Esta ventana sigue abierta. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Esto finaliza todos los terminales del servicio local, también los que usan otras ventanas o dispositivos. Después vuelve la disposición y los shells empiezan de nuevo en sus carpetas.",
-  "Saved agent conversations continue when you open their tabs.": "Las conversaciones guardadas de los agentes continúan al abrir sus pestañas."
+  "Saved agent conversations continue when you open their tabs.": "Las conversaciones guardadas de los agentes continúan al abrir sus pestañas.",
+  "Restarting…": "Reiniciando…",
+  "Close the plugin views first. A restart does not bring them back.": "Cierra primero las vistas de complementos. Un reinicio no las recupera.",
+  "The service already is the installed version. A restart does not change it.": "El servicio ya es la versión instalada. Un reinicio no la cambia.",
+  "Another program runs now. Check the list again.": "Ahora se ejecuta otro programa. Revisa la lista de nuevo.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Esta copia de GladTerm siempre inicia la misma versión. Cierra sus ventanas, abre la versión nueva y reinicia allí el servicio si hace falta."
 }

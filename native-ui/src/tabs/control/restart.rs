@@ -15,8 +15,10 @@ impl Tabs {
     ) -> Result<Answer> {
         let (work, reply) = match request {
             InWindow::Window {} => (self.restart_window(w, cx), Restart::restarted()),
-            // The dialog is the only way, whatever the permissions say.
-            InWindow::Service { yes: _ } => (self.ask_restart_service(w, cx), Restart::asked()),
+            // The user answers in the window, whatever the permissions say.
+            InWindow::Service { yes: _ } => {
+                (self.ask_restart_service(false, w, cx), Restart::asked())
+            }
         };
         let work = cx.spawn(async move |_, _| work.await.map(|()| reply));
         Answer::later(work, cx)

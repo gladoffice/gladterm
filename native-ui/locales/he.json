@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "ההפעלה מחדש לא הושלמה. {} אם משהו חסר, יש להריץ gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "התוכנה המותקנת לא הופעלה. חלון זה נשאר פתוח. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "פעולה זו מסיימת את כל המסופים של השירות המקומי, גם אלה שחלונות או מכשירים אחרים משתמשים בהם. לאחר מכן הפריסה חוזרת והמעטפות מתחילות מחדש בתיקיות שלהן.",
-  "Saved agent conversations continue when you open their tabs.": "שיחות שמורות של סוכנים נמשכות כשפותחים את הלשוניות שלהן."
+  "Saved agent conversations continue when you open their tabs.": "שיחות שמורות של סוכנים נמשכות כשפותחים את הלשוניות שלהן.",
+  "Restarting…": "מתבצעת הפעלה מחדש…",
+  "Close the plugin views first. A restart does not bring them back.": "יש לסגור תחילה את תצוגות התוספים. הפעלה מחדש אינה מחזירה אותן.",
+  "The service already is the installed version. A restart does not change it.": "השירות הוא כבר הגרסה המותקנת. הפעלה מחדש אינה משנה אותה.",
+  "Another program runs now. Check the list again.": "תוכנה נוספת פועלת כעת. יש לבדוק שוב את הרשימה.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "עותק זה של GladTerm מפעיל תמיד את אותה גרסה. יש לסגור את חלונותיו, לפתוח את הגרסה החדשה ולהפעיל שם מחדש את השירות לפי הצורך."
 }

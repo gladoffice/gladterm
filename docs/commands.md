@@ -6349,16 +6349,16 @@ Permission: manage
 #### restart service
 
 ```text
-Usage: gladterm restart service [--yes] [OPTIONS]
+Usage: gladterm restart service [--yes VALUE] [OPTIONS]
 End every terminal and start the installed service.
 
 GladTerm lists the running programs in a window, and only the user can
 confirm there. Then the layout returns, shells start again in their
 folders and saved agent conversations continue. Without a window, the
-command prints the list and needs --yes from a person.
+command prints the list and a value. Only a person can confirm with --yes VALUE.
 
 Arguments
-  --yes                    Without a window, end the listed sessions.
+  --yes VALUE              Without a window, end exactly the sessions of the list with this value.
 
 Options
   --window N               A window number from window list

@@ -1,12 +1,14 @@
 //! End every session and start the installed service. It speaks only the
 //! requests that every earlier service knows.
-use super::{Result, call, lock_runtime, skill::started_by_agent, start_local, stop_idle};
+use super::{
+    Result, call, client, lock_runtime, process, skill::started_by_agent, start_local, stop_idle,
+};
 use gladterm_control::{
-    commands::{Call, Code, Failure, restart::Restart},
-    program_name,
+    commands::{Call, Code, Failure, find, restart::Restart, update::Build},
+    is_fixed_installation, program_name,
 };
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn sessions(socket: &Path) -> Result<(String, Vec<Value>)> {
     let list = call(socket, json!({"op":"list", "agents": false}))?;
@@ -19,6 +21,24 @@ fn sessions(socket: &Path) -> Result<(String, Vec<Value>)> {
 
 fn ids(sessions: &[Value]) -> Vec<u64> {
     sessions.iter().filter_map(|s| s["id"].as_u64()).collect()
+}
+
+/// The desktop confirms in its window. An agent that calls this by itself has
+/// nobody's consent, unless its parent is the desktop of this installation.
+pub fn from_desktop(bin: &Path, socket: &Path, instance: &str, confirmed: &[u64]) -> Result<()> {
+    let real = |path: PathBuf| path.canonicalize().ok();
+    let parent = process::identity(std::process::id())
+        .and_then(|own| process::executable(own.parent))
+        .and_then(real);
+    let desktop = real(client(bin, "gpui")?.get_program().into());
+    if parent.is_none() || parent != desktop {
+        let mut call = Call::new(find("restart service").unwrap());
+        call.caller = None;
+        if started_by_agent(socket, &call)? {
+            return Err("Only the user restarts the service. Nothing was ended.".into());
+        }
+    }
+    service(bin, socket, instance, confirmed)
 }
 
 /// End the sessions that the user has seen. A session that started since then
@@ -89,6 +109,17 @@ fn describe(socket: &Path, session: &Value) -> String {
     line
 }
 
+/// Whether the service has the version of this program.
+fn is_running(socket: &Path) -> bool {
+    let mut call = Call::new(find("update service").unwrap());
+    call.caller = None;
+    gladterm_control::stream(socket)
+        .ok()
+        .and_then(|stream| gladterm_control::exchange(stream, &call, |_| Ok(())).ok())
+        .and_then(|value| serde_json::from_value::<Build>(value).ok())
+        .is_some_and(|build| !build.differs(&Build::parse(env!("GLADTERM_VERSION"))))
+}
+
 /// `gladterm restart service` while no window is open to ask in.
 pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Value, Failure> {
     let failed = |e: Box<dyn std::error::Error>| Failure::new(Code::Failed, e.to_string());
@@ -117,22 +148,46 @@ pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Valu
             "This terminal would end, too. Run the command outside of GladTerm.",
         ));
     }
-    if request.args.get("yes") != Some(&Value::Bool(true)) && !sessions.is_empty() {
-        let lines: Vec<_> = sessions.iter().map(|s| describe(socket, s)).collect();
-        return Err(Failure::usage(format!(
-            "This ends {} terminals:\n{}\nAdd --yes to end them and restart the service.",
-            lines.len(),
-            lines.join("\n")
-        )));
-    }
     let executable = gladterm_control::executable()?;
-    service(
-        executable.parent().unwrap(),
-        socket,
-        &instance,
-        &ids(&sessions),
-    )
-    .map_err(failed)?;
+    let bin = executable.parent().unwrap();
+    let same = is_running(socket);
+    if same && is_fixed_installation(bin) {
+        return Err(Failure::new(
+            Code::Failed,
+            "This copy of GladTerm always starts the same version, which already runs. Run the command of the new version, such as the new AppImage. Nothing was ended.",
+        ));
+    }
+    let list: Vec<_> = ids(&sessions).iter().map(u64::to_string).collect();
+    let value = format!("{instance}:{}", list.join(","));
+    let confirmed = match request.args.get("yes").and_then(Value::as_str) {
+        Some(yes) => {
+            let seen = yes.strip_prefix(&format!("{instance}:")).ok_or_else(|| {
+                Failure::usage("This value belongs to another service. Run the command without --yes to see the list.")
+            })?;
+            seen.split(',')
+                .filter(|id| !id.is_empty())
+                .map(|id| {
+                    id.parse()
+                        .map_err(|_| Failure::usage("Copy the whole value after --yes."))
+                })
+                .collect::<std::result::Result<Vec<u64>, _>>()?
+        }
+        None if sessions.is_empty() => vec![],
+        None => {
+            let lines: Vec<_> = sessions.iter().map(|s| describe(socket, s)).collect();
+            let same = if same {
+                "\nThe service already has the version of this command. A restart does not change it."
+            } else {
+                ""
+            };
+            return Err(Failure::usage(format!(
+                "This ends {} terminals:\n{}{same}\nTo end them and restart the service, add --yes {value}",
+                lines.len(),
+                lines.join("\n")
+            )));
+        }
+    };
+    service(bin, socket, &instance, &confirmed).map_err(failed)?;
     serde_json::to_value(Restart::restarted())
         .map_err(|e| Failure::new(Code::Failed, e.to_string()))
 }

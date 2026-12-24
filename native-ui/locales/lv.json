@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Restartēšana netika pabeigta. {} Ja kaut kā trūkst, palaidiet gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Instalētā programma nestartējās. Šis logs paliek atvērts. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Tas izbeidz visus vietējā pakalpojuma termināļus, arī tos, ko izmanto citi logi vai ierīces. Pēc tam izkārtojums atgriežas un čaulas sākas no jauna savās mapēs.",
-  "Saved agent conversations continue when you open their tabs.": "Saglabātās aģentu sarunas turpinās, kad atverat to cilnes."
+  "Saved agent conversations continue when you open their tabs.": "Saglabātās aģentu sarunas turpinās, kad atverat to cilnes.",
+  "Restarting…": "Restartē…",
+  "Close the plugin views first. A restart does not bring them back.": "Vispirms aizveriet spraudņu skatus. Restartēšana tos neatjauno.",
+  "The service already is the installed version. A restart does not change it.": "Pakalpojums jau ir instalētā versija. Restartēšana to nemaina.",
+  "Another program runs now. Check the list again.": "Tagad darbojas vēl viena programma. Pārbaudiet sarakstu vēlreiz.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Šī GladTerm kopija vienmēr palaiž to pašu versiju. Aizveriet tās logus, atveriet jauno versiju un vajadzības gadījumā restartējiet pakalpojumu tur."
 }

@@ -17,6 +17,9 @@ mod mcp;
 mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
+#[allow(dead_code)]
+#[path = "../process.rs"]
+mod process;
 #[path = "gladterm/restart.rs"]
 mod restart;
 #[path = "gladterm/share.rs"]
@@ -595,7 +598,7 @@ fn run(args: &[String]) -> Result<()> {
             .iter()
             .map(|id| session_id(id))
             .collect::<Result<Vec<_>>>()?;
-        return restart::service(bin, Path::new(socket), instance, &ids);
+        return restart::from_desktop(bin, Path::new(socket), instance, &ids);
     }
     if let [action, rest @ ..] = args
         && action == "inline"

@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Repornirea nu s-a încheiat. {} Dacă lipsește ceva, rulați gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Programul instalat nu a pornit. Această fereastră rămâne deschisă. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Aceasta încheie toate terminalele serviciului local, inclusiv cele folosite de alte ferestre sau dispozitive. Apoi revine aranjamentul, iar shell-urile pornesc din nou în dosarele lor.",
-  "Saved agent conversations continue when you open their tabs.": "Conversațiile salvate ale agenților continuă când le deschideți filele."
+  "Saved agent conversations continue when you open their tabs.": "Conversațiile salvate ale agenților continuă când le deschideți filele.",
+  "Restarting…": "Se repornește…",
+  "Close the plugin views first. A restart does not bring them back.": "Închideți mai întâi vizualizările pluginurilor. O repornire nu le readuce.",
+  "The service already is the installed version. A restart does not change it.": "Serviciul este deja versiunea instalată. O repornire nu o schimbă.",
+  "Another program runs now. Check the list again.": "Acum rulează alt program. Verificați din nou lista.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Această copie GladTerm pornește mereu aceeași versiune. Închideți-i ferestrele, deschideți versiunea nouă și reporniți serviciul acolo, dacă este nevoie."
 }

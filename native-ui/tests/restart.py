@@ -4,9 +4,10 @@ import os
 import signal
 from contextlib import suppress
 from pathlib import Path
+from time import sleep
 
-from cli import DENIED, FAILED, USAGE, Agent, main, rules
-from flow import ROOT, Connection, wait, x
+from cli import BASH, DENIED, FAILED, USAGE, Agent, main, rules
+from flow import ROOT, Connection, settings_window, wait, x
 
 CONTROL = Path.home() / f"gladterm-{os.getuid()}/control"
 RESTARTED = {"state": "restarted"}
@@ -101,37 +102,107 @@ def exercise(cli):
     assert "kept-42" in output(cli, 1)
     type_line(cli, "echo again-$((40 + 3))", "again-43")
 
-    # An agent can only show the question. Cancel is selected.
+    # A request takes no focus, so the shell gets what the user types.
     instance = cli.api.call("list")["instance"]
-    code, said, error = agent.run("restart", "service", *here)
-    assert code == 0 and "confirms" in said, (said, error)
-    x("windowfocus", "--sync", cli.wid)
-    x("key", "Return")
-    # Asking again fails while the first question is open.
     ask = ("restart", "service", *here)
-    wait("answer", lambda: cli.result(*ask).returncode == 0)
-    assert cli.api.call("list")["instance"] == instance
-    assert sessions(cli) == before
+    code, said, error = agent.run(*ask)
+    assert code == 0 and "confirms" in said, (said, error)
+    sleep(0.6)
+    x("windowfocus", "--sync", cli.wid)
+    x("type", "echo typed-$((50 + 1))")
+    x("key", "Tab", "Return")
+    wait("text in the shell", lambda: "typed-51" in output(cli, 1))
+    cli.fails(FAILED, *ask)
+    cli.fails(FAILED, "restart", "window", *here)
+
+    def unchanged():
+        same = cli.api.call("list")["instance"] == instance
+        return same and sessions(cli) == before and running(cli.window)
+
+    assert unchanged()
+    answer(cli, "Return")
+    wait("canceled", lambda: cli.result(*ask).returncode == 0)
+    assert unchanged()
+    # A program that starts now was not in the list, so the card returns.
+    cli.text("terminal", "send", "sleep 600", "--enter", "--session", 1)
+    sleep(0.6)
+    answer(cli, "Right", "sleep", 0.6, "key", "Return")
+    sleep(2)
+    assert unchanged()
+    answer(cli, "Return")
+
+    direct(cli, agent, instance)
+    assert unchanged()
+    about(cli)
+    wait("canceled in the dialog", lambda: cli.result(*ask).returncode == 0)
+    assert unchanged()
 
     # Now confirm it. New shells take the places of the old ones.
-    x("windowfocus", "--sync", cli.wid)
-    x("key", "Tab", "Return")
-    here = next_window(cli)
+    sleep(0.6)
+    answer(cli, "Right", "sleep", 0.6, "key", "Return")
+    next_window(cli)
     wait("terminals again", lambda: len(shown(cli)) == len(tabs), timeout=30)
     cli.api = Connection(str(CONTROL))
     second = cli.api.call("list")["instance"]
     assert second != instance and len(sessions(cli)) == len(tabs)
     assert not any("kept-42" in output(cli, s) for s in sessions(cli))
+    state = Path.home() / ".local/state/gladterm"
+    assert not list(state.glob("restart-*.json"))
 
-    # Without a window a person sees the list and confirms with --yes.
+    # Without a window a person confirms exactly the sessions of a list.
     os.kill(cli.window, signal.SIGTERM)
     wait("no window", lambda: not windows(cli))
     refused = cli.fails(USAGE, "restart", "service")
-    assert "--yes" in refused and "Session 1 " in refused, refused
+    assert "Session 1 " in refused, refused
+    value = refused.split("--yes ")[1]
+    spawned = cli.api.call("spawn", argv=BASH, cwd=str(Path.home()), cols=80, rows=24)
+    late = cli.fails(FAILED, "restart", "service", "--yes", value)
+    assert f"Session {spawned['id']} started" in late, late
+    cli.fails(USAGE, "restart", "service", "--yes", "other:1")
     assert cli.api.call("list")["instance"] == second
-    assert cli.json("restart", "service", "--yes") == RESTARTED
+    value = cli.fails(USAGE, "restart", "service").split("--yes ")[1]
+    assert cli.json("restart", "service", "--yes", value) == RESTARTED
     cli.api = Connection(str(CONTROL))
     assert cli.api.call("list")["instance"] != second and not sessions(cli)
+
+
+def answer(cli, *press):
+    """Move the keyboard to the card and answer it."""
+    x("windowfocus", "--sync", cli.wid)
+    x("key", "ctrl+alt+g", *press)
+
+
+def direct(cli, agent, instance):
+    """The step behind the window ends only what it was told."""
+    everything = sessions(cli)
+    command = ["--internal-restart-service", str(CONTROL)]
+    for args, reason in [
+        ((instance, *everything[:-1]), f"Session {everything[-1]} started"),
+        (("other", *everything), "was replaced"),
+    ]:
+        result = cli.result(*command, *args)
+        assert result.returncode and reason in result.stderr, result.stderr
+    code, _, error = agent.run(*command, instance, *everything)
+    assert code and "Only the user" in error, error
+
+
+def about(cli):
+    """The button opens a dialog with Cancel selected."""
+    layout = Path.home() / "layout.json"
+    cli.text("layout", "save", "--file", layout, "--window", cli.window)
+    cli.text("settings", "open", "about", "--window", cli.window)
+    settings_window(cli.wid, "GladTerm · Settings")
+    x("key", "Tab", "Tab", "Tab", "Tab", "Return")
+
+    def dialog():
+        # Nothing can change the layout while the main window shows a dialog.
+        window = ("--here", "--dry-run", "--window", cli.window)
+        return cli.result("layout", "restore", "--file", layout, *window).returncode
+
+    wait("dialog", dialog)
+    sleep(0.5)
+    x("windowfocus", "--sync", cli.wid)
+    x("key", "Return")
 
 
 def run(cli):

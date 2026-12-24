@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "De herstart is niet voltooid. {} Als er iets ontbreekt, voer dan gladterm layout restore --file {} uit",
   "The installed program did not start. This window stays open. {}": "Het geïnstalleerde programma is niet gestart. Dit venster blijft open. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Dit beëindigt alle terminals van de lokale service, ook die door andere vensters of apparaten worden gebruikt. Daarna komt de indeling terug en starten shells opnieuw in hun mappen.",
-  "Saved agent conversations continue when you open their tabs.": "Opgeslagen agentgesprekken gaan verder als je hun tabbladen opent."
+  "Saved agent conversations continue when you open their tabs.": "Opgeslagen agentgesprekken gaan verder als je hun tabbladen opent.",
+  "Restarting…": "Bezig met herstarten…",
+  "Close the plugin views first. A restart does not bring them back.": "Sluit eerst de weergaven van plug-ins. Een herstart brengt ze niet terug.",
+  "The service already is the installed version. A restart does not change it.": "De service is al de geïnstalleerde versie. Een herstart verandert die niet.",
+  "Another program runs now. Check the list again.": "Er draait nu nog een programma. Controleer de lijst opnieuw.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Deze kopie van GladTerm start altijd dezelfde versie. Sluit de vensters, open de nieuwe versie en herstart daar zo nodig de service."
 }

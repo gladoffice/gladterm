@@ -503,7 +503,13 @@ impl Preferences {
         Ok(())
     }
 
+    /// The saved settings, or the defaults without a file.
     pub fn load() -> Result<Self> {
+        Ok(Self::read()?.map_or_else(Self::default, |(settings, _)| settings))
+    }
+
+    /// Load at startup. This is the only place that creates the file.
+    pub fn start() -> Result<Self> {
         if let Some((settings, _)) = Self::read()? {
             return Ok(settings);
         }

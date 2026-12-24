@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Рестартирането не завърши. {} Ако нещо липсва, изпълнете gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Инсталираната програма не се стартира. Този прозорец остава отворен. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Това прекратява всички терминали на локалната услуга, включително използваните от други прозорци или устройства. След това подредбата се връща и обвивките започват отново в папките си.",
-  "Saved agent conversations continue when you open their tabs.": "Запазените разговори с агенти продължават, когато отворите разделите им."
+  "Saved agent conversations continue when you open their tabs.": "Запазените разговори с агенти продължават, когато отворите разделите им.",
+  "Restarting…": "Рестартиране…",
+  "Close the plugin views first. A restart does not bring them back.": "Първо затворете изгледите на приставки. Рестартирането не ги връща.",
+  "The service already is the installed version. A restart does not change it.": "Услугата вече е инсталираната версия. Рестартирането не я променя.",
+  "Another program runs now. Check the list again.": "Сега работи друга програма. Проверете списъка отново.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Това копие на GladTerm винаги стартира същата версия. Затворете прозорците му, отворете новата версия и при нужда рестартирайте услугата там."
 }

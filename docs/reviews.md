@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Live settings and restart
+
+| | |
+|---|---|
+| Code read | `feature/live-reload` from `beaf4b84` to `ebf75dd1` |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | Translations, the generated command list, `README.zh.md`, most of the macOS file watcher, real package updates and real older services |
+| Findings | 1 P0, 3 P1, 11 P2, all from reading the code. A command could open the restart dialog with the keyboard in it, so keys meant for a shell could end every session. `--yes` confirmed sessions that nobody had seen, copies from Nix or an AppImage restarted the same version, and a double click started two programs. |
+| Outcome | The author fixed all of them in the commit that adds this entry. A command now shows a card that never takes the focus, `--yes` needs the value of the list, fixed copies refuse with the right steps and only one restart runs at a time. New window tests cover the card, the list and the refusals. The fixes were not reviewed. |
+
 ### 2026-12-24 · Inbox, Chat selection, typed paths and the Homebrew job
 
 | | |

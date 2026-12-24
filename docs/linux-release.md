@@ -74,7 +74,7 @@ gladterm --version
 
 The flake uses the same published x64 or ARM64 archive as the website installer. Nix checks the archive and adjusts the executables to find libraries in the Nix store. First use may also download graphics libraries. A graphical desktop is required to open a window. On a headless machine, `nix run github:gladoffice/gladterm -- --version` checks the CLI.
 
-Before upgrading or removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
+To upgrade, use the new `gladterm` from a new window and [restart the service](guide/README.md#restart-after-an-update) there. Before removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
 
 ## Install a system package
 

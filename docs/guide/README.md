@@ -81,15 +81,17 @@ Open windows and the running service keep the version they loaded. [Restart them
 
 ### Restart after an update
 
-**Restart window** in **Settings → About** or `gladterm restart window` starts the installed desktop with the same windows. Sessions keep running. All windows of the same process restart together. GladTerm refuses and changes nothing while one of them has unsaved edits, a draft, unfinished work such as a file operation, or a tab of another host. If the new program does not start within 20 seconds, the old windows stay.
+**Restart window** in **Settings → About** or `gladterm restart window` starts the installed desktop with the same windows. Sessions keep running. All windows of the same process restart together. GladTerm refuses and changes nothing while one of them has unsaved edits, a draft, unfinished work such as a file operation, a tab of another host or a view of a plugin. If the new program does not start within 20 seconds, the old windows stay. `startup.lua` and `window.lua` do not run again.
 
-**Restart service** or `gladterm restart service` replaces the local service. **This ends every terminal.** GladTerm first lists the sessions, also those without a tab, and the programs that run in them. Nothing ends until you confirm. Then the layout returns, and shells start again in their folders without their history. With **Restore previous layout** and **Continue agent conversations** on, saved agent conversations [continue](../agents.md#continuing-after-a-restart) when you open their tabs. If a session starts after you saw the list, GladTerm ends nothing and says so.
+**Restart service** or `gladterm restart service` replaces the local service. **This ends every terminal.** GladTerm first lists the sessions, also those without a tab, and the programs that run in them. Nothing ends until you confirm. Then the layout returns, and shells start again in their folders without their history. With **Restore previous layout** and **Continue agent conversations** on, saved agent conversations [continue](../agents.md#continuing-after-a-restart) when you open their tabs. If a session or program starts after you saw the list, GladTerm ends nothing and shows the new list.
 
 - Other GladTerm processes, such as a window with its own `--socket`, have to close before a service restart. A service on another socket or a remote host is never restarted.
-- An agent can only open the question. You answer it in the window, and an agent permission does not replace that.
-- Without an open window, `gladterm restart service` prints the list. Add `--yes` to end these sessions. Run it outside of GladTerm.
+- For a command, also from an agent, the window shows a question like a [permission question](configuration.md#agent-permissions). It never takes the keyboard. Click an answer, or press **Ctrl+Alt+G** first. Always allow does not cover it.
+- Without an open window, `gladterm restart service` prints the list. It also prints a value. Add `--yes VALUE` to end exactly these sessions. Run it outside of GladTerm.
 - If a restart stops halfway, the new window says why and names a layout file. Run `gladterm layout restore --file FILE` to open what is missing.
-- An AppImage window restarts with the AppImage that started it. To use a new one, close the windows and open the new file.
+- Nix and AppImages keep every version in its own folder, so a copy cannot restart as a newer one. GladTerm refuses and says so. Close its windows and open the new version. If About there says that the service is older, restart the service from that window. The sessions keep running until then.
+- If the service already is the installed version, the question says that a restart does not change it.
+- On Windows, the installer has to put the new programs in place first. A ZIP copy cannot be replaced while it runs, see [Update](../windows.md#update).
 
 If the running service is not the installed one, About says so. The service of an earlier version can be restarted the same way.
 

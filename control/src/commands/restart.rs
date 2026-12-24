@@ -49,10 +49,10 @@ commands! {
         /// GladTerm lists the running programs in a window, and only the user can
         /// confirm there. Then the layout returns, shells start again in their
         /// folders and saved agent conversations continue. Without a window, the
-        /// command prints the list and needs --yes from a person.
+        /// command prints the list and a value. Only a person can confirm with --yes VALUE.
         Service "service" Layout on Nothing -> Restart, covers ["setting.restart_service"] {
-            /// Without a window, end the listed sessions.
-            yes: bool = "--yes",
+            /// Without a window, end exactly the sessions of the list with this value.
+            yes: Option<String> = "--yes VALUE",
         }
     }
     service {}

@@ -1,6 +1,7 @@
 //! `gladterm update`
 use super::{Answer, Order};
 use crate::{
+    i18n::msg,
     platform::install::Install,
     tabs::{Tabs, updates::instructions},
     theme::Preferences,
@@ -64,13 +65,16 @@ fn service(socket: &Path) -> Result<Option<Build>, Failure> {
     }
 }
 
-/// Whether the service on disk is another one than the running service.
-pub(in crate::tabs) fn outdated(bin: PathBuf, socket: &Path) -> bool {
-    let Some(installed) = installed(Some(bin)) else {
-        return false;
-    };
+/// Whether the installed service is another one than the running service.
+pub(in crate::tabs) fn outdated(bin: PathBuf, socket: &Path) -> Result<bool> {
+    let installed = installed(Some(bin)).ok_or_else(|| {
+        anyhow::anyhow!(msg(
+            "The installed program did not start. This window stays open. {}",
+            &[&"gladterm --version"]
+        ))
+    })?;
     // A service that cannot tell its version is older than this window.
-    service(socket).is_ok_and(|running| running.is_none_or(|build| build.differs(&installed)))
+    Ok(service(socket)?.is_none_or(|build| build.differs(&installed)))
 }
 
 impl Tabs {

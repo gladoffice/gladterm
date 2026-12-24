@@ -5,7 +5,7 @@
 //! replaces the service if the user confirmed that.
 use super::{
     Mode, Panel, Route, Tabs,
-    control::update::outdated,
+    control::{ask::confirm_restart, update::outdated},
     dialog::{Dialog, Outcome, Prompt},
     settings_window::SettingsWindow,
     wire,
@@ -17,8 +17,10 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use futures_lite::future;
-use gladterm_control::{program_name, spawn_service, without_console};
-use gpui::{App, AppContext, Context, Task, Window};
+use gladterm_control::{is_fixed_installation, program_name, spawn_service, without_console};
+use gpui::{
+    App, AppContext, AsyncApp, AsyncWindowContext, Context, Global, Task, WeakEntity, Window,
+};
 use std::{
     collections::HashSet,
     fs,
@@ -31,6 +33,8 @@ use std::{
 
 const READY: &[u8] = b"ready\n";
 const GO: &[u8] = b"go\n";
+/// For installations where every version has its own folder.
+const FIXED: &str = "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.";
 const START: Duration = Duration::from_secs(20);
 
 /// The service that the user agreed to end, with every session of it.
@@ -46,10 +50,53 @@ impl Ending {
     }
 }
 
-fn save(layouts: Layouts) -> Result<PathBuf> {
-    let path = files::state_dir()?.join("restart.json");
-    crate::theme::write(&path, &serde_json::to_vec(&layouts.json()?)?, true)?;
-    Ok(path)
+/// One restart at a time for all windows of this process.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum State {
+    #[default]
+    Idle,
+    /// It looks at the sessions or waits for the answer of the user.
+    Asking,
+    Leaving,
+}
+
+impl Global for State {}
+
+impl State {
+    pub(super) fn get(cx: &App) -> Self {
+        cx.try_global::<Self>().copied().unwrap_or_default()
+    }
+
+    fn set(self, cx: &mut App) {
+        cx.set_global(self);
+        cx.refresh_windows();
+    }
+
+    /// Refuse a second restart before anything of it starts.
+    fn begin(self, cx: &mut App) -> Result<()> {
+        ensure!(
+            Self::get(cx) == Self::Idle,
+            tr("Finish the current operation in the main window first.")
+        );
+        self.set(cx);
+        Ok(())
+    }
+}
+
+/// A new file for the layouts. A message can name the file of an earlier
+/// restart, so that one stays.
+fn layout_file() -> Result<PathBuf> {
+    let dir = files::state_dir()?;
+    let id = std::process::id();
+    let mut names = (0..).map(|n| match n {
+        0 => dir.join(format!("restart-{id}.json")),
+        _ => dir.join(format!("restart-{id}-{n}.json")),
+    });
+    Ok(names.find(|path| path.symlink_metadata().is_err()).unwrap())
+}
+
+fn save(path: &Path, layouts: Layouts) -> Result<()> {
+    crate::theme::write(path, &serde_json::to_vec(&layouts.json()?)?, true)
 }
 
 /// Run something that blocks for long outside of the shared threads.
@@ -168,7 +215,13 @@ impl Handover {
         // The service notices the end of the other process on its own.
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            let list = wire::SessionList::brief(socket).await?;
+            let list = wire::SessionList::brief(socket).await.map_err(|e| {
+                // Without a service its own reason matters.
+                match &problem {
+                    Some(problem) => anyhow::anyhow!("{problem} ({e})"),
+                    None => e.into(),
+                }
+            })?;
             if !self.layouts.held(&list) {
                 break;
             }
@@ -286,6 +339,10 @@ impl Tabs {
                     && !tabs.replacing(cx),
                 tr("Finish the current operation in the main window first.")
             );
+            ensure!(
+                tabs.docks.plugins.is_empty(),
+                tr("Close the plugin views first. A restart does not bring them back.")
+            );
         }
         let settings = SettingsWindow::find(cx);
         ensure!(
@@ -301,10 +358,25 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
-        self.restart(None, w, cx)
+        let bin = self.launchers.as_deref().unwrap_or(Path::new(""));
+        if is_fixed_installation(bin) {
+            return Task::ready(Err(anyhow::Error::msg(tr(FIXED))));
+        }
+        if let Err(e) = State::Leaving.begin(cx) {
+            return Task::ready(Err(e));
+        }
+        let work = self.hand_over(None, w, cx);
+        cx.spawn(async move |_, cx| {
+            let result = work.await;
+            if result.is_err() {
+                cx.update(|cx| State::Idle.set(cx));
+            }
+            result
+        })
     }
 
-    fn restart(
+    /// Without a failure this process ends.
+    fn hand_over(
         &mut self,
         ending: Option<Ending>,
         w: &mut Window,
@@ -315,12 +387,8 @@ impl Tabs {
             .check_restart(confirming, cx)
             .and_then(|()| self.describe_layouts(true, true, w, cx));
         let temporary = self.temporary && self.other_windows(cx).all(|tabs| tabs.temporary);
-        let mut command = Command::new(
-            self.launchers
-                .clone()
-                .unwrap_or_default()
-                .join(program_name("gladterm")),
-        );
+        let program = program_name("gladterm");
+        let mut command = Command::new(self.launchers.clone().unwrap_or_default().join(program));
         command
             .arg("--internal-restart")
             .arg(self.primary.path())
@@ -328,119 +396,198 @@ impl Tabs {
             .arg(&self.docks.project);
         cx.spawn_in(w, async move |tabs, cx| {
             let (layouts, _) = layouts?.await?;
-            command.arg("--restart").arg(save(layouts)?);
+            let file = layout_file()?;
+            save(&file, layouts)?;
+            command.arg("--restart").arg(&file);
             if temporary {
                 command.arg("--temporary");
             }
             for value in ending.iter().flat_map(Ending::args) {
                 command.arg("--end").arg(value);
             }
-            let next = cx
-                .background_spawn(Successor::start(command))
-                .await
-                .map_err(|e| {
-                    anyhow::anyhow!(msg(
-                        "The installed program did not start. This window stays open. {}",
-                        &[&format_args!("{e:#}")]
-                    ))
-                })?;
-            // The user could go on working while it started.
-            let layouts =
-                tabs.update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
-            save(layouts.await?.0)?;
-            tabs.update_in(cx, |tabs, w, cx| {
-                tabs.check_restart(confirming, cx)?;
-                tabs.save_main_window(w, cx);
-                next.take_over()?;
-                leave(cx);
-                Ok(())
-            })?
+            let result = async {
+                let next = cx
+                    .background_spawn(Successor::start(command))
+                    .await
+                    .map_err(|e| {
+                        anyhow::anyhow!(msg(
+                            "The installed program did not start. This window stays open. {}",
+                            &[&format_args!("{e:#}")]
+                        ))
+                    })?;
+                // The user could go on working while it started.
+                let layouts =
+                    tabs.update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
+                save(&file, layouts.await?.0)?;
+                tabs.update_in(cx, |tabs, _, cx| tabs.check_restart(confirming, cx))??;
+                // Not inside of an update of one window: each one saves the others.
+                let app: &mut AsyncApp = cx;
+                app.update(|cx| {
+                    save_windows(cx);
+                    next.take_over()?;
+                    leave(cx);
+                    Ok(())
+                })
+            }
+            .await;
+            if result.is_err() {
+                let _ = fs::remove_file(&file);
+            }
+            result
         })
     }
 
-    /// Another start can still use the normal file if the next program fails.
-    fn save_main_window(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let mut saved = vec![self.save_workspace(w, cx)];
-        let own = w.window_handle().window_id();
-        for other in cx.windows().iter().filter(|other| other.window_id() != own) {
-            if let Some(other) = other.downcast::<Self>() {
-                saved.extend(other.update(cx, |tabs, w, cx| tabs.save_workspace(w, cx)));
-            }
-        }
-        for e in saved.into_iter().filter_map(Result::err) {
-            eprintln!("Cannot save the window layout. {e}");
-        }
-    }
-
-    /// List what a new service ends and let the user decide.
+    /// List what a new service ends and let the user decide. `clicked` in this
+    /// window opens a dialog. For a command a card appears that takes no focus.
+    /// The task ends once the question is about to show.
     pub(super) fn ask_restart_service(
         &mut self,
+        clicked: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
+        if let Err(e) = State::Asking.begin(cx) {
+            return Task::ready(Err(e));
+        }
         let ready = self.check_restart(false, cx);
-        let windows = std::iter::once(&*self)
-            .chain(self.other_windows(cx))
-            .collect::<Vec<_>>();
-        let count = windows.len();
-        let open: HashSet<_> = windows
-            .iter()
-            .flat_map(|tabs| &tabs.pages)
-            .map(|(_, page)| page.read(cx).view.id)
-            .collect();
-        let socket = self.primary.path().to_owned();
+        let bin = self.launchers.clone().unwrap_or_default();
         let resume = self.can_resume(cx);
-        let found = cx.background_spawn(async move { find(&socket, &open, count).await });
         cx.spawn_in(w, async move |tabs, cx| {
-            ready?;
-            let Found {
-                ending,
-                lines,
-                busy,
-            } = found.await?;
-            tabs.update_in(cx, |tabs, w, cx| {
-                tabs.check_restart(false, cx)?;
-                let mut text = tr("This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.").to_owned();
-                if resume {
-                    text += "\n";
-                    text += tr("Saved agent conversations continue when you open their tabs.");
-                }
-                if !lines.is_empty() {
-                    text += &format!("\n\n{}", lines.join("\n"));
-                }
-                let warning = match busy {
-                    0 => None,
-                    1 => Some(
-                        tr("A program may still be running. Unsaved work may be lost.").to_owned(),
-                    ),
-                    _ => Some(msg(
-                        "Programs may still be running in {} sessions. Unsaved work may be lost.",
-                        &[&busy],
-                    )),
-                };
-                let prompt = Prompt::Confirm {
-                    action: tr("Restart service"),
-                    warning,
-                };
-                let main = cx.weak_entity();
-                w.activate_window();
-                Dialog::open(tr("Restart service"), text, prompt, w, cx, move |_, dialog, w, cx| {
-                    let ending = Ending {
-                        instance: ending.instance.clone(),
-                        sessions: ending.sessions.clone(),
-                    };
-                    let work = main.update(cx, |tabs, cx| tabs.restart(Some(ending), w, cx))?;
+            let start = async {
+                ready?;
+                let found = Found::load(&tabs, cx).await?;
+                let socket = tabs.read_with(cx, |tabs, _| tabs.primary.path().to_owned())?;
+                let folder = bin.clone();
+                let check = cx
+                    .background_spawn(async move { outdated(folder, Path::new(&socket)) })
+                    .await?;
+                let fixed = is_fixed_installation(&bin);
+                ensure!(check || !fixed, tr(FIXED));
+                anyhow::Ok((found, check))
+            };
+            match start.await {
+                Ok((found, newer)) => {
                     cx.spawn(async move |cx| {
-                        if let Err(e) = work.await {
-                            cx.update(|cx| Dialog::finish(dialog, Err(format!("{e:#}")), cx));
+                        let result = ask(&tabs, found, newer, resume, clicked, cx).await;
+                        if result.is_ok()
+                            && cx
+                                .update(|_, cx| State::get(cx) == State::Leaving)
+                                .unwrap_or(true)
+                        {
+                            return;
+                        }
+                        let app: &mut AsyncApp = cx;
+                        app.update(|cx| State::Idle.set(cx));
+                        if let Err(e) = result {
+                            let _ =
+                                tabs.update(cx, |tabs, cx| tabs.show_message(format!("{e:#}"), cx));
                         }
                     })
                     .detach();
-                    Ok(Outcome::Pending)
-                });
-                Ok(())
-            })?
+                    Ok(())
+                }
+                Err(e) => {
+                    let app: &mut AsyncApp = cx;
+                    app.update(|cx| State::Idle.set(cx));
+                    Err(e)
+                }
+            }
         })
+    }
+
+    fn restart_dialog(
+        &self,
+        text: String,
+        warning: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> async_channel::Receiver<WeakEntity<Dialog>> {
+        let (send, answer) = async_channel::unbounded();
+        let action = tr("Restart service");
+        let prompt = Prompt::Confirm { action, warning };
+        w.activate_window();
+        Dialog::open(action, text, prompt, w, cx, move |_, dialog, _, _| {
+            let _ = send.try_send(dialog);
+            Ok(Outcome::Pending)
+        });
+        answer
+    }
+}
+
+/// Ask until the user cancels or the restart runs. The list appears again if
+/// something started since the user saw it.
+async fn ask(
+    tabs: &WeakEntity<Tabs>,
+    mut found: Found,
+    newer: bool,
+    resume: bool,
+    clicked: bool,
+    cx: &mut AsyncWindowContext,
+) -> Result<()> {
+    let mut changed = false;
+    loop {
+        let (detail, warning) = found.texts(newer, resume, changed);
+        let list = found.lines.join("\n");
+        let answers = if clicked {
+            let text = format!("{detail}\n\n{list}");
+            Some(tabs.update_in(cx, |tabs, w, cx| {
+                tabs.check_restart(false, cx)?;
+                anyhow::Ok(tabs.restart_dialog(text, warning, w, cx))
+            })??)
+        } else if confirm_restart(tabs, detail, warning, list, cx).await? {
+            None
+        } else {
+            return Ok(());
+        };
+        // A failure shows in the dialog, which can try again.
+        loop {
+            let dialog = match &answers {
+                Some(answers) => match answers.recv().await {
+                    Ok(dialog) => Some(dialog),
+                    Err(_) => return Ok(()),
+                },
+                None => None,
+            };
+            let step = async {
+                let now = Found::load(tabs, cx).await?;
+                if !now.is_within(&found) {
+                    return Ok(Some(now));
+                }
+                let work = tabs.update_in(cx, |tabs, w, cx| {
+                    State::Leaving.set(cx);
+                    tabs.hand_over(Some(now.ending), w, cx)
+                })?;
+                work.await.map(|()| None)
+            };
+            let step = step.await;
+            let app: &mut AsyncApp = cx;
+            match (step, dialog) {
+                (Ok(None), _) => return Ok(()),
+                (Ok(Some(now)), dialog) => {
+                    if let Some(dialog) = dialog {
+                        app.update(|cx| Dialog::finish(dialog, Ok(()), cx));
+                    }
+                    found = now;
+                    changed = true;
+                    break;
+                }
+                (Err(e), Some(dialog)) => app.update(|cx| {
+                    State::Asking.set(cx);
+                    Dialog::finish(dialog, Err(format!("{e:#}")), cx);
+                }),
+                (Err(e), None) => return Err(e),
+            }
+        }
+    }
+}
+
+/// Another start can still use the normal file if the next program fails.
+fn save_windows(cx: &mut App) {
+    let windows = cx.windows();
+    for window in windows.iter().filter_map(|w| w.downcast::<Tabs>()) {
+        if let Ok(Err(e)) = window.update(cx, |tabs, w, cx| tabs.save_workspace(w, cx)) {
+            eprintln!("Cannot save the window layout. {e}");
+        }
     }
 }
 
@@ -454,11 +601,18 @@ impl SettingsWindow {
         }) else {
             return;
         };
-        let check = cx.background_spawn(async move { outdated(bin, Path::new(&socket)) });
+        let check = cx.background_spawn(async move {
+            let fixed = is_fixed_installation(&bin);
+            match outdated(bin, Path::new(&socket)) {
+                Ok(true) => Some("The running service is not the installed version. Restart it to use the update."),
+                _ if fixed => Some(FIXED),
+                _ => None,
+            }
+        });
         cx.spawn(async move |settings, cx| {
-            let outdated = check.await;
+            let note = check.await;
             let _ = settings.update(cx, |settings, cx| {
-                settings.editor.outdated = outdated;
+                settings.editor.service_note = note;
                 cx.notify();
             });
         })
@@ -471,7 +625,7 @@ impl SettingsWindow {
         cx.defer(move |cx| {
             let _ = main.update(cx, |tabs, w, cx| {
                 let work = if service {
-                    tabs.ask_restart_service(w, cx)
+                    tabs.ask_restart_service(true, w, cx)
                 } else {
                     tabs.restart_window(w, cx)
                 };
@@ -502,11 +656,73 @@ fn leave(cx: &mut App) {
     .detach();
 }
 
+/// The sessions of the service at one moment.
 struct Found {
     ending: Ending,
     lines: Vec<String>,
     /// Sessions in which a program may run.
-    busy: usize,
+    busy: HashSet<u64>,
+}
+
+impl Found {
+    async fn load(tabs: &WeakEntity<Tabs>, cx: &mut AsyncWindowContext) -> Result<Self> {
+        let (socket, open, count) = tabs.read_with(cx, |tabs, cx| {
+            let windows: Vec<_> = std::iter::once(tabs)
+                .chain(tabs.other_windows(cx))
+                .collect();
+            let pages = windows.iter().flat_map(|tabs| &tabs.pages);
+            let open = pages.map(|(_, page)| page.read(cx).view.id).collect();
+            (tabs.primary.path().to_owned(), open, windows.len())
+        })?;
+        cx.background_spawn(async move { find(&socket, &open, count).await })
+            .await
+    }
+
+    /// Whether the user saw everything that this would end.
+    fn is_within(&self, seen: &Self) -> bool {
+        self.ending.instance == seen.ending.instance
+            && self
+                .ending
+                .sessions
+                .iter()
+                .all(|id| seen.ending.sessions.contains(id))
+            && self.busy.is_subset(&seen.busy)
+    }
+
+    /// The explanation and the warning.
+    fn texts(&self, newer: bool, resume: bool, changed: bool) -> (String, Option<String>) {
+        let mut text = tr("This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.").to_owned();
+        for (show, more) in [
+            (
+                resume,
+                "Saved agent conversations continue when you open their tabs.",
+            ),
+            (
+                !newer,
+                "The service already is the installed version. A restart does not change it.",
+            ),
+        ] {
+            if show {
+                text += "\n";
+                text += tr(more);
+            }
+        }
+        if changed {
+            text = format!(
+                "{}\n{text}",
+                tr("Another program runs now. Check the list again.")
+            );
+        }
+        let warning = match self.busy.len() {
+            0 => None,
+            1 => Some(tr("A program may still be running. Unsaved work may be lost.").to_owned()),
+            count => Some(msg(
+                "Programs may still be running in {} sessions. Unsaved work may be lost.",
+                &[&count],
+            )),
+        };
+        (text, warning)
+    }
 }
 
 /// `open` are the sessions in the `count` windows of this process.
@@ -516,7 +732,7 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         tr("Close the other GladTerm windows first.")
     );
     let mut list = wire::SessionList::brief(socket).await?;
-    let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), 0);
+    let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), HashSet::new());
     let sessions: Vec<_> = list.entries.iter().map(|entry| entry.id).collect();
     for (i, id) in sessions.iter().enumerate() {
         let mut line = msg("Session {}", &[id]);
@@ -525,7 +741,7 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         } else {
             let reply = list.check_idle(*id).await.ok();
             if !reply.as_ref().is_some_and(|reply| reply.idle_shell) {
-                busy += 1;
+                busy.insert(*id);
                 let target = reply.and_then(|reply| reply.target);
                 let program = target.as_ref().map_or(tr("Status unknown"), |target| {
                     crate::chat::Harness::lookup(&target.program)
@@ -559,4 +775,28 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         lines,
         busy,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_the_user_saw_can_end() {
+        let found = |instance: &str, sessions: &[u64], busy: &[u64]| Found {
+            ending: Ending {
+                instance: instance.into(),
+                sessions: sessions.to_vec(),
+            },
+            lines: vec![],
+            busy: busy.iter().copied().collect(),
+        };
+        let seen = found("a", &[1, 2], &[2]);
+        assert!(found("a", &[1, 2], &[2]).is_within(&seen));
+        assert!(found("a", &[1], &[]).is_within(&seen));
+        // A new session, a program that started and another service.
+        assert!(!found("a", &[1, 2, 3], &[2]).is_within(&seen));
+        assert!(!found("a", &[1, 2], &[1, 2]).is_within(&seen));
+        assert!(!found("b", &[1, 2], &[2]).is_within(&seen));
+    }
 }

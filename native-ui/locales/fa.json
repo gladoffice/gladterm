@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "راه‌اندازی دوباره کامل نشد. {} اگر چیزی کم است، gladterm layout restore --file {} را اجرا کنید",
   "The installed program did not start. This window stays open. {}": "برنامهٔ نصب‌شده اجرا نشد. این پنجره باز می‌ماند. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "این کار همهٔ پایانه‌های سرویس محلی را پایان می‌دهد، حتی آن‌هایی که پنجره‌ها یا دستگاه‌های دیگر به کار می‌برند. سپس چیدمان بازمی‌گردد و پوسته‌ها دوباره در پوشه‌های خود آغاز می‌شوند.",
-  "Saved agent conversations continue when you open their tabs.": "گفتگوهای ذخیره‌شدهٔ عامل‌ها با باز کردن زبانه‌هایشان ادامه می‌یابند."
+  "Saved agent conversations continue when you open their tabs.": "گفتگوهای ذخیره‌شدهٔ عامل‌ها با باز کردن زبانه‌هایشان ادامه می‌یابند.",
+  "Restarting…": "در حال راه‌اندازی دوباره…",
+  "Close the plugin views first. A restart does not bring them back.": "ابتدا نماهای افزونه‌ها را ببندید. راه‌اندازی دوباره آن‌ها را بازنمی‌گرداند.",
+  "The service already is the installed version. A restart does not change it.": "سرویس از قبل همان نسخهٔ نصب‌شده است. راه‌اندازی دوباره آن را تغییر نمی‌دهد.",
+  "Another program runs now. Check the list again.": "اکنون برنامهٔ دیگری در حال اجراست. فهرست را دوباره بررسی کنید.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "این نسخه از GladTerm همیشه همان ویرایش را اجرا می‌کند. پنجره‌های آن را ببندید، سپس ویرایش جدید را باز کنید و در صورت نیاز سرویس را آنجا دوباره راه‌اندازی کنید."
 }

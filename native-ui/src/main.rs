@@ -966,7 +966,7 @@ fn run() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let mut preferences = theme::Preferences::load()?;
+    let mut preferences = theme::Preferences::start()?;
     i18n::set_language(preferences.language);
     // Repeat the check in the user's language to explain any default colors.
     let theme_error = preferences.load_themes();

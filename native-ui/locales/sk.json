@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Reštart sa nedokončil. {} Ak niečo chýba, spustite gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Nainštalovaný program sa nespustil. Toto okno zostáva otvorené. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Tým sa ukončia všetky terminály miestnej služby, aj tie, ktoré používajú iné okná alebo zariadenia. Potom sa vráti rozloženie a shelly sa znova spustia vo svojich priečinkoch.",
-  "Saved agent conversations continue when you open their tabs.": "Uložené konverzácie agentov pokračujú, keď otvoríte ich karty."
+  "Saved agent conversations continue when you open their tabs.": "Uložené konverzácie agentov pokračujú, keď otvoríte ich karty.",
+  "Restarting…": "Reštartuje sa…",
+  "Close the plugin views first. A restart does not bring them back.": "Najprv zatvorte zobrazenia doplnkov. Reštart ich neobnoví.",
+  "The service already is the installed version. A restart does not change it.": "Služba už je nainštalovaná verzia. Reštart ju nezmení.",
+  "Another program runs now. Check the list again.": "Teraz beží ďalší program. Skontrolujte zoznam znova.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Táto kópia GladTerm vždy spúšťa rovnakú verziu. Zatvorte jej okná, otvorte novú verziu a v prípade potreby tam reštartujte službu."
 }

@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "การเริ่มใหม่ไม่เสร็จสมบูรณ์ {} หากมีบางอย่างหายไป ให้เรียกใช้ gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "โปรแกรมที่ติดตั้งไว้ไม่เริ่มทำงาน หน้าต่างนี้ยังเปิดอยู่ {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "การดำเนินการนี้จะจบเทอร์มินัลทั้งหมดของบริการในเครื่อง รวมถึงที่หน้าต่างหรืออุปกรณ์อื่นใช้อยู่ จากนั้นเค้าโครงจะกลับมาและเชลล์จะเริ่มใหม่ในโฟลเดอร์เดิม",
-  "Saved agent conversations continue when you open their tabs.": "การสนทนาของเอเจนต์ที่บันทึกไว้จะดำเนินต่อเมื่อคุณเปิดแท็บ"
+  "Saved agent conversations continue when you open their tabs.": "การสนทนาของเอเจนต์ที่บันทึกไว้จะดำเนินต่อเมื่อคุณเปิดแท็บ",
+  "Restarting…": "กำลังเริ่มใหม่…",
+  "Close the plugin views first. A restart does not bring them back.": "ปิดมุมมองปลั๊กอินก่อน การเริ่มใหม่จะไม่นำกลับมา",
+  "The service already is the installed version. A restart does not change it.": "บริการเป็นเวอร์ชันที่ติดตั้งไว้อยู่แล้ว การเริ่มใหม่จะไม่เปลี่ยนเวอร์ชัน",
+  "Another program runs now. Check the list again.": "ตอนนี้มีโปรแกรมอื่นทำงานอยู่ ตรวจสอบรายการอีกครั้ง",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm ชุดนี้เริ่มเวอร์ชันเดิมเสมอ ปิดหน้าต่างของชุดนี้ แล้วเปิดเวอร์ชันใหม่ และเริ่มบริการใหม่ที่นั่นหากจำเป็น"
 }

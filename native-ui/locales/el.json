@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Η επανεκκίνηση δεν ολοκληρώθηκε. {} Αν λείπει κάτι, εκτελέστε gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "Το εγκατεστημένο πρόγραμμα δεν ξεκίνησε. Αυτό το παράθυρο παραμένει ανοιχτό. {}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Αυτό τερματίζει όλα τα τερματικά της τοπικής υπηρεσίας, ακόμα και όσα χρησιμοποιούν άλλα παράθυρα ή συσκευές. Έπειτα επανέρχεται η διάταξη και τα κελύφη ξεκινούν ξανά στους φακέλους τους.",
-  "Saved agent conversations continue when you open their tabs.": "Οι αποθηκευμένες συνομιλίες πρακτόρων συνεχίζονται όταν ανοίγετε τις καρτέλες τους."
+  "Saved agent conversations continue when you open their tabs.": "Οι αποθηκευμένες συνομιλίες πρακτόρων συνεχίζονται όταν ανοίγετε τις καρτέλες τους.",
+  "Restarting…": "Επανεκκίνηση…",
+  "Close the plugin views first. A restart does not bring them back.": "Κλείστε πρώτα τις προβολές προσθέτων. Η επανεκκίνηση δεν τις επαναφέρει.",
+  "The service already is the installed version. A restart does not change it.": "Η υπηρεσία είναι ήδη η εγκατεστημένη έκδοση. Η επανεκκίνηση δεν την αλλάζει.",
+  "Another program runs now. Check the list again.": "Τώρα εκτελείται άλλο πρόγραμμα. Ελέγξτε ξανά τη λίστα.",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Αυτό το αντίγραφο του GladTerm ξεκινά πάντα την ίδια έκδοση. Κλείστε τα παράθυρά του, ανοίξτε τη νέα έκδοση και, αν χρειάζεται, επανεκκινήστε εκεί την υπηρεσία."
 }

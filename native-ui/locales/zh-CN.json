@@ -1626,5 +1626,10 @@
   "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "重启未完成。{} 如果有内容缺失，请运行gladterm layout restore --file {}",
   "The installed program did not start. This window stays open. {}": "已安装的程序未能启动。此窗口会保持打开。{}",
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "这会结束本地服务的所有终端，包括其他窗口或设备正在使用的终端。之后会恢复布局，Shell会在原来的文件夹中重新启动。",
-  "Saved agent conversations continue when you open their tabs.": "打开标签页时，已保存的智能体对话会继续。"
+  "Saved agent conversations continue when you open their tabs.": "打开标签页时，已保存的智能体对话会继续。",
+  "Restarting…": "正在重启…",
+  "Close the plugin views first. A restart does not bring them back.": "请先关闭插件视图。重启不会恢复它们。",
+  "The service already is the installed version. A restart does not change it.": "服务已经是安装的版本。重启不会改变版本。",
+  "Another program runs now. Check the list again.": "现在有其他程序在运行。请重新检查列表。",
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "这份GladTerm总是启动同一版本。请关闭它的窗口，然后打开新版本，并在需要时在那里重启服务。"
 }

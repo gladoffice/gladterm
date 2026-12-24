@@ -250,8 +250,8 @@ impl Menu {
     }
 }
 pub(super) struct Editor {
-    /// The running service is not the installed one.
-    pub(super) outdated: bool,
+    /// What to know before a restart of the service.
+    pub(super) service_note: Option<&'static str>,
     // The keyboard position. A pointer press clears it until the next Tab.
     // On a text field that field has focus, otherwise the panel does.
     cursor: Option<Control>,
@@ -772,7 +772,7 @@ impl SettingsWindow {
             })
             .collect();
         Editor {
-            outdated: false,
+            service_note: None,
             cursor: None,
             face: None,
             spectrum: None,
@@ -1938,20 +1938,24 @@ impl Editor {
                         )
                     })
             }
+            Widget::Button
+                if matches!(c, Control::RestartWindow | Control::RestartService)
+                    && super::restart::State::get(cx) != super::restart::State::Idle =>
+            {
+                let handing = super::restart::State::get(cx) == super::restart::State::Leaving;
+                row().child(label(
+                    cx,
+                    ui,
+                    if handing { tr("Restarting…") } else { name },
+                ))
+            }
             Widget::Button => row()
                 .flex_wrap()
                 .child(self.command(c, button(cx, ui, name), cx))
-                .when(c == Control::RestartService && self.outdated, |s| {
-                    s.child(
-                        label(
-                            cx,
-                            ui,
-                            tr("The running service is not the installed version. Restart it to use the update."),
-                        )
-                        .min_w_0()
-                        .whitespace_normal(),
-                    )
-                }),
+                .when_some(
+                    self.service_note.filter(|_| c == Control::RestartService),
+                    |s, text| s.child(label(cx, ui, tr(text)).min_w_0().whitespace_normal()),
+                ),
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
                 let check = row()

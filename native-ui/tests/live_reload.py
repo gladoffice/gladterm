@@ -1,4 +1,4 @@
-"""Change the files of the settings folder outside of GladTerm while windows are open."""
+"""Change files of the settings folder from outside while windows are open."""
 
 import json
 from time import sleep
@@ -79,7 +79,7 @@ def exercise(cli):
 
     replace(KEYS, '{"tab.new": "ctrl-shift-y"}')
     wait("the shortcut", lambda: all(key(w) == ["ctrl-shift-y"] for w in windows))
-    replace(KEYS, '{"tab.new": "ctrl-shift-y", "no.action": "ctrl-shift-u"}')
+    replace(KEYS, '{"tab.new": "ctrl-alt-y", "no.action": "ctrl-alt-u"}')
     sleep(0.6)
     assert all(key(w) == ["ctrl-shift-y"] for w in windows)
     replace(KEYS, "{}")

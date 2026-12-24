@@ -132,7 +132,11 @@ impl Tabs {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Saved) -> Result<T>,
     ) -> Result<T> {
-        let before = Preferences::load()?;
+        // Without a file the values in use count, not the defaults.
+        let before = Preferences::read()?.map_or_else(
+            || cx.global::<Preferences>().clone(),
+            |(settings, _)| settings,
+        );
         let mut saved = Saved {
             options: before.clone(),
             library: Library::load()?,

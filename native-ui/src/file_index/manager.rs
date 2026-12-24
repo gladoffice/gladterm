@@ -84,7 +84,7 @@ fn save(dir: &Path, rules: &Policy) -> io::Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer(&mut tmp, rules)?;
     tmp.as_file().sync_all()?;
-    tmp.persist(dir.join("policy.json")).map_err(|e| e.error)?;
+    files::publish(tmp, &dir.join("policy.json"))?;
     Ok(())
 }
 

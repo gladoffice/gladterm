@@ -93,7 +93,7 @@ impl Saved {
         fs::create_dir_all(dir)?;
         let mut file = tempfile::NamedTempFile::new_in(dir)?;
         file.write_all(&serde_json::to_vec(self)?)?;
-        file.persist(path)?;
+        crate::platform::files::publish(file, path)?;
         Ok(())
     }
 

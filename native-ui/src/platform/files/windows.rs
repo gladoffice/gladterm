@@ -19,9 +19,10 @@ use std::{
 use windows::{
     Win32::{
         Foundation::{
-            ERROR_CANT_ACCESS_FILE, ERROR_REQUEST_ABORTED, ERROR_SHARING_VIOLATION,
-            ERROR_UNABLE_TO_MOVE_REPLACEMENT, ERROR_UNABLE_TO_MOVE_REPLACEMENT_2,
-            ERROR_UNABLE_TO_REMOVE_REPLACED, GENERIC_READ, HANDLE, WIN32_ERROR,
+            ERROR_ACCESS_DENIED, ERROR_CANT_ACCESS_FILE, ERROR_REQUEST_ABORTED,
+            ERROR_SHARING_VIOLATION, ERROR_UNABLE_TO_MOVE_REPLACEMENT,
+            ERROR_UNABLE_TO_MOVE_REPLACEMENT_2, ERROR_UNABLE_TO_REMOVE_REPLACED, GENERIC_READ,
+            HANDLE, WIN32_ERROR,
         },
         Storage::FileSystem::*,
         System::{
@@ -626,12 +627,20 @@ pub fn directory_info(path: &Path) -> io::Result<DirectoryInfo> {
 
 /// A virus scanner or a program that synchronizes opens new files for a moment.
 /// Nothing has changed after these errors.
-fn retry<T>(mut change: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+fn retry<T>(change: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    retry_after(
+        &[ERROR_SHARING_VIOLATION, ERROR_UNABLE_TO_REMOVE_REPLACED],
+        change,
+    )
+}
+
+fn retry_after<T>(
+    errors: &[WIN32_ERROR],
+    mut change: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
     for _ in 0..5 {
         match change() {
-            Err(e)
-                if is(&e, ERROR_SHARING_VIOLATION) || is(&e, ERROR_UNABLE_TO_REMOVE_REPLACED) =>
-            {
+            Err(e) if errors.iter().any(|code| is(&e, *code)) => {
                 std::thread::sleep(Duration::from_millis(40));
             }
             result => return result,
@@ -720,9 +729,12 @@ pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File>
     let name = wide(&*staged);
     // SAFETY: the path ends with zero.
     system(unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_ATTRIBUTE_NORMAL) })?;
-    fs::rename(&*staged, target)?;
+    // Another program that reads the old file can also deny its replacement.
+    retry_after(&[ERROR_SHARING_VIOLATION, ERROR_ACCESS_DENIED], || {
+        fs::rename(&*staged, target)
+    })?;
     std::mem::forget(staged);
-    File::open(target)
+    retry(|| File::open(target))
 }
 
 /// The text that `OsStr::as_encoded_bytes` returned. Names that are not valid

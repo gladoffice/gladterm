@@ -98,7 +98,7 @@ impl SavedWindow {
         fs::create_dir_all(dir)?;
         let mut file = NamedTempFile::new_in(dir)?;
         file.write_all(data)?;
-        file.persist(path)?;
+        crate::platform::files::publish(file, &path)?;
         Ok(())
     }
 }

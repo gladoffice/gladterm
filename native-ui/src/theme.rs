@@ -409,7 +409,7 @@ pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Resu
     };
     let file = Preferences::stage(path, bytes)?;
     if replace {
-        file.persist(path)?;
+        crate::platform::files::publish(file, path)?;
     } else {
         file.persist_noclobber(path)?;
     }

@@ -6,7 +6,8 @@
         Prompt = $function:prompt
         # PSReadLine reads the line. Without it nothing tells when a command
         # starts, so no prompt has a mark either. A setting does the same.
-        Read = if ($Marks) { $function:PSConsoleHostReadLine }
+        # Windows PowerShell 5.1 cannot read a bare if here.
+        Read = $(if ($Marks) { $function:PSConsoleHostReadLine })
         Runs = $false
         # Whether the prompt below has marked the line that is read now.
         Marked = $false

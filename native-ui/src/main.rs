@@ -178,7 +178,7 @@ impl Client {
     }
 
     fn composing(&self, cx: &App) -> bool {
-        !self.grid.mark.is_empty() || self.conversation.composing(cx)
+        !self.grid.mark.is_empty() || self.conversation.composing(cx) || self.form_composing(cx)
     }
 
     fn can_focus_input(&self, window: &Window, cx: &App) -> bool {
@@ -449,6 +449,7 @@ impl Client {
                     .is_some_and(|c| c.harness.same_surface(previous, &frame))
         {
             self.frame = Rc::new(frame);
+            self.sync_form(window, cx);
             return;
         }
         if self.active
@@ -465,6 +466,7 @@ impl Client {
             self.pause("Screen changed. Review the new prompt.", window, cx);
         }
         self.settle_permission(window, cx);
+        self.sync_form(window, cx);
         cx.notify();
     }
 
@@ -712,6 +714,16 @@ impl Client {
                 {
                     return self.terminal_key(e, window, cx);
                 }
+            }
+            // Tab goes from an empty composer to the form above it and back.
+            "tab"
+                if k.modifiers == gpui::Modifiers::default()
+                    && self.form_visible()
+                    && self.conversation.editing(window, cx)
+                    && !self.composing(cx)
+                    && !self.conversation.has_draft(cx) =>
+            {
+                self.focus_form(window, cx)
             }
             _ if self.in_chat()
                 && k.modifiers == gpui::Modifiers::default()

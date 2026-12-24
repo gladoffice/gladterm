@@ -95,6 +95,8 @@ pub struct Conversation {
     /// Turns that Claude started by itself, such as for a background task.
     pub notices: usize,
     pub permission: bool,
+    /// Claude itself says what it waits for. Unknown when only hooks report.
+    pub dialog: Option<crate::platform::transcript::Dialog>,
     /// A new request arrived since the previous projection.
     pub asked: bool,
     pub idle: bool,

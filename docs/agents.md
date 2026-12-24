@@ -129,6 +129,24 @@ A click on a file name opens it in Editor. An archive, such as `backup.zip`, is 
 
 For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. GladTerm checks the target only when you click. Remote paths are never opened as local files.
 
+### Answer questions of Claude Code in Chat
+
+When Claude Code asks a question or wants a plan approved, Chat shows its dialog as a form above your draft. This works in sessions from the launcher and in a Claude that you started in a shell. Click a choice or press **Tab** in an empty composer to reach the form.
+
+| Key | In the form |
+| --- | --- |
+| Up, Down | Move between the choices |
+| Space or a digit | Choose, or check a box |
+| Enter | Choose the marked row, or confirm if it is already chosen. With boxes, confirm. |
+| Left, Right | Go to the previous or next question |
+| Esc | Leave the text field, or cancel the dialog |
+
+Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. After Claude continues, a card in the conversation shows each question with your answer.
+
+A plan approval shows the plan from `plans` in Claude's configuration folder, but only the file of this session. Nothing is chosen in advance, and the choice that turns off all further permission prompts has a warning. Text under the last choice goes to Claude as feedback and rejects the plan. If you typed text, **Approve with this feedback** approves the plan instead. GladTerm reads the file again before it sends an answer and asks you to review a changed plan.
+
+GladTerm reads the form from the live screen and accepts only layouts it knows, based on Claude Code 2.1.358. Other dialogs, such as the approval of a command, a dialog that does not fit in the terminal and plans over SSH stay in the original prompt. **Original prompt** in the header opens the dialog itself at any time.
+
 ### Use the original prompt inside Chat
 
 In Claude Code and Codex, **Original prompt** appears in the Chat header when the native input area is visible. Choose it to type directly in the running CLI. GladTerm shows the part of its terminal around the cursor. Drag the divider to adjust the height or double-click it to reset. Choose **Show composer** to return to your local draft, or press **F6** for the full terminal. Both views keep the same PTY and process.

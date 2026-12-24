@@ -1,6 +1,8 @@
 //! A managed tab owns the composer and its local sent text. The adapter owns
 //! the event stream and the original program still owns every dialog.
+pub(crate) mod answer;
 pub(crate) mod deliver;
+pub(crate) mod form;
 mod queue;
 use crate::feed::Review;
 use crate::history::{Held, Transcript};
@@ -454,6 +456,10 @@ pub(crate) struct Chat {
     pub review: Option<acp::Review>,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
+    /// The dialog of Claude on screen as a form.
+    pub form: Option<Box<chat_view::FormView>>,
+    /// A form was just answered. The log does not say so yet.
+    pub answered: Option<Task<()>>,
     pub sending: bool,
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
@@ -504,6 +510,8 @@ impl Chat {
             review: None,
             details_open: false,
             original: Default::default(),
+            form: None,
+            answered: None,
             sending: false,
             starting: None,
             asking: None,
@@ -843,6 +851,8 @@ impl Client {
             "Read-only. Reattach with control to send messages."
         } else if chat.harness.is_acp() && chat.state.permission {
             "Review the tool request above."
+        } else if self.form_visible() {
+            "Answer the question above first."
         } else if chat.permission_blocks(&self.frame) {
             "F6: review the permission request."
         } else if chat.harness.draft_only() {
@@ -1380,7 +1390,7 @@ pub(crate) const CAPTURES: [(Harness, &str); 2] = [
 ];
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::wire::Run;
 
@@ -1472,7 +1482,7 @@ mod tests {
         assert!(chat.sent.is_empty());
     }
 
-    fn idle() -> Frame {
+    pub(super) fn idle() -> Frame {
         let run = |x, t: &str| {
             Run(
                 x,

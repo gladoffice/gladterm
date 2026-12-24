@@ -1658,5 +1658,21 @@
   "Last 12 months": "最近12個月",
   "Last inputs and filters of the search window": "搜尋視窗上次的輸入和篩選條件",
   "Inputs and filters were reset.": "已重置輸入和篩選條件。",
-  "Your answers": "你的回答"
+  "Change this answer": "修改此回答",
+  "Choose an answer first.": "請先選擇一個回答。",
+  "Claude did not react as expected. Check the original prompt.": "Claude的反應與預期不符。請檢視原始輸入。",
+  "Confirm": "確認",
+  "Next": "下一步",
+  "Plan approval": "計劃審批",
+  "Question from Claude": "Claude的提問",
+  "Questions": "問題",
+  "Submit": "提交",
+  "The original prompt already has typed text. Answer it there.": "原始輸入中已有文字。請在那裡回答。",
+  "The plan changed. Review it again.": "計劃已變化。請重新檢視。",
+  "The question changed. Check the original prompt.": "問題已變化。請檢視原始輸入。",
+  "Type your answer": "輸入你的回答",
+  "Type your answer first.": "請先輸入回答。",
+  "Your answers": "你的回答",
+  "Waiting for your answer": "正在等待你的回答",
+  "Answer the question above first.": "請先回答上方的問題。"
 }

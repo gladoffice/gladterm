@@ -42,7 +42,7 @@ const ROW: Pixels = px(48.);
 /// Highlighted ranges of one code block.
 type Colors = Rc<Vec<(Range<usize>, Ink)>>;
 
-pub(super) struct Preview {
+pub(crate) struct Preview {
     focus: FocusHandle,
     folder: PathBuf,
     root: PathBuf,
@@ -82,7 +82,7 @@ struct Press {
     dragged: bool,
 }
 
-pub(super) enum Event {
+pub(crate) enum Event {
     Open(PathBuf, Option<usize>),
     External(PathBuf),
     Failed(String),
@@ -142,6 +142,14 @@ impl Preview {
         };
         preview.parse(Duration::ZERO, cx);
         preview
+    }
+
+    /// Show text that nobody edits here, such as the plan of an agent.
+    pub(crate) fn document(path: &Path, text: &str, cx: &mut Context<Self>) -> Self {
+        let root = path.parent().unwrap_or(path).to_owned();
+        let source = Arc::new(Source::blank());
+        let text = (crop::Rope::from(text), 0);
+        Self::new(cx.focus_handle(), path, root, text, source, 0, cx)
     }
 
     fn sync(&mut self, code: &Entity<Draft>, source: Arc<Source>, cx: &mut Context<Self>) {

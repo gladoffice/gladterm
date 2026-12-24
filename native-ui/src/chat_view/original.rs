@@ -84,6 +84,7 @@ impl Client {
         chat.original.active = open;
         chat.original.reviewing = open && chat.permission_blocks(&self.frame);
         if !open {
+            self.restore_form();
             self.feed.as_mut().unwrap().draft = true;
         }
         self.grid.reset();
@@ -102,7 +103,8 @@ impl Client {
 
     /// After the answer neither the hint nor the original prompt is needed.
     pub(crate) fn settle_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        const HINTS: [&str; 2] = [
+        const HINTS: [&str; 3] = [
+            "Answer the question above first.",
             "F6: review the permission request.",
             "Review the tool request above.",
         ];

@@ -4,8 +4,10 @@ mod adapter;
 mod chat;
 #[path = "editor.rs"]
 mod editor;
+mod form;
 mod layout;
 mod original;
+pub(crate) use form::FormView;
 pub(crate) use original::OriginalPrompt;
 mod paint;
 mod sections;

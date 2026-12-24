@@ -153,6 +153,13 @@ impl Client {
                         {
                             update.reply.readonly = false;
                         }
+                        if let Review::Transcript(t) = &review
+                            && let Some(state) = &mut update.conversation
+                        {
+                            state.dialog = t.dialog();
+                            state.permission |= state.dialog.is_some();
+                            update.reply.readonly |= state.permission;
+                        }
                         let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
                         last = Some(review);
                         if sender
@@ -364,6 +371,7 @@ impl Client {
                             // Confirm a delivered prompt before leaving Chat.
                             this.receive_chat(state, &mut doc, cx);
                             this.settle_permission(window, cx);
+                            this.sync_form(window, cx);
                             if asked && this.native_target().is_some() && !this.composing(cx) {
                                 if matches!(this.handoff, Some(crate::Handoff::OriginalPrompt(true))) {
                                     this.handoff = None;

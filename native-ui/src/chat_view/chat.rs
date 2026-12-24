@@ -625,6 +625,8 @@ impl Client {
             "Exited"
         } else if watching {
             "Watching"
+        } else if self.form_visible() {
+            "Waiting for your answer"
         } else if chat.permission_blocks(&self.frame) {
             if h.is_acp() {
                 "Permission required"
@@ -938,7 +940,9 @@ impl Client {
                     .child(self.permission_panel(p, cx)),
             );
         }
-        if preview {
+        if self.form_visible() {
+            root = root.child(div().flex_none().px(pad).child(self.form_panel(cx)));
+        } else if preview && chat.answered.is_none() {
             root = self.track_original(root.child(self.original_panel(cx)), cx);
         }
         if !watching && !original {

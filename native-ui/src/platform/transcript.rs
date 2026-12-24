@@ -24,6 +24,16 @@ struct Session {
     session_id: String,
     cwd: String,
     status: String,
+    #[serde(default)]
+    waiting_for: String,
+}
+
+/// What a waiting Claude asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dialog {
+    Question,
+    Approval,
+    Other,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +43,7 @@ pub struct Claude {
     log: PathBuf,
     revision: Option<Revision>,
     status: String,
+    waiting_for: String,
 }
 
 // A local Claude hook identifies a submission but has no corresponding
@@ -272,6 +283,30 @@ fn claude_home() -> Option<PathBuf> {
         .or_else(|| env::home_dir().map(|h| h.join(".claude")))
 }
 
+/// The plan that the live session of this process asks to approve, with its
+/// path. The dialog shows only the name of the file.
+pub(crate) fn plan(group: u32, name: &str) -> Option<(PathBuf, String)> {
+    let claude = Claude::locate(group)?;
+    read_plan(&claude_home()?.join("plans"), claude.id(), name)
+}
+
+fn read_plan(folder: &Path, session: &str, name: &str) -> Option<(PathBuf, String)> {
+    const LIMIT: u64 = 256 * 1024;
+    let own = name.strip_suffix(".md")?.strip_suffix(session)?;
+    if session.is_empty() || !own.ends_with("-of-") || own.contains(['/', '\\', ':']) {
+        return None;
+    }
+    let path = folder.join(name);
+    let file = open_no_follow(&path).ok()?;
+    let info = file.info().ok()?;
+    if !info.is_file() || info.len() > LIMIT {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(LIMIT).read_to_string(&mut text).ok()?;
+    (!text.trim().is_empty()).then_some((path, text))
+}
+
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
         Self::advertised(group).map(|(claude, _)| claude)
@@ -332,6 +367,7 @@ impl Claude {
             log,
             revision,
             status: info.status,
+            waiting_for: info.waiting_for,
         };
         Some((claude, info.cwd))
     }
@@ -365,10 +401,19 @@ impl Claude {
         matches!(self.status.as_str(), "idle" | "shell")
     }
 
+    /// The dialog that Claude shows until the user answers.
+    pub fn dialog(&self) -> Option<Dialog> {
+        (self.status == "waiting").then_some(match self.waiting_for.as_str() {
+            "input needed" => Dialog::Question,
+            "permission prompt" => Dialog::Approval,
+            _ => Dialog::Other,
+        })
+    }
+
     /// Only a dialog holds a message back. A status that a later version adds
     /// must not block Chat, and every write still needs an empty prompt.
     pub fn can_queue(&self, offset: u64) -> bool {
-        self.status != "waiting" && self.revision.is_none_or(|r| r.bytes == offset)
+        self.dialog().is_none() && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
     pub fn events(&self, offset: &mut u64) -> Result<Batch> {
@@ -515,6 +560,7 @@ pub(crate) fn replay(rows: &[serde_json::Value], step: usize) -> Vec<Batch> {
                 log: log.clone(),
                 revision: Some(stamp),
                 status: "idle".into(),
+                waiting_for: String::new(),
             };
             claude.events(&mut offset).unwrap()
         })
@@ -628,6 +674,7 @@ mod tests {
             log,
             revision: Some(stamp),
             status: "idle".into(),
+            waiting_for: String::new(),
         };
         let (events, details, _) = claude.events(&mut 0).unwrap();
         assert_eq!(details.len(), 2);
@@ -656,6 +703,7 @@ mod tests {
             log,
             revision: Some(stamp),
             status: "idle".into(),
+            waiting_for: String::new(),
         };
         let (events, ..) = claude.events(&mut 0).unwrap();
         assert!(matches!(&events[..], [
@@ -685,6 +733,7 @@ mod tests {
                 log: log.clone(),
                 revision: Some(stamp),
                 status: status.into(),
+                waiting_for: String::new(),
             };
             let mut offset = 0;
             let (events, ..) = claude.events(&mut offset).unwrap();
@@ -711,6 +760,7 @@ mod tests {
             log,
             revision: Some(stamp),
             status: "busy".into(),
+            waiting_for: String::new(),
         };
         let (.., queued) = claude.events(&mut 0).unwrap();
         assert_eq!(queued, queue);
@@ -756,6 +806,54 @@ mod tests {
             file.seek(SeekFrom::Start(mark.offset)).unwrap();
             file.write_all(other.as_bytes()).unwrap();
             assert_ne!(mark.tail("Please explain"), Some(QueueResult::Withdrawn));
+        }
+    }
+
+    #[test]
+    fn a_waiting_session_names_its_dialog() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("f00.jsonl");
+        std::fs::write(&log, "").unwrap();
+        let stamp = Revision::new(&log.metadata().unwrap());
+        for (status, waiting_for, dialog) in [
+            ("waiting", "input needed", Some(Dialog::Question)),
+            ("waiting", "permission prompt", Some(Dialog::Approval)),
+            ("waiting", "", Some(Dialog::Other)),
+            ("busy", "input needed", None),
+        ] {
+            let claude = Claude {
+                session: log.clone(),
+                stamp,
+                log: log.clone(),
+                revision: Some(stamp),
+                status: status.into(),
+                waiting_for: waiting_for.into(),
+            };
+            assert_eq!(claude.dialog(), dialog, "{status} {waiting_for}");
+        }
+    }
+
+    #[test]
+    fn a_plan_must_belong_to_the_session() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path();
+        std::fs::write(folder.join("calm-lake-of-f00.md"), "# Plan").unwrap();
+        std::fs::write(folder.join("calm-lake-of-f01.md"), "# Other").unwrap();
+        let read = |name| read_plan(folder, "f00", name).map(|(_, text)| text);
+        assert_eq!(read("calm-lake-of-f00.md").as_deref(), Some("# Plan"));
+        for name in [
+            "calm-lake-of-f01.md",
+            "../calm-lake-of-f00.md",
+            "f00.md",
+            "no-of-f00.md",
+        ] {
+            assert_eq!(read(name), None, "{name}");
+        }
+        #[cfg(unix)]
+        {
+            let link = folder.join("link-of-f00.md");
+            std::os::unix::fs::symlink(folder.join("calm-lake-of-f00.md"), link).unwrap();
+            assert_eq!(read("link-of-f00.md"), None);
         }
     }
 }

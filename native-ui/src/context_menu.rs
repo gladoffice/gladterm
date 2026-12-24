@@ -3,7 +3,7 @@
 use crate::{
     Client, Mode,
     i18n::{shortcut, tr},
-    platform::shortcuts::matches,
+    platform::shortcuts::{key_name, matches},
     theme::{Color, Theme},
 };
 use gpui::{
@@ -546,13 +546,13 @@ impl<C: Clone + 'static> Actions<C> {
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         for (i, item) in self.items.iter().enumerate() {
             let shortcut = match item.shortcut.as_ref() {
-                "Delete" => tr("DELETE"),
-                "Enter" => tr("ENTER"),
-                key => tr(key),
+                "Delete" => key_name(tr("DELETE")),
+                "Enter" => key_name(tr("ENTER")),
+                key => tr(key).to_owned(),
             };
             let row = menu_row(
                 item.label.clone(),
-                shortcut.to_owned().into(),
+                shortcut.into(),
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
                 wrap,

@@ -94,7 +94,7 @@ def copy_path(row, path):
 
 
 def address(path):
-    click(138, 143)
+    click(150, 143)
     paste(path)
     keys("Return")
 
@@ -146,18 +146,18 @@ class FileBrowser(ProjectDesktop):
 
     def test_clipped_addresses_follow_the_end_and_show_the_full_path_on_hover(self):
         def tooltip():
-            return count((31, 42, 47), (123, 145, 370, 176)) > 1200
+            return count((31, 42, 47), (155, 145, 370, 176)) > 1200
 
         with self.project_window():
             click(58, file_row(1))
             wait("editor code", lambda: text_at((630, 145, 741, 160)))
             click(380, 380)
-            x("mousemove", 118, 143)
+            x("mousemove", 150, 143)
             wait("clipped path tooltip", tooltip)
             x("mousemove", 480, 395)
             wait("tooltip dismissed", lambda: not tooltip())
             for y, area, path in [
-                (143, (112, 132, 215, 151), Path.cwd()),
+                (143, (142, 132, 215, 151), Path.cwd()),
                 (108, (615, 101, 818, 119), self.source.resolve()),
             ]:
                 end = screen().crop(area)
@@ -178,10 +178,10 @@ class FileBrowser(ProjectDesktop):
             address("/")
             wait(
                 "short address",
-                lambda: not src_folder() and not text_at((143, 131, 222, 152)),
+                lambda: not src_folder() and not text_at((160, 131, 222, 152)),
             )
             click(380, 380)
-            x("mousemove", 118, 143, "sleep", 1)
+            x("mousemove", 150, 143, "sleep", 1)
             self.assertFalse(tooltip())
 
     def test_address_menu_clipboard_and_rename_preserve_the_field(self):

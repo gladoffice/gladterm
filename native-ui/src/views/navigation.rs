@@ -144,6 +144,7 @@ pub(super) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
 struct Folder {
     root: PathBuf,
     file: Option<PathBuf>,
+    repository: bool,
 }
 
 /// The path in an address field. Copied text often has spaces or a line break
@@ -162,7 +163,11 @@ fn read_folder(path: PathBuf) -> Result<Folder, String> {
         file
     });
     std::fs::read_dir(&root).map_err(|e| msg("Cannot list {}. {}", &[&root.display(), &e]))?;
-    Ok(Folder { root, file })
+    Ok(Folder {
+        root,
+        file,
+        repository: false,
+    })
 }
 
 /// The file as the tree lists it, and the new root if the current one lacks it.
@@ -579,6 +584,7 @@ impl Views {
                 folder.file = None;
                 if let Ok((root, _)) = super::data::git::source::location(&folder.root) {
                     folder.root = root;
+                    folder.repository = true;
                 }
             }
             Ok::<_, String>(folder)
@@ -609,6 +615,9 @@ impl Views {
         if self.kind == Kind::Git {
             if visit != Visit::Follow {
                 self.pin_directory(cx);
+            }
+            if folder.repository {
+                Self::remember_project(&folder.root, cx);
             }
             self.select_repository(folder.root, cx);
             self.restore_address(cx);
@@ -767,12 +776,12 @@ impl Views {
                     }),
             );
         }
-        row.child(
-            self.folder_field(cx)
-                .id("files-address")
-                .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx)),
-        )
-        .children(self.file_status.badge(&self.root, ui))
+        let address = self
+            .folder_field(cx)
+            .id("files-address")
+            .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx));
+        row.child(self.project_line(address, ui, cx))
+            .children(self.file_status.badge(&self.root, ui))
     }
 }
 

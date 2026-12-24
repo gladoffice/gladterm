@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import classic
-from builtin_views import ProjectDesktop, file_visible, src_folder
+from builtin_views import ProjectDesktop, src_folder, text_at
 from editor import clipboard, keys
 from flow import click, paste, screen, title, wait
 from project_search import jump
@@ -23,7 +23,11 @@ def exercise(desktop, folder, backing):
             lambda: screen().getpixel((43, 232)) == classic.TOOLBAR,
         )
         keys("End", "Return")
-        wait("mounted project", lambda: file_visible(0) and not src_folder())
+        # The host has a row of its own above the address.
+        wait(
+            "mounted project",
+            lambda: text_at((49, 198, 124, 214)) and not src_folder(),
+        )
         keys("ctrl+l", "ctrl+c")
         wait("mounted folder address", lambda: clipboard() == str(folder))
         keys("Escape", "ctrl+alt+f")

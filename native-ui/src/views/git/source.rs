@@ -53,6 +53,13 @@ impl Panel {
     }
 }
 
+impl super::Panel {
+    /// The repository whose changes Source Control lists.
+    pub(in crate::views) fn listed(&self) -> Option<&Repo> {
+        self.source.as_ref()?.repo.as_deref()
+    }
+}
+
 impl Views {
     pub(in crate::views) fn select_repository(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         if root == self.root {
@@ -91,6 +98,23 @@ impl Views {
         } else {
             self.load_visible(cx);
         }
+    }
+
+    /// The buttons act on the repository that Git found. A folder that lost its
+    /// own repository belongs to an outer one, so name that one in the address.
+    fn show_repository(&mut self, root: &Path, cx: &mut Context<Self>) {
+        let changed = tr("The repository changed. Refresh and review your changes.");
+        let draft = self.git_panel.draft.as_ref();
+        let written = draft.is_some_and(|draft| !draft.read(cx).text().is_empty());
+        if self.root == root {
+            self.notice.take_if(|notice| !written && notice == changed);
+            return;
+        }
+        if written {
+            // The message was written for the other repository.
+            self.notice = Some(changed.into());
+        }
+        self.relocate_root(root.to_owned(), cx);
     }
 
     pub(crate) fn git_input_focused(&self, w: &Window, cx: &App) -> bool {
@@ -161,6 +185,7 @@ impl Views {
             self.show_blame(blame.path.clone(), cx);
             return;
         }
+        self.recheck_place();
         self.close_source_patch(cx);
         if let Some(source) = &mut self.git_panel.source {
             source.stale = false;
@@ -172,9 +197,14 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.git_panel.loading = None;
-                let Some(source) = v.git_panel.source.as_mut() else {
+                if v.git_panel.source.is_none() {
                     return;
-                };
+                }
+                if let Ok(repo) = &result {
+                    v.show_repository(&repo.root, cx);
+                    v.set_head(repo.branch.clone());
+                }
+                let source = v.git_panel.source.as_mut().unwrap();
                 match result {
                     Ok(repo) => source.install(repo),
                     Err(error) => {
@@ -360,10 +390,10 @@ impl Views {
 
     pub(super) fn source_bar(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source.as_ref().unwrap();
-        let label = source.repo.as_ref().map(|r| match source.patch {
-            Some(index) => format!("{} · {}", r.branch, mark_directions(&r.items[index].path)),
-            None => r.branch.clone(),
-        });
+        let label = source
+            .repo
+            .as_ref()
+            .and_then(|r| Some(mark_directions(&r.items[source.patch?].path).into_owned()));
         bar.when(
             source.patch.is_none() && source.branches.is_none() && source.repo.is_some(),
             |bar| {
@@ -381,7 +411,7 @@ impl Views {
         .when_some(label, |bar, label| {
             bar.child(
                 div()
-                    .id("git-repository")
+                    .id("git-patch")
                     .max_w(px(150.))
                     .truncate()
                     .text_color(rgb(ui.muted))

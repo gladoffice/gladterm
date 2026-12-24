@@ -522,7 +522,7 @@ impl Tabs {
                     }
                 }
                 if needs_shell {
-                    this.restore_docks(layout.docks);
+                    this.restore_docks(layout.docks, cx);
                     return this.connect(None, Placement::First(layout.instance), window, cx);
                 }
                 this.adopt(*layout, true, HashMap::new(), sessions, window, cx);
@@ -543,7 +543,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         if docks {
-            self.restore_docks(layout.docks);
+            self.restore_docks(layout.docks, cx);
         } else {
             self.remember_views(layout.docks);
         }

@@ -151,7 +151,7 @@ class SourceControl(ProjectDesktop):
             click(240, 73)
             enter_path(other)
             wait("second Files pane", lambda: repository_path() == str(other))
-            click(135, 141)
+            click(150, 141)
             wait("back to the first tree", lambda: repository_path() == str(Path.cwd()))
             click(810, 141)
             wait("back to the second tree", lambda: repository_path() == str(other))
@@ -165,7 +165,7 @@ class SourceControl(ProjectDesktop):
             wait("project commit", lambda: text_at((49, 685, 95, 716)))
 
             def folder(path):
-                click(136, 146)
+                click(150, 146)
                 enter_path(path)
 
             folder(other)
@@ -204,7 +204,7 @@ class SourceControl(ProjectDesktop):
             x("key", "Escape")
             wait("dialog closed", lambda: "Rename" not in x("getwindowname", wid))
             x("type", " draft")
-            click(136, 146)
+            click(150, 146)
             enter_path(other)
             wait(
                 "repository switch paused above the draft",

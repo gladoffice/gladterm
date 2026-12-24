@@ -941,7 +941,7 @@ fn parse(text: &str, fonts: Option<Arc<usvg::fontdb::Database>>) -> Result<usvg:
         levels: 100,
         elements: u64::MAX,
         // `check` reads these with a smaller stack first.
-        styled: true,
+        strict: false,
     };
     if !extent.holds(&document) {
         return Err(Failure::TooLarge);

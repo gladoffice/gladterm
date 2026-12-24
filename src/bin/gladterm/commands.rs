@@ -2,7 +2,7 @@
 //! window or the service and print the result.
 use crate::Result;
 use gladterm_control::{
-    Client, PaneInfo, Request, WindowInfo,
+    Client, PaneInfo,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
     file::no_wait,
@@ -379,7 +379,7 @@ pub fn authorize(socket: &Path, query: &Query) -> Result<Authorized> {
         };
         match crate::converse(stream, &request) {
             Ok(reply) => break reply,
-            Err(e) if Instant::now() >= deadline => return Err(e),
+            Err(e) if Instant::now() >= deadline => return Err(crate::unanswered(e).into()),
             Err(_) => thread::sleep(Duration::from_millis(10)),
         }
     };
@@ -398,7 +398,15 @@ pub fn own_service(socket: &Path) -> PathBuf {
 /// Show a question in the window with the calling terminal, or in any window if
 /// none has it.
 fn ask(window: &Selected, question: u64) -> std::result::Result<(), Failure> {
-    let ask = |client: &Client| client.ask(question);
+    let ask = |client: &Client| {
+        client.ask(question).map_err(|e| match e.code {
+            // The command itself still waits for this answer.
+            commands::Code::Unknown => Failure::denied(
+                "The window closed or does not answer, so nobody allowed this. Nothing was done.",
+            ),
+            _ => e,
+        })
+    };
     if let Ok(client) = window.get() {
         return ask(client);
     }
@@ -494,12 +502,13 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
         return Ok(());
     }
     let client = window.get().map_err(|e| {
-        Failure::missing(format!(
-            "{e} Without a window use --session N, see terminal list."
-        ))
+        let failure = Failure::from(e);
+        Failure {
+            message: format!("{failure} Without a window use --session N, see terminal list."),
+            ..failure
+        }
     })?;
-    let info: WindowInfo =
-        serde_json::from_value(client.call(Request::List)?).map_err(io::Error::from)?;
+    let info = client.list()?;
     // As for the commands of a window, the caller's own pane comes first.
     let is_caller = |pane: &PaneInfo| {
         let token = format!("{}:{}", pane.instance, pane.session);
@@ -525,8 +534,7 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
         ));
     }
     // Every service counts its sessions from 1.
-    let service = crate::call(socket, json!({"op":"programs"}))
-        .map_err(|e| Failure::new(commands::Code::Failed, e.to_string()))?;
+    let service = crate::read(socket, json!({"op":"programs"})).map_err(crate::failure)?;
     if service["instance"] != pane.instance.as_str() {
         return Err(Failure::missing(
             "This terminal belongs to another GladTerm service. Choose that one with --socket.",

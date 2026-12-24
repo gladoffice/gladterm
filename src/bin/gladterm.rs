@@ -36,8 +36,9 @@ mod skill;
 mod status;
 
 use gladterm_control::{
-    SocketFile, UnixStream, commands::Failure, exec, hand_over, private_dir, program_name,
-    spawn_service,
+    SocketFile, UnixStream,
+    commands::{Code, Failure},
+    exec, hand_over, lost_reply, private_dir, program_name, spawn_service,
 };
 use serde_json::{Value, json};
 use std::{
@@ -105,9 +106,34 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
     let stream = connect(socket).map_err(|e| no_connection(socket, &e))?;
     let response = converse(stream, &request)?;
     if let Some(reason) = response["error"].as_str() {
-        return Err(reason.into());
+        return Err(Failure::from(io::Error::other(reason)).into());
     }
     Ok(response)
+}
+
+/// Like `call`, for requests that change nothing.
+fn read(socket: &Path, request: Value) -> Result<Value> {
+    call(socket, request).map_err(|e| unanswered(e).into())
+}
+
+/// Keep the code of an error, if it has one.
+fn failure(e: Box<dyn std::error::Error>) -> Failure {
+    match e.downcast::<Failure>() {
+        Ok(failure) => *failure,
+        Err(e) => Failure::new(Code::Failed, e.to_string()),
+    }
+}
+
+/// Without an answer to a question about the service, nothing has changed.
+fn unanswered(e: Box<dyn std::error::Error>) -> Failure {
+    let failure = failure(e);
+    if failure.code != Code::Unknown {
+        return failure;
+    }
+    Failure::new(
+        Code::Failed,
+        "The GladTerm service does not answer, so nothing was done. Try again.",
+    )
 }
 
 fn no_connection(socket: &Path, e: &io::Error) -> String {
@@ -124,19 +150,20 @@ fn converse(mut stream: UnixStream, request: &Value) -> Result<Value> {
     stream.set_write_timeout(timeout)?;
     let mut bytes = serde_json::to_vec(request)?;
     bytes.push(b'\n');
-    stream.write_all(&bytes)?;
+    let lost = |e| Failure::from(lost_reply(e));
+    stream.write_all(&bytes).map_err(lost)?;
     bytes.clear();
     BufReader::new(stream)
         .read_until(b'\n', &mut bytes)
-        .map_err(|e| format!("No service reply ({e}). Check gladterm list before retrying."))?;
+        .map_err(lost)?;
     if !bytes.ends_with(b"\n") {
-        return Err("Daemon disconnected. Check ./gladterm list before retrying.".into());
+        return Err(lost(io::ErrorKind::UnexpectedEof.into()).into());
     }
-    Ok(serde_json::from_slice(&bytes)?)
+    Ok(serde_json::from_slice(&bytes).map_err(|e| lost(e.into()))?)
 }
 
 fn overview(socket: &Path) -> Result<Value> {
-    call(socket, json!({"op":"overview"})).map_err(|e| {
+    read(socket, json!({"op":"overview"})).map_err(|e| {
         format!("Session overview unavailable. Check the service version on this host. {e}").into()
     })
 }
@@ -744,7 +771,7 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         ("list", []) => {
-            let response = call(&socket, json!({"op":"list"}))?;
+            let response = read(&socket, json!({"op":"list"}))?;
             for session in response["sessions"]
                 .as_array()
                 .ok_or("Missing session list")?

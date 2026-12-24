@@ -265,6 +265,47 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("busy", result.stderr)
             self.assertEqual(self.cli("list").stdout, "")
 
+    def test_a_lost_reply_is_unknown_only_if_something_can_have_changed(self):
+        path = self.home / "mute"
+        asked = []
+        with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:
+            server = stack.enter_context(socket.socket(socket.AF_UNIX))
+            server.bind(str(path))
+            server.listen(4)
+
+            def hang_up():
+                peer, _ = server.accept()
+                with peer, peer.makefile() as lines:
+                    asked.append(json.loads(lines.readline())["op"])
+
+            for args, code in [
+                (("close", "1"), 4),
+                (("open", "--detach", "--", "/bin/true"), 4),
+                (("list",), 1),
+                (("explain", "1"), 1),
+            ]:
+                with self.subTest(args=args):
+                    done = pool.submit(hang_up)
+                    result = self.cli("--socket", path, *args, check=False)
+                    done.result(timeout=15)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertEqual("unknown" in result.stderr, code == 4, result.stderr)
+                    self.assertNotIn("os error", result.stderr)
+        self.assertEqual(asked, ["close", "spawn", "list", "explain"])
+
+    def test_an_unknown_session_has_one_code(self):
+        for args in [
+            ("close", "99"),
+            ("explain", "99"),
+            ("wait", "99", "--until", "ready"),
+            ("agent", "wait", "--session", "99"),
+            ("terminal", "read", "--session", "99"),
+        ]:
+            with self.subTest(args=args):
+                result = self.cli(*args, check=False)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertNotIn("use list", result.stderr)
+
     def test_idle_stop_racing_new_local_shells_keeps_every_opened_session(self):
         with ThreadPoolExecutor(max_workers=3) as pool:
             stop = pool.submit(self.cli, "stop", check=False)

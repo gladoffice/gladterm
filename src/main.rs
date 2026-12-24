@@ -279,7 +279,7 @@ impl Server {
             .borrow()
             .get(&id)
             .cloned()
-            .ok_or_else(|| io::Error::other("unknown session; use list"))
+            .ok_or_else(|| io::Error::other(gladterm_control::commands::UNKNOWN_SESSION))
     }
 
     /// Start a session. Returns its number and process.

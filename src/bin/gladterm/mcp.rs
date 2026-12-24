@@ -112,8 +112,7 @@ impl Scope {
         let windows = match self {
             Self::Read(None) => Client::windows()?,
             Self::Read(Some(client)) | Self::Layout(client) => {
-                let info = client.call(Request::List)?;
-                vec![serde_json::from_value(info)?]
+                vec![client.list()?]
             }
         };
         Ok(json!({"windows":windows.iter().map(public_window).collect::<Vec<_>>()}))

@@ -1,7 +1,8 @@
 //! End every session and start the installed service. It speaks only the
 //! requests that every earlier service knows.
 use super::{
-    Result, call, client, lock_runtime, process, skill::started_by_agent, start_local, stop_idle,
+    Result, call, client, failure, lock_runtime, process, read, skill::started_by_agent,
+    start_local, stop_idle,
 };
 use gladterm_control::{
     commands::{Call, Code, Failure, find, restart::Restart, update::Build},
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn sessions(socket: &Path) -> Result<(String, Vec<Value>)> {
-    let list = call(socket, json!({"op":"list", "agents": false}))?;
+    let list = read(socket, json!({"op":"list", "agents": false}))?;
     let instance = list["instance"]
         .as_str()
         .ok_or("Missing service identity")?;
@@ -122,7 +123,6 @@ fn is_running(socket: &Path) -> bool {
 
 /// `gladterm restart service` while no window is open to ask in.
 pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Value, Failure> {
-    let failed = |e: Box<dyn std::error::Error>| Failure::new(Code::Failed, e.to_string());
     let own = gladterm_control::runtime_dir()?.join("control");
     // Windows cannot resolve the path of a socket itself.
     let folder = |path: &Path| path.parent()?.canonicalize().ok();
@@ -133,8 +133,8 @@ pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Valu
             "This restarts only the local service. Run it on its own computer without --socket.",
         ));
     }
-    let (instance, sessions) = sessions(socket).map_err(failed)?;
-    if started_by_agent(socket, request).map_err(failed)? {
+    let (instance, sessions) = sessions(socket).map_err(failure)?;
+    if started_by_agent(socket, request).map_err(failure)? {
         return Err(Failure::denied(
             "Only the user restarts the service. Ask the user to run gladterm restart service.",
         ));
@@ -188,7 +188,7 @@ pub fn without_window(socket: &Path, request: &Call) -> std::result::Result<Valu
             )));
         }
     };
-    service(bin, socket, &instance, &confirmed).map_err(failed)?;
+    service(bin, socket, &instance, &confirmed).map_err(failure)?;
     serde_json::to_value(Restart::restarted())
         .map_err(|e| Failure::new(Code::Failed, e.to_string()))
 }

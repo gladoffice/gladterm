@@ -852,7 +852,7 @@ impl Tabs {
                 }
                 Err(e) => {
                     if let Some(reply) = reply {
-                        let _ = reply.try_send(Err(e.to_string()));
+                        let _ = reply.try_send(Err(control::failure(e.into())));
                         return this.finish_pending(None, window, cx);
                     }
                     let panel = if let Some(host) = route.host() {

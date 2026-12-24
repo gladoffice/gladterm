@@ -329,16 +329,20 @@ pub fn room(area: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
+/// A position on a screen as GPUI places windows there. Windows counts from the
+/// corner of the work area, also when the taskbar is at the top or on the left.
+pub fn placed(origin: Point<Pixels>, display: &dyn PlatformDisplay) -> Point<Pixels> {
+    if SYSTEM_FRAME {
+        origin - (display.visible_bounds().origin - display.bounds().origin)
+    } else {
+        origin
+    }
+}
+
 /// The part of a screen without the taskbar, as GPUI places windows in it.
-/// Windows counts these positions from the corner of the work area, also when
-/// the taskbar is at the top or on the left.
 fn work_area(display: &dyn PlatformDisplay) -> Bounds<Pixels> {
     let visible = display.visible_bounds();
-    if SYSTEM_FRAME {
-        Bounds::new(display.bounds().origin, visible.size)
-    } else {
-        visible
-    }
+    Bounds::new(placed(visible.origin, display), visible.size)
 }
 
 /// Bounds for a window without a saved place.

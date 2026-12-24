@@ -49,7 +49,11 @@ pub(super) fn earlier(cx: &Context<Client>) -> Div {
         button(cx, "Find earlier messages")
             .gap_1()
             .text_color(rgb(theme.chat.ink(0xb6c9df)))
-            .child(crate::icon!("search", 14.))
+            .child(crate::icons::symbol(
+                "search",
+                include_bytes!("../../../assets/search.svg"),
+                14.,
+            ))
             .child(tr("Find earlier messages"))
             .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
     )

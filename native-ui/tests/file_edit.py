@@ -438,7 +438,7 @@ class FileEdit(ProjectDesktop):
             wait("redo removes the selection again", lambda: toolbar() != self.clean)
             code_menu(4)  # Paste at the clicked position
             self.assertEqual(self.source.read_text(), original)
-            code_menu("End", "Up")  # Save
+            code_menu("End", "Up", "Up")  # Save, above Wrap lines and Folding
             expected = "fn demo() {}\n abc\n你好"
             wait("moved text saved", lambda: self.source.read_text() == expected)
             self.done()

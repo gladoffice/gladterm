@@ -170,7 +170,7 @@ class Rights(unittest.TestCase):
         for program, args, code in (
             ("gladterm.exe", ["--version"], 0),
             ("gladterm.exe", ["--help"], 77 if refused else 0),
-            ("gladterm.exe", ["serve", "--engine", "none"], 77 if refused else 1),
+            ("gladterm.exe", ["serve", "--engine", "none"], 77 if refused else 6),
             # Without arguments the service only says how to start it.
             ("gladtermd.exe", [], 1),
         ):

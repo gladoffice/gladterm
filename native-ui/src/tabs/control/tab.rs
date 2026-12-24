@@ -5,6 +5,7 @@ use crate::{
     Access, Mode,
     tabs::{
         LaunchOrigin, Quiet, Tabs,
+        close::all_ended,
         docks::Item,
         layout::Group,
         pane_drag::Source,
@@ -17,7 +18,7 @@ use crate::{
 use anyhow::{Result, bail, ensure};
 use gladterm_control::{
     commands::{
-        Failure, FilePath, Nothing,
+        Code, Failure, FilePath, Nothing,
         tab::{InWindow, TabInfo, TabList, TabPlace, Tool},
     },
     permission::Level,
@@ -834,15 +835,16 @@ impl Tabs {
                         && (tabs.search_saving(cx)
                             || tabs.docks.panes.values().any(|p| p.view.read(cx).busy()))
                 {
-                    failed.push(
-                        "The user changed or is saving something there. It stays open.".into(),
-                    );
+                    failed.push(Failure::new(
+                        Code::Failed,
+                        "The user changed or is saving something there. It stays open.",
+                    ));
                 }
                 if !failed.is_empty() {
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
-                    anyhow::bail!("{}", failed.join("\n"));
+                    return all_ended(&failed).map(|()| Nothing).map_err(Into::into);
                 }
                 if whole {
                     // Keep the split tree for the saved layout, like the interface.

@@ -787,6 +787,15 @@ impl Server {
             command: running,
             ..Default::default()
         };
+        // The command has started, so this must not look like a wrong number.
+        let gone = || {
+            Failure::new(
+                Code::Unknown,
+                format!(
+                    "Session {id} was closed before the result was known. The command may have run."
+                ),
+            )
+        };
         let met = within(seconds, self.wait_until(id, &until)).await;
         let met = met.map_err(|e| match e.code {
             Code::Timeout => Failure::new(
@@ -797,9 +806,10 @@ impl Server {
                     before.position
                 ),
             ),
+            Code::Missing => gone(),
             _ => e,
         })?;
-        let session = self.find_session(id)?;
+        let session = self.find_session(id).map_err(|_| gone())?;
         let ended = match met.reason {
             Reason::Command(ended) => ended,
             Reason::End(exit) => Ended {

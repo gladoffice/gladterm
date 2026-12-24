@@ -425,12 +425,17 @@ impl Failure {
     /// An error before the command itself was sent or changed anything. Neither
     /// a time limit nor the target of the command is to blame.
     pub fn before(e: std::io::Error) -> Self {
+        Self::without(e, "Nothing was done.")
+    }
+
+    /// Like `before`, with the words for what did not happen.
+    pub fn without(e: std::io::Error, effect: &str) -> Self {
         Self::within(&e).unwrap_or_else(|| {
             let reason = match e.kind() {
                 std::io::ErrorKind::WouldBlock => NO_ANSWER.to_owned(),
                 _ => format!("{}.", e.to_string().trim_end_matches('.')),
             };
-            Self::new(Code::Failed, format!("{reason} Nothing was done."))
+            Self::new(Code::Failed, format!("{reason} {effect}"))
         })
     }
 }

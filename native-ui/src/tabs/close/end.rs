@@ -5,10 +5,25 @@ use crate::{
     button::{first_stop, stop},
     theme::Theme,
 };
+use gladterm_control::commands::{Code, Failure};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
 
 /// The panes whose session ended, and why the others did not.
-type Ended = (HashSet<u64>, Vec<String>);
+type Ended = (HashSet<u64>, Vec<Failure>);
+
+/// One error for a command. A single lost answer makes the result unknown.
+pub(in crate::tabs) fn all_ended(failed: &[Failure]) -> Result<(), Failure> {
+    if failed.is_empty() {
+        return Ok(());
+    }
+    let reasons: Vec<_> = failed.iter().map(|f| f.message.as_str()).collect();
+    let text = reasons.join("\n");
+    Err(if failed.iter().any(|f| f.code == Code::Unknown) {
+        Failure::lost(text)
+    } else {
+        Failure::new(Code::Failed, text)
+    })
+}
 
 impl Tabs {
     /// Ask the sessions in these panes to end. The requests are already sent.
@@ -39,7 +54,10 @@ impl Tabs {
                     Ok(()) => {
                         ended.insert(key);
                     }
-                    Err(reason) => failed.push(format!("{label} · {}", tr(&reason))),
+                    Err(e) => failed.push(Failure::new(
+                        e.code,
+                        format!("{label} · {}", tr(&e.message)),
+                    )),
                 }
             }
             (ended, failed)
@@ -101,7 +119,8 @@ impl Tabs {
         });
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
-            let (ended, mut failed) = requests.await;
+            let (ended, failed) = requests.await;
+            let mut failed: Vec<_> = failed.into_iter().map(|e| e.message).collect();
             let detached = match detached {
                 Some(job) => Some(job.await),
                 None => None,
@@ -187,4 +206,14 @@ impl Tabs {
                     .child(tr(if single {"End session"} else {"End sessions"})), cx)
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.confirm_end_tab(w,cx))))))
     }
+}
+
+#[test]
+fn one_lost_answer_makes_the_end_unknown() {
+    let refused = Failure::new(Code::Failed, "a · Session closed");
+    let lost = Failure::new(Code::Unknown, "b · Connection lost.");
+    assert_eq!(all_ended(&[]), Ok(()));
+    let code = |failed: &[Failure]| all_ended(failed).unwrap_err().code;
+    assert_eq!(code(&[refused.clone()]), Code::Failed);
+    assert_eq!(code(&[refused, lost]), Code::Unknown);
 }

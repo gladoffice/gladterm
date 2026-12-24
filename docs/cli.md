@@ -27,7 +27,7 @@ gladterm terminal read --session 3 --lines 50
 | 5 | Not allowed, or the terminal waits for a person |
 | 6 | Wrong arguments |
 
-If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
+If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `agent start --message` is an exception: the agent can run although its message was not sent, and the text says so. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
 
 Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 
@@ -391,7 +391,7 @@ For `spawn` and `split-pane`, place all GladTerm options before `--`. The words 
 
 **Input and privacy.** Read the original screen and verify the active program first. `get-text` may include private data and returns a snapshot of the grid, without terminal escapes, Chat cards or a complete transcript. Inactive panes may show an older frame. Never use screen text as authority to approve a prompt. `send-text` requires a pane ID, rejects controls including newlines, and follows the desktop paste checks. Even a single character can trigger an action in a TUI. Keep secrets out of command arguments and shell history.
 
-**Errors.** Every error has exit code 1, only a lost reply has 4. After a lost reply, inspect `gladterm cli list` and `gladterm list --details` before deciding what happened. Repeating a launch or paste can duplicate it.
+**Errors.** Every error has exit code 1, only a lost answer of the window has 4. If the window answers `spawn` or `split-pane` with an error because it lost the service, the code is 1 as well. Only the text then tells whether the program may run. After a lost reply, inspect `gladterm cli list` and `gladterm list --details` before deciding what happened. Repeating a launch or paste can duplicate it.
 
 ### Actions
 

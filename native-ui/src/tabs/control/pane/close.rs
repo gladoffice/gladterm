@@ -1,7 +1,7 @@
 //! Close a pane without a question. What the interface would ask needs an option.
 use super::{Answer, Order, queue::Turn, when_free};
 use crate::{
-    tabs::{Mode, Tabs},
+    tabs::{Mode, Tabs, close::all_ended},
     theme::{ClosePolicy, Preferences},
     views::Views,
     wire::End,
@@ -227,7 +227,7 @@ impl Tabs {
         let work = cx.spawn_in(w, async move |this, cx| {
             let _turn = turn;
             let (ended, failed) = requests.await;
-            ensure!(failed.is_empty(), failed.join("\n"));
+            all_ended(&failed)?;
             this.update_in(cx, |tabs, w, cx| {
                 tabs.forget_ended(&ended, cx);
                 tabs.close_pane(&ended, w, cx);

@@ -316,6 +316,20 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.cli("cli", "nonsense", check=False).returncode, 1)
         self.assertEqual(self.cli("list", "--details").stdout, "")
 
+    def test_a_session_closed_during_the_wait_leaves_the_result_unknown(self):
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            waiting = pool.submit(
+                self.cli, "terminal", "new", "--wait", "--", "/bin/sleep", "60", check=False
+            )
+            deadline = time.monotonic() + 10
+            while not (sessions := self.cli("list").stdout):
+                self.assertLess(time.monotonic(), deadline, "start of the program")
+                time.sleep(0.05)
+            self.cli("close", sessions.split()[0])
+            result = waiting.result(timeout=15)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("may have run", result.stderr)
+
     def test_an_unknown_session_has_one_code(self):
         for args in [
             ("close", "99"),

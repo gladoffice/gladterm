@@ -13,6 +13,7 @@ use crate::{
 };
 pub(super) use choice::Choice;
 use choice::Scope;
+pub(super) use end::all_ended;
 use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, rgb};
 use std::collections::HashSet;
 

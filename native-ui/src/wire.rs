@@ -413,7 +413,8 @@ impl Connection {
     }
 
     async fn command(&mut self, request: &impl Serialize) -> io::Result<()> {
-        let response: Value = serde_json::from_slice(&self.call(request).await?)?;
+        let response: Value =
+            serde_json::from_slice(&self.call(request).await.map_err(unconfirmed)?)?;
         if response["ok"] != true {
             return Err(io::Error::other(
                 response["error"]
@@ -1203,11 +1204,17 @@ impl Session {
                     // Closing wakes a pending poll with an error. Drop that
                     // poll before we send the command on the owner's stream.
                     let result = control.close_session(id, mode).await;
-                    let _ = done.try_send(
-                        result
-                            .map(|()| Answer::default())
-                            .map_err(|e| e.to_string()),
-                    );
+                    let lost = |e: &io::Error| {
+                        Failure::within(e).is_some_and(|failure| failure.code == Code::Unknown)
+                    };
+                    // Without an answer, `View::end` only learns that `done` is gone.
+                    if !result.as_ref().is_err_and(lost) {
+                        let _ = done.try_send(
+                            result
+                                .map(|()| Answer::default())
+                                .map_err(|e| e.to_string()),
+                        );
+                    }
                 }
                 Err(e) => {
                     let _ = events.send(Err(e.to_string())).await;
@@ -1280,14 +1287,18 @@ impl View {
             None,
         );
     }
-    pub fn end(&self, mode: End) -> impl Future<Output = Result<(), String>> + use<> {
+    /// The code is `Unknown` if the session may have ended without an answer.
+    pub fn end(&self, mode: End) -> impl Future<Output = Result<(), Failure>> + use<> {
         let reply = self.request(Command::End(mode));
         async move {
-            reply?
-                .recv()
-                .await
-                .map_err(|_| "Connection lost. Check the session list.")??;
-            Ok(())
+            let failed = |reason| Failure::new(Code::Failed, reason);
+            match reply.map_err(failed)?.recv().await {
+                Ok(answer) => answer.map(|_| ()).map_err(failed),
+                Err(_) => Err(Failure::new(
+                    Code::Unknown,
+                    "Connection lost. Check the session list.",
+                )),
+            }
         }
     }
     pub fn rename(&self, name: &str) -> Result<Receiver<Response>, String> {

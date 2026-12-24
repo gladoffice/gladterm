@@ -101,6 +101,11 @@ fn unknown(reason: &str) -> Failure {
     )
 }
 
+/// An agent that just started runs even if its first message cannot be sent.
+fn unsent(e: std::io::Error) -> Failure {
+    Failure::without(e, "Nothing was sent.")
+}
+
 fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Failed, error.to_string())
 }
@@ -146,14 +151,14 @@ impl Recipient {
                 // Fails if another client controls the terminal.
                 let session = wire::Session::connect(&socket, id, Access::Control, Some(&instance))
                     .await
-                    .map_err(Failure::before)?;
+                    .map_err(unsent)?;
                 let (view, _, updates) = session.start(cx.background_executor());
                 view.set_pacing(false, None);
                 Link::Own(view, updates)
             }
         };
         Ok(Self {
-            service: Agents::open(&socket).await.map_err(Failure::before)?,
+            service: Agents::open(&socket).await.map_err(unsent)?,
             socket,
             instance,
             id,
@@ -173,7 +178,7 @@ impl Recipient {
 
     /// The agent before anything was sent.
     pub async fn look(&mut self) -> Result<wire::Agent, Failure> {
-        self.service.get(self.id).await.map_err(Failure::before)
+        self.service.get(self.id).await.map_err(unsent)
     }
 
     /// The agent after `sent` arrived, such as the message. A connection that
@@ -197,7 +202,7 @@ impl Recipient {
     async fn screen(&self) -> Result<Frame, Failure> {
         wire::screen(&self.socket, &self.instance, self.id)
             .await
-            .map_err(Failure::before)
+            .map_err(unsent)
     }
 
     /// Whether the user is busy in this pane.

@@ -1,6 +1,6 @@
 # Add GladTerm Chat to a program
 
-On Linux, install a `NAME.chat.lua` file to use the built-in conversation list, Markdown rendering, tool cards, drafts, quotes, history and [Chat hooks](worker.md#add-lua-hooks-to-built-in-chat). You can do this without rebuilding GPUI. The program keeps running in its original PTY. Press **F6** to switch between Chat and Terminal.
+Install a `NAME.chat.lua` file to use the built-in conversation list, Markdown rendering, tool cards, drafts, quotes, history and [Chat hooks](worker.md#add-lua-hooks-to-built-in-chat). You can do this without rebuilding GPUI. The program keeps running in its original PTY. Press **F6** to switch between Chat and Terminal.
 
 | What you have or need | Where to start |
 |---|---|

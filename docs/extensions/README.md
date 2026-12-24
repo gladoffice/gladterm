@@ -14,7 +14,7 @@ Repository commands assume a [built daemon and native client](../../native-ui/RE
 
 ## Installation and recovery
 
-**Config root** means `$XDG_CONFIG_HOME/gladterm` when `XDG_CONFIG_HOME` is absolute, otherwise `$HOME/.config/gladterm`. Desktop and service processes can have different environments and home directories. The desktop uses `plugins/` under its config root. Name files with ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. Keep the directory private and install only regular files from sources you trust.
+**Config root** means `$XDG_CONFIG_HOME/gladterm` when `XDG_CONFIG_HOME` is absolute, otherwise `$HOME/.config/gladterm`, or `%APPDATA%\gladterm` on Windows. Desktop and service processes can have different environments and home directories. The desktop uses `plugins/` under its config root. Name files with ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. Keep the directory private and install only regular files from sources you trust.
 
 ```sh
 ./gladterm plugin install plugins/length.chat.lua

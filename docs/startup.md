@@ -6,7 +6,7 @@ For a new local desktop shell, GladTerm can load [Bash and Zsh shortcuts](agents
 
 ## Marks of prompts and commands
 
-New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gladterm terminal run` and `gladterm events` then know when a command ends and its exit code, and **Ctrl+Shift+Up** jumps between prompts. Your shell files stay unchanged and load as before. To turn this off for new tabs, clear **Settings → Terminal → Mark prompts and commands in Bash and Zsh**.
+New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gladterm terminal run` and `gladterm events` then know when a command ends and its exit code, and **Ctrl+Shift+Up** jumps between prompts. Your shell files stay unchanged and load as before. To turn this off for new tabs, clear **Settings → Terminal → Mark prompts and commands in Bash and Zsh**. On Windows, [PowerShell tabs](windows.md#shells) have such marks too.
 
 - **Hooks.** The marks come last, after `PROMPT_COMMAND`, `precmd`, bash-preexec, Starship and Oh My Zsh. These see the same exit code and `PIPESTATUS` as without marks.
 - **No double marks.** If your prompt or a hook already sends OSC 133, GladTerm adds nothing.
@@ -20,7 +20,7 @@ On an i7-12700H, 200 starts each to the first prompt with a one-line rc file had
 
 ## Lua script
 
-On the **machine running `gladtermd`**, save trusted Lua 5.4 code as `~/.config/gladterm/startup.lua`. If the service has an absolute `XDG_CONFIG_HOME`, it looks only in `$XDG_CONFIG_HOME/gladterm/startup.lua`. The service uses its own environment, ignores relative XDG paths and skips project directories when looking for startup files. The daemon includes Lua, so no separate interpreter is needed.
+On the **machine running `gladtermd`**, save trusted Lua 5.4 code as `~/.config/gladterm/startup.lua`. If the service has an absolute `XDG_CONFIG_HOME`, it looks only in `$XDG_CONFIG_HOME/gladterm/startup.lua`. On Windows, the file is `%APPDATA%\gladterm\startup.lua`. The service uses its own environment, ignores relative XDG paths and skips project directories when looking for startup files. The daemon includes Lua, so no separate interpreter is needed.
 
 This example sets `EDITOR` for every new session. When you launch Bash without arguments, it also switches to your home directory and prints a greeting. Remove the `cwd` line to keep the current directory.
 
@@ -62,9 +62,9 @@ Changes to these environment variables take effect only for services started wit
 
 - Startup runs once for every new PTY, including tabs that create sessions and `open --detach`. Reconnecting, switching tabs or views, and reloading Chat adapters leave the running program alone. With SSH forwarding, the script path, environment, files and programs all belong to the service host. You can leave the script off the client.
 - [Launch adapters](extensions/chat.md#write-an-adapter) also go through global startup. In this case, `argv[1]` names the launcher, which starts the actual program later. The program inherits environment changes. The adapter switches to the caller's directory or the one specified with `--cd`.
-- `argv` holds the entire command, starting with the executable. If you omit the command, the daemon uses its own `SHELL`, falling back to `/bin/sh` when it is missing or empty. Use `table.insert(argv, "--login")` to append an argument when the target supports it, or replace the array with `argv = {"/bin/bash", "--noprofile", "--norc", "-i"}`. The array must start at 1, contain at least one entry and have no gaps. GladTerm passes arguments directly, preserving spaces and dollar signs literally.
+- `argv` holds the entire command, starting with the executable. If you omit the command, the daemon uses its own `SHELL`, falling back to `/bin/sh` when it is missing or empty. Windows [chooses the shell differently](windows.md#shells). Use `table.insert(argv, "--login")` to append an argument when the target supports it, or replace the array with `argv = {"/bin/bash", "--noprofile", "--norc", "-i"}`. The array must start at 1, contain at least one entry and have no gaps. GladTerm passes arguments directly, preserving spaces and dollar signs literally.
 - `env` starts as an empty table of overrides for the child process. Read an inherited value with `os.getenv("NAME")` and set a value for the target with `env.NAME = "value"`.
-- `cwd` starts as `nil`, which keeps the initial directory for this PTY. Local `open` defaults to the caller's directory and accepts `--cd`. A new tab reuses the starting directory of the current regular session. A remote launch with no directory specified uses the service's working directory. Changes to `env` and `cwd` affect only this launch.
+- `cwd` starts as `nil`, which keeps the initial directory for this PTY. Local `open` defaults to the caller's directory and accepts `--cd`. A new tab uses the current directory of the selected terminal. A remote launch with no directory specified uses the service's working directory. Changes to `env` and `cwd` affect only this launch.
 - The [launcher](../src/startup.rs) runs the script in the new PTY, destroys the Lua state and uses `exec` to start the target with the same PID. A direct launch or a Rust launcher creates no Lua state. Checking for a startup file still accesses the configuration directory. Keep it on a responsive local filesystem.
 - **Load only files you trust.** The script runs with the service user's permissions. It can access files, start programs and read the command line, service environment and anything you type during startup. Never concatenate remote arguments into an `os.execute` command or print sensitive data into scrollback. The launcher provides no sandbox, script timeout or automatic retry. A script waiting for input holds up only its own session.
 

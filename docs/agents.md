@@ -2,7 +2,7 @@
 
 ## Open Chat from your shell
 
-In a fresh local Linux shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
+In a fresh local shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
 - Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
 - Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Click **Chat** to start a new ACP conversation in a separate tab using the foreground program's working directory. History, input and approvals stay in the original TUI. Return to the original tab to resume it.
@@ -20,7 +20,7 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 - Codex also uses the same private event stream as **New Codex** when you pass only interactive model, sandbox, approval or search options. Supported options are `-m`/`--model`, `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--search`, `--yolo` and `--dangerously-bypass-approvals-and-sandbox`. GladTerm passes your options to the TUI unchanged. The last two disable Codex safeguards and are never added automatically.
 - Other arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude` or `command codex` for direct execution. If startup fails, check the error in Terminal before trying again.
 - Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
-- Use a matching Linux daemon and shell. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
+- Use a daemon and shell of the same version. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
 
 ### Launch from the desktop
 
@@ -153,7 +153,7 @@ Choose **Keep running** when closing the window to leave the original PTY runnin
 
 ### Trying a new version while keeping the old daemon running
 
-If `gladterm list` shows sessions you need to keep, open two more shells on the same Linux machine. In the first shell, start a separate temporary daemon.
+If `gladterm list` shows sessions you need to keep, open two more shells on the same machine. In the first shell, start a separate temporary daemon.
 
 ```bash
 d=$(mktemp -d)
@@ -211,7 +211,7 @@ The window layout stores the reported arguments and folder. The same rules apply
 
 ## Launching Codex in one step
 
-On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-run). Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.179.0. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.
+[Install GladTerm](guide/README.md#build-and-install). The commands below use a source checkout. With an installed copy, write `gladterm` instead of `./gladterm`. Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.179.0. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.
 
 ```bash
 ./gladterm codex                  # Start in the caller's current working directory
@@ -248,7 +248,7 @@ The [Rust launcher](../src/bin/gladterm-codex) uses the [Codex app-server protoc
 
 ## Launching Claude Code in one step
 
-On Linux, [build and start the local daemon](../native-ui/README.md#build-and-run). Make sure the daemon can find `claude` on its PATH. In another terminal, run `./gladterm claude`. It uses the caller's current working directory by default. You can also specify a project or start a detached session and attach later.
+[Install GladTerm](guide/README.md#build-and-install) and make sure the daemon can find `claude` on its PATH. In another terminal, run `./gladterm claude`. It uses the caller's current working directory by default. You can also specify a project or start a detached session and attach later.
 
 ```bash
 ./gladterm claude --cd ~/project
@@ -367,7 +367,7 @@ An ACP session or a Lua adapter shows a card with the name and state of each too
 
 See the [ACP agent catalog](acp-agents.md) for additional programs and arguments.
 
-On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) session. Before launching, sign in as required by your chosen agent and check which directories and tools it can access. The launcher never downloads software or retrieves credentials. For a quick trial, run `gladterm run opencode --acp` in your project directory.
+Use a local window to open a new [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) session. Before launching, sign in as required by your chosen agent and check which directories and tools it can access. The launcher never downloads software or retrieves credentials. For a quick trial, run `gladterm run opencode --acp` in your project directory.
 
 | Program | GladTerm command | Required executable |
 |---|---|---|

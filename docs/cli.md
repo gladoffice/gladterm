@@ -262,7 +262,7 @@ gladterm events agent.status | jq -r 'select(.status == "approval") | .session'
 - The first line is `events.started`. Wait for it before you do what the listener should report.
 - A slow reader never slows down a window. After about 1,000 waiting events, further ones are dropped and `events.dropped` says how many. The service sends at most 1,000 events a second.
 - `--all-windows` adds the other windows of the same GladTerm process. For another process, start a second listener with `--window`.
-- `command.started` and `command.finished` need a shell with OSC 133 marks, such as a [new Bash or Zsh tab](startup.md#marks-of-prompts-and-commands).
+- `command.started` and `command.finished` need a shell with OSC 133 marks, such as a [new Bash, Zsh or PowerShell tab](startup.md#marks-of-prompts-and-commands).
 - The status of agents is checked once a second. If a turn ends and the next one starts in between, `notice` still says `completed`.
 - Text that a program put into a notification appears only with `--text`. The stream ends with the window or the service.
 
@@ -415,7 +415,7 @@ To edit by hand, use `~/.config/gladterm/keys.json` or `$XDG_CONFIG_HOME/gladter
 }
 ```
 
-Each entry replaces all default shortcuts for that action with one binding. An empty string clears the bindings. Remove the entry to restore the defaults. Use Ctrl or Alt with a key. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt+1 through Alt+9 combinations are reserved. Resolve conflicting bindings before saving. On an invalid keymap the window uses the defaults and reports the error in Keyboard shortcuts.
+Each entry replaces all default shortcuts for that action. Use a list for several keys. An empty string clears the bindings. Remove the entry to restore the defaults. Use Ctrl or Alt with a key. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt+1 through Alt+9 combinations are reserved. Resolve conflicting bindings before saving. GladTerm skips an entry that it cannot use and [names it in the command palette](guide/configuration.md#keyboard-shortcuts).
 
 ## Trusted Lua scripts
 
@@ -539,8 +539,8 @@ The command asks the service twice a second and costs nothing while nobody waits
 
 | Command | Effect |
 |---|---|
-| `gladterm claude`, `gladterm codex` | Start a built-in Linux integration with private local events. |
-| `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current Linux shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. Pass interactive options after `--`, for example `gladterm inline codex -- --sandbox read-only`. |
+| `gladterm claude`, `gladterm codex` | Start the original program with Chat over private local events. |
+| `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. Pass interactive options after `--`, for example `gladterm inline codex -- --sandbox read-only`. |
 | `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
 | `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
 | `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |

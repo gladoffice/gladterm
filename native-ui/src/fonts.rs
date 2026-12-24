@@ -1,6 +1,8 @@
 //! App-local typefaces. Regional families in the collection share their outlines.
 use crate::{i18n::Language, platform::fonts::EMOJI, theme::Preferences};
-use gpui::{Font, FontFallbacks, HighlightStyle, SharedString, StyledText, TextSystem};
+use gpui::{
+    Font, FontFallbacks, FontFeatures, HighlightStyle, SharedString, StyledText, TextSystem,
+};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
 
@@ -198,8 +200,13 @@ impl Face {
             Self::Status => (&p.status_family, &p.status_fallbacks, p.status_ligatures),
         };
         let mut font = p.with_fallbacks(primary.clone(), extra);
-        font.features = crate::spacing::features(self, p, primary, ligatures);
+        font.features = crate::spacing::features(self, p, primary, ligatures, false);
         font
+    }
+
+    /// The features for a reply in Chat, which can adjust its spaces.
+    pub fn prose(p: &Preferences) -> FontFeatures {
+        crate::spacing::features(Self::Chat, p, &p.chat_family, p.chat_ligatures, true)
     }
 }
 
@@ -215,6 +222,24 @@ pub(crate) fn symbols(mut font: Font) -> Font {
     chain.splice(end..end, [ICONS.to_owned(), "JuliaMono".to_owned()]);
     font.fallbacks = Some(FontFallbacks::from_fonts(chain));
     font
+}
+
+/// Whether a character has no meaning of its own. Programs use these for icons.
+pub(crate) fn is_private(ch: char) -> bool {
+    matches!(ch, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}')
+}
+
+/// Take icons from the icon font even if the family has glyphs of its own for
+/// these codes, as Inter does. GPUI loads no family without Latin letters by
+/// itself, so one without any icon goes first and the icon font follows.
+pub(crate) fn icons(font: &Font) -> Font {
+    let mut chain = vec![ICONS.to_owned(), font.family.to_string()];
+    chain.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
+    Font {
+        family: MONO[2].into(),
+        fallbacks: Some(FontFallbacks::from_fonts(chain)),
+        ..font.clone()
+    }
 }
 
 /// Prefer the color font for text that a program wrote as emoji.

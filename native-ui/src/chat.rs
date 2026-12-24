@@ -870,7 +870,7 @@ impl Client {
         {
             "Waiting for the app. Check its status with F6."
         } else if self.event_draft() != Some(true) {
-            "Ctrl Shift E: open the composer."
+            "Ctrl+Shift+E: open the composer."
         } else {
             return chat.harness.prompt_blocker(&self.frame);
         };
@@ -1319,7 +1319,7 @@ impl Client {
                     chat.pending=None;
                     chat.sending=false;
                     this.conversation.clear_sent_draft(&text,cx);
-                    this.status("F6   Original terminal   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",cx);
+                    this.status("F6   Original terminal   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",cx);
                     return;
                 }
                 match chat.record_pty_write(received, index, text) {

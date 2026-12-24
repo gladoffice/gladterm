@@ -122,6 +122,22 @@ pub fn label(keys: &str) -> Cow<'_, str> {
     if MAC { mac(keys).into() } else { keys.into() }
 }
 
+/// The order of the modifiers in every label, as `CHANGED` writes them.
+const MODIFIERS: [&str; 6] = ["ctrl", "cmd", "alt", "super", "win", "shift"];
+
+/// A key as GPUI and keys.json write it, with its modifiers in that order.
+pub fn ordered(key: &str) -> String {
+    let mut parts = Vec::new();
+    let mut rest = key;
+    while let Some((modifier, key)) = rest.split_once('-').filter(|(m, _)| !m.is_empty()) {
+        parts.push(modifier);
+        rest = key;
+    }
+    parts.sort_by_key(|part| MODIFIERS.iter().position(|modifier| modifier == part));
+    parts.push(rest);
+    parts.join("-")
+}
+
 /// The macOS form of a shortcut in the code.
 pub fn mac(keys: &str) -> String {
     CHANGED
@@ -270,6 +286,27 @@ mod tests {
         let names = ["DELETE", "RÜCKTASTE", "Inicio", "Retour arrière", "回车"];
         let shown = ["Delete", "Rücktaste", "Inicio", "Retour arrière", "回车"];
         assert_eq!(names.map(key_name), shown);
+    }
+
+    #[test]
+    fn every_label_has_the_same_order_of_modifiers() {
+        for (from, to) in [
+            // GPUI writes Alt before Command.
+            ("alt-cmd-[", "cmd-alt-["),
+            ("ctrl-alt-cmd-shift-x", "ctrl-cmd-alt-shift-x"),
+            ("ctrl-alt-shift-x", "ctrl-alt-shift-x"),
+            ("shift-ctrl--", "ctrl-shift--"),
+            ("f5", "f5"),
+        ] {
+            assert_eq!(ordered(from), to);
+        }
+        for (_, mac) in CHANGED {
+            let key = mac
+                .to_lowercase()
+                .replace("option", "alt")
+                .replace('+', "-");
+            assert_eq!(ordered(&key), key);
+        }
     }
 
     /// Keys that one view handles itself, as the code writes them.

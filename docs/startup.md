@@ -6,7 +6,7 @@ For a new local desktop shell, GladTerm can load [Bash and Zsh shortcuts](agents
 
 ## Marks of prompts and commands
 
-New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gladterm terminal run` and `gladterm events` then know when a command ends and its exit code, and **Ctrl+Shift+Up** jumps between prompts. Your shell files stay unchanged and load as before. To turn this off for new tabs, clear **Settings → Terminal → Mark prompts and commands in Bash and Zsh**. On Windows, [PowerShell tabs](windows.md#shells) have such marks too.
+New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gladterm terminal run` and `gladterm events` then know when a command ends and its exit code, and **Ctrl+Shift+Up** jumps between prompts. Your shell files stay unchanged and load as before. To turn this off for new tabs, clear **Settings → Terminal → Mark prompts and commands in shells**. On Windows, [PowerShell tabs](windows.md#shells) have such marks too, with the same setting.
 
 - **Hooks.** The marks come last, after `PROMPT_COMMAND`, `precmd`, bash-preexec, Starship and Oh My Zsh. These see the same exit code and `PIPESTATUS` as without marks.
 - **No double marks.** If your prompt or a hook already sends OSC 133, GladTerm adds nothing.

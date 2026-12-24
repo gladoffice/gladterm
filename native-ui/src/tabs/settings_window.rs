@@ -89,7 +89,7 @@ pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
 pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
     let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
     if let Some(display) = w.display(cx) {
-        let visible = display.visible_bounds();
+        let visible = crate::platform::window::room(display.visible_bounds());
         bounds.size = desired.min(&visible.size);
         let last = gpui::point(
             visible.right() - bounds.size.width,
@@ -158,7 +158,7 @@ impl Tabs {
             for window in cx.windows() {
                 if let Some(main) = window.downcast::<Self>() {
                     let _ = main.update(cx, |tabs, w, cx| {
-                        if tabs.should_close(w, cx) {
+                        if tabs.should_quit(w, cx) {
                             w.remove_window();
                         } else {
                             // The Dock can ask while another application is active.

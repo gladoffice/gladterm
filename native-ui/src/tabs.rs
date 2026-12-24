@@ -190,6 +190,8 @@ pub struct Tabs {
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
+    /// The window closes because the person quits GladTerm.
+    quitting: bool,
     closed: again::ClosedTabs,
     control: Option<control::Listener>,
     changes: control::Changes,
@@ -294,6 +296,7 @@ impl Tabs {
             focused: false,
             primary_instance: None,
             kept_drafts: Default::default(),
+            quitting: false,
             closed: Default::default(),
             control: None,
             changes: Default::default(),

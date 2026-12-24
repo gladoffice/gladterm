@@ -1,8 +1,13 @@
 //! Change advances before GPUI caches and wraps a line. Source bytes, glyph
 //! indices, hit testing and clipboard contents all use the original string.
 use crate::{fonts::Face, i18n::Language, theme::Preferences};
-use gpui::{Font, FontFeatures, FontId, LineLayout, PlatformTextSystem, ShapedGlyphs, px};
-use std::sync::{Arc, LazyLock};
+use gpui::{
+    Font, FontFeatures, FontId, LineLayout, PlatformTextSystem, ShapedGlyphs, SharedString, px,
+};
+use std::{
+    ops::Range,
+    sync::{Arc, LazyLock},
+};
 use unicode_width::UnicodeWidthChar;
 
 // A private OpenType tag keeps GPUI's font and layout cache keys distinct
@@ -13,7 +18,15 @@ const REPLACE: u32 = 2;
 const CHINESE: u32 = 4;
 const COLUMNS: u32 = 8;
 
-pub fn features(face: Face, p: &Preferences, family: &str, ligatures: bool) -> FontFeatures {
+/// Text can hold a path, a name or a message, where every space counts. Only
+/// `prose` narrows a space that somebody typed, so callers must ask for it.
+pub fn features(
+    face: Face,
+    p: &Preferences,
+    family: &str,
+    ligatures: bool,
+    prose: bool,
+) -> FontFeatures {
     let mode = match face {
         Face::Terminal => 0,
         Face::Editor => {
@@ -24,7 +37,7 @@ pub fn features(face: Face, p: &Preferences, family: &str, ligatures: bool) -> F
             }
         }
         _ if p.auto_spacing => {
-            AUTO | (u32::from(p.normalize_spaces) * REPLACE)
+            AUTO | (u32::from(prose && p.normalize_spaces) * REPLACE)
                 | (u32::from(matches!(p.language, Language::ZhCn | Language::ZhTw)) * CHINESE)
         }
         _ => 0,
@@ -57,7 +70,32 @@ pub fn features(face: Face, p: &Preferences, family: &str, ligatures: bool) -> F
     SETS[mode as usize][kind].clone()
 }
 
-fn mono_cell(backend: &dyn PlatformTextSystem, id: FontId) -> Option<f32> {
+/// GPUI can change only the family within a text. This mark before the name
+/// asks for the same font with every space of the original.
+const LITERAL: char = '\u{1}';
+
+pub fn literal(family: &str) -> SharedString {
+    format!("{LITERAL}{family}").into()
+}
+
+/// The font behind a family from `literal`.
+pub fn unmark(font: &Font) -> Option<Font> {
+    let family = font.family.strip_prefix(LITERAL)?.to_owned();
+    let mut tags = font.features.tag_value_list().to_vec();
+    for (tag, flags) in &mut tags {
+        if tag == TAG {
+            *flags &= !REPLACE;
+        }
+    }
+    Some(Font {
+        family: family.into(),
+        features: FontFeatures(Arc::new(tags)),
+        ..font.clone()
+    })
+}
+
+/// The width of a cell of a monospaced font in em.
+pub fn mono_cell(backend: &dyn PlatformTextSystem, id: FontId) -> Option<f32> {
     let advance = |c| {
         let glyph = backend.glyph_for_char(id, c)?;
         Some(backend.advance(id, glyph).ok()?.width)
@@ -116,7 +154,13 @@ impl Spacing {
         mono_cell(backend, id).map(|cell| Self::Columns(2. * cell))
     }
 
-    pub fn apply(self, text: &str, line: &mut LineLayout) {
+    /// Whether single spaces between two scripts look like the added gap.
+    pub fn replaces(self) -> bool {
+        matches!(self, Self::Prose { replace: true, .. })
+    }
+
+    /// `prose` has the parts of the text whose fonts replace spaces.
+    pub fn apply(self, text: &str, prose: &[Range<usize>], line: &mut LineLayout) {
         use Class::*;
         let gap = line.font_size * 0.125;
         let mut previous = Other;
@@ -137,8 +181,11 @@ impl Spacing {
             let ch = text[glyph.index..].chars().next().unwrap();
             let x = glyph.position.x;
             match self {
-                Self::Prose { replace, chinese } => {
-                    if replace && ch == ' ' && space.is_none() {
+                Self::Prose { chinese, .. } => {
+                    if ch == ' '
+                        && space.is_none()
+                        && prose.iter().any(|part| part.contains(&glyph.index))
+                    {
                         space = Some(x);
                         continue;
                     }
@@ -253,7 +300,8 @@ mod tests {
                 glyphs: ShapedGlyphs::from_vec(glyphs),
             }],
         };
-        mode.apply(text, &mut layout);
+        let prose = mode.replaces().then_some(0..text.len());
+        mode.apply(text, prose.as_slice(), &mut layout);
         layout
     }
 
@@ -321,6 +369,28 @@ mod tests {
             .width,
             px(37.)
         );
+    }
+
+    #[test]
+    fn only_prose_replaces_spaces() {
+        let mut p = Preferences::default();
+        assert!(p.normalize_spaces);
+        let replaces = |font: &Font| {
+            let tags = font.features.tag_value_list();
+            tags.iter().any(|(tag, v)| tag == TAG && v & REPLACE != 0)
+        };
+        for face in Face::ALL {
+            assert!(!replaces(&face.font(&p)));
+        }
+        let mut prose = Face::Chat.font(&p);
+        prose.features = Face::prose(&p);
+        assert!(replaces(&prose));
+        assert_eq!(unmark(&prose), None);
+        // Code within prose gets the ordinary font of Chat.
+        prose.family = literal(&prose.family);
+        assert_eq!(unmark(&prose), Some(Face::Chat.font(&p)));
+        p.normalize_spaces = false;
+        assert_eq!(Face::prose(&p), Face::Chat.font(&p).features);
     }
 
     #[test]

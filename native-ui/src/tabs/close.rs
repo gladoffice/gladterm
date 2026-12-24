@@ -2,7 +2,7 @@
 mod background;
 mod choice;
 mod end;
-use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, wire};
+use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, panel::session_title, wire};
 use crate::{
     button::{first_stop, stop},
     i18n::{msg, tr},
@@ -29,7 +29,7 @@ pub(super) struct Detach {
 }
 
 fn session_label(page: &Client) -> String {
-    let mut label = msg("Session {}", &[&page.view.id]);
+    let mut label = session_title(page.view.id);
     if let Some(host) = page.route.host() {
         label.push_str(" · ");
         label.push_str(&host.target);
@@ -423,7 +423,14 @@ impl Tabs {
     pub(super) fn render_detach(&self, panel: &Panel, card: Div, cx: &Context<Self>) -> Div {
         let (heading, drafts) = match panel {
             Panel::Detach(request) => (request.heading.clone(), request.drafts),
-            Panel::DiscardWindow(count) => (tr("Close window?").to_owned(), *count),
+            Panel::DiscardWindow(count) => {
+                let heading = if self.quitting {
+                    tr("Quit GladTerm")
+                } else {
+                    tr("Close window?")
+                };
+                (heading.to_owned(), *count)
+            }
             _ => unreachable!(),
         };
         let ui = crate::theme::Theme::get(cx).ui();

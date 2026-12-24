@@ -1,7 +1,7 @@
 use gpui::{
-    App, DispatchPhase, IntoElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent, Pixels,
-    PlatformInput, Point, Size, Styled, TitlebarOptions, Window, WindowBounds, WindowDecorations,
-    WindowOptions,
+    App, Bounds, DispatchPhase, IntoElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+    Pixels, PlatformInput, Point, Size, Styled, TitlebarOptions, Window, WindowBounds,
+    WindowDecorations, WindowOptions,
 };
 
 /// macOS draws its own window buttons on the left of our title bar, and its
@@ -10,6 +10,9 @@ pub const NATIVE_BUTTONS: bool = cfg!(target_os = "macos");
 /// We draw the buttons of Windows, but the system shows its layouts at the one
 /// that maximizes. Its frame has the shadow and the edges to resize.
 const SYSTEM_FRAME: bool = cfg!(windows);
+/// GPUI adds that frame around the given bounds, half of its height above them.
+/// Our title bar covers the top, so the window ends up this much higher.
+const FRAME_ABOVE: Pixels = gpui::px(if SYSTEM_FRAME { 4. } else { 0. });
 /// The width that they need.
 pub const NATIVE_BUTTONS_WIDTH: Pixels = gpui::px(80.);
 
@@ -310,7 +313,7 @@ impl FullscreenRestore {
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Placement {
-    bounds: gpui::Bounds<Pixels>,
+    bounds: Bounds<Pixels>,
     maximized: bool,
 }
 
@@ -318,10 +321,54 @@ pub fn minimum_size() -> Size<Pixels> {
     gpui::size(gpui::px(540.), gpui::px(360.))
 }
 
+/// The bounds that keep a window with its frame inside this part of the screen.
+pub fn room(area: Bounds<Pixels>) -> Bounds<Pixels> {
+    Bounds::new(
+        gpui::point(area.left(), area.top() + FRAME_ABOVE),
+        area.size,
+    )
+}
+
+/// Bounds for a window without a saved place.
+pub fn first_bounds(size: Size<Pixels>, cx: &App) -> Bounds<Pixels> {
+    match cx.primary_display() {
+        Some(display) if SYSTEM_FRAME => inside(size, display.visible_bounds()),
+        _ => Bounds::centered(None, size, cx),
+    }
+}
+
+/// The middle of the screen, with some space around a window that fills it.
+fn inside(size: Size<Pixels>, area: Bounds<Pixels>) -> Bounds<Pixels> {
+    let room = room(area);
+    let most = room.size.map(|length| length - gpui::px(16.));
+    Bounds::centered_at(room.center(), size.min(&most))
+}
+
+/// Move a saved window into this part of the screen. One that fits stays the
+/// same, so repeated launches change nothing.
+fn fit(mut bounds: Bounds<Pixels>, area: Bounds<Pixels>, relocate: bool) -> Bounds<Pixels> {
+    let room = room(area);
+    let min = minimum_size();
+    bounds.size.width = bounds.size.width.max(min.width).min(room.size.width);
+    bounds.size.height = bounds.size.height.max(min.height).min(room.size.height);
+    if relocate {
+        return Bounds::centered_at(room.center(), bounds.size);
+    }
+    bounds.origin.x = bounds
+        .left()
+        .max(room.left())
+        .min(room.right() - bounds.size.width);
+    bounds.origin.y = bounds
+        .top()
+        .max(room.top())
+        .min(room.bottom() - bounds.size.height);
+    bounds
+}
+
 impl Placement {
     /// A saved layout can come from a file that anybody can edit.
     pub fn plausible(&self) -> bool {
-        let gpui::Bounds { origin, size } = self.bounds;
+        let Bounds { origin, size } = self.bounds;
         [origin.x, origin.y, size.width, size.height]
             .into_iter()
             .all(|n| f32::from(n).abs() < 100_000.)
@@ -355,27 +402,76 @@ impl Placement {
         if cx.compositor_name() != "Wayland"
             && let Some(display) = display.or_else(|| cx.primary_display())
         {
-            let area = display.visible_bounds();
-            let min = minimum_size();
-            bounds.size.width = bounds.size.width.max(min.width).min(area.size.width);
-            bounds.size.height = bounds.size.height.max(min.height).min(area.size.height);
-            if relocate {
-                bounds = gpui::Bounds::centered_at(area.center(), bounds.size);
-            } else {
-                bounds.origin.x = bounds
-                    .left()
-                    .max(area.left())
-                    .min(area.right() - bounds.size.width);
-                bounds.origin.y = bounds
-                    .top()
-                    .max(area.top())
-                    .min(area.bottom() - bounds.size.height);
-            }
+            bounds = fit(bounds, display.visible_bounds(), relocate);
         }
         if self.maximized {
             WindowBounds::Maximized(bounds)
         } else {
             WindowBounds::Windowed(bounds)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{point, px, size};
+
+    /// Work areas with a taskbar: 1366x768, and 1920x1080 at 125% and 100%.
+    const AREAS: [(f32, f32); 3] = [(1366., 720.), (1536., 816.), (1920., 1032.)];
+
+    fn area((width, height): (f32, f32)) -> Bounds<Pixels> {
+        // The taskbar can also be at the top or on the left.
+        Bounds::new(point(px(20.), px(48.)), size(px(width), px(height)))
+    }
+
+    /// What people see of a window with these bounds.
+    fn seen(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+        Bounds::new(bounds.origin - point(px(0.), FRAME_ABOVE), bounds.size)
+    }
+
+    fn contains(area: Bounds<Pixels>, other: Bounds<Pixels>) -> bool {
+        area.left() <= other.left()
+            && area.top() <= other.top()
+            && area.right() >= other.right()
+            && area.bottom() >= other.bottom()
+    }
+
+    #[test]
+    fn the_first_window_keeps_its_edges_on_the_screen() {
+        for area in AREAS.map(area) {
+            let window = seen(inside(crate::grid::initial_size(), area));
+            assert!(contains(area, window), "{area:?} {window:?}");
+            assert!(window.top() >= area.top() + px(8.));
+        }
+    }
+
+    #[test]
+    fn a_saved_window_moves_into_the_screen_once_and_never_shrinks() {
+        for area in AREAS.map(area) {
+            let full = room(area);
+            let small = Bounds::new(
+                full.origin + point(px(9.), px(7.)),
+                size(px(700.), px(500.)),
+            );
+            for valid in [full, small] {
+                assert_eq!(fit(valid, area, false), valid);
+            }
+            let wrong = [
+                area,
+                Bounds::new(
+                    area.origin - point(px(90.), px(90.)),
+                    area.size.map(|length| length * 2.),
+                ),
+                Bounds::new(point(area.right(), area.bottom()), minimum_size()),
+            ];
+            for bounds in wrong {
+                for relocate in [false, true] {
+                    let fitted = fit(bounds, area, relocate);
+                    assert!(contains(area, seen(fitted)), "{area:?} {fitted:?}");
+                    assert_eq!(fit(fitted, area, false), fitted);
+                }
+            }
         }
     }
 }

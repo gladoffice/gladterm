@@ -221,16 +221,17 @@ class Composer(unittest.TestCase):
                 lambda: lines.splitlines()[1] in clipboard() and "```" in clipboard(),
             )
 
-    def test_prose_inserts_and_normalizes_without_editing_text(self):
+    def test_input_adds_a_gap_and_shows_every_space(self):
         plugin("install", ROOT / "plugins/length.chat.lua")
         self.addCleanup(plugin, "remove", "length.chat.lua")
         self.addCleanup(CONFIG.unlink, missing_ok=True)
         CONFIG.write_text('{"composer_size":16}')
         compact = width("中A文9中")
-        self.assertEqual(width("中 A 文 9 中"), compact)
-        self.assertGreater(width("中  A  文  9  中"), compact)
+        spaced = width("中 A 文 9 中")
+        self.assertGreater(spaced, compact)
+        self.assertGreater(width("中  A  文  9  中"), spaced)
         CONFIG.write_text('{"composer_size":16,"normalize_spaces":false}')
-        self.assertGreater(width("中 A 文 9 中"), compact)
+        self.assertEqual(width("中 A 文 9 中"), spaced)
         CONFIG.write_text('{"composer_size":16,"auto_spacing":false}')
         self.assertEqual(compact - width("中A文9中"), 8)
 

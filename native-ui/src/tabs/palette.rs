@@ -7,7 +7,7 @@ use super::{
 };
 use crate::chat_view::Draft;
 use crate::i18n::{msg, shortcut, tr};
-use crate::platform::shortcuts::{SYSTEM, alt_key, defaults, key_name};
+use crate::platform::shortcuts::{SYSTEM, alt_key, defaults, key_name, ordered};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
@@ -62,7 +62,8 @@ pub(super) struct Bindings {
 
 fn pretty(s: &str) -> String {
     let mut label = String::new();
-    let mut rest = s;
+    let ordered = ordered(s);
+    let mut rest = ordered.as_str();
     while let Some((modifier, key)) = rest.split_once('-').filter(|(m, _)| !m.is_empty()) {
         label.push_str(match modifier {
             "ctrl" => "Ctrl+",

@@ -101,7 +101,9 @@ impl Views {
 
     pub(super) fn git_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source_open();
-        let mut modes = div().flex().gap_1();
+        // The space between the groups belongs to the first one. The second can
+        // start a row of its own.
+        let mut modes = div().flex().gap_1().when(!source, |modes| modes.pr_2());
         for (label, hint, mode) in [
             (
                 "History",
@@ -122,7 +124,7 @@ impl Views {
             )));
         }
 
-        let mut scope = div().flex().gap_1().pl_2();
+        let mut scope = div().flex().gap_1();
         let selected = self.file.as_ref().filter(|p| p.starts_with(&self.root));
         for (label, file, path) in [
             ("Project", false, Some(&self.root)),

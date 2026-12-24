@@ -51,6 +51,7 @@ fn highlight(ink: Ink) -> HighlightStyle {
     style
 }
 
+/// `prose` is the family of a text that adjusts its spaces. Code in it keeps them.
 pub(super) fn fragment(
     text: &str,
     range: Range<usize>,
@@ -58,6 +59,7 @@ pub(super) fn fragment(
     selected: Range<usize>,
     light: bool,
     code: bool,
+    prose: Option<&str>,
 ) -> StyledText {
     let mut part = text[range.clone()].to_owned();
     if code {
@@ -73,12 +75,24 @@ pub(super) fn fragment(
         .map(|(span, ink)| {
             let from = span.start.saturating_sub(range.start);
             let to = span.end.min(range.end) - range.start;
-            (from..to, highlight(*ink))
+            (from..to, *ink)
         });
-    if selected.is_empty() {
-        StyledText::new(part).with_highlights(runs)
+    let literal: Vec<_> = prose
+        .into_iter()
+        .flat_map(|family| {
+            let family = crate::spacing::literal(family);
+            runs.clone()
+                .filter(|(_, ink)| matches!(ink, Ink::Inline(font) if font.code))
+                .map(move |(range, _)| (range, family.clone()))
+        })
+        .collect();
+    let runs = runs.map(|(range, ink)| (range, highlight(ink)));
+    let text = StyledText::new(part);
+    let text = if selected.is_empty() {
+        text.with_highlights(runs)
     } else {
         let selection = super::selection_highlight(light);
-        StyledText::new(part).with_highlights(combine_highlights(runs, [(selected, selection)]))
-    }
+        text.with_highlights(combine_highlights(runs, [(selected, selection)]))
+    };
+    text.with_font_family_overrides(literal)
 }

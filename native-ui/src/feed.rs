@@ -220,13 +220,13 @@ impl Client {
     fn event_hint(&mut self, cx: &mut Context<Self>) {
         if self.in_chat() && self.chat.as_ref().unwrap().harness.is_acp() {
             return self.status(
-                "ACP   ·   F6   Diagnostics   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",
+                "ACP   ·   F6   Diagnostics   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",
                 cx,
             );
         }
         if self.in_chat() {
             self.status(
-                "F6   Original terminal   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",
+                "F6   Original terminal   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",
                 cx,
             );
         }

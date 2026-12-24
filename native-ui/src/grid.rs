@@ -1081,7 +1081,7 @@ impl EntityInputHandler for Client {
         if self.accepts_grid_input() && self.focus.is_focused(window) && window.is_window_active() {
             if text.chars().any(char::is_control) {
                 return self.status(
-                    "Input contains control characters. Use Ctrl Shift V to paste.",
+                    "Input contains control characters. Use Ctrl+Shift+V to paste.",
                     cx,
                 );
             }

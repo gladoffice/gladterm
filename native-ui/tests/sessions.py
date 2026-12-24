@@ -2,6 +2,7 @@
 
 import ctypes as c
 import os
+import signal
 from contextlib import closing
 
 from crash import serve, shell, window
@@ -34,7 +35,7 @@ def close_window(wid):
     lib.XCloseDisplay(display)
 
 
-def exercise(api):
+def exercise(daemon, api):
     def sessions():
         return {s["id"]: s for s in api.call("list")["sessions"]}
 
@@ -76,14 +77,18 @@ def exercise(api):
         x("key", "Up", "Return")
         title("Connection failed")
         before = raw(2)
-        # Space and Enter press Retry list. Escape cancels it while it loads and
-        # returns to the list. Once it is loaded, Escape closes the list.
+        # Space and Enter press Retry list. One Escape leaves it while the
+        # service does not answer.
         x("type", "do-not-execute")
-        x("key", "Return", "Escape")
-        names = [f"GladTerm · {name}" for name in ("Sessions", "Session 2")]
-        wait("no more error", lambda: x("getwindowname", wid) in names)
-        if x("getwindowname", wid) == names[0]:
+        daemon.send_signal(signal.SIGSTOP)
+        try:
+            x("key", "Return")
+            title("Connecting")
             x("key", "Escape")
+            title("Sessions")
+        finally:
+            daemon.send_signal(signal.SIGCONT)
+        x("key", "Escape")
         title("Session 2")
         assert raw(2) == before and "do-not-execute" not in raw(1)
 
@@ -143,9 +148,9 @@ if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
     keep_sessions()
-    with serve() as (_, api):
+    with serve() as (daemon, api):
         try:
-            exercise(api)
+            exercise(daemon, api)
         except Exception:
             screen().save("native-ui/target/failed-sessions.png")
             raise

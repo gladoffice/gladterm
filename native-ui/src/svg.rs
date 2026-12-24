@@ -6,8 +6,11 @@ use resvg::{
     tiny_skia::{IntRect, Pixmap},
     usvg::{self, Group, ImageKind, Node, NonZeroRect, Paint, Rect, Transform, filter},
 };
-use simplecss::{AttributeOperator, DeclarationTokenizer, PseudoClass, Rule, StyleSheet};
-use std::{collections::HashMap, rc::Rc};
+use simplecss::{AttributeOperator, DeclarationTokenizer, PseudoClass, StyleSheet};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 /// The bytes of all layers that may exist at the same time, and the output.
 const MEMORY: u64 = 256 * 1024 * 1024;
@@ -113,14 +116,27 @@ pub fn styles<'a>(document: &'a roxmltree::Document) -> Option<StyleSheet<'a>> {
         sheet.parse_more(text);
     }
     let elements = document.descendants().filter(|n| n.is_element()).count();
-    let short = |rule: &Rule| {
-        let selector = rule.selector.to_string();
+    let selectors: Vec<_> = (sheet.rules.iter())
+        .map(|rule| rule.selector.to_string())
+        .collect();
+    // A selector for a class or another attribute reads its whole value.
+    let names: HashSet<_> = (selectors.iter())
+        .flat_map(|selector| selector.split('[').skip(1))
+        .filter_map(|rest| rest.split(['~', '|', '=', ']']).next())
+        .collect();
+    let longest = (document.descendants())
+        .flat_map(|node| node.attributes())
+        .filter(|attribute| names.contains(attribute.name()))
+        .map(|attribute| attribute.value().len())
+        .fold(1, usize::max);
+    let matches = selectors.len().saturating_mul(elements);
+    let short = |selector: &String| {
         // Each space that is left tries all elements around the last one.
         let inside = selector.replace(" > ", ">").replace(" + ", "+");
         selector.len() <= 256 && inside.matches(' ').count() <= 2
     };
-    (sheet.rules.len().saturating_mul(elements) <= 1 << 18 && sheet.rules.iter().all(short))
-        .then_some(sheet)
+    let bounded = matches <= 1 << 18 && matches.saturating_mul(longest) <= 1 << 24;
+    (bounded && selectors.iter().all(short)).then_some(sheet)
 }
 
 impl Extent {
@@ -778,6 +794,20 @@ mod tests {
         assert!(!light(&format!("{}{{a:b}}", ["a"; 200].join("+")), 1));
         assert!(start.elapsed().as_secs() < 5);
         assert!(light("svg g>.a path+path{a:b}", 1));
+        // Each rule reads the long class again for each child.
+        let long = |class: &str, name: &str| {
+            let sheet = format!("{class}>a{{b:c}}").repeat(300);
+            let body = format!(
+                "<g {name}='{}'>{}</g>",
+                "y ".repeat(15_000),
+                "<a/>".repeat(870)
+            );
+            let document = format!("<svg><style>{sheet}</style>{body}</svg>");
+            styles(&roxmltree::Document::parse(&document).unwrap()).is_some()
+        };
+        assert!(!long(".z.z.z", "class"));
+        assert!(!long("[e='z']", "e"));
+        assert!(long(".z.z.z", "d"));
         // A space in a value cannot hide the others.
         assert!(!light("a[b=' > '] c d e{a:b}", 1));
         assert!(!light("a[b=' > + > + '] c d e{a:b}", 1));

@@ -1,11 +1,29 @@
 """gladterm dock in a real window."""
 
+import classic
 from cli import FAILED, HOME, MISSING, USAGE, Agent, main
-from flow import wait, x
+from flow import screen, wait, x
 
 
 def views(cli, *args):
     return {v["name"]: v for v in cli.json("dock", "list", *args)["views"]}
+
+
+def narrow_sessions(cli):
+    """A narrow list still names the folder and the process of a session."""
+    cli.text("dock", "show", "sessions", "--focus")
+    cli.text("dock", "resize", "left", "--size", 240)
+
+    def folder():
+        image = screen()
+        rows = range(180, 700)
+        top = next((y for y in rows if image.getpixel((120, y)) == classic.SELECTED), 0)
+        # The word of the action alone would end before this part.
+        line = image.crop((95, top + 24, 150, top + 42))
+        return top and line.getextrema()[0][1] > 120
+
+    wait("folder and process in a narrow row", folder)
+    cli.text("dock", "hide", "left")
 
 
 def exercise(cli):
@@ -100,6 +118,8 @@ def exercise(cli):
     assert cli.json("dock", "move", name, "left")["place"] == "left"
     cli.text("dock", "hide", "left")
     cli.fails(MISSING, "dock", "hide", "left")
+
+    narrow_sessions(cli)
 
     # Another window. From now on each command needs its number.
     own = ("--window", cli.window)

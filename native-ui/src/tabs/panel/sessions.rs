@@ -1060,40 +1060,57 @@ impl SessionRow {
                                     .min_w_0()
                                     .truncate()
                                     .when(!named, |s| s.flex_none())
+                                    // The name keeps its room before the state.
+                                    .when(named && narrow, |s| {
+                                        s.flex_1().min_w(crate::theme::pane_text(cx) * 5.)
+                                    })
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .child(label),
                             )
+                            .when(!(named && narrow), |s| {
+                                s.child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .truncate()
+                                        .text_color(rgb(ui.muted))
+                                        .when(!narrow, |s| s.child(note)),
+                                )
+                            })
+                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
                             .child(
                                 div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .text_color(rgb(ui.muted))
-                                    .when(!narrow, |s| s.child(note)),
-                            )
-                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
-                            .child(div().flex_none().text_color(rgb(color)).child(status)),
+                                    .text_color(rgb(color))
+                                    .map(|s| {
+                                        if narrow {
+                                            s.min_w_0().truncate()
+                                        } else {
+                                            s.flex_none()
+                                        }
+                                    })
+                                    .child(status),
+                            ),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap_1()
-                            .text_color(rgb(if !narrow {
-                                ui.muted
-                            } else if draft || warning {
+                            .text_color(rgb(if narrow && warning {
                                 ui.warning
                             } else {
-                                ui.link
+                                ui.muted
                             }))
-                            .when(!narrow, |s| s.child(crate::icon!("folder", 14.)))
-                            .child(div().min_w_0().truncate().child(if !narrow {
-                                subtitle
-                            } else if draft {
-                                format!("{} · {}", tr(action), tr("Draft"))
-                            } else {
-                                tr(action).to_owned()
-                            })),
+                            .child(crate::icon!("folder", 14.))
+                            .child(div().min_w_0().truncate().child(subtitle))
+                            .when(narrow && draft, |s| {
+                                s.child(
+                                    div()
+                                        .flex_none()
+                                        .text_color(rgb(ui.warning))
+                                        .child(tr("Draft")),
+                                )
+                            }),
                     ),
             )
             .when(!narrow, |row| {

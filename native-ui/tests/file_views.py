@@ -190,6 +190,41 @@ class FileViews(ProjectDesktop):
             listed("all names", ["src", "main.rs", "z.bin", "tools", *files])
             click(370, 340)
 
+    def test_a_range_leaves_out_folders_that_lead_to_a_match(self):
+        Path("tools").mkdir()
+        for name in ("main.txt", "other.txt"):
+            Path("tools", name).touch()
+
+        def selected(what, expected):
+            def matches():
+                keys("alt+c")
+                sleep(0.1)
+                return clipboard().splitlines() == expected
+
+            wait(what, matches)
+
+        with self.project_window():
+            click(142, file_row(3))
+            files = ["file0.txt", "file5.txt", "file10.txt"]
+            tools = ["tools", "main.txt", "other.txt"]
+            listed("open folders", ["src", "main.rs", "z.bin", *tools, *files])
+            keys("ctrl+f")
+            x("type", "--delay", "40", "main")
+            wait("field", lambda: text_at((40, 172, 90, 190)))
+            # The rows are src, main.rs, tools and main.txt.
+            keys("Return", "Home", "Down")
+            selected("one match", ["main.rs"])
+            keys("shift+Down")
+            selected("past the folder", ["main.rs", "main.txt"])
+            keys("shift+Up")
+            selected("back again", ["main.rs"])
+            keys("shift+End")
+            selected("all matches", ["main.rs", "main.txt"])
+            keys("shift+Home")
+            selected("not the first folder", ["main.rs"])
+            keys("ctrl+f", "Escape")
+            click(370, 340)
+
     def test_duplicate_and_properties(self):
         with self.project_window():
             keys("End", "Up", "Up", "ctrl+d")

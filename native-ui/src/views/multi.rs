@@ -193,6 +193,20 @@ impl Views {
         self.set_selection(rows, first, None, cx);
     }
 
+    /// Where a range ends for a key that leads from one row to `index`. It
+    /// passes folders that only lead to a match, or it could never leave them.
+    pub(super) fn range_end(&self, index: usize, from: Option<usize>) -> usize {
+        let matches = |i: &usize| self.matches_filter(&self.tree[*i].1);
+        let after = || (index..self.tree.len()).find(matches);
+        let before = || (0..=index).rev().find(matches);
+        let end = if from.is_some_and(|from| index < from) {
+            before().or_else(after)
+        } else {
+            after().or_else(before)
+        };
+        end.unwrap_or(index)
+    }
+
     pub(super) fn extend_selection(
         &mut self,
         index: usize,
@@ -219,7 +233,10 @@ impl Views {
                 let selected =
                     self.multi.contains(item) || self.selection.as_ref() == Some(&item.path);
                 if range {
-                    span.contains(i) || (toggle && selected)
+                    // As in select_all_rows. Only a click on a single folder
+                    // that leads to a match chooses it.
+                    span.contains(i) && (start == index || self.matches_filter(item))
+                        || (toggle && selected)
                 } else {
                     selected != (*i == index)
                 }

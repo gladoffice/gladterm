@@ -11,10 +11,7 @@ use crate::{
     theme::Preferences,
 };
 use gpui::{Context, Window};
-use std::{
-    fs,
-    io::ErrorKind,
-};
+use std::{fs, io::ErrorKind};
 
 impl SettingsWindow {
     pub(in crate::tabs) fn ask_reset_layout(

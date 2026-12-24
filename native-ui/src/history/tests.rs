@@ -883,7 +883,10 @@ fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
                 for _ in 0..50 {
                     let _ = fs::remove_file(path);
                     assert_eq!(search(home.join("index"), &never), 2);
-                    build(&home.join("index"), &sources);
+                    // Windows refuses to replace a file that another one uses.
+                    if let Some(mut builder) = Builder::open(home.join("index")) {
+                        let _ = builder.update(&sources[0]);
+                    }
                 }
             });
         }

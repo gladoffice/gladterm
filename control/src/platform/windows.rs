@@ -37,7 +37,7 @@ use windows_sys::{
             DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetTokenInformation, INHERIT_ONLY_ACE,
             IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
             SECURITY_ATTRIBUTES, TOKEN_ELEVATION_TYPE, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
-            TOKEN_USER, TokenElevationType, TokenElevationTypeFull, TokenUser,
+            TOKEN_USER, TokenElevation, TokenElevationType, TokenElevationTypeFull, TokenUser,
             WinBuiltinAdministratorsSid, WinLocalSystemSid,
         },
         Storage::FileSystem::{
@@ -52,8 +52,8 @@ use windows_sys::{
                 STD_OUTPUT_HANDLE, SetConsoleCtrlHandler,
             },
             Registry::{
-                HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey,
-                RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
+                HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD,
+                RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
             },
             SystemServices::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
@@ -204,18 +204,49 @@ impl User {
 /// and the installer compare it.
 pub const ELEVATED_CODE: u8 = 77;
 
-/// Whether the user's other programs have fewer rights than a process with
-/// this kind of token. Without User Account Control, and for the built-in
-/// Administrator, all of them have the same rights and the default kind.
-fn has_extra_rights(kind: TOKEN_ELEVATION_TYPE) -> bool {
-    kind == TokenElevationTypeFull
+/// Whether User Account Control gives other programs of this account fewer
+/// rights than its elevated ones. It spares the system and, by default, the
+/// built-in Administrator, whose SID ends with 500 on every computer.
+fn splits_rights(sid: &str, policy: impl Fn(&str) -> Option<u32>) -> bool {
+    let builtin = sid.starts_with("S-1-5-21-") && sid.ends_with("-500");
+    sid != "S-1-5-18"
+        && policy("EnableLUA") != Some(0)
+        && (!builtin || policy("FilterAdministratorToken").is_some_and(|on| on != 0))
+}
+
+/// Only an administrator can change these settings.
+fn account_policy(name: &str) -> Option<u32> {
+    let path = wide(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System").ok()?;
+    let name = wide(name).ok()?;
+    let mut number = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: both names end with a zero. The system writes at most one number.
+    status(unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            path.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            (&raw mut number).cast(),
+            &mut size,
+        )
+    })
+    .ok()?;
+    Some(number)
 }
 
 /// GladTerm uses settings, plugins and an environment that all programs of the
 /// user can change. Every program that opens a window, starts the service or
-/// connects to it calls this first. No setting turns it off.
+/// connects to it calls this first. No option or variable turns it off.
 pub fn refuse_elevated() -> io::Result<()> {
-    if has_extra_rights(*token(TokenElevationType)?) {
+    // The default type only says that the token has no linked one. A login over
+    // the network, such as SSH, can be elevated without a link.
+    let kind = *token::<TOKEN_ELEVATION_TYPE>(TokenElevationType)?;
+    if kind == TokenElevationTypeFull
+        || *token::<u32>(TokenElevation)? != 0
+            && splits_rights(&User::get()?.text()?, account_policy)
+    {
         return Err(io::Error::new(ErrorKind::PermissionDenied, crate::ELEVATED));
     }
     Ok(())
@@ -1168,20 +1199,28 @@ mod tests {
     }
 
     #[test]
-    fn only_rights_that_other_programs_lack_are_refused() {
-        use windows_sys::Win32::Security::{TokenElevationTypeDefault, TokenElevationTypeLimited};
-        assert!(has_extra_rights(TokenElevationTypeFull));
-        assert!(!has_extra_rights(TokenElevationTypeLimited));
-        // Also an administrator without User Account Control, as in CI.
-        assert!(!has_extra_rights(TokenElevationTypeDefault));
-        let kind = *token::<TOKEN_ELEVATION_TYPE>(TokenElevationType).unwrap();
-        match refuse_elevated() {
-            Ok(()) => assert!(!has_extra_rights(kind)),
-            Err(e) => {
-                assert!(has_extra_rights(kind), "{e}");
-                assert_eq!(e.to_string(), crate::ELEVATED);
+    fn only_accounts_with_two_sets_of_rights_are_refused() {
+        let user = "S-1-5-21-1-2-3-1001";
+        let builtin = "S-1-5-21-1-2-3-500";
+        let policy = |lua, filter| {
+            move |name: &str| match name {
+                "EnableLUA" => lua,
+                "FilterAdministratorToken" => filter,
+                _ => panic!("{name}"),
             }
+        };
+        // Windows turns User Account Control on if the setting is missing.
+        for on in [None, Some(1)] {
+            assert!(splits_rights(user, policy(on, None)));
+            assert!(!splits_rights(builtin, policy(on, None)));
+            assert!(!splits_rights(builtin, policy(on, Some(0))));
+            assert!(splits_rights(builtin, policy(on, Some(1))));
+            assert!(!splits_rights("S-1-5-18", policy(on, Some(1))));
         }
+        assert!(!splits_rights(user, policy(Some(0), Some(1))));
+        assert!(!splits_rights(builtin, policy(Some(0), Some(1))));
+        // The number at the end is only part of this one.
+        assert!(splits_rights("S-1-5-21-1-2-3-1500", policy(None, None)));
     }
 
     #[test]

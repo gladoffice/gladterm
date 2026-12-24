@@ -11,6 +11,7 @@ SessionsEnd=End all sessions and the programs in them. Unsaved work in these pro
 SessionsKept=Your sessions kept running with the previous version. To switch the service, end them and run "gladterm stop".
 SessionsRunning=GladTerm sessions are running
 SessionsLeft=Not every session ended. No files were changed. Close the sessions in GladTerm, run "gladterm stop" and try again.
+Elevated=This program runs as administrator and cannot end your GladTerm sessions. No files were changed. Close it and start it normally.
 UninstallText=Uninstalling ends all sessions and the programs in them. Unsaved work in these programs is lost.
 UninstallEnd=End all sessions and uninstall
 CloseWindows=GladTerm is still open. Save your work, close its windows and try again.

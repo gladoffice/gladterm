@@ -1,0 +1,22 @@
+name: Turn off User Account Control
+description: >-
+  Show the rights of the runner and give all its programs the same ones.
+  GladTerm refuses to run as administrator otherwise.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $policy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        Get-ItemProperty $policy | Format-List EnableLUA, FilterAdministratorToken, LocalAccountTokenFilterPolicy
+        whoami /user /groups /fo list | Select-String 'S-1-5-21-.*-\d+$|S-1-16-|S-1-5-32-544' -Context 2, 1
+        Add-Type -Namespace Native -Name Token -MemberDefinition @'
+        [DllImport("advapi32.dll")] public static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int needed);
+        '@
+        $token = [Security.Principal.WindowsIdentity]::GetCurrent().Token
+        $value = $needed = 0
+        foreach ($item in @{ Type = 18; Elevated = 20 }.GetEnumerator()) {
+          $null = [Native.Token]::GetTokenInformation($token, $item.Value, [ref]$value, 4, [ref]$needed)
+          "Token $($item.Key): $value"
+        }
+        Set-ItemProperty $policy EnableLUA 0 -Type DWord

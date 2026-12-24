@@ -736,6 +736,9 @@ fn main() -> ExitCode {
         && let Err(e) = gladterm_control::refuse_elevated()
     {
         eprintln!("{e}");
+        if env::var_os("SSH_CONNECTION").is_some() {
+            eprintln!("Over SSH, sign in with an account without administrator rights.");
+        }
         return ExitCode::from(gladterm_control::ELEVATED_CODE);
     }
     let result = args

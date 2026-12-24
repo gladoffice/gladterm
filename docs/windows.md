@@ -64,7 +64,7 @@ A portable copy has no uninstaller. Stop the service and delete its folder.
 
 GladTerm does not run as administrator. Its settings, plugins and environment belong to your account, and all your programs can change them. Started with **Run as administrator** or from an elevated terminal, the window, the service and every `gladterm` command except `--version` show a message and end. Open GladTerm from the Start menu instead, or double-click `gladterm-start.exe` of the ZIP.
 
-For a command that needs administrator rights, use `sudo` in a tab. Windows 11 version 24H2 and later have it. Turn on **Enable sudo** in the settings for developers and choose the **Inline** mode to keep the command in the tab.
+For a command that needs administrator rights, use `sudo` in a tab. Windows 11 version 24H2 and later have it. Turn on **Enable sudo** in **Settings → System → Advanced** and choose **In a new window**, which is the default, or **Input closed**, which shows the output in the tab. Avoid **Inline**, because every program of your account that can type into the tab could then type into the elevated command too.
 
 ```powershell
 sudo netstat -ab
@@ -76,9 +76,11 @@ Without `sudo`, open an elevated PowerShell in a window of its own.
 Start-Process powershell -Verb RunAs
 ```
 
-GladTerm runs normally if User Account Control is off or you use the built-in Administrator account. All your programs have the same rights then, so there is nothing to keep apart. Windows tells GladTerm which case applies. No option or environment variable changes this.
+An administrator who signs in over the network, for example with SSH, can get these rights at once, without a question. GladTerm refuses there too. Sign in with an account without administrator rights.
 
-If you start the installer as administrator, it does not offer to open GladTerm at the end.
+GladTerm runs normally if User Account Control is off (`EnableLUA` is 0) or you use the built-in Administrator account without Admin Approval Mode (`FilterAdministratorToken`). All programs of the account have the same rights then, so there is nothing to keep apart. GladTerm reads this from Windows and the settings of the computer, which only an administrator can change. No option or environment variable changes it.
+
+If you start the installer as administrator, it does not offer to open GladTerm at the end. It cannot end sessions either, and neither can the uninstaller. Both then change nothing and ask you to start them normally.
 
 ## Install without a window
 
@@ -87,7 +89,7 @@ The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupc
 | Option | Effect |
 | --- | --- |
 | `/VERYSILENT /SUPPRESSMSGBOXES` | Ask nothing. Sessions keep running |
-| `/SESSIONS=end` | End all sessions |
+| `/SESSIONS=end` | End all sessions. [As administrator](#administrator-rights), change nothing while the service runs and exit with code 7 |
 | `/SESSIONS=cancel` | Change nothing while the service runs and exit with code 7 |
 | `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it, `!path` leaves PATH alone |
 | `/DIR="D:\GladTerm"` | Install to another folder |
@@ -121,7 +123,7 @@ GladTerm uses the OpenSSH client of Windows for remote hosts. It cannot forward 
 
 A new terminal starts the first of these that exists: PowerShell 7, Windows PowerShell, cmd. An absolute path of a program in the user variable `SHELL` goes first. GladTerm also finds the Bash of Git for Windows and the distributions of WSL.
 
-GladTerm adds marks to the prompt of both PowerShells. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. In other shells the commands work without exit codes.
+GladTerm adds marks to the prompt of both PowerShells. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. The marks need PSReadLine, which both load by default. In other shells the commands work without exit codes.
 
 Windows has no foreground process group. GladTerm takes the latest program that a shell started as the one in the foreground. Programs with windows of their own do not count.
 
@@ -219,7 +221,7 @@ The installer relies on this behavior.
 
 - `gladterm list` prints one session per line and starts with its number. `gladterm close ID` ends it. `gladterm stop` ends an idle service.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
-- `gladterm --help` ends with code 77 if GladTerm [refuses to run](#administrator-rights). The installer then does not offer to open it, and `gladterm-start` lets the desktop show the message.
+- Every `gladterm` command except `--version` ends with code 77 if GladTerm [refuses to run](#administrator-rights). The installer then does not offer to open it or try to end sessions, and `gladterm-start` lets the desktop show the message.
 - User data is only in the two [folders above](#where-files-are). An uninstallation with `/DELETEDATA` removes both.
 
 ### Publish them

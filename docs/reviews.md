@@ -37,6 +37,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | Findings | No P0, 1 P1, 3 P2, all from reading the code. A failed Homebrew update failed the release run, which skipped the website deployment and the installer checks. |
 | Outcome | All fixed in the commit that adds this entry. A failed Homebrew update now shows as an error without stopping the website. A result that a request of a subagent covered appears after the answer. A plain message no longer replaces an unread result. A Git view stays in a folder that the command names. |
 
+### 2026-12-24 · Merged branches and administrator rights on Windows
+
+| | |
+|---|---|
+| Code read | `integrate/beta` from `3d913366` to `8aad3043`, each squashed commit compared with its source branch, and `59101452` in full |
+| Models | One Claude Opus 5.6 reviewer at medium effort |
+| Not reviewed | The branches themselves again, vendored GPUI code, translation quality and the merges before `3d913366`. Nothing was built or run |
+| Findings | No P0, 2 P1, 4 P2, all from reading the code |
+| Outcome | The author fixed all six in `feature/win-review`. PowerShell marks carry a key and need PSReadLine. The check for administrator rights also covers logins without a linked token, and new Windows tests change the settings of the runner to see it refuse. Setup says at once why it cannot end sessions. The guides describe `sudo`, SSH and hidden input on Windows. The fixes were not reviewed. |
+
 ### 2026-12-24 · Shell marks, notifications of programs and the pixel mouse
 
 | | |

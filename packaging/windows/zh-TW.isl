@@ -90,6 +90,7 @@ SessionsEnd=結束所有會話及其中的程式。這些程式中未儲存的�
 SessionsKept=您的會話仍在舊版本中執行。要切換服務，請結束會話，然後執行“gladterm stop”。
 SessionsRunning=GladTerm會話正在執行
 SessionsLeft=部分會話沒有結束。沒有更改任何檔案。請在GladTerm中關閉會話，執行“gladterm stop”，然後重試。
+Elevated=此程式正以管理員身份執行，無法結束您的GladTerm會話。沒有更改任何檔案。請關閉它，然後正常啟動。
 UninstallText=解除安裝會結束所有會話及其中的程式。這些程式中未儲存的內容會丟失。
 UninstallEnd=結束所有會話並解除安裝
 CloseWindows=GladTerm仍在執行。請儲存內容，關閉其視窗，然後重試。

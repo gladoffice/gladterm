@@ -65,6 +65,7 @@ pub enum Action {
     OpenLocation(PathBuf, usize, usize),
     OpenPicture(PathBuf),
     ChatPath(PathBuf, usize, usize),
+    ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
     OpenInbox,
@@ -657,6 +658,11 @@ impl Tabs {
             Action::Run(cmd) => self.command(cmd, window, cx),
             Action::ChatPath(path, line, column) => {
                 self.open_chat_path(path, line, column, window, cx)
+            }
+            Action::ChatArchive(path) => {
+                if !self.tool_composing(cx) {
+                    self.show_in_files(path, window, cx);
+                }
             }
             Action::OpenLocation(path, line, column) => {
                 if let Some(root) = path.parent().map(ToOwned::to_owned) {

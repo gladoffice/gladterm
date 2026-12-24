@@ -459,6 +459,19 @@ impl Views {
             ));
         }
         drop(scroll);
+        if let Some(filter) = &mut self.filter {
+            let kept = filter.hidden.take();
+            let selected = self.selection.take().or(kept);
+            if self
+                .tree
+                .iter()
+                .any(|(_, e)| Some(&e.path) == selected.as_ref())
+            {
+                self.selection = selected;
+            } else {
+                filter.hidden = selected;
+            }
+        }
         self.selected_info = None;
         self.prune_multiselection();
     }

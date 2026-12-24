@@ -86,6 +86,22 @@ class FileViews(ProjectDesktop):
             capture("files-columns")
             click(370, 340)
 
+    def test_the_keyboard_opens_the_view_menu(self):
+        with self.project_window():
+            menu = (20, 130, 220, 160)
+            keys("End", "alt+v")
+            wait("view menu", lambda: text_at(menu))
+            capture("files-view-menu")
+            # Escape closes only the menu. The keyboard stays in the tree.
+            keys("Escape", "alt+c")
+            wait("still in the tree", lambda: clipboard() == "file10.txt")
+            # Three views, then Sort by with Name and Size.
+            keys("alt+v", *["Down"] * 4, "Right", "Down", "Return")
+            wait("sorted by size", lambda: saved().get("sort") == "size")
+            by_size = ["src", "z.bin", "main.rs"]
+            listed("smallest first", [*by_size, "file5.txt", "file0.txt", "file10.txt"])
+            click(370, 340)
+
     def test_icons_open_folders_in_place(self):
         with self.project_window():
             view(1)
@@ -188,6 +204,12 @@ class FileViews(ProjectDesktop):
             keys("ctrl+f", "Escape")
             files = ["file0.txt", "file5.txt", "file10.txt"]
             listed("all names", ["src", "main.rs", "z.bin", "tools", *files])
+            # A hidden selection returns with its name.
+            keys("End", "ctrl+f")
+            x("type", "--delay", "40", "MAIN")
+            wait("field again", lambda: text_at((40, 172, 90, 190)))
+            keys("Escape", "alt+c")
+            wait("selection is back", lambda: clipboard() == "file10.txt")
             click(370, 340)
 
     def test_a_range_leaves_out_folders_that_lead_to_a_match(self):

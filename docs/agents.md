@@ -119,6 +119,8 @@ States are `working`, `blocked`, `idle` and `unknown`. Saving the file takes eff
 
 Chat lays out Markdown tables with up to eight columns. Plain web addresses, inline links, file references and inline code can appear in the same row. Columns share the available width based on their contents. An inline link shows its destination beside its label so you can check where it leads.
 
+A click on a file name opens it in Editor. An archive, such as `backup.zip`, is selected in Files instead.
+
 Drag across the cells and copy to paste tab-separated text into a spreadsheet. The message's **Copy** button keeps the Markdown source, including the header separator. Use **Source** to inspect partially streamed rows or a table containing unsupported formatting, such as images. In a cell, `<br>` starts a new line, which copies as a space. Other HTML tags stay visible as text.
 
 ### Open links and files

@@ -12,6 +12,7 @@ use gpui::{
 };
 use std::{
     ops::Range,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -19,6 +20,9 @@ pub(super) struct Filter {
     field: Entity<Draft>,
     /// In lower case, as the names are compared.
     text: String,
+    /// The selected entry while the filter hides it, so that no command
+    /// reaches it.
+    pub(super) hidden: Option<PathBuf>,
     _typing: Subscription,
 }
 
@@ -68,6 +72,7 @@ impl Views {
             Filter {
                 field,
                 text: String::new(),
+                hidden: None,
                 _typing: typing,
             }
         });
@@ -84,20 +89,28 @@ impl Views {
     /// Filter without moving the focus. Empty text shows all names.
     pub(super) fn set_filter(&mut self, text: &str, w: &Window, cx: &mut Context<Self>) {
         if text.is_empty() && !self.filter_focused(w, cx) {
-            self.filter = None;
+            self.remove_filter();
         } else {
             let field = self.filter_field(cx);
             field.update(cx, |field, cx| field.set_text(text.into(), cx));
             self.filter.as_mut().unwrap().text = text.to_lowercase();
+            self.rebuild_tree();
+        }
+        cx.notify();
+    }
+
+    /// Show all names before the filter goes, so that a hidden selection returns.
+    fn remove_filter(&mut self) {
+        if let Some(filter) = &mut self.filter {
+            filter.text.clear();
         }
         self.rebuild_tree();
-        cx.notify();
+        self.filter = None;
     }
 
     fn close_filter(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.focus_tree(w, cx);
-        self.filter = None;
-        self.rebuild_tree();
+        self.remove_filter();
         self.show_selection();
         cx.notify();
     }

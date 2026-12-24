@@ -420,7 +420,12 @@ impl Tabs {
         })
     }
 
-    fn show_in_files(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::tabs) fn show_in_files(
+        &mut self,
+        path: PathBuf,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let files = self.shown_files();
         self.open_tool(files.clone(), w, cx);
         self.docks.panes[&files]

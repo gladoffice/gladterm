@@ -177,7 +177,7 @@ Large folders show an initial batch while Files finishes sorting the full list i
 
 #### Icons, list and details
 
-Click the view button to the right of the terminal menu above the address. It shows the icon of the current view. The command palette finds the views as **Files as icons**, **Files as a list** and **Files as a table**.
+Click the view button to the right of the terminal menu above the address, or press **Alt+V** in the file tree to use its menu with the arrow keys, **Enter** and **Esc**. The button shows the icon of the current view. The command palette finds the views as **Files as icons**, **Files as a list** and **Files as a table**.
 
 - **List view** is the tree. It reads only names, unless you sort by something else.
 - **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.
@@ -188,7 +188,7 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 #### Find, duplicate and inspect entries
 
 - Type the start of a name to jump to it. Repeat a letter to go on to the next name with it. Input methods work here too.
-- Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too.
+- Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too. A selected entry that the filter hides is not selected until its name shows again.
 - **Duplicate**, or **Ctrl+D**, copies the selected entries beside themselves as `name copy.ext`, then `name copy 2.ext`. It never overwrites a file.
 - **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group and permissions of an entry. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops the count.
 - Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
@@ -224,6 +224,7 @@ Use **Up** and **Down** to select an entry without opening it. **Right** opens a
 | Go back, forward or to the parent folder | **Alt+Left**, **Alt+Right** or **Alt+Up** |
 | Show or hide hidden files | **Ctrl+H** |
 | Filter names | **Ctrl+F** |
+| Choose the view or sort | **Alt+V** |
 | Duplicate | **Ctrl+D** |
 | Show properties | **Alt+Enter** |
 | Find AI conversations related to one file | **Alt+H** |

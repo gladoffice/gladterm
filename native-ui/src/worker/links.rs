@@ -63,11 +63,22 @@ fn file_name(name: &str) -> bool {
         "php", "java", "kt", "swift", "c", "cpp", "cc", "cs", "h", "hpp", "sh", "bash", "zsh",
         "sql", "js", "mjs", "cjs", "jsx", "ts", "tsx", "vue", "svelte", "astro", "html", "css",
         "scss", "svg", "png", "jpg", "jpeg", "webp", "toml", "yaml", "yml", "ini", "conf", "json",
-        "jsonc", "jsonl", "xml", "lock", "diff", "patch", "nix", "zip", "tar", "gz", "tgz", "bz2",
-        "xz", "zst", "7z", "rar",
+        "jsonc", "jsonl", "xml", "lock", "diff", "patch", "nix",
     ];
+    has_extension(name, EXTENSIONS) || archive(name)
+}
+
+/// Whether a path ends like an archive, which Files shows better than Editor.
+pub(crate) fn archive(path: &str) -> bool {
+    has_extension(
+        path,
+        &["zip", "tar", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar"],
+    )
+}
+
+fn has_extension(name: &str, extensions: &[&str]) -> bool {
     name.rsplit_once('.').is_some_and(|(stem, ext)| {
-        !stem.is_empty() && EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext))
+        !stem.is_empty() && extensions.iter().any(|e| e.eq_ignore_ascii_case(ext))
     })
 }
 

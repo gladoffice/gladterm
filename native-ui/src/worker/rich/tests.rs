@@ -774,6 +774,13 @@ fn chat_paths_distinguish_locations_from_prose_and_uris() {
     ] {
         assert!(chat_path(word).is_none(), "{word}");
     }
+    use crate::worker::archive;
+    for path in ["backup.zip", "/tmp/data-2.tar.gz", "dist/OLD.7Z"] {
+        assert!(chat_path(path).is_some() && archive(path), "{path}");
+    }
+    for path in ["src/main.rs", "zip", "data.zip.txt", "report.pdf"] {
+        assert!(!archive(path), "{path}");
+    }
 }
 
 #[test]

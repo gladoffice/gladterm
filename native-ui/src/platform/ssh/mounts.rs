@@ -10,6 +10,7 @@ pub(crate) struct Mount {
 }
 
 /// The host in a source like user@host:/folder. IPv6 addresses have brackets.
+#[cfg(unix)]
 fn source_host(source: &str) -> String {
     let colon = source.find(':').unwrap_or(source.len());
     let end = source[..colon]

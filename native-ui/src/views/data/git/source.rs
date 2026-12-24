@@ -580,7 +580,7 @@ mod tests {
     #[test]
     fn a_folder_that_loses_its_repository_reports_the_outer_root() {
         let dir = repository();
-        let root = dir.path().canonicalize().unwrap();
+        let root = crate::platform::files::canonicalize(dir.path()).unwrap();
         let nested = root.join("nested");
         fs::create_dir(&nested).unwrap();
         git_at(&nested, &["init", "-q"]);

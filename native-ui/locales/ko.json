@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "먼저 편집기에서 텍스트 파일을 여세요",
   "Folding": "블록 접기",
   "Hidden lines: {}": "숨겨진 줄: {}",
-  "Find earlier messages": "이전 메시지 찾기"
+  "Find earlier messages": "이전 메시지 찾기",
+  "Chat sends text only. The picture was not added.": "채팅은 텍스트만 전송합니다. 이미지는 추가되지 않았습니다."
 }

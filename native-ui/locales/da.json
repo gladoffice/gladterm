@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Åbn først en tekstfil i Editor",
   "Folding": "Foldning",
   "Hidden lines: {}": "Skjulte linjer: {}",
-  "Find earlier messages": "Find tidligere beskeder"
+  "Find earlier messages": "Find tidligere beskeder",
+  "Chat sends text only. The picture was not added.": "Chat sender kun tekst. Billedet blev ikke tilføjet."
 }

@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Open eerst een tekstbestand in de Editor",
   "Folding": "In- en uitklappen",
   "Hidden lines: {}": "Verborgen regels: {}",
-  "Find earlier messages": "Eerdere berichten zoeken"
+  "Find earlier messages": "Eerdere berichten zoeken",
+  "Chat sends text only. The picture was not added.": "Chat verzendt alleen tekst. De afbeelding is niet toegevoegd."
 }

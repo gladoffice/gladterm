@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Ανοίξτε πρώτα ένα αρχείο κειμένου στον Επεξεργαστή",
   "Folding": "Σύμπτυξη μπλοκ",
   "Hidden lines: {}": "Κρυφές γραμμές: {}",
-  "Find earlier messages": "Εύρεση παλαιότερων μηνυμάτων"
+  "Find earlier messages": "Εύρεση παλαιότερων μηνυμάτων",
+  "Chat sends text only. The picture was not added.": "Η συνομιλία στέλνει μόνο κείμενο. Η εικόνα δεν προστέθηκε."
 }

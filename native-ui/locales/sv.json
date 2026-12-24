@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Öppna först en textfil i Redigerare",
   "Folding": "Hopfällning",
   "Hidden lines: {}": "Dolda rader: {}",
-  "Find earlier messages": "Sök tidigare meddelanden"
+  "Find earlier messages": "Sök tidigare meddelanden",
+  "Chat sends text only. The picture was not added.": "Chatten skickar bara text. Bilden lades inte till."
 }

@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Obre primer un fitxer de text a l’Editor",
   "Folding": "Replegament de blocs",
   "Hidden lines: {}": "Línies amagades: {}",
-  "Find earlier messages": "Cerca missatges anteriors"
+  "Find earlier messages": "Cerca missatges anteriors",
+  "Chat sends text only. The picture was not added.": "El xat només envia text. La imatge no s’ha afegit."
 }

@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Deschide mai întâi un fișier text în Editor",
   "Folding": "Restrângerea blocurilor",
   "Hidden lines: {}": "Linii ascunse: {}",
-  "Find earlier messages": "Caută mesaje anterioare"
+  "Find earlier messages": "Caută mesaje anterioare",
+  "Chat sends text only. The picture was not added.": "Chatul trimite doar text. Imaginea nu a fost adăugată."
 }

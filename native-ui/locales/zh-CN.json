@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "请先在编辑器中打开一个文本文件",
   "Folding": "折叠",
   "Hidden lines: {}": "隐藏的行数：{}",
-  "Find earlier messages": "查找更早的消息"
+  "Find earlier messages": "查找更早的消息",
+  "Chat sends text only. The picture was not added.": "对话只能发送文本。图片未添加。"
 }

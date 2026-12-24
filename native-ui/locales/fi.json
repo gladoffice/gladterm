@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "Avaa ensin tekstitiedosto editorissa",
   "Folding": "Lohkojen supistaminen",
   "Hidden lines: {}": "Piilotettuja rivejä: {}",
-  "Find earlier messages": "Etsi aiempia viestejä"
+  "Find earlier messages": "Etsi aiempia viestejä",
+  "Chat sends text only. The picture was not added.": "Keskustelu lähettää vain tekstiä. Kuvaa ei lisätty."
 }

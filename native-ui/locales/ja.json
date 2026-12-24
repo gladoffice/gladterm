@@ -1642,5 +1642,6 @@
   "Open a text file in the Editor first": "先にエディターでテキストファイルを開いてください",
   "Folding": "折りたたみ",
   "Hidden lines: {}": "隠れている行：{}",
-  "Find earlier messages": "以前のメッセージを検索"
+  "Find earlier messages": "以前のメッセージを検索",
+  "Chat sends text only. The picture was not added.": "チャットで送信できるのはテキストのみです。画像は追加されませんでした。"
 }

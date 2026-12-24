@@ -282,7 +282,7 @@ def test_previous(package, previous):
             close_desktop()
         package.install(f"/SESSIONS={sessions}")
         assert is_new()
-        assert settings.read_text() == text
+        assert settings.read_text() == text, settings.read_text()
         if sessions == "keep":
             # The new programs work with the service of the earlier build.
             assert running() == listed

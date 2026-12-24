@@ -126,9 +126,10 @@ With the mouse, Cmd+click opens a link or adds to a selection, Shift+click exten
 | Files | Location |
 | --- | --- |
 | Settings, keys, plugins, `startup.lua` | `~/.config/gladterm/` or `$XDG_CONFIG_HOME/gladterm/` |
+| Window layout, search indexes with text of saved agent conversations, update check | `~/.local/state/gladterm/` or `$XDG_STATE_HOME/gladterm/` |
 | Control sockets and Chat events | `gladterm-<uid>/` in the directory printed by `getconf DARWIN_USER_DIR` |
 
-An absolute `XDG_RUNTIME_DIR` replaces the second directory. Keep it short because macOS limits socket paths to 103 bytes. The `.lock` file beside a socket shows that its owner is still running.
+An absolute `XDG_RUNTIME_DIR` replaces the last directory. Keep it short because macOS limits socket paths to 103 bytes. The `.lock` file beside a socket shows that its owner is still running.
 
 New shells are login shells, as in Terminal. Zsh also reads `~/.zprofile`. Bash reads `/etc/profile` and the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, not `~/.bashrc`. If no locale is set, as in Finder, the service uses `LC_CTYPE=UTF-8`. GladTerm looks for agents in `PATH`, your home directory, `/opt/homebrew/bin` and `/usr/local/bin`.
 
@@ -141,14 +142,14 @@ gladterm list
 gladterm stop
 ```
 
-To update, quit GladTerm and replace the application in **Applications**. Finder refuses while GladTerm is open. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
+To update, quit GladTerm and replace the application in **Applications**. Finder refuses while GladTerm is open. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings and saved state stay until you delete them.
 
 ```bash
 sudo rm /usr/local/bin/gladterm
-rm -r ~/.config/gladterm
+rm -r ~/.config/gladterm ~/.local/state/gladterm
 ```
 
-With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to delete the settings too.
+With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to delete the settings and saved state too.
 
 ## Limitations
 

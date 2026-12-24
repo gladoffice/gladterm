@@ -78,6 +78,8 @@ The flake uses the same published x64 or ARM64 archive as the website installer.
 
 To upgrade, use the new `gladterm` from a new window and [restart the service](guide/README.md#restart-after-an-update) there. Before removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
 
+To stay on one release, add the ID of its commit "Point Linux installers at v…" to the address, as in `github:gladoffice/gladterm/COMMIT`. A release tag gives the version before it, because the archive is published after the tag.
+
 ## Install a system package
 
 **Upgrading from dev.3?** Its deb and rpm packages installed `/usr/lib/gladterm` with permissions `0700` and owner `root`, blocking ordinary users. Starting with dev.4, system packages use `/usr/libexec/gladterm` with permissions `0755`. The launcher stays at `/usr/bin/gladterm`. Use the usual package upgrade command below. Never run the desktop with sudo.
@@ -187,7 +189,7 @@ objdump -T target/release/* native-ui/target/release/gladterm-ui |
     grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n1
 ```
 
-To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the two Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
+To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
 ## Install from source
 
@@ -224,7 +226,7 @@ Substitute `/usr/bin/gladterm` for system packages or the path to your AppImage 
 
 ## Remove or roll back
 
-[Stop the daemon](#switch-the-daemon) before removing a working installation. For a system package, run `sudo apt remove gladterm`, `sudo dnf remove gladterm` or `sudo pacman -R gladterm`. User configuration stays in your home directory.
+[Stop the daemon](#switch-the-daemon) before removing a working installation. For a system package, run `sudo apt remove gladterm`, `sudo dnf remove gladterm` or `sudo pacman -R gladterm`. User configuration stays in your home directory. To go back to an older version, then install its [verified](#verify-the-download) package file. For an AppImage, start the older file.
 
 For a per-user install, run the uninstaller from the extracted directory or checkout that installed the **current** build.
 

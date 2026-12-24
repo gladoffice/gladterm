@@ -1,6 +1,5 @@
 //! Find a message again by its conversation and position, for the command line.
 use super::*;
-use crate::chat::Harness;
 
 impl Hit {
     /// Where the message is in its conversation, for `locate`.
@@ -35,14 +34,13 @@ pub(super) fn read(source: &Source, session: &str, at: Option<u64>) -> io::Resul
     let hit = |at, bytes: &[u8]| {
         let row = serde_json::from_slice::<Value>(bytes).ok()?;
         let (role, text) = message(source.agent, &row)?;
+        let timestamp = row["timestamp"].as_str().unwrap_or_default();
         Some(Hit {
-            agent: match source.agent {
-                Agent::Claude => "Claude Code".into(),
-                Agent::Codex => "Codex".into(),
-            },
+            agent: source.agent.harness().title().into(),
             role,
             session: session.to_owned(),
-            timestamp: row["timestamp"].as_str().unwrap_or_default().to_owned(),
+            time: timestamp.parse().unwrap_or_else(|_| source.changed()),
+            timestamp: timestamp.to_owned(),
             cwd: row["cwd"].as_str().map(PathBuf::from),
             excerpt: Excerpt {
                 text: excerpt(&text, 0),

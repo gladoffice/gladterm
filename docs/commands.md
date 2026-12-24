@@ -4263,7 +4263,7 @@ Permission: read
 #### search conversations
 
 ```text
-Usage: gladterm search conversations QUERY [--directory DIR] [--case] [--word] [--regex] [--limit N] [OPTIONS]
+Usage: gladterm search conversations QUERY [--directory DIR] [--agent NAME] [--speaker NAME] [--time PERIOD] [--conversation ID] [--case] [--word] [--regex] [--limit N] [OPTIONS]
 Search saved conversations of Claude Code and Codex.
 
 Open a result with: gladterm search window --conversation ID --at N.
@@ -4271,6 +4271,10 @@ Open a result with: gladterm search window --conversation ID --at N.
 Arguments
   QUERY                    Text to find.
   --directory DIR          Only conversations of this folder and below. Default: all.
+  --agent NAME             Only of this program. One of claude, codex.
+  --speaker NAME           Only messages that the user or the assistant wrote. One of user, assistant.
+  --time PERIOD            Only messages of today or of the last 7 days, 30 days or 12 months. One of today, week, month, year.
+  --conversation ID        Only the conversation with this ID. Its beginning is enough.
   --case                   Tell uppercase from lowercase.
   --word                   Only whole words.
   --regex                  QUERY is a regular expression.
@@ -4287,7 +4291,7 @@ Permission: read
 
 | JSON field | Meaning |
 |---|---|
-| `matches` | Most recently changed conversation first: agent, conversation, speaker, time, directory, at, text |
+| `matches` | Newest message first: agent, conversation, speaker, time, directory, at, text |
 | `skipped` | Number of files and records that could not be read |
 | `truncated` | Whether --limit left out matches |
 
@@ -4314,7 +4318,7 @@ Permission: read
 
 | JSON field | Meaning |
 |---|---|
-| `matches` | Most recently changed conversation first: agent, conversation, speaker, time, directory, at, text |
+| `matches` | Newest message first: agent, conversation, speaker, time, directory, at, text |
 | `skipped` | Number of files and records that could not be read |
 | `truncated` | Whether --limit left out matches |
 

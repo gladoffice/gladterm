@@ -1643,5 +1643,14 @@
   "Folding": "Restrângerea blocurilor",
   "Hidden lines: {}": "Linii ascunse: {}",
   "Find earlier messages": "Caută mesaje anterioare",
-  "Chat sends text only. The picture was not added.": "Chatul trimite doar text. Imaginea nu a fost adăugată."
+  "Chat sends text only. The picture was not added.": "Chatul trimite doar text. Imaginea nu a fost adăugată.",
+  "All agents": "Toți agenții",
+  "Sender": "Expeditor",
+  "All senders": "Toți expeditorii",
+  "Time": "Perioadă",
+  "Any time": "Oricând",
+  "Today": "Astăzi",
+  "Last 7 days": "Ultimele 7 zile",
+  "Last 30 days": "Ultimele 30 de zile",
+  "Last 12 months": "Ultimele 12 luni"
 }

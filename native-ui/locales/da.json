@@ -1643,5 +1643,14 @@
   "Folding": "Foldning",
   "Hidden lines: {}": "Skjulte linjer: {}",
   "Find earlier messages": "Find tidligere beskeder",
-  "Chat sends text only. The picture was not added.": "Chat sender kun tekst. Billedet blev ikke tilføjet."
+  "Chat sends text only. The picture was not added.": "Chat sender kun tekst. Billedet blev ikke tilføjet.",
+  "All agents": "Alle agenter",
+  "Sender": "Afsender",
+  "All senders": "Alle afsendere",
+  "Time": "Tid",
+  "Any time": "Når som helst",
+  "Today": "I dag",
+  "Last 7 days": "Seneste 7 dage",
+  "Last 30 days": "Seneste 30 dage",
+  "Last 12 months": "Seneste 12 måneder"
 }

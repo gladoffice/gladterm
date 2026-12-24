@@ -114,6 +114,14 @@ def conversations(cli):
     assert hit["conversation"] == "demo-session" and hit["agent"] == "claude"
     assert hit["speaker"] == "user" and hit["at"] == 0
     assert cli.json(*find, "violet", "--directory", HOME / "else")["matches"] == []
+    for one, other in (
+        (("--agent", "claude"), ("--agent", "codex")),
+        (("--speaker", "user"), ("--speaker", "assistant")),
+        (("--conversation", "DEMO"), ("--conversation", "session")),
+    ):
+        assert cli.json(*find, "violet", *one)["matches"] == [hit]
+        assert cli.json(*find, "violet", *other)["matches"] == []
+    cli.fails(USAGE, *find, "violet", "--time", "tomorrow")
     assert cli.json("search", "edits", HOME / "project/none.rs")["matches"] == []
     return hit
 

@@ -1643,5 +1643,14 @@
   "Folding": "Bloku sakļaušana",
   "Hidden lines: {}": "Paslēptās rindas: {}",
   "Find earlier messages": "Meklēt agrākas ziņas",
-  "Chat sends text only. The picture was not added.": "Tērzēšana sūta tikai tekstu. Attēls netika pievienots."
+  "Chat sends text only. The picture was not added.": "Tērzēšana sūta tikai tekstu. Attēls netika pievienots.",
+  "All agents": "Visi aģenti",
+  "Sender": "Sūtītājs",
+  "All senders": "Visi sūtītāji",
+  "Time": "Laiks",
+  "Any time": "Jebkurā laikā",
+  "Today": "Šodien",
+  "Last 7 days": "Pēdējās 7 dienas",
+  "Last 30 days": "Pēdējās 30 dienas",
+  "Last 12 months": "Pēdējie 12 mēneši"
 }

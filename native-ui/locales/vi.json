@@ -1643,5 +1643,14 @@
   "Folding": "Thu gọn khối",
   "Hidden lines: {}": "Số dòng đang ẩn: {}",
   "Find earlier messages": "Tìm tin nhắn cũ hơn",
-  "Chat sends text only. The picture was not added.": "Trò chuyện chỉ gửi văn bản. Ảnh chưa được thêm."
+  "Chat sends text only. The picture was not added.": "Trò chuyện chỉ gửi văn bản. Ảnh chưa được thêm.",
+  "All agents": "Tất cả tác nhân",
+  "Sender": "Người gửi",
+  "All senders": "Tất cả người gửi",
+  "Time": "Thời gian",
+  "Any time": "Bất kỳ lúc nào",
+  "Today": "Hôm nay",
+  "Last 7 days": "7 ngày qua",
+  "Last 30 days": "30 ngày qua",
+  "Last 12 months": "12 tháng qua"
 }

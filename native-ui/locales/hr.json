@@ -1643,5 +1643,14 @@
   "Folding": "Sažimanje blokova",
   "Hidden lines: {}": "Skriveni redci: {}",
   "Find earlier messages": "Pronađi ranije poruke",
-  "Chat sends text only. The picture was not added.": "Razgovor šalje samo tekst. Slika nije dodana."
+  "Chat sends text only. The picture was not added.": "Razgovor šalje samo tekst. Slika nije dodana.",
+  "All agents": "Svi agenti",
+  "Sender": "Pošiljatelj",
+  "All senders": "Svi pošiljatelji",
+  "Time": "Vrijeme",
+  "Any time": "Bilo kada",
+  "Today": "Danas",
+  "Last 7 days": "Posljednjih 7 dana",
+  "Last 30 days": "Posljednjih 30 dana",
+  "Last 12 months": "Posljednjih 12 mjeseci"
 }

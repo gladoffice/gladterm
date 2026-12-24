@@ -1643,5 +1643,14 @@
   "Folding": "Lohkojen supistaminen",
   "Hidden lines: {}": "Piilotettuja rivejä: {}",
   "Find earlier messages": "Etsi aiempia viestejä",
-  "Chat sends text only. The picture was not added.": "Keskustelu lähettää vain tekstiä. Kuvaa ei lisätty."
+  "Chat sends text only. The picture was not added.": "Keskustelu lähettää vain tekstiä. Kuvaa ei lisätty.",
+  "All agents": "Kaikki agentit",
+  "Sender": "Lähettäjä",
+  "All senders": "Kaikki lähettäjät",
+  "Time": "Aika",
+  "Any time": "Milloin tahansa",
+  "Today": "Tänään",
+  "Last 7 days": "Viimeiset 7 päivää",
+  "Last 30 days": "Viimeiset 30 päivää",
+  "Last 12 months": "Viimeiset 12 kuukautta"
 }

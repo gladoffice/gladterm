@@ -1643,5 +1643,14 @@
   "Folding": "Recolher blocos",
   "Hidden lines: {}": "Linhas ocultas: {}",
   "Find earlier messages": "Buscar mensagens anteriores",
-  "Chat sends text only. The picture was not added.": "O chat envia apenas texto. A imagem não foi adicionada."
+  "Chat sends text only. The picture was not added.": "O chat envia apenas texto. A imagem não foi adicionada.",
+  "All agents": "Todos os agentes",
+  "Sender": "Remetente",
+  "All senders": "Todos os remetentes",
+  "Time": "Período",
+  "Any time": "Qualquer período",
+  "Today": "Hoje",
+  "Last 7 days": "Últimos 7 dias",
+  "Last 30 days": "Últimos 30 dias",
+  "Last 12 months": "Últimos 12 meses"
 }

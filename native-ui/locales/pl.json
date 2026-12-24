@@ -1643,5 +1643,14 @@
   "Folding": "Zwijanie",
   "Hidden lines: {}": "Ukryte wiersze: {}",
   "Find earlier messages": "Znajdź wcześniejsze wiadomości",
-  "Chat sends text only. The picture was not added.": "Czat wysyła tylko tekst. Obraz nie został dodany."
+  "Chat sends text only. The picture was not added.": "Czat wysyła tylko tekst. Obraz nie został dodany.",
+  "All agents": "Wszyscy agenci",
+  "Sender": "Nadawca",
+  "All senders": "Wszyscy nadawcy",
+  "Time": "Czas",
+  "Any time": "Dowolny czas",
+  "Today": "Dzisiaj",
+  "Last 7 days": "Ostatnie 7 dni",
+  "Last 30 days": "Ostatnie 30 dni",
+  "Last 12 months": "Ostatnie 12 miesięcy"
 }

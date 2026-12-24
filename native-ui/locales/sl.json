@@ -1643,5 +1643,14 @@
   "Folding": "Strnjevanje blokov",
   "Hidden lines: {}": "Skrite vrstice: {}",
   "Find earlier messages": "Najdi prejšnja sporočila",
-  "Chat sends text only. The picture was not added.": "Klepet pošilja samo besedilo. Slika ni bila dodana."
+  "Chat sends text only. The picture was not added.": "Klepet pošilja samo besedilo. Slika ni bila dodana.",
+  "All agents": "Vsi agenti",
+  "Sender": "Pošiljatelj",
+  "All senders": "Vsi pošiljatelji",
+  "Time": "Čas",
+  "Any time": "Kadar koli",
+  "Today": "Danes",
+  "Last 7 days": "Zadnjih 7 dni",
+  "Last 30 days": "Zadnjih 30 dni",
+  "Last 12 months": "Zadnjih 12 mesecev"
 }

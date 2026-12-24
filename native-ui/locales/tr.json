@@ -1643,5 +1643,14 @@
   "Folding": "Blokları daraltma",
   "Hidden lines: {}": "Gizli satırlar: {}",
   "Find earlier messages": "Önceki iletileri bul",
-  "Chat sends text only. The picture was not added.": "Sohbet yalnızca metin gönderir. Resim eklenmedi."
+  "Chat sends text only. The picture was not added.": "Sohbet yalnızca metin gönderir. Resim eklenmedi.",
+  "All agents": "Tüm aracılar",
+  "Sender": "Gönderen",
+  "All senders": "Tüm gönderenler",
+  "Time": "Zaman",
+  "Any time": "Herhangi bir zaman",
+  "Today": "Bugün",
+  "Last 7 days": "Son 7 gün",
+  "Last 30 days": "Son 30 gün",
+  "Last 12 months": "Son 12 ay"
 }

@@ -1643,5 +1643,14 @@
   "Folding": "Replegament de blocs",
   "Hidden lines: {}": "Línies amagades: {}",
   "Find earlier messages": "Cerca missatges anteriors",
-  "Chat sends text only. The picture was not added.": "El xat només envia text. La imatge no s’ha afegit."
+  "Chat sends text only. The picture was not added.": "El xat només envia text. La imatge no s’ha afegit.",
+  "All agents": "Tots els agents",
+  "Sender": "Remitent",
+  "All senders": "Tots els remitents",
+  "Time": "Temps",
+  "Any time": "Qualsevol moment",
+  "Today": "Avui",
+  "Last 7 days": "Últims 7 dies",
+  "Last 30 days": "Últims 30 dies",
+  "Last 12 months": "Últims 12 mesos"
 }

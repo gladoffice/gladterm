@@ -599,6 +599,7 @@ impl Chat {
 
     pub(crate) fn name_prompts(&self, held: &mut Held) {
         held.agent.clone_from(&self.harness.title);
+        held.detector = Some(self.harness.detector.clone());
         for message in &mut held.messages {
             if let Some(sent) = self
                 .sent

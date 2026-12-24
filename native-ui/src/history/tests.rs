@@ -51,6 +51,7 @@ fn same_with_index(home: &Path, target: &Target) -> (Vec<Hit>, usize) {
     let search = |index| {
         let mut hits = vec![];
         let report = target.search_roots(
+            usize::MAX,
             &AtomicBool::new(false),
             |hit| {
                 hits.push(hit);
@@ -184,6 +185,7 @@ fn skips_large_records_and_reports_incomplete_results() {
     .unwrap();
     let mut rows = vec![];
     let report = target("match", None).search_roots(
+        usize::MAX,
         &AtomicBool::new(false),
         |hit| {
             rows.push(hit.excerpt.text);
@@ -249,6 +251,7 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
     let cancel = AtomicBool::new(false);
     let mut count = 0;
     target("query", None).search_roots(
+        usize::MAX,
         &cancel,
         |_| {
             count += 1;
@@ -261,6 +264,7 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
     );
     assert_eq!(count, 1);
     let report = target("query", None).search_roots(
+        usize::MAX,
         &cancel,
         |_| panic!(),
         Some(&home.join(".claude")),
@@ -464,7 +468,7 @@ fn list(transcript: &Transcript, query: &Query) -> Vec<Hit> {
     let search = |index| {
         let mut hits = vec![];
         let never = AtomicBool::new(false);
-        let report = transcript.search_with(query, index, &never, |hit| {
+        let report = transcript.search_with(query, usize::MAX, index, &never, |hit| {
             hits.push(hit);
             true
         });
@@ -538,7 +542,7 @@ fn lists_every_line_of_a_conversation_newest_first() {
             ..query("(")
         };
         let never = AtomicBool::new(false);
-        let failed = transcript.search_with(&broken, None, &never, |_| true);
+        let failed = transcript.search_with(&broken, usize::MAX, None, &never, |_| true);
         assert!(failed.is_err());
 
         let hits = list(&transcript, &query("target"));
@@ -627,6 +631,321 @@ fn codex_sessions_have_names_and_leave_subagents_out() {
     let hits = list(&child, &query("find me"));
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].session, "child");
+}
+
+/// Three sessions that overlap in time. Every file changed after its last
+/// message, and the one that changed last does not have the newest one.
+fn overlapping(home: &Path) {
+    let claude = |id: &str, role: &str, time: &str, text: &str| {
+        json!({"type":role,"cwd":"/work","sessionId":id,"timestamp":time,
+            "message":{"content":[{"type":"text","text":text}]}})
+    };
+    let codex = |role: &str, time: &str, text: &str| {
+        json!({"type":"response_item","timestamp":time,"payload":{"type":"message","role":role,
+            "content":[{"type":"input_text","text":text}]}})
+    };
+    let day = |path: PathBuf, day: &str| {
+        let time: Timestamp = format!("2026-03-{day}T23:00:00Z").parse().unwrap();
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(time.into()).unwrap();
+    };
+    let id = "2fe4e906-4d6e-4074-9824-da73b5b8eb74";
+    let path = log(
+        home,
+        &format!(".claude/projects/a/{id}.jsonl"),
+        &[
+            claude(id, "user", "2026-03-01T10:00:00Z", "word one"),
+            claude(id, "assistant", "2026-03-05T10:00:00Z", "word five\nmore"),
+        ],
+    );
+    day(path, "09");
+    let id = "2fe4ffff-0000-4000-8000-000000000000";
+    let path = log(
+        home,
+        &format!(".claude/projects/b/{id}.jsonl"),
+        &[
+            claude(id, "user", "2026-03-02T10:00:00Z", "word two"),
+            claude(id, "assistant", "2026-03-04T10:00:00Z", "word four"),
+        ],
+    );
+    day(path, "04");
+    let id = "0199ABCD-0000-7000-8000-000000000000";
+    let path = log(
+        home,
+        &format!(".codex/sessions/2026/03/03/rollout-2026-03-03T10-00-00-{id}.jsonl"),
+        &[
+            json!({"type":"session_meta","payload":{"id":id,"cwd":"/work"}}),
+            codex("user", "2026-03-03T10:00:00Z", "word three"),
+            codex("assistant", "2026-03-06T10:00:00Z", "word six"),
+        ],
+    );
+    day(path, "07");
+}
+
+/// The first lines of the newest results, with and without an index.
+fn newest(home: &Path, text: &str, filter: Filter, limit: usize) -> (Vec<String>, bool) {
+    let query = Query {
+        filter,
+        ..query(text)
+    };
+    let target = Target::text(&query, None, false).unwrap();
+    let search = |index| {
+        let mut hits: Vec<Hit> = vec![];
+        let report = target.search_roots(
+            limit,
+            &AtomicBool::new(false),
+            |hit| {
+                // The desktop also sorts whatever has arrived.
+                hits.push(hit);
+                newest_first(&mut hits, limit, |hit| hit.time);
+                true
+            },
+            Some(&home.join(".claude")),
+            Some(&home.join(".codex")),
+            index,
+        );
+        let texts = hits.into_iter().map(|hit| hit.excerpt.text).collect();
+        ((texts, report.limited), report.unindexed)
+    };
+    let (live, _) = search(None);
+    for _ in 0..2 {
+        let (indexed, unindexed) = search(Some(home.join("index")));
+        assert_eq!(indexed, live);
+        build(&home.join("index"), &unindexed);
+    }
+    live
+}
+
+const NEWEST: [&str; 6] = [
+    "word six",
+    "word five more",
+    "word four",
+    "word three",
+    "word two",
+    "word one",
+];
+
+#[test]
+fn the_newest_messages_of_all_sessions_come_first_and_survive_the_limit() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    overlapping(home);
+    for limit in 1..=6 {
+        let (texts, limited) = newest(home, "word", Filter::default(), limit);
+        assert_eq!(texts, NEWEST[..limit]);
+        assert_eq!(limited, limit < 6);
+    }
+    // A message without a time is as old as the one after it in its session.
+    let said = |time: Value, text: &str| json!({"type":"user","timestamp":time,"message":{"content":text}});
+    log(
+        home,
+        ".claude/projects/c/undated.jsonl",
+        &[
+            said(Value::Null, "word undated"),
+            said(json!("2026-03-05T12:00:00Z"), "word dated"),
+        ],
+    );
+    let (texts, _) = newest(home, "word", Filter::default(), 4);
+    assert_eq!(
+        texts,
+        ["word six", "word dated", "word undated", "word five more"]
+    );
+}
+
+#[test]
+fn a_full_list_ends_the_search_at_older_files() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    overlapping(home);
+    let read = |limit| {
+        let report = target("word", None).search_roots(
+            limit,
+            &AtomicBool::new(false),
+            |_| true,
+            Some(&home.join(".claude")),
+            Some(&home.join(".codex")),
+            None,
+        );
+        report.scanned
+    };
+    // The third file changed before the two newest messages.
+    assert_eq!(read(2), 2);
+    assert_eq!(read(3), 3);
+}
+
+#[test]
+fn filters_leave_out_agents_senders_and_times_before_the_limit() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    overlapping(home);
+    let find = |filter: Filter, limit| newest(home, "word", filter, limit).0;
+    let agent = |agent| Filter {
+        agent: Some(agent),
+        ..Filter::default()
+    };
+    assert_eq!(find(agent(Agent::Codex), 9), ["word six", "word three"]);
+    assert_eq!(
+        find(agent(Agent::Claude), 2),
+        ["word five more", "word four"]
+    );
+    let role = |role| Filter {
+        role: Some(role),
+        ..Filter::default()
+    };
+    assert_eq!(
+        find(role(Role::User), 9),
+        ["word three", "word two", "word one"]
+    );
+    assert_eq!(find(role(Role::Assistant), 1), ["word six"]);
+    let since = |time: &str| Filter {
+        since: Some(time.parse().unwrap()),
+        ..Filter::default()
+    };
+    assert_eq!(
+        find(since("2026-03-04T10:00:00Z"), 9),
+        ["word six", "word five more", "word four"]
+    );
+    assert!(find(since("2026-03-20T00:00:00Z"), 9).is_empty());
+    let all = Filter {
+        agent: Some(Agent::Claude),
+        role: Some(Role::User),
+        ..since("2026-03-02T00:00:00Z")
+    };
+    assert_eq!(find(all, 9), ["word two"]);
+}
+
+#[test]
+fn a_session_is_found_by_its_id_or_the_beginning_of_it() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    overlapping(home);
+    let session = |id: &str| Filter {
+        session: id.into(),
+        ..Filter::default()
+    };
+    let find = |id: &str, text: &str| newest(home, text, session(id), 9).0;
+    for id in [
+        "2fe4e906-4d6e-4074-9824-da73b5b8eb74",
+        " 2FE4E906 ",
+        "2fe4e",
+    ] {
+        assert_eq!(find(id, "word"), ["word five more", "word one"], "{id}");
+        // Without a query every line counts, as in the current conversation.
+        assert_eq!(find(id, ""), ["more", "word five", "word one"]);
+    }
+    assert_eq!(find("0199abcd", "word"), ["word six", "word three"]);
+    // Two sessions begin like this.
+    assert_eq!(find("2fe4", "word").len(), 4);
+    for id in [
+        "4d6e",
+        "rollout",
+        "[",
+        "会话",
+        "2fe4e906-4d6e-4074-9824-da73b5b8eb74x",
+    ] {
+        assert!(find(id, "word").is_empty(), "{id}");
+        assert!(find(id, "").is_empty(), "{id}");
+    }
+    // An unusual file name leaves the ID to the first record.
+    log(
+        home,
+        ".codex/archived_sessions/rollout-old.jsonl",
+        &[
+            json!({"type":"session_meta","payload":{"id":"archived","cwd":"/work"}}),
+            json!({"type":"response_item","payload":{"type":"message","role":"user",
+                "content":[{"type":"input_text","text":"word old"}]}}),
+        ],
+    );
+    assert_eq!(find("ARCH", "word"), ["word old"]);
+
+    let never = AtomicBool::new(false);
+    let mut nothing = 0;
+    for text in ["", " "] {
+        search(&query(text), None, 9, &never, |_| {
+            nothing += 1;
+            true
+        })
+        .unwrap();
+    }
+    assert_eq!(nothing, 0);
+}
+
+#[test]
+fn a_conversation_filters_its_senders_and_times() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    overlapping(home);
+    let saved = Transcript::find_in(
+        Held {
+            native: Some(Harness::Claude),
+            session: "2fe4e906-4d6e-4074-9824-da73b5b8eb74".into(),
+            ..Held::default()
+        },
+        Some(&home.join(".claude")),
+        None,
+    );
+    let message = |prompt, text: &str, time: Option<&str>| Message {
+        prompt,
+        text: text.into(),
+        time: time.map(|time| time.parse().unwrap()),
+    };
+    let held = Transcript::Held(Arc::new(Held {
+        messages: vec![
+            message(Some(0), "word one", Some("2026-03-01T10:00:00Z")),
+            message(None, "word five\nmore", Some("2026-03-05T10:00:00Z")),
+        ],
+        ..Held::default()
+    }));
+    let lines = |transcript: &Transcript, filter| {
+        let query = Query {
+            filter,
+            ..Query::default()
+        };
+        let hits = list(transcript, &query).into_iter();
+        hits.map(|hit| hit.excerpt.text).collect::<Vec<_>>()
+    };
+    for transcript in [saved, held] {
+        let user = Filter {
+            role: Some(Role::User),
+            ..Filter::default()
+        };
+        assert_eq!(lines(&transcript, user), ["word one"]);
+        let since = Filter {
+            since: Some("2026-03-02T00:00:00Z".parse().unwrap()),
+            ..Filter::default()
+        };
+        assert_eq!(lines(&transcript, since), ["more", "word five"]);
+        let mut first = vec![];
+        let never = AtomicBool::new(false);
+        let report = transcript.search_with(&query(""), 2, None, &never, |hit| {
+            first.push(hit.excerpt.text);
+            true
+        });
+        assert!(report.unwrap().limited);
+        assert_eq!(first, ["more", "word five"]);
+    }
+}
+
+#[test]
+fn periods_follow_the_calendar_of_the_user() {
+    let zone = jiff::tz::TimeZone::fixed(jiff::tz::offset(9));
+    let now: Timestamp = "2026-03-09T20:30:00Z".parse().unwrap();
+    let start = |period: Period| {
+        let start = period.start(&now.to_zoned(zone.clone()));
+        start.map(|start| start.to_string())
+    };
+    assert_eq!(start(Period::Any), None);
+    // It is already the next day there.
+    assert_eq!(
+        start(Period::Today).as_deref(),
+        Some("2026-03-09T15:00:00Z")
+    );
+    assert_eq!(start(Period::Week).as_deref(), Some("2026-03-02T20:30:00Z"));
+    assert_eq!(
+        start(Period::Month).as_deref(),
+        Some("2026-02-07T20:30:00Z")
+    );
+    assert_eq!(start(Period::Year).as_deref(), Some("2025-03-09T20:30:00Z"));
 }
 
 #[test]
@@ -739,6 +1058,7 @@ fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
                     case_sensitive: flags & 1 != 0,
                     whole_word: flags & 2 != 0,
                     regex: flags & 4 != 0,
+                    ..Query::default()
                 };
                 let root = (flags % 3 == 1).then_some(Path::new("/work/p1"));
                 let target = Target::text(&query, root, false).unwrap();
@@ -818,10 +1138,10 @@ fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
     // Another profile can share the folder. Its transcript still exists.
     let shared = Some(home.join("index"));
     let never = AtomicBool::new(false);
-    target("a", None).search_roots(&never, |_| true, None, None, shared.clone());
+    target("a", None).search_roots(usize::MAX, &never, |_| true, None, None, shared.clone());
     assert_eq!(index_files(home).len(), 3);
     fs::remove_file(other).unwrap();
-    target("a", None).search_roots(&never, |_| true, None, None, shared);
+    target("a", None).search_roots(usize::MAX, &never, |_| true, None, None, shared);
     assert_eq!(index_files(home).len(), 2);
 }
 
@@ -858,6 +1178,7 @@ fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
         let mut count = 0;
         let claude = home.join(".claude");
         target("针", None).search_roots(
+            usize::MAX,
             cancelled,
             |_| {
                 count += 1;
@@ -911,6 +1232,7 @@ fn an_edit_of_the_indexed_part_is_found_when_the_transcript_grows() {
     let search = |text: &str| {
         let mut count = 0;
         let report = target(text, None).search_roots(
+            usize::MAX,
             &AtomicBool::new(false),
             |_| {
                 count += 1;
@@ -1054,6 +1376,7 @@ fn a_full_index_keeps_the_most_recent_transcripts() {
         let mut hits = 0;
         let claude = home.join(".claude");
         let report = target("word", None).search_roots(
+            usize::MAX,
             &AtomicBool::new(false),
             |_| {
                 hits += 1;
@@ -1095,6 +1418,7 @@ fn a_search_never_waits_for_the_index_and_typing_does_not_stop_it() {
         let cancelled = AtomicBool::new(false);
         let mut hits = 0;
         let report = target("words", None).search_roots(
+            usize::MAX,
             &cancelled,
             |_| {
                 hits += 1;

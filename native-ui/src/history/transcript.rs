@@ -2,7 +2,7 @@
 //! its exact ID, never by its folder or age. Any other Chat, such as one over
 //! ACP or SSH, offers the messages it holds.
 use super::*;
-use crate::chat::Harness;
+use crate::worker::profile::Detector;
 
 #[derive(Debug)]
 pub struct Message {
@@ -19,6 +19,8 @@ pub struct Held {
     /// The CLI that saves this session itself.
     pub native: Option<Harness>,
     pub agent: String,
+    /// How Chat recognizes the agent. It also decides on the logo.
+    pub detector: Option<Detector>,
     pub session: String,
     pub messages: Vec<Message>,
 }
@@ -40,6 +42,15 @@ impl Message {
 
     pub(super) fn timestamp(&self) -> String {
         self.time.map_or_else(String::new, |time| time.to_string())
+    }
+}
+
+impl Hit {
+    pub fn detector(&self) -> Option<Detector> {
+        match &self.transcript {
+            Transcript::Saved(source) => Some(Detector::Native(source.agent.harness())),
+            Transcript::Held(held) => held.detector.clone(),
+        }
     }
 }
 
@@ -70,14 +81,16 @@ impl Transcript {
     }
 
     /// List every matching line, newest first. An empty query lists them all.
+    /// The filter only looks at the sender and the time.
     pub fn search(
         &self,
         query: &Query,
+        limit: usize,
         cancelled: &AtomicBool,
         emit: impl FnMut(Hit) -> bool,
     ) -> Result<Report, regex::Error> {
         let folder = index_folder(query);
-        let mut report = self.search_with(query, folder.clone(), cancelled, emit)?;
+        let mut report = self.search_with(query, limit, folder.clone(), cancelled, emit)?;
         if let Some(folder) = folder {
             index::build_later(folder, std::mem::take(&mut report.unindexed));
         }
@@ -87,12 +100,16 @@ impl Transcript {
     pub(super) fn search_with(
         &self,
         query: &Query,
+        limit: usize,
         index: Option<PathBuf>,
         cancelled: &AtomicBool,
         mut emit: impl FnMut(Hit) -> bool,
     ) -> Result<Report, regex::Error> {
         let target = Target::text(query, None, true)?;
         let mut report = Report::default();
+        let mut newest = Newest::new(limit);
+        // One session is in order, so the first line too many ends the search.
+        let mut emit = |hit: Hit| newest.admit(hit.time) && emit(hit);
         match self {
             Self::Saved(source) => {
                 let index = index.and_then(Index::open);
@@ -109,13 +126,24 @@ impl Transcript {
                 report.skipped += usize::from(found.is_err());
             }
             Self::Held(held) => {
+                let filter = &query.filter;
+                // Chat does not know when the messages before it opened were
+                // sent. Only a newer message can tell that they are older.
+                let mut last = Timestamp::MAX;
                 for (index, message) in held.messages.iter().enumerate().rev() {
+                    last = message.time.unwrap_or(last);
+                    if !filter.takes(message.role())
+                        || filter.since.is_some_and(|since| last < since)
+                    {
+                        continue;
+                    }
                     let more = target.excerpts(&message.text).into_iter().all(|excerpt| {
                         emit(Hit {
                             agent: held.agent.clone().into(),
                             role: message.role(),
                             session: held.session.clone(),
                             timestamp: message.timestamp(),
+                            time: last,
                             cwd: None,
                             excerpt,
                             transcript: self.clone(),
@@ -130,6 +158,7 @@ impl Transcript {
                 }
             }
         }
+        report.limited = newest.limited;
         Ok(report)
     }
 }

@@ -1,5 +1,5 @@
 //! `gladterm search`
-use super::{NO_MATCHES, FilePath, Reply, values::table};
+use super::{FilePath, NO_MATCHES, Reply, agent::Program, values::table};
 
 choices! {
     /// Part of the search window.
@@ -9,6 +9,24 @@ choices! {
         Conversations "conversations",
         Commands "commands",
         Help "help",
+    }
+}
+
+choices! {
+    /// Who wrote a message.
+    pub enum Speaker {
+        User "user",
+        Assistant "assistant",
+    }
+}
+
+choices! {
+    /// Up to now.
+    pub enum Period {
+        Today "today",
+        Week "week",
+        Month "month",
+        Year "year",
     }
 }
 
@@ -114,7 +132,7 @@ record! {
 
 record! {
     pub struct ConversationHits {
-        /// Most recently changed conversation first: agent, conversation, speaker, time, directory, at, text
+        /// Newest message first: agent, conversation, speaker, time, directory, at, text
         pub matches: Vec<ConversationHit>,
         /// Number of files and records that could not be read
         pub skipped: usize,
@@ -213,7 +231,13 @@ impl Reply for TerminalHits {
                 Some(host) => format!("{}@{}", hit.session, clean(host)),
                 None => hit.session.to_string(),
             };
-            lines(&mut out, &at, hit.line, &hit.text, [&hit.before, &hit.after]);
+            lines(
+                &mut out,
+                &at,
+                hit.line,
+                &hit.text,
+                [&hit.before, &hit.after],
+            );
         }
         notices(&mut out, self.truncated, 0);
         out.extend(self.unavailable.iter().map(|reason| clean(reason)));
@@ -367,11 +391,21 @@ commands! {
         /// Search saved conversations of Claude Code and Codex.
         ///
         /// Open a result with: gladterm search window --conversation ID --at N.
-        Conversations "conversations" Read on Nothing -> ConversationHits, covers [] {
+        Conversations "conversations" Read on Nothing -> ConversationHits, covers [
+            "menu.filter.Agent", "menu.filter.Sender", "menu.filter.Time",
+        ] {
             /// Text to find.
             query: String = "QUERY",
             /// Only conversations of this folder and below. Default: all.
             directory: Option<FilePath> = "--directory DIR",
+            /// Only of this program.
+            agent: Option<Program> = "--agent NAME",
+            /// Only messages that the user or the assistant wrote.
+            speaker: Option<Speaker> = "--speaker NAME",
+            /// Only messages of today or of the last 7 days, 30 days or 12 months.
+            time: Option<Period> = "--time PERIOD",
+            /// Only the conversation with this ID. Its beginning is enough.
+            conversation: Option<String> = "--conversation ID",
             /// Tell uppercase from lowercase.
             case: bool = "--case",
             /// Only whole words.
@@ -502,7 +536,10 @@ mod tests {
             after: vec![],
         };
         let mut hits = TerminalHits {
-            matches: vec![hit(9, "error\x1b]52;c;x\x07", &[]), hit(4, "error", &["a", "b"])],
+            matches: vec![
+                hit(9, "error\x1b]52;c;x\x07", &[]),
+                hit(4, "error", &["a", "b"]),
+            ],
             searched: 1,
             unavailable: vec![],
             truncated: true,

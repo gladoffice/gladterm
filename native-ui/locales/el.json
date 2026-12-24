@@ -1643,5 +1643,14 @@
   "Folding": "Σύμπτυξη μπλοκ",
   "Hidden lines: {}": "Κρυφές γραμμές: {}",
   "Find earlier messages": "Εύρεση παλαιότερων μηνυμάτων",
-  "Chat sends text only. The picture was not added.": "Η συνομιλία στέλνει μόνο κείμενο. Η εικόνα δεν προστέθηκε."
+  "Chat sends text only. The picture was not added.": "Η συνομιλία στέλνει μόνο κείμενο. Η εικόνα δεν προστέθηκε.",
+  "All agents": "Όλοι οι πράκτορες",
+  "Sender": "Αποστολέας",
+  "All senders": "Όλοι οι αποστολείς",
+  "Time": "Χρόνος",
+  "Any time": "Οποτεδήποτε",
+  "Today": "Σήμερα",
+  "Last 7 days": "Τελευταίες 7 ημέρες",
+  "Last 30 days": "Τελευταίες 30 ημέρες",
+  "Last 12 months": "Τελευταίοι 12 μήνες"
 }

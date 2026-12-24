@@ -1,6 +1,7 @@
 //! An explicit local scope. Searching terminal scrollback never opens an agent log.
 mod conversation;
 mod current;
+mod filters;
 mod location;
 use super::{
     Tabs,
@@ -19,11 +20,12 @@ use crate::{
     views::{Kind, display_path, editor_views, mark_directions},
 };
 use current::Current;
+use filters::Filters;
 use gladterm_control::Action as Cmd;
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, HighlightStyle, KeyDownEvent, Modifiers, MouseButton,
-    Role, ScrollStrategy, Stateful, StyledText, Subscription, Task, UniformListScrollHandle,
-    Window, div, prelude::*, px, rgb, uniform_list,
+    Pixels, Role, ScrollStrategy, Stateful, StyledText, Subscription, Task,
+    UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
 };
 use location::Location;
 use std::{
@@ -60,6 +62,16 @@ impl Scope {
 enum Row {
     File(files::Hit),
     Message(history::Hit),
+}
+
+impl Row {
+    /// Files are listed in the order of the search.
+    fn time(&self) -> Option<jiff::Timestamp> {
+        match self {
+            Self::File(_) => None,
+            Self::Message(hit) => Some(hit.time),
+        }
+    }
 }
 
 enum Update {
@@ -113,6 +125,8 @@ pub(super) struct Search {
     /// The conversation being searched instead of a folder.
     current: Option<Current>,
     glob: Entity<Draft>,
+    filters: Filters,
+    bar: filters::Bar,
     replacement: Entity<Draft>,
     replace: bool,
     review: Option<Review>,
@@ -129,6 +143,8 @@ pub(super) struct Search {
     job: Option<Job>,
     rows: Vec<Row>,
     selected: usize,
+    /// The user went to a row. Until then the first one is selected.
+    chosen: bool,
     scroll: UniformListScrollHandle,
     status: String,
     copied: bool,
@@ -538,8 +554,14 @@ impl Review {
 }
 
 impl Search {
-    pub(super) fn fields(&self) -> [&Entity<Draft>; 4] {
-        [&self.input, &self.folder, &self.glob, &self.replacement]
+    pub(super) fn fields(&self) -> [&Entity<Draft>; 5] {
+        [
+            &self.input,
+            &self.folder,
+            &self.glob,
+            &self.replacement,
+            &self.bar.session,
+        ]
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
@@ -570,6 +592,7 @@ impl Search {
             case_sensitive: self.flags.case,
             whole_word: self.flags.word,
             regex: self.flags.regex,
+            filter: self.filter(),
         }
     }
 
@@ -585,7 +608,8 @@ impl Search {
             return;
         }
         let terms = [&self.input, &self.folder, &self.glob].map(|e| e.read(cx).text().to_owned());
-        if !force && terms == self.terms {
+        let session = self.bar.session.read(cx).text().to_owned();
+        if !force && terms == self.terms && session == self.filters.session {
             return;
         }
         if self.review.is_some() || self.confirm_index {
@@ -597,10 +621,12 @@ impl Search {
         }
         self.complete = false;
         self.terms = terms;
+        self.filters.session = session;
         self.job = None;
         self.reading = None;
         self.detail = None;
         self.selected = 0;
+        self.chosen = false;
         self.scroll = Default::default();
         self.rows.clear();
         self.status.clear();
@@ -633,7 +659,8 @@ impl Search {
             self.status = tr("Enter a local folder path.").into();
             return;
         }
-        if query.is_empty() && self.related.is_none() && self.current.is_none() {
+        let session = messages.filter.session().is_some();
+        if query.is_empty() && self.related.is_none() && self.current.is_none() && !session {
             return;
         }
         if self.indexing.is_none() {
@@ -648,7 +675,11 @@ impl Search {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
-        let limit = if transcript.is_some() { LINES } else { LIMIT };
+        let limit = if transcript.is_some() || session && query.trim().is_empty() {
+            LINES
+        } else {
+            LIMIT
+        };
         self.status = tr("Searching…").into();
         let reader = cx.spawn(async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(130)).await;
@@ -657,10 +688,17 @@ impl Search {
                 // Let the first result through immediately, then bound the work per UI update.
                 let mut batch = Vec::new();
                 let mut count = 0;
+                // A search of messages keeps the newest ones itself.
+                let most = if scope == Scope::History {
+                    usize::MAX
+                } else {
+                    limit
+                };
+                let mut limited = false;
                 let mut last = Instant::now();
                 let mut publish = |row| {
                     count += 1;
-                    if count > limit {
+                    if count > most {
                         return false;
                     }
                     batch.push(row);
@@ -678,15 +716,18 @@ impl Search {
                 let result = if scope == Scope::History {
                     let emit = |hit| publish(Row::Message(hit));
                     let report = if let Some(path) = related {
-                        Ok(history::related_file(&path, &stopped, emit))
+                        Ok(history::related_file(&path, limit, &stopped, emit))
                     } else if let Some(transcript) = transcript {
-                        transcript.search(&messages, &stopped, emit)
+                        transcript.search(&messages, limit, &stopped, emit)
                     } else {
                         let root = (!flags.all).then_some(root.as_path());
-                        history::search(&messages, root, &stopped, emit)
+                        history::search(&messages, root, limit, &stopped, emit)
                     };
                     report
-                        .map(|report| (report.skipped, false))
+                        .map(|report| {
+                            limited = report.limited;
+                            (report.skipped, false)
+                        })
                         .map_err(super::find::invalid_pattern)
                 } else {
                     let options = Options {
@@ -709,7 +750,7 @@ impl Search {
                 if !batch.is_empty() {
                     let _ = send.send_blocking(Update::Rows(batch));
                 }
-                let _ = send.send_blocking(if count > limit {
+                let _ = send.send_blocking(if limited || count > most {
                     Update::Limited
                 } else {
                     Update::End(result)
@@ -722,7 +763,7 @@ impl Search {
                             return;
                         };
                         match update {
-                            Update::Rows(mut rows) => panel.rows.append(&mut rows),
+                            Update::Rows(rows) => panel.add(rows, limit, cx),
                             Update::Limited => {
                                 panel.status = msg(
                                     "Showing the first {} matches. Refine your search.",
@@ -772,6 +813,46 @@ impl Search {
         });
     }
 
+    /// Put new messages in their place by time. What the user selected or
+    /// scrolled to stays where it is on the screen.
+    fn add(&mut self, mut rows: Vec<Row>, limit: usize, cx: &App) {
+        if self.scope != Scope::History {
+            self.rows.append(&mut rows);
+            return;
+        }
+        let above = |index: usize| {
+            let time = self.rows.get(index).and_then(Row::time);
+            let newer = rows
+                .iter()
+                .filter(|row| time.is_some() && row.time() > time);
+            newer.count()
+        };
+        let mut scroll = self.scroll.0.borrow_mut();
+        let base = scroll.base_handle.clone();
+        let offset = base.offset();
+        let selected = if self.chosen { above(self.selected) } else { 0 };
+        if (self.chosen || offset.y < px(0.)) && !self.rows.is_empty() {
+            let height = self.row_height(cx);
+            let place = offset.y + height * self.selected as f32;
+            let visible = place >= px(0.) && place < base.bounds().size.height;
+            let moved = if self.chosen && visible {
+                selected
+            } else {
+                above((-offset.y / height) as usize)
+            };
+            base.set_offset(gpui::point(offset.x, offset.y - height * moved as f32));
+        }
+        self.selected += selected;
+        if let Some(target) = &mut scroll.deferred_scroll_to_item {
+            target.item_index = self.selected;
+        }
+        drop(scroll);
+        self.rows.append(&mut rows);
+        // The limit never takes away the selected row.
+        let keep = limit.max(self.selected + 1);
+        history::newest_first(&mut self.rows, keep, Row::time);
+    }
+
     fn back(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
         self.detail = None;
         self.reading = None;
@@ -784,6 +865,7 @@ impl Search {
     fn step(&mut self, back: bool) {
         self.reading = None;
         self.copied = false;
+        self.chosen = true;
         let n = self.rows.len();
         self.selected = (self.selected + if back { n - 1 } else { 1 }) % n;
         self.scroll
@@ -828,6 +910,7 @@ impl Search {
             all: preset.all,
             indexed: preset.indexed,
         };
+        self.set_filters(Filters::default(), cx);
         if preset.names {
             self.scope = Scope::Names;
         }
@@ -873,7 +956,8 @@ impl Search {
         });
         let input = cx.new(|cx| Draft::field(tr("Search"), tr("Search"), cx));
         let glob = cx.new(|cx| Draft::field(tr("File pattern"), tr("File pattern"), cx));
-        let subscriptions = [&input, &folder, &glob].map(|field| {
+        let bar = filters::Bar::new(cx);
+        let subscriptions = [&input, &folder, &glob, &bar.session].map(|field| {
             cx.observe(field, |search, _, cx| {
                 if let Section::Project(p) = &mut search.section {
                     p.refresh(false, cx);
@@ -886,6 +970,8 @@ impl Search {
             location: Default::default(),
             current: None,
             glob,
+            filters: Default::default(),
+            bar,
             replacement: cx.new(|cx| {
                 let mut field = Draft::field(tr("Replace"), tr("Replace"), cx);
                 field.keep_breaks = true;
@@ -905,6 +991,7 @@ impl Search {
             terms: Default::default(),
             job: None,
             selected: 0,
+            chosen: false,
             scroll: Default::default(),
             rows: Vec::new(),
             status: String::new(),
@@ -986,6 +1073,7 @@ impl SearchWindow {
             return;
         };
         p.selected = index;
+        p.chosen = true;
         match row {
             Row::File(hit) => {
                 let root = if p.flags.all {
@@ -1023,8 +1111,15 @@ impl SearchWindow {
     }
 
     pub(super) fn project_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if !e.prefer_character_input && self.location_key(e, w, cx) {
+        if !e.prefer_character_input
+            && (self.filter_menu_key(e, w, cx)
+                || self.location_key(e, w, cx)
+                || self.filter_tab(e, w, cx))
+        {
             cx.stop_propagation();
+            return;
+        }
+        if self.on_filter(e, w) {
             return;
         }
         let copies = self.copies(e, w, cx);
@@ -1200,6 +1295,11 @@ impl Search {
         button
     }
 
+    fn row_height(&self, cx: &App) -> Pixels {
+        let lines = if self.scope == Scope::Names { 1. } else { 2. };
+        (ui_text(cx) + px(6.)) * lines + px(14.)
+    }
+
     fn result(&self, index: usize, cx: &Context<SearchWindow>) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let (icon, label, title, text, span) = match &self.rows[index] {
@@ -1231,10 +1331,7 @@ impl Search {
                 )
             }
             Row::Message(hit) => {
-                let who = tr(match hit.role {
-                    history::Role::User => "User",
-                    history::Role::Assistant => "Assistant",
-                });
+                let who = filters::sender_name(hit.role);
                 // Some conversations record no time or folder.
                 let join = |parts: &[&str], separator| {
                     let parts = parts.iter().copied().filter(|part| !part.is_empty());
@@ -1247,17 +1344,23 @@ impl Search {
                 let short = hit.session.split('-').next().unwrap_or_default();
                 let time = history::local_time(&hit.timestamp);
                 (
-                    crate::icon!("bot", 17.),
+                    hit.detector()
+                        .map_or_else(|| crate::icon!("bot", 17.), |agent| agent.mark(17.)),
                     if self.current.is_none() {
-                        join(&[&hit.agent, who, &time, short], " · ")
+                        join(&[who, &time, short], " · ")
                     } else {
                         join(&[who, &time], " · ")
                     },
-                    join(&[&cwd, &time, &hit.session], "\n"),
+                    join(&[&hit.agent, &cwd, &time, &hit.session], "\n"),
                     &hit.excerpt.text,
                     hit.excerpt.matched.clone(),
                 )
             }
+        };
+        // The logo is the only place that names the agent.
+        let spoken = match &self.rows[index] {
+            Row::Message(hit) => format!("{} · {label}: {text}", hit.agent),
+            Row::File(_) => text.clone(),
         };
         let project = match &self.rows[index] {
             Row::Message(hit) if self.flags.all || self.related.is_some() => {
@@ -1279,13 +1382,9 @@ impl Search {
         div()
             .id(("project-match", index))
             .role(Role::ListBoxOption)
-            .aria_label(text.clone())
+            .aria_label(spoken)
             .aria_selected(self.selected == index)
-            .h(if self.scope == Scope::Names {
-                line_height + px(14.)
-            } else {
-                line_height * 2. + px(14.)
-            })
+            .h(self.row_height(cx))
             .w_full()
             .flex()
             .gap_3()
@@ -1480,6 +1579,9 @@ impl Search {
                     ));
             }
             card = card.child(filters);
+            if history {
+                card = card.child(self.filter_row(cx));
+            }
             if !history && !self.flags.all {
                 card = card.child(
                     div()
@@ -1526,7 +1628,11 @@ impl Search {
                         ),
                 );
             }
-            if history && self.current.is_none() && self.terms[0].is_empty() {
+            if history
+                && self.current.is_none()
+                && self.terms[0].is_empty()
+                && self.filters.session.trim().is_empty()
+            {
                 card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(tr("Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.")));
             }
         }

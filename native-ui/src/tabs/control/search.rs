@@ -2,7 +2,7 @@
 use super::{Answer, Order, settings::found};
 use crate::{
     file_index::manager::{self, Action as Index, Catalog},
-    history::{self, Role},
+    history::{self, Agent, Filter, Role},
     platform::{files, process},
     project_search,
     tabs::{
@@ -21,9 +21,10 @@ use gladterm_control::{
     Action as Cmd,
     commands::{
         Code, Failure, FilePath,
+        agent::Program,
         search::{
             ConversationHit, ConversationHits, FileHit, FileHits, InWindow, IndexInfo, IndexList,
-            Section, Shown, State, TerminalHit, TerminalHits,
+            Period, Section, Shown, Speaker, State, TerminalHit, TerminalHits,
         },
     },
     permission::Level,
@@ -367,36 +368,43 @@ fn conversations(
     limit: usize,
     search: impl FnOnce(&mut dyn FnMut(history::Hit) -> bool) -> Result<history::Report>,
 ) -> Result<ConversationHits> {
-    let mut budget = Budget::new(limit);
-    let mut matches = vec![];
+    let mut hits: Vec<history::Hit> = vec![];
     let report = search(&mut |hit| {
-        let more = budget.take(hit.excerpt.text.len());
-        if more {
-            matches.push(ConversationHit {
-                agent: if hit.agent == "Codex" {
-                    "codex"
-                } else {
-                    "claude"
-                }
-                .into(),
-                speaker: match hit.role {
-                    Role::User => "user",
-                    Role::Assistant => "assistant",
-                }
-                .into(),
-                at: hit.at(),
-                conversation: hit.session,
-                time: hit.timestamp,
-                directory: hit.cwd.map(|path| path.display().to_string()),
-                text: hit.excerpt.text,
-            });
+        hits.push(hit);
+        // Newer results replace earlier ones. Drop those now and then.
+        if hits.len() >= 2 * limit {
+            history::newest_first(&mut hits, limit, |hit| hit.time);
         }
-        more
+        true
     })?;
+    history::newest_first(&mut hits, limit, |hit| hit.time);
+    let mut budget = Budget::new(limit);
+    let matches = hits
+        .into_iter()
+        .take_while(|hit| budget.take(hit.excerpt.text.len()))
+        .map(|hit| ConversationHit {
+            agent: if hit.agent == "Codex" {
+                "codex"
+            } else {
+                "claude"
+            }
+            .into(),
+            speaker: match hit.role {
+                Role::User => "user",
+                Role::Assistant => "assistant",
+            }
+            .into(),
+            at: hit.at(),
+            conversation: hit.session,
+            time: hit.timestamp,
+            directory: hit.cwd.map(|path| path.display().to_string()),
+            text: hit.excerpt.text,
+        })
+        .collect();
     Ok(ConversationHits {
         matches,
         skipped: report.skipped,
-        truncated: budget.truncated,
+        truncated: report.limited || budget.truncated,
     })
 }
 
@@ -529,6 +537,10 @@ impl Tabs {
             InWindow::Conversations {
                 query,
                 directory,
+                agent,
+                speaker,
+                time,
+                conversation,
                 case,
                 word,
                 regex,
@@ -542,12 +554,32 @@ impl Tabs {
                     case_sensitive: case,
                     whole_word: word,
                     regex,
+                    filter: Filter {
+                        agent: agent.map(|agent| match agent {
+                            Program::Claude => Agent::Claude,
+                            Program::Codex => Agent::Codex,
+                        }),
+                        role: speaker.map(|speaker| match speaker {
+                            Speaker::User => Role::User,
+                            Speaker::Assistant => Role::Assistant,
+                        }),
+                        since: time.and_then(|time| {
+                            let period = match time {
+                                Period::Today => history::Period::Today,
+                                Period::Week => history::Period::Week,
+                                Period::Month => history::Period::Month,
+                                Period::Year => history::Period::Year,
+                            };
+                            period.start(&jiff::Zoned::now())
+                        }),
+                        session: conversation.unwrap_or_default(),
+                    },
                 };
                 blocking(
                     move |cancelled| {
                         let root = directory.as_ref().map(|path| Path::new(&path.0));
                         conversations(limit, |emit| {
-                            history::search(&query, root, cancelled, emit)
+                            history::search(&query, root, limit, cancelled, emit)
                                 .map_err(|e| invalid(&e).into())
                         })
                     },
@@ -559,7 +591,8 @@ impl Tabs {
                 blocking(
                     move |cancelled| {
                         conversations(limit, |emit| {
-                            Ok(history::related_file(Path::new(&file.0), cancelled, emit))
+                            let file = Path::new(&file.0);
+                            Ok(history::related_file(file, limit, cancelled, emit))
                         })
                     },
                     cx,

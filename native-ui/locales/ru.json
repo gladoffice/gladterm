@@ -1643,5 +1643,14 @@
   "Folding": "Сворачивание",
   "Hidden lines: {}": "Скрыто строк: {}",
   "Find earlier messages": "Найти более ранние сообщения",
-  "Chat sends text only. The picture was not added.": "Чат отправляет только текст. Изображение не добавлено."
+  "Chat sends text only. The picture was not added.": "Чат отправляет только текст. Изображение не добавлено.",
+  "All agents": "Все агенты",
+  "Sender": "Отправитель",
+  "All senders": "Все отправители",
+  "Time": "Время",
+  "Any time": "За всё время",
+  "Today": "Сегодня",
+  "Last 7 days": "Последние 7 дней",
+  "Last 30 days": "Последние 30 дней",
+  "Last 12 months": "Последние 12 месяцев"
 }

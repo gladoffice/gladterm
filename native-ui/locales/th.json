@@ -1643,5 +1643,14 @@
   "Folding": "การยุบบล็อก",
   "Hidden lines: {}": "บรรทัดที่ซ่อนอยู่: {}",
   "Find earlier messages": "ค้นหาข้อความก่อนหน้า",
-  "Chat sends text only. The picture was not added.": "แชตส่งได้เฉพาะข้อความ ไม่ได้เพิ่มรูปภาพ"
+  "Chat sends text only. The picture was not added.": "แชตส่งได้เฉพาะข้อความ ไม่ได้เพิ่มรูปภาพ",
+  "All agents": "เอเจนต์ทั้งหมด",
+  "Sender": "ผู้ส่ง",
+  "All senders": "ผู้ส่งทั้งหมด",
+  "Time": "เวลา",
+  "Any time": "ทุกเวลา",
+  "Today": "วันนี้",
+  "Last 7 days": "7 วันที่ผ่านมา",
+  "Last 30 days": "30 วันที่ผ่านมา",
+  "Last 12 months": "12 เดือนที่ผ่านมา"
 }

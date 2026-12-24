@@ -1,7 +1,6 @@
 //! The saved conversations as a list, for the command line. The files belong
 //! to the original programs and are only read.
 use super::*;
-use crate::chat::Harness;
 use gladterm_control::Conversation;
 
 /// Enough for the first records, which name the folder.

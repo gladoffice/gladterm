@@ -1643,5 +1643,14 @@
   "Folding": "折りたたみ",
   "Hidden lines: {}": "隠れている行：{}",
   "Find earlier messages": "以前のメッセージを検索",
-  "Chat sends text only. The picture was not added.": "チャットで送信できるのはテキストのみです。画像は追加されませんでした。"
+  "Chat sends text only. The picture was not added.": "チャットで送信できるのはテキストのみです。画像は追加されませんでした。",
+  "All agents": "すべてのエージェント",
+  "Sender": "送信者",
+  "All senders": "すべての送信者",
+  "Time": "期間",
+  "Any time": "すべての期間",
+  "Today": "今日",
+  "Last 7 days": "過去7日間",
+  "Last 30 days": "過去30日間",
+  "Last 12 months": "過去12か月"
 }

@@ -431,7 +431,14 @@ impl Conversation {
                 s.child(fact(crate::icon!("git-branch", 15.), branch))
             })
             .when_some(info.model.clone(), |s, model| {
-                s.child(format!("{} {model}", tr("Model")))
+                let label = format!("{}: {model}", tr("Model"));
+                s.child(
+                    fact(crate::icon!("brain-circuit", 15.), model)
+                        .id("conversation-model")
+                        .role(gpui::Role::Label)
+                        .aria_label(label)
+                        .tooltip(tip(tr("Model"))),
+                )
             });
         card.child(
             div()

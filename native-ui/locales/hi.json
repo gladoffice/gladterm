@@ -1643,5 +1643,14 @@
   "Folding": "ब्लॉक समेटना",
   "Hidden lines: {}": "छिपी पंक्तियाँ: {}",
   "Find earlier messages": "पुराने संदेश खोजें",
-  "Chat sends text only. The picture was not added.": "चैट केवल टेक्स्ट भेजता है। चित्र नहीं जोड़ा गया।"
+  "Chat sends text only. The picture was not added.": "चैट केवल टेक्स्ट भेजता है। चित्र नहीं जोड़ा गया।",
+  "All agents": "सभी एजेंट",
+  "Sender": "प्रेषक",
+  "All senders": "सभी प्रेषक",
+  "Time": "समय",
+  "Any time": "किसी भी समय",
+  "Today": "आज",
+  "Last 7 days": "पिछले 7 दिन",
+  "Last 30 days": "पिछले 30 दिन",
+  "Last 12 months": "पिछले 12 महीने"
 }

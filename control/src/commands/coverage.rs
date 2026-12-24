@@ -14,6 +14,7 @@ const MENUS: &[(&str, &str, &str)] = &[
     ("files", "views/browser.rs", "Action"),
     ("editor", "views/edit/context.rs", "Command"),
     ("search", "tabs/project/location.rs", "Place"),
+    ("filter", "tabs/project/filters.rs", "Choice"),
 ];
 
 fn source(file: &str) -> String {

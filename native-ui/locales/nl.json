@@ -1643,5 +1643,14 @@
   "Folding": "In- en uitklappen",
   "Hidden lines: {}": "Verborgen regels: {}",
   "Find earlier messages": "Eerdere berichten zoeken",
-  "Chat sends text only. The picture was not added.": "Chat verzendt alleen tekst. De afbeelding is niet toegevoegd."
+  "Chat sends text only. The picture was not added.": "Chat verzendt alleen tekst. De afbeelding is niet toegevoegd.",
+  "All agents": "Alle agenten",
+  "Sender": "Afzender",
+  "All senders": "Alle afzenders",
+  "Time": "Tijd",
+  "Any time": "Elk moment",
+  "Today": "Vandaag",
+  "Last 7 days": "Afgelopen 7 dagen",
+  "Last 30 days": "Afgelopen 30 dagen",
+  "Last 12 months": "Afgelopen 12 maanden"
 }

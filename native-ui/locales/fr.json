@@ -1643,5 +1643,14 @@
   "Folding": "Repli des blocs",
   "Hidden lines: {}": "Lignes masquées : {}",
   "Find earlier messages": "Rechercher les messages précédents",
-  "Chat sends text only. The picture was not added.": "Chat envoie uniquement du texte. L’image n’a pas été ajoutée."
+  "Chat sends text only. The picture was not added.": "Chat envoie uniquement du texte. L’image n’a pas été ajoutée.",
+  "All agents": "Tous les agents",
+  "Sender": "Expéditeur",
+  "All senders": "Tous les expéditeurs",
+  "Time": "Date",
+  "Any time": "N’importe quand",
+  "Today": "Aujourd’hui",
+  "Last 7 days": "7 derniers jours",
+  "Last 30 days": "30 derniers jours",
+  "Last 12 months": "12 derniers mois"
 }

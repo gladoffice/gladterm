@@ -128,8 +128,13 @@ impl Rows {
             && let Some(record) = Record::read(&mut input)
         {
             let found = match target {
-                Target::Text { .. } => {
-                    matches!(record.kind, Kind::User | Kind::Assistant)
+                Target::Text { filter, .. } => {
+                    let role = match record.kind {
+                        Kind::User => Some(Role::User),
+                        Kind::Assistant => Some(Role::Assistant),
+                        _ => None,
+                    };
+                    role.is_some_and(|role| filter.takes(role))
                         && !target.excerpts(record.text).is_empty()
                 }
                 Target::Related(path) => {

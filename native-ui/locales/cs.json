@@ -1643,5 +1643,14 @@
   "Folding": "Sbalování",
   "Hidden lines: {}": "Skryté řádky: {}",
   "Find earlier messages": "Hledat starší zprávy",
-  "Chat sends text only. The picture was not added.": "Chat odesílá jen text. Obrázek nebyl přidán."
+  "Chat sends text only. The picture was not added.": "Chat odesílá jen text. Obrázek nebyl přidán.",
+  "All agents": "Všichni agenti",
+  "Sender": "Odesílatel",
+  "All senders": "Všichni odesílatelé",
+  "Time": "Čas",
+  "Any time": "Kdykoli",
+  "Today": "Dnes",
+  "Last 7 days": "Posledních 7 dní",
+  "Last 30 days": "Posledních 30 dní",
+  "Last 12 months": "Posledních 12 měsíců"
 }

@@ -1,10 +1,13 @@
 //! Read-only search of visible messages in local CLI histories. Called only
 //! from the history scope on a worker. Results hold snippets and byte offsets.
 use crate::{
+    chat::Harness,
     platform::{files, transcript::claude_message},
     project_search,
 };
+use jiff::Timestamp;
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     borrow::Cow,
@@ -20,21 +23,29 @@ use std::{
     time::SystemTime,
 };
 mod edits;
+mod filter;
 mod index;
 mod locate;
 pub mod saved;
 mod session;
 mod transcript;
+use filter::Newest;
+pub use filter::{Filter, Period, newest_first};
 use index::Index;
 pub use index::stop_indexing;
 pub use locate::locate;
 pub use session::{Entry, Info, Page, Reader, local_time};
 pub use transcript::{Held, Message, Transcript};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Role {
     User,
     Assistant,
+}
+
+impl Role {
+    pub const ALL: [Self; 2] = [Self::User, Self::Assistant];
 }
 
 #[derive(Clone, Default)]
@@ -43,6 +54,7 @@ pub struct Query {
     pub case_sensitive: bool,
     pub whole_word: bool,
     pub regex: bool,
+    pub filter: Filter,
 }
 
 /// The part of a message shown in the results.
@@ -60,6 +72,9 @@ pub struct Hit {
     pub role: Role,
     pub session: String,
     pub timestamp: String,
+    /// Its place in the results. A message without a timestamp counts as old
+    /// as the result after it, or the last change of the file.
+    pub time: Timestamp,
     pub cwd: Option<PathBuf>,
     pub excerpt: Excerpt,
     transcript: Transcript,
@@ -73,14 +88,29 @@ pub struct Hit {
 pub struct Report {
     pub scanned: usize,
     pub skipped: usize,
+    /// Older results were left out.
+    pub limited: bool,
     /// Read directly, and worth an index for the next search.
     unindexed: Vec<Source>,
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Agent {
+/// A program that saves its conversations on this computer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Agent {
     Claude,
     Codex,
+}
+
+impl Agent {
+    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+
+    pub fn harness(self) -> Harness {
+        match self {
+            Self::Claude => Harness::Claude,
+            Self::Codex => Harness::Codex,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -88,6 +118,7 @@ pub struct Source {
     agent: Agent,
     root: PathBuf,
     file: PathBuf,
+    modified: SystemTime,
 }
 
 impl Query {
@@ -126,22 +157,39 @@ fn homes() -> (Option<PathBuf>, Option<PathBuf>) {
     )
 }
 
+/// Find the newest results. They arrive in the order of the files, so the
+/// caller sorts them with `newest_first`. Without a text, a session ID lists
+/// every line of its messages.
 pub fn search(
     query: &Query,
     root: Option<&Path>,
+    limit: usize,
     cancelled: &AtomicBool,
     emit: impl FnMut(Hit) -> bool,
 ) -> Result<Report, regex::Error> {
-    if query.text.trim().is_empty() {
+    let target = if !query.text.trim().is_empty() {
+        Target::text(query, root, false)?
+    } else if query.filter.session().is_some() {
+        let every = Query {
+            filter: query.filter.clone(),
+            ..Query::default()
+        };
+        Target::text(&every, root, false)?
+    } else {
         return Ok(Report::default());
-    }
-    Ok(Target::text(query, root, false)?.search(cancelled, emit))
+    };
+    Ok(target.search(limit, cancelled, emit))
 }
 
 /// Find the user turns that requested an edit of this path. Tool requests
 /// reveal intent, not whether the agent actually changed a file.
-pub fn related_file(file: &Path, cancelled: &AtomicBool, emit: impl FnMut(Hit) -> bool) -> Report {
-    Target::Related(file).search(cancelled, emit)
+pub fn related_file(
+    file: &Path,
+    limit: usize,
+    cancelled: &AtomicBool,
+    emit: impl FnMut(Hit) -> bool,
+) -> Report {
+    Target::Related(file).search(limit, cancelled, emit)
 }
 
 enum Target<'a> {
@@ -153,6 +201,7 @@ enum Target<'a> {
         /// Search one known session, whoever started it.
         session: bool,
         lines: bool,
+        filter: Filter,
     },
     Related(&'a Path),
 }
@@ -173,14 +222,32 @@ impl<'a> Target<'a> {
             root,
             session,
             // Only a whole message can contain a query with a line break.
-            lines: session && !query.text.contains('\n'),
+            lines: (session || query.text.is_empty()) && !query.text.contains('\n'),
+            filter: query.filter.clone(),
         })
     }
 
-    fn search(&self, cancelled: &AtomicBool, emit: impl FnMut(Hit) -> bool) -> Report {
+    fn filter(&self) -> Option<&Filter> {
+        match self {
+            Self::Text { filter, .. } => Some(filter),
+            Self::Related(_) => None,
+        }
+    }
+
+    fn search(
+        &self,
+        limit: usize,
+        cancelled: &AtomicBool,
+        emit: impl FnMut(Hit) -> bool,
+    ) -> Report {
         let (claude, codex) = homes();
-        let folder = index::folder();
+        // Listing whole sessions reads all of their messages anyway.
+        let folder = match self {
+            Self::Text { lines: true, .. } => None,
+            _ => index::folder(),
+        };
         let mut report = self.search_roots(
+            limit,
             cancelled,
             emit,
             claude.as_deref(),
@@ -195,6 +262,7 @@ impl<'a> Target<'a> {
 
     fn search_roots(
         &self,
+        limit: usize,
         cancelled: &AtomicBool,
         mut emit: impl FnMut(Hit) -> bool,
         claude: Option<&Path>,
@@ -211,9 +279,17 @@ impl<'a> Target<'a> {
             index.clean(&sources);
         }
         let mut buffer = vec![0; 64 * 1024];
+        let mut newest = Newest::new(limit);
         for source in sources {
-            if cancelled.load(Ordering::Relaxed) {
+            // All other files are older.
+            if cancelled.load(Ordering::Relaxed) || newest.closed(source.changed()) {
                 break;
+            }
+            if self
+                .filter()
+                .is_some_and(|filter| !filter.includes(&source))
+            {
+                continue;
             }
             let result = scan(
                 &source,
@@ -222,7 +298,7 @@ impl<'a> Target<'a> {
                 self,
                 cancelled,
                 &mut report,
-                &mut emit,
+                &mut |hit: Hit| !newest.admit(hit.time) || emit(hit),
             );
             match result {
                 Ok(more) => {
@@ -234,6 +310,7 @@ impl<'a> Target<'a> {
                 Err(_) => report.skipped += 1,
             }
         }
+        report.limited = newest.limited;
         report
     }
 
@@ -319,8 +396,8 @@ fn sources(
             );
         }
     }
-    sources.sort_unstable_by_key(|(modified, _)| std::cmp::Reverse(*modified));
-    sources.into_iter().map(|(_, source)| source).collect()
+    sources.sort_unstable_by_key(|source| std::cmp::Reverse(source.modified));
+    sources
 }
 
 // Claude keeps project transcripts directly under the project and unrelated
@@ -329,7 +406,7 @@ fn collect(
     agent: Agent,
     root: &Path,
     cancelled: &AtomicBool,
-    sources: &mut Vec<(SystemTime, Source)>,
+    sources: &mut Vec<Source>,
     report: &mut Report,
 ) {
     let max_depth = match agent {
@@ -368,18 +445,17 @@ fn collect(
             if kind.is_dir() && depth < max_depth {
                 dirs.push((file, depth + 1));
             } else if kind.is_file() && file.extension().is_some_and(|ext| ext == "jsonl") {
-                let modified = entry
-                    .metadata()
+                // On Windows the entry of the folder can have an old time while
+                // another program keeps the file open.
+                let modified = fs::symlink_metadata(entry.path())
                     .and_then(|meta| meta.modified())
                     .unwrap_or(SystemTime::UNIX_EPOCH);
-                sources.push((
+                sources.push(Source {
+                    agent,
+                    root: root.into(),
+                    file,
                     modified,
-                    Source {
-                        agent,
-                        root: root.into(),
-                        file,
-                    },
-                ));
+                });
             }
         }
     }
@@ -445,6 +521,7 @@ fn scan(
     }
     let indexed = rows.map_or(0..0, |rows| rows.range);
     let mut pending = false;
+    let mut last = source.changed();
     let mut visit = |offset, bytes: Option<&[u8]>| {
         let Some(bytes) = bytes else {
             // An omitted row may have been the start of this turn.
@@ -475,6 +552,9 @@ fn scan(
         let Some((role, text)) = message(source.agent, &row) else {
             return true;
         };
+        if target.filter().is_some_and(|filter| !filter.takes(role)) {
+            return true;
+        }
         if matches!(target, Target::Related(_)) {
             if role != Role::User {
                 return true;
@@ -485,25 +565,31 @@ fn scan(
         if excerpts.is_empty() {
             return true;
         }
-        let (agent, session, cwd) = match source.agent {
+        let (session, cwd) = match source.agent {
             Agent::Claude => (
-                "Claude Code",
                 row["sessionId"].as_str().unwrap_or(&session),
                 row["cwd"].as_str().map(PathBuf::from),
             ),
-            Agent::Codex => ("Codex", session.as_str(), cwd.clone()),
+            Agent::Codex => (session.as_str(), cwd.clone()),
         };
         if !target.includes(cwd.as_deref()) {
+            return true;
+        }
+        let timestamp = row["timestamp"].as_str().unwrap_or_default();
+        last = timestamp.parse().unwrap_or(last);
+        let since = target.filter().and_then(|filter| filter.since);
+        if since.is_some_and(|since| last < since) {
             return true;
         }
         let hash = fingerprint(bytes);
         excerpts.into_iter().all(|excerpt| {
             emit(Hit {
-                agent: agent.into(),
+                agent: source.agent.harness().title().into(),
                 role,
                 session: session.to_owned(),
                 cwd: cwd.clone(),
-                timestamp: row["timestamp"].as_str().unwrap_or_default().to_owned(),
+                timestamp: timestamp.to_owned(),
+                time: last,
                 excerpt,
                 transcript: Transcript::Saved(source.clone()),
                 at: offset,

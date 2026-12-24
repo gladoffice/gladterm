@@ -1643,5 +1643,14 @@
   "Folding": "Blokų suskleidimas",
   "Hidden lines: {}": "Paslėptos eilutės: {}",
   "Find earlier messages": "Ieškoti ankstesnių žinučių",
-  "Chat sends text only. The picture was not added.": "Pokalbis siunčia tik tekstą. Paveikslėlis nepridėtas."
+  "Chat sends text only. The picture was not added.": "Pokalbis siunčia tik tekstą. Paveikslėlis nepridėtas.",
+  "All agents": "Visi agentai",
+  "Sender": "Siuntėjas",
+  "All senders": "Visi siuntėjai",
+  "Time": "Laikas",
+  "Any time": "Bet kada",
+  "Today": "Šiandien",
+  "Last 7 days": "Paskutinės 7 dienos",
+  "Last 30 days": "Paskutinės 30 dienų",
+  "Last 12 months": "Paskutiniai 12 mėnesių"
 }

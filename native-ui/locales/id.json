@@ -1643,5 +1643,14 @@
   "Folding": "Penciutan",
   "Hidden lines: {}": "Baris tersembunyi: {}",
   "Find earlier messages": "Cari pesan sebelumnya",
-  "Chat sends text only. The picture was not added.": "Obrolan hanya mengirim teks. Gambar tidak ditambahkan."
+  "Chat sends text only. The picture was not added.": "Obrolan hanya mengirim teks. Gambar tidak ditambahkan.",
+  "All agents": "Semua agen",
+  "Sender": "Pengirim",
+  "All senders": "Semua pengirim",
+  "Time": "Waktu",
+  "Any time": "Kapan saja",
+  "Today": "Hari ini",
+  "Last 7 days": "7 hari terakhir",
+  "Last 30 days": "30 hari terakhir",
+  "Last 12 months": "12 bulan terakhir"
 }

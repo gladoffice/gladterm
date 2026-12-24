@@ -1643,5 +1643,14 @@
   "Folding": "Einklappen und ausklappen",
   "Hidden lines: {}": "Ausgeblendete Zeilen: {}",
   "Find earlier messages": "Frühere Nachrichten suchen",
-  "Chat sends text only. The picture was not added.": "Chat sendet nur Text. Das Bild wurde nicht hinzugefügt."
+  "Chat sends text only. The picture was not added.": "Chat sendet nur Text. Das Bild wurde nicht hinzugefügt.",
+  "All agents": "Alle Agenten",
+  "Sender": "Absender",
+  "All senders": "Alle Absender",
+  "Time": "Zeit",
+  "Any time": "Beliebige Zeit",
+  "Today": "Heute",
+  "Last 7 days": "Letzte 7 Tage",
+  "Last 30 days": "Letzte 30 Tage",
+  "Last 12 months": "Letzte 12 Monate"
 }

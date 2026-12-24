@@ -1643,5 +1643,14 @@
   "Folding": "Compressione dei blocchi",
   "Hidden lines: {}": "Righe nascoste: {}",
   "Find earlier messages": "Trova messaggi precedenti",
-  "Chat sends text only. The picture was not added.": "Chat invia solo testo. L’immagine non è stata aggiunta."
+  "Chat sends text only. The picture was not added.": "Chat invia solo testo. L’immagine non è stata aggiunta.",
+  "All agents": "Tutti gli agenti",
+  "Sender": "Mittente",
+  "All senders": "Tutti i mittenti",
+  "Time": "Data",
+  "Any time": "Qualsiasi data",
+  "Today": "Oggi",
+  "Last 7 days": "Ultimi 7 giorni",
+  "Last 30 days": "Ultimi 30 giorni",
+  "Last 12 months": "Ultimi 12 mesi"
 }

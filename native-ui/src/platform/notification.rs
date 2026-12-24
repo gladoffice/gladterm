@@ -19,7 +19,7 @@ enum Order {
     Show(SystemNotification),
     Withdraw(SharedString),
     /// Withdraw all. The sender drops when that is done.
-    End(#[allow(dead_code)] Sender<()>),
+    End(Sender<()>),
 }
 
 struct Desktop(Sender<Order>);
@@ -124,6 +124,7 @@ async fn follow(
     let app = std::env::current_exe().unwrap_or_default();
     let app = app.file_name().unwrap_or_default().to_string_lossy();
     let mut notices = Notices::default();
+    let mut ending = None;
     let mut next = Next::Order(Order::Show(first));
     loop {
         match next {
@@ -141,11 +142,11 @@ async fn follow(
                     close(&bus, place).await?;
                 }
             }
-            Next::Order(Order::End(_done)) => {
-                for place in notices.0.into_iter().filter_map(|n| n.place) {
+            Next::Order(Order::End(done)) => {
+                ending = Some(done);
+                for place in notices.withdraw_all() {
                     close(&bus, place).await?;
                 }
-                return Ok(());
             }
             Next::Message(message) => match notices.receive(&message) {
                 Some(Event::Close(place)) => close(&bus, place).await?,
@@ -153,7 +154,16 @@ async fn follow(
                 None => {}
             },
         }
-        let order = async { orders.recv().await.ok().map(|order| Ok(Next::Order(order))) };
+        // The rest closes after its replies. GPUI limits how long that can take.
+        if ending.is_some() && notices.0.is_empty() {
+            return Ok(());
+        }
+        let order = async {
+            if ending.is_some() {
+                return future::pending().await;
+            }
+            orders.recv().await.ok().map(|order| Ok(Next::Order(order)))
+        };
         let message = async { Some(messages.next().await?.map(Next::Message)) };
         match future::or(order, message).await {
             Some(event) => next = event?,
@@ -212,6 +222,18 @@ impl Notices {
             return None;
         }
         self.0.swap_remove(i).place
+    }
+
+    /// Returns what to close now. `receive` returns the others.
+    fn withdraw_all(&mut self) -> Vec<Place> {
+        let (shown, mut asked): (Vec<_>, _) = std::mem::take(&mut self.0)
+            .into_iter()
+            .partition(|n| n.place.is_some());
+        for notice in &mut asked {
+            notice.withdrawn = true;
+        }
+        self.0 = asked;
+        shown.into_iter().filter_map(|n| n.place).collect()
     }
 
     fn receive(&mut self, message: &Message) -> Option<Event> {
@@ -290,6 +312,22 @@ mod tests {
         assert_eq!(notices.receive(&reply(&first, 4)), close);
         assert_eq!(notices.receive(&reply(&second, 5)), None);
         assert_eq!(notices.withdraw("b"), Some((SERVICE.to_owned(), 5)));
+        assert!(notices.0.is_empty());
+    }
+
+    #[test]
+    fn the_end_waits_for_the_replies() {
+        let mut notices = Notices::default();
+        let calls = ["a", "b", "c"].map(|tag| ask(&mut notices, tag));
+        notices.receive(&reply(&calls[0], 4));
+        notices.withdraw("b");
+        let place = |id| (SERVICE.to_owned(), id);
+        assert_eq!(notices.withdraw_all(), [place(4)]);
+        for (call, id) in [(&calls[1], 5), (&calls[2], 6)] {
+            assert!(!notices.0.is_empty());
+            let close = Some(Event::Close(place(id)));
+            assert_eq!(notices.receive(&reply(call, id)), close);
+        }
         assert!(notices.0.is_empty());
     }
 

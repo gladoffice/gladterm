@@ -410,19 +410,34 @@ fn options() -> Options {
         | Options::ENABLE_GFM
 }
 
+/// What ends the language after the fence of a code block.
+const INFO: [char; 4] = [' ', ',', '{', '\t'];
+
 /// Whether the document leaves out or changes a part of its source: HTML, front
 /// matter and definitions, which also serve as comments.
 pub(super) fn conceals(source: &str) -> bool {
     let parser = pulldown_cmark::Parser::new_ext(source, options());
     let defines = parser.reference_definitions().iter().next().is_some();
+    let mut cell = 0;
     defines
-        || parser.into_iter().any(|event| {
-            matches!(
-                event,
-                Event::Html(_)
-                    | Event::InlineHtml(_)
-                    | Event::Start(Tag::MetadataBlock(_) | Tag::FootnoteDefinition(_))
-            )
+        || parser.into_offset_iter().any(|(event, range)| match event {
+            Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::Start(Tag::MetadataBlock(_) | Tag::FootnoteDefinition(_)) => true,
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                let rest = info.trim_start_matches(|c| !INFO.contains(&c));
+                rest.contains(|c| !INFO.contains(&c))
+            }
+            Event::End(TagEnd::TableCell) => {
+                cell = range.end;
+                false
+            }
+            // The table has no place for more cells than its header.
+            Event::End(TagEnd::TableRow) => {
+                let rest = source.get(cell..range.end).unwrap_or_default();
+                rest.contains(|c: char| c != '|' && !c.is_whitespace())
+            }
+            _ => false,
         })
 }
 
@@ -587,11 +602,9 @@ impl Builder<'_> {
                 self.flush();
                 let language = match kind {
                     // Attributes such as `rust,ignore` or `js {1,3}` follow.
-                    CodeBlockKind::Fenced(info) => info
-                        .split([' ', ',', '{', '\t'])
-                        .next()
-                        .unwrap_or("")
-                        .to_ascii_lowercase(),
+                    CodeBlockKind::Fenced(info) => {
+                        info.split(INFO).next().unwrap_or("").to_ascii_lowercase()
+                    }
                     CodeBlockKind::Indented => String::new(),
                 };
                 self.code = Some((language, String::new()));
@@ -1433,6 +1446,8 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
     assert!(!conceals(
         "# Plan\n\n1. `<b>` and a < b\n\n```html\n<!-- code -->\n```\n"
     ));
+    let table = "|a|b|\n|-|-|\n|1 \\| 2|`3`|\n| 4 |\n|5||\n| 6 | 7 | |\n\nText";
+    assert!(!conceals(table));
     for source in [
         "A <!-- b --> c",
         "<script>x</script>\n",
@@ -1440,6 +1455,10 @@ fn a_source_with_parts_that_do_not_show_is_noticed() {
         "---\nname: x\n---\n# Plan",
         "Plan\n\n[//]: # (hidden)\n",
         "Plan\n\n[^1]: hidden\n",
+        "```sh hidden\nls\n```\n",
+        "~~~{hidden}\nls\n~~~\n",
+        "|a|b|\n|-|-|\n|1|2|hidden|\n",
+        "> a | b\n> - | -\n> 1 | 2 | hidden\n> 3 | 4\n",
     ] {
         assert!(conceals(source), "{source}");
     }

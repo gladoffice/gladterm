@@ -172,11 +172,7 @@ impl FormView {
     fn unsent(&self) -> Option<&str> {
         let (form, _) = self.kept.iter().find(|(form, picks)| {
             let answer = picks.answer(form);
-            let sent = self.form.answers.get(form.tab);
-            // Claude can quote a label that contains a comma.
-            let plain = |text: &str| text.replace('"', "");
-            !answer.is_empty()
-                && sent.is_none_or(|(_, sent)| !form::same_text(&plain(sent), &plain(&answer)))
+            !self.form.sends(form.tab, &answer)
         })?;
         Some(&form.tabs[form.tab].label)
     }
@@ -260,6 +256,7 @@ impl Client {
                 }
             }
             (Some(view), Some(form)) if view.form.same_page(&form) => {
+                let named = view.plan.is_none() && view.form.file != form.file;
                 if !std::mem::replace(&mut view.present, true) || view.form != form {
                     if !view.picks.touched {
                         view.picks = Picks::of(&form);
@@ -267,6 +264,10 @@ impl Client {
                     }
                     view.form = form;
                     cx.notify();
+                }
+                // A wider window can show the whole name.
+                if named {
+                    self.read_plan(cx);
                 }
             }
             (Some(view), Some(form)) => {
@@ -968,7 +969,8 @@ async fn deliver(
     if let Some((path, text)) = plan {
         let (group, name) = (target.group, form.file.clone());
         let now = cx.background_spawn(async move { transcript::plan(group, &name) });
-        if now.await != Some((path, text)) {
+        // A narrower window can have cut the name since.
+        if now.await.ok_or(CHANGED)? != (path, text) {
             return Err(PLAN_CHANGED.into());
         }
     }

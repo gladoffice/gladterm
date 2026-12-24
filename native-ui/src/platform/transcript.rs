@@ -292,16 +292,12 @@ pub(crate) fn plan(group: u32, shown: &str) -> Option<(PathBuf, String)> {
 
 fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, String)> {
     const LIMIT: u64 = 256 * 1024;
-    let name = plan_name(folder, shown)?;
-    let stem = name.strip_suffix(".md")?;
-    if stem.is_empty() || name.contains(['/', '\\', ':']) {
+    let name = plan_name(folder, session, shown)?;
+    if name == ".md" || !name.ends_with(".md") || name.contains(['/', '\\', ':']) {
         return None;
     }
     // Some names end with the session. Then it must be this one.
-    let own = stem
-        .strip_suffix(session)
-        .is_some_and(|own| own.ends_with("-of-") && !session.is_empty());
-    if !own && stem.contains("-of-") {
+    if name.contains("-of-") && !names_session(&name, session) {
         return None;
     }
     let path = folder.join(&name);
@@ -315,23 +311,30 @@ fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, Stri
     (!text.trim().is_empty()).then_some((path, text))
 }
 
+fn names_session(name: &str, session: &str) -> bool {
+    !session.is_empty() && name.ends_with(&format!("-of-{session}.md"))
+}
+
 /// The name of the file at a path that can lack its start, such as `…lake.md`.
-fn plan_name(folder: &Path, shown: &str) -> Option<String> {
+fn plan_name(folder: &Path, session: &str, shown: &str) -> Option<String> {
     let end = crate::chat::form::shown(shown);
-    let cut = end.len() < shown.len();
-    if let Some((parent, name)) = end.rsplit_once(['/', '\\']) {
+    let (parent, name) = end.rsplit_once(['/', '\\']).unzip();
+    if end.len() == shown.len() {
         // Plans can be kept elsewhere, where the same name is another file.
-        let same = if cut {
-            folder.to_str()?.ends_with(parent)
-        } else if let Some(rest) = parent.strip_prefix('~') {
-            env::home_dir()?.join(rest.trim_start_matches(['/', '\\'])) == folder
-        } else {
-            Path::new(parent) == folder
+        let parent = parent?;
+        let parent = match parent.strip_prefix('~') {
+            Some(rest) => env::home_dir()?.join(rest.trim_start_matches(['/', '\\'])),
+            None => parent.into(),
         };
-        return same.then(|| name.to_owned());
+        return (parent == folder).then(|| name.unwrap().to_owned());
     }
-    if !cut || end == ".md" {
+    // Nothing shows the folder of a cut path. Only the session can tell that
+    // the file is not an old plan or that of another project.
+    if !names_session(end, session) {
         return None;
+    }
+    if let (Some(parent), Some(name)) = (parent, name) {
+        return folder.to_str()?.ends_with(parent).then(|| name.to_owned());
     }
     let mut found = None;
     for entry in std::fs::read_dir(folder).ok()? {
@@ -879,6 +882,7 @@ mod tests {
         for (name, text) in [
             ("calm-lake-of-f00.md", "# Plan"),
             ("calm-lake-of-f01.md", "# Other"),
+            ("cold-pond-of-f00.md", "# Pond"),
             ("make-plan-old-boat.md", "# Boat"),
             ("make-plan-new-boat.md", "# New"),
         ] {
@@ -891,11 +895,16 @@ mod tests {
         assert_eq!(whole("calm-lake-of-f01.md"), None);
         for (shown, text) in [
             ("~…/calm-lake-of-f00.md", Some("# Plan")),
-            ("~…lans/make-plan-old-boat.md", Some("# Boat")),
-            ("…-f00.md", Some("# Plan")),
-            ("…old-boat.md", Some("# Boat")),
+            ("~…lans/calm-lake-of-f00.md", Some("# Plan")),
+            ("…lake-of-f00.md", Some("# Plan")),
             // Two files end like this.
-            ("…boat.md", None),
+            ("…-of-f00.md", None),
+            // The file could be in another folder.
+            ("…f00.md", None),
+            ("…old-boat.md", None),
+            ("…/make-plan-old-boat.md", None),
+            ("…plans/make-plan-old-boat.md", None),
+            ("~…/other/calm-lake-of-f00.md", None),
             ("…f01.md", None),
             ("….md", None),
             ("…lost.md", None),

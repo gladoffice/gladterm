@@ -63,7 +63,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 ### Files and Editor
 
-- **Open files with GladTerm.** The file manager now [offers GladTerm for files](guide/workspace.md#open-files-with-gladterm) on Linux, macOS and Windows, and you can make it the default for a type yourself. Files open in Editor in the window that you used last. `gladterm edit FILE...` does the same in a shell. On macOS and Windows, nobody has tried this on a real computer yet.
+- **Open files with GladTerm.** The file manager now [offers GladTerm for text files](guide/workspace.md#open-files-with-gladterm) on Linux, macOS and Windows, and you can choose it for any other file or make it the default for a type yourself. Files open in Editor in the window that you used last. `gladterm edit FILE...` does the same in a shell. On macOS and Windows, nobody has tried this on a real computer yet.
 - **See which project you are in.** The address row of Files and Git names the computer, the folder and the branch. Click the computer or press **Alt+P** to [change the project of both](guide/workspace.md#change-the-project-of-files-and-git).
 - **See files as icons, a list or details.** The view button above the address switches between large icons with previews, the tree and [sortable columns](guide/workspace.md#icons-list-and-details). Filter names with **Ctrl+F**, duplicate with **Ctrl+D** and show properties with **Alt+Enter**.
 - **Moving by drag asks first.** The question shows the names, the old folder and the new one. Afterwards, a note offers **Undo**. Drop on the address bar or an empty place to move to the root folder. Standard folders such as Documents have [extra protection](guide/workspace.md#browse-local-folders).

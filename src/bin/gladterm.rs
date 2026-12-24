@@ -788,8 +788,10 @@ fn run(args: &[String]) -> Result<()> {
 fn main() -> ExitCode {
     #[cfg(windows)]
     gladterm_control::keep_handles();
+    let words: Vec<_> = env::args_os().skip(1).collect();
+    let selection = edit::is_selection(&words);
     let args: std::result::Result<Vec<_>, _> =
-        env::args_os().skip(1).map(|s| s.into_string()).collect();
+        words.iter().map(|s| s.clone().into_string()).collect();
     #[cfg(windows)]
     if !args.as_ref().is_ok_and(|args| asks_version(args))
         && let Err(e) = gladterm_control::refuse_elevated()
@@ -800,13 +802,20 @@ fn main() -> ExitCode {
         }
         return ExitCode::from(gladterm_control::ELEVATED_CODE);
     }
-    let result = args
-        .map_err(|_| "GladTerm expects UTF-8 arguments.".into())
-        .and_then(|args| run(&args));
+    let result = if selection {
+        edit::selection(words)
+    } else {
+        args.map_err(|_| "GladTerm expects UTF-8 arguments.".into())
+            .and_then(|args| run(&args))
+    };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
+            #[cfg(target_os = "linux")]
+            if selection && !io::stderr().is_terminal() {
+                edit::notify(&e.to_string());
+            }
             e.downcast_ref::<Failure>()
                 .map_or(ExitCode::FAILURE, |e| ExitCode::from(e.code as u8))
         }

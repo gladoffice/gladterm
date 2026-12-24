@@ -1,8 +1,11 @@
 """Open files the way a file manager does, in a running window and without one."""
 
+import os
 import subprocess as sp
+from pathlib import Path
 
 from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
+from cli_notification import SHOWN, desktop
 from flow import wait, x
 
 WORK = HOME.resolve() / "work"
@@ -70,6 +73,22 @@ def exercise(cli):
     assert code == DENIED, (code, error)
     assert documents() == before
 
+    # A name that is not UTF-8 stops nothing else, and the desktop says so.
+    broken = os.fsencode(folder) + b"/\xff.txt"
+    Path(os.fsdecode(broken)).write_text("text\n")
+    fifth = folder / "five.txt"
+    fifth.write_text("text\n")
+    p = sp.run([APP, broken, fifth], check=False, capture_output=True, timeout=30)
+    assert p.returncode == FAILED and b"UTF-8" in p.stderr, p
+    assert str(fifth) in shown()
+    assert "UTF-8" in SHOWN.get(timeout=12)["body"]
+    sixth = folder / "six.txt"
+    sixth.write_text("text\n")
+    p = cli.result(WORK / "missing", sixth)
+    assert p.returncode == FAILED and "missing" in p.stderr, p
+    assert str(sixth) in shown()
+    assert "missing" in SHOWN.get(timeout=12)["body"]
+
     many = [WORK / f"{n}.txt" for n in range(22)]
     for path in many:
         path.write_text("text\n")
@@ -105,4 +124,5 @@ def exercise(cli):
 
 
 if __name__ == "__main__":
-    main(exercise)
+    with desktop():
+        main(exercise)

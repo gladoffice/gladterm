@@ -38,6 +38,10 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // After a start with only files from Finder, the usual window comes first.
+        if cfg!(target_os = "macos") && reader.is_none() && crate::open_main(cx) {
+            return;
+        }
         self.open_desktop(Open::Program(reader, Launch::default()), w, cx);
     }
     pub(super) fn new_tool_window(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {

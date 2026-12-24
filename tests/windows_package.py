@@ -178,6 +178,8 @@ def test_install(package):
         assert value(rf"Software\Classes\{item}\shell\GladTerm") is None
     command = value(rf"{OPEN_WITH}\shell\open\command")[0]
     assert command == rf'"{APP}\gladterm-start.exe" "%1"', command
+    # Neither a list of types nor a class of its own can make it a default.
+    assert value(rf"{OPEN_WITH}\SupportedTypes") is None
     if PLACEHOLDER:
         file = APP / "licenses/NOTICE.md"
         subprocess.run(command.replace("%1", str(file)), check=True, timeout=30)

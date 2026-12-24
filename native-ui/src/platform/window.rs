@@ -36,13 +36,17 @@ pub fn with_own_title_bar(options: WindowOptions) -> WindowOptions {
 
 /// Show the window in front of other programs and give it the keyboard. On
 /// Wayland this needs the token that the desktop environment gave with a click.
-pub fn raise(token: Option<String>, w: &Window) {
+pub fn raise(token: Option<String>, w: &Window, cx: &gpui::App) {
     #[cfg(target_os = "linux")]
     if let Some(token) = token {
         gpui_platform_linux::use_activation_token(token);
     }
     #[cfg(not(target_os = "linux"))]
     drop(token);
+    // A window comes to the front only within its application.
+    if cfg!(target_os = "macos") {
+        cx.activate(true);
+    }
     w.activate_window();
 }
 

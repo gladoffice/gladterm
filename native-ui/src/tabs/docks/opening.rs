@@ -12,21 +12,34 @@ use gladterm_control::commands::{Failure, FilePath, Nothing, edit::InWindow};
 use gpui::{Context, Task, Window, prelude::*};
 use std::path::PathBuf;
 
-/// Folders and files. A pipe or device could block the Editor.
-fn sort(paths: Vec<PathBuf>) -> Result<(Vec<PathBuf>, Vec<PathBuf>)> {
-    let (mut folders, mut documents) = (Vec::new(), Vec::new());
+/// What a selection holds, and why the first of the others cannot open.
+#[derive(Debug, Default, PartialEq)]
+struct Sorted {
+    folders: Vec<PathBuf>,
+    files: Vec<PathBuf>,
+    error: Option<String>,
+}
+
+/// Look at the disk. A pipe or device could block the Editor.
+fn sort(paths: Vec<PathBuf>) -> Sorted {
+    let mut sorted = Sorted::default();
     for path in paths {
         let found = files::canonicalize(&path).and_then(|real| Ok((real.metadata()?, real)));
-        let (kind, real) =
-            found.map_err(|e| anyhow!(msg("Cannot open {}. {}", &[&path.display(), &e])))?;
-        if kind.is_dir() {
-            folders.push(real);
-        } else {
-            ensure!(kind.is_file(), msg("Cannot open {}.", &[&path.display()]));
-            documents.push(real);
-        }
+        let error = match found {
+            Ok((kind, real)) if kind.is_dir() => {
+                sorted.folders.push(real);
+                continue;
+            }
+            Ok((kind, real)) if kind.is_file() => {
+                sorted.files.push(real);
+                continue;
+            }
+            Ok(_) => msg("Cannot open {}.", &[&path.display()]),
+            Err(e) => msg("Cannot open {}. {}", &[&path.display(), &e]),
+        };
+        sorted.error.get_or_insert(error);
     }
-    Ok((folders, documents))
+    sorted
 }
 
 impl Tabs {
@@ -55,7 +68,6 @@ impl Tabs {
             .filter_map(|text| gladterm_control::commands::edit::local_path(text).ok())
             .map(PathBuf::from)
             .collect();
-        cx.activate(true);
         let _ = main.update(cx, |tabs, w, cx| {
             tabs.open_files(paths, None, w, cx).detach();
         });
@@ -78,7 +90,7 @@ impl Tabs {
         Answer::later(done, cx)
     }
 
-    /// The window also says why it opened nothing. Nobody sees what a file
+    /// The window also says what it did not open. Nobody sees what a file
     /// manager gets as an answer.
     fn open_files(
         &mut self,
@@ -91,15 +103,15 @@ impl Tabs {
         cx.spawn_in(w, async move |tabs, cx| {
             let sorted = sorted.await;
             tabs.update_in(cx, |tabs, w, cx| {
-                window::raise(token, w);
-                let result = match (sorted, tabs.blocked(cx)) {
-                    (Err(e), _) => Err(e),
-                    (_, Some(reason)) => Err(anyhow!(tr(reason))),
-                    (Ok((folders, documents)), None) => {
-                        tabs.show_files(folders, documents, w, cx);
-                        Ok(())
+                window::raise(token, w, cx);
+                let error = match tabs.blocked(cx) {
+                    Some(reason) => Some(tr(reason).to_owned()),
+                    None => {
+                        tabs.show_files(sorted.folders, sorted.files, w, cx);
+                        sorted.error
                     }
                 };
+                let result = error.map_or(Ok(()), |error| Err(anyhow!(error)));
                 if let Err(e) = &result {
                     tabs.show_result(e.to_string(), cx);
                 }
@@ -163,20 +175,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folders_and_files_open_and_anything_else_is_refused() {
+    fn folders_and_files_open_without_what_cannot() {
         let home = tempfile::tempdir().unwrap();
         let home = files::canonicalize(home.path()).unwrap();
         let (folder, file) = (home.join("a folder"), home.join("50% 文件.txt"));
         std::fs::create_dir(&folder).unwrap();
         std::fs::write(&file, "").unwrap();
         files::symlink(&file, home.join("link")).unwrap();
-        let paths = vec![folder.clone(), file.clone(), home.join("link")];
-        assert_eq!(
-            sort(paths).unwrap(),
-            (vec![folder], vec![file.clone(), file.clone()])
-        );
-        assert!(sort(vec![file, home.join("missing")]).is_err());
+        let missing = home.join("missing");
+        let paths = vec![folder.clone(), missing, file.clone(), home.join("link")];
+        let sorted = sort(paths);
+        assert_eq!(sorted.folders, [folder]);
+        assert_eq!(sorted.files, [file.clone(), file]);
+        assert!(sorted.error.unwrap().contains("missing"));
         #[cfg(unix)]
-        assert!(sort(vec!["/dev/null".into()]).is_err());
+        assert!(sort(vec!["/dev/null".into()]).error.is_some());
     }
 }

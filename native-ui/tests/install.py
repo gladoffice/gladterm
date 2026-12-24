@@ -83,7 +83,7 @@ def exercise():
     try:
         icon = home / ".local/share/icons/hicolor/scalable/apps/gladterm.svg"
         entry = desktop.read_text()
-        assert f'Exec="{client}" %F\n' in entry and "MimeType=text/plain;" in entry
+        assert f'Exec="{client}" %F\n' in entry and "\nMimeType=text/plain;\n" in entry
         assert (
             "Icon=gladterm" in entry
             and icon.read_bytes() == (ROOT / "assets/gladterm.svg").read_bytes()

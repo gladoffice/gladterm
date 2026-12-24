@@ -401,6 +401,7 @@ impl Tabs {
             .check_restart(confirming, cx)
             .and_then(|()| self.describe_layouts(true, true, w, cx));
         let temporary = self.temporary && self.other_windows(cx).all(|tabs| tabs.temporary);
+        let files_only = cx.has_global::<crate::MainWindow>();
         let program = program_name("gladterm");
         let mut command = Command::new(self.launchers.clone().unwrap_or_default().join(program));
         command
@@ -415,6 +416,9 @@ impl Tabs {
             command.arg("--restart").arg(&file);
             if temporary {
                 command.arg("--temporary");
+            }
+            if files_only {
+                command.arg("--files");
             }
             for value in confirmed.iter().flat_map(|found| found.ending.args()) {
                 command.arg("--end").arg(value);

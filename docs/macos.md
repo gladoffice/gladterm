@@ -39,7 +39,7 @@ Without Homebrew, use a disk image.
    gladterm --version
    ```
 
-In Finder, **Open With** offers GladTerm for text, pictures and folders. It is not the default for any of them unless you [choose that](guide/workspace.md#open-files-with-gladterm).
+In Finder, **Open With** offers GladTerm for plain text and folders. Use **Other…** for the rest. It is not the default for any of them unless you [choose that](guide/workspace.md#open-files-with-gladterm). If a file started GladTerm, click its icon in the Dock or press **Command+N** to open your usual window with the saved layout.
 
 ### Open an application that is not notarized
 

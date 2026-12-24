@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Pirmiausia užverkite papildinių rodinius. Paleidimas iš naujo jų negrąžina.",
   "The service already is the installed version. A restart does not change it.": "Tarnyba jau yra įdiegta versija. Paleidimas iš naujo jos nekeičia.",
   "Another program runs now. Check the list again.": "Dabar veikia dar viena programa. Dar kartą peržiūrėkite sąrašą.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ši GladTerm kopija visada paleidžia tą pačią versiją. Uždarykite jos langus, atverkite naują versiją ir, jei reikia, ten iš naujo paleiskite tarnybą."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ši GladTerm kopija visada paleidžia tą pačią versiją. Uždarykite jos langus, atverkite naują versiją ir, jei reikia, ten iš naujo paleiskite tarnybą.",
+  "Fold": "Suskleisti",
+  "Unfold": "Išskleisti",
+  "Fold all": "Suskleisti viską",
+  "Unfold all": "Išskleisti viską",
+  "Fold to level 1": "Suskleisti iki 1 lygio",
+  "Fold to level 2": "Suskleisti iki 2 lygio",
+  "Fold to level 3": "Suskleisti iki 3 lygio",
+  "Hide the block around the caret. Run it again for the block outside it.": "Slėpti bloką aplink žymeklį. Paleiskite dar kartą, kad paslėptumėte jį gaubiantį bloką.",
+  "Show the block that is folded at the caret.": "Rodyti ties žymekliu suskleistą bloką.",
+  "Fold all headings and blocks in the document.": "Suskleisti visas dokumento antraštes ir blokus.",
+  "Show all hidden lines in the document.": "Rodyti visas paslėptas dokumento eilutes.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "„Markdown“ faile rodyti antraštes iki šio lygio. Kode suskleisti blokus nuo šio gylio.",
+  "Open a text file in the Editor first": "Pirma atverkite tekstinį failą rengyklėje",
+  "Folding": "Blokų suskleidimas",
+  "Hidden lines: {}": "Paslėptos eilutės: {}"
 }

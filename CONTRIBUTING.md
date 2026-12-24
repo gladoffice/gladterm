@@ -44,7 +44,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |
 | Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
 | Terminal, file and conversation search | `tabs/find.rs`, `tabs/project.rs`, `project_search.rs`, `file_index/manager.rs`, `history.rs`, `history/index.rs` | `search_scope.py`, `project_location.py`, `file_index.py`, `history_search.py` |
-| Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/edit/segment.rs`, `editor/fold.rs` | `file_moves.py`, `file_segments.py`, `file_folds.py`, `git_source.py` |
+| Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/edit/segment.rs`, `editor/fold.rs`, `editor/fold/rules.rs` | `file_moves.py`, `file_segments.py`, `file_folds.py`, `git_source.py` |
 | Commands `gladterm GROUP COMMAND` and permissions of agents | [definitions](control/src/commands/), [rules](control/src/permission.rs), [service](src/commands/), [window](native-ui/src/tabs/control/), [reference](docs/commands.md) | `cargo test --manifest-path control/Cargo.toml`, `cli_*.py` |
 | Settings, keyboard actions and translations | [form layout](native-ui/settings.json), `theme.rs`, `tabs/preferences/catalog.rs`, [actions](control/src/lib.rs), [catalogs](native-ui/locales/) | `preferences.py`, `settings_search.py`, `language.py` |
 | Update notices | `update.rs`, `tabs/updates.rs`, `platform/install.rs` | `updates.py`, [all package formats](.github/workflows/updates.yml) |

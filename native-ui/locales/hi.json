@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "पहले प्लगइन के दृश्य बंद करें। रीस्टार्ट उन्हें वापस नहीं लाता।",
   "The service already is the installed version. A restart does not change it.": "सेवा पहले से इंस्टॉल किया गया संस्करण है। रीस्टार्ट से वह नहीं बदलता।",
   "Another program runs now. Check the list again.": "अब एक और प्रोग्राम चल रहा है। सूची फिर से देखें।",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm की यह कॉपी हमेशा वही संस्करण शुरू करती है। इसकी विंडो बंद करें, फिर नया संस्करण खोलें और ज़रूरत हो तो वहाँ सेवा रीस्टार्ट करें।"
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm की यह कॉपी हमेशा वही संस्करण शुरू करती है। इसकी विंडो बंद करें, फिर नया संस्करण खोलें और ज़रूरत हो तो वहाँ सेवा रीस्टार्ट करें।",
+  "Fold": "समेटें",
+  "Unfold": "खोलें",
+  "Fold all": "सभी समेटें",
+  "Unfold all": "सभी खोलें",
+  "Fold to level 1": "स्तर 1 तक समेटें",
+  "Fold to level 2": "स्तर 2 तक समेटें",
+  "Fold to level 3": "स्तर 3 तक समेटें",
+  "Hide the block around the caret. Run it again for the block outside it.": "कर्सर के आसपास का ब्लॉक छिपाएँ। उसके बाहर के ब्लॉक के लिए फिर से चलाएँ।",
+  "Show the block that is folded at the caret.": "कर्सर पर समेटा हुआ ब्लॉक दिखाएँ।",
+  "Fold all headings and blocks in the document.": "दस्तावेज़ के सभी शीर्षक और ब्लॉक समेटें।",
+  "Show all hidden lines in the document.": "दस्तावेज़ की सभी छिपी पंक्तियाँ दिखाएँ।",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown में इस स्तर तक के शीर्षक दिखाएँ। कोड में इस गहराई से ब्लॉक समेटें।",
+  "Open a text file in the Editor first": "पहले संपादक में कोई टेक्स्ट फ़ाइल खोलें",
+  "Folding": "ब्लॉक समेटना",
+  "Hidden lines: {}": "छिपी पंक्तियाँ: {}"
 }

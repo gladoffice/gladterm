@@ -129,7 +129,7 @@ impl Draft {
 }
 
 impl Buffer {
-    fn follow_file(&mut self, other: &Self) {
+    pub(super) fn follow_file(&mut self, other: &Self) {
         let mut tree = other.text.file().clone();
         if let Some(mark) = &other.mark {
             tree.replace(mark.range.clone(), &mark.replaced);
@@ -142,8 +142,7 @@ impl Buffer {
         });
         self.cancel_composition();
         self.extra.clear();
-        self.folds.clear();
-        self.text = super::Text::File(tree);
+        self.swap_file(tree);
         self.history.clone_from(&other.history);
         self.history.typing = None;
         let valid = |at| {
@@ -191,8 +190,7 @@ impl Buffer {
             typing,
             before.0 == before.1,
         );
-        self.folds.clear();
-        self.text = super::Text::File(tree);
+        self.swap_file(tree);
         (self.anchor, self.head) = after;
     }
 
@@ -242,11 +240,7 @@ impl Buffer {
         self.extra.clear();
         match &mut edit.change {
             Change::File { tree, revision, .. } => {
-                let super::Text::File(current) = &mut self.text else {
-                    unreachable!()
-                };
-                self.folds.clear();
-                std::mem::swap(current, tree);
+                *tree = self.swap_file(tree.clone());
                 std::mem::swap(&mut self.history.revision, revision);
             }
             Change::Input {

@@ -48,7 +48,7 @@ impl Buffer {
         Some(place.map_or(span.end, |(i, _)| span.start + i))
     }
 
-    fn line_start(&self, line: usize) -> Option<usize> {
+    pub(super) fn line_start(&self, line: usize) -> Option<usize> {
         self.text.line_start(line.checked_sub(1)?)
     }
 
@@ -176,20 +176,6 @@ impl Draft {
     /// The byte at a line and column as the status bar counts them.
     pub(crate) fn offset_of(&self, line: usize, column: usize) -> Option<usize> {
         self.buffer.offset_of(line, column)
-    }
-
-    /// Fold or unfold the block that starts at a line. False if there is none.
-    pub(crate) fn set_fold(
-        &mut self,
-        line: usize,
-        folded: bool,
-        w: &Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(at) = self.buffer.line_start(line) else {
-            return false;
-        };
-        self.buffer.fold_at(at).is_ok() == folded || self.toggle_fold(at, w, cx)
     }
 
     pub(crate) fn caret_line_reference(&self) -> (usize, usize) {

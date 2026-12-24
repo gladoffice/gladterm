@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Sulge esmalt pluginate vaated. Taaskäivitamine ei too neid tagasi.",
   "The service already is the installed version. A restart does not change it.": "Teenus on juba paigaldatud versioon. Taaskäivitamine seda ei muuda.",
   "Another program runs now. Check the list again.": "Nüüd töötab teine programm. Vaata loend uuesti üle.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "See GladTermi koopia käivitab alati sama versiooni. Sulge selle aknad, ava uus versioon ja taaskäivita vajaduse korral teenus seal."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "See GladTermi koopia käivitab alati sama versiooni. Sulge selle aknad, ava uus versioon ja taaskäivita vajaduse korral teenus seal.",
+  "Fold": "Ahenda",
+  "Unfold": "Laienda",
+  "Fold all": "Ahenda kõik",
+  "Unfold all": "Laienda kõik",
+  "Fold to level 1": "Ahenda tasemeni 1",
+  "Fold to level 2": "Ahenda tasemeni 2",
+  "Fold to level 3": "Ahenda tasemeni 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Peida kursorit ümbritsev plokk. Käivita uuesti, et peita seda ümbritsev plokk.",
+  "Show the block that is folded at the caret.": "Näita kursori juures ahendatud plokki.",
+  "Fold all headings and blocks in the document.": "Ahenda kõik dokumendi pealkirjad ja plokid.",
+  "Show all hidden lines in the document.": "Näita kõiki dokumendi peidetud ridu.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownis näita pealkirju kuni selle tasemeni. Koodis ahenda plokid alates sellest sügavusest.",
+  "Open a text file in the Editor first": "Ava esmalt redaktoris tekstifail",
+  "Folding": "Ahendamine",
+  "Hidden lines: {}": "Peidetud ridu: {}"
 }

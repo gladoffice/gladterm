@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Sluit eerst de weergaven van plug-ins. Een herstart brengt ze niet terug.",
   "The service already is the installed version. A restart does not change it.": "De service is al de geïnstalleerde versie. Een herstart verandert die niet.",
   "Another program runs now. Check the list again.": "Er draait nu nog een programma. Controleer de lijst opnieuw.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Deze kopie van GladTerm start altijd dezelfde versie. Sluit de vensters, open de nieuwe versie en herstart daar zo nodig de service."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Deze kopie van GladTerm start altijd dezelfde versie. Sluit de vensters, open de nieuwe versie en herstart daar zo nodig de service.",
+  "Fold": "Inklappen",
+  "Unfold": "Uitklappen",
+  "Fold all": "Alles inklappen",
+  "Unfold all": "Alles uitklappen",
+  "Fold to level 1": "Inklappen tot niveau 1",
+  "Fold to level 2": "Inklappen tot niveau 2",
+  "Fold to level 3": "Inklappen tot niveau 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Verberg het blok rond de cursor. Voer dit nogmaals uit voor het blok daaromheen.",
+  "Show the block that is folded at the caret.": "Toon het blok dat bij de cursor is ingeklapt.",
+  "Fold all headings and blocks in the document.": "Klap alle koppen en blokken in het document in.",
+  "Show all hidden lines in the document.": "Toon alle verborgen regels in het document.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Toon in Markdown de koppen tot en met dit niveau. Klap in code blokken in vanaf deze diepte.",
+  "Open a text file in the Editor first": "Open eerst een tekstbestand in de Editor",
+  "Folding": "In- en uitklappen",
+  "Hidden lines: {}": "Verborgen regels: {}"
 }

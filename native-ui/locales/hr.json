@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Najprije zatvorite prikaze dodataka. Ponovno pokretanje ih ne vraća.",
   "The service already is the installed version. A restart does not change it.": "Servis je već instalirana verzija. Ponovno pokretanje je ne mijenja.",
   "Another program runs now. Check the list again.": "Sada radi još jedan program. Ponovno provjerite popis.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ova kopija GladTerma uvijek pokreće istu verziju. Zatvorite njezine prozore, otvorite novu verziju i po potrebi ondje ponovno pokrenite servis."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ova kopija GladTerma uvijek pokreće istu verziju. Zatvorite njezine prozore, otvorite novu verziju i po potrebi ondje ponovno pokrenite servis.",
+  "Fold": "Sažmi",
+  "Unfold": "Proširi",
+  "Fold all": "Sažmi sve",
+  "Unfold all": "Proširi sve",
+  "Fold to level 1": "Sažmi do razine 1",
+  "Fold to level 2": "Sažmi do razine 2",
+  "Fold to level 3": "Sažmi do razine 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Sakrij blok oko pokazivača. Pokrenite ponovno za blok koji ga okružuje.",
+  "Show the block that is folded at the caret.": "Prikaži blok koji je sažet kod pokazivača.",
+  "Fold all headings and blocks in the document.": "Sažmi sve naslove i blokove u dokumentu.",
+  "Show all hidden lines in the document.": "Prikaži sve skrivene retke u dokumentu.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "U Markdownu prikaži naslove do ove razine. U kodu sažmi blokove od ove dubine.",
+  "Open a text file in the Editor first": "Prvo otvorite tekstnu datoteku u uređivaču",
+  "Folding": "Sažimanje",
+  "Hidden lines: {}": "Skriveni reci: {}"
 }

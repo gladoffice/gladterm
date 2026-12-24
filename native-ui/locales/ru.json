@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Сначала закройте панели плагинов. Перезапуск их не вернёт.",
   "The service already is the installed version. A restart does not change it.": "Служба уже соответствует установленной версии. Перезапуск её не изменит.",
   "Another program runs now. Check the list again.": "Теперь работает другая программа. Проверьте список ещё раз.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Эта копия GladTerm всегда запускает одну и ту же версию. Закройте её окна, откройте новую версию и при необходимости перезапустите службу там."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Эта копия GladTerm всегда запускает одну и ту же версию. Закройте её окна, откройте новую версию и при необходимости перезапустите службу там.",
+  "Fold": "Свернуть",
+  "Unfold": "Развернуть",
+  "Fold all": "Свернуть всё",
+  "Unfold all": "Развернуть всё",
+  "Fold to level 1": "Свернуть до уровня 1",
+  "Fold to level 2": "Свернуть до уровня 2",
+  "Fold to level 3": "Свернуть до уровня 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Скрыть блок вокруг курсора. Повторите, чтобы скрыть внешний блок.",
+  "Show the block that is folded at the caret.": "Показать блок, свёрнутый в строке курсора.",
+  "Fold all headings and blocks in the document.": "Свернуть все заголовки и блоки в документе.",
+  "Show all hidden lines in the document.": "Показать все скрытые строки в документе.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "В Markdown показать заголовки до этого уровня. В коде свернуть блоки начиная с этой глубины.",
+  "Open a text file in the Editor first": "Сначала откройте текстовый файл в редакторе",
+  "Folding": "Сворачивание",
+  "Hidden lines: {}": "Скрыто строк: {}"
 }

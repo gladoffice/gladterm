@@ -2992,7 +2992,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: layout
 ```
@@ -3013,6 +3013,7 @@ Permission: layout
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3041,7 +3042,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: layout
 ```
@@ -3062,6 +3063,7 @@ Permission: layout
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3093,7 +3095,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: layout
 ```
@@ -3114,6 +3116,7 @@ Permission: layout
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3212,7 +3215,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: input
 ```
@@ -3233,6 +3236,7 @@ Permission: input
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3256,7 +3260,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: input
 ```
@@ -3277,6 +3281,7 @@ Permission: input
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3285,31 +3290,28 @@ Permission: input
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
 
-#### editor set
+#### editor fold
 
 ```text
-Usage: gladterm editor set [PATH] [--wrap ON] [--preview ON] [--language NAME] [--zoom SIZE] [--fold LINE] [--unfold LINE] [--page PAGE] [--untitled] [--view N] [OPTIONS]
-Change how a document is shown. --wrap applies to all Editors.
+Usage: gladterm editor fold [LINE] [--all] [--level N] [--file PATH] [--untitled] [--view N] [OPTIONS]
+Fold a block. Without LINE, fold the innermost open block around the cursor.
 
-While somebody works in that Editor, --preview, --page and --fold are refused.
+Markdown folds by headings, code by indentation. A cursor in hidden lines moves to their header. Refused while somebody edits in that Editor, unless you add --focus.
 
 Arguments
-  PATH                     Open document. Without it, the one that the view shows.
-  --wrap ON                Wrap long lines. One of on, off.
-  --preview ON             Show the preview of Markdown, pictures, PDF and archives. Off shows the text or the bytes in hex. One of on, off.
-  --language NAME          Language for the colors, such as Rust, Text, or auto.
-  --zoom SIZE              Size of a picture: width, pane, or percent of its original size.
-  --fold LINE              Fold the block that starts at this line.
-  --unfold LINE            Unfold the block that starts at this line.
-  --page PAGE              Page of a PDF, or first, previous, next or last. The words also turn the pages of a large file.
+  LINE                     First line of the block, from 1.
+  --all                    Fold all blocks.
+  --level N                Fold the blocks from this level down and unfold the others. In Markdown, show the headings up to level N.
+  --file PATH              Open document. Without it, the one that the view shows.
   --untitled               The document without a name.
   --view N                 Number of an Editor view.
 
 Options
   --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: layout
 ```
@@ -3330,6 +3332,109 @@ Permission: layout
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
+| `language` | Language for the colors |
+| `encoding` | Text encoding for the next save |
+| `page` | Page of a PDF |
+| `pages` | Number of pages of a PDF |
+| `page_start` | First byte of the loaded page of a large file |
+| `size` | Size of a large file in bytes |
+| `error` | Message, for example about a failed save |
+
+#### editor unfold
+
+```text
+Usage: gladterm editor unfold [LINE] [--all] [--file PATH] [--untitled] [--view N] [OPTIONS]
+Unfold the block that starts at LINE, or at the line of the cursor.
+
+Refused while somebody edits in that Editor, unless you add --focus.
+
+Arguments
+  LINE                     First line of the block, from 1.
+  --all                    Unfold all blocks.
+  --file PATH              Open document. Without it, the one that the view shows.
+  --untitled               The document without a name.
+  --view N                 Number of an Editor view.
+
+Options
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `view` | Number of the Editor view, for --view |
+| `tab` | Tab with the view, from 1 |
+| `dock` | Dock with the view: left, right or bottom |
+| `visible` | Whether the view is on the screen. A hidden view loads its file when it is shown |
+| `path` | The file. None for a document that has no name yet |
+| `current` | Whether the view shows this document |
+| `temporary` | Whether the next opened file takes the place of this one |
+| `unsaved` | Whether it has edits that are not in the file |
+| `saving` | Whether it is being saved |
+| `shows` | text, hex, picture, preview, message, or unloaded |
+| `line` | Line of the cursor, from 1. In a large file it counts within the loaded page |
+| `column` | Column of the cursor in characters, from 1 |
+| `lines` | Number of lines, or of lines in the loaded page |
+| `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
+| `language` | Language for the colors |
+| `encoding` | Text encoding for the next save |
+| `page` | Page of a PDF |
+| `pages` | Number of pages of a PDF |
+| `page_start` | First byte of the loaded page of a large file |
+| `size` | Size of a large file in bytes |
+| `error` | Message, for example about a failed save |
+
+#### editor set
+
+```text
+Usage: gladterm editor set [PATH] [--wrap ON] [--preview ON] [--language NAME] [--zoom SIZE] [--page PAGE] [--untitled] [--view N] [OPTIONS]
+Change how a document is shown. --wrap applies to all Editors.
+
+While somebody works in that Editor, --preview and --page are refused.
+
+Arguments
+  PATH                     Open document. Without it, the one that the view shows.
+  --wrap ON                Wrap long lines. One of on, off.
+  --preview ON             Show the preview of Markdown, pictures, PDF and archives. Off shows the text or the bytes in hex. One of on, off.
+  --language NAME          Language for the colors, such as Rust, Text, or auto.
+  --zoom SIZE              Size of a picture: width, pane, or percent of its original size.
+  --page PAGE              Page of a PDF, or first, previous, next or last. The words also turn the pages of a large file.
+  --untitled               The document without a name.
+  --view N                 Number of an Editor view.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `view` | Number of the Editor view, for --view |
+| `tab` | Tab with the view, from 1 |
+| `dock` | Dock with the view: left, right or bottom |
+| `visible` | Whether the view is on the screen. A hidden view loads its file when it is shown |
+| `path` | The file. None for a document that has no name yet |
+| `current` | Whether the view shows this document |
+| `temporary` | Whether the next opened file takes the place of this one |
+| `unsaved` | Whether it has edits that are not in the file |
+| `saving` | Whether it is being saved |
+| `shows` | text, hex, picture, preview, message, or unloaded |
+| `line` | Line of the cursor, from 1. In a large file it counts within the loaded page |
+| `column` | Column of the cursor in characters, from 1 |
+| `lines` | Number of lines, or of lines in the loaded page |
+| `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3357,7 +3462,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: input
 ```
@@ -3378,6 +3483,7 @@ Permission: input
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3403,7 +3509,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: layout
 ```
@@ -3424,6 +3530,7 @@ Permission: layout
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3448,7 +3555,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: input
 ```
@@ -3469,6 +3576,7 @@ Permission: input
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3494,7 +3602,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: input
 ```
@@ -3515,6 +3623,7 @@ Permission: input
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3540,7 +3649,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: manage
 ```
@@ -3561,6 +3670,7 @@ Permission: manage
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
@@ -3603,7 +3713,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
 
 Permission: layout
 ```
@@ -3624,6 +3734,7 @@ Permission: layout
 | `column` | Column of the cursor in characters, from 1 |
 | `lines` | Number of lines, or of lines in the loaded page |
 | `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
 | `language` | Language for the colors |
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |

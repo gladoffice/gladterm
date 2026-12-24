@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Cierra primero las vistas de complementos. Un reinicio no las recupera.",
   "The service already is the installed version. A restart does not change it.": "El servicio ya es la versión instalada. Un reinicio no la cambia.",
   "Another program runs now. Check the list again.": "Ahora se ejecuta otro programa. Revisa la lista de nuevo.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Esta copia de GladTerm siempre inicia la misma versión. Cierra sus ventanas, abre la versión nueva y reinicia allí el servicio si hace falta."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Esta copia de GladTerm siempre inicia la misma versión. Cierra sus ventanas, abre la versión nueva y reinicia allí el servicio si hace falta.",
+  "Fold": "Contraer",
+  "Unfold": "Expandir",
+  "Fold all": "Contraer todo",
+  "Unfold all": "Expandir todo",
+  "Fold to level 1": "Contraer hasta el nivel 1",
+  "Fold to level 2": "Contraer hasta el nivel 2",
+  "Fold to level 3": "Contraer hasta el nivel 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Oculta el bloque alrededor del cursor. Repite la acción para el bloque que lo contiene.",
+  "Show the block that is folded at the caret.": "Muestra el bloque contraído en la línea del cursor.",
+  "Fold all headings and blocks in the document.": "Contrae todos los títulos y bloques del documento.",
+  "Show all hidden lines in the document.": "Muestra todas las líneas ocultas del documento.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "En Markdown, muestra los títulos hasta este nivel. En código, contrae los bloques desde esta profundidad.",
+  "Open a text file in the Editor first": "Abre primero un archivo de texto en el Editor",
+  "Folding": "Plegado",
+  "Hidden lines: {}": "Líneas ocultas: {}"
 }

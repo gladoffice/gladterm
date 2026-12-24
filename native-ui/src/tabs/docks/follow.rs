@@ -311,6 +311,7 @@ impl Tabs {
             && !views.read(cx).address_composing(cx)
             && let Some(cmd) = self.keys.lookup(&e.keystroke)
             && !cmd.is_grid()
+            && !cmd.is_editor()
             // The key of New folder.
             && !(cmd == gladterm_control::Action::NewWindow && matches_shortcut(e, "Ctrl+Shift+N"))
         {

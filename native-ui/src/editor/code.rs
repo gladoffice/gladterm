@@ -4,9 +4,9 @@ mod structure;
 use super::{Buffer, Draft};
 use crate::views::data::syntax;
 use gpui::{
-    App, AppContext, Bounds, Context, HighlightStyle, Pixels, SharedString, Styled, StyledText,
-    Task, TextAlign, TextLayout, TextSystem, Window, canvas, combine_highlights, fill, font, point,
-    px, rgb, size,
+    App, AppContext, Bounds, Context, CursorStyle, HighlightStyle, Hitbox, HitboxBehavior, Pixels,
+    SharedString, Styled, StyledText, Task, TextAlign, TextLayout, TextSystem, Window, canvas,
+    combine_highlights, fill, font, point, px, rgb, size,
 };
 use std::{ops::Range, sync::Arc, time::Duration};
 
@@ -23,9 +23,14 @@ pub(super) struct Code {
     spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     task: Option<Task<()>>,
     pub(super) pending_fold: Option<Task<()>>,
+    pub(super) outline: super::fold::Outline,
     pub(super) hover: bool,
     _preferences: gpui::Subscription,
 }
+
+/// The distances of the arrows and of the divider from the text.
+pub(super) const ARROW: Pixels = px(26.);
+pub(super) const NUMBERS: Pixels = px(8.);
 
 pub(super) struct Gutter {
     first: (usize, bool),
@@ -35,11 +40,51 @@ pub(super) struct Gutter {
     base: usize,
     start: usize,
     indent: usize,
-    candidates: Option<crop::Rope>,
+    candidates: Option<super::fold::Candidates>,
     collapsed: Vec<usize>,
 }
 
+/// An arrow beside a line number. The hitbox is the area that takes a click.
+pub(super) struct Arrow {
+    closed: bool,
+    hitbox: Hitbox,
+}
+
 impl Gutter {
+    /// Find the arrows of the visible lines before painting, for the cursor.
+    pub(super) fn arrows(
+        &self,
+        layout: &TextLayout,
+        view: Bounds<Pixels>,
+        left: Pixels,
+        window: &mut Window,
+    ) -> Vec<Arrow> {
+        let mut arrows = Vec::new();
+        if self.candidates.is_none() && self.collapsed.is_empty() {
+            return arrows;
+        }
+        let height = layout.line_height();
+        let mut y = layout.bounds().top();
+        for (i, line) in layout.line_layouts().iter().enumerate() {
+            if y >= view.bottom() {
+                break;
+            }
+            let row = self.first.0 + i;
+            if y + height > view.top() && (i != 0 || !self.first.1) {
+                let closed = self.collapsed.binary_search(&row).is_ok();
+                if closed || self.candidates.as_ref().is_some_and(|c| c.contains(row)) {
+                    let area = Bounds::new(point(left - ARROW, y), size(ARROW - NUMBERS, height));
+                    arrows.push(Arrow {
+                        closed,
+                        hitbox: window.insert_hitbox(area, HitboxBehavior::Normal),
+                    });
+                }
+            }
+            y += line.size(height).height;
+        }
+        arrows
+    }
+
     fn paint_changes(&self, row: usize, bounds: Bounds<Pixels>, light: bool, w: &mut Window) {
         if let Some((mark, color)) = change_mark(&self.changes, row, self.last, bounds, light) {
             w.paint_quad(fill(mark, rgb(color)));
@@ -207,7 +252,7 @@ pub(super) fn paint_gutter(
         window.paint_quad(fill(gutter, rgb(colors.background.0)));
     }
     let divider = Bounds::new(
-        point(left - px(8.), view.top()),
+        point(left - NUMBERS, view.top()),
         size(px(1.), view.size.height),
     );
     window.paint_quad(fill(divider, style.color.opacity(0.16)));
@@ -257,42 +302,6 @@ pub(super) fn paint_gutter(
         }
         if show_label {
             let row = first.0 + i;
-            let closed = gutter.collapsed.binary_search(&row).is_ok();
-            if closed
-                || gutter
-                    .candidates
-                    .as_ref()
-                    .is_some_and(|text| super::fold::candidate(text, row))
-            {
-                let (name, data) = if closed {
-                    (
-                        "chevron-right",
-                        include_bytes!("../../../assets/lucide/chevron-right.svg").as_slice(),
-                    )
-                } else {
-                    (
-                        "chevron-down",
-                        include_bytes!("../../../assets/lucide/chevron-down.svg").as_slice(),
-                    )
-                };
-                let bounds = Bounds::new(
-                    point(left - px(26.), y + (height - px(16.)) / 2.),
-                    size(px(16.), px(16.)),
-                );
-                let color = if closed || bounds.contains(&window.mouse_position()) {
-                    colors.active_line_number
-                } else {
-                    colors.line_number
-                };
-                window.paint_svg(
-                    bounds,
-                    name.into(),
-                    Some(data),
-                    Default::default(),
-                    rgb(color.0).into(),
-                    cx,
-                )?;
-            }
             let label = (row + 1).to_string();
             let mut run = style.to_run(label.len());
             let active = (y..next).contains(&caret_y);
@@ -310,6 +319,45 @@ pub(super) fn paint_gutter(
             number.paint(origin, height, TextAlign::Left, None, window, cx)?;
         }
         y = next;
+    }
+    Ok(())
+}
+
+pub(super) fn paint_arrows(
+    arrows: &[Arrow],
+    left: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> anyhow::Result<()> {
+    let colors = cx.global::<crate::theme::Preferences>().code();
+    for Arrow { closed, hitbox } in arrows {
+        let (name, data) = if *closed {
+            (
+                "chevron-right",
+                include_bytes!("../../../assets/lucide/chevron-right.svg").as_slice(),
+            )
+        } else {
+            (
+                "chevron-down",
+                include_bytes!("../../../assets/lucide/chevron-down.svg").as_slice(),
+            )
+        };
+        let top = hitbox.bounds.top() + (hitbox.bounds.size.height - px(16.)) / 2.;
+        let bounds = Bounds::new(point(left - ARROW, top), size(px(16.), px(16.)));
+        let color = if *closed || hitbox.bounds.contains(&window.mouse_position()) {
+            colors.active_line_number
+        } else {
+            colors.line_number
+        };
+        window.set_cursor_style(CursorStyle::PointingHand, hitbox);
+        window.paint_svg(
+            bounds,
+            name.into(),
+            Some(data),
+            Default::default(),
+            rgb(color.0).into(),
+            cx,
+        )?;
     }
     Ok(())
 }
@@ -338,7 +386,7 @@ impl Draft {
             base: code.base,
             start,
             indent: code.structure.indent,
-            candidates: code.hover.then(|| rope.clone()),
+            candidates: code.hover.then(|| self.candidates()),
             collapsed: self.buffer.folds[self.buffer.folds.partition_point(|f| f.header < start)..]
                 .iter()
                 .take_while(|f| f.header < end)
@@ -417,6 +465,7 @@ impl Draft {
             spans: Vec::new(),
             task: None,
             pending_fold: None,
+            outline: Default::default(),
             hover: false,
             _preferences: cx.observe_global::<crate::theme::Preferences>(|draft, cx| {
                 draft.reveal = true;
@@ -448,6 +497,7 @@ impl Draft {
         cx: &mut Context<Self>,
     ) {
         let code = self.code.as_mut().unwrap();
+        code.pending_fold.take();
         code.language = language;
         code.spans.clear();
         code.schedule(false, cx);
@@ -519,6 +569,7 @@ impl Code {
         // in steps so ordinary scrolling doesn't submit a new parse per frame.
         if edited {
             self.pending_fold.take();
+            self.outline.edited(text.len(), at);
             self.caret.set(None);
         }
         const STEP: usize = 32 * 1024;

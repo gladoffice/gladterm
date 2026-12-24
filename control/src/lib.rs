@@ -138,6 +138,15 @@ catalog! {
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
     }
+    "Editor" => {
+        Fold "editor.fold" "Fold" "Hide the block around the caret. Run it again for the block outside it." ["ctrl-{"];
+        Unfold "editor.unfold" "Unfold" "Show the block that is folded at the caret." ["ctrl-}"];
+        FoldAll "editor.fold_all" "Fold all" "Fold all headings and blocks in the document." [];
+        UnfoldAll "editor.unfold_all" "Unfold all" "Show all hidden lines in the document." [];
+        FoldLevel1 "editor.fold_level_1" "Fold to level 1" "In Markdown, show the headings up to this level. In code, fold blocks from this depth." [];
+        FoldLevel2 "editor.fold_level_2" "Fold to level 2" "In Markdown, show the headings up to this level. In code, fold blocks from this depth." [];
+        FoldLevel3 "editor.fold_level_3" "Fold to level 3" "In Markdown, show the headings up to this level. In code, fold blocks from this depth." [];
+    }
     "Terminal" => {
         Find "terminal.find" "Search in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];
         ClearScrollback "terminal.clear_scrollback" "Clear scrollback" "Delete this session’s earlier rows for everyone. Keep the live screen." [];
@@ -179,6 +188,11 @@ catalog! {
 }
 
 impl Action {
+    /// The Editor owns these keys only while its text has the focus.
+    pub fn is_editor(self) -> bool {
+        self.spec().group == "Editor"
+    }
+
     pub fn is_grid(self) -> bool {
         use Action::*;
         matches!(

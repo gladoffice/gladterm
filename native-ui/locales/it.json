@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Chiudi prima le viste dei plugin. Un riavvio non le ripristina.",
   "The service already is the installed version. A restart does not change it.": "Il servizio è già la versione installata. Un riavvio non la cambia.",
   "Another program runs now. Check the list again.": "Ora è in esecuzione un altro programma. Controlla di nuovo l’elenco.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Questa copia di GladTerm avvia sempre la stessa versione. Chiudi le sue finestre, apri la nuova versione e, se serve, riavvia lì il servizio."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Questa copia di GladTerm avvia sempre la stessa versione. Chiudi le sue finestre, apri la nuova versione e, se serve, riavvia lì il servizio.",
+  "Fold": "Comprimi",
+  "Unfold": "Espandi",
+  "Fold all": "Comprimi tutto",
+  "Unfold all": "Espandi tutto",
+  "Fold to level 1": "Comprimi fino al livello 1",
+  "Fold to level 2": "Comprimi fino al livello 2",
+  "Fold to level 3": "Comprimi fino al livello 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Nasconde il blocco intorno al cursore. Ripeti l’azione per il blocco che lo contiene.",
+  "Show the block that is folded at the caret.": "Mostra il blocco compresso alla riga del cursore.",
+  "Fold all headings and blocks in the document.": "Comprime tutti i titoli e i blocchi del documento.",
+  "Show all hidden lines in the document.": "Mostra tutte le righe nascoste del documento.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "In Markdown mostra i titoli fino a questo livello. Nel codice comprime i blocchi da questa profondità.",
+  "Open a text file in the Editor first": "Prima apri un file di testo nell’Editor",
+  "Folding": "Compressione dei blocchi",
+  "Hidden lines: {}": "Righe nascoste: {}"
 }

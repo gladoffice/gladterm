@@ -73,6 +73,31 @@ def exercise(cli):
     assert not cli.json("editor", "revert", a, "--discard")["unsaved"]
     assert a.read_text().endswith("four\n")
 
+    # Folding. In Markdown a level keeps the headings above it.
+    text = "# One\n## Two\ntext\n### Three\ntext\n# Last\n```\n# text\n```\n"
+    c = ROOT / "c.md"
+    c.write_text(text)
+    cli.json("file", "open", c, "--keep")
+    cli.json("editor", "show", c, "--focus")
+    cli.text("pane", "focus", "--pane", before)
+    assert cli.json("editor", "fold", "--all", "--file", c)["folds"] == 5
+    assert cli.json("editor", "unfold", 1, "--file", c)["folds"] == 4
+    assert cli.json("editor", "unfold", "--all", "--file", c)["folds"] == 0
+    assert cli.json("editor", "fold", "--level", 2, "--file", c)["folds"] == 2
+    cli.json("editor", "unfold", "--all", "--file", c)
+    cli.json("editor", "goto", 5, "--file", c)
+    document = cli.json("editor", "fold", "--file", c)
+    assert (document["folds"], document["line"]) == (1, 4), document
+    cli.fails(FAILED, "editor", "fold", 3, "--file", c)
+    cli.fails(FAILED, "editor", "unfold", 1, "--file", c)
+    cli.fails(USAGE, "editor", "fold", 1, "--all", "--file", c)
+    cli.fails(USAGE, "editor", "fold", "--level", 0, "--file", c)
+    # Reading the file again keeps the fold.
+    c.write_text("new\n" + text)
+    cli.json("editor", "revert", c)
+    assert cli.json("editor", "show", c)["folds"] == 1
+    cli.text("editor", "close", c)
+
     # View options.
     assert cli.json("editor", "set", b, "--preview", "on")["shows"] == "preview"
     assert cli.json("editor", "set", b, "--preview", "off")["shows"] == "text"

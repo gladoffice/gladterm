@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Najpierw zamknij widoki wtyczek. Ponowne uruchomienie ich nie przywraca.",
   "The service already is the installed version. A restart does not change it.": "Usługa jest już zainstalowaną wersją. Ponowne uruchomienie jej nie zmienia.",
   "Another program runs now. Check the list again.": "Działa teraz inny program. Sprawdź listę ponownie.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ta kopia GladTerm zawsze uruchamia tę samą wersję. Zamknij jej okna, otwórz nową wersję i w razie potrzeby uruchom tam ponownie usługę."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ta kopia GladTerm zawsze uruchamia tę samą wersję. Zamknij jej okna, otwórz nową wersję i w razie potrzeby uruchom tam ponownie usługę.",
+  "Fold": "Zwiń",
+  "Unfold": "Rozwiń",
+  "Fold all": "Zwiń wszystko",
+  "Unfold all": "Rozwiń wszystko",
+  "Fold to level 1": "Zwiń do poziomu 1",
+  "Fold to level 2": "Zwiń do poziomu 2",
+  "Fold to level 3": "Zwiń do poziomu 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Ukryj blok wokół kursora. Uruchom ponownie, aby ukryć blok, który go otacza.",
+  "Show the block that is folded at the caret.": "Pokaż blok zwinięty przy kursorze.",
+  "Fold all headings and blocks in the document.": "Zwiń wszystkie nagłówki i bloki w dokumencie.",
+  "Show all hidden lines in the document.": "Pokaż wszystkie ukryte wiersze w dokumencie.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "W Markdownie pokaż nagłówki do tego poziomu. W kodzie zwiń bloki od tej głębokości.",
+  "Open a text file in the Editor first": "Najpierw otwórz plik tekstowy w edytorze",
+  "Folding": "Zwijanie",
+  "Hidden lines: {}": "Ukryte wiersze: {}"
 }

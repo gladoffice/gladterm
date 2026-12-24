@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Închide mai întâi vizualizările extensiilor. O repornire nu le readuce.",
   "The service already is the installed version. A restart does not change it.": "Serviciul este deja versiunea instalată. O repornire nu o schimbă.",
   "Another program runs now. Check the list again.": "Acum rulează alt program. Verifică din nou lista.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Această copie GladTerm pornește mereu aceeași versiune. Închide-i ferestrele, deschide versiunea nouă și repornește serviciul acolo, dacă este nevoie."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Această copie GladTerm pornește mereu aceeași versiune. Închide-i ferestrele, deschide versiunea nouă și repornește serviciul acolo, dacă este nevoie.",
+  "Fold": "Restrânge",
+  "Unfold": "Extinde",
+  "Fold all": "Restrânge tot",
+  "Unfold all": "Extinde tot",
+  "Fold to level 1": "Restrânge până la nivelul 1",
+  "Fold to level 2": "Restrânge până la nivelul 2",
+  "Fold to level 3": "Restrânge până la nivelul 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Ascunde blocul din jurul cursorului. Rulează din nou pentru blocul care îl conține.",
+  "Show the block that is folded at the caret.": "Afișează blocul restrâns la cursor.",
+  "Fold all headings and blocks in the document.": "Restrânge toate titlurile și blocurile din document.",
+  "Show all hidden lines in the document.": "Afișează toate liniile ascunse din document.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "În Markdown, afișează titlurile până la acest nivel. În cod, restrânge blocurile de la această adâncime.",
+  "Open a text file in the Editor first": "Deschide mai întâi un fișier text în Editor",
+  "Folding": "Restrângerea blocurilor",
+  "Hidden lines: {}": "Linii ascunse: {}"
 }

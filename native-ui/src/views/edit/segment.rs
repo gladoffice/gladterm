@@ -195,7 +195,9 @@ impl Edit {
         let text = self.document.original.borrow().text.clone().unwrap();
         code.update(cx, |draft, cx| {
             let language = draft.code_language().0;
-            *draft = Draft::code(text, name.to_owned(), draft.focus.clone(), cx);
+            let new = Draft::code(text, name.to_owned(), draft.focus.clone(), cx);
+            let old = std::mem::replace(draft, new);
+            draft.keep_folds(&old);
             if language.is_some() {
                 draft.set_code_language(language, cx);
             }

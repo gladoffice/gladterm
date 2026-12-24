@@ -1,11 +1,13 @@
 use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
 use crate::{
-    chat_view::TextEdit,
+    chat_view::{Folding, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, shortcut, tr},
+    tabs::Tabs,
     theme::Preferences,
     views::Related,
 };
+use gladterm_control::Action;
 use gpui::{
     App, Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
 };
@@ -24,6 +26,7 @@ pub(super) enum Command {
     Related,
     Save,
     Wrap,
+    Fold(Folding),
 }
 
 /// Wrap long lines in all Editors.
@@ -82,6 +85,24 @@ impl Views {
         let wrapping = cx.global::<Preferences>().editor_wrap;
         let can_save = !edit.document.saving.get() && edit.dirty(cx);
         let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));
+        let folded = draft.folds() > 0;
+        let keys = w.root::<Tabs>().flatten();
+        let mut folding = Menu::new(e.position, vec![]);
+        for spec in Action::ALL {
+            let Some(what) = Folding::from_action(spec.action) else {
+                continue;
+            };
+            let enabled = match what {
+                Folding::Unfold(_) | Folding::UnfoldAll => folded,
+                _ => has_text,
+            };
+            let key = keys.as_ref().map(|t| t.read(cx).key_label(spec.action));
+            folding.push(
+                tr(spec.title),
+                key.unwrap_or_default(),
+                enabled.then_some(Command::Fold(what)),
+            );
+        }
         let mut menu = Menu::wide(e.position);
         menu.group([
             ("Undo", "Ctrl+Z", action(draft.can_undo(), TextEdit::Undo)),
@@ -132,6 +153,7 @@ impl Views {
         menu.group([("Save", "Ctrl+S", can_save.then_some(Command::Save))]);
         menu.push(tr("Wrap lines"), shortcut(WRAP), Some(Command::Wrap))
             .checked = wrapping;
+        menu.submenu(tr("Folding"), folding);
         edit.menu = Some(menu);
         cx.notify();
     }
@@ -238,7 +260,49 @@ impl Views {
                     edit.error = Some(e);
                 }
             }
+            Some(Command::Fold(what)) => {
+                if let Buffer::Code(code) = &edit.buffer {
+                    code.update(cx, |draft, cx| draft.fold(what, w, cx));
+                }
+            }
             None => {}
         }
+    }
+
+    /// Whether this Editor shows text that can fold.
+    pub(crate) fn can_fold(&self) -> bool {
+        !self.show_preview
+            && self
+                .current_edit()
+                .is_some_and(|edit| matches!(edit.buffer, Buffer::Code(_)))
+    }
+
+    /// Run an action of the group Editor.
+    pub(crate) fn run_fold(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
+        let what = Folding::from_action(action).map(Command::Fold);
+        self.edit_command(what, w, cx);
+    }
+
+    /// The same for a key. The text needs the focus and no open menu.
+    pub(crate) fn fold_key(
+        &mut self,
+        action: Action,
+        held: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(edit) = self.current_edit().filter(|_| self.can_fold()) else {
+            return false;
+        };
+        let Buffer::Code(code) = &edit.buffer else {
+            return false;
+        };
+        if edit.menu.is_some() || !code.read(cx).focus.is_focused(w) || edit.composing(cx) {
+            return false;
+        }
+        if !held {
+            self.run_fold(action, w, cx);
+        }
+        true
     }
 }

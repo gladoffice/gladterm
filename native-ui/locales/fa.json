@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "ابتدا نماهای افزونه‌ها را ببندید. راه‌اندازی دوباره آن‌ها را بازنمی‌گرداند.",
   "The service already is the installed version. A restart does not change it.": "سرویس از قبل همان نسخهٔ نصب‌شده است. راه‌اندازی دوباره آن را تغییر نمی‌دهد.",
   "Another program runs now. Check the list again.": "اکنون برنامهٔ دیگری در حال اجراست. فهرست را دوباره بررسی کنید.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "این نسخه از GladTerm همیشه همان ویرایش را اجرا می‌کند. پنجره‌های آن را ببندید، سپس ویرایش جدید را باز کنید و در صورت نیاز سرویس را آنجا دوباره راه‌اندازی کنید."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "این نسخه از GladTerm همیشه همان ویرایش را اجرا می‌کند. پنجره‌های آن را ببندید، سپس ویرایش جدید را باز کنید و در صورت نیاز سرویس را آنجا دوباره راه‌اندازی کنید.",
+  "Fold": "تا کردن",
+  "Unfold": "باز کردن",
+  "Fold all": "تا کردن همه",
+  "Unfold all": "باز کردن همه",
+  "Fold to level 1": "تا کردن تا سطح 1",
+  "Fold to level 2": "تا کردن تا سطح 2",
+  "Fold to level 3": "تا کردن تا سطح 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "بلوک پیرامون مکان‌نما را پنهان می‌کند. برای بلوک بیرونی آن دوباره اجرا کنید.",
+  "Show the block that is folded at the caret.": "بلوک تاشده در محل مکان‌نما را نشان می‌دهد.",
+  "Fold all headings and blocks in the document.": "همهٔ عنوان‌ها و بلوک‌های سند را تا می‌کند.",
+  "Show all hidden lines in the document.": "همهٔ خط‌های پنهان سند را نشان می‌دهد.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "در Markdown عنوان‌ها را تا این سطح نشان می‌دهد. در کد بلوک‌ها را از این عمق تا می‌کند.",
+  "Open a text file in the Editor first": "ابتدا یک فایل متنی را در ویرایشگر باز کنید",
+  "Folding": "تا کردن بلوک‌ها",
+  "Hidden lines: {}": "خط‌های پنهان: {}"
 }

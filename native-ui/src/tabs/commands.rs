@@ -3,9 +3,9 @@ use super::{
     Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
     search_window::Request,
 };
-use crate::views::{Kind, Mode as LookMode};
+use crate::views::{Kind, Mode as LookMode, Views};
 use gladterm_control::Action as Cmd;
-use gpui::{App, Context, KeyDownEvent, Keystroke, Modifiers, Window};
+use gpui::{App, Context, Entity, KeyDownEvent, Keystroke, Modifiers, Window};
 
 impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
@@ -121,6 +121,11 @@ impl Tabs {
         let Some(cmd) = self.keys.lookup(k) else {
             return false;
         };
+        if cmd.is_editor() {
+            return self
+                .focused_views(w, cx)
+                .is_some_and(|v| v.update(cx, |v, cx| v.fold_key(cmd, e.is_held, w, cx)));
+        }
         if dock
             && (!matches!(
                 cmd,
@@ -206,7 +211,17 @@ impl Tabs {
         self.connect(None, placement, w, cx);
     }
 
+    /// The last used Editor of this window, if it shows text.
+    fn text_editor(&self, cx: &App) -> Option<(Item, Entity<Views>)> {
+        let item = self.views_of(Kind::Editor).into_iter().next()?;
+        let view = self.editor(&item)?;
+        view.read(cx).can_fold().then_some((item, view))
+    }
+
     pub(super) fn command_unavailable(&self, cmd: Cmd, cx: &App) -> Option<&'static str> {
+        if cmd.is_editor() && self.text_editor(cx).is_some() {
+            return None;
+        }
         self.unavailable(cmd, self.active_page().map(|(_, p)| p.read(cx)))
     }
 
@@ -222,6 +237,10 @@ impl Tabs {
             | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates
             | TabMenu | PaneMenu => {
                 return None;
+            }
+            // A terminal keeps these keys for its program.
+            Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => {
+                return Some("Open a text file in the Editor first");
             }
             Permission => {
                 return (!self.question_open()).then_some("No agent is asking for permission.");
@@ -438,6 +457,12 @@ impl Tabs {
                 self.open_tool(self.builtin(kind), w, cx);
             }
             Find => self.find(w, cx),
+            Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => {
+                if let Some((item, view)) = self.text_editor(cx) {
+                    self.open_tool(item, w, cx);
+                    view.update(cx, |v, cx| v.run_fold(cmd, w, cx));
+                }
+            }
 
             NewWindow => self.new_program_window(None, w, cx),
             Minimize => w.minimize_window(),

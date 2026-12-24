@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Luk først plugin-visningerne. En genstart bringer dem ikke tilbage.",
   "The service already is the installed version. A restart does not change it.": "Tjenesten er allerede den installerede version. En genstart ændrer den ikke.",
   "Another program runs now. Check the list again.": "Et andet program kører nu. Se listen igennem igen.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Denne kopi af GladTerm starter altid den samme version. Luk dens vinduer, åbn den nye version, og genstart om nødvendigt tjenesten der."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Denne kopi af GladTerm starter altid den samme version. Luk dens vinduer, åbn den nye version, og genstart om nødvendigt tjenesten der.",
+  "Fold": "Fold sammen",
+  "Unfold": "Fold ud",
+  "Fold all": "Fold alt sammen",
+  "Unfold all": "Fold alt ud",
+  "Fold to level 1": "Fold sammen til niveau 1",
+  "Fold to level 2": "Fold sammen til niveau 2",
+  "Fold to level 3": "Fold sammen til niveau 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Skjul blokken omkring markøren. Kør igen for blokken uden om den.",
+  "Show the block that is folded at the caret.": "Vis blokken, der er foldet sammen ved markøren.",
+  "Fold all headings and blocks in the document.": "Fold alle overskrifter og blokke i dokumentet sammen.",
+  "Show all hidden lines in the document.": "Vis alle skjulte linjer i dokumentet.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "I Markdown vises overskrifterne til og med dette niveau. I kode foldes blokke sammen fra denne dybde.",
+  "Open a text file in the Editor first": "Åbn først en tekstfil i Editor",
+  "Folding": "Foldning",
+  "Hidden lines: {}": "Skjulte linjer: {}"
 }

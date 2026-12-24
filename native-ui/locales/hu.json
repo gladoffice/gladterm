@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Előbb zárja be a bővítmények nézeteit. Az újraindítás nem hozza vissza őket.",
   "The service already is the installed version. A restart does not change it.": "A szolgáltatás már a telepített verzió. Az újraindítás nem változtat rajta.",
   "Another program runs now. Check the list again.": "Most egy másik program is fut. Ellenőrizze újra a listát.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "A GladTerm e példánya mindig ugyanazt a verziót indítja. Zárja be az ablakait, nyissa meg az új verziót, és szükség esetén ott indítsa újra a szolgáltatást."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "A GladTerm e példánya mindig ugyanazt a verziót indítja. Zárja be az ablakait, nyissa meg az új verziót, és szükség esetén ott indítsa újra a szolgáltatást.",
+  "Fold": "Összecsukás",
+  "Unfold": "Kibontás",
+  "Fold all": "Összes összecsukása",
+  "Unfold all": "Összes kibontása",
+  "Fold to level 1": "Összecsukás a(z) 1. szintig",
+  "Fold to level 2": "Összecsukás a(z) 2. szintig",
+  "Fold to level 3": "Összecsukás a(z) 3. szintig",
+  "Hide the block around the caret. Run it again for the block outside it.": "A kurzor körüli blokk elrejtése. Futtassa újra az azt körülvevő blokkhoz.",
+  "Show the block that is folded at the caret.": "A kurzornál összecsukott blokk megjelenítése.",
+  "Fold all headings and blocks in the document.": "A dokumentum összes címsorának és blokkjának összecsukása.",
+  "Show all hidden lines in the document.": "A dokumentum összes rejtett sorának megjelenítése.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownban a címsorok megjelenítése eddig a szintig. Kódban a blokkok összecsukása ettől a mélységtől.",
+  "Open a text file in the Editor first": "Előbb nyisson meg egy szövegfájlt a Szerkesztőben",
+  "Folding": "Blokkok összecsukása",
+  "Hidden lines: {}": "Rejtett sorok: {}"
 }

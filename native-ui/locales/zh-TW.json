@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "請先關閉外掛檢視。重啟不會恢復它們。",
   "The service already is the installed version. A restart does not change it.": "服務已經是安裝的版本。重啟不會改變版本。",
   "Another program runs now. Check the list again.": "現在有其他程式在執行。請重新檢查列表。",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "這份GladTerm總是啟動同一版本。請關閉它的視窗，然後開啟新版本，並在需要時在那裡重啟服務。"
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "這份GladTerm總是啟動同一版本。請關閉它的視窗，然後開啟新版本，並在需要時在那裡重啟服務。",
+  "Fold": "摺疊",
+  "Unfold": "展開",
+  "Fold all": "全部摺疊",
+  "Unfold all": "全部展開",
+  "Fold to level 1": "摺疊到第1級",
+  "Fold to level 2": "摺疊到第2級",
+  "Fold to level 3": "摺疊到第3級",
+  "Hide the block around the caret. Run it again for the block outside it.": "隱藏游標所在的程式碼塊。再次執行會隱藏外層程式碼塊。",
+  "Show the block that is folded at the caret.": "顯示在游標處摺疊的程式碼塊。",
+  "Fold all headings and blocks in the document.": "摺疊文件中的所有標題和程式碼塊。",
+  "Show all hidden lines in the document.": "顯示文件中所有隱藏的行。",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "在Markdown中顯示到此級別的標題。在程式碼中從此深度開始摺疊程式碼塊。",
+  "Open a text file in the Editor first": "請先在編輯器中開啟一個文本檔案",
+  "Folding": "摺疊",
+  "Hidden lines: {}": "隱藏的行數：{}"
 }

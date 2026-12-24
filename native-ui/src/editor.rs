@@ -35,6 +35,7 @@ mod viewport;
 #[path = "editor/wrap.rs"]
 mod wrap;
 pub(crate) use code::Snapshot;
+pub(crate) use fold::Folding;
 use motion::Motion;
 pub(crate) use stage::Stage;
 use storage::Text;
@@ -856,12 +857,12 @@ impl Draft {
                         if this.code.is_some()
                             && let Some((_, layout, _)) = this.layout_at(event.position)
                             && event.position.x
-                                < layout.bounds().left() - this.scroll.offset().x - px(8.)
+                                < layout.bounds().left() - this.scroll.offset().x - code::NUMBERS
                             && event.position.y >= layout.bounds().top()
                             && event.position.y < layout.bounds().bottom()
                         {
                             let left = layout.bounds().left() - this.scroll.offset().x;
-                            if event.position.x >= left - px(26.)
+                            if event.position.x >= left - code::ARROW
                                 && this
                                     .position(this.buffer.whole_line(index).start)
                                     .is_some_and(|(p, h)| {

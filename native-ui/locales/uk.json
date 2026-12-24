@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Спочатку закрийте панелі додатків. Перезапуск їх не поверне.",
   "The service already is the installed version. A restart does not change it.": "Служба вже відповідає встановленій версії. Перезапуск її не змінить.",
   "Another program runs now. Check the list again.": "Тепер працює інша програма. Перевірте список ще раз.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ця копія GladTerm завжди запускає ту саму версію. Закрийте її вікна, відкрийте нову версію й за потреби перезапустіть службу там."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ця копія GladTerm завжди запускає ту саму версію. Закрийте її вікна, відкрийте нову версію й за потреби перезапустіть службу там.",
+  "Fold": "Згорнути",
+  "Unfold": "Розгорнути",
+  "Fold all": "Згорнути все",
+  "Unfold all": "Розгорнути все",
+  "Fold to level 1": "Згорнути до рівня 1",
+  "Fold to level 2": "Згорнути до рівня 2",
+  "Fold to level 3": "Згорнути до рівня 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Сховати блок навколо курсора. Повторіть, щоб сховати зовнішній блок.",
+  "Show the block that is folded at the caret.": "Показати блок, згорнутий у рядку курсора.",
+  "Fold all headings and blocks in the document.": "Згорнути всі заголовки й блоки в документі.",
+  "Show all hidden lines in the document.": "Показати всі приховані рядки в документі.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "У Markdown показати заголовки до цього рівня. У коді згорнути блоки від цієї глибини.",
+  "Open a text file in the Editor first": "Спочатку відкрийте текстовий файл у редакторі",
+  "Folding": "Згортання",
+  "Hidden lines: {}": "Приховано рядків: {}"
 }

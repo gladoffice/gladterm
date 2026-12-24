@@ -1631,5 +1631,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Najprej zaprite poglede vtičnikov. Vnovični zagon jih ne vrne.",
   "The service already is the installed version. A restart does not change it.": "Storitev je že nameščena različica. Vnovični zagon je ne spremeni.",
   "Another program runs now. Check the list again.": "Zdaj teče še en program. Znova preverite seznam.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ta kopija GladTerm vedno zažene isto različico. Zaprite njena okna, odprite novo različico in po potrebi tam znova zaženite storitev."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Ta kopija GladTerm vedno zažene isto različico. Zaprite njena okna, odprite novo različico in po potrebi tam znova zaženite storitev.",
+  "Fold": "Strni",
+  "Unfold": "Razširi",
+  "Fold all": "Strni vse",
+  "Unfold all": "Razširi vse",
+  "Fold to level 1": "Strni do ravni 1",
+  "Fold to level 2": "Strni do ravni 2",
+  "Fold to level 3": "Strni do ravni 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Skrij blok okoli kazalca. Zaženite znova za blok, ki ga obdaja.",
+  "Show the block that is folded at the caret.": "Pokaži blok, ki je strnjen pri kazalcu.",
+  "Fold all headings and blocks in the document.": "Strni vse naslove in bloke v dokumentu.",
+  "Show all hidden lines in the document.": "Pokaži vse skrite vrstice v dokumentu.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "V Markdownu pokaži naslove do te ravni. V kodi strni bloke od te globine.",
+  "Open a text file in the Editor first": "Najprej odprite besedilno datoteko v urejevalniku",
+  "Folding": "Strnjevanje",
+  "Hidden lines: {}": "Skrite vrstice: {}"
 }

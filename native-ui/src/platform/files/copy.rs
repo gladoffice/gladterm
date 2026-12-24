@@ -64,11 +64,7 @@ fn written_since(input: &File, before: &Metadata) -> io::Result<bool> {
 /// A network drive can report a full disk or a lost connection only when the
 /// data leaves this computer. Closing the file would hide that error.
 fn confirm(copy: &File, slow: bool) -> io::Result<()> {
-    // On macOS sync_all needs F_FULLFSYNC, which network drives can lack.
-    if slow {
-        rustix::fs::fsync(copy)?;
-    }
-    Ok(())
+    if slow { super::sync(copy) } else { Ok(()) }
 }
 
 // Some filesystems cannot store a time. The contents still matter more.

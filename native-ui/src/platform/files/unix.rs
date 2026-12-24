@@ -110,6 +110,25 @@ pub fn lock_to_save(file: &File) -> Result<(), fs::TryLockError> {
     }
 }
 
+/// Whether a file system lacks the full sync of macOS. Any other error means
+/// that the contents may be lost.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn sync_unsupported(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::ENOTSUP | libc::ENOTTY | libc::EINVAL)
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_missing_full_sync_allows_the_plain_one() {
+    let unsupported = |code| sync_unsupported(&io::Error::from_raw_os_error(code));
+    assert!([libc::ENOTSUP, libc::ENOTTY, libc::EINVAL].map(unsupported) == [true; 3]);
+    let lost = [libc::EIO, libc::ENOSPC, libc::EDQUOT, libc::ENOTCONN];
+    assert!(lost.map(unsupported) == [false; 4]);
+}
+
 /// Put a finished file in the place of one that may be open.
 pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
     file.persist(target)?;

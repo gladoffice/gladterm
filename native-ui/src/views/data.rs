@@ -739,7 +739,7 @@ fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<
         let written = source
             .chunks()
             .try_for_each(|chunk| file.write_all(chunk))
-            .and_then(|()| file.sync_all())
+            .and_then(|()| files::sync(&file))
             .and_then(|()| file.info());
         if written.is_err() {
             let _ = fs::remove_file(target);
@@ -800,7 +800,7 @@ fn persist(
             paged::copy(&mut current, temp.as_file_mut(), page.end..page.total)?;
         }
         temp.as_file().set_permissions(metadata.permissions())?;
-        temp.as_file().sync_all()?;
+        files::sync(temp.as_file())?;
         let replacement = temp.as_file().info()?;
 
         // Compare again after staging. An uncooperative writer may still race rename.

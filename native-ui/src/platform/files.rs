@@ -40,6 +40,18 @@ pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// Wait until the contents of a file are stored, and report late write errors.
+pub fn sync(file: &fs::File) -> io::Result<()> {
+    let result = file.sync_all();
+    // On macOS sync_all asks the drive to empty its cache as well. Network
+    // drives can lack that.
+    #[cfg(target_os = "macos")]
+    if result.as_ref().is_err_and(unix::sync_unsupported) {
+        return Ok(rustix::fs::fsync(file)?);
+    }
+    result
+}
+
 /// Where a new picture goes.
 #[derive(Clone, Debug)]
 pub enum Place {

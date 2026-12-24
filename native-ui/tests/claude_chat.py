@@ -313,7 +313,7 @@ def environment(home, port, binary):
     project = home / "demo"
     project.mkdir()
     (home / "bin").mkdir()
-    (home / "bin" / "claude").symlink_to(binary)
+    (home / "bin" / "claude").symlink_to(Path(binary).absolute())
     (home / ".claude.json").write_text(
         json.dumps(
             {

@@ -195,9 +195,10 @@ def exercise():
                     return visible(api.call("poll", id=tab, after=0, wait=0))
 
                 wait("project prompt", lambda: "ready>" in output(sid))
-                x("type", "cat example && cd /tmp")
+                x("type", "cat example && cd /tmp && echo $((9*9))")
                 x("key", "Return")
                 wait("project file", lambda: "only in project" in output(sid))
+                wait("moved to /tmp", lambda: "\n81\n" in output(sid))
                 x("key", "ctrl+shift+t")
                 wait("new tab", lambda: len(api.call("list")["sessions"]) == 2)
                 wait("new prompt", lambda: "ready>" in output(sid + 1))
@@ -208,11 +209,11 @@ def exercise():
                         and terminal_active()
                     ),
                 )
-                x("type", "cat example")
+                x("type", "pwd")
                 x("key", "Return")
                 wait(
-                    "same launch directory",
-                    lambda: "only in project" in output(sid + 1),
+                    "current directory of the first tab",
+                    lambda: "\n/tmp\n" in output(sid + 1),
                 )
             for tab in (sid, sid + 1):
                 run(client, "close", str(tab))

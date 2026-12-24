@@ -261,6 +261,10 @@ def test_previous(package, previous):
     with zipfile.ZipFile(package.archive) as archive:
         programs = {name: archive.read(f"{package.name}/{name}") for name in FILES}
 
+    def running():
+        # The rest of a line tells whether a window shows the session.
+        return [line.split()[:3] for line in cli("list").splitlines()]
+
     def is_new():
         return all((APP / name).read_bytes() == data for name, data in programs.items())
 
@@ -271,7 +275,7 @@ def test_previous(package, previous):
         wait("the earlier window", desktops, 60)
         wait("a session", lambda: services() and cli("list"))
         time.sleep(5)
-        listed = cli("list")
+        listed = running()
         if sessions == "end":
             close_desktop()
         package.install(f"/SESSIONS={sessions}")
@@ -279,9 +283,9 @@ def test_previous(package, previous):
         assert settings.read_text() == text
         if sessions == "keep":
             # The new programs work with the service of the earlier build.
-            assert cli("list") == listed
+            assert running() == listed
             close_desktop()
-            assert cli("list") == listed
+            assert running() == listed
         else:
             assert not services()
         os.startfile(SHORTCUT)

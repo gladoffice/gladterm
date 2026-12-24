@@ -321,7 +321,16 @@ impl Session {
             }
             // Flushing makes held output visible. Publish it and exit in the
             // same reactor turn, with no await before the revision changes.
-            owner.draw(|screen| screen.flush());
+            while !owner.closed.get() {
+                if owner.behind() {
+                    task::yield_now().await;
+                    owner.catch_up();
+                } else if owner.updating() {
+                    owner.end_update();
+                } else {
+                    break;
+                }
+            }
             owner
                 .exit
                 .replace(Some(result.err().map_or(status, |e| e.to_string())));
@@ -400,19 +409,27 @@ impl Session {
         let watcher = task::spawn_local(async move {
             launcher.exited().await;
             if let Some(s) = session.upgrade() {
-                if let Some(pty) = s.inline_pty.take() {
+                if let Some(pty) = s.inline_master() {
                     // The launcher has reaped the agent. Its last screen update
                     // can still be readable when the launcher exits. One
                     // read returns about 4 KiB. A surviving descendant can keep
                     // writing, so stop at a limit.
                     let mut left: usize = 256 * 1024;
-                    while left > 0
-                        && let Ok(n @ 1..) = s.read_output::<16384>(pty.master.get_ref())
-                    {
-                        // The agent has gone, so nobody waits for these replies.
-                        s.replies.queue.borrow_mut().clear();
-                        left = left.saturating_sub(n)
+                    loop {
+                        if s.behind() {
+                            // Replies still go to the terminal of the agent.
+                            task::yield_now().await;
+                            s.catch_up();
+                        } else if left > 0
+                            && let Ok(n @ 1..) = s.read_output::<16384>(pty.get_ref())
+                        {
+                            left = left.saturating_sub(n)
+                        } else {
+                            break;
+                        }
                     }
+                    // The agent has gone, so nobody waits for its replies.
+                    s.inline_pty.take();
                     s.switch_input();
                 }
                 s.events.take();
@@ -446,15 +463,59 @@ impl Session {
 
     async fn wait_for_close(&self) {
         while !self.closed.get() {
+            if self.behind() {
+                self.catch_up();
+                task::yield_now().await;
+                continue;
+            }
             let deadline = self.screen.borrow().sync_deadline();
             tokio::select! {
                 _ = self.wake.notified() => {}
-                _ = sync_timer(deadline) => {
-                    self.draw(|screen| screen.flush());
-                    self.bump();
-                }
+                _ = sync_timer(deadline) => self.end_update(),
             }
         }
+    }
+
+    /// Whether output that has been read still waits for its turn.
+    fn behind(&self) -> bool {
+        self.screen.borrow().behind()
+    }
+
+    /// Parse more of the output that was too much for one turn.
+    fn catch_up(&self) {
+        self.draw(|screen| screen.feed(&[]));
+        self.drawn();
+    }
+
+    fn end_update(&self) {
+        self.draw(|screen| screen.flush());
+        self.drawn();
+    }
+
+    /// Publish what was drawn, but never the first part of an update.
+    fn drawn(&self) {
+        if !self.screen.borrow().torn() {
+            self.bump()
+        }
+    }
+
+    /// Whether a synchronized update is not on the screen or only a part of it.
+    fn updating(&self) -> bool {
+        let screen = self.screen.borrow();
+        screen.sync_deadline().is_some() || screen.torn()
+    }
+
+    /// Wait for the rest of an update that takes several turns.
+    async fn whole(&self, until: Instant) -> bool {
+        while self.screen.borrow().torn() && !self.closed.get() {
+            if timeout_at(until.into(), self.changed.notified())
+                .await
+                .is_err()
+            {
+                return false;
+            }
+        }
+        true
     }
 
     /// Change the screen and tell the listeners what programs reported.
@@ -530,7 +591,7 @@ impl Session {
         let mut buf = [MaybeUninit::<u8>::uninit(); N];
         let data = pty::read(pty, &mut buf)?;
         if !data.is_empty() {
-            self.draw(|screen| screen.advance(data));
+            self.draw(|screen| screen.feed(data));
         }
         Ok(data.len())
     }
@@ -547,14 +608,12 @@ impl Session {
             let pty = inline.as_deref().unwrap_or(shell);
             let deadline = self.screen.borrow().sync_deadline();
             let writing = !self.replies.queue.borrow().is_empty();
+            let behind = self.behind();
             tokio::select! {
                 // A PTY switch invalidates both parked I/O operations.
                 biased;
                 _ = self.wake.notified() => {}
-                _ = sync_timer(deadline) => {
-                    self.draw(|screen| screen.flush());
-                    self.bump();
-                }
+                _ = sync_timer(deadline) => self.end_update(),
                 result = pty.async_io(Interest::WRITABLE, |mut file| {
                     file.write(self.replies.queue.borrow().as_slices().0)
                 }), if writing => {
@@ -567,6 +626,8 @@ impl Session {
                         Err(e) => return Err(e),
                     }
                 }
+                // Read no more before this is done, so that the program waits.
+                _ = std::future::ready(()), if behind => self.catch_up(),
                 // Keep full reads for a lone producer and isolated redraws.
                 // Competing streams take shorter turns until the backlog drains.
                 result = pty.async_io(Interest::READABLE, |file| {
@@ -599,7 +660,7 @@ impl Session {
                     if ended {
                         break;
                     }
-                    self.bump();
+                    self.drawn();
                 }
             }
             // A permanently readable PTY must not starve other sessions.
@@ -651,7 +712,11 @@ impl Session {
     }
 
     pub fn look(&self) -> Option<crate::rules::Look> {
-        let mut look = self.screen.borrow().look()?;
+        let screen = self.screen.borrow();
+        if screen.torn() {
+            return None;
+        }
+        let mut look = screen.look()?;
         look.seq = self.seq.get();
         Some(look)
     }
@@ -739,7 +804,7 @@ impl Session {
 
     pub fn capture(&self, seq: u64, start: usize) -> io::Result<Vec<u8>> {
         let screen = self.screen.borrow();
-        if seq != self.seq.get() || screen.sync_deadline().is_some() {
+        if seq != self.seq.get() || self.updating() {
             return Err(io::Error::other(
                 "Output changed. Take the screenshot again.",
             ));
@@ -749,12 +814,12 @@ impl Session {
     }
 
     pub fn transcript(&self) -> io::Result<Vec<u8>> {
-        let screen = self.screen.borrow();
-        if screen.sync_deadline().is_some() {
+        if self.updating() {
             return Err(io::Error::other(
                 "Screen update in progress. Refresh the search.",
             ));
         }
+        let screen = self.screen.borrow();
         #[derive(serde::Serialize)]
         struct Transcript {
             seq: u64,
@@ -797,13 +862,16 @@ impl Session {
     pub fn reset(&self) {
         self.draw(|screen| {
             screen.flush();
-            screen.advance(b"\x1bc");
+            screen.feed(b"\x1bc");
         });
-        self.bump();
+        if self.behind() {
+            self.wake.notify_one();
+        }
+        self.drawn();
     }
 
     pub fn clear_scrollback(&self) -> io::Result<()> {
-        if self.screen.borrow().sync_deadline().is_some() {
+        if self.updating() {
             return Err(io::Error::other(
                 "Screen update in progress. Try clearing scrollback again.",
             ));
@@ -838,8 +906,19 @@ impl Session {
             )
             .await;
         }
+        // Who has a frame keeps it. Others soon get what there is.
+        let known = (1..=self.seq.get()).contains(&after);
+        let until = if known {
+            Instant::now() + Duration::from_millis(wait.min(1000))
+        } else {
+            soon()
+        };
+        let whole = self.whole(until).await;
         if self.closed.get() {
             return Err(io::Error::other("session closed"));
+        }
+        if known && !whole {
+            return Ok(None);
         }
         // A program can turn echo off or on without any output. Look while
         // somebody waits for this screen anyway.
@@ -920,9 +999,7 @@ impl Session {
             ));
         }
         if expected.is_some_and(|seq| {
-            seq != self.seq.get()
-                || self.screen.borrow().sync_deadline().is_some()
-                || !self.replies.queue.borrow().is_empty()
+            seq != self.seq.get() || self.updating() || !self.replies.queue.borrow().is_empty()
         }) {
             return Err(io::Error::other(
                 "screen changed; review the new frame before pasting",

@@ -190,7 +190,11 @@ fn malformed_output_never_breaks_the_screen() {
                     }
                     1 => screen.scroll(delta),
                     2 => screen.clear_scrollback().unwrap(),
-                    3 | 4 => screen.flush(),
+                    3 | 4 => {
+                        screen.flush();
+                        // Finish what takes more than one turn.
+                        screen.advance(b"")
+                    }
                     5 => _ = screen.compact_if_idle(1),
                     _ => {}
                 }

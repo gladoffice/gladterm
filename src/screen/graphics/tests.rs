@@ -136,6 +136,7 @@ fn unused_sixel_pictures_are_freed_with_the_scrollback() {
     }
     let before = vt.graphics.searches;
     vt.flush();
+    vt.advance(b"");
     assert_eq!(vt.graphics.searches - before, 1);
     // The newest pictures are the ones that stay.
     let shown = vt.frame(1, None).unwrap().terminal.images.len();

@@ -94,7 +94,6 @@ impl Syntax {
             text.push('\n');
         }
         let index = self.used;
-        self.used += 1;
         if let Some(code) = self.previous.get(index)
             && std::ptr::eq(config, code.grammar)
             && code.source == text
@@ -102,6 +101,7 @@ impl Syntax {
             for (line, spans) in lines.iter_mut().zip(&code.spans) {
                 line.spans.clone_from(spans);
             }
+            self.used += 1;
             return;
         }
         let parser = self.parser.get_or_insert_with(Highlighter::new);
@@ -136,6 +136,8 @@ impl Syntax {
         } else {
             self.previous[index] = code;
         }
+        // Text that failed has no entry, so the next one takes this place.
+        self.used += 1;
     }
 }
 

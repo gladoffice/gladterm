@@ -797,6 +797,45 @@ signal.pause()
                 self.fail("closed application was not reaped")
             time.sleep(0.01)
 
+    def test_costly_output_blocks_neither_requests_nor_closing(self):
+        busy = """
+import os
+input()
+data = b"\\x1b[?2026h" + b"\\x1b#8" * %d + b"\\x1b[2J\\x1b[Hafter\\x1b[?2026l"
+while data:
+    data = data[os.write(1, data):]
+input()
+"""
+        self.spawn('print("before", end="", flush=True)' + busy % 5000, 400, 200)
+        seq = self.wait_for("before")["seq"]
+        self.type_bytes(b"\r")
+        deadline = time.monotonic() + 30
+        slowest, shown = 0, "before"
+        while shown != "after":
+            self.assertLess(time.monotonic(), deadline)
+            start = time.monotonic()
+            self.assertIn("sessions", self.rpc("list"))
+            slowest = max(slowest, time.monotonic() - start)
+            frame = self.rpc("poll", id=self.sid, after=seq, wait=20)
+            if "lines" in frame:
+                seq, shown = frame["seq"], visible(frame).strip()
+                # Ghostty parses an update while it arrives and shows it when
+                # that takes too long.
+                if os.getenv("GLADTERM_ENGINE") != "ghostty":
+                    self.assertIn(shown, ("before", "after"))
+        self.assertLess(slowest, 0.5)
+        self.rpc("close", id=self.sid)
+
+        pid = self.spawn('print("ready", end="", flush=True)' + busy % 1000000, 400, 200)
+        self.wait_for("ready")
+        self.type_bytes(b"\r")
+        time.sleep(1)
+        start = time.monotonic()
+        self.assertIn("ok", self.rpc("close", id=self.sid))
+        while alive(pid):
+            self.assertLess(time.monotonic() - start, 2)
+            time.sleep(0.01)
+
     def test_redirected_job_finishes_its_file_without_a_terminal(self):
         log = Path(self.path).parent / "build.log"
         self.spawn("""

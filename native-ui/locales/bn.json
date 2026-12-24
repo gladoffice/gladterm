@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "আপনার উত্তরের অপেক্ষায়",
   "Answer the question above first.": "আগে উপরের প্রশ্নের উত্তর দিন।",
   "Your answer to “{}” was not sent. Confirm it first.": "“{}”-এর জন্য আপনার উত্তর পাঠানো হয়নি। আগে সেটি নিশ্চিত করুন।",
-  "Send feedback": "মতামত পাঠান"
+  "Send feedback": "মতামত পাঠান",
+  "New ACP conversation": "নতুন ACP কথোপকথন",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "এই টার্মিনালের এজেন্টের সঙ্গে আলাদা কথোপকথন শুরু করুন। এটি একই ফোল্ডারে একটি নতুন ট্যাবে খোলে।",
+  "Connection log": "সংযোগ লগ",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "ACP দিয়ে চ্যাটে সংযোগের শুধু পড়ার জন্য টার্মিনালটি দেখান।",
+  "Return to Chat": "চ্যাটে ফিরুন",
+  "Start an agent with ACP in this terminal first": "আগে এই টার্মিনালে ACP দিয়ে একটি এজেন্ট চালু করুন",
+  "Open a Chat over ACP first": "আগে ACP দিয়ে একটি চ্যাট খুলুন",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "এই এজেন্টের সঙ্গে চ্যাট করতে ট্যাবে ডান ক্লিক করে “নতুন ACP কথোপকথন” বেছে নিন।"
 }

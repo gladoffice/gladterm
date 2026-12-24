@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Čakanje na vaš odgovor",
   "Answer the question above first.": "Najprej odgovorite na zgornje vprašanje.",
   "Your answer to “{}” was not sent. Confirm it first.": "Vaš odgovor na »{}« ni bil poslan. Najprej ga potrdite.",
-  "Send feedback": "Pošlji povratne informacije"
+  "Send feedback": "Pošlji povratne informacije",
+  "New ACP conversation": "Nov pogovor ACP",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Začnite ločen pogovor z agentom v tem terminalu. Odpre se na novem zavihku v isti mapi.",
+  "Connection log": "Dnevnik povezave",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Prikaži terminal povezave samo za branje v klepetu prek ACP.",
+  "Return to Chat": "Nazaj v klepet",
+  "Start an agent with ACP in this terminal first": "Najprej v tem terminalu zaženite agenta z ACP",
+  "Open a Chat over ACP first": "Najprej odprite klepet prek ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Z desno tipko kliknite zavihek in izberite »Nov pogovor ACP« za klepet s tem agentom."
 }

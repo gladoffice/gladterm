@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "در انتظار پاسخ شما",
   "Answer the question above first.": "ابتدا به سؤال بالا پاسخ دهید.",
   "Your answer to “{}” was not sent. Confirm it first.": "پاسخ شما به «{}» ارسال نشد. ابتدا آن را تأیید کنید.",
-  "Send feedback": "ارسال بازخورد"
+  "Send feedback": "ارسال بازخورد",
+  "New ACP conversation": "مکالمهٔ جدید ACP",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "یک مکالمهٔ جداگانه با عامل این پایانه آغاز کنید. در زبانه‌ای جدید در همان پوشه باز می‌شود.",
+  "Connection log": "گزارش اتصال",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "پایانهٔ فقط خواندنی اتصال را در گفتگو از طریق ACP نشان دهید.",
+  "Return to Chat": "بازگشت به گفتگو",
+  "Start an agent with ACP in this terminal first": "ابتدا در این پایانه عاملی را با ACP اجرا کنید",
+  "Open a Chat over ACP first": "ابتدا یک گفتگو از طریق ACP باز کنید",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "برای گفتگو با این عامل، روی زبانه کلیک راست کنید و «مکالمهٔ جدید ACP» را انتخاب کنید."
 }

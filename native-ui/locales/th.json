@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "กำลังรอคำตอบของคุณ",
   "Answer the question above first.": "โปรดตอบคำถามด้านบนก่อน",
   "Your answer to “{}” was not sent. Confirm it first.": "ยังไม่ได้ส่งคำตอบของคุณสำหรับ “{}” โปรดยืนยันก่อน",
-  "Send feedback": "ส่งความคิดเห็น"
+  "Send feedback": "ส่งความคิดเห็น",
+  "New ACP conversation": "บทสนทนา ACP ใหม่",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "เริ่มบทสนทนาแยกต่างหากกับเอเจนต์ในเทอร์มินัลนี้ โดยจะเปิดในแท็บใหม่ในโฟลเดอร์เดียวกัน",
+  "Connection log": "บันทึกการเชื่อมต่อ",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "แสดงเทอร์มินัลแบบอ่านอย่างเดียวของการเชื่อมต่อในแชตผ่าน ACP",
+  "Return to Chat": "กลับไปยังแชต",
+  "Start an agent with ACP in this terminal first": "เปิดเอเจนต์ด้วย ACP ในเทอร์มินัลนี้ก่อน",
+  "Open a Chat over ACP first": "เปิดแชตผ่าน ACP ก่อน",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "คลิกขวาที่แท็บแล้วเลือก “บทสนทนา ACP ใหม่” เพื่อแชตกับเอเจนต์นี้"
 }

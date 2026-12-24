@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "回答を待っています",
   "Answer the question above first.": "先に上の質問に回答してください。",
   "Your answer to “{}” was not sent. Confirm it first.": "「{}」への回答は送信されていません。先に確定してください。",
-  "Send feedback": "フィードバックを送信"
+  "Send feedback": "フィードバックを送信",
+  "New ACP conversation": "新しいACPの会話",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "この端末のエージェントと別の会話を始めます。同じフォルダーの新しいタブで開きます。",
+  "Connection log": "接続ログ",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "ACP経由のチャットで、接続の読み取り専用端末を表示します。",
+  "Return to Chat": "チャットに戻る",
+  "Start an agent with ACP in this terminal first": "先にこの端末でACP対応のエージェントを起動してください",
+  "Open a Chat over ACP first": "先にACP経由のチャットを開いてください",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "タブを右クリックして「新しいACPの会話」を選ぶと、このエージェントとチャットできます。"
 }

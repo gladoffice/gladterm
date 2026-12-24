@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Várakozás az Ön válaszára",
   "Answer the question above first.": "Először válaszoljon a fenti kérdésre.",
   "Your answer to “{}” was not sent. Confirm it first.": "A(z) „{}” kérdésre adott válasza nem lett elküldve. Először erősítse meg.",
-  "Send feedback": "Visszajelzés küldése"
+  "Send feedback": "Visszajelzés küldése",
+  "New ACP conversation": "Új ACP-beszélgetés",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Külön beszélgetés indítása az ebben a terminálban futó ügynökkel. Új lapon nyílik meg, ugyanabban a mappában.",
+  "Connection log": "Kapcsolati napló",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "A kapcsolat csak olvasható termináljának megjelenítése egy ACP-n keresztüli csevegésben.",
+  "Return to Chat": "Vissza a csevegéshez",
+  "Start an agent with ACP in this terminal first": "Előbb indítson ACP-vel egy ügynököt ebben a terminálban",
+  "Open a Chat over ACP first": "Előbb nyisson meg egy csevegést ACP-n keresztül",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Az ügynökkel való csevegéshez kattintson a jobb gombbal a lapra, és válassza a következőt: „Új ACP-beszélgetés”."
 }

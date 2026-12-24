@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Oodatakse sinu vastust",
   "Answer the question above first.": "Vasta kõigepealt ülalolevale küsimusele.",
   "Your answer to “{}” was not sent. Confirm it first.": "Sinu vastust küsimusele „{}“ ei saadetud. Kinnita see kõigepealt.",
-  "Send feedback": "Saada tagasiside"
+  "Send feedback": "Saada tagasiside",
+  "New ACP conversation": "Uus ACP vestlus",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Alusta selles terminalis oleva agendiga eraldi vestlust. See avaneb uuel kaardil samas kaustas.",
+  "Connection log": "Ühenduse logi",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Näita ACP kaudu peetavas vestluses ühenduse kirjutuskaitstud terminali.",
+  "Return to Chat": "Tagasi vestlusse",
+  "Start an agent with ACP in this terminal first": "Käivita esmalt selles terminalis ACP-ga agent",
+  "Open a Chat over ACP first": "Ava esmalt vestlus ACP kaudu",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Selle agendiga vestlemiseks paremklõpsa kaardil ja vali „Uus ACP vestlus“."
 }

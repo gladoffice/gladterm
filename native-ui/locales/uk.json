@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Очікування вашої відповіді",
   "Answer the question above first.": "Спочатку дайте відповідь на запитання вище.",
   "Your answer to “{}” was not sent. Confirm it first.": "Вашу відповідь на «{}» не надіслано. Спочатку підтвердьте її.",
-  "Send feedback": "Надіслати відгук"
+  "Send feedback": "Надіслати відгук",
+  "New ACP conversation": "Нова розмова ACP",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Почніть окрему розмову з агентом у цьому терміналі. Вона відкриється в новій вкладці в тій самій теці.",
+  "Connection log": "Журнал з’єднання",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Показати термінал з’єднання (лише читання) в чаті через ACP.",
+  "Return to Chat": "Повернутися до чату",
+  "Start an agent with ACP in this terminal first": "Спочатку запустіть у цьому терміналі агента з ACP",
+  "Open a Chat over ACP first": "Спочатку відкрийте чат через ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Клацніть вкладку правою кнопкою миші та виберіть «Нова розмова ACP», щоб спілкуватися з цим агентом у чаті."
 }

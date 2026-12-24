@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Venter på dit svar",
   "Answer the question above first.": "Besvar først spørgsmålet ovenfor.",
   "Your answer to “{}” was not sent. Confirm it first.": "Dit svar på “{}” blev ikke sendt. Bekræft det først.",
-  "Send feedback": "Send feedback"
+  "Send feedback": "Send feedback",
+  "New ACP conversation": "Ny ACP-samtale",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Start en separat samtale med agenten i denne terminal. Den åbnes i en ny fane i samme mappe.",
+  "Connection log": "Forbindelseslog",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Vis forbindelsens skrivebeskyttede terminal i en chat via ACP.",
+  "Return to Chat": "Tilbage til chat",
+  "Start an agent with ACP in this terminal first": "Start først en agent med ACP i denne terminal",
+  "Open a Chat over ACP first": "Åbn først en chat via ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Højreklik på fanen, og vælg “Ny ACP-samtale” for at chatte med denne agent."
 }

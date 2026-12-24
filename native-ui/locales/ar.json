@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "بانتظار إجابتك",
   "Answer the question above first.": "أجب عن السؤال أعلاه أولًا.",
   "Your answer to “{}” was not sent. Confirm it first.": "لم تُرسل إجابتك عن «{}». أكّدها أولًا.",
-  "Send feedback": "إرسال الملاحظات"
+  "Send feedback": "إرسال الملاحظات",
+  "New ACP conversation": "محادثة ACP جديدة",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "ابدأ محادثة منفصلة مع الوكيل في هذه الطرفية. تُفتح في علامة تبويب جديدة في المجلد نفسه.",
+  "Connection log": "سجل الاتصال",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "اعرض طرفية الاتصال للقراءة فقط في دردشة عبر ACP.",
+  "Return to Chat": "العودة إلى الدردشة",
+  "Start an agent with ACP in this terminal first": "شغّل أولًا وكيلًا عبر ACP في هذه الطرفية",
+  "Open a Chat over ACP first": "افتح أولًا دردشة عبر ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "انقر بزر الفأرة الأيمن على علامة التبويب واختر «محادثة ACP جديدة» للدردشة مع هذا الوكيل."
 }

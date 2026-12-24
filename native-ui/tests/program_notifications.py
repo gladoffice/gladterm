@@ -84,6 +84,8 @@ def exercise(cli):
     cli.text("notification", "clear")
     replies("i=3:p=close;")
 
+    # A message that arrives in a visible Inbox is read already.
+    cli.text("dock", "hide", "inbox")
     # Nobody needs a hint about the terminal in front.
     send("i=4:c=1:o=unfocused;Hidden", "i=5:c=1:o=invisible;Hidden")
     replies("i=4:p=close;", "i=5:p=close;")

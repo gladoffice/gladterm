@@ -100,6 +100,7 @@ def withdrawals(cli, first, second):
 def permission(cli, agent):
     """The question of a window in the background, until it has an answer."""
     assert x("getwindowfocus") != cli.wid
+    rules(layout="ask")
     base = agent.start("pane", "list", "--window", cli.window, "--json")
     shown = SHOWN.get(timeout=10)
     assert shown["title"] == "An agent asks for permission"

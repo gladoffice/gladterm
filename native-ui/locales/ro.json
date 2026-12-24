@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Se așteaptă răspunsul tău",
   "Answer the question above first.": "Răspunde mai întâi la întrebarea de mai sus.",
   "Your answer to “{}” was not sent. Confirm it first.": "Răspunsul tău la „{}” nu a fost trimis. Confirmă-l mai întâi.",
-  "Send feedback": "Trimite feedback"
+  "Send feedback": "Trimite feedback",
+  "New ACP conversation": "Conversație ACP nouă",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Începe o conversație separată cu agentul din acest terminal. Se deschide într-o filă nouă în același dosar.",
+  "Connection log": "Jurnalul conexiunii",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Afișează într-un chat prin ACP terminalul conexiunii, doar pentru citire.",
+  "Return to Chat": "Înapoi la chat",
+  "Start an agent with ACP in this terminal first": "Pornește mai întâi un agent cu ACP în acest terminal",
+  "Open a Chat over ACP first": "Deschide mai întâi un chat prin ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Dă clic dreapta pe filă și alege „Conversație ACP nouă” pentru a discuta cu acest agent."
 }

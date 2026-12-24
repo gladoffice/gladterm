@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Đang chờ bạn trả lời",
   "Answer the question above first.": "Hãy trả lời câu hỏi phía trên trước.",
   "Your answer to “{}” was not sent. Confirm it first.": "Câu trả lời của bạn cho “{}” chưa được gửi. Hãy xác nhận trước.",
-  "Send feedback": "Gửi phản hồi"
+  "Send feedback": "Gửi phản hồi",
+  "New ACP conversation": "Cuộc trò chuyện ACP mới",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Bắt đầu một cuộc trò chuyện riêng với tác nhân trong terminal này. Cuộc trò chuyện mở trong thẻ mới ở cùng thư mục.",
+  "Connection log": "Nhật ký kết nối",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Hiển thị terminal chỉ đọc của kết nối trong Trò chuyện qua ACP.",
+  "Return to Chat": "Quay lại Trò chuyện",
+  "Start an agent with ACP in this terminal first": "Trước tiên hãy khởi chạy một tác nhân bằng ACP trong terminal này",
+  "Open a Chat over ACP first": "Trước tiên hãy mở Trò chuyện qua ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Nhấp chuột phải vào thẻ và chọn “Cuộc trò chuyện ACP mới” để trò chuyện với tác nhân này."
 }

@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Wachten op je antwoord",
   "Answer the question above first.": "Beantwoord eerst de vraag hierboven.",
   "Your answer to “{}” was not sent. Confirm it first.": "Je antwoord op ‘{}’ is niet verzonden. Bevestig het eerst.",
-  "Send feedback": "Feedback verzenden"
+  "Send feedback": "Feedback verzenden",
+  "New ACP conversation": "Nieuw ACP-gesprek",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Start een apart gesprek met de agent in deze terminal. Het wordt geopend op een nieuw tabblad in dezelfde map.",
+  "Connection log": "Verbindingslogboek",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "De alleen-lezen terminal van de verbinding weergeven in een chat via ACP.",
+  "Return to Chat": "Terug naar chat",
+  "Start an agent with ACP in this terminal first": "Start eerst een agent met ACP in deze terminal",
+  "Open a Chat over ACP first": "Open eerst een chat via ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Klik met de rechtermuisknop op het tabblad en kies ‘Nieuw ACP-gesprek’ om met deze agent te chatten."
 }

@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Yanıtınız bekleniyor",
   "Answer the question above first.": "Önce yukarıdaki soruyu yanıtlayın.",
   "Your answer to “{}” was not sent. Confirm it first.": "“{}” için yanıtınız gönderilmedi. Önce onaylayın.",
-  "Send feedback": "Geri bildirim gönder"
+  "Send feedback": "Geri bildirim gönder",
+  "New ACP conversation": "Yeni ACP konuşması",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Bu terminaldeki aracıyla ayrı bir konuşma başlatın. Aynı klasörde yeni bir sekmede açılır.",
+  "Connection log": "Bağlantı günlüğü",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Bağlantının salt okunur terminalini ACP üzerinden Sohbet’te gösterin.",
+  "Return to Chat": "Sohbete dön",
+  "Start an agent with ACP in this terminal first": "Önce bu terminalde ACP ile bir aracı başlatın",
+  "Open a Chat over ACP first": "Önce ACP üzerinden bir Sohbet açın",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Bu aracıyla sohbet etmek için sekmeye sağ tıklayın ve “Yeni ACP konuşması” seçeneğini belirleyin."
 }

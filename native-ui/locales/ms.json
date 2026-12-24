@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Menunggu jawapan anda",
   "Answer the question above first.": "Jawab soalan di atas dahulu.",
   "Your answer to “{}” was not sent. Confirm it first.": "Jawapan anda untuk “{}” belum dihantar. Sahkannya dahulu.",
-  "Send feedback": "Hantar maklum balas"
+  "Send feedback": "Hantar maklum balas",
+  "New ACP conversation": "Perbualan ACP baharu",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Mulakan perbualan berasingan dengan ejen dalam terminal ini. Ia dibuka dalam tab baharu dalam folder yang sama.",
+  "Connection log": "Log sambungan",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Tunjukkan terminal baca sahaja bagi sambungan dalam Sembang melalui ACP.",
+  "Return to Chat": "Kembali ke Sembang",
+  "Start an agent with ACP in this terminal first": "Mulakan ejen dengan ACP dalam terminal ini dahulu",
+  "Open a Chat over ACP first": "Buka Sembang melalui ACP dahulu",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Klik kanan tab dan pilih “Perbualan ACP baharu” untuk bersembang dengan ejen ini."
 }

@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Oczekiwanie na Twoją odpowiedź",
   "Answer the question above first.": "Najpierw odpowiedz na pytanie powyżej.",
   "Your answer to “{}” was not sent. Confirm it first.": "Twoja odpowiedź na „{}” nie została wysłana. Najpierw ją potwierdź.",
-  "Send feedback": "Wyślij uwagi"
+  "Send feedback": "Wyślij uwagi",
+  "New ACP conversation": "Nowa rozmowa ACP",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Rozpocznij osobną rozmowę z agentem w tym terminalu. Otworzy się na nowej karcie w tym samym folderze.",
+  "Connection log": "Dziennik połączenia",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Pokaż w czacie przez ACP terminal połączenia tylko do odczytu.",
+  "Return to Chat": "Wróć do czatu",
+  "Start an agent with ACP in this terminal first": "Najpierw uruchom w tym terminalu agenta z ACP",
+  "Open a Chat over ACP first": "Najpierw otwórz czat przez ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Kliknij kartę prawym przyciskiem myszy i wybierz „Nowa rozmowa ACP”, aby czatować z tym agentem."
 }

@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Αναμονή για την απάντησή σας",
   "Answer the question above first.": "Απαντήστε πρώτα στην παραπάνω ερώτηση.",
   "Your answer to “{}” was not sent. Confirm it first.": "Η απάντησή σας στο «{}» δεν στάλθηκε. Επιβεβαιώστε την πρώτα.",
-  "Send feedback": "Αποστολή σχολίων"
+  "Send feedback": "Αποστολή σχολίων",
+  "New ACP conversation": "Νέα συνομιλία ACP",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Ξεκινήστε μια ξεχωριστή συνομιλία με τον πράκτορα σε αυτό το τερματικό. Ανοίγει σε νέα καρτέλα στον ίδιο φάκελο.",
+  "Connection log": "Αρχείο καταγραφής σύνδεσης",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Εμφάνιση του τερματικού της σύνδεσης, μόνο για ανάγνωση, σε συνομιλία μέσω ACP.",
+  "Return to Chat": "Επιστροφή στη συνομιλία",
+  "Start an agent with ACP in this terminal first": "Εκκινήστε πρώτα έναν πράκτορα με ACP σε αυτό το τερματικό",
+  "Open a Chat over ACP first": "Ανοίξτε πρώτα μια συνομιλία μέσω ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Κάντε δεξί κλικ στην καρτέλα και επιλέξτε «Νέα συνομιλία ACP» για να συνομιλήσετε με αυτόν τον πράκτορα."
 }

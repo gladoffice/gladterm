@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Čaká sa na vašu odpoveď",
   "Answer the question above first.": "Najprv odpovedzte na otázku vyššie.",
   "Your answer to “{}” was not sent. Confirm it first.": "Vaša odpoveď na „{}“ nebola odoslaná. Najprv ju potvrďte.",
-  "Send feedback": "Odoslať pripomienky"
+  "Send feedback": "Odoslať pripomienky",
+  "New ACP conversation": "Nová konverzácia ACP",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Začnite samostatnú konverzáciu s agentom v tomto termináli. Otvorí sa na novej karte v rovnakom priečinku.",
+  "Connection log": "Denník pripojenia",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Zobraziť v chate cez ACP terminál pripojenia iba na čítanie.",
+  "Return to Chat": "Späť do chatu",
+  "Start an agent with ACP in this terminal first": "Najprv v tomto termináli spustite agenta s ACP",
+  "Open a Chat over ACP first": "Najprv otvorte chat cez ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Kliknite pravým tlačidlom na kartu a vyberte „Nová konverzácia ACP“, aby ste mohli s týmto agentom chatovať."
 }

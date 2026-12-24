@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "S’espera la teva resposta",
   "Answer the question above first.": "Primer respon la pregunta de dalt.",
   "Your answer to “{}” was not sent. Confirm it first.": "La teva resposta a «{}» no s’ha enviat. Primer confirma-la.",
-  "Send feedback": "Envia comentaris"
+  "Send feedback": "Envia comentaris",
+  "New ACP conversation": "Conversa ACP nova",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Inicia una conversa separada amb l’agent d’aquest terminal. S’obre en una pestanya nova a la mateixa carpeta.",
+  "Connection log": "Registre de connexió",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Mostra el terminal només de lectura de la connexió en un xat mitjançant ACP.",
+  "Return to Chat": "Torna al xat",
+  "Start an agent with ACP in this terminal first": "Primer inicia un agent amb ACP en aquest terminal",
+  "Open a Chat over ACP first": "Primer obre un xat mitjançant ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Fes clic dret a la pestanya i tria «Conversa ACP nova» per xatejar amb aquest agent."
 }

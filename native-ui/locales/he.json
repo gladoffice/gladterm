@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "בהמתנה לתשובה שלך",
   "Answer the question above first.": "יש לענות תחילה על השאלה שלמעלה.",
   "Your answer to “{}” was not sent. Confirm it first.": "התשובה שלך על ״{}״ לא נשלחה. יש לאשר אותה תחילה.",
-  "Send feedback": "שליחת משוב"
+  "Send feedback": "שליחת משוב",
+  "New ACP conversation": "שיחת ACP חדשה",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "התחלת שיחה נפרדת עם הסוכן שבמסוף הזה. היא נפתחת בלשונית חדשה באותה תיקייה.",
+  "Connection log": "יומן החיבור",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "הצגת מסוף החיבור, לקריאה בלבד, בצ׳אט באמצעות ACP.",
+  "Return to Chat": "חזרה לצ׳אט",
+  "Start an agent with ACP in this terminal first": "תחילה יש להפעיל במסוף הזה סוכן עם ACP",
+  "Open a Chat over ACP first": "תחילה יש לפתוח צ׳אט באמצעות ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "כדי לשוחח בצ׳אט עם הסוכן הזה, יש ללחוץ לחיצה ימנית על הלשונית ולבחור ״שיחת ACP חדשה״."
 }

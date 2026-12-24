@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Väntar på ditt svar",
   "Answer the question above first.": "Svara på frågan ovan först.",
   "Your answer to “{}” was not sent. Confirm it first.": "Ditt svar på ”{}” skickades inte. Bekräfta det först.",
-  "Send feedback": "Skicka synpunkter"
+  "Send feedback": "Skicka synpunkter",
+  "New ACP conversation": "Ny ACP-konversation",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Starta en separat konversation med agenten i den här terminalen. Den öppnas på en ny flik i samma mapp.",
+  "Connection log": "Anslutningslogg",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Visa anslutningens skrivskyddade terminal i en chatt via ACP.",
+  "Return to Chat": "Tillbaka till chatten",
+  "Start an agent with ACP in this terminal first": "Starta först en agent med ACP i den här terminalen",
+  "Open a Chat over ACP first": "Öppna först en chatt via ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Högerklicka på fliken och välj ”Ny ACP-konversation” för att chatta med den här agenten."
 }

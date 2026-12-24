@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Gaida jūsu atbildi",
   "Answer the question above first.": "Vispirms atbildiet uz iepriekš redzamo jautājumu.",
   "Your answer to “{}” was not sent. Confirm it first.": "Jūsu atbilde uz “{}” netika nosūtīta. Vispirms apstipriniet to.",
-  "Send feedback": "Sūtīt atsauksmi"
+  "Send feedback": "Sūtīt atsauksmi",
+  "New ACP conversation": "Jauna ACP saruna",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Sāciet atsevišķu sarunu ar šajā terminālī esošo aģentu. Tā tiek atvērta jaunā cilnē tajā pašā mapē.",
+  "Connection log": "Savienojuma žurnāls",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Rādīt savienojuma tikai lasāmo termināli tērzēšanā, izmantojot ACP.",
+  "Return to Chat": "Atgriezties tērzēšanā",
+  "Start an agent with ACP in this terminal first": "Vispirms šajā terminālī palaidiet aģentu ar ACP",
+  "Open a Chat over ACP first": "Vispirms atveriet tērzēšanu, izmantojot ACP",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Ar peles labo pogu noklikšķiniet uz cilnes un izvēlieties “Jauna ACP saruna”, lai tērzētu ar šo aģentu."
 }

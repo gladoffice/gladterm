@@ -1675,5 +1675,13 @@
   "Waiting for your answer": "Odotetaan vastaustasi",
   "Answer the question above first.": "Vastaa ensin yllä olevaan kysymykseen.",
   "Your answer to “{}” was not sent. Confirm it first.": "Vastaustasi kohtaan ”{}” ei lähetetty. Vahvista se ensin.",
-  "Send feedback": "Lähetä palaute"
+  "Send feedback": "Lähetä palaute",
+  "New ACP conversation": "Uusi ACP-keskustelu",
+  "Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder.": "Aloita erillinen keskustelu tässä päätteessä olevan agentin kanssa. Se avautuu uudelle välilehdelle samassa kansiossa.",
+  "Connection log": "Yhteysloki",
+  "Show the read-only terminal of the connection in a Chat over ACP.": "Näytä yhteyden vain luku -pääte ACP:n kautta käytävässä keskustelussa.",
+  "Return to Chat": "Takaisin keskusteluun",
+  "Start an agent with ACP in this terminal first": "Käynnistä ensin ACP-agentti tässä päätteessä",
+  "Open a Chat over ACP first": "Avaa ensin keskustelu ACP:n kautta",
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "Napsauta välilehteä hiiren oikealla painikkeella ja valitse ”Uusi ACP-keskustelu” keskustellaksesi tämän agentin kanssa."
 }

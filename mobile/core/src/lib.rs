@@ -262,6 +262,9 @@ impl Link {
 }
 
 const MAX_REPLY: u64 = 16 * 1024 * 1024;
+const REQUEST: Duration = Duration::from_secs(10);
+// The host first finishes the output of a busy session.
+const WHOLE_SCREEN: Duration = Duration::from_secs(30);
 
 struct Ssh {
     link: Option<Link>,
@@ -284,6 +287,10 @@ enum Transport {
 
 impl Transport {
     fn request(&mut self, request: Value) -> Result<Value> {
+        let limit = match request["op"].as_str() {
+            Some("watch" | "claim" | "release" | "live") => WHOLE_SCREEN,
+            _ => REQUEST,
+        };
         let mut bytes = request.to_string().into_bytes();
         bytes.push(b'\n');
         match self {
@@ -296,6 +303,7 @@ impl Transport {
                     .block_on(timed(expired, link.exchange(&mut bytes)))?;
             }
             Self::Paired(stream) => {
+                stream.get_mut().set_deadline(limit);
                 stream.get_mut().write_all(&bytes).map_err(lost)?;
                 bytes.clear();
                 stream
@@ -332,9 +340,7 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
     let mut stream = offer.connect().map_err(|_| {
         disconnected("Could not connect. Check the network and scan a new code from GladTerm.")
     })?;
-    stream
-        .set_timeout(Duration::from_secs(10))
-        .map_err(pairing_failed)?;
+    stream.set_deadline(REQUEST);
     stream.write_all(b"mobile\n").map_err(pairing_failed)?;
     let mut reply = [0; 3];
     stream.read_exact(&mut reply).map_err(pairing_failed)?;
@@ -428,7 +434,7 @@ impl Mobile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{net::TcpListener, thread};
+    use std::{net::TcpListener, thread, time::Instant};
 
     #[test]
     fn scanner_does_not_display_secret_from_an_invalid_invitation() {
@@ -501,5 +507,38 @@ mod tests {
         let entries = phone.sessions().unwrap().entries;
         let entries: Vec<_> = entries.iter().map(|entry| (entry.id, entry.pid)).collect();
         assert_eq!(entries, [(2, 10), (1, 11)]);
+    }
+
+    #[test]
+    fn a_reply_that_never_ends_does_not_hold_up_the_phone() {
+        let phone = paired(|mut host| {
+            host.read_line(&mut String::new()).unwrap();
+            for _ in 0..20 {
+                if host.get_mut().write_all(b" ").is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+        });
+        let start = Instant::now();
+        assert!(matches!(
+            phone.poll(),
+            Err(MobileError::Disconnected { .. })
+        ));
+        assert!(start.elapsed() < Duration::from_secs(15));
+    }
+
+    #[test]
+    fn the_first_screen_of_a_busy_session_may_take_longer() {
+        let phone = paired(|mut host| {
+            host.read_line(&mut String::new()).unwrap();
+            thread::sleep(Duration::from_secs(12));
+            let screen = json!({"text":"ready","revision":1,"offset":0,"controlled":false});
+            let reply = json!({ "result": screen });
+            host.get_mut()
+                .write_all(format!("{reply}\n").as_bytes())
+                .unwrap();
+        });
+        assert_eq!(phone.watch(1).unwrap().text, "ready");
     }
 }

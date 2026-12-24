@@ -56,6 +56,7 @@ def exercise(cli):
     wait("the shortcut of Inbox hides it", lambda: not shown("inbox"))
 
     closes_tools(cli, shown, terminal)
+    loses_its_field(cli, shown, terminal)
     asks_for_unsaved_text(cli, edit, shown, tabs)
     assert source.read_text() == "one\ntwo"
 
@@ -95,13 +96,13 @@ def commands_from_editor(wid, edit, tabs):
     assert tabs() == 2
 
 
+def sessions(cli):
+    return [tab["sessions"] for tab in cli.json("tab", "list")["tabs"]]
+
+
 def closes_tools(cli, shown, terminal):
     """Ctrl+Shift+W closes the tool with the keyboard and no terminal."""
-
-    def sessions():
-        return [tab["sessions"] for tab in cli.json("tab", "list")["tabs"]]
-
-    before = sessions()
+    before = sessions(cli)
     for key, kind in [
         ("ctrl+shift+m", "inbox"),
         ("ctrl+shift+o", "sessions"),
@@ -113,7 +114,31 @@ def closes_tools(cli, shown, terminal):
         wait(f"{kind} opened", lambda kind=kind: shown(kind))
         keys("ctrl+shift+w")
         wait(f"{kind} closed", lambda kind=kind: not shown(kind))
-        assert sessions() == before, kind
+        assert sessions(cli) == before, kind
+
+
+def loses_its_field(cli, shown, terminal):
+    """Another folder removes the filter of Files while it has the keyboard."""
+    folder = HOME.resolve() / "moved"
+    folder.mkdir()
+    before = sessions(cli)
+    terminal()
+    keys("ctrl+shift+b")
+    wait("Files opened", lambda: shown("files"))
+    cli.json("file", "follow", "active")
+    keys("ctrl+f")
+    x("type", "a")
+    cli.text("terminal", "send", f"cd {folder}", "--enter", "--session", 1)
+    wait(
+        "Files followed the terminal",
+        lambda: any(
+            view["folder"] == str(folder) and not view["loading"]
+            for view in cli.json("file", "views")["views"]
+        ),
+    )
+    keys("ctrl+shift+w")
+    wait("Files closed", lambda: not shown("files"))
+    assert sessions(cli) == before
 
 
 def asks_for_unsaved_text(cli, edit, shown, tabs):

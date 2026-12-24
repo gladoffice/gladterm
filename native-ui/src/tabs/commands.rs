@@ -162,7 +162,16 @@ impl Tabs {
         }
         if !e.is_held || Action::Run(cmd).repeats() {
             self.close_launcher(w, cx);
-            self.command(cmd, w, cx);
+            // The field with the keyboard can be gone. Its tool cannot close then,
+            // and the terminal behind it must not close instead.
+            let lost = matches!(cmd, Cmd::ClosePane | Cmd::Detach)
+                && self.focused_tool(w).is_none()
+                && self
+                    .active_page()
+                    .is_some_and(|(_, page)| !page.read(cx).focus.contains_focused(w, cx));
+            if !lost {
+                self.command(cmd, w, cx);
+            }
         }
         true
     }

@@ -368,6 +368,16 @@ impl Tabs {
             },
         ));
         let focus = cx.focus_handle();
+        let pane = focus.clone();
+        // Another folder or repository can remove the field that has the keyboard.
+        subscriptions.push(cx.on_focus_out(&focus, w, move |_, out, w, cx| {
+            let gone = w
+                .focused(cx)
+                .is_some_and(|focus| out.blurred == focus && !focus.is_rendered(w));
+            if gone && pane.is_rendered(w) {
+                w.focus(&pane, cx);
+            }
+        }));
         view.update(cx, |view, _| view.pane_focus = Some(focus.clone()));
         self.docks.panes.insert(
             item,

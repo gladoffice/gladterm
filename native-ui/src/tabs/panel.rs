@@ -395,7 +395,13 @@ impl Tabs {
     }
 
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tool_id(&self.session_item()).is_some() && self.sessions.view.is_some() {
+        // Keep the list in a tab unless the terminal in front is on another computer.
+        if self.tool_id(&self.session_item()).is_some()
+            && let Some(sessions) = &self.sessions.view
+            && self
+                .active_page()
+                .is_none_or(|(_, page)| page.read(cx).route == sessions.route)
+        {
             return self.open_tool(self.session_item(), window, cx);
         }
         self.refresh_sessions(

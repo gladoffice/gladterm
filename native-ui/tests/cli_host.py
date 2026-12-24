@@ -4,9 +4,10 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
 from crash import serve
-from flow import SOCKET, terminal_active, wait, x
+from flow import SOCKET, count, screen, terminal_active, title, wait, x
 
 HOSTS = HOME / ".config/gladterm/hosts.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
@@ -39,7 +40,44 @@ def saved():
 
 def exercise(cli):
     with serve() as (_, remote):
+        sessions_tab(cli, remote)
         hosts(cli, remote)
+
+
+def sessions_tab(cli, remote):
+    """Sessions in a tab shows the host of the terminal in front, as in a dock."""
+    rows = (0, 200, 900, 700)
+    active = cli.active()
+    shell = remote.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)
+    cli.text("host", "add", "lab", "--socket", SOCKET)
+    cli.text("tab", "new", "--tool", "sessions", "--focus")
+    title(cli.wid, "Sessions")
+    wait("local list", lambda: count(classic.SELECTED, rows) > 2000)
+    local = screen().crop(rows).tobytes()
+    cli.text("host", "open", "lab", "--attach", shell["id"], "--focus")
+    wait("remote tab selected", lambda: "lab" in x("getwindowname", cli.wid))
+    x("key", "ctrl+shift+o")
+    title(cli.wid, "Sessions")
+    wait(
+        "list of the host",
+        lambda: (
+            count(classic.SELECTED, rows) > 2000
+            and screen().crop(rows).tobytes() != local
+        ),
+    )
+    x("key", "68")  # Physical F2. Both hosts have a session 1.
+    title(cli.wid, "Rename session")
+    x("type", "far")
+    x("key", "Return")
+    wait("renamed on the host", lambda: remote.call("list")["sessions"][0]["name"])
+    assert all(s["name"] != "far" for s in cli.api.call("list")["sessions"])
+    title(cli.wid, "Sessions")
+    x("key", "ctrl+shift+w")
+    cli.text("host", "disconnect", "lab")
+    cli.text("host", "remove", "lab")
+    wait("released", lambda: not remote.call("list")["sessions"][0]["controlled"])
+    remote.call("close", id=shell["id"])
+    cli.text("pane", "focus", "--pane", active)
 
 
 def hosts(cli, remote):

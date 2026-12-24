@@ -45,7 +45,7 @@ Click **New pane** next to **+** to add **Files**, **Sessions**, **Git** and **I
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose **Open in Terminal** or **Open in Chat (ACP)**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
+2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel.
 
@@ -273,7 +273,7 @@ Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or 
 
 Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. Both open in the main window and [the search window](terminal.md#scroll-and-find) stays. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 
-To search [saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
+To search [saved messages of Claude Code, Codex, OpenCode and Google Antigravity](../agents.md#search-saved-conversations), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
 
 File searches stay on the selected filesystem. Choose a mounted folder directly to search it. GladTerm skips symbolic links and `.git` entries. Content search reads UTF-8 and BOM-marked UTF-16, skips binary data and reports incomplete scans if a file cannot be read or a single line exceeds 32 MiB.
 
@@ -499,7 +499,7 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 ### Read notifications
 
-Click the **Inbox** button after **Tools** in the title bar. A yellow dot on it means unread alerts. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
+Click the **Inbox** button after **Tools** in the title bar. A yellow mark on it shows the number of unread alerts and messages, up to **99+**. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
 
 Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert of a session that is visible in the active window counts as read, and showing a session marks its alerts read. An alert read in one window is also read in the other windows of the application. A [message](../cli.md#notifications) also leaves your desktop when you read or clear it, or go to its terminal. Check each request against the live session before acting.
 

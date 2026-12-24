@@ -164,25 +164,18 @@ impl Rows {
 }
 
 pub(super) fn visit(
-    file: &mut fs::File,
+    log: &mut Log,
     wanted: &[Wanted],
     cancelled: &AtomicBool,
     mut visit: impl FnMut(u64, Option<&[u8]>) -> bool,
 ) -> io::Result<bool> {
-    let mut bytes = vec![];
     for record in wanted {
         if cancelled.load(Ordering::Relaxed) {
             return Ok(false);
         }
-        let row = if let Some(length) = record.length {
-            bytes.resize(length, 0);
-            file.seek(SeekFrom::Start(record.offset))?;
-            file.read_exact(&mut bytes)?;
-            Some(bytes.as_slice())
-        } else {
-            None
-        };
-        if !visit(record.offset, row) {
+        let length = record.length;
+        let row = length.map(|length| log.record(record.offset, Some(length)));
+        if !visit(record.offset, row.transpose()?.as_deref()) {
             return Ok(false);
         }
     }
@@ -197,7 +190,17 @@ struct Stamp {
 }
 
 impl Stamp {
-    fn of(file: &fs::File) -> io::Result<Self> {
+    fn of(log: &Log) -> io::Result<Self> {
+        let file = match log {
+            Log::Lines(file) => file,
+            Log::Session(session) => {
+                return Ok(Self {
+                    length: session.end(),
+                    file: 0,
+                    time: session.digest(u64::MAX),
+                });
+            }
+        };
         let info = file.info()?;
         let time = (
             info.mtime(),
@@ -219,8 +222,13 @@ fn hash(value: &(impl Hash + ?Sized)) -> u64 {
     hash.finish()
 }
 
-/// Both ends of the indexed part, to recognize a file that only grew.
-fn ends(file: &mut fs::File, end: u64) -> io::Result<u64> {
+/// Both ends of the indexed part, to recognize a file that only grew. A
+/// database gives the versions of all messages in it.
+fn ends(log: &mut Log, end: u64) -> io::Result<u64> {
+    let file = match log {
+        Log::Lines(file) => file,
+        Log::Session(session) => return Ok(session.digest(end)),
+    };
     let mut bytes = [0; 8192];
     let half = end.min(4096) as usize;
     file.seek(SeekFrom::Start(0))?;
@@ -246,8 +254,15 @@ impl Index {
         files::private_dir(&dir).then_some(Self { dir })
     }
 
-    /// Given all transcripts, remove the indexes of deleted ones.
-    pub fn clean(&self, sources: &[Source]) {
+    /// Given all transcripts and the database whose sessions are among them,
+    /// remove the indexes of deleted ones.
+    pub fn clean(&self, sources: &[Source], listed: Option<&Path>) {
+        let gone = |path: PathBuf| match path.parent() {
+            Some(database) if database.is_file() => Some(database) == listed,
+            _ => path
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound),
+        };
         let names = sources.iter().map(|source| name(&source.path()));
         let names = names.collect::<HashSet<_>>();
         for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
@@ -257,11 +272,7 @@ impl Index {
                 modified.is_ok_and(|time| time + Duration::from_secs(3600) < SystemTime::now())
             } else {
                 // It can also belong to another CLAUDE_CONFIG_DIR.
-                !names.contains(&entry.file_name())
-                    && indexed_path(&entry.path()).is_none_or(|path| {
-                        path.symlink_metadata()
-                            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-                    })
+                !names.contains(&entry.file_name()) && indexed_path(&entry.path()).is_none_or(gone)
             };
             if old {
                 let _ = fs::remove_file(entry.path());
@@ -270,7 +281,7 @@ impl Index {
     }
 
     /// What is saved about the transcript and still true.
-    pub fn load(&self, source: &Source, file: &mut fs::File) -> Option<Rows> {
+    pub fn load(&self, source: &Source, log: &mut Log) -> Option<Rows> {
         let path = source.path();
         let mut data = vec![];
         open_index(&self.dir.join(name(&path)))?
@@ -293,11 +304,11 @@ impl Index {
         };
         let range = number()?..number()?;
         let (ends_then, digest) = (number()?, number()?);
-        let now = Stamp::of(file).ok()?;
+        let now = Stamp::of(log).ok()?;
         let same = now.length == stamp.length && now.time == stamp.time;
-        if now.file != stamp.file
-            || !(same || now.length > stamp.length && ends(file, range.end).ok()? == ends_then)
-        {
+        // The last message in a database can change without a new one.
+        let grew = now.length > stamp.length || matches!(log, Log::Session(_));
+        if now.file != stamp.file || !(same || grew && ends(log, range.end).ok()? == ends_then) {
             return None;
         }
         let start = data.len() - input.len();
@@ -310,9 +321,10 @@ impl Index {
     }
 }
 
-/// Whether a transcript of this length should get a new index.
-pub(super) fn outdated(rows: Option<&Rows>, length: u64) -> bool {
-    length > rows.map_or(0, |rows| rows.range.end + TAIL_LIMIT)
+/// Whether this transcript should get a new index.
+pub(super) fn outdated(rows: Option<&Rows>, log: &Log) -> io::Result<bool> {
+    let (end, limit) = rows.map_or((0, 0), |rows| (rows.range.end, TAIL_LIMIT));
+    Ok(log.bytes_from(end)? > limit)
 }
 
 struct Saved {
@@ -359,31 +371,34 @@ impl Builder {
     /// that nothing can be saved.
     pub fn update(&mut self, source: &Source) -> io::Result<()> {
         // A transcript that cannot be read is searched directly.
-        let Ok(mut file) = source.open() else {
+        let Ok(mut log) = source.open() else {
             return Ok(());
         };
-        let Ok(info) = file.metadata() else {
-            return Ok(());
+        let modified = match &log {
+            Log::Lines(file) => match file.metadata() {
+                Ok(info) => info.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                Err(_) => return Ok(()),
+            },
+            Log::Session(_) => source.modified,
         };
-        let modified = info.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-        match self.read(source, &mut file) {
+        match self.read(source, &mut log) {
             Some((stamp, rows, ends)) => self.save(source, modified, &stamp, rows, ends),
             None => Ok(()),
         }
     }
 
     /// None if there is nothing to do or the transcript cannot be read.
-    fn read(&self, source: &Source, file: &mut fs::File) -> Option<(Stamp, Rows, u64)> {
-        let stamp = Stamp::of(file).ok()?;
-        let saved = self.index.load(source, file);
-        if !outdated(saved.as_ref(), stamp.length) {
+    fn read(&self, source: &Source, log: &mut Log) -> Option<(Stamp, Rows, u64)> {
+        let stamp = Stamp::of(log).ok()?;
+        let saved = self.index.load(source, log);
+        if !outdated(saved.as_ref(), log).ok()? {
             return None;
         }
         // Without room only its place was saved. There may be room now.
         let saved = saved.filter(|rows| !rows.range.is_empty());
         let from = saved.as_ref().map_or(0, |rows| rows.range.end);
-        let mut rows = build(source.agent, file, from..stamp.length)?;
-        let (old, new) = digests(file, from, rows.range.end).ok()?;
+        let mut rows = build(source.agent, log, from..stamp.length)?;
+        let (old, new) = digests(log, from, rows.range.end).ok()?;
         if let Some(saved) = saved {
             let fits = rows.records.len() + saved.records.len() <= TEXT_LIMIT;
             if old == saved.digest && rows.range.start == from && fits {
@@ -391,11 +406,11 @@ impl Builder {
                 rows.records.extend(saved.records);
             } else if old != saved.digest || rows.range.start == from {
                 // The indexed part changed too, or the oldest text has to go.
-                rows = build(source.agent, file, 0..stamp.length)?;
+                rows = build(source.agent, log, 0..stamp.length)?;
             }
         }
         rows.digest = new;
-        let ends = ends(file, rows.range.end).ok()?;
+        let ends = ends(log, rows.range.end).ok()?;
         Some((stamp, rows, ends))
     }
 
@@ -537,7 +552,11 @@ fn building(entry: &fs::DirEntry) -> bool {
 
 /// Hash the transcript up to both places, to recognize a change in the part
 /// that is already indexed.
-fn digests(file: &mut fs::File, old: u64, new: u64) -> io::Result<(u64, u64)> {
+fn digests(log: &mut Log, old: u64, new: u64) -> io::Result<(u64, u64)> {
+    let file = match log {
+        Log::Lines(file) => file,
+        Log::Session(session) => return Ok((session.digest(old), session.digest(new))),
+    };
     let mut hash = DefaultHasher::new();
     let mut buffer = vec![0; 64 * 1024];
     file.seek(SeekFrom::Start(0))?;
@@ -577,13 +596,9 @@ fn indexed_path(index: &Path) -> Option<PathBuf> {
     Some(path.into())
 }
 
-/// None if the file cannot be read.
-fn build(agent: Agent, file: &mut fs::File, range: Range<u64>) -> Option<Rows> {
-    let mut last = [0];
-    file.seek(SeekFrom::Start(range.end - 1)).ok()?;
-    file.read_exact(&mut last).ok()?;
-    // The last record can still be incomplete.
-    let mut unfinished = last != *b"\n";
+/// None if the transcript cannot be read.
+fn build(agent: Agent, log: &mut Log, range: Range<u64>) -> Option<Rows> {
+    let mut unfinished = log.unfinished(range.end).ok()?;
     let mut rows = Rows {
         range: range.clone(),
         digest: 0,
@@ -593,10 +608,9 @@ fn build(agent: Agent, file: &mut fs::File, range: Range<u64>) -> Option<Rows> {
     // of the index can end with an edit.
     let mut pending = true;
     let mut full = false;
-    let finished = visit_recent(
-        file,
+    let finished = log.recent(
         range,
-        &mut vec![0; 64 * 1024],
+        &mut Scratch::default(),
         &AtomicBool::new(false),
         |offset, bytes| {
             if std::mem::take(&mut unfinished) {

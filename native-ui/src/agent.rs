@@ -692,8 +692,9 @@ impl EventLog {
         Held {
             messages: messages.collect(),
             native: match self.source {
-                Some(Source::Claude) => Some(Harness::Claude),
-                Some(Source::Codex) => Some(Harness::Codex),
+                Some(Source::Claude) => Some(history::Agent::Claude),
+                Some(Source::Codex) => Some(history::Agent::Codex),
+                Some(Source::OpenCode) => Some(history::Agent::OpenCode),
                 _ => None,
             },
             session: self.session.clone().unwrap_or_default(),

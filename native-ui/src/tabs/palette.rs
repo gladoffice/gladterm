@@ -746,9 +746,7 @@ impl Palette {
         let load = (mode == Cmd::Palette).then(|| {
             let found = cx.background_spawn(async {
                 let agents = launcher::acp::installed();
-                let choices = agents
-                    .tiles()
-                    .flat_map(launcher::terminal::Tile::named_choices);
+                let choices = agents.tiles().flat_map(launcher::terminal::Tile::choices);
                 (crate::dock_plugin::discover(), choices.collect())
             });
             cx.spawn(async move |this, cx| {

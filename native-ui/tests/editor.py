@@ -36,8 +36,17 @@ def clipboard():
 
 
 def check_draft(expected):
-    keys("ctrl+a", "ctrl+c")
-    wait_for(f"copied draft {expected!r}", lambda: clipboard() == expected)
+    # A window that just opened can miss the first keys. Copying again is harmless.
+    def copied():
+        keys("ctrl+a", "ctrl+c")
+        limit = monotonic() + 3
+        while clipboard() != expected:
+            if monotonic() > limit:
+                return False
+            sleep(0.08)
+        return True
+
+    wait_for(f"copied draft {expected!r}", copied)
 
 
 def check_kept_draft(expected):

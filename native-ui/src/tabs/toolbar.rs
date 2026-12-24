@@ -118,6 +118,14 @@ pub(crate) fn tip(
     move |_, cx| cx.new(|_| Tip(text.clone())).into()
 }
 
+/// What fits on the Inbox button.
+fn unread_label(count: usize) -> SharedString {
+    match count {
+        ..100 => count.to_string().into(),
+        _ => "99+".into(),
+    }
+}
+
 /// A square icon button after the tabs.
 pub(super) fn strip_button(id: &'static str, label: &'static str, cx: &gpui::App) -> Stateful<Div> {
     let theme = Theme::get(cx);
@@ -722,12 +730,22 @@ impl Tabs {
             .child(div().flex_none().w(px(12.)))
     }
 
-    /// The dot lies over the corner, so that the icon keeps its place.
+    /// The number lies over the corner, so that the icon keeps its place. It
+    /// grows to the right, into the space before the window buttons.
     fn inbox_button(&self, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
         let theme = Theme::get(cx);
         let unread = self.unread_notifications();
-        let label = tr(if unread { "Unread alerts" } else { "Inbox" });
-        strip_button("inbox", label, cx)
+        let label = match unread {
+            0 => tr("Inbox").to_owned(),
+            n => format!("{} ({n})", tr("Unread alerts")),
+        };
+        // The yellow alone would fade on a light title bar.
+        let edge = match theme.toolbar.is_light() {
+            true => 0x8a5300,
+            false => theme.toolbar.0,
+        };
+        strip_button("inbox", tr("Inbox"), cx)
+            .aria_label(label.clone())
             .relative()
             .when(window.is_a11y_active(), |s| {
                 let shortcut = self.keys.label(Cmd::Inbox);
@@ -736,27 +754,35 @@ impl Tabs {
                 })
             })
             .when(self.view_menu.is_none(), |s| {
-                s.tooltip(tip(if unread {
-                    label.to_owned()
+                s.tooltip(tip(if unread > 0 {
+                    label
                 } else {
                     self.command_hint(Cmd::Inbox)
                 }))
             })
             .on_click(cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::OpenInbox, w, cx)))
             .child(crate::icon!("inbox", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
-            .when(unread, |s| {
+            .when(unread > 0, |s| {
                 s.child(
                     div()
                         .absolute()
-                        .top_0()
-                        .right_0()
-                        .size(px(12.))
+                        .top(px(-1.))
+                        .left(px(16.))
+                        .h(px(16.))
+                        .min_w(px(16.))
+                        .px(px(3.))
                         .flex()
                         .items_center()
                         .justify_center()
                         .rounded_full()
-                        .bg(rgb(theme.toolbar.0))
-                        .child(crate::icon!("circle-fill", 10.).text_color(rgb(0xffbb65))),
+                        .border_1()
+                        .border_color(rgb(edge))
+                        .bg(rgb(0xffbb65))
+                        .text_color(rgb(0x241900))
+                        .text_size(px(10.))
+                        .line_height(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(unread_label(unread)),
                 )
             })
     }
@@ -1316,4 +1342,10 @@ pub(super) fn window_buttons(
             )
             .child(control("close", crate::icon!("x", 18.), tr("Close")).on_click(close)),
     ))
+}
+
+#[test]
+fn the_inbox_button_counts_to_99() {
+    let shown = [1, 9, 10, 99, 100, 128].map(unread_label);
+    assert_eq!(shown, ["1", "9", "10", "99", "99+", "99+"]);
 }

@@ -22,18 +22,25 @@ use std::{
     },
     time::SystemTime,
 };
+mod antigravity;
+mod database;
 mod edits;
 mod filter;
 mod index;
 mod locate;
+mod log;
+mod opencode;
 pub mod saved;
 mod session;
 mod transcript;
+use crate::worker::profile::Detector;
+pub use database::Problem;
 use filter::Newest;
 pub use filter::{Filter, Period, newest_first};
 use index::Index;
 pub use index::stop_indexing;
 pub use locate::locate;
+use log::{Log, Scratch};
 pub use session::{Entry, Info, Page, Reader, local_time};
 pub use transcript::{Held, Message, Transcript};
 
@@ -90,8 +97,20 @@ pub struct Report {
     pub skipped: usize,
     /// Older results were left out.
     pub limited: bool,
+    /// Why the results have nothing of an agent.
+    pub problem: Option<Problem>,
+    /// The database whose sessions are all known.
+    listed: Option<PathBuf>,
     /// Read directly, and worth an index for the next search.
     unindexed: Vec<Source>,
+}
+
+impl Report {
+    fn failed(&mut self, error: &io::Error) {
+        let problem = Problem::of(error);
+        self.skipped += usize::from(problem.is_none());
+        self.problem = self.problem.or(problem);
+    }
 }
 
 /// A program that saves its conversations on this computer.
@@ -100,16 +119,47 @@ pub struct Report {
 pub enum Agent {
     Claude,
     Codex,
+    OpenCode,
+    #[serde(rename = "agy")]
+    Antigravity,
 }
 
 impl Agent {
-    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    pub const ALL: [Self; 4] = [Self::Claude, Self::Codex, Self::OpenCode, Self::Antigravity];
 
-    pub fn harness(self) -> Harness {
+    /// The name of its program, also in the command line.
+    pub fn program(self) -> &'static str {
         match self {
-            Self::Claude => Harness::Claude,
-            Self::Codex => Harness::Codex,
+            Self::Claude => Harness::Claude.program(),
+            Self::Codex => Harness::Codex.program(),
+            Self::OpenCode => "opencode",
+            Self::Antigravity => "agy",
         }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Claude => Harness::Claude.title(),
+            Self::Codex => Harness::Codex.title(),
+            Self::OpenCode => "OpenCode",
+            Self::Antigravity => "Google Antigravity",
+        }
+    }
+
+    /// How Chat recognizes it. It also decides on the logo.
+    pub fn detector(self) -> Detector {
+        match self {
+            Self::Claude => Detector::Native(Harness::Claude),
+            Self::Codex => Detector::Native(Harness::Codex),
+            Self::OpenCode | Self::Antigravity => Detector::Acp(self.program().into()),
+        }
+    }
+
+    /// The agent whose own history has the sessions of this ACP program.
+    pub fn over_acp(name: &str) -> Option<Self> {
+        [Self::OpenCode, Self::Antigravity]
+            .into_iter()
+            .find(|agent| agent.program() == name)
     }
 }
 
@@ -119,6 +169,58 @@ pub struct Source {
     root: PathBuf,
     file: PathBuf,
     modified: SystemTime,
+    known: Option<Arc<Known>>,
+}
+
+/// What a database says about a conversation before anyone reads it.
+#[derive(Debug, Default)]
+struct Known {
+    title: Option<String>,
+    folders: Vec<PathBuf>,
+    subagent: bool,
+}
+
+/// Where the agents keep their conversations.
+#[derive(Default)]
+struct Homes {
+    claude: Option<PathBuf>,
+    codex: Option<PathBuf>,
+    opencode: Option<PathBuf>,
+    antigravity: Option<PathBuf>,
+}
+
+impl Homes {
+    fn new() -> Self {
+        Self {
+            claude: configured("CLAUDE_CONFIG_DIR", ".claude"),
+            codex: configured("CODEX_HOME", ".codex"),
+            opencode: configured("XDG_DATA_HOME", ".local/share").map(|dir| dir.join("opencode")),
+            antigravity: env::home_dir().map(|dir| dir.join(".gemini/antigravity-cli")),
+        }
+    }
+
+    /// Leave out every other agent.
+    fn only(self, agent: Agent) -> Self {
+        let none = Self::default();
+        match agent {
+            Agent::Claude => Self {
+                claude: self.claude,
+                ..none
+            },
+            Agent::Codex => Self {
+                codex: self.codex,
+                ..none
+            },
+            Agent::OpenCode => Self {
+                opencode: self.opencode,
+                ..none
+            },
+            Agent::Antigravity => Self {
+                antigravity: self.antigravity,
+                ..none
+            },
+        }
+    }
 }
 
 impl Query {
@@ -128,11 +230,16 @@ impl Query {
 }
 
 impl Source {
+    /// Unique, but not a file if a database has the conversation.
     fn path(&self) -> PathBuf {
         self.root.join(&self.file)
     }
 
-    fn open(&self) -> io::Result<fs::File> {
+    fn folders(&self) -> &[PathBuf] {
+        self.known.as_ref().map_or(&[], |known| &known.folders)
+    }
+
+    fn file(&self) -> io::Result<fs::File> {
         files::with_project_file(&self.root, &self.file, |path| {
             let file = files::open_no_follow(path)?;
             if !file.metadata()?.is_file() {
@@ -148,13 +255,6 @@ fn configured(name: &str, fallback: &str) -> Option<PathBuf> {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or_else(|| env::home_dir().map(|dir| dir.join(fallback)))
-}
-
-fn homes() -> (Option<PathBuf>, Option<PathBuf>) {
-    (
-        configured("CLAUDE_CONFIG_DIR", ".claude"),
-        configured("CODEX_HOME", ".codex"),
-    )
 }
 
 /// Find the newest results. They arrive in the order of the files, so the
@@ -240,20 +340,12 @@ impl<'a> Target<'a> {
         cancelled: &AtomicBool,
         emit: impl FnMut(Hit) -> bool,
     ) -> Report {
-        let (claude, codex) = homes();
         // Listing whole sessions reads all of their messages anyway.
         let folder = match self {
             Self::Text { lines: true, .. } => None,
             _ => index::folder(),
         };
-        let mut report = self.search_roots(
-            limit,
-            cancelled,
-            emit,
-            claude.as_deref(),
-            codex.as_deref(),
-            folder.clone(),
-        );
+        let mut report = self.search_roots(limit, cancelled, emit, &Homes::new(), folder.clone());
         if let Some(folder) = folder {
             index::build_later(folder, std::mem::take(&mut report.unindexed));
         }
@@ -265,20 +357,19 @@ impl<'a> Target<'a> {
         limit: usize,
         cancelled: &AtomicBool,
         mut emit: impl FnMut(Hit) -> bool,
-        claude: Option<&Path>,
-        codex: Option<&Path>,
+        homes: &Homes,
         index: Option<PathBuf>,
     ) -> Report {
         let mut report = Report::default();
-        let sources = sources(claude, codex, cancelled, &mut report);
+        let sources = sources(homes, cancelled, &mut report);
         if cancelled.load(Ordering::Relaxed) {
             return report;
         }
         let index = index.and_then(Index::open);
         if let Some(index) = &index {
-            index.clean(&sources);
+            index.clean(&sources, report.listed.as_deref());
         }
-        let mut buffer = vec![0; 64 * 1024];
+        let mut scratch = Scratch::default();
         let mut newest = Newest::new(limit);
         for source in sources {
             // All other files are older.
@@ -288,13 +379,14 @@ impl<'a> Target<'a> {
             if self
                 .filter()
                 .is_some_and(|filter| !filter.includes(&source))
+                || !self.wants(&source)
             {
                 continue;
             }
             let result = scan(
                 &source,
                 index.as_ref(),
-                &mut buffer,
+                &mut scratch,
                 self,
                 cancelled,
                 &mut report,
@@ -307,9 +399,13 @@ impl<'a> Target<'a> {
                         break;
                     }
                 }
-                Err(_) => report.skipped += 1,
+                Err(error) => report.failed(&error),
             }
         }
+        let agent = self.filter().and_then(|filter| filter.agent);
+        report.problem = report
+            .problem
+            .filter(|problem| agent.is_none_or(|agent| agent == problem.agent));
         report.limited = newest.limited;
         report
     }
@@ -328,13 +424,20 @@ impl<'a> Target<'a> {
         found || line.contains("\\u")
     }
 
-    fn includes(&self, cwd: Option<&Path>) -> bool {
+    fn includes(&self, folders: &[PathBuf]) -> bool {
         match self {
             Self::Text {
                 root: Some(root), ..
-            } => cwd.is_some_and(|cwd| cwd.starts_with(root)),
+            } => folders.iter().any(|folder| folder.starts_with(root)),
             _ => true,
         }
+    }
+
+    /// Leave out what is known before a conversation is opened.
+    fn wants(&self, source: &Source) -> bool {
+        source.known.as_ref().is_none_or(|known| {
+            (!known.subagent || matches!(self, Self::Related(_))) && self.includes(&known.folders)
+        })
     }
 
     /// What to list for a message. Lines come in the order of the messages,
@@ -369,14 +472,9 @@ impl<'a> Target<'a> {
 }
 
 /// Every transcript, the most recently changed one first.
-fn sources(
-    claude: Option<&Path>,
-    codex: Option<&Path>,
-    cancelled: &AtomicBool,
-    report: &mut Report,
-) -> Vec<Source> {
+fn sources(homes: &Homes, cancelled: &AtomicBool, report: &mut Report) -> Vec<Source> {
     let mut sources = Vec::new();
-    if let Some(dir) = claude {
+    if let Some(dir) = &homes.claude {
         collect(
             Agent::Claude,
             &dir.join("projects"),
@@ -385,7 +483,7 @@ fn sources(
             report,
         );
     }
-    if let Some(dir) = codex {
+    if let Some(dir) = &homes.codex {
         for folder in ["sessions", "archived_sessions"] {
             collect(
                 Agent::Codex,
@@ -395,6 +493,20 @@ fn sources(
                 report,
             );
         }
+    }
+    if let Some(database) = homes.opencode.as_deref().and_then(opencode::database)
+        && !cancelled.load(Ordering::Relaxed)
+    {
+        match opencode::sessions(&database) {
+            Ok(mut sessions) => {
+                sources.append(&mut sessions);
+                report.listed = Some(database);
+            }
+            Err(error) => report.failed(&error),
+        }
+    }
+    if let Some(dir) = &homes.antigravity {
+        antigravity::collect(dir, cancelled, &mut sources, report);
     }
     sources.sort_unstable_by_key(|source| std::cmp::Reverse(source.modified));
     sources
@@ -409,10 +521,7 @@ fn collect(
     sources: &mut Vec<Source>,
     report: &mut Report,
 ) {
-    let max_depth = match agent {
-        Agent::Claude => 1,
-        Agent::Codex => 3,
-    };
+    let max_depth = if agent == Agent::Claude { 1 } else { 3 };
     let mut dirs = vec![(PathBuf::new(), 0)];
     while let Some((relative, depth)) = dirs.pop() {
         if cancelled.load(Ordering::Relaxed) {
@@ -455,6 +564,7 @@ fn collect(
                     root: root.into(),
                     file,
                     modified,
+                    known: None,
                 });
             }
         }
@@ -462,10 +572,8 @@ fn collect(
 }
 
 /// The payload of the first record, or null.
-fn codex_header(file: &mut fs::File) -> io::Result<Value> {
-    let mut line = Vec::new();
-    BufReader::new(file.take(RECORD_LIMIT as u64)).read_until(b'\n', &mut line)?;
-    let mut header = serde_json::from_slice::<Value>(&line).unwrap_or_default();
+fn codex_header(log: &mut Log) -> io::Result<Value> {
+    let mut header = serde_json::from_slice::<Value>(&log.record(0, None)?).unwrap_or_default();
     Ok(if header["type"] == "session_meta" {
         header["payload"].take()
     } else {
@@ -476,15 +584,15 @@ fn codex_header(file: &mut fs::File) -> io::Result<Value> {
 fn scan(
     source: &Source,
     index: Option<&Index>,
-    buffer: &mut [u8],
+    scratch: &mut Scratch,
     target: &Target,
     cancelled: &AtomicBool,
     report: &mut Report,
     emit: &mut impl FnMut(Hit) -> bool,
 ) -> io::Result<bool> {
-    let mut file = source.open()?;
-    let end = file.metadata()?.len();
-    let rows = index.and_then(|index| index.load(source, &mut file));
+    let mut log = source.open_with(scratch)?;
+    let end = log.end()?;
+    let rows = index.and_then(|index| index.load(source, &mut log));
     let mut wanted = vec![];
     if let Some(rows) = &rows {
         wanted = rows.wanted(target, end, cancelled);
@@ -492,15 +600,10 @@ fn scan(
             return Ok(true);
         }
     }
-    let mut session = source
-        .file
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let mut cwd = None;
-    if matches!(source.agent, Agent::Codex) {
-        let header = codex_header(&mut file)?;
+    let mut session = source.name().into_owned();
+    let mut cwd = source.folders().first().cloned();
+    if source.agent == Agent::Codex {
+        let header = codex_header(&mut log)?;
         if let Some(id) = header["id"].as_str() {
             session = id.to_owned();
         }
@@ -512,11 +615,11 @@ fn scan(
         {
             return Ok(true);
         }
-        if !target.includes(cwd.as_deref()) {
+        if !target.includes(cwd.as_slice()) {
             return Ok(true);
         }
     }
-    if index.is_some() && index::outdated(rows.as_ref(), end) {
+    if index.is_some() && index::outdated(rows.as_ref(), &log)? {
         report.unindexed.push(source.clone());
     }
     let indexed = rows.map_or(0..0, |rows| rows.range);
@@ -570,12 +673,13 @@ fn scan(
                 row["sessionId"].as_str().unwrap_or(&session),
                 row["cwd"].as_str().map(PathBuf::from),
             ),
-            Agent::Codex => (session.as_str(), cwd.clone()),
+            _ => (session.as_str(), cwd.clone()),
         };
-        if !target.includes(cwd.as_deref()) {
+        // The others have their folders before they are opened.
+        if source.known.is_none() && !target.includes(cwd.as_slice()) {
             return true;
         }
-        let timestamp = row["timestamp"].as_str().unwrap_or_default();
+        let timestamp = timestamp(source.agent, &row);
         last = timestamp.parse().unwrap_or(last);
         let since = target.filter().and_then(|filter| filter.since);
         if since.is_some_and(|since| last < since) {
@@ -584,11 +688,11 @@ fn scan(
         let hash = fingerprint(bytes);
         excerpts.into_iter().all(|excerpt| {
             emit(Hit {
-                agent: source.agent.harness().title().into(),
+                agent: source.agent.title().into(),
                 role,
                 session: session.to_owned(),
                 cwd: cwd.clone(),
-                timestamp: timestamp.to_owned(),
+                timestamp: timestamp.clone(),
                 time: last,
                 excerpt,
                 transcript: Transcript::Saved(source.clone()),
@@ -600,9 +704,9 @@ fn scan(
     };
     // From the newest record to the oldest one, with or without an index.
     Ok(
-        visit_recent(&mut file, indexed.end..end, buffer, cancelled, &mut visit)?
-            && index::visit(&mut file, &wanted, cancelled, &mut visit)?
-            && visit_recent(&mut file, 0..indexed.start, buffer, cancelled, &mut visit)?,
+        log.recent(indexed.end..end, scratch, cancelled, &mut visit)?
+            && index::visit(&mut log, &wanted, cancelled, &mut visit)?
+            && log.recent(0..indexed.start, scratch, cancelled, &mut visit)?,
     )
 }
 
@@ -644,6 +748,8 @@ fn message(agent: Agent, row: &Value) -> Option<(Role, String)> {
                 .join("\n");
             (role, text)
         }
+        Agent::OpenCode => opencode::message(row)?,
+        Agent::Antigravity => antigravity::message(row)?,
     };
     let role = match role {
         "user" => Role::User,
@@ -651,6 +757,16 @@ fn message(agent: Agent, row: &Value) -> Option<(Role, String)> {
         _ => return None,
     };
     (!text.trim().is_empty()).then_some((role, text))
+}
+
+/// In UTC, or empty.
+fn timestamp(agent: Agent, row: &Value) -> String {
+    let time = match agent {
+        Agent::Claude | Agent::Codex => &row["timestamp"],
+        Agent::Antigravity => &row["created_at"],
+        Agent::OpenCode => return opencode::timestamp(row),
+    };
+    time.as_str().unwrap_or_default().to_owned()
 }
 
 fn excerpt(text: &str, at: usize) -> String {
@@ -686,10 +802,7 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 // A new turn may have been appended. Only require the selected record itself
 // to still match, including its role and all text outside the preview.
 fn read_message(source: &Source, hit: &Hit) -> io::Result<String> {
-    let mut file = source.open()?;
-    file.seek(SeekFrom::Start(hit.at))?;
-    let mut bytes = vec![0; hit.length];
-    file.read_exact(&mut bytes)?;
+    let bytes = source.open()?.record(hit.at, Some(hit.length))?;
     if fingerprint(&bytes) == hit.fingerprint
         && let Ok(row) = serde_json::from_slice(&bytes)
         && let Some((_, text)) = message(source.agent, &row)

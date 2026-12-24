@@ -1,7 +1,11 @@
 //! Agents that start as their original program in a terminal. The service
 //! recognizes them there and reads their status with screen rules.
 use super::acp;
-use crate::{agents::Agent, i18n::tr, opencode_config::Folders};
+use crate::{
+    agents::{Agent, acp_label},
+    i18n::tr,
+    opencode_config::Folders,
+};
 use gladterm_control::{AgentPath, commands::agent::InstalledAgent};
 
 /// The agents with rules in src/agents.rs: program and name. Without arguments
@@ -85,21 +89,15 @@ impl Tile {
     }
 
     /// Labels and readers. A click starts the first.
-    pub fn choices(&self) -> Vec<(&'static str, String)> {
+    pub fn choices(&self) -> Vec<(String, String)> {
         let terminal = self
             .terminal
-            .map(|program| ("Open in Terminal", reader(program)));
+            .map(|program| (format!("{} TUI", self.name), reader(program)));
         let acp = self
             .acp
             .as_ref()
-            .map(|agent| ("Open in Chat (ACP)", format!("acp:{}", agent.id)));
+            .map(|agent| (acp_label(&self.name), format!("acp:{}", agent.id)));
         terminal.into_iter().chain(acp).collect()
-    }
-
-    /// Choices for a list of several agents.
-    pub fn named_choices(&self) -> Vec<(String, String)> {
-        let named = |(label, reader)| (format!("{} · {}", self.name, tr(label)), reader);
-        self.choices().into_iter().map(named).collect()
     }
 
     /// What `agent start` runs, by name. An agent with one name for both keeps ACP.
@@ -126,15 +124,20 @@ impl Tile {
     }
 
     pub fn label(&self) -> String {
-        let place = self.terminal.map_or("ACP", |_| tr("Terminal"));
-        format!("{} · {place}", self.name)
+        self.choices().swap_remove(0).0
     }
 
-    /// What a click runs.
+    /// What a click runs, and where the other choice is.
     pub fn hint(&self) -> String {
         match (self.terminal, &self.acp) {
             (None, Some(agent)) => agent.hint(),
-            (program, _) => format!("{}    {}", self.label(), program.unwrap_or_default()),
+            (program, acp) => {
+                let click = format!("{}    {}", self.label(), program.unwrap_or_default());
+                match acp {
+                    Some(_) => format!("{click}\n{}", tr("Right-click for more ways to open")),
+                    None => click,
+                }
+            }
         }
     }
 }
@@ -233,8 +236,11 @@ mod tests {
             ("Hermes Agent", "tui:hermes"),
         ];
         assert_eq!(found, expected.map(|(name, r)| (name, r.to_owned())));
-        assert_eq!(tiles[1].hint(), "Google Antigravity · Terminal    agy");
-        assert_eq!(tiles[3].hint(), "goose · ACP    goose acp");
+        assert_eq!(
+            tiles[1].hint(),
+            "Google Antigravity TUI    agy\nRight-click for more ways to open"
+        );
+        assert_eq!(tiles[3].hint(), "goose ACP    goose acp");
     }
 
     #[test]

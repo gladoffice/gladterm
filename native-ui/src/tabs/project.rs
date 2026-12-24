@@ -81,6 +81,7 @@ enum Update {
     Rows(Vec<Row>),
     End(Result<(usize, bool), String>),
     Limited,
+    Missing(history::Problem),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -714,6 +715,7 @@ impl Search {
                     limit
                 };
                 let mut limited = false;
+                let mut problem = None;
                 let mut last = Instant::now();
                 let mut publish = |row| {
                     count += 1;
@@ -745,6 +747,7 @@ impl Search {
                     report
                         .map(|report| {
                             limited = report.limited;
+                            problem = report.problem;
                             (report.skipped, false)
                         })
                         .map_err(super::find::invalid_pattern)
@@ -774,6 +777,9 @@ impl Search {
                 } else {
                     Update::End(result)
                 });
+                if let Some(problem) = problem {
+                    let _ = send.send_blocking(Update::Missing(problem));
+                }
             });
             while let Ok(update) = receive.recv().await {
                 if this
@@ -819,6 +825,13 @@ impl Search {
                                 }
                             }
                             Update::End(Err(error)) => panel.status = error,
+                            Update::Missing(problem) => {
+                                let text = msg(problem.message(), &[&problem.agent.title()]);
+                                panel.status = match panel.status.as_str() {
+                                    "" => text,
+                                    status => format!("{status} · {text}"),
+                                };
+                            }
                         }
                         cx.notify();
                     })
@@ -969,7 +982,12 @@ impl Search {
     ) -> Self {
         let (root, waiting) = saved.start(tabs.read(cx), cx);
         let hint = tr("Enter a local folder path.");
-        let folder = search_field("Folder path", hint, &root, cx);
+        // Without a clear button, because a search always needs a folder.
+        let folder = cx.new(|cx| {
+            let mut field = Draft::field(tr("Folder path"), hint, cx);
+            field.set_text(root.clone(), cx);
+            field
+        });
         let input = search_field("Search", tr("Search"), &saved.query, cx);
         let glob = search_field("File pattern", tr("File pattern"), &saved.glob, cx);
         let replacement = search_field("Replace", tr("Replace"), &saved.replacement, cx);
@@ -1367,6 +1385,8 @@ impl Search {
                     .as_deref()
                     .map_or_else(String::new, |path| path.display().to_string());
                 let short = hit.session.split('-').next().unwrap_or_default();
+                // An ID of OpenCode has no parts.
+                let short = short.get(..12).unwrap_or(short);
                 let time = history::local_time(&hit.timestamp);
                 (
                     hit.detector()
@@ -1658,7 +1678,7 @@ impl Search {
                 && self.terms[0].is_empty()
                 && self.filters.session.trim().is_empty()
             {
-                card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(tr("Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.")));
+                card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(tr("Search visible messages in the local history of Claude Code, Codex, OpenCode and Antigravity. A private index with the text of prompts and replies stays on this computer.")));
             }
         }
         card = card.children(self.filter_hint(cx));

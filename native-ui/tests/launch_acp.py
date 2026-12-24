@@ -92,7 +92,7 @@ def terminal(api, wid):
         sleep(0.8)  # Installed agents are looked up in the background.
         x("key", "Return")
 
-    palette("qwen terminal")
+    palette("qwen tui")
     title(wid, "Session 3")
     wait("started by keyboard", lambda: "original qwen" in output(3))
     palette("duplicate tab")

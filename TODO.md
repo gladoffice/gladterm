@@ -56,7 +56,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before beta
 
-- [ ] Package Flatpak and Snap for Linux x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs under each permission model.
+- [ ] Package GladTerm as a Snap with classic confinement for x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs. The Snap Store reviews classic confinement by hand and needs the account of a maintainer. Flatpak and Flathub are not planned.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.

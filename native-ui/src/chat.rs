@@ -5,7 +5,7 @@ pub(crate) mod deliver;
 pub(crate) mod form;
 mod queue;
 use crate::feed::Review;
-use crate::history::{Held, Transcript};
+use crate::history::{Agent, Held, Transcript};
 use crate::i18n::{msg, tr};
 use crate::platform::transcript::{Claude, QueueBookmark};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
@@ -539,7 +539,7 @@ impl Chat {
                     other => other,
                 });
             Profile {
-                title: format!("{title} · ACP"),
+                title: crate::agents::acp_label(title),
                 program: "gladterm-acp".into(),
                 detector: Detector::Acp(name.into()),
             }
@@ -663,6 +663,9 @@ impl Chat {
     fn name_held(&self, held: &mut Held) {
         self.name_prompts(held);
         held.messages.retain(|m| !m.text.trim().is_empty());
+        if let Detector::Acp(name) = &self.harness.detector {
+            held.native = Agent::over_acp(name);
+        }
     }
 
     pub(crate) fn name_prompts(&self, held: &mut Held) {
@@ -747,7 +750,7 @@ impl Client {
             });
             let find = cx.background_spawn(async move {
                 if let Some(claude) = group.and_then(Claude::locate) {
-                    held.native = Some(Harness::Claude);
+                    held.native = Some(Agent::Claude);
                     claude.id().clone_into(&mut held.session);
                 }
                 if remote {
@@ -882,7 +885,7 @@ impl Client {
                 chat.sent.pop_back();
             }
             let notice = if chat.harness.is_acp() {
-                "Sent   ·   F6   Diagnostics"
+                "Sent   ·   F6   Connection log"
             } else {
                 "Sent   ·   F6   Original terminal"
             };
@@ -937,7 +940,7 @@ impl Client {
         } else if chat.harness.is_acp() && chat.live.as_ref().is_some_and(|s| s.running) {
             "Wait for the reply or click Stop."
         } else if chat.harness.is_acp() && !chat.state.idle {
-            "Connecting to ACP. Check F6 for diagnostics."
+            "Connecting to ACP. Press F6 for the connection log."
         } else if target.as_ref().is_none_or(|t| {
             if chat.harness.is_acp() {
                 !t.acp_helper()

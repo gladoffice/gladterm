@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Forms in Chat, desktop notifications and the Chat switch
+
+| | |
+|---|---|
+| Code read | The answers and forms of Claude Code in Chat from `3fa82530` to `53fd2dff`, then everything after it up to `80723819`: more layouts of the dialogs, plan files and the withdrawal of desktop notifications. `a265bde2` was read only for the rule about plan files. `72a578c1`, which shows the Chat switch only for one conversation, was read as a whole. |
+| Models | Two Claude Opus 5.6 reviews by readers that had written none of it, and one by the Opus 5.6 session that coordinated the work for the last two commits |
+| Not reviewed | Translations, the replay data and most of the changes in window tests |
+| Findings | First review: no P0, 1 P1, 4 P2 and 4 P3. Second review: 1 P0, 1 P2 and 3 P3, read from the code. The P0 was never in a release: with a cut file name, Chat could show an older plan than the one that an approval was for. |
+| Outcome | All fixed. A cut name now counts only if it shows the current session. The forms were then answered in a window with the real Claude Code 2.1.358 and a simulated model: one choice, several choices with typed text, several questions, and a plan that was sent back with feedback. |
+
 ### 2026-12-24 · Chat beside background commands
 
 | | |

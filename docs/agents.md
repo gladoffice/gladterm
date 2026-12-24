@@ -31,11 +31,11 @@ Each agent has one icon, even if its terminal program and its ACP adapter are se
 
 | Installed | Click | Right-click |
 |---|---|---|
-| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code, Codex and OpenCode also have Chat of the same session | **Open in Terminal** |
-| An [ACP command](acp-agents.md) of one of them as well | The same | **Open in Terminal** or **Open in Chat (ACP)** |
-| Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | **Open in Chat (ACP)** |
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code, Codex and OpenCode also have Chat of the same session | For example **Codex TUI** |
+| An [ACP command](acp-agents.md) of one of them as well | The same | For example **OpenCode TUI** or **OpenCode ACP** |
+| Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | For example **goose ACP** |
 
-The terminal program starts without arguments, and GladTerm does not change your settings files. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode · Open in Terminal**. **New OpenCode** there still opens Chat over ACP.
+The terminal program starts without arguments, and GladTerm does not change your settings files. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode TUI**. **New OpenCode** there still opens Chat over ACP.
 
 Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
 
@@ -358,16 +358,16 @@ If the service is off or OpenCode is not version 2, Chat says so in one line and
 
 In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Clear the query to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
-Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation, search covers only the messages that Chat still holds in memory. Older ones are not found.
+Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation with another agent than OpenCode or Google Antigravity, search covers only the messages that Chat still holds in memory. Older ones are not found.
 
 - Use **↑**, **↓**, **F3** and **Shift+F3** to select a line and **Ctrl+Shift+C** to copy it.
-- Press **Enter** or click to open the [session page](#search-saved-claude-code-and-codex-messages) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.
+- Press **Enter** or click to open the [session page](#search-saved-conversations) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.
 - Press **F5** to include newer messages and **Esc** to return to the draft.
 - To search a folder or all projects instead, open the list below the query with **Alt+Down**.
 
-For a Claude Code or Codex session on this computer, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
+For a session on this computer with Claude Code, Codex, OpenCode or Google Antigravity, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
 
-ACP agents and sessions over SSH have no transcript here. The same applies if the file is missing. Search then reads the messages Chat holds, after display hooks run. The page shows all of them, without a time for messages that arrived before this Chat opened. Prompts sent outside this tab have no text to search. Chat holds up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+Other ACP agents, Claude Code and Codex over ACP, and sessions over SSH have no transcript here. The same applies if the file is missing. Search then reads the messages Chat holds, after display hooks run. The page shows all of them, without a time for messages that arrived before this Chat opened. Prompts sent outside this tab have no text to search. Chat holds up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 
 To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can also include text hidden by Chat display hooks.
 
@@ -377,7 +377,9 @@ A record can be at most 1 MiB including its newline. The journal has a 16 MiB ce
 
 The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) share this format only for managed sessions. Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
 
-### Search saved Claude Code and Codex messages
+### Search saved conversations
+
+The search covers the histories of Claude Code, Codex, OpenCode and Google Antigravity (`agy`), including ACP sessions of these four that the agent saves in the same place. Each agent decides where its history lives. Other ACP agents have their own formats and are not searched.
 
 Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W** and **Regex** with **Alt+R**.
 
@@ -393,15 +395,26 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 - A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy**, **Ctrl+C** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 
-The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+The desktop reads these files on demand.
 
-**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools and Codex's apply_patch, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
+| Agent | Files | Variable |
+|---|---|---|
+| Claude Code | `~/.claude/projects` | `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
+| OpenCode 2 | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME` |
+| Google Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
+
+GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
+
+ Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+
+**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Google Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
 These searches contact no remote services and never start an agent, resume a session or execute a recorded command.
 
 #### The local index of conversations
 
-The first search reads the transcripts directly. Afterwards, a background thread with low priority copies the prompts and replies of each transcript it read into a private index, so that later searches read little more than that. Results are the same with and without it, because every result still comes from the transcript. The index also lists the paths of requested edits for **Related conversations**. Only a search with some text starts this work. Closing the search window stops it after the current transcript. GladTerm indexes new and changed transcripts again. It adds the new part of a transcript that grew after it checks that the indexed part is the same.
+The first search reads the transcripts directly. Afterwards, a background thread with low priority copies the prompts and replies of each transcript it read into a private index, so that later searches read little more than that. Results are the same with and without it, because every result still comes from the transcript. The index also lists the paths of requested edits for **Related conversations**. Only a search with some text starts this work. Closing the search window stops it after the current transcript. GladTerm indexes new and changed transcripts again. It adds the new part of a transcript that grew after it checks that the indexed part is the same. Each OpenCode session counts as one transcript.
 
 - **It contains conversation text.** The copy is not encrypted and never leaves this computer. Only your account can open the folder. On Windows, the folder relies on the protection of your user profile.
 - **Location.** `$XDG_STATE_HOME/gladterm/conversation-index/`, by default `~/.local/state/gladterm/conversation-index/` on Linux and macOS and `%LOCALAPPDATA%\gladterm\conversation-index\` on Windows. A second profile has its own folder.

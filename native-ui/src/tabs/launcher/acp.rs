@@ -230,11 +230,11 @@ mod tests {
 
     #[test]
     fn launcher_tooltips_show_the_exact_acp_command() {
-        assert_eq!(OPENCODE.agent().hint(), "OpenCode · ACP    opencode acp");
+        assert_eq!(OPENCODE.agent().hint(), "OpenCode ACP    opencode acp");
         let dsh = AGENTS.iter().find(|a| a.program == "dsh").unwrap();
         assert_eq!(
             dsh.agent().hint(),
-            "DeepSeek Harness · ACP    dsh --profile acp"
+            "DeepSeek Harness ACP    dsh --profile acp"
         );
         let agents = entries();
         let google: Vec<_> = agents
@@ -245,12 +245,12 @@ mod tests {
         assert_eq!(google[0].id, "agy");
         assert_eq!(
             google[0].hint(),
-            "Google Antigravity · ACP    agy acp --process-per-session"
+            "Google Antigravity ACP    agy acp --process-per-session"
         );
         let freehand = resolve("freehand").unwrap();
-        assert_eq!(freehand.hint(), "Freehand · ACP    freehand acp");
+        assert_eq!(freehand.hint(), "Freehand ACP    freehand acp");
         let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
-        assert_eq!(qoder.agent().hint(), "Qoder CLI · ACP    qodercli --acp");
+        assert_eq!(qoder.agent().hint(), "Qoder CLI ACP    qodercli --acp");
     }
 
     #[test]

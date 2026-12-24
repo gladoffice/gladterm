@@ -1,9 +1,10 @@
 //! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
-use crate::platform::transcript::{Calls, Claude, Queue};
+use crate::platform::transcript::{Agy, Calls, Phase, Queue, Reader, Session};
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
-    worker::{Request, Update, Worker, acp, profile::acp_name},
+    chat::Harness,
+    worker::{Conversation, Request, SessionKey, Update, Worker, acp, profile::acp_name},
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
@@ -15,7 +16,7 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Review {
     Log(Revision),
-    Transcript(Arc<Claude>),
+    Transcript(Arc<Session>),
     Viewport(u64),
 }
 
@@ -47,6 +48,24 @@ type Document = (
     Option<acp::Review>,
 );
 
+/// Antigravity holds no conversation before the first message, and none that
+/// another terminal has open.
+pub(crate) const NO_CONVERSATION: &str =
+    "No conversation to show here yet. Send a message in Terminal first.";
+
+impl Review {
+    /// Whether the program still shows the conversation that was reviewed.
+    pub fn holds(&self, group: u32) -> bool {
+        match self {
+            Self::Transcript(session) => match &**session {
+                Session::Agy(agy) => agy.shown_by(group),
+                Session::Claude(_) => true,
+            },
+            Self::Log(_) | Self::Viewport(_) => true,
+        }
+    }
+}
+
 pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
     let Some((x, row)) = frame.cursor else {
         return false;
@@ -74,6 +93,16 @@ pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
     rest.trim_end_matches(' ').is_empty()
 }
 
+/// The transcript tells neither its own name nor whether the program runs.
+fn note_agy(state: &mut Conversation, agy: &Agy) {
+    state.session = Some(SessionKey::new(agy.id()));
+    match agy.phase() {
+        Phase::Failed => state.status = "Failed",
+        Phase::Unknown => state.status = "",
+        _ => {}
+    }
+}
+
 impl Client {
     pub(super) fn direct_group(&self) -> Option<u32> {
         match self.feed.as_ref()?.location {
@@ -92,23 +121,42 @@ impl Client {
     ) -> gpui::Task<()> {
         cx.spawn(async move |this, cx| {
             let follow = async {
-                let (worker, replies) = Worker::start(&source.plugin)?;
-                let claude = source.plugin == "claude";
+                let harness = Harness::in_terminal(&source.plugin).context("Unknown agent")?;
+                let (mut worker, mut replies) = Worker::start(&source.plugin)?;
                 let mut last: Option<Review> = None;
-                let mut offset = 0;
+                let mut reader = Reader::default();
                 let mut shown = pages.count;
+                let mut missing = 0;
                 loop {
-                    let snapshot = if claude {
-                        cx.background_spawn(async move { Claude::locate(group).map(Arc::new) })
-                            .await
+                    let phase = if harness == Harness::Agy {
+                        this.read_with(cx, |page, _| crate::chat::agy_phase(&page.frame))?
                     } else {
-                        None
+                        Phase::Unknown
                     };
+                    let snapshot = cx
+                        .background_spawn(async move {
+                            Session::locate(harness, group, phase).map(Arc::new)
+                        })
+                        .await;
+                    if harness == Harness::Agy && snapshot.is_none() {
+                        // It can hold no lock for a moment between two of them.
+                        missing += 1;
+                        anyhow::ensure!(last.is_some() && missing < 4, NO_CONVERSATION);
+                        pages.or_after(300).await;
+                        continue;
+                    }
+                    missing = 0;
                     let review = match (snapshot, &last) {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
-                            anyhow::bail!(
+                            anyhow::ensure!(
+                                harness == Harness::Agy,
                                 "Conversation changed. Check the latest message before sending."
-                            )
+                            );
+                            // Its lock names the new one, so follow it from the start.
+                            (worker, replies) = Worker::start(&source.plugin)?;
+                            reader = Reader::default();
+                            last = None;
+                            Review::Transcript(t)
                         }
                         (Some(t), _) => Review::Transcript(t),
                         (None, Some(Review::Transcript(_))) => {
@@ -123,12 +171,18 @@ impl Client {
                         let batch = match &review {
                             Review::Transcript(t) => {
                                 let t = t.clone();
-                                let ((events, details, queued), end) = cx
+                                let (events, details, queued);
+                                ((events, details, queued), reader) = cx
                                     .background_spawn(async move {
-                                        t.events(&mut offset).map(|events| (events, offset))
+                                        t.events(&mut reader).map(|events| (events, reader))
                                     })
                                     .await?;
-                                offset = end;
+                                let requests = reader.requests();
+                                this.update(cx, |page, _| {
+                                    if let Some(chat) = &mut page.chat {
+                                        chat.requests = requests;
+                                    }
+                                })?;
                                 if last.is_some() && !queued.is_empty() {
                                     this.update(cx, |page, cx| page.confirm_queued(&queued, cx))?;
                                 }
@@ -136,10 +190,7 @@ impl Client {
                             }
                             Review::Viewport(_) => {
                                 crate::worker::Direct::Viewport(this.read_with(cx, |page, _| {
-                                    crate::chat::viewport(
-                                        &page.frame,
-                                        crate::chat::Harness::lookup(&source.plugin).unwrap(),
-                                    )
+                                    crate::chat::viewport(&page.frame, harness)
                                 })?)
                             }
                             Review::Log(_) => unreachable!(),
@@ -149,7 +200,7 @@ impl Client {
                             .map_err(anyhow::Error::msg)?;
                         let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
                         if let Review::Transcript(t) = &review
-                            && t.can_queue(offset)
+                            && t.can_queue(&reader)
                         {
                             update.reply.readonly = false;
                         }
@@ -159,6 +210,9 @@ impl Client {
                             state.dialog = t.dialog();
                             state.permission |= state.dialog.is_some();
                             update.reply.readonly |= state.permission;
+                            if let Session::Agy(agy) = &**t {
+                                note_agy(state, agy);
+                            }
                         }
                         let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
                         last = Some(review);
@@ -216,7 +270,7 @@ impl Client {
                 && self.chat.as_ref().is_some_and(|chat| {
                     matches!(
                         chat.harness.detector,
-                        crate::worker::profile::Detector::Native(crate::chat::Harness::Claude)
+                        crate::worker::profile::Detector::Native(Harness::Claude)
                     )
                 })
             {
@@ -265,9 +319,10 @@ impl Client {
             .as_ref()
             .filter(|t| t.acp_helper() && self.chat.as_ref().is_some_and(|c| c.harness.is_acp()))
             .map(|t| t.group);
-        let managed = self.chat.as_ref().is_some_and(|chat| {
-            chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
-        });
+        let managed = self
+            .chat
+            .as_ref()
+            .is_some_and(|chat| chat.harness.is_acp() || Harness::lookup(&source.plugin).is_some());
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
         self.conversation.set_queue(Vec::new(), false);
         let direct = matches!(source.location, Location::Direct(_));
@@ -350,7 +405,8 @@ impl Client {
                         let asking = local_claude
                             && conversation.is_some_and(|state| state.permission);
                         *review = if doc.readonly && !asking { None } else { revision };
-                        if initial {
+                        // Another conversation has a worker of its own.
+                        if chat_channel.is_some() {
                             *channel = chat_channel;
                         }
                         if let Some(profile) = profile && let Some(chat) = &mut this.chat {
@@ -708,8 +764,7 @@ impl Log {
         executor: &gpui::BackgroundExecutor,
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
-        let managed =
-            crate::chat::Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
+        let managed = Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
         let source = Source {
             location: Location::Local(path),
             plugin,

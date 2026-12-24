@@ -212,8 +212,8 @@ impl Client {
         };
         let name = &self.feed.as_ref().unwrap().plugin;
         let source = if self.direct_group().is_some() {
-            if matches!(review, Some(crate::feed::Review::Transcript(_))) {
-                "Claude Code · JSONL".into()
+            if let Some(crate::feed::Review::Transcript(session)) = review {
+                session.source().into()
             } else {
                 tr("Terminal").into()
             }

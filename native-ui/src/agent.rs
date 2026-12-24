@@ -28,6 +28,7 @@ pub(crate) mod summary;
 pub(super) enum Source {
     Claude,
     Codex,
+    Agy,
     Acp,
     Adapter,
 }
@@ -37,6 +38,7 @@ impl From<Harness> for Source {
         match h {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
+            Harness::Agy => Self::Agy,
         }
     }
 }
@@ -334,12 +336,12 @@ impl EventLog {
         }
     }
 
-    /// Claude Code and Codex show a run of calls as one line. The progress
-    /// updates between them belong to the same run.
+    /// The agents show a run of calls as one line. The progress updates of
+    /// Claude Code between them belong to the same run.
     fn is_work(&self, entry: &Entry) -> bool {
         matches!(
             self.source.or(self.expected),
-            Some(Source::Claude | Source::Codex)
+            Some(Source::Claude | Source::Codex | Source::Agy)
         ) && match entry {
             Entry::Tool { .. } => true,
             Entry::Message { id, .. } => id.starts_with(summary::ID),

@@ -1659,7 +1659,6 @@
   "Inputs and filters were reset.": "入力とフィルターをリセットしました。",
   "Change this answer": "この回答を変更",
   "Choose an answer first.": "先に回答を選んでください。",
-  "Claude did not react as expected. Check the original prompt.": "Claudeが想定どおりに反応しませんでした。元のプロンプトを確認してください。",
   "Confirm": "確定",
   "Next": "次へ",
   "Plan approval": "プランの承認",

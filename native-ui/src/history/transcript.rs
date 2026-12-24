@@ -75,7 +75,7 @@ impl Transcript {
                         .and_then(|mut file| codex_header(&mut file))
                         .is_ok_and(|header| header["id"] == **id)
             }),
-            None => None,
+            Some(Harness::Agy) | None => None,
         };
         saved.map_or_else(|| Self::Held(held.into()), Self::Saved)
     }

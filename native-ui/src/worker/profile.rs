@@ -3,25 +3,37 @@
 pub enum Harness {
     Claude,
     Codex,
+    /// Google Antigravity. GladTerm has no launcher for it.
+    Agy,
 }
 
 impl Harness {
+    /// An agent that a launcher of GladTerm can start.
     pub fn lookup(program: &str) -> Option<Self> {
         [Self::Claude, Self::Codex]
             .into_iter()
             .find(|h| h.program() == program)
     }
 
+    /// An agent whose terminal Chat can show, however it was started.
+    pub fn in_terminal(program: &str) -> Option<Self> {
+        // Only Linux tells which conversation the program holds.
+        let agy = cfg!(target_os = "linux") && program == Self::Agy.program();
+        Self::lookup(program).or(agy.then_some(Self::Agy))
+    }
+
     pub fn program(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Agy => "agy",
         }
     }
     pub fn title(self) -> &'static str {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Agy => "Google Antigravity",
         }
     }
 }

@@ -1659,7 +1659,6 @@
   "Inputs and filters were reset.": "Syötteet ja suodattimet nollattiin.",
   "Change this answer": "Muuta tätä vastausta",
   "Choose an answer first.": "Valitse ensin vastaus.",
-  "Claude did not react as expected. Check the original prompt.": "Claude ei reagoinut odotetusti. Tarkista alkuperäinen kehote.",
   "Confirm": "Vahvista",
   "Next": "Seuraava",
   "Plan approval": "Suunnitelman hyväksyntä",

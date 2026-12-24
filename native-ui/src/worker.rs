@@ -248,7 +248,7 @@ type Updates = Receiver<Result<Update, String>>;
 
 impl Worker {
     pub fn start(plugin: &str) -> io::Result<(Self, Updates)> {
-        let native = profile::Harness::lookup(plugin);
+        let native = profile::Harness::in_terminal(plugin);
         let live = profile::acp_name(plugin).is_some();
         let stopped = Arc::new(AtomicBool::new(false));
         let cancelled = stopped.clone();

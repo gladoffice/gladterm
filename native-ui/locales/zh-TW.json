@@ -1659,7 +1659,6 @@
   "Inputs and filters were reset.": "已重置輸入和篩選條件。",
   "Change this answer": "修改此回答",
   "Choose an answer first.": "請先選擇一個回答。",
-  "Claude did not react as expected. Check the original prompt.": "Claude的反應與預期不符。請檢視原始輸入。",
   "Confirm": "確認",
   "Next": "下一步",
   "Plan approval": "計劃審批",
@@ -1683,5 +1682,9 @@
   "Return to Chat": "返回對話",
   "Start an agent with ACP in this terminal first": "請先在此終端中啟動支援ACP的智慧體",
   "Open a Chat over ACP first": "請先開啟一個ACP對話",
-  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右鍵點選標籤頁，選擇“新建ACP對話”即可與此智慧體對話。"
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右鍵點選標籤頁，選擇“新建ACP對話”即可與此智慧體對話。",
+  "The app did not react as expected. Check the original prompt.": "應用的反應與預期不符。請檢視原始輸入。",
+  "Question from Antigravity": "Antigravity的提問",
+  "To write your own answer, use the original prompt.": "要填寫自己的答案，請使用原始輸入。",
+  "No conversation to show here yet. Send a message in Terminal first.": "這裡還沒有可顯示的對話。請先在終端中傳送一條訊息。"
 }

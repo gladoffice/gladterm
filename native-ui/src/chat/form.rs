@@ -1,6 +1,7 @@
 //! Read a dialog of Claude Code from the live screen. The parser accepts only
 //! layouts it knows completely. For everything else Chat shows the original
 //! prompt, so no guess can reach the program.
+pub mod agy;
 use crate::wire::{Frame, Run};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -19,6 +20,8 @@ pub enum Kind {
     /// The answers of several questions before they are sent.
     Submit,
     Plan,
+    /// Whether one call of a tool can run.
+    Permission,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,15 +38,18 @@ pub struct Choice {
 }
 
 impl Choice {
-    /// Claude writes this name in capitals because nothing asks again.
+    /// This allows more than one call. Claude writes the mode that never asks
+    /// again in capitals.
     pub fn warns(&self) -> bool {
-        self.label.contains("BYPASS PERMISSIONS")
+        self.label.contains("BYPASS PERMISSIONS") || self.label.starts_with(agy::ALWAYS)
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Form {
     pub kind: Kind,
+    /// The last option takes typed text.
+    pub takes_text: bool,
     pub title: String,
     /// Empty for a single question. The last tab is the submit page.
     pub tabs: Vec<Tab>,
@@ -67,9 +73,28 @@ pub struct Form {
 }
 
 impl Form {
+    fn new(kind: Kind) -> Self {
+        Self {
+            kind,
+            takes_text: false,
+            title: String::new(),
+            tabs: Vec::new(),
+            tab: 0,
+            question: String::new(),
+            options: Vec::new(),
+            cursor: 0,
+            typed: false,
+            finish: String::new(),
+            answers: Vec::new(),
+            file: String::new(),
+            approve: String::new(),
+            switches: false,
+        }
+    }
+
     /// The option that takes typed text.
     pub fn text_row(&self) -> Option<usize> {
-        (self.kind != Kind::Submit).then(|| self.options.len() - 1)
+        self.takes_text.then(|| self.options.len() - 1)
     }
 
     /// Whether both show the same page, whatever is chosen on it.
@@ -335,19 +360,9 @@ fn ask(body: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
     }
     let name = head.body().strip_prefix("Ask ")?;
     let mut form = Form {
-        kind: Kind::Single,
-        title: String::new(),
-        tabs: Vec::new(),
-        tab: 0,
-        question: String::new(),
-        options: Vec::new(),
-        cursor: 0,
-        typed: false,
-        finish: String::new(),
-        answers: Vec::new(),
-        file: String::new(),
-        approve: String::new(),
+        takes_text: true,
         switches: footer.switches,
+        ..Form::new(Kind::Single)
     };
     if let Some(title) = name.strip_prefix("· ") {
         form.title = title.trim().to_owned();
@@ -641,6 +656,7 @@ fn submit(mut form: Form, rows: &[Line], cols: usize) -> Option<Form> {
         return None;
     }
     form.kind = Kind::Submit;
+    form.takes_text = false;
     form.cursor = one_arrow(&list)?;
     form.options = labels.into_iter().map(choice).collect();
     Some(form)
@@ -702,19 +718,14 @@ fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
     }
     let typed = options.last()?.label != TELL_CLAUDE;
     Some(Form {
-        kind: Kind::Plan,
-        title: String::new(),
-        tabs: Vec::new(),
-        tab: 0,
+        takes_text: true,
         question: paragraph(question.iter().map(|line| (line, line.body())), cols),
         options,
         cursor,
         typed,
-        finish: String::new(),
-        answers: Vec::new(),
         file,
         approve,
-        switches: false,
+        ..Form::new(Kind::Plan)
     })
 }
 

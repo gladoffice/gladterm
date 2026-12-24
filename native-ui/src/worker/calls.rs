@@ -1,7 +1,7 @@
 //! One line for each tool call and one title for a run of them.
 use crate::i18n::{msg, tr};
 use gladterm_plugin::harness::Event;
-use serde_json::Value;
+use serde_json::{Value, json};
 #[allow(dead_code)]
 #[path = "../../../shared/activity.rs"]
 mod text;
@@ -66,6 +66,14 @@ impl Detail {
     pub fn acp(line: &str) -> Self {
         Self {
             line: clip(line, PART),
+            ..Self::default()
+        }
+    }
+
+    pub fn failed(reason: &str) -> Self {
+        Self {
+            failed: true,
+            error: clip(reason, PART),
             ..Self::default()
         }
     }
@@ -175,13 +183,92 @@ fn request(name: &str, input: &Value, folder: &str) -> Detail {
     .into_iter()
     .find_map(|key| input[key].as_str().filter(|text| !text.trim().is_empty()))
     .unwrap_or_default();
-    let inside = text
-        .strip_prefix(folder)
-        .and_then(|rest| rest.strip_prefix('/'));
     Detail {
-        line: clip(inside.unwrap_or(text), PART),
+        line: clip(inside(text, folder), PART),
         ..Detail::default()
     }
+}
+
+/// A path in the folder of the agent without that folder.
+fn inside<'a>(text: &'a str, folder: &str) -> &'a str {
+    text.strip_prefix(folder)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .unwrap_or(text)
+}
+
+/// What a call of Google Antigravity does.
+pub(crate) fn agy(name: &str, input: &Value, folder: &str) -> Detail {
+    let text = |key: &str| input[key].as_str().filter(|text| !text.trim().is_empty());
+    let first = |keys: &[&str]| keys.iter().find_map(|key| text(key)).unwrap_or_default();
+    let mut detail = Detail::default();
+    let line = match name {
+        "ask_question" => parts(&input["questions"], |question| {
+            question["question"].as_str().map(str::to_owned)
+        }),
+        "invoke_subagent" if input["Subagents"].is_array() => parts(&input["Subagents"], |agent| {
+            agent["Role"].as_str().map(str::to_owned)
+        }),
+        "invoke_subagent" => first(&["Role", "Prompt"]).to_owned(),
+        "write_file" => {
+            let content = text("Content").unwrap_or_default();
+            if input["ArtifactMetadata"]["RequestFeedback"] == true {
+                let plan = content.trim();
+                detail.plan = plan[..plan.floor_char_boundary(PLAN)].into();
+            }
+            // Nothing tells what an existing file contained before.
+            if input["Overwrite"] != true {
+                detail.added = content.lines().count();
+            }
+            inside(first(&["Path"]), folder).to_owned()
+        }
+        _ => {
+            let keys = [
+                "CommandLine",
+                "Path",
+                "query",
+                "Url",
+                "Uri",
+                "ToolName",
+                "Message",
+                "toolSummary",
+            ];
+            inside(first(&keys), folder).to_owned()
+        }
+    };
+    detail.line = clip(&line, PART);
+    detail
+}
+
+/// The result has one line for each question, such as `A2: Red, Blue`.
+pub(crate) fn agy_answers(input: &Value, text: &str) -> Detail {
+    let mut questions = Vec::new();
+    let mut answers = serde_json::Map::new();
+    let mut lines = text.lines().peekable();
+    let list = input["questions"].as_array().into_iter().flatten();
+    for (i, question) in list.enumerate() {
+        let (Some(name), Some(line)) = (question["question"].as_str(), lines.next()) else {
+            break;
+        };
+        let Some(answer) = line.strip_prefix(&format!("A{}: ", i + 1)) else {
+            break;
+        };
+        let mut answer = answer.to_owned();
+        // An answer in the user's own words can have several lines.
+        let next = format!("A{}: ", i + 2);
+        while let Some(line) = lines.next_if(|line| !line.starts_with(&next)) {
+            answer.push(' ');
+            answer.push_str(line);
+        }
+        answers.insert(name.into(), answer.into());
+        let options = question["options"].as_array().into_iter().flatten();
+        let options: Vec<_> = options.map(|label| json!({"label": label})).collect();
+        questions.push(json!({
+            "question": name,
+            "options": options,
+            "multiSelect": question["is_multi_select"],
+        }));
+    }
+    result(&json!({"questions": questions, "answers": answers}))
 }
 
 fn parts(list: &Value, text: impl Fn(&Value) -> Option<String>) -> String {
@@ -282,11 +369,7 @@ fn failure(content: &Value) -> Detail {
     } else {
         first
     };
-    Detail {
-        failed: true,
-        error: clip(first.trim_end_matches("</tool_use_error>"), PART),
-        ..Detail::default()
-    }
+    Detail::failed(first.trim_end_matches("</tool_use_error>"))
 }
 
 /// The name a person knows. Claude joins a server and its tool with underscores.
@@ -340,11 +423,14 @@ pub(crate) struct Totals {
 impl Totals {
     pub fn add(&mut self, name: &str, detail: Option<&Detail>, failed: bool) {
         let kind = detail.and_then(|detail| detail.kind).unwrap_or(match name {
-            "Bash" | "PowerShell" | "commandExecution" => Kind::Command,
-            "Read" | "imageView" => Kind::Read,
-            "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" => Kind::Edit,
-            "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" => Kind::Search,
-            "Agent" | "Task" | "subAgentActivity" => Kind::Agent,
+            "Bash" | "PowerShell" | "commandExecution" | "run_command" => Kind::Command,
+            "Read" | "imageView" | "read_file" => Kind::Read,
+            "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" | "edit_file"
+            | "write_file" => Kind::Edit,
+            "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" | "search_web" => {
+                Kind::Search
+            }
+            "Agent" | "Task" | "subAgentActivity" | "invoke_subagent" => Kind::Agent,
             _ => Kind::Other,
         });
         self.counts[kind as usize] += detail.map_or(1, |detail| detail.files.max(1));
@@ -454,7 +540,6 @@ impl Totals {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn only(row: Value) -> (Event, Detail) {
         let mut calls = claude(&row);

@@ -210,6 +210,7 @@ pub fn send(
             LauncherRequest::Agent(request) => match request {},
             LauncherRequest::File(request) => match request {},
             LauncherRequest::Editor(request) => match request {},
+            LauncherRequest::Edit(request) => match request {},
             LauncherRequest::Git(request) => match request {},
             LauncherRequest::Search(request) => match request {},
             LauncherRequest::Screenshot(request) => match request {},
@@ -235,6 +236,13 @@ pub fn send(
                 && Client::windows()?.is_empty() =>
         {
             crate::restart::without_window(socket, &call)
+        }
+        Place::Window
+            if spec.name() == "edit"
+                && window.is_unset()
+                && std::env::var_os("GLADTERM_WINDOW").is_none() =>
+        {
+            crate::edit::run(socket, call)
         }
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
@@ -301,14 +309,19 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
         object,
         approved: false,
     };
+    permit(socket, &query)
+}
+
+/// Check a command that runs without a window.
+pub fn permit(socket: &Path, query: &Query) -> Result<()> {
     // Without a service or with an older one these commands stay as they were.
-    let Authorized::Verdict(verdict) = authorize(socket, &query)? else {
+    let Authorized::Verdict(verdict) = authorize(socket, query)? else {
         return Ok(());
     };
     if verdict.caller.agent.is_none() {
         return Ok(());
     }
-    decide(socket, &query, verdict)
+    decide(socket, query, verdict)
 }
 
 /// Follow the decision. A question gets one answer.

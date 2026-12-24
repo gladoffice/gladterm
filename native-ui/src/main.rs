@@ -949,6 +949,7 @@ fn run() -> Result<()> {
     let mut project = std::env::current_dir()?;
     let mut access = Access::Control;
     let mut temporary = false;
+    let mut files = false;
     let mut instance = None;
     let (mut restart, mut end) = (None, Vec::new());
     while let Some(arg) = args.next() {
@@ -960,6 +961,8 @@ fn run() -> Result<()> {
             }
             "--watch" => access = Access::Watch,
             "--temporary" => temporary = true,
+            // `gladterm edit` sends them once the window is open.
+            "--files" => files = true,
             "--restart" => restart = Some(args.next().context(usage)?),
             "--end" => end.push(args.next().context(usage)?),
             "--instance" => instance = Some(args.next().context(usage)?),
@@ -983,7 +986,7 @@ fn run() -> Result<()> {
     let restart = restart
         .map(|file| tabs::Handover::read(file.into(), end))
         .transpose()?;
-    let saved = if restart.is_some() {
+    let saved = if restart.is_some() || files {
         Ok(None)
     } else if session.is_none() && (preferences.restore_layout || preferences.remember_window) {
         tabs::SavedWindow::read()
@@ -997,7 +1000,20 @@ fn run() -> Result<()> {
         platform::menu::ask_before_quit();
     }
     let (app, rasterizer) = platform::text::application();
+    #[cfg(target_os = "macos")]
+    let addresses = {
+        let (send, receive) = async_channel::unbounded();
+        app.on_open_urls(move |addresses| _ = send.try_send(addresses));
+        receive
+    };
     app.run(move |cx: &mut App| {
+        // Files that start the application arrive before this.
+        #[cfg(target_os = "macos")]
+        let (files, saved) = if addresses.is_empty() {
+            (files, saved)
+        } else {
+            (true, Ok(None))
+        };
         cx.set_global(rasterizer);
         // Windows shows notifications only of applications it knows.
         #[cfg(windows)]
@@ -1032,13 +1048,17 @@ fn run() -> Result<()> {
             }
             cx.new(|cx| match restart {
                 Some(restart) => Tabs::restarted(path, project, restart, temporary, window, cx),
+                None if files => Tabs::for_files(path, project, window, cx),
                 None => Tabs::new(path, project, session, saved, temporary, window, cx),
             })
         });
         #[cfg(target_os = "macos")]
-        cx.spawn(async move |_| {
+        cx.spawn(async move |cx| {
             if let Err(error) = opened.await {
                 platform::menu::no_window(&error);
+            }
+            while let Ok(addresses) = addresses.recv().await {
+                cx.update(|cx| Tabs::open_addresses(addresses, cx));
             }
         })
         .detach();

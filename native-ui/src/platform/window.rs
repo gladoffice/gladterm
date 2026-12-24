@@ -34,6 +34,18 @@ pub fn with_own_title_bar(options: WindowOptions) -> WindowOptions {
     }
 }
 
+/// Show the window in front of other programs and give it the keyboard. On
+/// Wayland this needs the token that the desktop environment gave with a click.
+pub fn raise(token: Option<String>, w: &Window) {
+    #[cfg(target_os = "linux")]
+    if let Some(token) = token {
+        gpui_platform_linux::use_activation_token(token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    drop(token);
+    w.activate_window();
+}
+
 /// Maximize the window or restore it.
 pub fn zoom(w: &Window) {
     #[cfg(windows)]

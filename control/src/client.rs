@@ -308,6 +308,14 @@ fn clear_stale(path: &Path) -> io::Result<fs::File> {
     Ok(dir)
 }
 
+/// The number of the window that was active last, next to the sockets.
+const LAST: &str = "last";
+
+/// Remember the window that has the keyboard. All desktops of a profile share it.
+pub fn note_active(window: u64) -> io::Result<()> {
+    fs::write(window_dir()?.join(LAST), window.to_string())
+}
+
 /// Keep this guard alive for the lifetime of the desktop window.
 pub struct WindowGuard {
     client: Client,
@@ -400,6 +408,11 @@ impl Client {
             .into_iter()
             .map(|(_, info)| info)
             .collect())
+    }
+
+    /// The window that was active last, or any other one if it is gone.
+    pub fn last_active() -> io::Result<Option<Self>> {
+        last_active(&window_dir()?)
     }
 
     /// Choose an explicit window ID, GLADTERM_WINDOW, or the owner of GLADTERM_SESSION.
@@ -619,6 +632,17 @@ fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
     Ok(windows)
 }
 
+fn last_active(dir: &Path) -> io::Result<Option<Client>> {
+    let last = fs::read_to_string(dir.join(LAST)).ok();
+    if let Some(id) = last.and_then(|text| text.parse::<u64>().ok())
+        && let Ok(client) = Client::pin(dir.join(id.to_string()))
+        && client.call(Request::List).is_ok()
+    {
+        return Ok(Some(client));
+    }
+    Ok(discover(dir)?.pop().map(|(client, _)| client))
+}
+
 fn select(
     mut windows: Vec<(Client, WindowInfo)>,
     session: Option<&OsStr>,
@@ -693,6 +717,34 @@ mod tests {
         assert_eq!(windows.len(), 3);
         let selected = select(windows, Some("main:7".as_ref()), true)?;
         assert_eq!(selected.path, dir.path().join("3"));
+        Ok(())
+    }
+
+    #[test]
+    fn files_go_to_the_window_that_was_active_last() -> io::Result<()> {
+        let dir = tempdir()?;
+        assert!(last_active(dir.path())?.is_none());
+        let mut guards = Vec::new();
+        for id in [1_u64, 2] {
+            let (listener, guard) = bind(dir.path().join(id.to_string()))?;
+            guards.push(guard);
+            thread::spawn(move || {
+                while let Ok((mut socket, _)) = listener.accept() {
+                    let _ = BufReader::new(&socket).read_line(&mut String::new());
+                    let info = json!({"window":id, "title":null, "panes":[]});
+                    let _ = writeln!(socket, "{}", json!({"ok":info}));
+                }
+            });
+        }
+        let chosen = |last: &str| -> io::Result<_> {
+            fs::write(dir.path().join(LAST), last)?;
+            Ok(last_active(dir.path())?.map(|client| client.path))
+        };
+        assert_eq!(chosen("1")?, Some(dir.path().join("1")));
+        // It closed, or the file is damaged.
+        for gone in ["3", "", "x"] {
+            assert_eq!(chosen(gone)?, Some(dir.path().join("2")));
+        }
         Ok(())
     }
 

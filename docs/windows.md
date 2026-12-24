@@ -43,7 +43,9 @@ The installer is in English or Chinese and copies GladTerm to `%LOCALAPPDATA%\Pr
 - **Add the gladterm command to PATH** is selected. Open a new terminal afterwards.
 - **Add "Open in GladTerm" to the menu of folders** is not selected. On Windows 11 the entry is under **Show more options**.
 
-To use the ZIP, extract its folder to a place you can write to and open `gladterm-start.exe`. `gladterm.exe` is the command line. The portable copy uses the same settings and sessions as an installed one.
+**Open with** in Explorer can use an installed GladTerm for every file. It is not the default for any type unless you [choose that](guide/workspace.md#open-files-with-gladterm). The uninstaller removes the entry.
+
+To use the ZIP, extract its folder to a place you can write to and open `gladterm-start.exe`. `gladterm.exe` is the command line. The portable copy uses the same settings and sessions as an installed one. It does not register itself for **Open with**. There you can choose `gladterm-start.exe` yourself.
 
 ## Update
 

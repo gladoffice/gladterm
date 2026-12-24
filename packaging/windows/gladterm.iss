@@ -71,6 +71,11 @@ Name: "{autoprograms}\GladTerm"; Filename: "{app}\gladterm-start.exe"; WorkingDi
 [Registry]
 ; The desktop adds this key before its first notification.
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\gladterm"; ValueType: none; Flags: dontcreatekey uninsdeletekey
+; Explorer lists GladTerm under Open with for every file. Without a list of
+; types, nothing here makes it the default.
+#define App "Software\Classes\Applications\gladterm-start.exe"
+Root: HKCU; Subkey: "{#App}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "GladTerm"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "{#App}\shell\open\command"; ValueType: string; ValueData: """{app}\gladterm-start.exe"" ""%1"""
 ; The dot keeps the last backslash of a drive away from the quote.
 #dim Kinds[3]
 #define Kinds[0] "Directory"

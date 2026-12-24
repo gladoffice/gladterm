@@ -48,6 +48,7 @@ if message=$("${cli[@]:0:${#cli[@]}-1}" "$work/disk/GladTerm.app/Contents/MacOS/
 fi
 [[ $message == *'Move GladTerm to Applications first'* ]]
 plutil -lint "$app/Contents/Info.plist"
+[[ $(plutil -extract CFBundleDocumentTypes xml1 -o - "$app/Contents/Info.plist" | grep -c '>Alternate<') == 3 ]]
 [[ -s $app/Contents/Resources/GladTerm.icns ]]
 if [[ ${2:-} ]]; then "$root/tests/macos-icon.sh" "$app" "$2"; fi
 for notice in LICENSE NOTICE.md SECURITY.md; do

@@ -161,6 +161,9 @@ def test_files(package):
     assert entry() is None and not SHORTCUT.exists()
 
 
+OPEN_WITH = r"Software\Classes\Applications\gladterm-start.exe"
+
+
 def test_install(package):
     package.install()
     for name in FILES:
@@ -173,6 +176,14 @@ def test_install(package):
     assert text == rf"%USERPROFILE%\tools;{APP}", text
     for item in KINDS:
         assert value(rf"Software\Classes\{item}\shell\GladTerm") is None
+    command = value(rf"{OPEN_WITH}\shell\open\command")[0]
+    assert command == rf'"{APP}\gladterm-start.exe" "%1"', command
+    if PLACEHOLDER:
+        file = APP / "licenses/NOTICE.md"
+        subprocess.run(command.replace("%1", str(file)), check=True, timeout=30)
+        opened = (STATE / "placeholder-arguments").read_text("utf-8")
+        assert Path(opened).samefile(file), opened
+        end()
 
 
 def test_update(package):
@@ -330,6 +341,7 @@ def test_uninstall(package):
     assert not services()
     assert sorted(APP.iterdir()) == mine
     assert entry() is None and not SHORTCUT.exists()
+    assert value(rf"{OPEN_WITH}\shell\open\command") is None
     assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
     assert all(file.read_text() == "mine" for file in settings)
     for file in mine:

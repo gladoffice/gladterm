@@ -39,6 +39,8 @@ Without Homebrew, use a disk image.
    gladterm --version
    ```
 
+In Finder, **Open With** offers GladTerm for text, pictures and folders. It is not the default for any of them unless you [choose that](guide/workspace.md#open-files-with-gladterm).
+
 ### Open an application that is not notarized
 
 There is no Apple Developer account for GladTerm yet. The application has an ad hoc signature, which protects against damage but does not name a developer. macOS therefore blocks the first launch of a download.

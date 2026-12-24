@@ -67,7 +67,7 @@ def exercise():
     run("desktop-file-validate", desktop)
     assert (
         "Name=GladTerm Daily" in desktop.read_text()
-        and str(daily) in desktop.read_text()
+        and f'Exec="{daily}" %F\n' in desktop.read_text()
     )
     with chdir(home), ExitStack() as stack:
         other = start(stack, dev, "Build")

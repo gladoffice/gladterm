@@ -47,6 +47,12 @@ check_link() {
         [[ $(readlink -- "$1") == "$dir/$2" ]] || die "Move the existing $1 out of the way first."
     fi
 }
+# Desktops look up the programs for a file type in this cache of the folder.
+index_types() {
+    if command -v update-desktop-database > /dev/null; then
+        update-desktop-database -q "${desktop%/*}" || true
+    fi
+}
 check_link "$cli" gladterm
 check_link "$desktop" gladterm.desktop
 check_link "$icon" gladterm.svg
@@ -61,6 +67,7 @@ if (( $# )); then
     for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
         if [[ -d $path ]]; then rmdir -- "$path" || die "Kept additional files under $dir."; fi
     done
+    index_types
     echo "Removed $title. Running services, settings, plugins and window state were left untouched."
     exit 0
 fi
@@ -86,14 +93,19 @@ done
 
 # Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
 exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+# File managers offer GladTerm for these types and those based on text/plain. It
+# leaves out folders, because some desktops then prefer it to the file manager.
+types=(text/plain application/{json,xml,yaml,toml,sql,javascript,x-shellscript}
+       image/{png,jpeg,gif,webp,bmp,tiff,vnd.microsoft.icon,svg+xml})
 cat > "$stage/gladterm.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=$title
 Comment=Resume the last terminal window
-Exec="$exe"
+Exec="$exe" %F
 Icon=$profile
 Terminal=false
+MimeType=$(printf '%s;' "${types[@]}")
 Categories=System;TerminalEmulator;
 Actions=New;
 
@@ -115,4 +127,5 @@ fi
 ln -sfnT -- "$dir/gladterm" "$cli"
 ln -sfnT -- "$dir/gladterm.svg" "$icon"
 ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
+index_types
 printf 'Installed %s and %s\nExisting sessions keep their service until you close them and run %s stop.\n' "$cli" "$desktop" "$profile"

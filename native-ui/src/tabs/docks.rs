@@ -4,6 +4,7 @@ mod arrange;
 mod follow;
 mod incoming;
 mod instances;
+mod opening;
 
 pub(super) use arrange::Spot;
 pub(super) use incoming::Incoming;

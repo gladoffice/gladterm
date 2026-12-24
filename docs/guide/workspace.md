@@ -292,6 +292,28 @@ To edit a repeated name, press **Ctrl+D** to select the word and press it again 
 
 For tracked UTF-8 files, the marks beside line numbers compare the current text, including unsaved edits, with Git’s staging area. Green marks additions, yellow marks replacements and a short red bar marks removed lines. These marks appear after a brief pause. The comparison skips files over 1 MiB or 32,768 lines and hides marks if the diff takes too long. Larger files remain editable.
 
+#### Open files with GladTerm
+
+Your file manager can open files in GladTerm. Right-click one or more files and look for **GladTerm** under **Open with**. From a shell, use `gladterm edit FILE...`.
+
+- Files open in Editor and a folder opens in Files, in the GladTerm window that you used last. If an Editor is on the screen, the files open there, otherwise in a new tab. A file that is already open there comes to the front with its edits.
+- Without a window, GladTerm starts with only these files. This window never replaces your [saved layout](#restore-a-window).
+- Up to 20 files and one folder open at once.
+- GladTerm shows a file and never runs it, even if it is a script. Nothing is typed into a terminal.
+
+GladTerm never makes itself the default program. To always use it for a type of file, choose it yourself:
+
+| System | Steps |
+|---|---|
+| GNOME | Right-click a file, choose **Open With…**, select **GladTerm** and turn on **Always use for this file type**. |
+| KDE Plasma | Right-click a file, choose **Open With → Other Application…**, select **GladTerm** and turn on the option that remembers it for this type. |
+| macOS | Select a file, press **Command+I**, choose **GladTerm** under **Open with** and click **Change All…**. |
+| Windows 11 | Right-click a file, choose **Open with → Choose another app**, select **GladTerm** and click **Always**. |
+
+On Linux and macOS, GladTerm is suggested for text, source code, JSON, XML, YAML and the pictures that Editor shows. For another type, choose it from the list of all applications. The Windows installer adds it for every type. The portable ZIP registers nothing, and an AppImage appears only once it has a menu entry.
+
+Return to another program the same way.
+
 #### Work with text
 
 Double-click an identifier to select it, including digits and underscores. In `src/main.rs`, double-clicking `main` selects just that name. Spaces, slashes and punctuation separate words.

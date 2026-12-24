@@ -359,6 +359,10 @@ impl Tabs {
             tabs.update_window_events(w, cx);
             let focused = w.is_window_active();
             tabs.focused = focused;
+            if focused && let Some(number) = tabs.window_number() {
+                // Without it, files from a file manager open in another window.
+                let _ = gladterm_control::note_active(number);
+            }
             tabs.note_inbox(w, cx);
             tabs.read_visible(cx);
             tabs.changed(

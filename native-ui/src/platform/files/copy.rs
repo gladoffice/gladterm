@@ -36,7 +36,8 @@ pub fn copy_into(
     super::rename_new(&probe, &inside.join("probed"))?;
     let staged = inside.join("item");
     let mut changed = None;
-    copy_entry(source, &staged, canceled, &mut changed)?;
+    let slow = super::slow(destination);
+    copy_entry(source, &staged, canceled, slow, &mut changed)?;
     super::rename_new(&staged, destination)?;
     Ok(changed)
 }
@@ -60,6 +61,16 @@ fn written_since(input: &File, before: &Metadata) -> io::Result<bool> {
     Ok(after.len() != before.len() || after.modified()? != before.modified()?)
 }
 
+/// A network drive can report a full disk or a lost connection only when the
+/// data leaves this computer. Closing the file would hide that error.
+fn confirm(copy: &File, slow: bool) -> io::Result<()> {
+    // On macOS sync_all needs F_FULLFSYNC, which network drives can lack.
+    if slow {
+        rustix::fs::fsync(copy)?;
+    }
+    Ok(())
+}
+
 // Some filesystems cannot store a time. The contents still matter more.
 fn keep_modified(copy: &File, original: &Metadata) {
     let _ = original.modified().and_then(|time| copy.set_modified(time));
@@ -69,6 +80,7 @@ fn copy_entry(
     source: &Path,
     destination: &Path,
     canceled: &AtomicBool,
+    slow: bool,
     changed: &mut Option<OsString>,
 ) -> io::Result<()> {
     check(canceled)?;
@@ -85,6 +97,7 @@ fn copy_entry(
             .mode(mode)
             .open(destination)?;
         copy_contents(&mut input, &mut output, canceled)?;
+        confirm(&output, slow)?;
         if written_since(&input, &before)? {
             *changed = source.file_name().map(Into::into);
         }
@@ -97,7 +110,7 @@ fn copy_entry(
         for child in fs::read_dir(system::pinned_path(&entry)?)? {
             let child = child?;
             let target = destination.join(child.file_name());
-            copy_entry(&child.path(), &target, canceled, changed)?;
+            copy_entry(&child.path(), &target, canceled, slow, changed)?;
         }
         keep_modified(&File::open(destination)?, &metadata);
     } else if metadata.is_symlink() {
@@ -182,6 +195,16 @@ mod tests {
         copy_contents(&mut File::open(&source)?, &mut output, &RUN)?;
         assert_eq!(output.metadata()?.len(), 4 * CHUNK);
         Ok(())
+    }
+
+    #[test]
+    fn a_failed_sync_fails_a_copy_only_on_a_slow_mount() -> io::Result<()> {
+        // A pipe cannot be synchronized.
+        let (_reader, writer) = io::pipe()?;
+        let broken = File::from(std::os::fd::OwnedFd::from(writer));
+        assert!(confirm(&broken, true).is_err());
+        confirm(&broken, false)?;
+        confirm(&tempfile::tempfile()?, true)
     }
 
     #[test]

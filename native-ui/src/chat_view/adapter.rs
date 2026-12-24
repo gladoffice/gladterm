@@ -247,7 +247,7 @@ impl Client {
             ("Events", source),
             ("Input", tr(delivery).into()),
             (
-                "Foreground",
+                "Foreground program",
                 target
                     .as_ref()
                     .map(|t| t.program.clone())

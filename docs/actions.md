@@ -124,7 +124,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `window.maximize` |  | **Toggle maximization** Maximize this window or restore its previous size. |
 | `window.fullscreen` |  | **Toggle fullscreen** Enter fullscreen or restore the previous window size. |
 | `settings.open` | ctrl-, | **Settings** Edit fonts, colors, theme and scrolling. |
-| `plugins.open` | ctrl-shift-x | **Plugins** Open Chat tab |
+| `plugins.open` | ctrl-shift-x | **Plugins** Choose a plugin and open it in a Chat tab. |
 | `commands.open` | ctrl-shift-p | **Command palette** Search actions by name, identifier or shortcut. |
 | `keys.open` | ctrl-alt-k | **Keyboard shortcuts** Record a key, remove a binding or restore the default. |
 | `help.open` | ctrl-alt-h | **Help and shortcuts** Browse contextual controls and learn about each command. |

@@ -5,7 +5,7 @@ use crate::i18n::{msg, tr};
 use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
 use crate::{
-    Handoff,
+    Handoff, Mode, Projection,
     chat::{Blocker, Profile},
 };
 use gladterm_plugin::{Block, Section, SectionKind};
@@ -824,7 +824,14 @@ impl Client {
             );
         }
         let messages = div().px(pad).flex().flex_1().min_h_0().overflow_hidden();
-        root = root.child(if self.conversation.blocks.is_empty() {
+        let loading = matches!(
+            self.mode,
+            Mode::Chat(Projection::Events { channel: None, .. })
+        );
+        root = root.child(if self.conversation.blocks.is_empty() && loading {
+            // The log is read at once. A welcome in between would only flash.
+            messages
+        } else if self.conversation.blocks.is_empty() {
             messages
                 .flex_col()
                 .justify_center()

@@ -13,6 +13,7 @@ use std::{
 pub(crate) mod content;
 pub(crate) mod manager;
 mod storage;
+pub(crate) use storage::path_key;
 use storage::{Entry, Snapshot, Source};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

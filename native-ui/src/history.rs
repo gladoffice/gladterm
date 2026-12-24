@@ -20,10 +20,12 @@ use std::{
     time::SystemTime,
 };
 mod edits;
+mod index;
 mod locate;
 pub mod saved;
 mod session;
 mod transcript;
+use index::{Index, Rows};
 pub use locate::locate;
 pub use session::{Entry, Info, Page, Reader, local_time};
 pub use transcript::{Held, Message, Transcript};
@@ -92,6 +94,10 @@ impl Query {
 }
 
 impl Source {
+    fn path(&self) -> PathBuf {
+        self.root.join(&self.file)
+    }
+
     fn open(&self) -> io::Result<fs::File> {
         files::with_project_file(&self.root, &self.file, |path| {
             let file = files::open_no_follow(path)?;
@@ -170,7 +176,13 @@ impl<'a> Target<'a> {
 
     fn search(&self, cancelled: &AtomicBool, emit: impl FnMut(Hit) -> bool) -> Report {
         let (claude, codex) = homes();
-        self.search_roots(cancelled, emit, claude.as_deref(), codex.as_deref())
+        self.search_roots(
+            cancelled,
+            emit,
+            claude.as_deref(),
+            codex.as_deref(),
+            index::folder(),
+        )
     }
 
     fn search_roots(
@@ -179,12 +191,14 @@ impl<'a> Target<'a> {
         mut emit: impl FnMut(Hit) -> bool,
         claude: Option<&Path>,
         codex: Option<&Path>,
+        index: Option<PathBuf>,
     ) -> Report {
         let mut report = Report::default();
         let sources = sources(claude, codex, cancelled, &mut report);
         if cancelled.load(Ordering::Relaxed) {
             return report;
         }
+        let index = index.and_then(|folder| Index::open(folder, Some(&sources)));
         let mut buffer = vec![0; 64 * 1024];
         for source in sources {
             if cancelled.load(Ordering::Relaxed) {
@@ -192,6 +206,7 @@ impl<'a> Target<'a> {
             }
             let result = scan(
                 &source,
+                index.as_ref(),
                 &mut buffer,
                 self,
                 cancelled,
@@ -373,6 +388,7 @@ fn codex_header(file: &mut fs::File) -> io::Result<Value> {
 
 fn scan(
     source: &Source,
+    index: Option<&Index>,
     buffer: &mut [u8],
     target: &Target,
     cancelled: &AtomicBool,
@@ -380,6 +396,15 @@ fn scan(
     emit: &mut impl FnMut(Hit) -> bool,
 ) -> io::Result<bool> {
     let mut file = source.open()?;
+    let end = file.metadata()?.len();
+    let mut rows = index.and_then(|index| index.load(source, &mut file));
+    let mut wanted = vec![];
+    if let Some(rows) = &rows {
+        wanted = rows.wanted(target, cancelled);
+        if wanted.is_empty() && rows.range == (0..end) {
+            return Ok(true);
+        }
+    }
     let mut session = source
         .file
         .file_stem()
@@ -404,9 +429,19 @@ fn scan(
             return Ok(true);
         }
     }
+    if let Some(index) = index {
+        let range = |rows: &Option<Rows>| rows.as_ref().map(|rows| rows.range.clone());
+        let known = range(&rows);
+        rows = index.update(source, &mut file, rows, cancelled);
+        if range(&rows) != known {
+            wanted = rows
+                .as_ref()
+                .map_or_else(Vec::new, |rows| rows.wanted(target, cancelled));
+        }
+    }
+    let indexed = rows.map_or(0..0, |rows| rows.range);
     let mut pending = false;
-    let end = file.metadata()?.len();
-    visit_recent(&mut file, end, buffer, cancelled, |offset, bytes| {
+    let mut visit = |offset, bytes: Option<&[u8]>| {
         let Some(bytes) = bytes else {
             // An omitted row may have been the start of this turn.
             pending = false;
@@ -472,7 +507,13 @@ fn scan(
                 fingerprint: hash,
             })
         })
-    })
+    };
+    // From the newest record to the oldest one, with or without an index.
+    Ok(
+        visit_recent(&mut file, indexed.end..end, buffer, cancelled, &mut visit)?
+            && index::visit(&mut file, &wanted, cancelled, &mut visit)?
+            && visit_recent(&mut file, 0..indexed.start, buffer, cancelled, &mut visit)?,
+    )
 }
 
 fn message(agent: Agent, row: &Value) -> Option<(Role, String)> {
@@ -572,23 +613,24 @@ fn read_message(source: &Source, hit: &Hit) -> io::Result<String> {
 
 const RECORD_LIMIT: usize = 8 * 1024 * 1024;
 
-// Read backward for prompt access to recent turns in large, active sessions.
-// Drop oversized rows (e.g. embedded screenshots) and resume at the next
+// Read a range of whole records backward for prompt access to recent turns in
+// large, active sessions. Drop oversized rows (e.g. embedded screenshots) and resume at the next
 // delimiter. No offsets for unrelated rows need to be retained.
 fn visit_recent(
     file: &mut fs::File,
-    mut offset: u64,
+    range: Range<u64>,
     buffer: &mut [u8],
     cancelled: &AtomicBool,
     mut visit: impl FnMut(u64, Option<&[u8]>) -> bool,
 ) -> io::Result<bool> {
+    let mut offset = range.end;
     let mut tail = Vec::new();
     let mut oversized = false;
-    while offset > 0 {
+    while offset > range.start {
         if cancelled.load(Ordering::Relaxed) {
             return Ok(false);
         }
-        let n = offset.min(buffer.len() as u64) as usize;
+        let n = (offset - range.start).min(buffer.len() as u64) as usize;
         offset -= n as u64;
         file.seek(SeekFrom::Start(offset))?;
         file.read_exact(&mut buffer[..n])?;
@@ -600,7 +642,7 @@ fn visit_recent(
                 .map_or(0, |p| p + 1);
             let block = &buffer[start..end];
             oversized |= block.len() + tail.len() > RECORD_LIMIT;
-            if start == 0 && offset > 0 {
+            if start == 0 && offset > range.start {
                 if !oversized {
                     tail.extend(block.iter().rev().copied());
                 }

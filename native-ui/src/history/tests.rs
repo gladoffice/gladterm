@@ -34,18 +34,33 @@ fn read(hit: &Hit) -> io::Result<String> {
 }
 
 fn lookup(home: &Path, target: Target) -> Vec<Hit> {
-    let mut hits = vec![];
-    let report = target.search_roots(
-        &AtomicBool::new(false),
-        |hit| {
-            hits.push(hit);
-            true
-        },
-        Some(&home.join(".claude")),
-        Some(&home.join(".codex")),
-    );
-    assert_eq!(report.skipped, 0);
+    let (hits, skipped) = same_with_index(home, &target);
+    assert_eq!(skipped, 0);
     hits
+}
+
+/// Search without an index, while it is made and with it.
+fn same_with_index(home: &Path, target: &Target) -> (Vec<Hit>, usize) {
+    let search = |index| {
+        let mut hits = vec![];
+        let report = target.search_roots(
+            &AtomicBool::new(false),
+            |hit| {
+                hits.push(hit);
+                true
+            },
+            Some(&home.join(".claude")),
+            Some(&home.join(".codex")),
+            index,
+        );
+        (hits, report.skipped)
+    };
+    let live = search(None);
+    for _ in 0..2 {
+        let indexed = search(Some(home.join("index")));
+        assert_eq!(format!("{indexed:?}"), format!("{live:?}"));
+    }
+    live
 }
 
 #[test]
@@ -167,7 +182,9 @@ fn skips_large_records_and_reports_incomplete_results() {
         },
         Some(&home.path().join(".claude")),
         None,
+        None,
     );
+    assert_eq!(same_with_index(home.path(), &target("match", None)).1, 1);
     assert_eq!(rows, ["last match", "first match"]);
     assert_eq!(report.skipped, 1);
 }
@@ -231,12 +248,14 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
         },
         Some(&home.join(".claude")),
         None,
+        None,
     );
     assert_eq!(count, 1);
     let report = target("query", None).search_roots(
         &cancel,
         |_| panic!(),
         Some(&home.join(".claude")),
+        None,
         None,
     );
     assert_eq!(report.scanned, 0);
@@ -432,14 +451,23 @@ fn finds_the_transcript_of_exactly_this_session() {
 }
 
 fn list(transcript: &Transcript, query: &Query) -> Vec<Hit> {
-    let mut hits = vec![];
-    let never = AtomicBool::new(false);
-    let report = transcript.search(query, &never, |hit| {
-        hits.push(hit);
-        true
-    });
-    assert_eq!(report.unwrap().skipped, 0);
-    hits
+    let folder = tempfile::tempdir().unwrap();
+    let search = |index| {
+        let mut hits = vec![];
+        let never = AtomicBool::new(false);
+        let report = transcript.search_with(query, index, &never, |hit| {
+            hits.push(hit);
+            true
+        });
+        assert_eq!(report.unwrap().skipped, 0);
+        hits
+    };
+    let live = search(None);
+    for _ in 0..2 {
+        let indexed = search(Some(folder.path().join("index")));
+        assert_eq!(format!("{indexed:?}"), format!("{live:?}"));
+    }
+    live
 }
 
 #[test]
@@ -498,7 +526,8 @@ fn lists_every_line_of_a_conversation_newest_first() {
             ..query("(")
         };
         let never = AtomicBool::new(false);
-        assert!(transcript.search(&broken, &never, |_| true).is_err());
+        let failed = transcript.search_with(&broken, None, &never, |_| true);
+        assert!(failed.is_err());
 
         let hits = list(&transcript, &query("target"));
         assert_eq!(hits[0].role, Role::Assistant);
@@ -614,4 +643,246 @@ fn finds_a_message_again_by_its_position() {
     assert_eq!(read(&last).unwrap(), "two needle");
     assert!(locate::read(source, "c", Some(3)).is_err());
     assert!(locate::read(source, "c", Some(1 << 40)).is_err());
+}
+
+/// The files of the index, with their contents.
+fn index_files(home: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let entries = fs::read_dir(home.join("index")).unwrap();
+    let mut files: Vec<_> = entries
+        .map(|entry| entry.unwrap().path())
+        .map(|path| (path.clone(), fs::read(path).unwrap()))
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |n: usize, text: &str| {
+        json!({"type":if n.is_multiple_of(3) { "assistant" } else { "user" },"cwd":format!("/work/p{}", n % 2),
+            "sessionId":"s","timestamp":format!("t{n}"),"message":{"content":[{"type":"text","text":text}]}})
+    };
+    let edit = |path: &str| {
+        json!({"type":"assistant","cwd":"/work/p1","message":{"content":[
+            {"type":"tool_use","name":"Write","input":{"file_path":path,"content":"窗口 private"}}]}})
+    };
+    let texts = [
+        "请修复窗口缩放后的光标偏移",
+        "Straße STRASSE ſharp K",
+        "say \"hi\" in C:\\dir\tnow",
+        "first line\nsecond LINE\r\nthird line 窗",
+        "<command-name>/fix</command-name><command-args>the 窗口</command-args>",
+        "a",
+    ];
+    let mut rows: Vec<_> = (0..60).map(|n| said(n, texts[n % 6])).collect();
+    rows.insert(10, edit("/work/p1/src/窗.rs"));
+    rows.insert(30, edit("src/窗.rs"));
+    let mine = log(home, ".claude/projects/a/one.jsonl", &rows);
+    let other = log(home, ".claude/projects/b/two.jsonl", &rows[..20]);
+    for (name, source) in [("p", json!("cli")), ("c", json!({"subagent":"review"}))] {
+        let item = |payload: Value| json!({"type":"response_item","payload":payload});
+        let text = |role: &str| {
+            item(
+                json!({"type":"message","role":role,"content":[{"type":"input_text","text":texts[0]}]}),
+            )
+        };
+        let patch = "*** Begin Patch\n*** Add File: src/窗.rs\n+窗口\n*** End Patch";
+        log(
+            home,
+            &format!(".codex/sessions/2026/01/03/rollout-{name}.jsonl"),
+            &[
+                json!({"type":"session_meta","payload":{"id":name,"cwd":"/work/p1","source":source}}),
+                text("user"),
+                item(json!({"type":"function_call","name":"apply_patch",
+                    "arguments":json!({"input":patch}).to_string()})),
+                text("assistant"),
+            ],
+        );
+    }
+    let compare = || {
+        // Let the next change have another time.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let mut found = vec![];
+        for text in [
+            "窗",
+            "窗口",
+            "a",
+            "K",
+            "ss",
+            "line",
+            "LINE",
+            "hi\" in c:\\D",
+            "/fix the",
+            "line\nsecond",
+            r"^\w+ line$",
+            r"\A(say|a)\z",
+            "private",
+            "added",
+        ] {
+            for flags in [0, 1, 2, 4, 7] {
+                let query = Query {
+                    text: text.into(),
+                    case_sensitive: flags & 1 != 0,
+                    whole_word: flags & 2 != 0,
+                    regex: flags & 4 != 0,
+                };
+                let root = (flags % 3 == 1).then_some(Path::new("/work/p1"));
+                let target = Target::text(&query, root, false).unwrap();
+                found.push(same_with_index(home, &target).0.len());
+            }
+        }
+        let file = Path::new("/work/p1/src/窗.rs");
+        found.push(same_with_index(home, &Target::Related(file)).0.len());
+        found
+    };
+    let append = |text: &str| {
+        let mut file = fs::OpenOptions::new().append(true).open(&mine).unwrap();
+        file.write_all(text.as_bytes()).unwrap();
+    };
+    let found = compare();
+    assert!(found[0] > 40 && *found.last().unwrap() == 5, "{found:?}");
+    let first = index_files(home);
+    assert_eq!(first.len(), 4);
+    compare();
+    assert_eq!(index_files(home), first, "nothing changed");
+
+    // A little new text is not saved yet, also if its last record is not
+    // complete. More of it extends the index.
+    append(&format!("{}\n", said(1, "added 窗口")));
+    let more = compare();
+    assert!(more[0] > found[0]);
+    let half = said(2, "added later").to_string();
+    append(&half[..40]);
+    compare();
+    append(&half[40..]);
+    compare();
+    append("\n\n{broken\n");
+    compare();
+    assert_eq!(index_files(home), first);
+    append(&format!(
+        "{}\n{}",
+        said(1, &"added ".repeat(400)),
+        &half[..40]
+    ));
+    compare();
+    let extended = index_files(home);
+    assert_ne!(extended, first);
+    append(&format!("{}\n", &half[40..]));
+    append(&format!("{}\n", edit("src/窗.rs")));
+    compare();
+    // More text than an index holds leaves the oldest messages out.
+    for n in 0..6 {
+        append(&format!("{}\n", said(n, &"added 窗口 ".repeat(1000))));
+        compare();
+    }
+
+    // The same length, a shorter file, another file and a longer rewrite.
+    let text = fs::read_to_string(&mine).unwrap();
+    fs::write(&mine, text.replace("added", "ADDEX")).unwrap();
+    compare();
+    fs::write(&mine, &text[..text.find("added").unwrap()]).unwrap();
+    compare();
+    let new = mine.with_extension("new");
+    fs::write(&new, &text).unwrap();
+    fs::rename(&new, &mine).unwrap();
+    compare();
+    fs::write(&mine, text.replace("窗口", "两个窗口")).unwrap();
+    compare();
+    fs::write(&mine, "").unwrap();
+    compare();
+    fs::remove_file(&mine).unwrap();
+    compare();
+    assert_eq!(index_files(home).len(), 3);
+
+    // Another profile can share the folder. Its transcript still exists.
+    let shared = Some(home.join("index"));
+    let never = AtomicBool::new(false);
+    target("a", None).search_roots(&never, |_| true, None, None, shared.clone());
+    assert_eq!(index_files(home).len(), 3);
+    fs::remove_file(other).unwrap();
+    target("a", None).search_roots(&never, |_| true, None, None, shared);
+    assert_eq!(index_files(home).len(), 2);
+}
+
+#[test]
+fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |text: &str| json!({"type":"user","message":{"content":text}});
+    let rows = [said("one 针"), said("two 针")];
+    log(home, ".claude/projects/demo/s.jsonl", &rows);
+    assert_eq!(find(home, "针", None).len(), 2);
+    let files = index_files(home);
+    let [(path, good)] = files.as_slice() else {
+        panic!("{}", files.len());
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&home.join("index")), mode(path)), (0o700, 0o600));
+    }
+    for at in 0..good.len() {
+        let mut bad = good.clone();
+        bad[at] ^= 1;
+        fs::write(path, &bad).unwrap();
+        assert_eq!(find(home, "针", None).len(), 2, "byte {at}");
+        fs::write(path, &good[..at]).unwrap();
+        assert_eq!(find(home, "针", None).len(), 2, "length {at}");
+        assert_eq!(&fs::read(path).unwrap(), good);
+    }
+
+    let never = AtomicBool::new(false);
+    let search = |index: PathBuf, cancelled: &AtomicBool| {
+        let mut count = 0;
+        let claude = home.join(".claude");
+        target("针", None).search_roots(
+            cancelled,
+            |_| {
+                count += 1;
+                true
+            },
+            Some(&claude),
+            None,
+            Some(index),
+        );
+        count
+    };
+    // A file where the folder should be, and no space for one more index.
+    let blocked = home.join("blocked");
+    fs::write(&blocked, "").unwrap();
+    assert_eq!(search(blocked, &never), 2);
+    let full = Index::open(home.join("full"), None).unwrap();
+    full.room.set(10);
+    let source = &sources(
+        Some(&home.join(".claude")),
+        None,
+        &never,
+        &mut Report::default(),
+    )[0];
+    let mut file = source.open().unwrap();
+    assert!(full.update(source, &mut file, None, &never).is_some());
+    assert!(full.update(source, &mut file, None, &never).is_none());
+    assert_eq!(fs::read_dir(home.join("full")).unwrap().count(), 0);
+    // A canceled search saves nothing.
+    let fresh = Index::open(home.join("fresh"), None).unwrap();
+    let stop = AtomicBool::new(true);
+    assert!(fresh.update(source, &mut file, None, &stop).is_none());
+    assert_eq!(fs::read_dir(home.join("fresh")).unwrap().count(), 0);
+
+    // Several windows at the same time.
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..50 {
+                    let _ = fs::remove_file(path);
+                    assert_eq!(search(home.join("index"), &never), 2);
+                }
+            });
+        }
+    });
+    assert_eq!(find(home, "针", None).len(), 2);
+    assert_eq!(&fs::read(path).unwrap(), good);
 }

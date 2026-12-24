@@ -66,7 +66,7 @@ pub(super) fn read(source: &Source, session: &str, at: Option<u64>) -> io::Resul
         let end = file.metadata()?.len();
         let mut buffer = vec![0; 64 * 1024];
         let running = AtomicBool::new(false);
-        visit_recent(&mut file, end, &mut buffer, &running, |at, bytes| {
+        visit_recent(&mut file, 0..end, &mut buffer, &running, |at, bytes| {
             found = bytes.and_then(|bytes| hit(at, bytes));
             found.is_none()
         })?;

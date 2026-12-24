@@ -142,6 +142,18 @@ def exercise():
             keys("Escape", "ctrl+a")
             paste("检查进度")
             copied_result(follow_up)
+            # The index has both transcripts and is private. It finds a message
+            # that the CLI adds later.
+            index = home / ".local/state/gladterm/conversation-index"
+            assert len(list(index.iterdir())) == 2
+            assert index.stat().st_mode & 0o777 == 0o700
+            assert all(f.stat().st_mode & 0o777 == 0o600 for f in index.iterdir())
+            with claude.open("a") as file:
+                row = {"type": "user", "message": {"content": "再检查一次"}}
+                file.write(json.dumps(row, ensure_ascii=False) + "\n")
+            keys("ctrl+a")
+            paste("再检查")
+            copied_result("再检查一次")
             keys("Escape", "Escape")
             title(wid, "Session 1")
             assert len(api.call("list")["sessions"]) == 1

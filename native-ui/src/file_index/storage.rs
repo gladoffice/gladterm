@@ -35,6 +35,16 @@ impl Drop for WriterLock {
     }
 }
 
+/// Stable FNV-1a filename across launches. Two paths can share one, so an index
+/// also stores its path, and a reader checks it before any records.
+pub(crate) fn path_key(path: &Path) -> String {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let key = bytes.iter().fold(0xcbf29ce484222325_u64, |n, &b| {
+        (n ^ u64::from(b)).wrapping_mul(0x100000001b3)
+    });
+    format!("{key:016x}")
+}
+
 pub(super) struct Snapshot {
     pub root: PathBuf,
     pub format: Format,
@@ -54,17 +64,7 @@ impl Snapshot {
     }
 
     pub fn path(&self) -> PathBuf {
-        // Stable FNV-1a filename across launches. The stored root is checked
-        // separately before any records are read.
-        let key = self
-            .root
-            .as_os_str()
-            .as_encoded_bytes()
-            .iter()
-            .fold(0xcbf29ce484222325_u64, |n, &b| {
-                (n ^ u64::from(b)).wrapping_mul(0x100000001b3)
-            });
-        self.dir.join(format!("{key:016x}.paths"))
+        self.dir.join(format!("{}.paths", path_key(&self.root)))
     }
 
     // One writer per profile. Readers continue using the previous version

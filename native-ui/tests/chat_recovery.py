@@ -2,24 +2,31 @@
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess as sp
+from contextlib import closing, contextmanager
 from pathlib import Path
 from time import sleep
 
 import classic
+from automation import APP, BASH
 from codex_chat import ready
-from crash import serve
+from crash import serve, window
 from editor import check_draft, check_kept_draft
 from flow import (
+    CHAT_X,
     ROOT,
+    Connection,
     chat_active,
     child_window,
     click,
     drag,
     drag_to_new_window,
     screen,
+    terminal_active,
+    terminal_selected,
     visible_windows,
     wait,
     x,
@@ -294,9 +301,96 @@ def exercise(daemon, api):
         check_draft(DRAFT)
 
 
+@contextmanager
+def ordinary_service():
+    """Only windows of the default service look for agents started in a shell."""
+    control = Path.home() / f"gladterm-{os.getuid()}/control"
+    with sp.Popen([APP, "serve"], cwd=Path.home()) as daemon:
+        try:
+            wait("ordinary service", control.is_socket)
+            with closing(Connection(str(control))) as api:
+                yield api
+        finally:
+            daemon.terminate()
+
+
+def background_command(api):
+    """Send while a background command outlives the turn of a plain Claude."""
+    home = Path.home()
+    work = home / "plain"
+    work.mkdir()
+    program = home / "claude"
+    if not program.exists():
+        shutil.copy("/usr/bin/python3", program)
+    script = work / "agent.py"
+    script.write_text(PTY)
+    claude = home / ".claude"
+    project = claude / "projects" / re.sub("[^A-Za-z0-9]", "-", str(work))
+    project.mkdir(parents=True)
+    (claude / "sessions").mkdir(exist_ok=True)
+    turn = [
+        {"type": "user", "message": {"content": "Start the build"}},
+        {
+            "type": "assistant",
+            "message": {"content": [{"type": "text", "text": "It runs."}]},
+        },
+    ]
+    (project / "f00.jsonl").write_text("".join(json.dumps(r) + "\n" for r in turn))
+
+    def foreground():
+        target = api.call("foreground", id=1).get("target")
+        return target and target["program"] == "claude" and target["group"]
+
+    def report(status):
+        new = home / "status"
+        new.write_text(
+            json.dumps(
+                {
+                    "pid": pid,
+                    "procStart": start,
+                    "sessionId": "f00",
+                    "cwd": str(work),
+                    "status": status,
+                }
+            )
+        )
+        new.replace(claude / "sessions" / f"{pid}.json")
+
+    with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
+        wait("shell", terminal_active)
+        x("type", f"{program} -I {script}")
+        x("key", "Return")
+        pid = wait("plain Claude", foreground)
+        received = work / "received"
+        wait("plain prompt", received.exists)
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        start = stat.rpartition(")")[2].split()[19]
+        report("busy")
+        wait("Chat offered for it", lambda: terminal_selected())
+        click(CHAT_X, 26)
+        wait("Chat of the plain Claude", chat_active)
+        x("type", DRAFT)
+        wait("ready during the turn", ready)
+        # A dialog of Claude keeps the message back.
+        report("waiting")
+        wait("not ready during a dialog", lambda: chat_active() and not ready())
+        # Claude Code reports "shell" instead of "idle" while a command runs.
+        report("shell")
+        wait("ready with a background command", ready)
+        assert received.read_bytes() == b""
+        x("key", "End", "Return")
+        sent = f"\x1b[200~{DRAFT}\x1b[201~\r".encode()
+        wait("message sent", lambda: received.read_bytes() == sent)
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with serve() as (daemon, api):
         exercise(daemon, api)
-    print("Replayed and live approvals, and one send lost with its connection.")
+    with ordinary_service() as api:
+        background_command(api)
+    print(
+        "Replayed and live approvals, one send lost with its connection and one "
+        "beside a background command."
+    )

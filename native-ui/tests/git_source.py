@@ -9,6 +9,7 @@ from automation import APP, BASH
 from builtin_views import (
     ProjectDesktop,
     added_row,
+    committed_row,
     copy_row,
     open_row,
     text_at,
@@ -280,7 +281,7 @@ class SourceControl(ProjectDesktop):
             click(400, 658)
             wait("line from HEAD", lambda: text_at((254, 685, 330, 710)))
             click(64, 696)
-            copy_row(52, wait("first commit", added_row), "+fn base() {}")
+            copy_row(52, wait("first commit", committed_row), "+fn base() {}")
             click(380, 380)
 
     def test_stage_refuses_unsaved_edits(self):

@@ -515,14 +515,13 @@ impl Session {
         Ok(())
     }
 
-    /// The same for a request that must be answered.
+    /// The same for a command, which soon needs an answer.
     pub async fn whole(&self) -> io::Result<()> {
         timeout_at(soon().into(), self.settled())
             .await
             .unwrap_or_else(|_| {
-                Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "This terminal is still busy with earlier output. Try again.",
+                Err(io::Error::other(
+                    "This terminal is still busy with earlier output. Nothing was done. Try again.",
                 ))
             })
     }
@@ -945,12 +944,16 @@ impl Session {
         }
         // Never show a part of what was read. Who has a frame keeps it.
         if (1..=self.seq.get()).contains(&after) {
-            let wait = Duration::from_millis(wait.min(1000));
-            if self.behind() && timeout(wait, self.settled()).await.is_err() {
+            // A phone asks without waiting and would miss every short gap.
+            if timeout(Duration::from_secs(1), self.settled())
+                .await
+                .is_err()
+            {
                 return Ok(None);
             }
         } else {
-            self.whole().await?;
+            // An error here would look like a lost session.
+            self.settled().await?;
         }
         if self.closed.get() {
             return Err(io::Error::other("session closed"));

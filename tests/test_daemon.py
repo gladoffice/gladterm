@@ -906,6 +906,10 @@ os._exit(3)
     def test_commands_judge_only_a_whole_screen(self):
         self.spawn_long_update("input()")
         reading = self.cli("terminal", "read", "--json")
+        opening = self.connect()
+        self.addCleanup(opening.close)
+        opening.settimeout(30)
+        opening.sendall(request("poll", id=self.sid, after=0, wait=0))
         quiet = self.cli("terminal", "wait", "--silence", "0.1", "--json")
         text, _ = reading.communicate(timeout=10)
         if reading.returncode == 0:
@@ -914,8 +918,9 @@ os._exit(3)
             self.assertIn("busy", text)
         output, _ = quiet.communicate(timeout=30)
         self.assertEqual(json.loads(output)["reason"], "silence")
-        frame = self.rpc("poll", id=self.sid, after=0, wait=0)
-        self.assertEqual(visible(frame).strip(), "after")
+        # Who opens the session meanwhile waits as well and gets no error.
+        with opening.makefile("rb") as stream:
+            self.assertEqual(visible(json.loads(stream.readline())).strip(), "after")
 
     def test_redirected_job_finishes_its_file_without_a_terminal(self):
         log = Path(self.path).parent / "build.log"

@@ -645,6 +645,7 @@ impl Server {
                 "This terminal shows a Chat without a terminal program. Use gladterm agent.",
             ));
         }
+        session.whole().await?;
         let frame = session
             .poll(u64::MAX, 0)
             .await?
@@ -1093,8 +1094,8 @@ impl Server {
                 let begin = Cell::new(after);
                 let wait = async {
                     let session = self.find_session(id)?;
-                    session.settled().await?;
-                    let running = if command && session.exit.borrow().is_none() {
+                    let open = session.settled().await.is_ok();
+                    let running = if command && open && session.exit.borrow().is_none() {
                         Some(session.running(after)?)
                     } else {
                         None

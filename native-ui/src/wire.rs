@@ -287,7 +287,7 @@ impl Capture {
 pub async fn screen(path: &str, instance: &str, id: u64) -> io::Result<Frame> {
     let reply = Connection::open(path)
         .await?
-        .call(&json!({
+        .ask_screen(&json!({
             "op": "poll", "instance": instance, "id": id, "after": 0,
             "palette": true, "graphics": true, "wait": 0,
         }))
@@ -298,8 +298,12 @@ pub async fn screen(path: &str, instance: &str, id: u64) -> io::Result<Frame> {
 // Check the deadline first. A delayed executor may see both the timeout
 // and a reply as ready, but that reply must not release queued input.
 async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    within(4, operation).await
+}
+
+async fn within<T>(seconds: u64, operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {
     let timeout = async {
-        Timer::after(Duration::from_secs(4)).await;
+        Timer::after(Duration::from_secs(seconds)).await;
         Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "Session service did not respond",
@@ -363,10 +367,20 @@ impl Connection {
     }
 
     async fn call(&mut self, data: &impl Serialize) -> io::Result<Vec<u8>> {
+        self.ask(4, data).await
+    }
+
+    /// Ask for a screen. The service answers once it has parsed the output that
+    /// it read, which can take a while for one busy terminal.
+    async fn ask_screen(&mut self, data: &impl Serialize) -> io::Result<Vec<u8>> {
+        self.ask(30, data).await
+    }
+
+    async fn ask(&mut self, seconds: u64, data: &impl Serialize) -> io::Result<Vec<u8>> {
         let mut message = serde_json::to_vec(data)?;
         message.push(b'\n');
         let mut reply = Vec::new();
-        timed(async {
+        within(seconds, async {
             self.0.get_mut().write_all(&message).await?;
             self.0.fill_buf().await.map(|_| ())
         })
@@ -1075,7 +1089,7 @@ impl Session {
         // before the window can deliver even a single keystroke. Pictures can
         // take long on a slow link, so the next poll brings them.
         let bytes = frames
-            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
+            .ask_screen(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
             .await?;
         let frame: WireFrame = decode_reply(&bytes)?;
         Ok(Self {
@@ -1408,7 +1422,7 @@ async fn write_commands(
         {
             use crate::feed::Review;
             let bytes = control
-                .call(&json!({"op":"poll", "id":id, "instance":instance,
+                .ask_screen(&json!({"op":"poll", "id":id, "instance":instance,
                 "after":0, "palette":true, "wait":0}))
                 .await?;
             let latest = decode_reply::<WireFrame>(&bytes)?.apply(&[], &Vec::new())?;

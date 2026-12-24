@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Core of the terminal and the limits of its work
+
+| | |
+|---|---|
+| Code read | At `5f45ccde`, completely: `src/screen/{protocol,reports,notices,graphics,output,fuzz,cells,animation}.rs`, the code of `src/screen.rs`, `native-ui/src/worker/rich/{mod,markdown,diff,syntax}.rs`, `views/markdown/flow.rs`, `pair/src/{lib,tunnel}.rs`. Mostly: `native-ui/src/agent.rs`. A second review read `6c4a361d` with all of `src/session.rs` and `src/ghostty.rs` |
+| Models | Two Claude Opus 5.6 reviewers, one for each part |
+| Not reviewed | The tests of `rich` and `graphics`, the worker's adapters, calls, replay, hooks, links and profile, and the Ghostty library. `resume.rs`, `share.rs`, `shared/sixel.rs`, `worker.rs` and the parsers of `vte` and Alacritty were only sampled. Nothing was built or run |
+| Findings | First review: no P0, 1 P1, 1 P2 and a possible wrong index in the syntax colors. Output could keep one session busy and hold up the others. Second review, of the fix: 2 P0, 1 P1, 3 P2. While a session was catching up, input from the command line could reach a program that had started in the meantime, and the last output of a program that exited could be lost. Some commands read a screen that was not finished. |
+| Outcome | Fixed in `6c4a361d` and `b29b6137`. Service tests for the two P0 and for unfinished screens fail before the second commit and pass after it. The two P0 never were in a release. The second reviewer checked `b29b6137` and confirmed all six. Its new time limit caused 2 P1 and 3 P2: a window or phone could treat a busy session as lost, a phone could miss updates, and two commands could report the wrong reason. The commit that adds this entry fixes them on the service and in the desktop. A phone still gives up after 5 seconds, as before. |
+
 ### 2026-12-24 · Details of a commit
 
 | | |

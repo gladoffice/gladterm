@@ -4,6 +4,7 @@ mod current;
 mod filters;
 mod location;
 mod memory;
+mod picked;
 use super::{
     Tabs,
     search_window::{SearchWindow, Section, search_field},

@@ -1,6 +1,10 @@
 //! One saved conversation, read in pages around the opened search result.
-use super::{Job, Search};
+use super::{
+    Job, Search,
+    picked::{Area, Part, Picked, selectable},
+};
 use crate::{
+    chat_view::{over, selection_highlight},
     history::{Entry, Hit, Info, Page, Reader, Role as Author},
     i18n::{shortcut, tr},
     tabs::{
@@ -16,8 +20,10 @@ use gpui::{
     prelude::*, px, rgb,
 };
 use std::{
+    borrow::Cow,
     collections::BTreeSet,
     io,
+    ops::Range,
     path::Path,
     sync::{Arc, atomic::AtomicBool},
 };
@@ -36,7 +42,9 @@ pub(super) struct Conversation {
     reveal: Option<usize>,
     /// Where a range starts.
     anchor: usize,
-    marked: BTreeSet<usize>,
+    pub(super) marked: BTreeSet<usize>,
+    /// Text selected with the mouse. Copy prefers it to whole messages.
+    pub(super) picked: Option<Picked>,
     older: Option<u64>,
     newer: Option<u64>,
     loading: Option<Job>,
@@ -88,6 +96,7 @@ impl Conversation {
                         && let Some(page) = &mut p.detail
                     {
                         page.info = info.unwrap_or_default();
+                        page.picked.take_if(|picked| picked.area == Area::Session);
                         cx.notify();
                     }
                 });
@@ -108,6 +117,7 @@ impl Conversation {
             selected: page.selected,
             anchor: page.selected,
             marked: BTreeSet::from([page.selected]),
+            picked: None,
             loading: None,
             info: Info::default(),
             hit,
@@ -123,8 +133,95 @@ impl Conversation {
         }
     }
 
-    /// The selected messages in order, each below its author and time.
+    /// What the page shows above the messages. The place of each fact is fixed.
+    fn facts(&self) -> [Option<String>; 6] {
+        let info = &self.info;
+        let project = self.hit.cwd.as_deref();
+        let agent = self.hit.agent.to_string();
+        let title = info.title.clone().or_else(|| {
+            let name = project?.file_name()?;
+            Some(name.to_string_lossy().into_owned())
+        });
+        let times = [&info.started, &info.updated];
+        let times: Vec<_> = times.into_iter().flatten().cloned().collect();
+        let session = &self.hit.session;
+        [
+            Some(title.unwrap_or_else(|| agent.clone())),
+            project.map(|path| path.display().to_string()),
+            Some(if session.is_empty() {
+                agent
+            } else {
+                format!("{agent} · {} {session}", tr("Session ID"))
+            }),
+            (!times.is_empty()).then(|| times.join(" – ")),
+            info.branch.clone(),
+            info.model.clone(),
+        ]
+    }
+
+    /// The author, time and text of a message.
+    fn parts(&self, index: usize) -> Option<[Cow<'_, str>; 3]> {
+        let entry = self.entries.get(index)?;
+        let author = self.author(entry).into();
+        Some([author, (&entry.time).into(), (&*entry.text).into()])
+    }
+
+    pub(super) fn part(&self, area: Area, (item, part): Part) -> Option<Cow<'_, str>> {
+        match area {
+            Area::Session => self.facts().into_iter().nth(item)?.map(Cow::from),
+            Area::Messages => self.parts(item)?.into_iter().nth(part),
+        }
+    }
+
+    pub(super) fn pick(&mut self, picked: Picked) {
+        self.reveal = None;
+        if !picked.is_empty() {
+            self.marked.clear();
+        }
+        self.picked = Some(picked);
+    }
+
+    fn picked_text(&self) -> Option<String> {
+        let picked = self.picked.as_ref().filter(|picked| !picked.is_empty())?;
+        let parts: Vec<(Part, Cow<str>)> = match picked.area {
+            Area::Session => {
+                let facts = self.facts().into_iter().enumerate();
+                facts
+                    .filter_map(|(i, fact)| Some(((i, 0), fact?.into())))
+                    .collect()
+            }
+            Area::Messages => {
+                let messages = picked.items().filter_map(|i| Some((i, self.parts(i)?)));
+                let numbered = |(i, parts): (usize, [_; 3])| {
+                    let parts = parts.into_iter().enumerate();
+                    parts.map(move |(part, text)| ((i, part), text))
+                };
+                messages.flat_map(numbered).collect()
+            }
+        };
+        let text = picked.text(parts.iter().map(|(part, text)| (*part, &**text)));
+        Some(text).filter(|text| !text.is_empty())
+    }
+
+    /// The bytes that the mouse selected in this part.
+    fn picked_in(
+        &self,
+        area: Area,
+        part: Part,
+        len: usize,
+    ) -> Option<(Range<usize>, HighlightStyle)> {
+        let picked = self.picked.as_ref().filter(|picked| picked.area == area)?;
+        // White letters read well on this blue with every theme.
+        Some((picked.within(part, len), selection_highlight(true)))
+            .filter(|(range, _)| !range.is_empty())
+    }
+
+    /// The text selected with the mouse, or else the selected messages in order,
+    /// each below its author and time.
     pub fn text(&self) -> String {
+        if let Some(text) = self.picked_text() {
+            return text;
+        }
         let messages = self.marked.iter().filter_map(|&i| self.entries.get(i));
         messages
             .map(|entry| {
@@ -142,6 +239,7 @@ impl Conversation {
     /// `extend` selects everything from the anchor. `toggle` keeps the rest.
     fn select(&mut self, index: usize, extend: bool, toggle: bool) {
         self.reveal = None;
+        self.picked = None;
         if !toggle {
             self.marked.clear();
         }
@@ -252,6 +350,9 @@ impl Conversation {
                 self.selected += count;
                 self.anchor += count;
                 self.marked = self.marked.iter().map(|i| i + count).collect();
+                if let Some(picked) = &mut self.picked {
+                    picked.shift(count);
+                }
                 self.older = page.next;
             }
             Load::Newer => {
@@ -293,6 +394,17 @@ impl Conversation {
         };
         let highlights = entry.matches.iter().map(|range| (range.clone(), style));
         let text = StyledText::new(SharedString::from(entry.text.clone()));
+        let author = self.author(entry);
+        let small = |part, text: String| {
+            let picked = self.picked_in(Area::Messages, (index, part), text.len());
+            StyledText::new(text).with_highlights(picked)
+        };
+        let label = format!("{author}: {}", entry.text);
+        let (author, time) = (small(0, author), small(1, entry.time.clone()));
+        let picked = self.picked_in(Area::Messages, (index, 2), entry.text.len());
+        let parts = [&author, &time, &text].into_iter().enumerate();
+        let parts = parts.map(|(part, text)| ((index, part), text.layout().clone()));
+        let parts = parts.collect();
         let reveal = self.reveal.filter(|_| index == self.selected);
         let layout = text.layout().clone();
         let search = cx.weak_entity();
@@ -320,7 +432,7 @@ impl Conversation {
             })
             .id(("conversation-message", index))
             .role(gpui::Role::ListItem)
-            .aria_label(format!("{}: {}", self.author(entry), entry.text))
+            .aria_label(label)
             .aria_selected(self.marked.contains(&index))
             .w_full()
             .px_3()
@@ -341,16 +453,22 @@ impl Conversation {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ui.link))
-                            .child(self.author(entry)),
+                            .child(author),
                     )
-                    .child(div().text_color(rgb(ui.muted)).child(entry.time.clone())),
+                    .child(div().text_color(rgb(ui.muted)).child(time)),
             )
-            .child(text.with_highlights(highlights))
+            .cursor_text()
+            .child(text.with_highlights(over(highlights, picked)))
+            .map(|row| selectable(row, Area::Messages, parts, cx))
             .on_click(cx.listener(move |search, e: &ClickEvent, _, cx| {
                 if let Section::Project(p) = &mut search.section
                     && let Some(page) = &mut p.detail
                 {
                     let keys = e.modifiers();
+                    let whole = keys.shift || keys.secondary(cx);
+                    if !whole && page.picked.as_ref().is_some_and(|p| !p.is_empty()) {
+                        return; // The end of a drag, not a click.
+                    }
                     page.select(index, keys.shift, keys.secondary(cx));
                     cx.notify();
                 }
@@ -360,31 +478,24 @@ impl Conversation {
 
     pub fn render(&self, card: Div, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
-        let info = &self.info;
-        let project = self.hit.cwd.as_deref();
-        let title = info
-            .title
-            .clone()
-            .or_else(|| {
-                let name = project?.file_name()?;
-                Some(name.to_string_lossy().into_owned())
-            })
-            .unwrap_or_else(|| self.hit.agent.to_string());
-        let fact = |icon: Div, text: String| {
+        let [title, project, agent, times, branch, model] = self.facts();
+        let mut parts = Vec::new();
+        let mut words = |item, text: String| {
+            let picked = self.picked_in(Area::Session, (item, 0), text.len());
+            let text = StyledText::new(text).with_highlights(picked);
+            parts.push(((item, 0), text.layout().clone()));
+            text
+        };
+        let title = title.map(|title| words(0, title));
+        let fact = |icon: Div, text: StyledText| {
             div()
                 .flex()
                 .min_w_0()
                 .items_center()
                 .gap_1()
                 .child(icon.flex_none())
-                .child(div().min_w_0().child(text))
+                .child(div().min_w_0().cursor_text().child(text))
         };
-        let times = [&info.started, &info.updated]
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" – ");
         let session = self.hit.session.clone();
         let facts = div()
             .flex()
@@ -395,21 +506,10 @@ impl Conversation {
             .text_size(ui_text(cx))
             .text_color(rgb(ui.muted))
             .when_some(project, |s, path| {
-                s.child(fact(
-                    crate::icon!("folder", 15.),
-                    path.display().to_string(),
-                ))
+                s.child(fact(crate::icon!("folder", 15.), words(1, path)))
             })
-            .child(
-                fact(
-                    crate::icon!("bot", 15.),
-                    if session.is_empty() {
-                        self.hit.agent.to_string()
-                    } else {
-                        format!("{} · {} {session}", self.hit.agent, tr("Session ID"))
-                    },
-                )
-                .when(!session.is_empty(), |s| {
+            .children(agent.map(|agent| {
+                fact(crate::icon!("bot", 15.), words(2, agent)).when(!session.is_empty(), |s| {
                     s.child(
                         crate::button::button("copy-session-id", tr("Session ID"))
                             .p_1()
@@ -422,24 +522,27 @@ impl Conversation {
                                 cx.write_to_clipboard(ClipboardItem::new_string(session.clone()));
                             }),
                     )
-                }),
-            )
-            .when(!times.is_empty(), |s| {
-                s.child(fact(crate::icon!("clock", 15.), times))
+                })
+            }))
+            .when_some(times, |s, times| {
+                s.child(fact(crate::icon!("clock", 15.), words(3, times)))
             })
-            .when_some(info.branch.clone(), |s, branch| {
-                s.child(fact(crate::icon!("git-branch", 15.), branch))
+            .when_some(branch, |s, branch| {
+                s.child(fact(crate::icon!("git-branch", 15.), words(4, branch)))
             })
-            .when_some(info.model.clone(), |s, model| {
+            .when_some(model, |s, model| {
                 let label = format!("{}: {model}", tr("Model"));
                 s.child(
-                    fact(crate::icon!("brain-circuit", 15.), model)
+                    fact(crate::icon!("brain-circuit", 15.), words(5, model))
                         .id("conversation-model")
                         .role(gpui::Role::Label)
                         .aria_label(label)
                         .tooltip(tip(tr("Model"))),
                 )
             });
+        // Starting at the title, a drag can go on over the facts and back.
+        let below = parts.clone();
+        let facts = selectable(facts, Area::Session, below, cx);
         card.child(
             div()
                 .flex()
@@ -453,14 +556,18 @@ impl Conversation {
                         }
                     })),
                 )
-                .child(
+                .child(selectable(
                     div()
                         .min_w_0()
                         .flex_1()
                         .truncate()
+                        .cursor_text()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
+                        .children(title),
+                    Area::Session,
+                    parts,
+                    cx,
+                ))
                 .child(
                     picker::button(ui, "Copy")
                         .tooltip(tip(shortcut("Ctrl+C")))

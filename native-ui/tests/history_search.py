@@ -9,7 +9,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import RESULTS, capture, click, count, paste, sleep, title, wait, x
+from flow import RESULTS, capture, click, count, drag, paste, sleep, title, wait, x
 
 
 def transcript(path, *rows):
@@ -176,6 +176,21 @@ def exercise():
             copied_result("\n\n".join(line(n) for n in (2, 3, 4, 5)), "ctrl+c")
             select("ctrl", 3)
             copied_result("\n\n".join(line(n) for n in (2, 4, 5)))
+            click(400, 305 + 60)
+            copied_result(line(1))
+            # The mouse selects exact text, within a message, across two and above.
+            x("mousemove", 100, 381, "click", "--repeat", 3, "--delay", 60, 1)
+            copied_result(filler[1]["message"]["content"], "ctrl+c")
+            drag(60, 381, 500, 441)
+            capture("conversation-text")
+            author, text = line(2).split(":\n")
+            second = author.replace("(", "").replace(")", "")
+            first = filler[1]["message"]["content"]
+            copied_result(f"{first}\n\n{second}\n{text}", "ctrl+c")
+            drag(108, 196, 700, 231)
+            facts = f"{project.name}\n{project}\nClaude Code · Session ID demo-session"
+            copied_result(facts, "ctrl+c")
+            # A click selects a whole message again.
             click(400, 305 + 60)
             copied_result(line(1))
             keys("Escape", "alt+a")

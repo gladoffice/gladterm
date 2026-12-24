@@ -140,7 +140,9 @@ def exercise(cli):
     # Now confirm it. New shells take the places of the old ones.
     sleep(0.6)
     answer(cli, "Right", "sleep", 1, "key", "Return")
-    next_window(cli)
+    panes = ("pane", "list", *next_window(cli))
+    # The window can be there before the new service listens.
+    wait("service", lambda: cli.result(*panes).returncode == 0, timeout=30)
     wait("terminals again", lambda: len(shown(cli)) == len(tabs), timeout=30)
     cli.api = Connection(str(CONTROL))
     second = cli.api.call("list")["instance"]

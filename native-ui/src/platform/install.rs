@@ -30,10 +30,11 @@ impl Install {
     fn in_folder(dir: &Path, exists: impl Fn(&Path) -> bool) -> Self {
         // The deb, rpm and Arch packages share one layout. Ask which package
         // database this system has.
+        // Fedora also offers zypper, so a file of SUSE itself has to decide.
         const DATABASES: [(&str, Install); 5] = [
             ("/var/lib/dpkg/info/gladterm.list", Install::Deb),
             ("/var/lib/pacman/local", Install::Arch),
-            ("/usr/bin/zypper", Install::Zypper),
+            ("/etc/products.d/baseproduct", Install::Zypper),
             ("/usr/lib/sysimage/rpm", Install::Rpm),
             ("/var/lib/rpm", Install::Rpm),
         ];
@@ -95,7 +96,7 @@ mod tests {
             (package, "/var/lib/pacman/local", Install::Arch),
             (package, "/usr/lib/sysimage/rpm", Install::Rpm),
             (package, "/var/lib/rpm", Install::Rpm),
-            (package, "/usr/bin/zypper", Install::Zypper),
+            (package, "/etc/products.d/baseproduct", Install::Zypper),
             (package, "", Install::Other),
             (
                 "/home/me/.cache/gladterm/appimage/1f2e",

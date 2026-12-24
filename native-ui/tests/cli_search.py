@@ -2,10 +2,16 @@
 
 import json
 from pathlib import Path
+from time import sleep
 
+from chat_links import agent as agent_program
 from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from crash import window
-from flow import focused, wait, x
+from flow import chat_active, focused, wait, x
+from history_search import copied_result, said
+from workspace import title
+
+from tests.opencode_acp import ready
 
 
 def transcript(path, *rows):
@@ -209,6 +215,21 @@ def exercise(cli):
         here = ("search", "terminals", "second-42", "--window", cli.window)
         wait("second output", lambda: cli.json(*here, "--session", second)["matches"])
         assert cli.json(*here)["matches"] == []
+
+    # A conversation from the command line stays open, although the search
+    # last showed the one in Chat.
+    memory = HOME / ".local/state/gladterm/search.json"
+    memory.write_text('{"conversations": {"current": true}}')
+    with window(
+        cli=[APP, "run", "python3", "--acp", "--", "-c", agent_program("Hi")]
+    ) as wid:
+        wait("Chat open", lambda: chat_active() and ready(), timeout=55)
+        here = ("--window", int(x("getwindowpid", wid)), "--focus")
+        cli.text("search", "window", "--conversation", hit["conversation"], *here)
+        title(wid, "AI conversations")
+        sleep(1)
+        when = "2026-01-03T11:00:00Z"
+        copied_result(said("User", "Repair the violet widget", when))
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@ mod automation;
 mod commands;
 #[path = "../../shared/desktop_shell.rs"]
 mod desktop_shell;
+#[path = "gladterm/edit.rs"]
+mod edit;
 #[path = "gladterm/guide.rs"]
 mod guide;
 #[cfg(windows)]
@@ -50,6 +52,7 @@ use std::{
 const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   Without a command, restore the last window or start a single shell.
   Local launches start the service when needed. --socket disables auto-start.
+  /FILE ...             Open files or a folder by their absolute paths, like gladterm edit
   --version, -V         Print the GladTerm version
   serve [--engine alacritty|ghostty]
   mobile [--control]    SSH forced command for the phone app. Read only by default.
@@ -615,8 +618,16 @@ fn run(args: &[String]) -> Result<()> {
         [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest, false),
         _ => (default, args, true),
     };
+    // A file manager starts the program with nothing but files.
+    let files;
     let args = if local && args == ["open"] && desktop_icon() {
         &[]
+    } else if local
+        && let [first, ..] = args
+        && gladterm_control::commands::edit::names_file(first)
+    {
+        files = [&["edit".to_owned()], args].concat();
+        &files
     } else {
         args
     };

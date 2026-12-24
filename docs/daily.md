@@ -28,8 +28,11 @@ use these commands if `~/.local/bin` is on your `PATH`.
 | Resume the last window | `gladterm-daily` | `./gladterm` |
 | Start a shell | `gladterm-daily open` | `./gladterm open` |
 | Check sessions | `gladterm-daily list` | `./gladterm list` |
+| Open files in Editor | `gladterm-daily edit FILE...` | `./gladterm edit FILE...` |
 | Reattach to session 1 | `gladterm-daily attach 1` | `./gladterm attach 1` |
 | Find desktop windows | `gladterm-daily cli list-windows` | `./gladterm cli list-windows` |
+
+The file manager lists **GladTerm Daily** as its own program under **Open with**. Files that you open with it go to a Daily window.
 
 Session numbers belong to a single daemon. Check the command and session list
 before closing a session. The usual `gladterm` installation shares the

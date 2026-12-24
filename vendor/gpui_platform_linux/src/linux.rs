@@ -45,6 +45,16 @@ fn workspace_pointer(position: gpui::Point<gpui::Pixels>) -> gpui::PlatformInput
     })
 }
 
+thread_local! {
+    static ACTIVATION_TOKEN: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
+}
+
+/// Added by GladTerm. The next window that activates itself uses this token of
+/// another program, which had the click of the user. X11 needs none.
+pub fn use_activation_token(token: String) {
+    ACTIVATION_TOKEN.set(Some(token));
+}
+
 /// Returns the default platform implementation for the current OS.
 ///
 /// A windowed platform connects to the display server the process environment names, or starts

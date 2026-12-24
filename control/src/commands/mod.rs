@@ -447,6 +447,7 @@ groups! {
     agent Agent;
     file File;
     editor Editor;
+    edit Edit;
     git Git;
     search Search;
     screenshot Screenshot;

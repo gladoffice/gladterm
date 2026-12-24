@@ -1,0 +1,182 @@
+//! Files from a file manager or `gladterm edit`. They come to the front with
+//! the keyboard. Nothing here runs a file or reaches a terminal.
+use super::{Kind, Tabs};
+use crate::{
+    i18n::{msg, tr},
+    platform::{files, window},
+    tabs::{control::Answer, cross_window::Landing},
+    views::{Open, OpenFile},
+};
+use anyhow::{Result, anyhow, ensure};
+use gladterm_control::commands::{Failure, FilePath, Nothing, edit::InWindow};
+use gpui::{Context, Task, Window, prelude::*};
+use std::path::PathBuf;
+
+/// Folders and files. A pipe or device could block the Editor.
+fn sort(paths: Vec<PathBuf>) -> Result<(Vec<PathBuf>, Vec<PathBuf>)> {
+    let (mut folders, mut documents) = (Vec::new(), Vec::new());
+    for path in paths {
+        let found = files::canonicalize(&path).and_then(|real| Ok((real.metadata()?, real)));
+        let (kind, real) =
+            found.map_err(|e| anyhow!(msg("Cannot open {}. {}", &[&path.display(), &e])))?;
+        if kind.is_dir() {
+            folders.push(real);
+        } else {
+            ensure!(kind.is_file(), msg("Cannot open {}.", &[&path.display()]));
+            documents.push(real);
+        }
+    }
+    Ok((folders, documents))
+}
+
+impl Tabs {
+    /// The empty window of a desktop that starts only for some files. It never
+    /// replaces the saved layout.
+    pub fn for_files(
+        path: String,
+        project: PathBuf,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::blank(crate::tabs::Route::Primary(path), project, true, w, cx)
+    }
+
+    /// macOS sends addresses to the running application.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn open_addresses(addresses: Vec<String>, cx: &mut gpui::App) {
+        // From front to back, without minimized windows.
+        let mut windows = cx.window_stack().unwrap_or_default();
+        windows.extend(cx.windows());
+        let Some(main) = windows.iter().find_map(|w| w.downcast::<Self>()) else {
+            return;
+        };
+        let paths = addresses
+            .iter()
+            .filter_map(|text| gladterm_control::commands::edit::local_path(text).ok())
+            .map(PathBuf::from)
+            .collect();
+        cx.activate(true);
+        let _ = main.update(cx, |tabs, w, cx| {
+            tabs.open_files(paths, None, w, cx).detach();
+        });
+    }
+
+    pub(in crate::tabs) fn edit_command(
+        &mut self,
+        request: InWindow,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let InWindow::Paths {
+            paths,
+            activation_token,
+        } = request;
+        ensure!(!paths.is_empty(), Failure::usage("Name a file or folder."));
+        let paths = paths.into_iter().map(|FilePath(path)| path.into());
+        let opened = self.open_files(paths.collect(), activation_token, w, cx);
+        let done = cx.spawn(async move |_, _| opened.await.map(|()| Nothing));
+        Answer::later(done, cx)
+    }
+
+    /// The window also says why it opened nothing. Nobody sees what a file
+    /// manager gets as an answer.
+    fn open_files(
+        &mut self,
+        paths: Vec<PathBuf>,
+        token: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<()>> {
+        let sorted = cx.background_spawn(async move { sort(paths) });
+        cx.spawn_in(w, async move |tabs, cx| {
+            let sorted = sorted.await;
+            tabs.update_in(cx, |tabs, w, cx| {
+                window::raise(token, w);
+                let result = match (sorted, tabs.blocked(cx)) {
+                    (Err(e), _) => Err(e),
+                    (_, Some(reason)) => Err(anyhow!(tr(reason))),
+                    (Ok((folders, documents)), None) => {
+                        tabs.show_files(folders, documents, w, cx);
+                        Ok(())
+                    }
+                };
+                if let Err(e) = &result {
+                    tabs.show_result(e.to_string(), cx);
+                }
+                result
+            })?
+        })
+    }
+
+    /// A file that is open already keeps its place and edits. Everything else
+    /// goes to a view on the screen, or to a new tab.
+    fn show_files(
+        &mut self,
+        folders: Vec<PathBuf>,
+        documents: Vec<PathBuf>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut new = Vec::new();
+        for path in documents {
+            let Some(item) = self.editor_with(&path, cx) else {
+                new.push(path);
+                continue;
+            };
+            self.file_opened(&path, cx);
+            let file = OpenFile {
+                root: path.parent().unwrap_or(&path).to_owned(),
+                path,
+                how: Open::Keep,
+                location: None,
+            };
+            self.receive_file(item, None, file, w, cx);
+        }
+        if !folders.is_empty() || !new.is_empty() {
+            let kind = if new.is_empty() {
+                Kind::Files
+            } else {
+                Kind::Editor
+            };
+            let place = self.place_on_screen(kind);
+            self.open_sorted((folders, new), place, w, cx);
+        }
+    }
+
+    /// The view on the screen that was used last, or a new tab at the end.
+    fn place_on_screen(&self, kind: Kind) -> Landing {
+        let views = self.views_of(kind).into_iter();
+        for item in views.filter(|item| self.tool_visible(item)) {
+            if let Some(side) = self.docks.edge(&item) {
+                return Landing::Dock(side, item, None);
+            }
+            if let Some((&key, _)) = self.tools.iter().find(|(_, tool)| **tool == item) {
+                return Landing::Pane(key, None);
+            }
+        }
+        Landing::Tab(usize::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_and_files_open_and_anything_else_is_refused() {
+        let home = tempfile::tempdir().unwrap();
+        let home = files::canonicalize(home.path()).unwrap();
+        let (folder, file) = (home.join("a folder"), home.join("50% 文件.txt"));
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&file, "").unwrap();
+        files::symlink(&file, home.join("link")).unwrap();
+        let paths = vec![folder.clone(), file.clone(), home.join("link")];
+        assert_eq!(
+            sort(paths).unwrap(),
+            (vec![folder], vec![file.clone(), file.clone()])
+        );
+        assert!(sort(vec![file, home.join("missing")]).is_err());
+        #[cfg(unix)]
+        assert!(sort(vec!["/dev/null".into()]).is_err());
+    }
+}

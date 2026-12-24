@@ -22,7 +22,7 @@ fn value(arg: &Arg, text: &str) -> Result<Json, Failure> {
         Kind::Integer => number::<i64>(arg.syntax, text)?.into(),
         Kind::Number => number::<f64>(arg.syntax, text)?.into(),
         Kind::Text => text.into(),
-        Kind::Path => std::path::absolute(text)?
+        Kind::Path => std::path::absolute(super::edit::local_path(text)?)?
             .into_os_string()
             .into_string()
             .map_err(|_| Failure::usage("Use a UTF-8 path."))?

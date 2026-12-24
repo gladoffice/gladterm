@@ -82,8 +82,10 @@ def exercise():
     startup.write_text(script)
     try:
         icon = home / ".local/share/icons/hicolor/scalable/apps/gladterm.svg"
+        entry = desktop.read_text()
+        assert f'Exec="{client}" %F\n' in entry and "MimeType=text/plain;" in entry
         assert (
-            "Icon=gladterm" in desktop.read_text()
+            "Icon=gladterm" in entry
             and icon.read_bytes() == (ROOT / "assets/gladterm.svg").read_bytes()
         )
         sp.run(["gio", "launch", desktop], cwd=home, timeout=10, check=True)

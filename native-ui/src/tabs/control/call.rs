@@ -634,6 +634,7 @@ impl Tabs {
             Agent(request) => self.agent_command(request, order, w, cx),
             File(request) => self.file_command(request, order, w, cx),
             Editor(request) => self.editor_command(request, order, w, cx),
+            Edit(request) => self.edit_command(request, w, cx),
             Git(request) => self.git_command(request, order, w, cx),
             Search(request) => self.search_command(request, order, w, cx),
             Screenshot(request) => self.screenshot_command(request, order, w, cx),

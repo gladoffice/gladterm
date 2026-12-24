@@ -184,6 +184,7 @@ gladterm agent resume ID
 ## Files, Editor and Git
 
 ```sh
+gladterm edit README.md src/main.rs
 gladterm file open src/main.rs --line 42
 gladterm file set --mode details --sort modified --order descending
 gladterm file move notes.txt --to archive
@@ -194,6 +195,7 @@ gladterm git history src/main.rs
 ```
 
 - **Views.** A command uses the view of its kind that you used last. If there is none, the commands that open something add one. `--view N` chooses one from `file views`, `editor list` or `git views`. While you work in the Editor, an opened file waits in a tab behind your document. A hidden Files view reads its folder only when you show it, and `file entries` says so.
+- **Open like a file manager.** `gladterm edit PATH...` opens files in Editor, or a folder in Files, and gives them the keyboard. It uses the window that was active last or [starts one](guide/workspace.md#open-files-with-gladterm). `gladterm /absolute/path` and `gladterm file:///path` do the same. `gladterm open` runs a program instead. Scripts should use `file open`, which leaves the keyboard where it is.
 - **Changes to files.** `file rename`, `move`, `copy`, `duplicate` and `trash` never replace a file. Open documents follow a rename or move. A move or trash is refused while a file has unsaved edits. A copy has only what is saved. After a move, a visible Files view offers **Undo**. Standard folders such as `Documents` or `.config`, and folders that contain them, need `--standard-folders`.
 - **Editor.** These commands work on open documents and never print their text. Commands that change text need the path or `--untitled`. Edits stay in the Editor until `editor save`, which fails if another program changed the file. `editor close` refuses unsaved edits, and `editor revert` needs `--discard` to lose them. Without `--focus`, a command does not move the cursor of an Editor that has the keyboard. A document in a tab behind may have to load first, for example with `editor show PATH --focus`.
 - **Git.** These commands only show things. They never stage, commit or push. The answer lists the changed files. For the text of a diff, use Git itself. After a command changed the repository, the view stays there until `git follow auto`.

@@ -24,6 +24,8 @@ The commands below show x64 filenames. For ARM64, substitute the suffix from the
 - **AppImage** runs without sudo or a desktop entry. It shares the regular profile.
 - **deb**, **rpm** and **pkg.tar.zst** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. All regular installations share settings and sessions.
 
+The desktop entry of every format offers GladTerm in the file manager for text and pictures but does not make it the default. See [Open files with GladTerm](guide/workspace.md#open-files-with-gladterm). An AppImage that you only downloaded has no entry. Pass it the files instead, as in `"$image" edit FILE...`.
+
 ## Verify the download
 
 Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for every published binary package. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of your download.

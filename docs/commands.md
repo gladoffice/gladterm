@@ -3632,6 +3632,35 @@ Permission: layout
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
 
+### edit
+
+Open files and folders in front, like a file manager.
+
+#### edit
+
+```text
+Usage: gladterm edit [PATH ...] [--activation-token TOKEN] [OPTIONS]
+Open files in the Editor or a folder in Files, and give it the keyboard.
+
+Uses the window that was active last. Without one, it starts GladTerm with only
+these files and leaves the saved layout alone. An Editor on the screen shows
+them, or else a new tab. A file that is open there already comes to the front.
+At most 20 files and one folder open at once. For a line, or to leave the
+keyboard where it is, see file open.
+
+gladterm /absolute/path does the same.
+
+Arguments
+  PATH ...                 Files or a folder. A file:// address also works.
+  --activation-token TOKEN Raise the window on Wayland with this token. XDG_ACTIVATION_TOKEN is the default.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+Permission: layout
+```
+
 ### git
 
 Show history, commits and changes in the Git view.

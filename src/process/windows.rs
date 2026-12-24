@@ -1,6 +1,6 @@
 //! Process details from the process table and the memory of a process.
 use super::Identity;
-use crate::job::{Entry, kill, snapshot};
+use crate::job::{Entry, kill, open, snapshot};
 use std::{
     ffi::{OsString, c_void},
     io,
@@ -24,10 +24,9 @@ use windows_sys::{
         System::{
             Diagnostics::Debug::ReadProcessMemory,
             Threading::{
-                GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken,
-                PROCESS_BASIC_INFORMATION, PROCESS_QUERY_INFORMATION,
-                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_VM_READ,
-                QueryFullProcessImageNameW,
+                GetCurrentProcess, GetProcessTimes, OpenProcessToken, PROCESS_BASIC_INFORMATION,
+                PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+                PROCESS_VM_READ, QueryFullProcessImageNameW,
             },
         },
         UI::Shell::CommandLineToArgvW,
@@ -36,14 +35,6 @@ use windows_sys::{
 
 /// `collects_lines` is never true here, so nothing reaches this limit.
 pub const CANONICAL_LINE: usize = 32 * 1024;
-
-fn open(pid: u32, access: u32) -> Option<OwnedHandle> {
-    // SAFETY: a new handle belongs to us.
-    unsafe {
-        let handle = OpenProcess(access, 0, pid);
-        (!handle.is_null()).then(|| OwnedHandle::from_raw_handle(handle))
-    }
-}
 
 pub fn open_to_wait(pid: u32) -> io::Result<OwnedHandle> {
     open(pid, PROCESS_SYNCHRONIZE).ok_or_else(io::Error::last_os_error)

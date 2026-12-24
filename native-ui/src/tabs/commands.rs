@@ -31,6 +31,7 @@ impl Client {
         // one of theirs. Any other unavailable shortcut explains itself. Terminals
         // drop Shift from Ctrl+Shift+Z, so it would suspend the program.
         let shared = cmd.is_grid()
+            || cmd.is_editor()
             || matches!(
                 k.key.as_str(),
                 "pageup" | "pagedown" | "left" | "right" | "up" | "down"

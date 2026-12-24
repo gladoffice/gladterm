@@ -24,8 +24,19 @@ pub(super) struct Code {
     task: Option<Task<()>>,
     pub(super) pending_fold: Option<Task<()>>,
     pub(super) outline: super::fold::Outline,
+    far: Vec<Far>,
+    /// The bytes and the number of blocks for which `far` was made.
+    far_key: Option<(Range<usize>, usize)>,
+    length: usize,
     pub(super) hover: bool,
     _preferences: gpui::Subscription,
+}
+
+/// A visible block outside of the window that `Code` colors.
+struct Far {
+    base: usize,
+    source: Arc<str>,
+    spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
 }
 
 /// The distances of the arrows and of the divider from the text.
@@ -375,6 +386,7 @@ impl Draft {
     pub(super) fn gutter(&self, start: usize, end: usize) -> Gutter {
         let code = self.code.as_ref().unwrap();
         let rope = self.file();
+        let (base, source, _) = code.excerpt(start..end);
         Gutter {
             first: (
                 rope.line_of_byte(start),
@@ -382,8 +394,8 @@ impl Draft {
             ),
             last: rope.line_of_byte(rope.byte_len()),
             changes: code.changes.clone(),
-            source: code.source.clone(),
-            base: code.base,
+            source: source.clone(),
+            base,
             start,
             indent: code.structure.indent,
             candidates: code.hover.then(|| self.candidates()),
@@ -466,6 +478,9 @@ impl Draft {
             task: None,
             pending_fold: None,
             outline: Default::default(),
+            far: Vec::new(),
+            far_key: None,
+            length: 0,
             hover: false,
             _preferences: cx.observe_global::<crate::theme::Preferences>(|draft, cx| {
                 draft.reveal = true;
@@ -500,6 +515,9 @@ impl Draft {
         code.pending_fold.take();
         code.language = language;
         code.spans.clear();
+        for far in &mut code.far {
+            far.spans.clear();
+        }
         code.schedule(false, cx);
         cx.notify();
     }
@@ -570,6 +588,7 @@ impl Code {
         if edited {
             self.pending_fold.take();
             self.outline.edited(text.len(), at);
+            self.move_far(text.len(), at);
             self.caret.set(None);
         }
         const STEP: usize = 32 * 1024;
@@ -593,6 +612,76 @@ impl Code {
         self.schedule(self.task.is_some(), cx);
     }
 
+    /// The colored text that holds a block, with its place in the file.
+    #[allow(clippy::type_complexity)]
+    fn excerpt(
+        &self,
+        block: Range<usize>,
+    ) -> (
+        usize,
+        &Arc<str>,
+        &[(Range<usize>, crate::theme::syntax::Ink)],
+    ) {
+        let window = block.start >= self.base && block.end <= self.base + self.source.len();
+        if (!window || self.spans.is_empty())
+            && let Ok(i) = self.far.binary_search_by_key(&block.start, |far| far.base)
+            // Painting drops the line break or adds a space at the end.
+            && self.far[i].source.len().abs_diff(block.len()) <= 1
+        {
+            let far = &self.far[i];
+            return (far.base, &far.source, &far.spans);
+        }
+        (self.base, &self.source, &self.spans)
+    }
+
+    /// Color visible blocks beyond the window, each on its own. The text
+    /// between them is folded and stays unread.
+    pub(super) fn refresh_far(
+        &mut self,
+        text: &crop::Rope,
+        key: (Range<usize>, usize),
+        blocks: impl Iterator<Item = Range<usize>>,
+        cx: &mut Context<Draft>,
+    ) {
+        let window = self.base + self.source.len();
+        if key.0.end <= window || self.far_key.as_ref() == Some(&key) {
+            return;
+        }
+        self.far_key = Some(key);
+        self.length = text.byte_len();
+        let old = std::mem::take(&mut self.far);
+        let mut room = 64 * 1024;
+        for block in blocks.filter(|block| block.end > window) {
+            if block.len() > room {
+                break;
+            }
+            room -= block.len();
+            let source = text.byte_slice(block.clone()).to_string();
+            let known = old
+                .binary_search_by_key(&block.start, |far| far.base)
+                .ok()
+                .filter(|i| *old[*i].source == source);
+            self.far.push(Far {
+                base: block.start,
+                source: source.into(),
+                spans: known.map_or_else(Vec::new, |i| old[i].spans.clone()),
+            });
+        }
+        self.schedule(self.task.is_some(), cx);
+    }
+
+    /// Keep the colors below an edit in place until the next frame. `caret` is
+    /// the end of the new text.
+    fn move_far(&mut self, length: usize, caret: usize) {
+        self.far_key = None;
+        let old = std::mem::replace(&mut self.length, length);
+        for far in &mut self.far {
+            if far.base > caret.saturating_sub(length.saturating_sub(old)) {
+                far.base = (far.base + length).saturating_sub(old);
+            }
+        }
+    }
+
     fn schedule(&mut self, debounce: bool, cx: &mut Context<Draft>) {
         // Replacing the task cancels delivery of spans for a previous revision.
         self.structure.invalidate();
@@ -600,6 +689,7 @@ impl Code {
         let filename = self.filename.clone();
         let language = self.language;
         let header = self.header.clone();
+        let far: Vec<_> = self.far.iter().map(|far| far.source.clone()).collect();
         let job = cx.background_spawn(async move {
             // Opening a file and explicitly changing its language need no typing delay.
             if debounce {
@@ -608,15 +698,19 @@ impl Code {
             let active = language.unwrap_or_else(|| syntax::detect(&filename, &header));
             let spans = syntax::highlight(active, &source);
             let structure = structure::Structure::parse(&source, &spans);
-            (active, spans, structure)
+            let far: Vec<_> = far.iter().map(|s| syntax::highlight(active, s)).collect();
+            (active, spans, structure, far)
         });
         self.task = Some(cx.spawn(async move |this, cx| {
-            let (active, spans, structure) = job.await;
+            let (active, spans, structure, far) = job.await;
             let _ = this.update(cx, |draft, cx| {
                 let code = draft.code.as_mut().unwrap();
                 code.active = active;
                 code.spans = spans;
                 code.structure = structure;
+                for (block, spans) in code.far.iter_mut().zip(far) {
+                    block.spans = spans;
+                }
                 cx.notify();
             });
         }));
@@ -656,17 +750,16 @@ impl Draft {
             }));
         }
         let selected = self.buffer.selection();
-        let start = code
-            .spans
-            .partition_point(|(range, _)| range.end + code.base <= start_byte);
-        let runs = code.spans[start..]
+        let (base, _, spans) = code.excerpt(start_byte..end_byte);
+        let start = spans.partition_point(|(range, _)| range.end + base <= start_byte);
+        let runs = spans[start..]
             .iter()
-            .take_while(|(range, _)| range.start + code.base < end_byte)
+            .take_while(move |(range, _)| range.start + base < end_byte)
             .map(|(range, ink)| {
                 (
                     display(
-                        (range.start + code.base).saturating_sub(start_byte)
-                            ..(range.end + code.base).min(end_byte) - start_byte,
+                        (range.start + base).saturating_sub(start_byte)
+                            ..(range.end + base).min(end_byte) - start_byte,
                     ),
                     HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
                 )

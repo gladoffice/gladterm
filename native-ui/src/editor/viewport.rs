@@ -495,9 +495,9 @@ impl Draft {
         let hidden = !self.buffer.folds.is_empty()
             && (!self.buffer.extra.is_empty()
                 || self.viewport.as_ref().is_none_or(|view| {
-                    !view
-                        .regions
-                        .shows(self.buffer.text.file(), self.buffer.head)
+                    let text = self.buffer.text.file();
+                    !view.regions.shows(text, self.buffer.head)
+                        || !view.regions.shows(text, self.buffer.anchor)
                 }));
         let opened = hidden && self.buffer.reveal_folds();
         self.refresh_outline(cx);
@@ -546,6 +546,18 @@ impl Draft {
             .as_mut()
             .unwrap()
             .refresh(&self.buffer.text, visible, false, cx);
+        if !view.regions.0.is_empty() {
+            // Folds can put lines on the screen that are far apart in the file.
+            // Move in steps, like the window around the first one.
+            let count = rows.item_count();
+            let first = rows.logical_scroll_top().item_ix.min(count - 1) / 32 * 32;
+            let last = (first + 160).min(count);
+            let ends =
+                view.regions.range(rope, first).start..view.regions.range(rope, last - 1).end;
+            let blocks = (first..last).map(|i| view.regions.range(rope, i));
+            let code = self.code.as_mut().unwrap();
+            code.refresh_far(rope, (ends, count), blocks, cx);
+        }
         view.frames = Default::default();
         let width = view.width.clone();
         let focus = self.focus.clone();

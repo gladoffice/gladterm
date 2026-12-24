@@ -214,6 +214,6 @@ fn one_lost_answer_makes_the_end_unknown() {
     let lost = Failure::new(Code::Unknown, "b · Connection lost.");
     assert_eq!(all_ended(&[]), Ok(()));
     let code = |failed: &[Failure]| all_ended(failed).unwrap_err().code;
-    assert_eq!(code(&[refused.clone()]), Code::Failed);
+    assert_eq!(code(std::slice::from_ref(&refused)), Code::Failed);
     assert_eq!(code(&[refused, lost]), Code::Unknown);
 }

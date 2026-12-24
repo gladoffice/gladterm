@@ -21,6 +21,8 @@ mod launch;
 mod mcp;
 #[path = "gladterm/mobile.rs"]
 mod mobile;
+#[path = "../../shared/opencode_config.rs"]
+mod opencode_config;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 #[allow(dead_code)]
@@ -69,12 +71,12 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   claude [--cd DIR] [--detach]  Start Claude Code with private local events
   run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
       Default: a trusted NAME.chat.lua
-      --native: built-in claude/codex or an installed Lua adapter
+      --native: built-in claude/codex/opencode or an installed Lua adapter
       --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
   run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]  List or filter saved chat titles and IDs
   run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]  Continue a saved chat
   inline claude|codex|opencode   Open Chat in this GladTerm shell
-  inline codex -- OPTION ...     Pass interactive options to the Codex TUI
+  inline codex|opencode -- OPTION ...  Pass interactive options to the TUI
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
   plugin install FILE | plugin list | plugin remove NAME
@@ -513,11 +515,41 @@ fn resume_id(args: &[String]) -> Result<(&str, &[String])> {
     Ok((id, rest))
 }
 
+/// Whether OpenCode can start with our plugin next to the user's own ones.
+fn opencode_chat(args: &[String]) -> bool {
+    cfg!(unix)
+        && opencode_config::observable(args)
+        && opencode_config::Folders::detect().is_some_and(|folders| folders.ready())
+}
+
 fn inline(bin: &Path, args: &[String]) -> Result<()> {
     let (name, flags) = args
         .split_first()
         .ok_or("Choose claude, codex, opencode or NAME --acp.")?;
     let cwd = env::current_dir()?;
+    if name == "opencode"
+        && let Some(args) = match flags {
+            [] => Some(flags),
+            [sep, rest @ ..] if sep == "--" => Some(rest),
+            _ => None,
+        }
+    {
+        let program = acp_program(name)?;
+        let mut original = gladterm_control::agent_command(&program);
+        original.args(args);
+        if !opencode_chat(args) {
+            return Err(exec(&mut original).into());
+        }
+        let mut helper = Command::new(bin.join(program_name("gladterm-acp")));
+        helper.arg("--opencode").arg(&cwd).arg(program).args(args);
+        // Without Chat, for example with a service from before an update, the
+        // user still gets the program.
+        let Ok((dir, Some(tty))) = claim_inline(name, &cwd) else {
+            return Err(exec(&mut original).into());
+        };
+        helper.env("GLADTERM_EVENT_DIR", dir);
+        return run_on(helper, Path::new(&tty));
+    }
     let codex_flags = name == "codex" && flags.first().is_some_and(|s| s == "--");
     let native = codex_flags || flags.is_empty() && matches!(name.as_str(), "claude" | "codex");
     let (mut helper, reader) = if native {
@@ -531,7 +563,6 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         let usage = "Use gladterm inline claude|codex|opencode or gladterm inline NAME --acp [--resume ID] [-- ARG ...].";
         let mut cmd = Command::new(bin.join(program_name("gladterm-acp")));
         let flags = match flags {
-            [] if name == "opencode" => &[][..],
             [mode, next, rest @ ..] if mode == "--acp" && next == "--resume" => {
                 let (id, rest) = resume_id(rest)?;
                 cmd.args(["--resume", id]);
@@ -551,6 +582,26 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
             .args(extra);
         (cmd, format!("acp:{name}"))
     };
+    let (dir, tty) = claim_inline(&reader, &cwd)?;
+    helper.env("GLADTERM_EVENT_DIR", dir);
+    if native {
+        // The parent stays in the original shell's foreground group. The TUI
+        // gets a controlling terminal that no shell will ever read.
+        let tty = tty.ok_or(
+            "Inline Chat needs the updated service. Use a new Chat tab or run the CLI directly with command.",
+        )?;
+        return run_on(helper, Path::new(&tty));
+    }
+    let error = exec(&mut helper);
+    Err(format!(
+        "Cannot start the Chat helper for {name}. Check the GladTerm installation. {error}"
+    )
+    .into())
+}
+
+/// Connect this shell to a new Chat. Returns its private folder and, for the
+/// original programs, a terminal of their own.
+fn claim_inline(reader: &str, cwd: &Path) -> Result<(String, Option<String>)> {
     let required = "Run this command inside a new GladTerm shell.";
     let token = env::var("GLADTERM_SESSION").map_err(|_| required)?;
     let socket = env::var_os("GLADTERM_SOCKET").ok_or(required)?;
@@ -563,20 +614,7 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
     let dir = reply["dir"]
         .as_str()
         .ok_or("Restart the updated GladTerm service to use inline Chat.")?;
-    helper.env("GLADTERM_EVENT_DIR", dir);
-    if native {
-        // The parent stays in the original shell's foreground group. The TUI
-        // gets a controlling terminal that no shell will ever read.
-        let tty = reply["tty"].as_str().ok_or(
-            "Inline Chat needs the updated service. Use a new Chat tab or run the CLI directly with command.",
-        )?;
-        return run_on(helper, Path::new(tty));
-    }
-    let error = exec(&mut helper);
-    Err(format!(
-        "Cannot start the Chat helper for {name}. Check the GladTerm installation. {error}"
-    )
-    .into())
+    Ok((dir.to_owned(), reply["tty"].as_str().map(str::to_owned)))
 }
 
 /// Run a program on another terminal and end with its exit code.

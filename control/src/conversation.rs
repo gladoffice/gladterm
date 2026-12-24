@@ -35,7 +35,7 @@ impl Note {
 /// Everything needed to continue one conversation with its own program.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Conversation {
-    /// `claude`, `codex`, `acp:NAME` or `program`.
+    /// `claude`, `codex`, `opencode`, `acp:NAME` or `program`.
     pub agent: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
@@ -59,6 +59,7 @@ impl Conversation {
             && self.directory.to_str().is_some()
             && match self.agent.as_str() {
                 "claude" | "codex" => uuid(&self.id) && self.argv.is_empty(),
+                "opencode" => plain(&self.id) && self.argv.is_empty(),
                 "program" => self.id.is_empty() && !self.launcher && plain_program(&self.argv),
                 _ => {
                     self.argv.is_empty()
@@ -78,10 +79,10 @@ impl Conversation {
 
     /// The arguments with which the original program continues.
     pub fn arguments(&self) -> [&str; 2] {
-        let command = if self.agent == "codex" {
-            "resume"
-        } else {
-            "--resume"
+        let command = match self.agent.as_str() {
+            "codex" => "resume",
+            "opencode" => "--session",
+            _ => "--resume",
         };
         [command, &self.id]
     }
@@ -152,7 +153,10 @@ mod tests {
     fn only_plain_ids_become_arguments() {
         assert_eq!(conversation("claude", ID).arguments(), ["--resume", ID]);
         assert_eq!(conversation("codex", ID).arguments(), ["resume", ID]);
-        for agent in ["claude", "codex", "acp:agy"] {
+        let id = "ses_d55d7fb32ffeH0mDwbp267Tj9H";
+        assert_eq!(conversation("opencode", id).arguments(), ["--session", id]);
+        assert!(conversation("opencode", id).valid());
+        for agent in ["claude", "codex", "opencode", "acp:agy"] {
             assert!(conversation(agent, ID).valid());
             let long = "a".repeat(201);
             let spaced = format!("{ID} --yolo");

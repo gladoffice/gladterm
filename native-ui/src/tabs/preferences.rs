@@ -334,7 +334,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions files);
+    remembered!(editor_wrap close_tab close_window agent_permissions files kept);
     // A save can fail after writing these options. Allow another attempt.
     let mut written = options.clone();
     written.paint = disk.paint;
@@ -2231,6 +2231,12 @@ mod tests {
         options.close_tab = ClosePolicy::End;
         let merged = save(&options, &disk, &disk).unwrap();
         assert!(merged.close_tab == ClosePolicy::End);
+        // The file has an entry that this version does not know.
+        let newer = Preferences::parse(br#"{"future": 1}"#, "settings.json");
+        let mut newer_disk = opened.clone();
+        newer_disk.kept = newer.unwrap().0.kept;
+        let merged = save(&options, &newer_disk, &newer_disk).unwrap();
+        assert!(merged.kept == newer_disk.kept);
         // Another program chose a different value for the same option.
         assert!(save(&options, &disk, &opened).is_none());
 

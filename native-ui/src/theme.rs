@@ -2,6 +2,7 @@
 //! selection, adapters, paste checks and every other controller of this PTY.
 pub mod exchange;
 pub mod file_icons;
+mod kept;
 pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
@@ -290,10 +291,8 @@ pub struct Preferences {
     pub use_scheme_background: bool,
     #[serde(skip, default = "library::defaults")]
     pub paint: [library::Parts; 2],
-    /// Entries of the file that this version does not understand. A newer one
-    /// may have written them, so they stay in the file.
     #[serde(skip)]
-    pub kept: Map<String, Value>,
+    pub kept: kept::Entries,
 }
 impl gpui::Global for Preferences {}
 
@@ -381,7 +380,7 @@ impl Default for Preferences {
             files: Default::default(),
             use_scheme_background: true,
             paint: library::defaults(),
-            kept: Map::new(),
+            kept: Default::default(),
         }
     }
 }
@@ -431,46 +430,6 @@ fn point_agents(dir: &std::path::Path) {
     ] {
         if let Ok(mut file) = fs::File::create_new(dir.join(name)) {
             let _ = file.write_all(text.as_bytes());
-        }
-    }
-}
-
-/// Take the entries that do not fit out of a settings file, one by one.
-fn set_aside(
-    entries: &mut Map<String, Value>,
-    fits: &dyn Fn(Map<String, Value>) -> bool,
-) -> Map<String, Value> {
-    let mut kept = Map::new();
-    for (key, value) in std::mem::take(entries) {
-        let one = |value: Value| fits(Map::from_iter([(key.clone(), value)]));
-        if one(value.clone()) {
-            entries.insert(key, value);
-            continue;
-        }
-        if let Value::Object(mut inner) = value.clone() {
-            let aside = set_aside(&mut inner, &|part| one(part.into()));
-            if one(inner.clone().into()) {
-                entries.insert(key.clone(), inner.into());
-                kept.insert(key, aside.into());
-                continue;
-            }
-        }
-        kept.insert(key, value);
-    }
-    kept
-}
-
-/// Put them back, except for settings that have changed since.
-fn put_back(entries: &mut Map<String, Value>, kept: &Map<String, Value>, fallback: &Value) {
-    for (key, value) in kept {
-        match (entries.get_mut(key), value) {
-            (Some(Value::Object(inner)), Value::Object(part)) => {
-                put_back(inner, part, &fallback[key]);
-            }
-            (Some(current), _) if *current != fallback[key] => {}
-            _ => {
-                entries.insert(key.clone(), value.clone());
-            }
         }
     }
 }
@@ -593,97 +552,118 @@ impl Preferences {
     }
 
     fn strict(bytes: &[u8], name: &str) -> Result<Self> {
-        let settings: Self = serde_json::from_slice(bytes)
-            .map_err(|e| anyhow!("{} · {e}", msg("Fix JSON in {}", &[&name])))?;
+        // Serde would also read the settings from a list.
+        let settings: serde_json::Result<Self> = if bytes.trim_ascii_start().starts_with(b"{") {
+            serde_json::from_slice(bytes)
+        } else {
+            Err(serde::de::Error::custom("expected an object"))
+        };
+        let settings =
+            settings.map_err(|e| anyhow!("{} · {e}", msg("Fix JSON in {}", &[&name])))?;
         settings
             .validate()
             .map_err(|e| anyhow!("{} · {e}", msg("Edit {}", &[&name])))?;
         Ok(settings)
     }
 
-    /// Read a settings file, also one of a newer version. Entries that do not
-    /// fit are kept aside and count as missing. The error then names the first.
+    fn check(entries: Map<String, Value>) -> Result<Self> {
+        let settings: Self = serde_json::from_value(entries.into())?;
+        settings.validate()?;
+        Ok(settings)
+    }
+
+    /// Read a settings file, also one of a newer version. What does not fit is
+    /// kept aside and counts as missing. The error is about the first of it.
     pub fn parse(bytes: &[u8], name: &str) -> Result<(Self, Option<anyhow::Error>)> {
         let error = match Self::strict(bytes, name) {
             Ok(settings) => return Ok((settings, None)),
             Err(e) => e,
         };
-        let Ok(mut entries) = serde_json::from_slice::<Map<_, _>>(bytes) else {
+        let Ok(mut entries) = serde_json::from_slice::<Map<String, Value>>(bytes) else {
             return Err(error);
         };
-        let read = |entries: Map<_, _>| serde_json::from_value::<Self>(entries.into());
-        let kept = set_aside(&mut entries, &|entry| {
-            read(entry).is_ok_and(|settings| settings.validate().is_ok())
-        });
-        let fallback = serde_json::to_value(Self::fallback(&kept))?;
-        for key in kept.keys().filter(|key| !fallback[key].is_null()) {
-            entries.entry(key).or_insert_with(|| fallback[key].clone());
+        let kept = kept::Entries::split(&mut entries, &|entry| Self::check(entry).is_ok());
+        // The map has only the last of two equal keys. The service refuses a
+        // rule that is there twice.
+        if kept.0.is_empty() || serde_json::from_slice::<Policy>(bytes).is_err() {
+            return Err(error);
         }
-        let mut settings = read(entries)?;
+        let fallback = Self::fallback();
+        for (key, kept) in &kept.0 {
+            if matches!(kept, kept::Kept::Whole(_)) && !fallback[key].is_null() {
+                entries.insert(key.clone(), fallback[key].clone());
+            }
+        }
+        let mut settings = Self::check(entries)?;
         settings.kept = kept;
         Ok((settings, Some(error)))
     }
 
-    /// What counts instead of the entries set aside. Permissions follow the
-    /// service, which refuses what it does not understand.
-    fn fallback(kept: &Map<String, Value>) -> Self {
-        let policy: Policy = serde_json::from_value(kept.clone().into()).unwrap_or_default();
-        Self {
-            agent_layout: policy.layout,
-            agent_read: policy.read,
-            agent_input: policy.input,
-            agent_manage: policy.manage,
-            agent_permissions: policy.saved,
+    /// What counts instead of a value that is kept aside. A rule for agents
+    /// refuses then, as in the service.
+    fn fallback() -> Value {
+        let settings = Self {
+            agent_layout: Rule::Deny,
+            agent_read: Rule::Deny,
+            agent_input: Rule::Deny,
+            agent_manage: Rule::Deny,
             ..Self::default()
-        }
+        };
+        serde_json::to_value(settings).unwrap()
     }
 
-    /// Read an edit of these settings. Entries that were set aside before can
-    /// stay, but a new one is a mistake.
+    /// Read an edit of these settings. What was kept aside before can stay.
     pub fn parse_edit(&self, text: &str) -> Result<Self> {
         let (edited, error) = Self::parse(text.as_bytes(), "settings.json")?;
-        match error {
-            Some(e) if !edited.keeps_only(self) => Err(e),
-            _ => Ok(edited),
+        edited.check_new(self, error)?;
+        Ok(edited)
+    }
+
+    /// Fail if something is kept aside that the old settings did not have. It
+    /// is probably a mistake. `error` comes from reading the new ones.
+    pub fn check_new(&self, old: &Self, error: Option<anyhow::Error>) -> Result<()> {
+        let new = self.kept.since(&old.kept);
+        match (Self::notice(&new), error) {
+            (Some(_), Some(error)) if old.kept.0.is_empty() => Err(error),
+            // The error could be about an older entry.
+            (Some(notice), _) => Err(anyhow!(notice)),
+            _ => Ok(()),
         }
     }
 
-    /// Whether the other settings already had every entry that is set aside.
-    pub fn keeps_only(&self, other: &Self) -> bool {
-        !self.kept.is_empty() && self.kept.iter().all(|(k, v)| other.kept.get(k) == Some(v))
+    /// Say which entries of the file do not count, and why if they are known.
+    pub fn kept_notice(&self) -> Option<String> {
+        Self::notice(&self.kept)
     }
 
-    /// Say which entries of the file do not count.
-    pub fn kept_notice(&self) -> Option<String> {
-        let names: Vec<_> = self
-            .kept
-            .iter()
-            .flat_map(|(key, value)| match value {
-                // Only parts of it are unknown.
-                Value::Object(parts) if key == "files" => parts
-                    .keys()
-                    .map(|part| format!("{key}.{part}"))
-                    .collect::<Vec<_>>(),
-                _ => vec![key.clone()],
-            })
-            .collect();
-        (!names.is_empty()).then(|| {
-            msg(
-                "This version does not use these entries in settings.json: {}. They stay in the file.",
-                &[&names.join(", ")],
-            )
-        })
+    fn notice(entries: &kept::Entries) -> Option<String> {
+        if entries.0.is_empty() {
+            return None;
+        }
+        let known = Self::fallback();
+        let mut names = entries.names();
+        for name in &mut names {
+            if let Some(kept::Kept::Whole(value)) = entries.0.get(&*name)
+                && !known[&*name].is_null()
+                && let Err(e) = Self::check(Map::from_iter([(name.clone(), value.clone())]))
+            {
+                *name = format!("{name} ({e})");
+            }
+        }
+        Some(msg(
+            "This version does not use these entries in settings.json: {}. They stay in the file.",
+            &[&names.join(", ")],
+        ))
     }
 
     /// The content of settings.json.
     pub fn to_json(&self) -> serde_json::Result<String> {
-        if self.kept.is_empty() {
+        if self.kept.0.is_empty() {
             return serde_json::to_string_pretty(self);
         }
-        let fallback = serde_json::to_value(Self::fallback(&self.kept))?;
         let mut all = serde_json::to_value(self)?;
         if let Value::Object(entries) = &mut all {
-            put_back(entries, &self.kept, &fallback);
+            self.kept.put_back(entries, &Self::fallback());
         }
         serde_json::to_string_pretty(&all)
     }
@@ -751,7 +731,7 @@ mod tests {
         for name in ["files.depth", "files.mode", "future", "wheel_lines"] {
             assert!(notice.contains(name), "{notice}");
         }
-        assert!(!notice.contains("font_size"));
+        assert!(!notice.contains("font_size (") && notice.contains("wheel_lines ("));
 
         // Saving another setting loses nothing.
         settings.font_size = 18;
@@ -767,7 +747,7 @@ mod tests {
             }
         }
         let (again, _) = read(&saved);
-        assert!(again == settings && again.keeps_only(&settings));
+        assert!(again == settings);
 
         // A new choice replaces only its own entry.
         settings.wheel_lines = 7;
@@ -776,8 +756,52 @@ mod tests {
     }
 
     #[test]
+    fn a_change_of_a_list_or_a_look_keeps_unknown_parts_and_is_no_mistake() {
+        let text = r#"{
+            "agent_permissions": [{"agent": "a", "level": "new"}, {"agent": "b", "level": "read"},
+                {"agent": "c", "level": "new"}],
+            "files": {"mode": "galaxy", "depth": 2, "columns": [["type", 90], ["mood", 80]]}
+        }"#;
+        let read = |text: &str| Preferences::parse(text.as_bytes(), "settings.json").unwrap();
+        let (old, _) = read(text);
+        assert_eq!(
+            (old.agent_permissions.len(), old.files.columns.len()),
+            (1, 1)
+        );
+        let mut new = old.clone();
+        let allowed: Saved = serde_json::from_str(r#"{"agent": "d", "level": "layout"}"#).unwrap();
+        new.agent_permissions.push(allowed);
+        new.files.mode = crate::views::Look::default().mode;
+        new.files.hidden = !old.files.hidden;
+        let text = new.to_json().unwrap();
+        let saved: Value = serde_json::from_str(&text).unwrap();
+        let list = saved["agent_permissions"].as_array().unwrap();
+        assert_eq!(list.len(), 4);
+        assert_eq!(list.iter().filter(|item| item["level"] == "new").count(), 2);
+        assert_eq!(saved["files"]["columns"].as_array().unwrap().len(), 2);
+        assert_eq!(saved["files"]["depth"], 2);
+        let (again, error) = read(&text);
+        assert!(again == new);
+        again.check_new(&old, error).unwrap();
+
+        // Without one of them there is still nothing new.
+        let (fewer, error) = read(r#"{"files": {"depth": 2}}"#);
+        fewer.check_new(&old, error).unwrap();
+        // Only the new mistake has a name in the error.
+        let (wrong, error) = read(r#"{"files": {"depth": 2}, "font_siz": 9}"#);
+        let error = wrong.check_new(&old, error).unwrap_err().to_string();
+        assert!(
+            error.contains("font_siz") && !error.contains("depth"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn mistakes_in_an_edit_are_still_errors() {
-        for broken in ["{", "[]", "7"] {
+        // The last one would turn a refusal into a permission.
+        let twice = r#"{"agent_read":"deny","agent_read":"allow"}"#;
+        let both = r#"{"future":1,"agent_read":"deny","agent_read":"allow"}"#;
+        for broken in ["{", "[]", "7", twice, both] {
             assert!(Preferences::parse(broken.as_bytes(), "settings.json").is_err());
         }
         let default = Preferences::default();
@@ -797,7 +821,7 @@ mod tests {
                 .font_size,
             20
         );
-        assert!(old.parse_edit("{}").unwrap().kept.is_empty());
+        assert!(old.parse_edit("{}").unwrap().kept.0.is_empty());
         assert!(old.parse_edit(r#"{"future":2}"#).is_err());
         assert!(old.parse_edit(r#"{"future":1,"font_siz":20}"#).is_err());
     }

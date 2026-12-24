@@ -191,12 +191,7 @@ impl Tabs {
             return Ok(());
         };
         let current = cx.global::<Preferences>().clone();
-        // Entries that were there at the start are no news.
-        if let Some(error) = error
-            && !options.keeps_only(&current)
-        {
-            return Err(error);
-        }
+        options.check_new(&current, error)?;
         let problem = keep_colors(&current, &mut options, problem)?;
         if options.file_icons != current.file_icons {
             crate::theme::file_icons::Set::load(&options.file_icons)?;

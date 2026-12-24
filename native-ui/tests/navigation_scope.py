@@ -94,8 +94,10 @@ def exercise(cli):
     plain.rmdir()
     refresh()
     wait("deleted folder", lambda: "Cannot list" in (view()["notice"] or ""))
-    cli.text("file", "folder", shop)
-    shown(shop)
+    # These two lead the recent projects, before the folder of this test.
+    for folder in (parts, shop):
+        cli.text("file", "folder", folder)
+        shown(folder)
 
     # A terminal of another host never moves the views to a folder there.
     with serve() as (_, remote):

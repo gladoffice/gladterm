@@ -120,7 +120,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 [target.'cfg(windows)'.dependencies]
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = { version = "=0.3.0", default-features = false }
-blocking = "1"
+# In 1.7.0 idle threads never end and wake twice a second. This line also decides
+# the version that other crates get on every platform.
+blocking = "=1.6.2"
 # Windows has no database of time zones.
 jiff = { version = "0.2", default-features = false, features = ["tzdb-bundle-platform"] }
 log = "0.4"

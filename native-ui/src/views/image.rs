@@ -10,6 +10,7 @@ pub(super) use render::Typefaces;
 
 use super::{
     UiColors, Views,
+    animation::{self, Playback},
     browser::{tool, tool_icon},
 };
 use crate::{
@@ -18,18 +19,21 @@ use crate::{
 };
 use gpui::{
     AnyElement, Context, Div, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, Size, Stateful,
-    div, img, prelude::*, px,
+    Task, Window, canvas, div, img, prelude::*, px,
 };
 use image::{
     AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader,
     Limits, Rgba, RgbaImage,
     codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder},
+    metadata::LoopCount,
 };
 use resvg::usvg;
 use std::{
     fs::File,
     io::{BufRead, BufReader, Cursor, Read, Seek, Write},
+    num::NonZeroU32,
     sync::{Arc, LazyLock},
+    time::Instant,
 };
 
 const MAX_FILE: u64 = 32 * 1024 * 1024;
@@ -42,6 +46,8 @@ pub(crate) struct Picture(Result<Decoded, Failure>);
 #[derive(Debug)]
 struct Decoded {
     image: Arc<RenderImage>,
+    /// How often an animation plays, unless it never ends.
+    rounds: Option<NonZeroU32>,
     label: String,
     /// A still picture in a format that can be written.
     editable: bool,
@@ -86,6 +92,10 @@ pub(super) struct Viewport {
     /// Where a Markdown preview was, as an offset in its source.
     pub(super) markdown: usize,
     zoom: Zoom,
+    /// The animation that was drawn last, by the number of its picture.
+    playback: (usize, Playback),
+    /// Waits for its next frame.
+    alarm: Option<Task<()>>,
 }
 
 impl Default for Viewport {
@@ -96,6 +106,8 @@ impl Default for Viewport {
             archive: Default::default(),
             page_field: None,
             markdown: 0,
+            playback: Default::default(),
+            alarm: None,
         }
     }
 }
@@ -136,6 +148,23 @@ impl Viewport {
         };
         self.zoom(zoom, picture);
         true
+    }
+
+    /// The frame of an animation to draw now.
+    fn play(
+        &mut self,
+        image: &RenderImage,
+        rounds: Option<NonZeroU32>,
+        w: &Window,
+        cx: &Context<Views>,
+    ) -> usize {
+        if self.playback.0 != image.id.0 {
+            self.playback = (image.id.0, Playback::default());
+        }
+        let plays = animation::plays(w, cx);
+        let (index, next) = (self.playback.1).frame(image, rounds, Instant::now(), plays);
+        self.alarm = next.map(|delay| animation::wake(delay, cx));
+        index
     }
 
     fn zoom(&mut self, zoom: Zoom, picture: Size<f32>) {
@@ -325,16 +354,40 @@ impl Picture {
             |views: &mut Views| &mut views.viewport,
             image.size(0).map(|side| side.0 as f32),
             picture.label.clone(),
-            img(image.clone())
-                .id(("editor-image", image.id.0))
-                .absolute()
-                .object_fit(ObjectFit::Contain)
-                .size_full(),
+            if image.frame_count() > 1 {
+                animated(image.clone(), picture.rounds, cx)
+            } else {
+                img(image.clone())
+                    .absolute()
+                    .object_fit(ObjectFit::Contain)
+                    .size_full()
+                    .into_any_element()
+            },
             edit,
             cx,
         )
         .into_any_element()
     }
+}
+
+/// GPUI's own element draws the window at every refresh of the screen.
+fn animated(
+    image: Arc<RenderImage>,
+    rounds: Option<NonZeroU32>,
+    cx: &Context<Views>,
+) -> AnyElement {
+    let views = cx.entity();
+    let shown = image.clone();
+    canvas(
+        move |_, w, cx| views.update(cx, |views, cx| views.viewport.play(&shown, rounds, w, cx)),
+        move |bounds, index, w, _| {
+            let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
+            let _ = w.paint_image(bounds, area, Default::default(), image, index, false);
+        },
+    )
+    .absolute()
+    .size_full()
+    .into_any_element()
 }
 
 fn raster_format(bytes: &[u8]) -> Option<ImageFormat> {
@@ -404,8 +457,8 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
     }
 
     let format = raster_format(bytes);
-    let (mut frames, mut label) = if let Some(format) = format {
-        let frames = raster(bytes, format)?;
+    let (mut frames, rounds, mut label) = if let Some(format) = format {
+        let (frames, rounds) = raster(bytes, format)?;
         let (width, height) = frames
             .first()
             .ok_or(Failure::Invalid)?
@@ -413,6 +466,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
             .dimensions();
         (
             frames,
+            rounds,
             format!(
                 "{}  ·  {width} × {height}",
                 format.extensions_str()[0].to_uppercase()
@@ -421,7 +475,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
     } else {
         let (frame, size) = svg(bytes, 1536)?;
         let label = format!("SVG  ·  {} × {}", size.width(), size.height());
-        (vec![frame], label)
+        (vec![frame], None, label)
     };
     // The layout divides by the height, and an empty image has nothing to show.
     if frames
@@ -440,6 +494,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
         image: Arc::new(RenderImage::new(frames)),
+        rounds,
         label,
     })
 }
@@ -537,8 +592,11 @@ pub(crate) fn swap_channels(frames: &mut [Frame]) {
     }
 }
 
+/// The frames of a picture, and how often they play unless they never end.
+type Frames = (Vec<Frame>, Option<NonZeroU32>);
+
 /// Decode a raster image, or nothing if the bytes are not one.
-pub(super) fn frames(bytes: &[u8]) -> Option<Result<Vec<Frame>, Failure>> {
+pub(super) fn frames(bytes: &[u8]) -> Option<Result<Frames, Failure>> {
     raster_format(bytes).map(|format| raster(bytes, format))
 }
 
@@ -550,13 +608,15 @@ fn limits() -> Limits {
     limits
 }
 
-fn raster(bytes: &[u8], format: ImageFormat) -> Result<Vec<Frame>, Failure> {
+fn raster(bytes: &[u8], format: ImageFormat) -> Result<Frames, Failure> {
     let input = Cursor::new(bytes);
     match format {
         ImageFormat::Gif => {
             let mut decoder = GifDecoder::new(input)?;
             decoder.set_limits(limits())?;
-            animation(decoder)
+            // This format counts the repetitions after the first round.
+            let (frames, repeats) = animation(decoder)?;
+            Ok((frames, repeats.map(|n| n.saturating_add(1))))
         }
         ImageFormat::WebP => {
             let mut decoder = WebPDecoder::new(input)?;
@@ -667,9 +727,9 @@ pub(super) fn photographed(exif: &[u8]) -> Option<jiff::civil::DateTime> {
     })
 }
 
-fn still(decoder: impl ImageDecoder) -> Result<Vec<Frame>, Failure> {
+fn still(decoder: impl ImageDecoder) -> Result<Frames, Failure> {
     let image = pixels(decoder, None)?;
-    Ok(vec![Frame::new(image.into_rgba8())])
+    Ok((vec![Frame::new(image.into_rgba8())], None))
 }
 
 /// Decode one picture the right way up, no larger than a square if given.
@@ -693,13 +753,17 @@ fn pixels(mut decoder: impl ImageDecoder, side: Option<u32>) -> Result<DynamicIm
     Ok(image)
 }
 
-fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Vec<Frame>, Failure> {
+fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Frames, Failure> {
     // Composited frames each occupy the entire canvas, even for small GIF deltas.
     let (width, height) = decoder.dimensions();
     let size = u64::from(width) * u64::from(height) * 4;
     if size > MAX_DECODED {
         return Err(Failure::TooLarge);
     }
+    let rounds = match decoder.loop_count() {
+        LoopCount::Infinite => None,
+        LoopCount::Finite(rounds) => Some(rounds),
+    };
     let mut frames = Vec::new();
     for frame in decoder.into_frames() {
         if frames.len() == 2048 || (frames.len() as u64 + 1) * size > MAX_DECODED {
@@ -707,7 +771,7 @@ fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Ve
         }
         frames.push(frame?);
     }
-    Ok(frames)
+    Ok((frames, rounds))
 }
 
 /// Make the desktop only read an SVG from its standard input.
@@ -923,6 +987,27 @@ mod tests {
         let mut cut = pictures([0x2002_0002, 0x0002_0002]);
         cut.truncate(40);
         assert_eq!(multi_frame_jpeg(&cut), None);
+    }
+
+    #[test]
+    fn a_gif_plays_once_more_than_it_repeats() {
+        use image::codecs::gif::{GifEncoder, Repeat};
+        for (repeat, rounds) in [
+            (Repeat::Infinite, None),
+            (Repeat::Finite(2), NonZeroU32::new(3)),
+        ] {
+            let mut bytes = Vec::new();
+            let mut encoder = GifEncoder::new(&mut bytes);
+            encoder.set_repeat(repeat).unwrap();
+            for _ in 0..2 {
+                encoder
+                    .encode_frame(Frame::new(RgbaImage::new(2, 2)))
+                    .unwrap();
+            }
+            drop(encoder);
+            let picture = from_bytes(&bytes).0.unwrap();
+            assert_eq!((picture.image.frame_count(), picture.rounds), (2, rounds));
+        }
     }
 
     #[test]

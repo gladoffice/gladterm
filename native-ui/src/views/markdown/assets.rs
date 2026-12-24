@@ -1,6 +1,6 @@
 //! Formulas, diagrams and pictures. They are drawn in the background when they
 //! come close to the visible part and are released with the preview.
-use super::super::image;
+use super::super::{animation::Playback, image};
 use crate::i18n::{msg, tr};
 use ::image::{Frame, imageops};
 use gpui::{App, RenderImage};
@@ -9,6 +9,7 @@ use std::{
     collections::{HashMap, VecDeque},
     fs,
     io::Read,
+    num::NonZeroU32,
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{Arc, LazyLock},
@@ -51,6 +52,8 @@ pub(super) enum Key {
 
 pub(super) struct Drawing {
     pub(super) image: Arc<RenderImage>,
+    /// How often an animation plays, unless it never ends.
+    rounds: Option<NonZeroU32>,
     /// Logical pixels.
     pub(super) width: f32,
     pub(super) height: f32,
@@ -68,7 +71,7 @@ pub(super) enum State {
 struct Entry {
     state: State,
     used: u64,
-    since: Instant,
+    playback: Playback,
 }
 
 #[derive(Default)]
@@ -92,7 +95,7 @@ impl Assets {
             Entry {
                 state: State::Pending,
                 used: 0,
-                since: Instant::now(),
+                playback: Playback::default(),
             }
         });
         entry.used = self.frame;
@@ -100,23 +103,16 @@ impl Assets {
     }
 
     /// The current frame of an animation and the time until the next one.
-    pub(super) fn animate(&self, key: &Key, image: &RenderImage) -> (usize, Option<Duration>) {
-        let count = image.frame_count();
-        let Some(entry) = self.entries.get(key).filter(|_| count > 1) else {
+    pub(super) fn animate(
+        &mut self,
+        key: &Key,
+        drawing: &Drawing,
+        plays: bool,
+    ) -> (usize, Option<Duration>) {
+        let Some(entry) = self.entries.get_mut(key) else {
             return (0, None);
         };
-        let delay = |i| Duration::from(image.delay(i)).max(Duration::from_millis(20));
-        let total: Duration = (0..count).map(delay).sum();
-        let elapsed = entry.since.elapsed().as_nanos() % total.as_nanos();
-        let mut left = Duration::from_nanos(elapsed as u64);
-        for index in 0..count {
-            let delay = delay(index);
-            if left < delay {
-                return (index, Some(delay - left));
-            }
-            left -= delay;
-        }
-        (0, None)
+        (entry.playback).frame(&drawing.image, drawing.rounds, Instant::now(), plays)
     }
 
     /// The next job, unless enough of them are running.
@@ -143,7 +139,6 @@ impl Assets {
         let Some(entry) = self.entries.get_mut(&key) else {
             return;
         };
-        entry.since = Instant::now();
         entry.state = match result {
             Ok(drawing) => {
                 self.bytes += drawing.bytes;
@@ -228,6 +223,7 @@ impl Drawing {
         image::swap_channels(&mut frames);
         Ok(Self {
             image: Arc::new(RenderImage::new(frames)),
+            rounds: None,
             width,
             height,
             descent,
@@ -412,7 +408,7 @@ fn picture(path: &PathBuf, width: Option<f32>, limit: f32, scale: f32) -> Result
         image::check(text).map_err(|e| e.message().to_owned())?;
         return vector(text, image::fonts_for(text), width, scale, 0.);
     };
-    let mut frames = frames.map_err(|e| e.message().to_owned())?;
+    let (mut frames, rounds) = frames.map_err(|e| e.message().to_owned())?;
     let Some((width, height)) = frames.first().map(|f| f.buffer().dimensions()) else {
         return Err(image::Failure::Invalid.message().to_owned());
     };
@@ -426,5 +422,6 @@ fn picture(path: &PathBuf, width: Option<f32>, limit: f32, scale: f32) -> Result
             *frame = Frame::from_parts(small, 0, 0, frame.delay());
         }
     }
-    Drawing::new(frames, width as f32, height as f32, 0.)
+    let drawing = Drawing::new(frames, width as f32, height as f32, 0.)?;
+    Ok(Drawing { rounds, ..drawing })
 }

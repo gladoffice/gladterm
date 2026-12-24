@@ -653,6 +653,7 @@ impl Client {
         if let Some(speech) = &mut self.speech {
             speech.typed = Some(std::time::Instant::now());
         }
+        self.program_activity();
         if !data.is_empty()
             && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))
@@ -689,6 +690,7 @@ impl Client {
             self.grid.last_motion = None;
             self.grid.releases.clear();
         }
+        self.program_activity();
         self.report_focus(window.is_window_active(), cx);
         self.accept_copy(window, cx);
         if window.is_window_active() && self.auto_chat(&self.frame, cx) {

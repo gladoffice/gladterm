@@ -496,8 +496,8 @@ impl Session {
         })
     }
 
-    /// Whether the command ended. `settled` says that the terminal is quiet.
-    fn ended(&self, running: Running, settled: bool) -> Option<Ended> {
+    /// Whether the command ended. The terminal was quiet for this many looks.
+    fn ended(&self, running: Running, looks: u32) -> Option<Ended> {
         match running {
             Running::Marked(number, before) => self
                 .text(|vt| {
@@ -520,14 +520,19 @@ impl Session {
                     })
                 })
                 .ok()?,
-            Running::Process(row) => (settled
-                && self.text(|vt| vt.place().line != row).unwrap_or(true)
-                && self.at_prompt(self.foreground().as_ref()))
-            .then_some(Ended {
-                source: "process",
-                exit: None,
-                output: None,
-            }),
+            Running::Process(row) => {
+                let (moved, prompt) = self
+                    .text(|vt| vt.place())
+                    .map_or((true, true), |at| (at.line != row, at.cursor.1 != 0));
+                // A shell on Windows runs many commands itself. Until one
+                // writes something, only the missing prompt tells that it runs.
+                let settled = looks >= LOOKS || looks > 0 && (prompt || !cfg!(windows));
+                (settled && moved && self.at_prompt(self.foreground().as_ref())).then_some(Ended {
+                    source: "process",
+                    exit: None,
+                    output: None,
+                })
+            }
         }
     }
 
@@ -682,7 +687,7 @@ impl Server {
             if met.is_none() {
                 met = until
                     .command
-                    .and_then(|running| session.ended(running, looks > 0))
+                    .and_then(|running| session.ended(running, looks))
                     .map(Reason::Command);
             }
             if met.is_none()

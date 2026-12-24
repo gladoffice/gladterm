@@ -23,7 +23,7 @@ use std::{
 use windows_sys::{
     Win32::{
         Foundation::{
-            ERROR_ALREADY_EXISTS, ERROR_SUCCESS, FILETIME, HANDLE_FLAG_INHERIT, LocalFree,
+            ERROR_ALREADY_EXISTS, ERROR_SUCCESS, FILETIME, HANDLE, HANDLE_FLAG_INHERIT, LocalFree,
             SetHandleInformation,
         },
         Networking::WinSock::{SIO_AF_UNIX_GETPEERPID, WSAIoctl},
@@ -47,10 +47,7 @@ use windows_sys::{
             GetFileInformationByHandleEx, GetShortPathNameW,
         },
         System::{
-            Console::{
-                CTRL_BREAK_EVENT, CTRL_C_EVENT, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
-                STD_OUTPUT_HANDLE, SetConsoleCtrlHandler,
-            },
+            Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler},
             Registry::{
                 HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_DWORD,
                 RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
@@ -60,7 +57,7 @@ use windows_sys::{
             },
             Threading::{
                 CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, GetCurrentProcess, GetCurrentThread,
-                GetThreadTimes, OpenProcessToken,
+                GetProcessHandleCount, GetThreadTimes, OpenProcessToken,
             },
         },
     },
@@ -848,13 +845,29 @@ pub fn without_console(command: &mut Command) -> &mut Command {
     command.creation_flags(CREATE_NO_WINDOW)
 }
 
+/// Pass no handle on that this process got from its parent. PowerShell gives
+/// its own output to every program, too, and whoever reads that output must not
+/// wait for the end of a service that starts here. Call this before anything
+/// else runs. The standard library gives programs copies of the handles that
+/// they need.
+pub fn keep_handles() {
+    let mut left = 0;
+    // SAFETY: the pseudohandle needs no closing.
+    unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut left) };
+    // Handles are multiples of four with gaps. The limit is far above those of
+    // a shell, in case one closes meanwhile.
+    for value in (4..0x40000_usize).step_by(4) {
+        if left == 0 {
+            break;
+        }
+        // SAFETY: a value without a handle is only an error.
+        let known = unsafe { SetHandleInformation(value as HANDLE, HANDLE_FLAG_INHERIT, 0) };
+        left -= u32::from(known != 0);
+    }
+}
+
 /// Start a program without a console that outlives this one and its terminal.
 pub fn spawn_service(command: &mut Command) -> io::Result<Child> {
-    // Whoever reads our output must not wait for the end of the service.
-    for stream in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: a missing handle is only an error that does not matter.
-        unsafe { SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0) };
-    }
     // Its own hidden console keeps the Ctrl+C of this one away. A new process
     // group would also turn off Ctrl+C for all programs of the service.
     let flags = CREATE_NO_WINDOW;

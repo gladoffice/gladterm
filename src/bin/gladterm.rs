@@ -786,6 +786,8 @@ fn run(args: &[String]) -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    gladterm_control::keep_handles();
     let args: std::result::Result<Vec<_>, _> =
         env::args_os().skip(1).map(|s| s.into_string()).collect();
     #[cfg(windows)]

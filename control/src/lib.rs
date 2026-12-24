@@ -19,8 +19,8 @@ pub use client::{
 pub use conversation::{Conversation, Note, plain_program};
 #[cfg(windows)]
 pub use platform::{
-    ELEVATED_CODE, batch, find_program, ignore_interrupts, program_command, refuse_elevated,
-    short_path, thread_time,
+    ELEVATED_CODE, batch, find_program, ignore_interrupts, keep_handles, program_command,
+    refuse_elevated, short_path, thread_time,
 };
 pub use platform::{
     Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,

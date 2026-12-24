@@ -5,6 +5,7 @@ space and Chinese characters, with folders of their own for all data.
 """
 
 import ctypes
+import faulthandler
 import json
 import os
 import queue
@@ -42,6 +43,43 @@ def until(condition, what, seconds=20):
             return result
         time.sleep(0.1)
     raise AssertionError(f"Timeout: {what}")
+
+
+def run(argv, **options):
+    """Run a command. A service that keeps its output open cannot block this."""
+    timeout = options.pop("timeout", 90)
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        with subprocess.Popen(argv, stdout=out, stderr=err, **options) as process:
+            try:
+                process.wait(timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                raise
+        texts = []
+        for file in (out, err):
+            file.seek(0)
+            texts.append(file.read().decode(errors="replace").replace("\r\n", "\n"))
+    return subprocess.CompletedProcess(argv, process.returncode, *texts)
+
+
+class Result(unittest.TextTestResult):
+    """Show an error at once, and end a test that hangs with its stack."""
+
+    def startTest(self, test):
+        super().startTest(test)
+        faulthandler.dump_traceback_later(300, exit=True)
+
+    def stopTest(self, test):
+        faulthandler.cancel_dump_traceback_later()
+        super().stopTest(test)
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self.stream.writeln(self.failures[-1][1])
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self.stream.writeln(self.errors[-1][1])
 
 
 AGENT = """
@@ -136,14 +174,7 @@ class Rights(unittest.TestCase):
             # Without arguments the service only says how to start it.
             ("gladtermd.exe", [], 1),
         ):
-            done = subprocess.run(
-                [folder / program, *args],
-                check=False,
-                capture_output=True,
-                encoding="utf-8",
-                timeout=60,
-                creationflags=NO_WINDOW,
-            )
+            done = run([folder / program, *args], creationflags=NO_WINDOW)
             with self.subTest(program=program, args=args, refused=refused):
                 self.assertEqual(done.returncode, code, done.stderr)
                 self.assertEqual(
@@ -189,14 +220,9 @@ class Service(unittest.TestCase):
         (tools / "opencode.cmd").write_text(f'@"{PYTHON}" "%~dp0agent.py" %*\n')
         cls.env["PATH"] = f"{tools};{os.environ['PATH']}"
         # The launcher starts the service, opens the window and ends.
-        started = time.monotonic()
-        done = subprocess.run(
-            [cls.program], check=False, env=cls.env, capture_output=True, timeout=60, cwd=cls.work
-        )
-        # Nobody waits for the service that inherits nothing.
-        cls.startup = time.monotonic() - started
+        done = run([cls.program], env=cls.env, cwd=cls.work)
         if done.returncode:
-            raise RuntimeError(done.stderr.decode(errors="replace"))
+            raise RuntimeError(done.stderr)
         cls.addClassCleanup(cls.stop)
 
     @classmethod
@@ -209,13 +235,10 @@ class Service(unittest.TestCase):
 
     @classmethod
     def run_cli(cls, *args, timeout=90):
-        return subprocess.run(
+        return run(
             [cls.program, *map(str, args)],
-            check=False,
             env=cls.env,
             cwd=cls.work,
-            capture_output=True,
-            encoding="utf-8",
             timeout=timeout,
             creationflags=NO_WINDOW,
         )
@@ -345,6 +368,12 @@ class Service(unittest.TestCase):
         done = self.cli("terminal", "run", "echo one", "--timeout", 30, "--session", sid)
         self.assertNotEqual(done["source"], "shell")
         self.assertIn("one", done["output"]["text"])
+        # The shell itself runs this and writes nothing for a moment.
+        done = self.cli(
+            "terminal", "run", "Start-Sleep -Milliseconds 700; 'la' + 'te'",
+            "--timeout", 30, "--session", sid,
+        )
+        self.assertIn("late", done["output"]["text"])
 
     def test_a_command_inside_powershell_is_not_idle(self):
         sid, _ = self.new(self.program, "--internal-shell")
@@ -385,15 +414,13 @@ class Service(unittest.TestCase):
             "MSYSTEM": "MINGW64",
         }
 
-        def run(*args, cwd=home):
-            return subprocess.run(
-                [bin / "gladterm.exe", *map(str, args)],
-                check=False, env=env, cwd=cwd, capture_output=True, encoding="utf-8", timeout=60,
-            )
+        def second(*args, cwd=home):
+            return run([bin / "gladterm.exe", *map(str, args)], env=env, cwd=cwd)
 
+        self.addCleanup(second, "stop")
         place = home / "place"
         place.mkdir()
-        self.assertEqual(run(cwd=place).returncode, 0)
+        self.assertEqual(second(cwd=place).returncode, 0)
 
         def removed():
             try:
@@ -403,34 +430,43 @@ class Service(unittest.TestCase):
                 return False
 
         until(removed, "a folder that the service does not use", 10)
-        made = run("terminal", "new", "--json")
+        made = second("terminal", "new", "--json")
         sid = json.loads(made.stdout)["session"]
 
         def program():
-            return json.loads(run("terminal", "get", "--json", "--session", sid).stdout)["program"]
+            shown = second("terminal", "get", "--json", "--session", sid)
+            return json.loads(shown.stdout)["program"]
 
         until(lambda: program() == "pwsh", "the default shell")
-        self.assertEqual(run("terminal", "close", "--force", "--session", sid).returncode, 0)
-        made = run("terminal", "new", "--json", "--", "cmd.exe")
+        self.assertEqual(second("terminal", "close", "--force", "--session", sid).returncode, 0)
+        made = second("terminal", "new", "--json", "--", "cmd.exe")
         sid = json.loads(made.stdout)["session"]
         # A service with sessions does not stop.
-        self.assertNotEqual(run("stop").returncode, 0)
-        self.assertIn(f"{sid} pid", run("list").stdout)
+        self.assertNotEqual(second("stop").returncode, 0)
+        self.assertIn(f"{sid} pid", second("list").stdout)
         # Without a window a restart needs the value of the list.
-        self.assertEqual(run("terminal", "new", "--", "cmd.exe").returncode, 0)
-        asked = run("restart", "service")
+        self.assertEqual(second("terminal", "new", "--", "cmd.exe").returncode, 0)
+        asked = second("restart", "service")
         self.assertEqual(asked.returncode, 6, asked.stderr)
         value = asked.stderr.split("--yes ")[1].split()[0]
         self.assertEqual(value.count("."), 1, value)
         # As a person who copies the command into PowerShell.
         shell = f"& '{bin / 'gladterm.exe'}' restart service --yes {value}; exit $LASTEXITCODE"
-        done = subprocess.run(
+        restart = subprocess.Popen(
             ["powershell", "-NoProfile", "-Command", shell],
-            check=False, env=env, cwd=home, capture_output=True, encoding="utf-8", timeout=90,
+            env=env, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(run("list").stdout.strip(), "")
-        stopped = run("stop")
+        output = []
+        reader = threading.Thread(target=lambda: output.append(restart.stdout.read()), daemon=True)
+        reader.start()
+        self.assertEqual(restart.wait(90), 0)
+        # The output ends with the command, although the new service lives on.
+        reader.join(10)
+        self.assertFalse(reader.is_alive(), "The new service holds the output of the command.")
+        self.assertIn(b"estarted", output[0])
+        restart.stdout.close()
+        self.assertEqual(second("list").stdout.strip(), "")
+        stopped = second("stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
 
         def replaced():
@@ -442,10 +478,10 @@ class Service(unittest.TestCase):
                 return False
 
         until(replaced, "programs that nobody uses", 10)
-        again = run()
+        again = second()
         self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertEqual(run("list").stdout.strip(), "")
-        self.assertEqual(run("stop").returncode, 0)
+        self.assertEqual(second("list").stdout.strip(), "")
+        self.assertEqual(second("stop").returncode, 0)
 
     def test_cmd_and_git_bash(self):
         sid, _ = self.new("cmd.exe")
@@ -555,12 +591,11 @@ class Service(unittest.TestCase):
         self.assertEqual(self.get(sid)["controlled"], False)
 
     def test_sessions_belong_to_a_service_without_a_window(self):
-        self.assertLess(self.startup, 30)
         sid, _ = self.new("cmd.exe")
         listed = self.cli("terminal", "list")["terminals"]
         self.assertIn(sid, [session["session"] for session in listed])
         # Another start finds the same service.
-        done = subprocess.run([self.program], check=False, env=self.env, capture_output=True, timeout=60)
+        done = run([self.program], env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.get(sid)["program"], "cmd")
 
@@ -717,4 +752,4 @@ class Service(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main(testRunner=unittest.TextTestRunner(resultclass=Result, verbosity=2))

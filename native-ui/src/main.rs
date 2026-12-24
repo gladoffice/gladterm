@@ -907,6 +907,8 @@ impl Render for Client {
 
 fn main() -> Result<()> {
     #[cfg(windows)]
+    gladterm_control::keep_handles();
+    #[cfg(windows)]
     let command = platform::process::use_console();
     #[cfg(windows)]
     if let Err(e) = gladterm_control::refuse_elevated() {

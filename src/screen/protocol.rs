@@ -314,7 +314,8 @@ impl Alacritty {
                 // vte runs or ignores these and still waits for the command.
                 if matches!(first, 0x00..=0x17 | 0x19 | 0x1c..=0x1f | 0x7f..) {
                     if first < 0x20 {
-                        self.ansi(&data[..1])
+                        self.ansi(&data[..1]);
+                        self.turn.work += self.vt.grid().columns();
                     }
                     data = &data[1..];
                     continue;
@@ -337,9 +338,10 @@ impl Alacritty {
                         self.primary = Default::default();
                     }
                     self.ansi(buf);
-                    if matches!(first, b'c' | b'#') {
-                        self.turn.work += self.area();
-                    }
+                    self.turn.work += match first {
+                        b'c' | b'#' => self.area(),
+                        _ => self.vt.grid().columns(),
+                    };
                     if let Some(bottom) = bottom {
                         self.renumber(bottom)
                     }
@@ -379,6 +381,7 @@ impl Alacritty {
                     }
                 }
             }
+            self.turn.work += count;
             data = &data[count..];
             let Some((&end, rest)) = data.split_first() else {
                 break;
@@ -399,7 +402,11 @@ impl Alacritty {
                             _ => self.vt.grid().columns(),
                         }
                     }
-                    b']' => self.osc_command(buf, end),
+                    b']' => {
+                        // Searching the marks of all prompts can cost the most.
+                        self.turn.work += 64 + buf.len() + self.info.prompts.len();
+                        self.osc_command(buf, end)
+                    }
                     b'P' if end == 27 && sixel::starts(&buf[2..]) => self.sixel(&buf[2..]),
                     b'_' if end == 27 && buf.get(2) == Some(&b'G') => {
                         let body = &buf[3..];
@@ -973,7 +980,7 @@ mod tests {
                 screen.flush();
             }
             let mut turns = 0;
-            while screen.torn() {
+            while screen.behind() {
                 assert!(screen.sync_deadline().is_none());
                 if turns == 0 {
                     screen.feed(b"\x1b[2J\x1b[Hlater\x1b[c");

@@ -178,7 +178,7 @@ pub enum Change {
 /// A synchronized update can hold megabytes of marks and ends in one step.
 const CHANGES: usize = 1024;
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Reported {
     /// The status a program reported about itself.
     pub program: Option<State>,
@@ -192,13 +192,9 @@ pub trait Screen {
     /// Parse output for one turn and keep the rest. While `behind`, this only
     /// adds more, and a call without data takes the next turn.
     fn feed(&mut self, data: &[u8]);
-    /// Whether output waits for another turn.
+    /// Whether output waits for another turn. Until then the screen can show
+    /// the first part of an update.
     fn behind(&self) -> bool;
-    /// Whether the screen shows the first part of a synchronized update that
-    /// takes several turns.
-    fn torn(&self) -> bool {
-        false
-    }
     #[cfg(test)]
     fn advance(&mut self, data: &[u8]) {
         self.feed(data);
@@ -586,10 +582,7 @@ impl Screen for Alacritty {
         self.vt.grid().display_offset()
     }
     fn behind(&self) -> bool {
-        self.torn() || !self.later.is_empty()
-    }
-    fn torn(&self) -> bool {
-        !self.update.is_empty()
+        !self.update.is_empty() || !self.later.is_empty()
     }
     fn feed(&mut self, data: &[u8]) {
         if self.behind() {

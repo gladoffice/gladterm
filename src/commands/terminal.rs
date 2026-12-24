@@ -460,9 +460,10 @@ impl Session {
     /// a shell on Windows looks the same, so never end a terminal because of this.
     fn at_prompt(&self, foreground: Option<&Foreground>) -> bool {
         let busy = cfg!(windows)
-            && self
-                .text(|vt| vt.runs_command())
-                .is_ok_and(|runs| runs == Some(true));
+            && (self.behind()
+                || self
+                    .text(|vt| vt.runs_command())
+                    .is_ok_and(|runs| runs == Some(true)));
         !busy && self.only_shell(foreground)
     }
 
@@ -644,12 +645,13 @@ impl Server {
                 "This terminal shows a Chat without a terminal program. Use gladterm agent.",
             ));
         }
-        session.admit(guard)?;
-        // Without a wait this returns at once.
         let frame = session
             .poll(u64::MAX, 0)
             .await?
             .ok_or_else(|| io::Error::other("No screen."))?;
+        // That can wait for output. Nothing after the checks may, or another
+        // program could get the input.
+        session.admit(guard)?;
         let mode = |name| frame.modes.contains(&name);
         let modes = Modes {
             app_cursor: mode("app_cursor"),
@@ -667,6 +669,16 @@ impl Server {
     /// came after `after` and before this call counts.
     pub async fn wait_until(&self, id: u64, until: &Until<'_>) -> Result<Met, Failure> {
         let session = self.find_session(id)?;
+        if let Err(e) = session.settled().await {
+            if until.end {
+                return Ok(Met {
+                    reason: Reason::End(None),
+                    position: 0,
+                    gap: false,
+                });
+            }
+            return Err(e.into());
+        }
         let start = until.after.unwrap_or_else(|| session.above());
         let seen = match session.text(|vt| vt.follow_position(start)) {
             Ok(seen) => seen,
@@ -679,7 +691,9 @@ impl Server {
         loop {
             let revision = session.revision();
             let mut met = None;
-            if let Some(pattern) = until.pattern {
+            // Judge only a whole screen, and no pause while output waits.
+            let busy = session.behind();
+            if let Some(pattern) = until.pattern.filter(|_| !busy) {
                 let (found, lost) = session.find(&seen, pattern)?;
                 gap |= lost;
                 met = found.map(|(row, line)| Reason::Text { row, line });
@@ -687,6 +701,7 @@ impl Server {
             if met.is_none() {
                 met = until
                     .command
+                    .filter(|_| !busy)
                     .and_then(|running| session.ended(running, looks))
                     .map(Reason::Command);
             }
@@ -702,6 +717,7 @@ impl Server {
                 }
             }
             if met.is_none()
+                && !busy
                 && until
                     .silence
                     .is_some_and(|time| quiet_since.elapsed() >= time)
@@ -729,7 +745,7 @@ impl Server {
                     .then(|| quiet_since + SETTLE * 2_u32.pow(looks)),
             ];
             let next = next_change(&session, revision);
-            let change = match pause.into_iter().flatten().min() {
+            let change = match pause.into_iter().flatten().min().filter(|_| !busy) {
                 Some(at) => tokio::select! {
                     change = next => Some(change),
                     _ = sleep_until(at.into()) => None,
@@ -800,6 +816,13 @@ impl Server {
         })
     }
 
+    /// A session whose screen shows all output that was read.
+    async fn whole(&self, id: u64) -> Result<Rc<Session>, Failure> {
+        let session = self.find_session(id)?;
+        session.whole().await?;
+        Ok(session)
+    }
+
     /// Change something that only the controlling client may change.
     fn free(&self, id: u64, shared: bool) -> Result<Rc<Session>, Failure> {
         let session = self.find_session(id)?;
@@ -840,7 +863,7 @@ impl Server {
                 if lines == Some(0) || limit == Some(0) {
                     return Err(Failure::usage("Ask for at least one line."));
                 }
-                let session = self.find_session(id)?;
+                let session = self.whole(id).await?;
                 done(session.text(|vt| {
                     let place = vt.place();
                     let mut gap = false;
@@ -893,7 +916,7 @@ impl Server {
                 let id = order.session()?;
                 let pattern = pattern(&text, regex, ignore_case)?;
                 let limit = limit.unwrap_or(MATCHES).max(1);
-                done(self.find_session(id)?.text(|vt| {
+                done(self.whole(id).await?.text(|vt| {
                     let place = vt.place();
                     let row = after.map_or(0, |position| vt.after(position).0);
                     let mut found = Matches {
@@ -1067,25 +1090,30 @@ impl Server {
                     .map(Duration::try_from_secs_f64)
                     .transpose()
                     .map_err(|_| Failure::usage("Use zero or more seconds for --silence."))?;
-                let running = if command && self.find_session(id)?.exit.borrow().is_none() {
-                    Some(self.find_session(id)?.running(after)?)
-                } else {
-                    None
+                let begin = Cell::new(after);
+                let wait = async {
+                    let session = self.find_session(id)?;
+                    session.settled().await?;
+                    let running = if command && session.exit.borrow().is_none() {
+                        Some(session.running(after)?)
+                    } else {
+                        None
+                    };
+                    let after = after.unwrap_or_else(|| session.above());
+                    begin.set(Some(after));
+                    drop(session);
+                    let until = Until {
+                        after: Some(after),
+                        pattern: pattern.as_ref(),
+                        silence,
+                        command: running,
+                        end: end || command,
+                    };
+                    self.wait_until(id, &until).await
                 };
-                let after = match after {
-                    Some(position) => position,
-                    None => self.find_session(id)?.above(),
-                };
-                let until = Until {
-                    after: Some(after),
-                    pattern: pattern.as_ref(),
-                    silence,
-                    command: running,
-                    end: end || command,
-                };
-                let met = within(timeout, self.wait_until(id, &until)).await;
-                let met = met.map_err(|e| match e.code {
-                    Code::Timeout => Failure::new(
+                let met = within(timeout, wait).await;
+                let met = met.map_err(|e| match (e.code, begin.get()) {
+                    (Code::Timeout, Some(after)) => Failure::new(
                         Code::Timeout,
                         format!("The time limit passed. Wait again with --after {after}."),
                     ),
@@ -1122,6 +1150,9 @@ impl Server {
                 row,
                 shared,
             } => {
+                if row.is_some() {
+                    self.whole(order.session()?).await?;
+                }
                 let session = self.free(order.session()?, shared)?;
                 let screen = i64::from(session.size().1);
                 let by = by.map(i64::from);
@@ -1231,7 +1262,7 @@ impl Server {
         let summary = tokio::task::spawn_blocking(move || job.finish())
             .await
             .map_err(io::Error::from)?;
-        let session = self.find_session(id)?;
+        let session = self.whole(id).await?;
         let Size(cols, rows) = session.size();
         let text = session
             .text(|vt| {

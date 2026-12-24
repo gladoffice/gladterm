@@ -67,8 +67,8 @@ class DaemonTests(unittest.TestCase):
         self.addCleanup(self.rpc, "close", id=self.sid)
         return result["pid"]
 
-    def wait_for(self, needle="", *, exited=False):
-        deadline = time.monotonic() + 3
+    def wait_for(self, needle="", *, exited=False, seconds=3):
+        deadline = time.monotonic() + seconds
         seq = 0
         last = ""
         while time.monotonic() < deadline:
@@ -83,6 +83,39 @@ class DaemonTests(unittest.TestCase):
             if frame["exit"] is not None:
                 break
         self.fail(f"Expected {needle!r}, exited={exited}. Last screen: {last[:400]!r}")
+
+    def cli(self, *args):
+        """Start a command of gladterm for this session."""
+        home = str(Path(self.path).parent)
+        binary = Path(__file__).resolve().parents[1] / "target/release/gladterm"
+        return subprocess.Popen(
+            [binary, "--socket", self.path, *args, "--session", str(self.sid)],
+            env={"HOME": home, "PATH": PATH, "LANG": "C.UTF-8"},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+
+    def spawn_long_update(self, then):
+        """Draw an update that takes the service about a second or more."""
+        self.spawn(
+            """
+import os, time
+data = b"\\x1b[?2026h" + b"\\x1b#8" * 12000 + b"\\x1b[2J\\x1b[Hafter\\r\\n\\x1b[?2026l"
+while data:
+    data = data[os.write(1, data):]
+open("sent", "w").close()
+"""
+            + then,
+            400,
+            200,
+        )
+        sent = Path(self.path).with_name("sent")
+        deadline = time.monotonic() + 10
+        while not sent.exists():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+        sent.unlink()
 
     def type_bytes(self, data, **fields):
         return self.rpc("input", id=self.sid, data=list(data), **fields)
@@ -835,6 +868,54 @@ input()
         while alive(pid):
             self.assertLess(time.monotonic() - start, 2)
             time.sleep(0.01)
+
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
+    def test_input_that_waits_for_the_screen_never_reaches_the_next_program(self):
+        self.spawn_long_update("""
+while not os.path.exists("go"):
+    time.sleep(0.01)
+os.remove("go")
+os.execlp("cat", "cat")
+""")
+        name = Path(sys.executable).resolve().name
+        sending = self.cli("terminal", "send", "wrong", "--enter", "--program", name)
+        time.sleep(0.3)
+        Path(self.path).with_name("go").touch()
+        output, _ = sending.communicate(timeout=10)
+        self.assertNotEqual(sending.returncode, 0, output)
+        self.wait_for("after", seconds=30)
+        self.type_bytes(b"right\r")
+        self.assertNotIn("wrong", visible(self.wait_for("right")))
+
+    def test_program_can_end_while_its_output_waits(self):
+        self.spawn(
+            r"""
+import os
+data = b"\x1b#8" * 12000 + b"\x1b[2J\x1b[Hafter"
+while data:
+    data = data[os.write(1, data):]
+os._exit(3)
+""",
+            400,
+            200,
+        )
+        frame = self.wait_for("after", exited=True, seconds=30)
+        self.assertEqual(frame["exit"], "exit status: 3")
+
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
+    def test_commands_judge_only_a_whole_screen(self):
+        self.spawn_long_update("input()")
+        reading = self.cli("terminal", "read", "--json")
+        quiet = self.cli("terminal", "wait", "--silence", "0.1", "--json")
+        text, _ = reading.communicate(timeout=10)
+        if reading.returncode == 0:
+            self.assertEqual(json.loads(text)["text"], "after")
+        else:
+            self.assertIn("busy", text)
+        output, _ = quiet.communicate(timeout=30)
+        self.assertEqual(json.loads(output)["reason"], "silence")
+        frame = self.rpc("poll", id=self.sid, after=0, wait=0)
+        self.assertEqual(visible(frame).strip(), "after")
 
     def test_redirected_job_finishes_its_file_without_a_terminal(self):
         log = Path(self.path).parent / "build.log"

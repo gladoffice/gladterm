@@ -148,9 +148,7 @@ impl Section {
             }
             // An old query or filter would hide parts of the conversation.
             Some(Request::Conversation) => {
-                let mut saved = saved.conversations.clone();
-                saved.query.clear();
-                saved.filters = Default::default();
+                let saved = saved.conversations.unfiltered();
                 project(Cmd::HistorySearch, None, &saved, cx)
             }
             Some(Request::Related(path)) => {
@@ -573,8 +571,14 @@ impl SearchWindow {
         let conversations = matches!(&self.section, Section::Project(p)
             if p.action() == Cmd::HistorySearch && !p.anchored());
         if conversations && matches!(request, Request::Conversation) {
+            let page = self.active_chat(cx).map(|(page, _)| page.entity_id());
             if let Section::Project(p) = &mut self.section {
-                p.clear_filters(cx);
+                // Asking again for the same conversation keeps the query.
+                if page.is_some_and(|page| p.follows(page)) {
+                    p.clear_filters(cx);
+                } else {
+                    p.start_over(cx);
+                }
             }
             self.search_current(cx);
             self.borrow(cx);

@@ -47,11 +47,16 @@ impl Location {
         }
     }
 
+    /// Whether the program put this folder in the field.
+    pub(super) fn assigned(&self, text: &str) -> bool {
+        self.assigned.as_deref() == Some(text)
+    }
+
     /// Whether the user chose this folder instead of a terminal.
     pub(super) fn edited(&mut self, text: &str) -> bool {
         // A user edit pins the typed path. Updating a followed path goes through
         // the same Draft observer, and must leave the subscription intact.
-        if self.assigned.as_deref() != Some(text) {
+        if !self.assigned(text) {
             *self = Self::default();
         }
         self.source == Follow::Fixed
@@ -108,6 +113,7 @@ impl Search {
                             return;
                         };
                         p.location = Location::default();
+                        p.absent = false;
                         if let Ok(path) = path.into_os_string().into_string() {
                             p.set_location(path, cx);
                             w.focus(&p.input.read(cx).focus.clone(), cx);

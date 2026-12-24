@@ -965,7 +965,7 @@ impl Tabs {
                     return Err(Failure::missing("The search window closed."));
                 }
                 // Without any option the section shows its last inputs.
-                let given = preset != Preset::default();
+                let given = preset != Preset::default() || hit.is_some();
                 let mut preset = preset;
                 if given && preset.folder.is_none() {
                     preset.folder = Some(tabs.project_root(cx).display().to_string());

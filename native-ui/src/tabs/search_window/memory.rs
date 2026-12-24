@@ -74,8 +74,18 @@ fn merge(memory: &mut Memory, before: &Memory, after: &Memory) -> serde_json::Re
     let before = serde_json::to_value(before)?;
     let after = serde_json::to_value(after)?;
     for (section, fields) in after.as_object().into_iter().flatten() {
+        // These three fields are one choice. A folder counts only if it is in use.
+        let scope = |name: &str| match name {
+            "all" | "current" => true,
+            "place" => fields["all"] != true && fields["current"] != true,
+            _ => false,
+        };
+        let moved = fields.get("place").is_some()
+            && ["all", "current", "place"]
+                .iter()
+                .any(|name| before[section][name] != fields[*name]);
         for (name, value) in fields.as_object().into_iter().flatten() {
-            if before[section][name] != *value {
+            if before[section][name] != *value || (moved && scope(name)) {
                 merged[section][name] = value.clone();
             }
         }
@@ -251,6 +261,9 @@ impl SearchWindow {
     /// Start from what the window shows now. A caller chose it, not the user.
     pub(in crate::tabs) fn borrow(&mut self, cx: &App) {
         self.section.keep(&mut self.shown, cx);
+        if let Some(input) = self.section.searched() {
+            self.given = input.read(cx).text().to_owned();
+        }
     }
 }
 
@@ -356,6 +369,20 @@ mod tests {
         let mut expected = sample();
         expected.terminal.regex = false;
         assert_eq!(memory, expected);
+        // The caller searched a folder, and the user then chose another one.
+        let folder = |path: &str| {
+            let mut memory = sample();
+            memory.conversations =
+                serde_json::from_value(json!({"place": {"Folder": path}})).unwrap();
+            memory
+        };
+        let (from, to) = (folder("/caller"), folder("/user"));
+        let mut chosen = sample();
+        merge(&mut chosen, &from, &to).unwrap();
+        let saved = serde_json::to_value(&chosen.conversations).unwrap();
+        assert_eq!(saved["all"], false);
+        assert_eq!(saved["place"], json!({"Folder": "/user"}));
+        assert_eq!(saved["query"], "cursor");
         // Another window searched for something else in the meantime.
         after = before.clone();
         after.help.query = "keys".into();

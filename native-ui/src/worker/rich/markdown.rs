@@ -339,7 +339,7 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 // A cell has no other way to start a new line. All other HTML
                 // stays visible as it was written.
                 Event::InlineHtml(s) if line_break(&s) => text.push('\n'),
-                Event::InlineHtml(s) => text.push_str(&s),
+                Event::InlineHtml(s) => text.push_str(&s.replace('\t', " ")),
                 Event::Start(Tag::Link {
                     link_type: LinkType::Inline,
                     dest_url,

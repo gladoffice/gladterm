@@ -155,6 +155,14 @@ impl Search {
     }
 
     /// The caller searches again.
+    /// Show the whole conversation, like `Saved::unfiltered`.
+    pub(in crate::tabs) fn start_over(&mut self, cx: &mut Context<SearchWindow>) {
+        self.clear_filters(cx);
+        self.flags.regex = false;
+        self.input
+            .update(cx, |field, cx| field.set_text(String::new(), cx));
+    }
+
     pub(in crate::tabs) fn clear_filters(&mut self, cx: &mut Context<SearchWindow>) {
         self.flags.case = false;
         self.flags.word = false;

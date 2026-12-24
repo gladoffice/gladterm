@@ -420,7 +420,11 @@ impl ChatView {
                     from = range.end + 1;
                     if n > 0 {
                         // Takes a whole row, so that the next text starts below it.
-                        cell = cell.child(div().w_full().h(px(0.)));
+                        // A line without text keeps its height.
+                        let end = range.start - 1;
+                        let empty = end == start || b.text.as_bytes()[end - 1] == b'\n';
+                        let height = if empty { font + 8. } else { 0. };
+                        cell = cell.child(div().w_full().h(px(height)));
                     }
                     if range.is_empty() {
                         continue;

@@ -32,7 +32,7 @@ impl Tabs {
 
 impl Search {
     /// Everything in the results belongs to this Chat.
-    pub(super) fn follows(&self, page: EntityId) -> bool {
+    pub(in crate::tabs) fn follows(&self, page: EntityId) -> bool {
         self.current
             .as_ref()
             .is_some_and(|current| current.page.entity_id() == page)

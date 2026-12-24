@@ -689,14 +689,17 @@ impl Find {
         if let Some(query) = query {
             self.input.update(cx, |field, cx| field.set_text(query, cx));
         }
-        if all && !self.all_checked() {
-            let before = self.checked();
+        // The caller brings its own scope, also if other sessions are checked.
+        let before = self.checked();
+        if all || self.sources.iter().any(|s| s.current) {
             for source in &mut self.sources {
-                source.checked = true;
+                source.checked = all || source.current;
             }
+        }
+        self.every = all;
+        if self.checked() != before {
             self.recheck(&before, cx);
         }
-        self.every |= all;
         self.filter(cx);
         cx.notify();
     }

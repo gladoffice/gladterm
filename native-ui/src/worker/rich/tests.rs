@@ -606,6 +606,7 @@ fn table_with_excess_cells_stays_literal() {
         (r"1 \| 2 | 3", "1 | 2\t3"),
         ("| 1 | 2 |  ", "1\t2"),
         ("| 1 |", "1\t"),
+        ("| <i\tid=\"x\">a</i> | b |", "<i id=\"x\">a</i>\tb"),
         (
             "| **a**<br>b<BR /> c | <kbd>x</kbd> |",
             "a\nb\n c\t<kbd>x</kbd>",

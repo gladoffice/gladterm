@@ -623,6 +623,8 @@ impl Search {
             return;
         }
         if self.terms[1] != terms[1] {
+            // Only the user leaves the remembered conversation for a folder.
+            self.absent &= self.location.assigned(&terms[1]);
             if self.location.edited(&terms[1]) {
                 self.reset_index();
             } else {
@@ -1063,6 +1065,7 @@ impl SearchWindow {
             "a" if p.related.is_none() && p.indexing.is_none() => {
                 p.flags.all ^= true;
                 p.current = None;
+                p.absent = false;
                 p.replace = false;
             }
             "c" if p.related.is_none() => p.flags.case ^= true,

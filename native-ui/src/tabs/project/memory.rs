@@ -38,6 +38,14 @@ pub(super) enum Place {
 }
 
 impl Saved {
+    /// Nothing that would hide parts of a conversation.
+    pub(in crate::tabs) fn unfiltered(&self) -> Self {
+        Self {
+            place: self.place.clone(),
+            ..Self::default()
+        }
+    }
+
     /// The folder to start with, and the terminal to follow from there.
     pub(super) fn start(&self, tabs: &Tabs, cx: &App) -> (String, Option<Follow>) {
         let (follow, root) = match &self.place {

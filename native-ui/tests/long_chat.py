@@ -10,6 +10,7 @@ from pathlib import Path
 from time import sleep
 
 import classic
+from automation import APP
 from codex_chat import copy_last, ready
 from crash import serve, window
 from editor import check_draft, clipboard
@@ -82,6 +83,10 @@ def chat_window():
 
 def exercise(api):
     home = Path.home()
+    # The user searched the conversation in Chat last.
+    memory = home / ".local/state/gladterm/search.json"
+    memory.parent.mkdir(parents=True, exist_ok=True)
+    memory.write_text('{"conversations": {"current": true}}')
     # The Linux foreground check uses the executable name, not argv[0].
     program = shutil.copy("/usr/bin/python3", home / "claude")
     session = api.call(
@@ -295,6 +300,16 @@ end
             file.write(json.dumps(row) + "\n")
         x("key", "ctrl+shift+f")
         copied_result("redacted source 2")
+        # A conversation from the command line stays open, although the search
+        # last showed the one in Chat.
+        x("key", "Escape")
+        title(wid, "Session 1")
+        found = ("search", "window", "--conversation", "newer", "--focus")
+        sp.run([APP, *found], check=True, timeout=20)
+        title(wid, "AI conversations")
+        sleep(1)
+        copied_result(said("User", "redacted source elsewhere"))
+        x("key", "Escape")
         x("key", "Escape")
         title(wid, "Session 1")
         wait("draft restored from palette", ready)

@@ -134,6 +134,12 @@ pub struct WaylandWindowState {
     visibility: WindowVisibility,
     tiling: Tiling,
     window_bounds: Bounds<Pixels>,
+    title: Option<String>,
+    min_size: Option<Size<Pixels>>,
+    /// A monitor went away while this window was maximized or full screen.
+    lost_output: bool,
+    /// This window asked to leave the maximized state.
+    restoring: bool,
     client: WaylandClientStatePtr,
     handle: AnyWindowHandle,
     active: bool,
@@ -598,9 +604,13 @@ impl WaylandWindowState {
             WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
         };
 
+        let title = options
+            .titlebar
+            .and_then(|titlebar| titlebar.title)
+            .map(|title| title.to_string());
         if let WaylandSurfaceState::Xdg(ref xdg_state) = surface_state {
-            if let Some(title) = options.titlebar.and_then(|titlebar| titlebar.title) {
-                xdg_state.toplevel.set_title(title.to_string());
+            if let Some(title) = &title {
+                xdg_state.toplevel.set_title(title.clone());
             }
 
             if let Some(app_id) = options.app_id.as_ref() {
@@ -638,6 +648,10 @@ impl WaylandWindowState {
             visibility: WindowVisibility::Visible,
             tiling: Tiling::default(),
             window_bounds: bounds,
+            title,
+            min_size: options.window_min_size,
+            lost_output: false,
+            restoring: false,
             in_progress_configure: None,
             resize_throttle: false,
             client,
@@ -1054,6 +1068,56 @@ impl WaylandWindowStatePtr {
         }
     }
 
+    pub fn output_removed(&self) {
+        let mut state = self.state.borrow_mut();
+        state.lost_output |= state.maximized || state.fullscreen;
+    }
+
+    pub fn output_added(&self) {
+        self.state.borrow_mut().lost_output = false;
+    }
+
+    /// Map this window again so that the compositor chooses a new position.
+    ///
+    /// Mutter returns a maximized window to its old coordinates, even if they
+    /// belonged to a monitor that is gone. Nobody can see or reach it there, and
+    /// Wayland doesn't let a window move itself.
+    fn remap(&self) {
+        let mut state = self.state.borrow_mut();
+        state.lost_output = false;
+        let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| name.contains("GNOME"));
+        let Some(toplevel) = state.surface_state.toplevel().cloned() else {
+            return;
+        };
+        if !gnome || state.parent.is_some() || !state.children.is_empty() {
+            drop(state);
+            self.request_redraw();
+            return;
+        }
+        self.frame_loop.set(FrameLoop::Unconfigured);
+        state.pending_frame_callback = None;
+        state.presentation = PresentationState::Unpresented;
+        state.surface.attach(None, 0, 0);
+        state.surface.commit();
+
+        // Without a buffer the toplevel is as new and has lost its properties.
+        if let Some(title) = &state.title {
+            toplevel.set_title(title.clone());
+        }
+        if let Some(app_id) = &state.app_id {
+            toplevel.set_app_id(app_id.clone());
+        }
+        if let Some(size) = state.min_size {
+            toplevel.set_min_size(f32::from(size.width) as i32, f32::from(size.height) as i32);
+        }
+        if let Some(renderer) = &state.renderer {
+            let size = renderer.max_texture_size() as i32;
+            toplevel.set_max_size(size, size);
+        }
+        // The answer is a configure event, which draws the first frame.
+        state.surface.commit();
+    }
+
     pub fn is_configured(&self) -> bool {
         self.frame_loop.get() != FrameLoop::Unconfigured
     }
@@ -1118,6 +1182,7 @@ impl WaylandWindowStatePtr {
                     }
                 }
             }
+            let mut remap = false;
             {
                 let mut state = self.state.borrow_mut();
 
@@ -1127,6 +1192,9 @@ impl WaylandWindowStatePtr {
                     let mode_changed = fullscreen_changed || state.maximized != configure.maximized;
                     state.fullscreen = configure.fullscreen;
                     state.maximized = configure.maximized;
+                    if got_unmaximized && !configure.fullscreen {
+                        remap = std::mem::take(&mut state.restoring) && state.lost_output;
+                    }
                     state.tiling = configure.tiling;
                     let visibility_changed = state.visibility != configure.visibility;
                     state.visibility = configure.visibility;
@@ -1196,7 +1264,9 @@ impl WaylandWindowStatePtr {
 
             let initial_configure = self.frame_loop.get() == FrameLoop::Unconfigured;
             update_window(state);
-            if initial_configure {
+            if remap {
+                self.remap();
+            } else if initial_configure {
                 self.frame(None, FrameRequestSource::NativeCallback);
             } else {
                 self.request_redraw();
@@ -1466,6 +1536,11 @@ impl WaylandWindowStatePtr {
             }
             wl_surface::Event::Leave { output } => {
                 state.outputs.remove(&output.id());
+                let unreachable = state.lost_output
+                    && !state.maximized
+                    && !state.fullscreen
+                    && state.outputs.is_empty()
+                    && !outputs.is_empty();
 
                 let previous_display = state.display.as_ref().map(|(id, _)| id.clone());
                 let scale = state.primary_output_scale();
@@ -1483,6 +1558,10 @@ impl WaylandWindowStatePtr {
                 }
                 if display_changed {
                     self.report_display_changed();
+                }
+                if unreachable {
+                    self.remap();
+                    return;
                 }
                 self.request_redraw();
             }
@@ -1946,9 +2025,11 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn set_title(&mut self, title: &str) {
-        if let Some(toplevel) = self.borrow().surface_state.toplevel() {
+        let mut state = self.borrow_mut();
+        if let Some(toplevel) = state.surface_state.toplevel() {
             toplevel.set_title(title.to_string());
         }
+        state.title = Some(title.to_string());
     }
 
     fn set_app_id(&mut self, app_id: &str) {
@@ -1990,7 +2071,7 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn zoom(&self) {
-        let state = self.borrow();
+        let mut state = self.borrow_mut();
         if let Some(toplevel) = state.surface_state.toplevel() {
             if !state.maximized {
                 toplevel.set_maximized();
@@ -1998,6 +2079,7 @@ impl PlatformWindow for WaylandWindow {
                 toplevel.unset_maximized();
             }
         }
+        state.restoring = state.maximized;
     }
 
     fn toggle_fullscreen(&self) {

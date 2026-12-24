@@ -87,7 +87,7 @@ class OpenCodeChildren(AgentSession):
         self.assertEqual(result.read_text(), "child")
         log = self.log.read_text()
         self.assertNotIn("child reply", log)
-        self.assertNotIn("printf child", log)
+        self.assertNotIn("rawInput", log)
         rows = [json.loads(line) for line in log.splitlines()]
         messages = [row["data"]["text"] for row in rows if row["event"] == "text"]
         self.assertEqual("".join(messages), "parent reply")

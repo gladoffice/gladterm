@@ -585,8 +585,16 @@ impl EventLog {
                 self.chunk(&id, &text);
                 self.status = "Writing";
             }
-            Wire::Tool { id, title, status } => {
+            Wire::Tool {
+                id,
+                title,
+                status,
+                line,
+            } => {
                 self.complete_chunk();
+                if let Some(line) = line {
+                    self.describe(vec![(id.clone(), calls::Detail::acp(&line))]);
+                }
                 self.tool(&id, title.as_deref(), status.as_deref());
                 self.status = "Tool running";
             }

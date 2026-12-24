@@ -1,8 +1,12 @@
 //! Project only ACP state that belongs in a compact status line. Selector IDs
 //! are enough; names, descriptions, plan text and extension metadata stay out.
-use crate::acp::Status;
+//! A tool call adds the one line that Chat shows for it.
+use crate::{
+    acp::Status,
+    activity::{LINE, clip, short},
+};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// OpenCode's default projection marks child updates on the root session.
 /// Explicit activity requires the separate, negotiated lifecycle extension.
@@ -31,8 +35,82 @@ pub fn tool_id(call: &Value) -> Option<&str> {
     ((1..=1024).contains(&id.len()) && !id.chars().any(char::is_control)).then_some(id)
 }
 
+const KINDS: [&str; 10] = [
+    "read",
+    "edit",
+    "delete",
+    "move",
+    "search",
+    "execute",
+    "think",
+    "fetch",
+    "switch_mode",
+    "other",
+];
+
+pub fn kind(call: &Value) -> Option<&'static str> {
+    KINDS.into_iter().find(|kind| call["kind"] == *kind)
+}
+
+/// Agents send a command as text or as a list of words.
+fn command(value: &Value) -> Option<String> {
+    if let Some(text) = value.as_str() {
+        return Some(text.to_owned());
+    }
+    let words = value.as_array()?.iter().map(Value::as_str);
+    let words: Vec<_> = words.collect::<Option<_>>()?;
+    Some(match words[..] {
+        // Hide the shell, as Codex does.
+        [shell, "-c" | "-lc", script] if shell.ends_with("sh") => script.to_owned(),
+        _ => shlex::try_join(words.iter().copied()).unwrap_or_else(|_| words.join(" ")),
+    })
+}
+
+/// The line of one call. An update can bring a better one than the start.
+#[derive(Default)]
+struct Call {
+    kind: Option<&'static str>,
+    rank: u8,
+    line: String,
+}
+
+impl Call {
+    /// Read only the command, the paths and the title. Never read the output,
+    /// the content or any other input of the call.
+    fn describe(&mut self, call: &Value) -> Option<String> {
+        self.kind = kind(call).or(self.kind);
+        let paths_rank = match self.kind {
+            Some("read" | "edit" | "delete" | "move") => 4,
+            None | Some("other") => 3,
+            // The title of a command or a search says more than a folder.
+            _ => 1,
+        };
+        // An editing tool can call its operation a command.
+        let command = matches!(self.kind, None | Some("execute"))
+            .then(|| command(&call["rawInput"]["command"]))
+            .flatten();
+        let paths = call["locations"].as_array().map(|places| {
+            let paths = places.iter().filter_map(|place| place["path"].as_str());
+            paths.map(short).collect::<Vec<_>>().join(", ")
+        });
+        let title = call["title"].as_str().map(str::to_owned);
+        let (rank, line) = [(4, command), (paths_rank, paths), (2, title)]
+            .into_iter()
+            .filter_map(|(rank, text)| Some((rank, clip(&text?, LINE))))
+            .filter(|(rank, line)| *rank >= self.rank && !line.is_empty())
+            .max_by_key(|(rank, _)| *rank)?;
+        self.rank = rank;
+        if line == self.line {
+            return None;
+        }
+        self.line.clone_from(&line);
+        Some(line)
+    }
+}
+
 #[derive(Default)]
 pub struct Activity {
+    calls: HashMap<String, Call>,
     children: HashSet<String>,
     running_children: Option<HashSet<String>>,
     running: HashSet<String>,
@@ -48,7 +126,13 @@ impl Activity {
         self.snapshot(status)
     }
 
+    /// The new line of a call, if this update changes it.
+    pub fn describe(&mut self, id: &str, call: &Value) -> Option<String> {
+        self.calls.entry(id.to_owned()).or_default().describe(call)
+    }
+
     pub fn finish(&mut self) {
+        self.calls = HashMap::new();
         self.running = HashSet::new();
         self.pending = HashSet::new();
     }
@@ -247,6 +331,98 @@ impl Status {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn line(call: Value) -> Option<String> {
+        Activity::default().describe("a", &call)
+    }
+
+    #[test]
+    fn a_call_records_one_short_line_and_nothing_else() {
+        let run = |command: Value| line(json!({"kind":"execute","rawInput":{"command":command}}));
+        assert_eq!(
+            run(json!("cd app\n\tmake\r\n\u{202e}test\u{1b}")).as_deref(),
+            Some("cd app make test")
+        );
+        let long = run(json!("界".repeat(70_000))).unwrap();
+        assert_eq!(long.chars().count(), LINE);
+        assert!(long.ends_with('…'));
+        for (words, shown) in [
+            (json!(["/bin/bash", "-lc", "make test"]), "make test"),
+            (json!(["grep", "-c", "two words"]), "grep -c 'two words'"),
+        ] {
+            assert_eq!(run(words).as_deref(), Some(shown));
+        }
+        for call in [
+            json!({"kind":"execute","title":"Deploy","rawInput":{"command":"./deploy",
+                "env":{"TOKEN":"private"},"description":"private"},
+                "content":[{"type":"content","content":{"type":"text","text":"private"}}],
+                "rawOutput":{"output":"private"},"_meta":{"note":"private"}}),
+            json!({"kind":"edit","title":"Edit a file","locations":[{"path":"/x/a.rs","line":3}],
+                "rawInput":{"command":"private","file_text":"private"},
+                "content":[{"type":"diff","path":"private","oldText":"private","newText":"private"}]}),
+            json!({"kind":"other","title":"docs.search","rawInput":{"command":"private"}}),
+        ] {
+            let line = line(call).unwrap();
+            assert!(
+                ["./deploy", "/x/a.rs", "docs.search"].contains(&&*line),
+                "{line}"
+            );
+        }
+        for call in [
+            json!({"rawInput":"private"}),
+            json!({"kind":"execute","rawInput":{"command":["a", 1],"token":"private"}}),
+            json!({"kind":"execute","title":" \n","locations":[],"rawOutput":"private"}),
+        ] {
+            assert_eq!(line(call), None);
+        }
+    }
+
+    #[test]
+    fn a_later_update_improves_the_line_of_a_call_and_never_worsens_it() {
+        let mut activity = Activity::default();
+        let mut next = |call: Value| activity.describe("a", &call);
+        assert_eq!(
+            next(json!({"kind":"execute","title":"bash"})).as_deref(),
+            Some("bash")
+        );
+        assert_eq!(
+            next(json!({"rawInput":{"command":"make"}})).as_deref(),
+            Some("make")
+        );
+        for repeated in [
+            json!({"status":"in_progress"}),
+            json!({"rawInput":{"command":"make"},"title":"bash"}),
+            json!({"title":"Runs make","locations":[{"path":"/x"}],"status":"completed"}),
+        ] {
+            assert_eq!(next(repeated), None);
+        }
+        // Another turn can use the same ID again.
+        activity.finish();
+        assert_eq!(
+            activity.describe("a", &json!({"title":"Read"})).as_deref(),
+            Some("Read")
+        );
+        let place = json!({"kind":"read","locations":[{"path":"/x/a"},{"path":"/x/b"}]});
+        assert_eq!(
+            activity.describe("a", &place).as_deref(),
+            Some("/x/a, /x/b")
+        );
+    }
+
+    #[test]
+    fn an_unknown_kind_keeps_its_command_and_stays_out() {
+        let call = json!({"kind":"private","title":"Shell","rawInput":{"command":"make"}});
+        assert_eq!(kind(&call), None);
+        assert_eq!(line(call).as_deref(), Some("make"));
+        assert_eq!(
+            line(json!({"kind":7,"title":"Shell"})).as_deref(),
+            Some("Shell")
+        );
+        for (kind, shown) in [("search", "TODO"), ("execute", "TODO"), ("private", "/x")] {
+            let call = json!({"kind":kind,"title":"TODO","locations":[{"path":"/x"}]});
+            assert_eq!(line(call).as_deref(), Some(shown));
+        }
+    }
 
     #[test]
     fn config_replaces_selectors_without_touching_usage() {

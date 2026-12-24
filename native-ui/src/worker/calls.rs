@@ -2,6 +2,7 @@
 use crate::i18n::{msg, tr};
 use gladterm_plugin::harness::Event;
 use serde_json::Value;
+#[allow(dead_code)]
 #[path = "../../../shared/activity.rs"]
 mod text;
 pub(crate) use text::clip;
@@ -9,7 +10,7 @@ pub(crate) use text::clip;
 pub(crate) const ID: &str = "work-";
 /// The longest line, below the limit in validate().
 pub(crate) const LINE: usize = 400;
-const PART: usize = 160;
+const PART: usize = text::LINE;
 const PLAN: usize = 32 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,6 +55,18 @@ impl Detail {
         if !next.plan.is_empty() {
             self.plan = next.plan;
         }
+    }
+
+    /// The line that the ACP helper records.
+    pub fn acp(line: &str) -> Self {
+        Self {
+            line: clip(line, PART),
+            ..Self::default()
+        }
+    }
+
+    pub fn line(&self) -> &str {
+        &self.line
     }
 
     /// Read the fields that the Codex launcher records.

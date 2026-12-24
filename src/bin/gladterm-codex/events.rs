@@ -9,6 +9,7 @@ mod journal;
 mod replay;
 
 use super::local_socket::{self, UnixStream};
+use activity::{LINE, short};
 use futures_util::{SinkExt, StreamExt};
 use gladterm_control::Note;
 use journal::{Journal, Kind};
@@ -121,17 +122,6 @@ pub async fn connect(path: &Path) -> Result<Socket> {
     }
     send(&mut ws, json!({"method":"initialized"})).await?;
     Ok(ws)
-}
-
-// Up to this many characters of one line reach the event file.
-const LINE: usize = 160;
-
-fn short(path: &str) -> &str {
-    env::current_dir()
-        .ok()
-        .and_then(|folder| Path::new(path).strip_prefix(folder).ok()?.to_str())
-        .filter(|path| !path.is_empty())
-        .unwrap_or(path)
 }
 
 // Codex recognizes commands that only read, list or search files.

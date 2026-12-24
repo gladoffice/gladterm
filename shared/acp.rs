@@ -57,8 +57,10 @@ pub struct Status {
     pub tools: Option<[usize; 2]>,
 }
 
-// The event file belongs to one session. Store neither permission arguments
-// nor RPC ids, raw tool results, private reasoning or the user's prompt.
+// The event file belongs to one session. A call keeps one shortened line that
+// can hold a command, paths or the agent's title. Store neither permission
+// arguments nor RPC ids, other tool input, tool results, private reasoning or
+// the user's prompt.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum Event {
@@ -71,8 +73,13 @@ pub enum Event {
     },
     Tool {
         id: String,
+        /// The kind of the call.
         title: Option<String>,
         status: Option<String>,
+        /// Only when it changed. Older helpers never send it, and older
+        /// windows ignore it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<String>,
     },
     Permission(u64),
     Resolved(u64),

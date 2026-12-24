@@ -90,7 +90,7 @@ fn cases() -> Vec<Case> {
 
 /// One line for each piece of Chat, as its heading and text.
 fn shown(reader: &EventLog, screen: &Screen) -> Vec<String> {
-    super::super::validate(screen).unwrap();
+    super::super::validate(screen, 1).unwrap();
     let text = |s: &Section| {
         let blocks = &screen.blocks[s.start..s.start + s.count];
         let lines: Vec<_> = blocks.iter().map(|b| b.text.as_str()).collect();

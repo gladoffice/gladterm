@@ -22,6 +22,8 @@ pub struct Request {
     pub records: Vec<serde_json::Value>,
     /// What the calls in these or other records do, by call ID.
     pub details: Vec<(String, calls::Detail)>,
+    /// How many pages of the conversation Chat shows. See Conversation.
+    pub pages: usize,
 }
 
 use std::{
@@ -35,7 +37,9 @@ use std::{
     thread,
 };
 const LIMIT: usize = 1024 * 1024;
-const MAX_BLOCKS: usize = 200;
+/// The rows of one page. Chat shows one, and more while someone reads above.
+pub(crate) const MAX_BLOCKS: usize = 200;
+pub(crate) const MAX_PAGES: usize = 10;
 /// Blank lines have no part in the limit, unless they are the most of a text.
 #[derive(Clone, Copy, Default)]
 struct Height {
@@ -66,9 +70,9 @@ use gladterm_plugin::Link;
 mod links;
 pub(crate) use links::{after_drive, chat_path, detect as chat_links, location_suffix};
 
-pub(crate) fn limit_links(screen: &mut Screen) {
+pub(crate) fn limit_links(screen: &mut Screen, pages: usize) {
     // Keep the most recent links actionable and leave older items readable.
-    let mut remaining = MAX_LINKS;
+    let mut remaining = MAX_LINKS * pages.max(1);
     for block in screen.blocks.iter_mut().rev() {
         block.links.truncate(remaining);
         remaining -= block.links.len();
@@ -121,7 +125,7 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
     Ok(())
 }
 
-fn validate(document: &Screen) -> Result<(), String> {
+fn validate(document: &Screen, pages: usize) -> Result<(), String> {
     let blocks = &document.blocks;
     validate_layout(document)?;
     // Listed calls have their own limit. See EventLog::trim.
@@ -135,7 +139,7 @@ fn validate(document: &Screen) -> Result<(), String> {
     for (block, _) in blocks.iter().zip(&calls).filter(|(_, call)| !**call) {
         height.add(&block.text);
     }
-    if height.rows() > MAX_BLOCKS || blocks.len() - height.lines > agent::MAX_ENTRIES {
+    if height.rows() > MAX_BLOCKS * pages || blocks.len() - height.lines > agent::MAX_ENTRIES {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
     let mut size = 0;
@@ -145,7 +149,7 @@ fn validate(document: &Screen) -> Result<(), String> {
         if !call {
             size += n;
         }
-        if size > 65536
+        if size > 65536 * pages
             || call && n > calls::LINE
             || block.text.contains(['\0', '\r', '\n', '\u{2029}'])
             || !rules::valid_style(&block.style)
@@ -164,7 +168,7 @@ fn validate(document: &Screen) -> Result<(), String> {
             if start < pos
                 || start >= end
                 || end > n
-                || buttons > MAX_LINKS
+                || buttons > MAX_LINKS * pages
                 || split(start)
                 || split(end)
             {
@@ -188,7 +192,7 @@ pub enum Direct {
 }
 
 enum Job {
-    Direct(Direct, bool),
+    Direct(Direct, bool, usize),
     Project(Request),
     History {
         records: Vec<serde_json::Value>,
@@ -285,9 +289,9 @@ impl Worker {
                         }
                         let mut direct = None;
                         let request = match job {
-                            Job::Direct(batch,initial) => {
+                            Job::Direct(batch,initial,pages) => {
                                 direct=Some(batch);
-                                Request {initial,records:Vec::new(),details:Vec::new()}
+                                Request {initial,records:Vec::new(),details:Vec::new(),pages}
                             }
                             Job::History { mut records, checkpoint, done } => {
                                 // Do not render or inspect an intermediate permission.
@@ -332,6 +336,7 @@ impl Worker {
                                 .map_err(|e| format!("{e:#}"))?;
                         }
                         agent.initial=request.initial;
+                        agent.pages = request.pages;
                         let reply = if let Some(batch) = direct {
                             agent.direct(batch)?
                         } else if let Some(adapter) = &mut adapter {
@@ -339,7 +344,7 @@ impl Worker {
                         } else {
                             agent.update(request.records)?
                         };
-                        validate(&reply)?;
+                        validate(&reply, agent.conversation.pages)?;
                         let lines=painter.chat(&reply);
                         let update = Update {
                             profile: adapter.as_mut().and_then(|a| a.profile.take()),
@@ -384,9 +389,9 @@ impl Worker {
             hooked,
         }
     }
-    pub fn direct(&self, batch: Direct, initial: bool) -> Result<(), String> {
+    pub fn direct(&self, batch: Direct, initial: bool, pages: usize) -> Result<(), String> {
         self.send
-            .try_send(Job::Direct(batch, initial))
+            .try_send(Job::Direct(batch, initial, pages))
             .map_err(|_| "Plugin busy or stopped. Reload with F5.".into())
     }
 

@@ -713,6 +713,12 @@ impl Client {
                     return self.terminal_key(e, window, cx);
                 }
             }
+            _ if self.in_chat()
+                && k.modifiers == gpui::Modifiers::default()
+                && self.conversation.scroll_key(&k.key, window, cx) =>
+            {
+                cx.notify()
+            }
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {
                 return self.terminal_key(e, window, cx);
@@ -765,6 +771,11 @@ impl Render for Client {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.update_blink(window, cx);
         self.update_speech(window, cx);
+        if self.in_chat()
+            && let Some(chat) = &self.chat
+        {
+            self.conversation.load_earlier(&chat.state, window);
+        }
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();
         let root = div()

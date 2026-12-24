@@ -77,6 +77,7 @@
 7 native-ui/tests/run.sh native-ui/tests/inline_reconnect.py
 22 native-ui/tests/run.sh native-ui/tests/chat_recovery.py
 10 native-ui/tests/run.sh native-ui/tests/long_chat.py
+40 native-ui/tests/run.sh native-ui/tests/chat_earlier.py
 1 native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
 3 native-ui/tests/run.sh native-ui/tests/workspace.py --failures
 4 native-ui/tests/run.sh native-ui/tests/workspace.py --handoff

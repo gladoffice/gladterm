@@ -17,6 +17,8 @@ pub(super) enum Row {
 pub(super) struct Layout {
     pub sections: Vec<Section>,
     pub activities: Activities,
+    /// Lines of the first message that are missing above its first row.
+    pub hidden: usize,
     views: Vec<View>,
     lines: Rc<[Line]>,
     rows: Vec<Row>,
@@ -39,6 +41,7 @@ fn same_view(before: &Section, after: &Section) -> bool {
 #[derive(Clone)]
 pub(super) struct Place {
     section: String,
+    /// Zero is the header. The rest counts every line of the message.
     from_start: usize,
     from_end: usize,
     text: String,
@@ -178,6 +181,10 @@ impl Layout {
         start..start + 1 + count
     }
 
+    fn hidden_in(&self, section: usize) -> usize {
+        if section == 0 { self.hidden } else { 0 }
+    }
+
     /// The title of a run of calls changes with every call, so a header has no text.
     fn source<'a>(&self, blocks: &'a [Block], row: usize) -> &'a str {
         match self.rows[row] {
@@ -196,9 +203,13 @@ impl Layout {
             return None;
         };
         let span = self.span(section);
+        let from_start = match row - span.start {
+            0 => 0,
+            line => line + self.hidden_in(section),
+        };
         Some(Place {
             section: self.sections[section].id.clone(),
-            from_start: row - span.start,
+            from_start,
             from_end: span.end - row,
             text: self.source(blocks, row).to_owned(),
         })
@@ -214,13 +225,12 @@ impl Layout {
             *row > span.start && *row < span.end && self.source(blocks, *row) == place.text
         };
         let below = Some(span.end.saturating_sub(place.from_end));
-        // Only the last message still grows. Rows above can only go away.
-        below
-            .filter(|row| span.end < self.rows.len() && same(row))
-            .or_else(|| {
-                let last = span.start + place.from_start;
-                (span.start + 1..=last).rev().find(same)
-            })
+        let last = (span.start + place.from_start).saturating_sub(self.hidden_in(section));
+        // Only the last message still grows. Rows above can go away or return.
+        Some(last)
+            .filter(same)
+            .or_else(|| below.filter(|row| span.end < self.rows.len() && same(row)))
+            .or_else(|| (span.start + 1..last).rev().find(same))
             .or(self.folded(section).then_some(span.start))
     }
 

@@ -6,7 +6,8 @@ use resvg::{
     tiny_skia::{IntRect, Pixmap},
     usvg::{self, Group, ImageKind, Node, NonZeroRect, Paint, Rect, Transform, filter},
 };
-use std::collections::HashMap;
+use simplecss::{AttributeOperator, DeclarationTokenizer, PseudoClass, Rule, StyleSheet};
+use std::{collections::HashMap, rc::Rc};
 
 /// The bytes of all layers that may exist at the same time, and the output.
 const MEMORY: u64 = 256 * 1024 * 1024;
@@ -22,25 +23,74 @@ const NODE: u64 = 1024;
 pub const ICON: Extent = Extent {
     levels: 32,
     elements: 1 << 17,
-    styled: false,
+    strict: true,
 };
 
 /// How deep and how large a document may get.
 pub struct Extent {
     pub levels: usize,
     pub elements: u64,
-    /// Whether style sheets may name more than gradients. This does not follow
-    /// such names, so whoever allows them needs another limit.
-    pub styled: bool,
+    /// Whether to follow style sheets and inherited properties as well. Without
+    /// this, a drawing needs another limit.
+    pub strict: bool,
 }
 
-/// The elements that a property like `fill` names.
-fn named(value: &str) -> impl Iterator<Item = &str> {
-    value.split("url(").skip(1).filter_map(|part| {
-        let quotes = |c: char| c.is_whitespace() || matches!(c, '\'' | '"');
-        let id = part.trim_start_matches(quotes).strip_prefix('#')?;
-        id.split([')', '\'', '"']).next().map(str::trim)
+/// Longer IDs would make the search for names slow.
+const ID: usize = 1024;
+
+/// svgtypes skips no other spaces.
+const SPACES: [char; 4] = [' ', '\t', '\n', '\r'];
+
+/// The IDs in a property like `fill`, read like svgtypes 0.16 does. Text that it
+/// refuses can count as well. No ID is longer than `longest`.
+fn named(value: &str, longest: usize) -> impl Iterator<Item = &str> {
+    value.match_indices("url(").filter_map(move |(at, start)| {
+        let rest = value[at + start.len()..].trim_start_matches(SPACES);
+        let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'));
+        let rest = match quote {
+            Some(quote) => rest[quote.len_utf8()..].trim_start_matches(SPACES),
+            None => rest,
+        };
+        let rest = rest.strip_prefix('#')?;
+        let ends = |c: char| quote.map_or(matches!(c, ' ' | ')'), |quote| c == quote);
+        let end = rest
+            .char_indices()
+            .find(|(i, c)| *i > longest || ends(*c))
+            .map_or(rest.len(), |(i, _)| i);
+        let name = &rest[..end];
+        Some(quote.map_or(name, |_| name.trim_end()))
     })
+}
+
+/// The ID in an `href`.
+fn linked(value: &str) -> Option<&str> {
+    let id = value.trim_start_matches(SPACES).strip_prefix('#')?;
+    id.split(' ').next()
+}
+
+/// Match selectors like usvg does.
+struct Styled<'a, 'input>(roxmltree::Node<'a, 'input>);
+
+impl simplecss::Element for Styled<'_, '_> {
+    fn parent_element(&self) -> Option<Self> {
+        self.0.parent_element().map(Styled)
+    }
+
+    fn prev_sibling_element(&self) -> Option<Self> {
+        self.0.prev_sibling_element().map(Styled)
+    }
+
+    fn has_local_name(&self, name: &str) -> bool {
+        self.0.tag_name().name() == name
+    }
+
+    fn attribute_matches(&self, name: &str, operator: AttributeOperator<'_>) -> bool {
+        (self.0.attribute(name)).is_some_and(|value| operator.matches(value))
+    }
+
+    fn pseudo_class_matches(&self, class: PseudoClass<'_>) -> bool {
+        matches!(class, PseudoClass::FirstChild) && self.prev_sibling_element().is_none()
+    }
 }
 
 impl Extent {
@@ -49,63 +99,149 @@ impl Extent {
     pub fn holds(&self, document: &roxmltree::Document) -> bool {
         // The number of a node is its place in this list.
         let nodes: Vec<_> = document.descendants().collect();
-        // Several elements can have the same ID, and usvg uses the first or the
-        // last one. Count with all of them.
-        let mut ids = HashMap::new();
-        let mut group = vec![None; nodes.len()];
-        for (node, group) in nodes.iter().zip(&mut group) {
-            if let Some(id) = node.attribute("id") {
-                let next = ids.len();
-                *group = Some(*ids.entry(id).or_insert(next));
-            }
+        if nodes.len() as u64 > self.elements {
+            return false;
         }
-        if !self.styled {
-            let gradient = |name| matches!(name, "linearGradient" | "radialGradient");
-            let mut plain = vec![true; ids.len()];
-            for (node, group) in nodes.iter().zip(&group) {
-                if let Some(group) = *group {
-                    plain[group] &= gradient(node.tag_name().name());
-                }
-            }
-            let sheets = nodes.iter().filter(|n| n.tag_name().name() == "style");
-            let mut names = sheets
-                .flat_map(|sheet| sheet.children())
-                .flat_map(|text| named(text.text().unwrap_or_default()));
-            if names.any(|id| ids.get(id).is_some_and(|group| !plain[*group])) {
+        let parents: Vec<_> = (nodes.iter())
+            .map(|node| node.parent().map(|parent| parent.id().get_usize()))
+            .collect();
+        // Matching a style sheet needs the depth to be limited already.
+        let mut levels = vec![0; nodes.len()];
+        for (i, parent) in parents.iter().enumerate() {
+            levels[i] = parent.map_or(0, |parent| levels[parent] + 1);
+            if levels[i] > self.levels {
                 return false;
             }
         }
-        // Each element with the group that it names, in the order of the document.
-        let mut names: Vec<(usize, usize)> = Vec::new();
-        for (from, node) in nodes.iter().enumerate() {
-            for attribute in node.attributes() {
-                let value = attribute.value();
-                if attribute.name() != "href" {
-                    names.extend(named(value).filter_map(|id| Some((from, *ids.get(id)?))));
-                } else if let Some(id) = value.trim().strip_prefix('#')
-                    // A link to a place in the document draws nothing there.
-                    && node.tag_name().name() != "a"
-                    && let Some(group) = ids.get(id)
-                {
-                    names.push((from, *group));
+
+        // Several elements can have the same ID, and usvg uses the first or the
+        // last one. Count with all of them, and with `xml:id`.
+        let mut ids = HashMap::new();
+        let mut groups: Vec<(usize, usize)> = Vec::new();
+        // A gradient contains nothing that names another element.
+        let mut gradients = Vec::new();
+        let mut longest = 0;
+        for (i, node) in nodes.iter().enumerate() {
+            for id in node.attributes().filter(|a| a.name() == "id") {
+                let next = ids.len();
+                let group = *ids.entry(id.value()).or_insert(next);
+                if group == next {
+                    gradients.push(true);
+                }
+                gradients[group] &=
+                    matches!(node.tag_name().name(), "linearGradient" | "radialGradient");
+                groups.push((i, group));
+                longest = longest.max(id.value().len());
+            }
+        }
+        if longest > ID {
+            return false;
+        }
+
+        let mut sheet = StyleSheet::new();
+        if self.strict {
+            for node in nodes.iter().filter(|n| n.tag_name().name() == "style") {
+                for text in node.children().filter_map(|child| child.text()) {
+                    sheet.parse_more(text);
                 }
             }
+            // Selectors with many parts take long to match.
+            let long = |rule: &Rule| rule.selector.to_string().matches(' ').count() > 6;
+            if nodes.len().saturating_mul(sheet.rules.len()) > 1 << 22
+                || sheet.rules.iter().any(long)
+            {
+                return false;
+            }
+        }
+
+        // Each element with a group that it names, in the order of the document.
+        let mut names: Vec<(usize, usize)> = Vec::new();
+        // The groups that an element and those inside it name by inheritance.
+        let mut inherited: Vec<Rc<[usize]>> = Vec::new();
+        for (from, node) in nodes.iter().enumerate() {
+            let tag = node.tag_name().name();
+            let mut own = Vec::new();
+            let mut read = |property: &str, value: &str| {
+                let alone = matches!(property, "clip-path" | "mask" | "filter");
+                for group in named(value, longest).filter_map(|id| ids.get(id)) {
+                    if alone || !self.strict || gradients[*group] {
+                        names.push((from, *group));
+                    } else {
+                        own.push(*group);
+                    }
+                }
+                // This copies the name from the parent.
+                !(alone && self.strict && value.trim() == "inherit")
+            };
+            let mut known = true;
+            let mut links = Vec::new();
+            for attribute in node.attributes() {
+                let value = attribute.value();
+                match attribute.name() {
+                    // These draw nothing of the element that they name.
+                    "href"
+                        if matches!(
+                            tag,
+                            "a" | "animate"
+                                | "animateMotion"
+                                | "animateTransform"
+                                | "mpath"
+                                | "set"
+                        ) => {}
+                    "href" => links.extend(linked(value).and_then(|id| ids.get(id))),
+                    "style" => {
+                        for part in DeclarationTokenizer::from(value) {
+                            known &= read(part.name, part.value);
+                        }
+                    }
+                    name => known &= read(name, value),
+                }
+            }
+            for rule in &sheet.rules {
+                if node.is_element() && rule.selector.matches(&Styled(*node)) {
+                    for part in &rule.declarations {
+                        known &= read(part.name, part.value);
+                    }
+                }
+            }
+            names.extend(links.into_iter().map(|group| (from, *group)));
+            let outer = parents[from].map(|parent| inherited[parent].clone());
+            let outer = outer.unwrap_or_default();
+            let all = if own.is_empty() {
+                outer
+            } else {
+                own.extend_from_slice(&outer);
+                own.sort_unstable();
+                own.dedup();
+                own.into()
+            };
+            // What `use` draws would inherit these too.
+            if !known || (tag == "use" && !all.is_empty()) {
+                return false;
+            }
+            if node.is_element() {
+                names.extend(all.iter().map(|group| (from, *group)));
+            }
+            if names.len() as u64 > self.elements {
+                return false;
+            }
+            inherited.push(all);
         }
 
         // Move every element below its parent and below all that name it.
         // Elements that name each other in a circle move down without end.
-        let mut levels = vec![0; nodes.len()];
         let mut lowest = vec![0; ids.len()];
         let mut moved = true;
         while moved {
             moved = false;
             let mut names = names.iter().peekable();
-            for (i, node) in nodes.iter().enumerate() {
-                if let Some(parent) = node.parent() {
-                    levels[i] = levels[i].max(levels[parent.id().get_usize()] + 1);
+            let mut groups = groups.iter().peekable();
+            for (i, parent) in parents.iter().enumerate() {
+                if let Some(parent) = *parent {
+                    levels[i] = levels[i].max(levels[parent] + 1);
                 }
-                if let Some(group) = group[i] {
-                    levels[i] = levels[i].max(lowest[group]);
+                while let Some((_, group)) = groups.next_if(|(node, _)| *node == i) {
+                    levels[i] = levels[i].max(lowest[*group]);
                 }
                 if levels[i] > self.levels {
                     return false;
@@ -132,8 +268,9 @@ impl Extent {
                 .map(|child| elements[child.id().get_usize()]))
             .chain(named.map(|(_, to)| largest[*to]));
             elements[i] = inside.fold(1, u64::saturating_add);
-            if let Some(group) = group[i] {
-                largest[group] = elements[i].max(largest[group]);
+            let start = groups.partition_point(|(node, _)| *node < i);
+            for (_, group) in groups[start..].iter().take_while(|(node, _)| *node == i) {
+                largest[*group] = elements[i].max(largest[*group]);
             }
         }
         elements[0] <= self.elements
@@ -509,9 +646,89 @@ mod tests {
         };
         assert!(twice(["b", "b"]));
         assert!(!twice(["a", "b"]) && !twice(["b", "a"]));
-        let sheet = "<style>.x{fill:url(#a)}</style>";
-        assert!(holds(&format!("{sheet}<linearGradient id='a'/>")));
-        assert!(!holds(&format!("{sheet}<pattern id='a'/>")));
+        assert!(!holds("<g xml:id='a'><use href='#a'/></g>"));
+        // Animations and links draw nothing of what they name.
+        for tag in [
+            "a",
+            "animate",
+            "animateMotion",
+            "animateTransform",
+            "mpath",
+            "set",
+        ] {
+            assert!(holds(&format!("<g id='a'><{tag} href='#a'/></g>")), "{tag}");
+        }
+        assert!(!holds("<g id='a'><use href='#a'/></g>"));
+    }
+
+    #[test]
+    fn names_are_read_like_the_parser_reads_them() {
+        // Three clip paths in a circle, so usvg would never end.
+        let circle = |ids: [&str; 3], quote: &str| {
+            let clip = |i: usize| {
+                let to = ids[(i + 1) % 3];
+                format!(
+                    "<clipPath id=\"{}\" clip-path=\"url({quote}#{to}{quote})\"/>",
+                    ids[i]
+                )
+            };
+            let body: String = (0..3).map(clip).collect();
+            let document = format!("<svg xmlns='http://www.w3.org/2000/svg'>{body}</svg>");
+            ICON.holds(&roxmltree::Document::parse(&document).unwrap())
+        };
+        for ids in [
+            ["a", "b", "c"],
+            ["\u{a0}a", "b\u{2003}", "c"],
+            ["a&#9;", "b", "c"],
+        ] {
+            assert!(!circle(ids, ""), "{ids:?}");
+        }
+        assert!(!circle(["a)b", "c d", "url(e"], "'"));
+        let read = |value: &'static str| named(value, 9).collect::<Vec<_>>();
+        assert_eq!(read("url('#a)b')"), ["a)b"]);
+        assert_eq!(read("url( \" #a\u{a0}\" ) url(#b)"), ["a", "b"]);
+        assert_eq!(read("url(#a\u{a0})"), ["a\u{a0}"]);
+        assert_eq!(read("url('#url(#b)"), ["url(#b)", "b"]);
+        assert!(read("url (#a) URL(#a) url(a) url(\u{a0}#a)").is_empty());
+        assert_eq!(linked(" \t#a\u{a0} b"), Some("a\u{a0}"));
+        assert_eq!(linked("\u{a0}#a"), None);
+    }
+
+    #[test]
+    fn icons_follow_style_sheets_and_inherited_names() {
+        let holds = |body: &str| {
+            let document = format!("<svg xmlns='http://www.w3.org/2000/svg'>{body}</svg>");
+            ICON.holds(&roxmltree::Document::parse(&document).unwrap())
+        };
+        // Illustrator writes this.
+        assert!(holds(
+            "<defs><style>.cls-1{fill:none;}.cls-2{clip-path:url(#clip-path);}</style>\
+             <clipPath id='clip-path'><rect class='cls-1' width='9' height='9'/></clipPath></defs>\
+             <g class='cls-2'><path d='M0 0h9v9z'/></g>"
+        ));
+        let circle = "<style>.a{clip-path:url(#a)}g>.b{clip-path:url('#b')}#b{clip-path:url(#c)}</style>\
+                      <g><clipPath id='a' class='b'/><clipPath id='b'/><clipPath id='c' class='a'/></g>";
+        assert!(!holds(circle));
+        assert!(holds(&circle.replace("id='c' class='a'", "id='c'")));
+        // The content of a pattern inherits what the elements around it name.
+        let around = |fills: [&str; 3]| {
+            let pattern = |(i, fill): (usize, &str)| {
+                format!("<g style='fill:url(#{fill})'><pattern id='p{i}'><rect/></pattern></g>")
+            };
+            let patterns = fills.into_iter().enumerate().map(pattern);
+            holds(&patterns.collect::<String>())
+        };
+        assert!(around(["p1", "p2", "none"]));
+        assert!(!around(["p1", "p2", "p0"]));
+        assert!(!holds(
+            "<clipPath id='a'/><g clip-path='url(#a)'><g clip-path='inherit'/></g>"
+        ));
+        let gradient = "<linearGradient id='a'/><g id='b' fill='url(#a)'/>";
+        assert!(holds(&format!(
+            "{gradient}<g fill='url(#a)'><use href='#b'/></g>"
+        )));
+        let selector = "g ".repeat(20);
+        assert!(!holds(&format!("<style>{selector}{{fill:red}}</style>")));
     }
 
     #[test]

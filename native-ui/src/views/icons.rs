@@ -12,7 +12,7 @@ type Large = Option<Arc<RenderImage>>;
 pub struct Icons {
     id: String,
     set: Set,
-    images: RefCell<HashMap<String, Arc<Image>>>,
+    images: RefCell<HashMap<String, Option<Arc<Image>>>>,
     /// Drawn again for each size of the icon view, so that they stay sharp.
     large: RefCell<HashMap<(String, u16), Large>>,
 }
@@ -52,7 +52,7 @@ impl Icons {
             |set| Self::new(&id, set),
         );
         if cx.has_global::<Self>() {
-            for (_, image) in cx.global::<Self>().images.take() {
+            for image in cx.global::<Self>().images.take().into_values().flatten() {
                 image.remove_asset(cx);
             }
             for image in cx.global::<Self>().large.take().into_values().flatten() {
@@ -74,8 +74,20 @@ impl Icons {
     }
 
     pub fn draw(&self, path: &Path, is_dir: bool, expanded: bool, light: bool) -> AnyElement {
-        let Some(name) = self.set.lookup(path, is_dir, expanded, light) else {
-            // Some themes draw no folders or no unknown files.
+        let image = (self.set.lookup(path, is_dir, expanded, light)).and_then(|name| {
+            let mut images = self.images.borrow_mut();
+            if !images.contains_key(name) {
+                let image = self.set.drawing(name).map(|svg| {
+                    let bytes = svg.as_bytes().to_vec();
+                    Arc::new(Image::from_bytes(ImageFormat::Svg, bytes))
+                });
+                images.insert(name.to_owned(), image);
+            }
+            images[name].clone()
+        });
+        let Some(image) = image else {
+            // Some themes draw no folders or no unknown files, and an icon can
+            // be refused.
             return match (is_dir, expanded) {
                 (true, true) => crate::icon!("folder-open", 16.),
                 (true, false) => crate::icon!("folder", 16.),
@@ -83,21 +95,7 @@ impl Icons {
             }
             .into_any_element();
         };
-        let mut images = self.images.borrow_mut();
-        if !images.contains_key(name) {
-            let svg = self
-                .set
-                .drawing(name)
-                .unwrap_or_default()
-                .as_bytes()
-                .to_vec();
-            let image = Image::from_bytes(ImageFormat::Svg, svg);
-            images.insert(name.to_owned(), Arc::new(image));
-        }
-        img(images[name].clone())
-            .flex_none()
-            .size(px(16.))
-            .into_any_element()
+        img(image).flex_none().size(px(16.)).into_any_element()
     }
 
     fn draw_large(

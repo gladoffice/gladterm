@@ -1917,6 +1917,7 @@ dependencies = [
  "serde_json",
  "shlex",
  "similar",
+ "simplecss",
  "skrifa 0.44.0",
  "syntect",
  "tempfile",

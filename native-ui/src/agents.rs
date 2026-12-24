@@ -33,6 +33,12 @@ impl Agent {
     }
 
     pub fn validate(&mut self) -> Result<()> {
+        self.validate_command()?;
+        self.icon = logo(&self.svg)?;
+        Ok(())
+    }
+
+    fn validate_command(&self) -> Result<()> {
         ensure!(valid_id(&self.id), "ID · a–z 0–9 . _ -");
         ensure!(
             !self.name.trim().is_empty() && !self.name.contains(char::is_control),
@@ -48,7 +54,6 @@ impl Agent {
             "{}",
             tr("Choose an executable program.")
         );
-        self.icon = logo(&self.svg)?;
         Ok(())
     }
 }
@@ -79,8 +84,9 @@ pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {
     let document = roxmltree::Document::parse_with_options(source, xml).map_err(|e| invalid(&e))?;
     ensure!(
         crate::svg::ICON.holds(&document),
-        "{}",
-        tr("Image too large. Open a smaller image or inspect the source.")
+        invalid(&tr(
+            "Image too large. Open a smaller image or inspect the source."
+        ))
     );
     let tree = usvg::Tree::from_xmltree(&document, &opts).map_err(|e| invalid(&e))?;
     let size = tree.size();
@@ -107,14 +113,24 @@ fn load() -> Result<Vec<Agent>> {
     if !path.try_exists()? {
         return Ok(vec![]);
     }
-    parse(&fs::read(path)?)
+    read(&fs::read(path)?)
 }
 
-fn parse(data: &[u8]) -> Result<Vec<Agent>> {
+/// An agent works without its logo, and the form can only repair it once the
+/// agent is there. The source stays in the file.
+fn read(data: &[u8]) -> Result<Vec<Agent>> {
+    parse(data, |agent| {
+        agent.validate_command()?;
+        agent.icon = logo(&agent.svg).unwrap_or_default();
+        Ok(())
+    })
+}
+
+fn parse(data: &[u8], check: impl Fn(&mut Agent) -> Result<()>) -> Result<Vec<Agent>> {
     let mut entries: Vec<Agent> = serde_json::from_slice(data)?;
     let mut ids = std::collections::HashSet::new();
     for a in &mut entries {
-        a.validate()?;
+        check(a)?;
         ensure!(
             ids.insert(a.id.clone()),
             "{} · {}",
@@ -181,7 +197,7 @@ pub fn update(id: &str, entry: Option<Agent>) -> Result<()> {
 }
 
 pub fn save_source(text: &str) -> Result<()> {
-    save(parse(text.as_bytes())?)
+    save(parse(text.as_bytes(), Agent::validate)?)
 }
 
 fn save(entries: Vec<Agent>) -> Result<()> {
@@ -197,10 +213,27 @@ mod tests {
     #[test]
     fn reject_unknown_keys_instead_of_dropping_them_on_the_next_save() {
         let entry = r#"{"id":"test-cli","name":"Test","program":"test-cli","args":[]}"#;
-        assert!(parse(format!("[{entry}]").as_bytes()).is_ok());
+        assert!(read(format!("[{entry}]").as_bytes()).is_ok());
         let newer = entry.replace("\"args\"", "\"env\":{},\"args\"");
-        let error = parse(format!("[{newer}]").as_bytes()).err().unwrap();
+        let error = read(format!("[{newer}]").as_bytes()).err().unwrap();
         assert!(error.to_string().contains("env"), "{error}");
+    }
+
+    #[test]
+    fn a_refused_logo_does_not_hide_its_agent_or_the_others() {
+        let deep = "<g>".repeat(40) + &"</g>".repeat(40);
+        let svg =
+            format!("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'>{deep}</svg>");
+        let entry = |id: &str, svg: &str| {
+            format!(r#"{{"id":"{id}","name":"Test","program":"test-cli","args":[],"svg":"{svg}"}}"#)
+        };
+        let text = format!("[{},{}]", entry("one", &svg), entry("two", ""));
+        let agents = read(text.as_bytes()).unwrap();
+        assert_eq!(agents.len(), 2);
+        assert!(agents[0].icon.is_none() && agents[0].svg == svg);
+        // Adding one says what is wrong with it.
+        let error = parse(text.as_bytes(), Agent::validate).err().unwrap();
+        assert!(error.to_string().contains("SVG"), "{error}");
     }
 
     #[test]

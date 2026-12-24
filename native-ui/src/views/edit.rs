@@ -600,6 +600,7 @@ impl Views {
         };
         let original = document.original.borrow().clone();
         let mut revision = 0;
+        let picture = matches!(buffer, Buffer::Image(_));
         type Write = Box<dyn FnOnce(&Path, &Path) -> Result<Source, String> + Send>;
         let write: Write = match buffer {
             Buffer::Code(code) => {
@@ -631,7 +632,9 @@ impl Views {
                 .map_err(|e| msg("Cannot save {}. {}", &[&path.display(), &e]))?;
             let path = folder.join(name);
             let source = write(&folder, &path)?;
-            Ok::<_, String>((folder, path, source))
+            // The copy of a picture opens as a file of its own.
+            let inspection = (!picture).then(|| data::inspection(&source)).flatten();
+            Ok::<_, String>((folder, path, source, inspection.map(Arc::new)))
         });
         let focus = focus.clone();
         cx.spawn(async move |this, cx| {
@@ -642,7 +645,7 @@ impl Views {
             let warning = data::rewrite_warning(document.encoding.get());
             let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
-                let result = result.map(|(root, path, source)| {
+                let result = result.map(|(root, path, source, inspection)| {
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.
@@ -652,7 +655,7 @@ impl Views {
                             cx.emit(Kind::Editor);
                         }
                     } else {
-                        v.name_document(&focus, root, path, source, revision, cx);
+                        v.name_document(&focus, root, path, (source, inspection), revision, cx);
                     }
                 });
                 // Close the dialog before anything that waits for this save.

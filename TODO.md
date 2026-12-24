@@ -34,7 +34,9 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [ ] Let the default Bash and Zsh tabs mark prompts and commands with OSC 133, so that `gladterm terminal run` and `gladterm events` know exit codes. Leave the shell files of the user alone.
 - [ ] Allow several custom keys for one action.
-- [ ] Add tab colors, duplicate tab and reopen closed tab, each with a command.
+- [x] Add [tab colors, duplicate tab and reopen closed tab](docs/guide/workspace.md#arrange-tabs-and-panes), each with a command.
+- [ ] Let `gladterm tab reopen` open an older local tab when the tab closed last belongs to another host. It refuses now.
+- [ ] Run the desktop test for hosts, `native-ui/tests/hosts.py`, in CI with a private SSH server as in `tests/ssh_tunnel.py`. It covers the SSH connection of a closed and reopened tab.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
 - [ ] Answer the permission question of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
 
@@ -43,12 +45,16 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Package Flatpak and Snap for Linux x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs under each permission model.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
-- [ ] Beta terminal protocols include SIXEL, OSC 99, SGR pixel mouse, Kitty animation and Unicode placeholders.
+- [x] Show [SIXEL, Kitty animations and Unicode placeholders](docs/guide/terminal.md#show-pictures) in the terminal.
+- [ ] Add OSC 99 notifications and the SGR pixel mouse.
+- [ ] Compare the speed of plain text output before and after the picture protocols.
+- [ ] Decide whether [NOTICE.md](NOTICE.md) names Kitty's `rowcolumn-diacritics.txt`.
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
 - [x] Support [indentation-based code folding](docs/guide/editing.md#fold-code-in-the-file-editor) without an LSP. Verify nested blocks, navigation, selection and editing in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
 - [ ] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
-- [ ] Expose terminal text, selection, Chat messages, composer and status to assistive technology. Check real announcements during updates without reading hidden or sensitive content.
+- [x] Expose terminal text, selection, Chat messages, composer and status to [assistive technology](docs/guide/terminal.md#use-a-screen-reader).
+- [ ] Have a person use GladTerm with Orca on a real desktop. Check the announcements during updates and that no hidden or sensitive content is read.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.
 - [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
 - [ ] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts under concurrent use. Verify explicit ownership before every automated write.

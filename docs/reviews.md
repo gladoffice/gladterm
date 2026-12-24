@@ -26,6 +26,33 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Pictures in the terminal
+
+| | |
+|---|---|
+| Code read | `feature/graphics` from `066369d2`, before the fixes in `89847832` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 3 |
+| Outcome | The author fixed all three in `89847832`, which limits the work and memory for pictures and keeps pictures that a program sends ahead. The merge into `integrate/beta` was not reviewed. |
+
+### 2026-12-24 · Screen readers
+
+| | |
+|---|---|
+| Code read | `feature/assistive` from `066369d2`, before the fixes in `226383d4` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 7 |
+| Outcome | The author fixed all of them in `226383d4`. The new Chat and echo tests fail with the older programs. Nobody has tried Orca on a real desktop yet. The merge into `integrate/beta` was not reviewed. |
+
+### 2026-12-24 · Tab colors, copies and closed tabs
+
+| | |
+|---|---|
+| Code read | `feature/tab-tools` from `066369d2`, before the fixes in `5ad68ff2` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 7, two of them serious. A closed tab kept its SSH connection, and an agent that the user had quit came back. |
+| Outcome | The author fixed all of them in `5ad68ff2`. Two extended desktop tests failed as reported with the older programs. The branch was merged as one commit. Its link to agents that run as their original program was added during the merge and not reviewed. |
+
 ### 2026-12-24 · The last changes before alpha.1
 
 | | |

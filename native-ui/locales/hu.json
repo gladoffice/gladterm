@@ -1160,6 +1160,7 @@
   "Show sessions": "Munkamenetek megjelenítése",
   "Show sidebar": "Oldalsáv megjelenítése",
   "Show the folders as a tree in Files.": "A mappák megjelenítése faként a Fájlok panelen.",
+  "Showing the newest {} matches. Refine your search.": "A legújabb {} találat jelenik meg. Pontosítsa a keresést.",
   "Showing the first {} matches. Refine your search.": "Az első {} találat jelenik meg. Pontosítsa a keresést.",
   "Shrink this pane at the closest horizontal divider.": "A panel kicsinyítése a legközelebbi vízszintes elválasztónál.",
   "Shrink this pane at the closest vertical divider.": "A panel kicsinyítése a legközelebbi függőleges elválasztónál.",
@@ -1652,5 +1653,7 @@
   "Today": "Ma",
   "Last 7 days": "Elmúlt 7 nap",
   "Last 30 days": "Elmúlt 30 nap",
-  "Last 12 months": "Elmúlt 12 hónap"
+  "Last 12 months": "Elmúlt 12 hónap",
+  "Last inputs and filters of the search window": "A keresőablak legutóbbi bevitelei és szűrői",
+  "Inputs and filters were reset.": "A bevitelek és a szűrők visszaállítva."
 }

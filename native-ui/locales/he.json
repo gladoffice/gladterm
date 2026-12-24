@@ -1160,6 +1160,7 @@
   "Show sessions": "הצגת הפעלות",
   "Show sidebar": "הצגת סרגל הצד",
   "Show the folders as a tree in Files.": "הצגת התיקיות כעץ בקבצים.",
+  "Showing the newest {} matches. Refine your search.": "מוצגות {} ההתאמות החדשות ביותר. כדאי למקד את החיפוש.",
   "Showing the first {} matches. Refine your search.": "מוצגות {} ההתאמות הראשונות. כדאי למקד את החיפוש.",
   "Shrink this pane at the closest horizontal divider.": "הקטנת החלונית באמצעות המחיצה האופקית הקרובה.",
   "Shrink this pane at the closest vertical divider.": "הקטנת החלונית באמצעות המחיצה האנכית הקרובה.",
@@ -1652,5 +1653,7 @@
   "Today": "היום",
   "Last 7 days": "7 הימים האחרונים",
   "Last 30 days": "30 הימים האחרונים",
-  "Last 12 months": "12 החודשים האחרונים"
+  "Last 12 months": "12 החודשים האחרונים",
+  "Last inputs and filters of the search window": "הקלט והמסננים האחרונים של חלון החיפוש",
+  "Inputs and filters were reset.": "הקלט והמסננים אופסו."
 }

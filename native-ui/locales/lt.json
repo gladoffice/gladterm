@@ -1160,6 +1160,7 @@
   "Show sessions": "Rodyti seansus",
   "Show sidebar": "Rodyti šoninę juostą",
   "Show the folders as a tree in Files.": "Rodyti aplankus kaip medį srityje „Failai“.",
+  "Showing the newest {} matches. Refine your search.": "Rodomi naujausi {} atitikmenys. Patikslinkite paiešką.",
   "Showing the first {} matches. Refine your search.": "Rodomi pirmieji {} atitikmenys. Patikslinkite paiešką.",
   "Shrink this pane at the closest horizontal divider.": "Sumažinkite srities aukštį ties artimiausia horizontalia skiriamąja linija.",
   "Shrink this pane at the closest vertical divider.": "Sumažinkite srities plotį ties artimiausia vertikalia skiriamąja linija.",
@@ -1652,5 +1653,7 @@
   "Today": "Šiandien",
   "Last 7 days": "Paskutinės 7 dienos",
   "Last 30 days": "Paskutinės 30 dienų",
-  "Last 12 months": "Paskutiniai 12 mėnesių"
+  "Last 12 months": "Paskutiniai 12 mėnesių",
+  "Last inputs and filters of the search window": "Paskutinės paieškos lango įvestys ir filtrai",
+  "Inputs and filters were reset.": "Įvestys ir filtrai atkurti į pradinius."
 }

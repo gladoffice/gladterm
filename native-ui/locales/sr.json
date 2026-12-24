@@ -1160,6 +1160,7 @@
   "Show sessions": "Прикажи сесије",
   "Show sidebar": "Прикажи бочну траку",
   "Show the folders as a tree in Files.": "Прикажи фасцикле као стабло у панелу Датотеке.",
+  "Showing the newest {} matches. Refine your search.": "Приказано је најновијих {} подударања. Сузите претрагу.",
   "Showing the first {} matches. Refine your search.": "Приказано је првих {} подударања. Сузите претрагу.",
   "Shrink this pane at the closest horizontal divider.": "Смањите панел померањем најближег водоравног разделника.",
   "Shrink this pane at the closest vertical divider.": "Смањите панел померањем најближег усправног разделника.",
@@ -1652,5 +1653,7 @@
   "Today": "Данас",
   "Last 7 days": "Последњих 7 дана",
   "Last 30 days": "Последњих 30 дана",
-  "Last 12 months": "Последњих 12 месеци"
+  "Last 12 months": "Последњих 12 месеци",
+  "Last inputs and filters of the search window": "Последњи уноси и филтери прозора за претрагу",
+  "Inputs and filters were reset.": "Уноси и филтери су враћени на подразумевано."
 }

@@ -937,7 +937,7 @@ impl Tabs {
         }
         let focus = order.focus;
         let preset = Preset {
-            query: query.clone(),
+            query,
             folder: directory.map(|path| path.0),
             glob,
             names,
@@ -964,8 +964,15 @@ impl Tabs {
                 if tabs.search.window().is_none() && !focus {
                     return Err(Failure::missing("The search window closed."));
                 }
+                // Without any option the section shows its last inputs.
+                let given = preset != Preset::default();
+                let mut preset = preset;
+                if given && preset.folder.is_none() {
+                    preset.folder = Some(tabs.project_root(cx).display().to_string());
+                }
                 let request = match (section, edits) {
                     (_, Some(FilePath(path))) => Request::Related(path.into()),
+                    (Section::Terminals, _) if given => Request::Terminal,
                     (Section::Terminals, _) => Request::Section(Cmd::Search),
                     (Section::Files, _) => Request::Section(Cmd::FileSearch),
                     (Section::Conversations, _) => Request::Section(Cmd::HistorySearch),
@@ -978,14 +985,21 @@ impl Tabs {
                     focus,
                     Box::new(move |search, w, cx| {
                         match &mut search.section {
-                            Shows::Find(find) => find.preset(query, case, regex, all, cx),
+                            Shows::Find(find) if given => {
+                                find.preset(preset.query, case, regex, all, cx);
+                            }
                             Shows::Project(project) if !related => {
-                                project.preset(preset, cx);
+                                if given {
+                                    project.preset(preset, cx);
+                                }
                                 if let Some(hit) = hit {
                                     project.open_conversation(hit, w, cx);
                                 }
                             }
                             _ => {}
+                        }
+                        if given {
+                            search.borrow(cx);
                         }
                         let _ = done.try_send(());
                     }),

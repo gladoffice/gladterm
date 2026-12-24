@@ -1160,6 +1160,7 @@
   "Show sessions": "Показати сеанси",
   "Show sidebar": "Показати бічну панель",
   "Show the folders as a tree in Files.": "Показати теки деревом на панелі «Файли».",
+  "Showing the newest {} matches. Refine your search.": "Показано найновіші {} збігів. Уточніть пошук.",
   "Showing the first {} matches. Refine your search.": "Показано перші {} збігів. Уточніть пошук.",
   "Shrink this pane at the closest horizontal divider.": "Зменшити панель, пересунувши найближчий горизонтальний роздільник.",
   "Shrink this pane at the closest vertical divider.": "Зменшити панель, пересунувши найближчий вертикальний роздільник.",
@@ -1652,5 +1653,7 @@
   "Today": "Сьогодні",
   "Last 7 days": "Останні 7 днів",
   "Last 30 days": "Останні 30 днів",
-  "Last 12 months": "Останні 12 місяців"
+  "Last 12 months": "Останні 12 місяців",
+  "Last inputs and filters of the search window": "Останні введені дані та фільтри вікна пошуку",
+  "Inputs and filters were reset.": "Введені дані та фільтри скинуто."
 }

@@ -1160,6 +1160,7 @@
   "Show sessions": "แสดงเซสชัน",
   "Show sidebar": "แสดงแถบด้านข้าง",
   "Show the folders as a tree in Files.": "แสดงโฟลเดอร์แบบต้นไม้ในช่องไฟล์",
+  "Showing the newest {} matches. Refine your search.": "แสดงผลการค้นหาล่าสุด {} รายการ ลองระบุคำค้นให้เจาะจงขึ้น",
   "Showing the first {} matches. Refine your search.": "แสดงผลการค้นหา {} รายการแรก ลองระบุคำค้นให้เจาะจงขึ้น",
   "Shrink this pane at the closest horizontal divider.": "ย่อช่องนี้ที่ตัวแบ่งแนวนอนที่ใกล้ที่สุด",
   "Shrink this pane at the closest vertical divider.": "ย่อช่องนี้ที่ตัวแบ่งแนวตั้งที่ใกล้ที่สุด",
@@ -1652,5 +1653,7 @@
   "Today": "วันนี้",
   "Last 7 days": "7 วันที่ผ่านมา",
   "Last 30 days": "30 วันที่ผ่านมา",
-  "Last 12 months": "12 เดือนที่ผ่านมา"
+  "Last 12 months": "12 เดือนที่ผ่านมา",
+  "Last inputs and filters of the search window": "ข้อความที่ป้อนและตัวกรองล่าสุดของหน้าต่างค้นหา",
+  "Inputs and filters were reset.": "รีเซ็ตข้อความที่ป้อนและตัวกรองแล้ว"
 }

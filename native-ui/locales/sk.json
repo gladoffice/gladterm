@@ -1160,6 +1160,7 @@
   "Show sessions": "Zobraziť relácie",
   "Show sidebar": "Zobraziť bočný panel",
   "Show the folders as a tree in Files.": "Zobraziť v paneli Súbory priečinky ako strom.",
+  "Showing the newest {} matches. Refine your search.": "Zobrazuje sa {} najnovších zhôd. Spresnite vyhľadávanie.",
   "Showing the first {} matches. Refine your search.": "Zobrazuje sa prvých {} zhôd. Spresnite vyhľadávanie.",
   "Shrink this pane at the closest horizontal divider.": "Zmenšiť panel posunutím najbližšieho vodorovného predelu.",
   "Shrink this pane at the closest vertical divider.": "Zmenšiť panel posunutím najbližšieho zvislého predelu.",
@@ -1652,5 +1653,7 @@
   "Today": "Dnes",
   "Last 7 days": "Posledných 7 dní",
   "Last 30 days": "Posledných 30 dní",
-  "Last 12 months": "Posledných 12 mesiacov"
+  "Last 12 months": "Posledných 12 mesiacov",
+  "Last inputs and filters of the search window": "Posledné zadania a filtre okna hľadania",
+  "Inputs and filters were reset.": "Zadania a filtre boli obnovené na predvolené."
 }

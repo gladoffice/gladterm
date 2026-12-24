@@ -1160,6 +1160,7 @@
   "Show sessions": "セッションを表示",
   "Show sidebar": "サイドバーを表示",
   "Show the folders as a tree in Files.": "ファイルペインにフォルダーをツリーで表示します。",
+  "Showing the newest {} matches. Refine your search.": "最新の{}件を表示しています。検索条件を絞り込んでください。",
   "Showing the first {} matches. Refine your search.": "最初の{}件を表示しています。検索条件を絞り込んでください。",
   "Shrink this pane at the closest horizontal divider.": "最も近い横の仕切りを動かしてこのペインを縮めます。",
   "Shrink this pane at the closest vertical divider.": "最も近い縦の仕切りを動かしてこのペインを縮めます。",
@@ -1652,5 +1653,7 @@
   "Today": "今日",
   "Last 7 days": "過去7日間",
   "Last 30 days": "過去30日間",
-  "Last 12 months": "過去12か月"
+  "Last 12 months": "過去12か月",
+  "Last inputs and filters of the search window": "検索ウィンドウの前回の入力とフィルター",
+  "Inputs and filters were reset.": "入力とフィルターをリセットしました。"
 }

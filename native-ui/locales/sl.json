@@ -1160,6 +1160,7 @@
   "Show sessions": "Pokaži seje",
   "Show sidebar": "Prikaži stransko vrstico",
   "Show the folders as a tree in Files.": "Pokaži mape kot drevo v podoknu Datoteke.",
+  "Showing the newest {} matches. Refine your search.": "Prikazanih je najnovejših {} zadetkov. Zožite iskanje.",
   "Showing the first {} matches. Refine your search.": "Prikazanih je prvih {} zadetkov. Zožite iskanje.",
   "Shrink this pane at the closest horizontal divider.": "Zmanjšajte podokno pri najbližji vodoravni ločnici.",
   "Shrink this pane at the closest vertical divider.": "Zmanjšajte podokno pri najbližji navpični ločnici.",
@@ -1652,5 +1653,7 @@
   "Today": "Danes",
   "Last 7 days": "Zadnjih 7 dni",
   "Last 30 days": "Zadnjih 30 dni",
-  "Last 12 months": "Zadnjih 12 mesecev"
+  "Last 12 months": "Zadnjih 12 mesecev",
+  "Last inputs and filters of the search window": "Zadnji vnosi in filtri iskalnega okna",
+  "Inputs and filters were reset.": "Vnosi in filtri so ponastavljeni."
 }

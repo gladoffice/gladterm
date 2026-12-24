@@ -1160,6 +1160,7 @@
   "Show sessions": "세션 보기",
   "Show sidebar": "사이드바 표시",
   "Show the folders as a tree in Files.": "파일 창 영역에 폴더를 트리로 표시합니다.",
+  "Showing the newest {} matches. Refine your search.": "최신 일치 항목 {}개를 표시합니다. 검색 조건을 좁혀 보세요.",
   "Showing the first {} matches. Refine your search.": "처음 {}개의 일치 항목을 표시합니다. 검색 조건을 좁혀 보세요.",
   "Shrink this pane at the closest horizontal divider.": "가장 가까운 가로 구분선을 옮겨 이 창 영역을 줄입니다.",
   "Shrink this pane at the closest vertical divider.": "가장 가까운 세로 구분선을 옮겨 이 창 영역을 줄입니다.",
@@ -1652,5 +1653,7 @@
   "Today": "오늘",
   "Last 7 days": "지난 7일",
   "Last 30 days": "지난 30일",
-  "Last 12 months": "지난 12개월"
+  "Last 12 months": "지난 12개월",
+  "Last inputs and filters of the search window": "검색 창의 마지막 입력 및 필터",
+  "Inputs and filters were reset.": "입력과 필터를 초기화했습니다."
 }

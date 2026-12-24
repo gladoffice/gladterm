@@ -1160,6 +1160,7 @@
   "Show sessions": "نمایش نشست‌ها",
   "Show sidebar": "نمایش نوار کناری",
   "Show the folders as a tree in Files.": "نمایش پوشه‌ها به‌صورت درخت در پرونده‌ها.",
+  "Showing the newest {} matches. Refine your search.": "{} مورد منطبق جدیدتر نمایش داده می‌شود. جستجو را دقیق‌تر کنید.",
   "Showing the first {} matches. Refine your search.": "{} مورد منطبق اول نمایش داده می‌شود. جستجو را دقیق‌تر کنید.",
   "Shrink this pane at the closest horizontal divider.": "این قاب را از نزدیک‌ترین جداکنندهٔ افقی کوچک کنید.",
   "Shrink this pane at the closest vertical divider.": "این قاب را از نزدیک‌ترین جداکنندهٔ عمودی کوچک کنید.",
@@ -1652,5 +1653,7 @@
   "Today": "امروز",
   "Last 7 days": "7 روز گذشته",
   "Last 30 days": "30 روز گذشته",
-  "Last 12 months": "12 ماه گذشته"
+  "Last 12 months": "12 ماه گذشته",
+  "Last inputs and filters of the search window": "آخرین ورودی‌ها و پالایه‌های پنجرهٔ جستجو",
+  "Inputs and filters were reset.": "ورودی‌ها و پالایه‌ها بازنشانی شدند."
 }

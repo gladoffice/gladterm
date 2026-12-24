@@ -1160,6 +1160,7 @@
   "Show sessions": "সেশন দেখুন",
   "Show sidebar": "সাইডবার দেখান",
   "Show the folders as a tree in Files.": "ফাইল প্যানে ফোল্ডার ট্রি হিসেবে দেখান।",
+  "Showing the newest {} matches. Refine your search.": "সবচেয়ে নতুন {}টি মিল দেখানো হচ্ছে। আরও নির্দিষ্ট করে খুঁজুন।",
   "Showing the first {} matches. Refine your search.": "প্রথম {}টি মিল দেখানো হচ্ছে। আরও নির্দিষ্ট করে খুঁজুন।",
   "Shrink this pane at the closest horizontal divider.": "নিকটতম অনুভূমিক বিভাজকের দিকে এই প্যান ছোট করুন।",
   "Shrink this pane at the closest vertical divider.": "নিকটতম উল্লম্ব বিভাজকের দিকে এই প্যান ছোট করুন।",
@@ -1652,5 +1653,7 @@
   "Today": "আজ",
   "Last 7 days": "গত 7 দিন",
   "Last 30 days": "গত 30 দিন",
-  "Last 12 months": "গত 12 মাস"
+  "Last 12 months": "গত 12 মাস",
+  "Last inputs and filters of the search window": "অনুসন্ধান উইন্ডোর সর্বশেষ ইনপুট ও ফিল্টার",
+  "Inputs and filters were reset.": "ইনপুট ও ফিল্টার রিসেট করা হয়েছে।"
 }

@@ -1160,6 +1160,7 @@
   "Show sessions": "Kuva seansid",
   "Show sidebar": "Kuva külgriba",
   "Show the folders as a tree in Files.": "Näita paanil Failid kaustu puuna.",
+  "Showing the newest {} matches. Refine your search.": "Kuvatakse {} uusimat vastet. Täpsusta otsingut.",
   "Showing the first {} matches. Refine your search.": "Kuvatakse esimesed {} vastet. Täpsusta otsingut.",
   "Shrink this pane at the closest horizontal divider.": "Kahanda paani lähima rõhtse eraldaja juurest.",
   "Shrink this pane at the closest vertical divider.": "Kahanda paani lähima püstise eraldaja juurest.",
@@ -1652,5 +1653,7 @@
   "Today": "Täna",
   "Last 7 days": "Viimased 7 päeva",
   "Last 30 days": "Viimased 30 päeva",
-  "Last 12 months": "Viimased 12 kuud"
+  "Last 12 months": "Viimased 12 kuud",
+  "Last inputs and filters of the search window": "Otsinguakna viimased sisestused ja filtrid",
+  "Inputs and filters were reset.": "Sisestused ja filtrid on lähtestatud."
 }

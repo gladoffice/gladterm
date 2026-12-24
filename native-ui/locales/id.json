@@ -1160,6 +1160,7 @@
   "Show sessions": "Tampilkan sesi",
   "Show sidebar": "Tampilkan panel samping",
   "Show the folders as a tree in Files.": "Tampilkan folder sebagai pohon di Berkas.",
+  "Showing the newest {} matches. Refine your search.": "Menampilkan {} kecocokan terbaru. Persempit pencarian Anda.",
   "Showing the first {} matches. Refine your search.": "Menampilkan {} kecocokan pertama. Persempit pencarian Anda.",
   "Shrink this pane at the closest horizontal divider.": "Perkecil panel ini pada pembatas horizontal terdekat.",
   "Shrink this pane at the closest vertical divider.": "Perkecil panel ini pada pembatas vertikal terdekat.",
@@ -1652,5 +1653,7 @@
   "Today": "Hari ini",
   "Last 7 days": "7 hari terakhir",
   "Last 30 days": "30 hari terakhir",
-  "Last 12 months": "12 bulan terakhir"
+  "Last 12 months": "12 bulan terakhir",
+  "Last inputs and filters of the search window": "Masukan dan filter terakhir jendela pencarian",
+  "Inputs and filters were reset.": "Masukan dan filter telah direset."
 }

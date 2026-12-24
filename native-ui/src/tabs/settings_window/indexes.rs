@@ -25,6 +25,8 @@ pub(super) struct Indexes {
     contents: bool,
     job: Option<(CancelOnDrop, Task<()>)>,
     error: Option<String>,
+    /// The remembered inputs of the search window were just reset.
+    reset: bool,
     scroll: ScrollHandle,
 }
 
@@ -36,6 +38,7 @@ impl Indexes {
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
         self.error = None;
+        self.reset = false;
         let work = cx.background_spawn(async move {
             let result = match action {
                 Some(action) => manager::apply(action, &flag),
@@ -110,8 +113,26 @@ impl Indexes {
             .when_some(self.error.clone(), |card, error| {
                 card.child(div().text_color(rgb(ui.error)).child(error))
             });
+        let remembered = row()
+            .flex_wrap()
+            .id("search-memory")
+            .child(heading("Last inputs and filters of the search window"))
+            .when(self.reset, |row| {
+                row.child(
+                    div()
+                        .id("search-memory-reset")
+                        .role(Role::Status)
+                        .text_color(rgb(ui.link))
+                        .child(tr("Inputs and filters were reset.")),
+                )
+            })
+            .child(
+                button(cx, ui, tr("Reset"))
+                    .tooltip(tip(shortcut("Alt+R")))
+                    .on_click(cx.listener(|s, _, _, cx| s.reset_searches(cx))),
+            );
         let Some(data) = &self.catalog else {
-            return card;
+            return card.child(remembered);
         };
         let mut body = div()
             .id("search-indexes")
@@ -283,6 +304,7 @@ impl Indexes {
         }
         card.child(body)
             .children(crate::scrollbar::vertical(&self.scroll, cx))
+            .child(remembered)
     }
 
     fn cancel(&self, cx: &mut Context<SettingsWindow>) {
@@ -322,12 +344,20 @@ impl SettingsWindow {
             self.indexes.run(None, cx);
         } else if mods == Modifiers::secondary_key(cx) && key == "v" {
             self.index_action("paste", w, cx);
+        } else if alt_key(e) == Some("r") {
+            self.reset_searches(cx);
         } else if let Some(key) = alt_key(e) {
             self.index_action(key, w, cx);
         } else {
             return;
         }
         cx.stop_propagation();
+    }
+
+    fn reset_searches(&mut self, cx: &mut Context<Self>) {
+        crate::tabs::search_window::memory::reset(cx);
+        self.indexes.reset = true;
+        cx.notify();
     }
 
     fn index_action(&mut self, key: &str, w: &mut Window, cx: &mut Context<Self>) {

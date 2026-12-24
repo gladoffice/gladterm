@@ -1160,6 +1160,7 @@
   "Show sessions": "Rādīt sesijas",
   "Show sidebar": "Rādīt sānjoslu",
   "Show the folders as a tree in Files.": "Rādīt mapes kā koku rūtī Datnes.",
+  "Showing the newest {} matches. Refine your search.": "Tiek rādītas jaunākās {} atbilstības. Precizējiet meklējumu.",
   "Showing the first {} matches. Refine your search.": "Tiek rādītas pirmās {} atbilstības. Precizējiet meklējumu.",
   "Shrink this pane at the closest horizontal divider.": "Samaziniet rūti pie tuvākā horizontālā atdalītāja.",
   "Shrink this pane at the closest vertical divider.": "Samaziniet rūti pie tuvākā vertikālā atdalītāja.",
@@ -1652,5 +1653,7 @@
   "Today": "Šodien",
   "Last 7 days": "Pēdējās 7 dienas",
   "Last 30 days": "Pēdējās 30 dienas",
-  "Last 12 months": "Pēdējie 12 mēneši"
+  "Last 12 months": "Pēdējie 12 mēneši",
+  "Last inputs and filters of the search window": "Meklēšanas loga pēdējās ievades un filtri",
+  "Inputs and filters were reset.": "Ievades un filtri ir atiestatīti."
 }

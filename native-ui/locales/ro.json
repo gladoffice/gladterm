@@ -1160,6 +1160,7 @@
   "Show sessions": "Afișează sesiunile",
   "Show sidebar": "Afișează bara laterală",
   "Show the folders as a tree in Files.": "Arată dosarele ca arbore în Fișiere.",
+  "Showing the newest {} matches. Refine your search.": "Se afișează cele mai noi {} potriviri. Restrânge căutarea.",
   "Showing the first {} matches. Refine your search.": "Se afișează primele {} potriviri. Restrânge căutarea.",
   "Shrink this pane at the closest horizontal divider.": "Micșorează panoul la cel mai apropiat separator orizontal.",
   "Shrink this pane at the closest vertical divider.": "Micșorează panoul la cel mai apropiat separator vertical.",
@@ -1652,5 +1653,7 @@
   "Today": "Astăzi",
   "Last 7 days": "Ultimele 7 zile",
   "Last 30 days": "Ultimele 30 de zile",
-  "Last 12 months": "Ultimele 12 luni"
+  "Last 12 months": "Ultimele 12 luni",
+  "Last inputs and filters of the search window": "Ultimele texte introduse și filtre ale ferestrei de căutare",
+  "Inputs and filters were reset.": "Textele introduse și filtrele au fost resetate."
 }

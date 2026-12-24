@@ -132,15 +132,13 @@ def exercise(api):
         # A session number can also select an inactive split inside a named tab.
         x("key", "ctrl+alt+p")
         title(wid, "Find")
-        x("key", "alt+a")
-        x("type", "1")
+        x("type", "1")  # Search still covers all sessions.
         copied("服务端")
         pick(wid, "Session 1 · 服务端")
         x("key", "ctrl+alt+p")
         title(wid, "Find")
         sleep(0.2)
         screen().save("native-ui/target/tab-search.png")
-        x("key", "alt+a")
         x("type", "bUiLd")
         pick(wid, "Session 3 · Build")
         for sid in (1, 2, 3):
@@ -165,7 +163,8 @@ def exercise(api):
         title(wid, "Session 3 · Build")
         x("key", "ctrl+alt+p")
         title(wid, "Find")
-        x("key", "alt+a", "Down", "Up")
+        # The last query is selected and all sessions stay checked.
+        x("key", "BackSpace", "Down", "Up")
         pick(wid, "Session 1 · 服务端")
         x("windowsize", wid, 940, 866)
         x("key", "ctrl+shift+w")

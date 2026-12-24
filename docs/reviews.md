@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Filters and memory of the search window
+
+| | |
+|---|---|
+| Code read | The merge of `10486f92` and `e965e91e` against `fd1ece85`: the order and filters of AI conversations, the remembered inputs of all sections, the scope button, the clear button and the reset in Settings |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations and the test changes in `c9d5b459`. The rest of `find.rs`, `editor.rs`, `tabs/control/search.rs` and `project/conversation.rs` was read in parts. |
+| Findings | No P0 or P1, 3 P2 and 4 lower, read from the code. Examples: a search from the command line could stay in the current conversation, and two GladTerm processes could overwrite each other's memory and undo a reset. |
+| Outcome | All fixed in the same merge. |
+
 ### 2026-12-24 · All code without a review, and the fixes that followed
 
 | | |

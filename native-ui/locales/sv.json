@@ -1160,6 +1160,7 @@
   "Show sessions": "Visa sessioner",
   "Show sidebar": "Visa sidofält",
   "Show the folders as a tree in Files.": "Visa mapparna som ett träd i Filer.",
+  "Showing the newest {} matches. Refine your search.": "Visar de senaste {} träffarna. Begränsa sökningen.",
   "Showing the first {} matches. Refine your search.": "Visar de första {} träffarna. Begränsa sökningen.",
   "Shrink this pane at the closest horizontal divider.": "Förminska panelen vid den närmaste vågräta avdelaren.",
   "Shrink this pane at the closest vertical divider.": "Förminska panelen vid den närmaste lodräta avdelaren.",
@@ -1652,5 +1653,7 @@
   "Today": "I dag",
   "Last 7 days": "Senaste 7 dagarna",
   "Last 30 days": "Senaste 30 dagarna",
-  "Last 12 months": "Senaste 12 månaderna"
+  "Last 12 months": "Senaste 12 månaderna",
+  "Last inputs and filters of the search window": "Senaste inmatningar och filter i sökfönstret",
+  "Inputs and filters were reset.": "Inmatningar och filter har återställts."
 }

@@ -1160,6 +1160,7 @@
   "Show sessions": "顯示會話",
   "Show sidebar": "顯示側邊欄",
   "Show the folders as a tree in Files.": "在檔案窗格中以樹形顯示資料夾。",
+  "Showing the newest {} matches. Refine your search.": "僅顯示最新的{}項匹配。請縮小搜尋範圍。",
   "Showing the first {} matches. Refine your search.": "僅顯示前{}項匹配。請縮小搜尋範圍。",
   "Shrink this pane at the closest horizontal divider.": "移動最近的橫向分隔線，減小當前窗格的高度。",
   "Shrink this pane at the closest vertical divider.": "移動最近的豎向分隔線，縮窄當前窗格。",
@@ -1652,5 +1653,7 @@
   "Today": "今天",
   "Last 7 days": "最近7天",
   "Last 30 days": "最近30天",
-  "Last 12 months": "最近12個月"
+  "Last 12 months": "最近12個月",
+  "Last inputs and filters of the search window": "搜尋視窗上次的輸入和篩選條件",
+  "Inputs and filters were reset.": "已重置輸入和篩選條件。"
 }

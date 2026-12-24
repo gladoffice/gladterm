@@ -3,9 +3,10 @@ mod conversation;
 mod current;
 mod filters;
 mod location;
+mod memory;
 use super::{
     Tabs,
-    search_window::{SearchWindow, Section},
+    search_window::{SearchWindow, Section, search_field},
 };
 use crate::{
     chat_view::{Draft, TextEdit},
@@ -28,6 +29,8 @@ use gpui::{
     UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
 };
 use location::Location;
+pub(super) use memory::Saved;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -80,7 +83,8 @@ enum Update {
     Limited,
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 struct Flags {
     case: bool,
     word: bool,
@@ -92,7 +96,7 @@ struct Flags {
 }
 
 /// A search from the command line.
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub(super) struct Preset {
     pub query: Option<String>,
     pub folder: Option<String>,
@@ -124,6 +128,8 @@ pub(super) struct Search {
     location: Location,
     /// The conversation being searched instead of a folder.
     current: Option<Current>,
+    /// The remembered choice is the current conversation, but no Chat was open.
+    absent: bool,
     glob: Entity<Draft>,
     filters: Filters,
     bar: filters::Bar,
@@ -600,6 +606,7 @@ impl Search {
     fn search_all(&mut self, all: bool, cx: &mut Context<SearchWindow>) {
         self.flags.all = all;
         self.current = None;
+        self.absent = false;
         self.refresh(true, cx);
     }
 
@@ -616,8 +623,11 @@ impl Search {
             return;
         }
         if self.terms[1] != terms[1] {
-            self.location.edited(&terms[1]);
-            self.reset_index();
+            if self.location.edited(&terms[1]) {
+                self.reset_index();
+            } else {
+                self.index_status.clear();
+            }
         }
         self.complete = false;
         self.terms = terms;
@@ -765,10 +775,12 @@ impl Search {
                         match update {
                             Update::Rows(rows) => panel.add(rows, limit, cx),
                             Update::Limited => {
-                                panel.status = msg(
-                                    "Showing the first {} matches. Refine your search.",
-                                    &[&limit],
-                                )
+                                let text = if scope == Scope::History {
+                                    "Showing the newest {} matches. Refine your search."
+                                } else {
+                                    "Showing the first {} matches. Refine your search."
+                                };
+                                panel.status = msg(text, &[&limit])
                             }
                             Update::End(Ok((skipped, indexed))) => {
                                 panel.complete = true;
@@ -900,7 +912,11 @@ impl Search {
 }
 
 impl Search {
+    /// The caller brings its own scope, also if the window follows a terminal.
     pub(super) fn preset(&mut self, preset: Preset, cx: &mut Context<SearchWindow>) {
+        self.current = None;
+        self.absent = false;
+        self.location = Location::default();
         self.flags = Flags {
             case: preset.case,
             word: preset.word,
@@ -911,13 +927,17 @@ impl Search {
             indexed: preset.indexed,
         };
         self.set_filters(Filters::default(), cx);
-        if preset.names {
-            self.scope = Scope::Names;
+        if self.scope != Scope::History {
+            self.scope = if preset.names {
+                Scope::Names
+            } else {
+                Scope::Contents
+            };
         }
         for (field, text) in [
             (&self.input, preset.query),
             (&self.folder, preset.folder),
-            (&self.glob, preset.glob),
+            (&self.glob, Some(preset.glob.unwrap_or_default())),
         ] {
             if let Some(text) = text {
                 field.update(cx, |field, cx| field.set_text(text, cx));
@@ -931,32 +951,23 @@ impl Search {
         }
     }
 
-    /// Move between files and conversations with the same query and folder.
-    pub(super) fn switch(&mut self, mode: Cmd, cx: &mut Context<SearchWindow>) {
-        self.scope = Scope::opening(mode);
-        self.related = None;
-        self.current = None;
-        self.flags = Flags::default();
-        self.replace = false;
-        self.reset_index();
-        self.refresh(true, cx);
-    }
-
     pub(super) fn new(
         mode: Cmd,
         related: Option<PathBuf>,
+        saved: &Saved,
         tabs: &Entity<Tabs>,
         cx: &mut Context<SearchWindow>,
     ) -> Self {
-        let root = tabs.read(cx).project_root(cx);
-        let folder = cx.new(|cx| {
-            let mut field = Draft::field(tr("Folder path"), tr("Enter a local folder path."), cx);
-            field.set_text(root.display().to_string(), cx);
-            field
-        });
-        let input = cx.new(|cx| Draft::field(tr("Search"), tr("Search"), cx));
-        let glob = cx.new(|cx| Draft::field(tr("File pattern"), tr("File pattern"), cx));
-        let bar = filters::Bar::new(cx);
+        let (root, waiting) = saved.start(tabs.read(cx), cx);
+        let hint = tr("Enter a local folder path.");
+        let folder = search_field("Folder path", hint, &root, cx);
+        let input = search_field("Search", tr("Search"), &saved.query, cx);
+        let glob = search_field("File pattern", tr("File pattern"), &saved.glob, cx);
+        let replacement = search_field("Replace", tr("Replace"), &saved.replacement, cx);
+        replacement.update(cx, |field, _| field.keep_breaks = true);
+        let bar = filters::Bar::new(&saved.filters.session, cx);
+        // Nothing here searches for it, but the window remembers it.
+        let replaced = cx.observe(&replacement, |_, _, cx| cx.notify());
         let subscriptions = [&input, &folder, &glob, &bar.session].map(|field| {
             cx.observe(field, |search, _, cx| {
                 if let Section::Project(p) = &mut search.section {
@@ -967,16 +978,13 @@ impl Search {
         let mut p = Self {
             input,
             folder,
-            location: Default::default(),
+            location: Location::waiting(waiting.filter(|_| related.is_none())),
             current: None,
+            absent: false,
             glob,
-            filters: Default::default(),
+            filters: saved.filters.clone(),
             bar,
-            replacement: cx.new(|cx| {
-                let mut field = Draft::field(tr("Replace"), tr("Replace"), cx);
-                field.keep_breaks = true;
-                field
-            }),
+            replacement,
             replace: false,
             review: None,
             complete: false,
@@ -984,11 +992,15 @@ impl Search {
             indexing: None,
             index_status: String::new(),
             related,
-            root,
-            _subscriptions: subscriptions.into(),
-            scope: Scope::opening(mode),
-            flags: Default::default(),
-            terms: Default::default(),
+            root: PathBuf::new(),
+            _subscriptions: subscriptions.into_iter().chain([replaced]).collect(),
+            scope: match Scope::opening(mode) {
+                Scope::Contents if saved.names => Scope::Names,
+                scope => scope,
+            },
+            flags: saved.flags,
+            // Only another folder than this one resets the index.
+            terms: [String::new(), root, String::new()],
             job: None,
             selected: 0,
             chosen: false,

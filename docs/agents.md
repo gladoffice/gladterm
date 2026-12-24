@@ -312,7 +312,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 ## Long conversations and search
 
-In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Leave the query empty to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
+In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Clear the query to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
 Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation, search covers only the messages that Chat still holds in memory. Older ones are not found.
 
@@ -339,7 +339,7 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 
 - Press **Alt+Down** or click the button below the query to choose what to search: the **Current conversation** while the active tab shows one in Chat, **All projects** or a folder.
 - Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
-- **Alt+A** switches between all local projects and the selected folder.
+- **Alt+A** switches between all local projects and the selected folder. The next search [remembers](guide/terminal.md#what-search-remembers) your choice and the filters.
 - The newest messages come first, across all agents and sessions. Results of older files can still arrive below and between them. The row that you selected stays selected. If there are more than 2,000 results, the list keeps the newest.
 - Below the folder, choose an agent, a sender and a time to see only those messages. A filter in use is highlighted and shows its choice. **Tab** and **Shift+Tab** move through the fields and filters, **Enter** or **Space** opens a filter.
 - Enter a **Session ID** or its beginning, such as `2fe4e906`, to search only that session. Without a query, this lists every line of its prompts and replies. The chosen folder still applies, so press **Alt+A** if the session belongs to another project.

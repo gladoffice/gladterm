@@ -54,7 +54,8 @@ def exercise():
             assert str(folder).encode() + b"\0" in snapshot.read_bytes()
             keys("Escape")
             title(wid, "Session 1")
-            open_scope(wid, folder, "alt+1")
+            # Search still lists only filenames.
+            open_scope(wid, folder)
             keys("alt+x")
             find("*.rs", original)
             renamed = original.rename(source / "new_name.rs")

@@ -1,7 +1,6 @@
 //! Search the conversation shown in Chat instead of a folder.
-use super::{Location, Scope, Search, SearchWindow, Section};
-use crate::{Client, history::Transcript, tabs::Tabs};
-use gladterm_control::Action as Cmd;
+use super::{Location, Search, SearchWindow, Section};
+use crate::{Client, history::Transcript, tabs::Tabs, views::Follow};
 use gpui::{App, Context, Entity, EntityId, Task, WeakEntity};
 
 pub(super) struct Current {
@@ -97,10 +96,12 @@ impl SearchWindow {
         if p.follows(page.entity_id()) {
             return p.read_current(cx);
         }
-        if p.scope != Scope::History || p.related.is_some() {
-            p.switch(Cmd::HistorySearch, cx);
-        }
-        p.location = Location::default();
+        let location = std::mem::take(&mut p.location);
+        // Going back to the folder follows the same terminal again.
+        p.location = Location::waiting(location.waiting.or(match location.source {
+            follow @ (Follow::Active | Follow::Session { .. }) => Some(follow),
+            _ => None,
+        }));
         p.flags.all = false;
         p.current = Some(Current {
             page: page.downgrade(),

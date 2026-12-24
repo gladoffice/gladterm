@@ -1160,6 +1160,7 @@
   "Show sessions": "Tunjukkan sesi",
   "Show sidebar": "Tunjukkan bar sisi",
   "Show the folders as a tree in Files.": "Tunjukkan folder sebagai pepohon dalam Fail.",
+  "Showing the newest {} matches. Refine your search.": "Memaparkan {} padanan terbaharu. Perincikan carian anda.",
   "Showing the first {} matches. Refine your search.": "Memaparkan {} padanan pertama. Perincikan carian anda.",
   "Shrink this pane at the closest horizontal divider.": "Kecilkan anak tetingkap ini pada pemisah mendatar yang terdekat.",
   "Shrink this pane at the closest vertical divider.": "Kecilkan anak tetingkap ini pada pemisah menegak yang terdekat.",
@@ -1652,5 +1653,7 @@
   "Today": "Hari ini",
   "Last 7 days": "7 hari lepas",
   "Last 30 days": "30 hari lepas",
-  "Last 12 months": "12 bulan lepas"
+  "Last 12 months": "12 bulan lepas",
+  "Last inputs and filters of the search window": "Input dan penapis terakhir tetingkap carian",
+  "Inputs and filters were reset.": "Input dan penapis telah ditetapkan semula."
 }

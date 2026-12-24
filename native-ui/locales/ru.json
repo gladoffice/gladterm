@@ -1160,6 +1160,7 @@
   "Show sessions": "Показать сеансы",
   "Show sidebar": "Показать боковую панель",
   "Show the folders as a tree in Files.": "Показать папки деревом на панели «Файлы».",
+  "Showing the newest {} matches. Refine your search.": "Показаны последние {} совпадений. Уточните запрос.",
   "Showing the first {} matches. Refine your search.": "Показаны первые {} совпадений. Уточните запрос.",
   "Shrink this pane at the closest horizontal divider.": "Уменьшить панель, переместив ближайший горизонтальный разделитель.",
   "Shrink this pane at the closest vertical divider.": "Уменьшить панель, переместив ближайший вертикальный разделитель.",
@@ -1652,5 +1653,7 @@
   "Today": "Сегодня",
   "Last 7 days": "Последние 7 дней",
   "Last 30 days": "Последние 30 дней",
-  "Last 12 months": "Последние 12 месяцев"
+  "Last 12 months": "Последние 12 месяцев",
+  "Last inputs and filters of the search window": "Последние введённые данные и фильтры окна поиска",
+  "Inputs and filters were reset.": "Введённые данные и фильтры сброшены."
 }

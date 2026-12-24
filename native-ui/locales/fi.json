@@ -1160,6 +1160,7 @@
   "Show sessions": "Näytä istunnot",
   "Show sidebar": "Näytä sivupalkki",
   "Show the folders as a tree in Files.": "Näytä kansiot puuna Tiedostoissa.",
+  "Showing the newest {} matches. Refine your search.": "Näytetään {} uusinta osumaa. Tarkenna hakua.",
   "Showing the first {} matches. Refine your search.": "Näytetään {} ensimmäistä osumaa. Tarkenna hakua.",
   "Shrink this pane at the closest horizontal divider.": "Pienennä ruutua lähimmän vaakajakajan kohdalta.",
   "Shrink this pane at the closest vertical divider.": "Pienennä ruutua lähimmän pystyjakajan kohdalta.",
@@ -1652,5 +1653,7 @@
   "Today": "Tänään",
   "Last 7 days": "Viimeiset 7 päivää",
   "Last 30 days": "Viimeiset 30 päivää",
-  "Last 12 months": "Viimeiset 12 kuukautta"
+  "Last 12 months": "Viimeiset 12 kuukautta",
+  "Last inputs and filters of the search window": "Hakuikkunan viimeisimmät syötteet ja suodattimet",
+  "Inputs and filters were reset.": "Syötteet ja suodattimet nollattiin."
 }

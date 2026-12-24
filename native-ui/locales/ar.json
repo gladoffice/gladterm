@@ -1160,6 +1160,7 @@
   "Show sessions": "عرض الجلسات",
   "Show sidebar": "إظهار الشريط الجانبي",
   "Show the folders as a tree in Files.": "إظهار المجلدات كشجرة في الملفات.",
+  "Showing the newest {} matches. Refine your search.": "تُعرض أحدث {} نتيجة مطابقة. ضيّق نطاق البحث.",
   "Showing the first {} matches. Refine your search.": "تُعرض أول {} نتيجة مطابقة. ضيّق نطاق البحث.",
   "Shrink this pane at the closest horizontal divider.": "قلّص هذا الجزء بتحريك أقرب فاصل أفقي.",
   "Shrink this pane at the closest vertical divider.": "قلّص هذا الجزء بتحريك أقرب فاصل رأسي.",
@@ -1652,5 +1653,7 @@
   "Today": "اليوم",
   "Last 7 days": "آخر 7 أيام",
   "Last 30 days": "آخر 30 يومًا",
-  "Last 12 months": "آخر 12 شهرًا"
+  "Last 12 months": "آخر 12 شهرًا",
+  "Last inputs and filters of the search window": "آخر المدخلات وعوامل التصفية في نافذة البحث",
+  "Inputs and filters were reset.": "أُعيد ضبط المدخلات وعوامل التصفية."
 }

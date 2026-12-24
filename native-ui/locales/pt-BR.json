@@ -1160,6 +1160,7 @@
   "Show sessions": "Mostrar sessões",
   "Show sidebar": "Mostrar barra lateral",
   "Show the folders as a tree in Files.": "Mostrar as pastas como árvore em Arquivos.",
+  "Showing the newest {} matches. Refine your search.": "Exibindo as {} correspondências mais recentes. Refine sua busca.",
   "Showing the first {} matches. Refine your search.": "Exibindo as primeiras {} correspondências. Refine sua busca.",
   "Shrink this pane at the closest horizontal divider.": "Reduza este painel movendo o divisor horizontal mais próximo.",
   "Shrink this pane at the closest vertical divider.": "Reduza este painel movendo o divisor vertical mais próximo.",
@@ -1652,5 +1653,7 @@
   "Today": "Hoje",
   "Last 7 days": "Últimos 7 dias",
   "Last 30 days": "Últimos 30 dias",
-  "Last 12 months": "Últimos 12 meses"
+  "Last 12 months": "Últimos 12 meses",
+  "Last inputs and filters of the search window": "Últimas entradas e filtros da janela de busca",
+  "Inputs and filters were reset.": "As entradas e os filtros foram redefinidos."
 }

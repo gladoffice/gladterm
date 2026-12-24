@@ -1160,6 +1160,7 @@
   "Show sessions": "显示会话",
   "Show sidebar": "显示侧边栏",
   "Show the folders as a tree in Files.": "在文件窗格中以树形显示文件夹。",
+  "Showing the newest {} matches. Refine your search.": "仅显示最新的{}项匹配。请缩小搜索范围。",
   "Showing the first {} matches. Refine your search.": "仅显示前{}项匹配。请缩小搜索范围。",
   "Shrink this pane at the closest horizontal divider.": "移动最近的横向分隔线，减小当前窗格的高度。",
   "Shrink this pane at the closest vertical divider.": "移动最近的竖向分隔线，缩窄当前窗格。",
@@ -1652,5 +1653,7 @@
   "Today": "今天",
   "Last 7 days": "最近7天",
   "Last 30 days": "最近30天",
-  "Last 12 months": "最近12个月"
+  "Last 12 months": "最近12个月",
+  "Last inputs and filters of the search window": "搜索窗口上次的输入和筛选条件",
+  "Inputs and filters were reset.": "已重置输入和筛选条件。"
 }

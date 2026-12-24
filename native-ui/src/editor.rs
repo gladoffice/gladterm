@@ -268,6 +268,8 @@ pub(crate) struct Draft {
     /// replacement. It grows if its composer asks for more rows.
     pub(crate) keep_breaks: bool,
     pub(crate) path: bool,
+    /// Show a button that clears the text.
+    clearable: bool,
     field_face: Face,
 }
 
@@ -300,6 +302,12 @@ impl Draft {
             side: false,
         });
         field
+    }
+
+    /// Add a button at the end of a one-row field that clears it.
+    pub(crate) fn clearable(mut self) -> Self {
+        self.clearable = true;
+        self
     }
 
     pub fn pane_field(placeholder: impl Into<String>, cx: &App) -> Self {
@@ -341,6 +349,7 @@ impl Draft {
             single_line: false,
             keep_breaks: false,
             path: false,
+            clearable: false,
             field_face: Face::Interface,
         }
     }
@@ -461,6 +470,14 @@ impl Draft {
     pub fn transform(&mut self, text: &str, cx: &mut Context<Self>) {
         self.buffer.replace_all(text);
         self.changed(cx);
+    }
+
+    /// Undo brings the text back.
+    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        if !self.composing() {
+            self.transform("", cx);
+        }
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
@@ -1198,6 +1215,40 @@ impl Render for Draft {
                     )
                     .child(cursor),
             );
+        let input = if self.clearable {
+            let ui = theme.ui();
+            let label = tr("Clear");
+            // The button has its own room, so that text never runs under it.
+            div()
+                .flex()
+                .items_center()
+                .bg(rgb(theme.input.0))
+                .border_1()
+                .border_color(rgb(0x334457))
+                .rounded_md()
+                .child(input.border_0().h(height - px(2.)).flex_1().min_w_0())
+                .when(!buf.text.is_empty(), |s| {
+                    s.child(
+                        crate::button::button("clear-field", label)
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(22.))
+                            .mr_1()
+                            .rounded_md()
+                            .text_color(rgb(if light { 0x536779 } else { 0x899cb5 }))
+                            .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
+                            .tooltip(crate::tabs::tip(label))
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .on_click(cx.listener(|this, _, w, cx| this.clear(w, cx)))
+                            .child(crate::icon!("x", 14.)),
+                    )
+                })
+                .into_any_element()
+        } else {
+            input.into_any_element()
+        };
         div()
             .flex()
             .flex_col()

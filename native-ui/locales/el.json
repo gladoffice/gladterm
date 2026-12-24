@@ -1160,6 +1160,7 @@
   "Show sessions": "Εμφάνιση συνεδριών",
   "Show sidebar": "Εμφάνιση πλαϊνής γραμμής",
   "Show the folders as a tree in Files.": "Εμφάνιση των φακέλων ως δέντρου στα Αρχεία.",
+  "Showing the newest {} matches. Refine your search.": "Εμφανίζονται τα {} πιο πρόσφατα αποτελέσματα. Περιορίστε την αναζήτηση.",
   "Showing the first {} matches. Refine your search.": "Εμφανίζονται τα πρώτα {} αποτελέσματα. Περιορίστε την αναζήτηση.",
   "Shrink this pane at the closest horizontal divider.": "Σμίκρυνση του τμήματος από το πλησιέστερο οριζόντιο διαχωριστικό.",
   "Shrink this pane at the closest vertical divider.": "Σμίκρυνση του τμήματος από το πλησιέστερο κάθετο διαχωριστικό.",
@@ -1652,5 +1653,7 @@
   "Today": "Σήμερα",
   "Last 7 days": "Τελευταίες 7 ημέρες",
   "Last 30 days": "Τελευταίες 30 ημέρες",
-  "Last 12 months": "Τελευταίοι 12 μήνες"
+  "Last 12 months": "Τελευταίοι 12 μήνες",
+  "Last inputs and filters of the search window": "Τελευταίες καταχωρίσεις και φίλτρα του παραθύρου αναζήτησης",
+  "Inputs and filters were reset.": "Έγινε επαναφορά των καταχωρίσεων και των φίλτρων."
 }

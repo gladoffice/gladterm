@@ -1,0 +1,369 @@
+//! What each section showed last. One private file holds it for all windows, and
+//! the last change wins. The search window reads it once, when it opens first.
+use super::{Cmd, SearchWindow, Section};
+use crate::{chat_view::Draft, platform::files, tabs::project};
+use gpui::{App, AppContext as _, Entity, Global, Task};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use std::{
+    fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
+
+/// Longer texts are not remembered.
+const TEXT: usize = 4096;
+/// A larger file is not ours.
+const FILE: u64 = 1024 * 1024;
+const DELAY: Duration = Duration::from_secs(1);
+
+/// Every section is an object, and `merge` compares the fields of these. Anything
+/// that serializes can become another field.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(in crate::tabs) struct Memory {
+    #[serde(deserialize_with = "lenient")]
+    pub terminal: Terminal,
+    #[serde(deserialize_with = "lenient")]
+    pub files: project::Saved,
+    #[serde(deserialize_with = "lenient")]
+    pub conversations: project::Saved,
+    #[serde(deserialize_with = "lenient")]
+    pub commands: Topic,
+    #[serde(deserialize_with = "lenient")]
+    pub help: Topic,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(in crate::tabs) struct Terminal {
+    pub query: String,
+    pub case: bool,
+    pub regex: bool,
+    /// Every session instead of the active one. Numbers of sessions do not last.
+    pub all: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(in crate::tabs) struct Topic {
+    pub query: String,
+}
+
+/// A value that this version does not know loses only its own field.
+pub(in crate::tabs) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+    from: D,
+) -> Result<T, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(from)?).unwrap_or_default())
+}
+
+/// The text of a field without what an input method is still composing.
+pub(in crate::tabs) fn text(field: &Entity<Draft>, cx: &App) -> String {
+    let text = field.read(cx).settled();
+    if text.len() > TEXT {
+        String::new()
+    } else {
+        text.into_owned()
+    }
+}
+
+/// Take over the fields that differ between two states, and no others. What a
+/// caller asked for or another window changed stays out of it.
+fn merge(memory: &mut Memory, before: &Memory, after: &Memory) -> serde_json::Result<()> {
+    let mut merged = serde_json::to_value(&*memory)?;
+    let before = serde_json::to_value(before)?;
+    let after = serde_json::to_value(after)?;
+    for (section, fields) in after.as_object().into_iter().flatten() {
+        for (name, value) in fields.as_object().into_iter().flatten() {
+            if before[section][name] != *value {
+                merged[section][name] = value.clone();
+            }
+        }
+    }
+    *memory = serde_json::from_value(merged)?;
+    Ok(())
+}
+
+fn read(path: &Path) -> Memory {
+    let mut bytes = Vec::new();
+    let size = fs::File::open(path).and_then(|file| file.take(FILE + 1).read_to_end(&mut bytes));
+    match size {
+        Ok(size) if size as u64 <= FILE => serde_json::from_slice(&bytes).unwrap_or_default(),
+        _ => Memory::default(),
+    }
+}
+
+fn write(path: &Path, memory: &Memory) -> io::Result<()> {
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    // Only the user can read a temporary file, and it keeps its permissions.
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(&serde_json::to_vec(memory)?)?;
+    files::publish(file, path)
+}
+
+fn location() -> io::Result<PathBuf> {
+    Ok(files::state_dir()?.join("search.json"))
+}
+
+/// Another GladTerm process can have written the same file, so this puts only
+/// the changes since `before` into it.
+fn update(path: &Path, before: &Memory, after: &Memory) -> io::Result<()> {
+    let mut memory = read(path);
+    merge(&mut memory, before, after)?;
+    write(path, &memory)
+}
+
+/// The number of the state that this process saved last, and the state.
+static SAVED: Mutex<Option<(u64, Memory)>> = Mutex::new(None);
+
+/// Whichever thread gets here first, an older state never replaces a newer one.
+fn save(number: u64, memory: &Memory) {
+    let mut saved = SAVED.lock().unwrap();
+    let (last, before) = saved.get_or_insert_default();
+    if *last >= number {
+        return;
+    }
+    match location().and_then(|path| update(&path, before, memory)) {
+        Ok(()) => (*last, *before) = (number, memory.clone()),
+        Err(e) => eprintln!("Cannot save the last searches. {e}"),
+    }
+}
+
+/// A reset replaces the whole file.
+fn forget(number: u64) {
+    let mut saved = SAVED.lock().unwrap();
+    match location().and_then(|path| write(&path, &Memory::default())) {
+        Ok(()) => *saved = Some((number, Memory::default())),
+        Err(e) => eprintln!("Cannot save the last searches. {e}"),
+    }
+}
+
+struct Store {
+    memory: Memory,
+    /// Counts the changes of this process.
+    number: u64,
+    /// Runs while a change waits to be written.
+    waiting: Option<Task<()>>,
+}
+
+impl Global for Store {}
+
+impl Store {
+    fn get(cx: &mut App) -> &mut Self {
+        if !cx.has_global::<Self>() {
+            let memory = location().map_or_else(|_| Memory::default(), |path| read(&path));
+            *SAVED.lock().unwrap() = Some((0, memory.clone()));
+            cx.set_global(Self {
+                memory,
+                number: 0,
+                waiting: None,
+            });
+            // The write of a window that just closed can still be on its way.
+            cx.on_app_quit(|cx| {
+                let write = Self::get(cx).write();
+                cx.background_spawn(async move { write() })
+            })
+            .detach();
+        }
+        cx.global_mut()
+    }
+
+    fn write(&mut self) -> impl FnOnce() + Send + use<> {
+        self.waiting = None;
+        let (number, memory) = (self.number, self.memory.clone());
+        move || save(number, &memory)
+    }
+}
+
+pub(super) fn get(cx: &mut App) -> Memory {
+    Store::get(cx).memory.clone()
+}
+
+/// Write a change that still waits.
+pub(super) fn flush(cx: &mut App) {
+    let store = Store::get(cx);
+    if store.waiting.is_some() {
+        let write = store.write();
+        cx.background_spawn(async move { write() }).detach();
+    }
+}
+
+fn change(before: &Memory, after: &Memory, cx: &mut App) {
+    let store = Store::get(cx);
+    if let Err(e) = merge(&mut store.memory, before, after) {
+        eprintln!("Cannot remember this search. {e}");
+        return;
+    }
+    store.number += 1;
+    if store.waiting.is_none() {
+        let wait = cx.spawn(async move |cx| {
+            async_io::Timer::after(DELAY).await;
+            cx.update(flush);
+        });
+        Store::get(cx).waiting = Some(wait);
+    }
+}
+
+/// Forget everything, also in the search windows that are open.
+pub(in crate::tabs) fn reset(cx: &mut App) {
+    let store = Store::get(cx);
+    store.memory = Memory::default();
+    store.number += 1;
+    store.waiting = None;
+    let number = store.number;
+    cx.background_spawn(async move { forget(number) }).detach();
+    for window in cx.windows() {
+        if let Some(search) = window.downcast::<SearchWindow>() {
+            let _ = search.update(cx, |search, w, cx| search.forget(w, cx));
+        }
+    }
+}
+
+impl Section {
+    /// Put what this section shows in its place.
+    fn keep(&self, memory: &mut Memory, cx: &App) {
+        match self {
+            Self::Find(f) => memory.terminal = f.saved(cx),
+            // The conversations about one file have no inputs.
+            Self::Project(p) if p.anchored() => {}
+            Self::Project(p) if p.action() == Cmd::HistorySearch => {
+                p.keep(&mut memory.conversations, cx);
+            }
+            Self::Project(p) => p.keep(&mut memory.files, cx),
+            Self::Commands(p) if p.mode == Cmd::Help => memory.help.query = text(&p.input, cx),
+            Self::Commands(p) => memory.commands.query = text(&p.input, cx),
+        }
+    }
+}
+
+impl SearchWindow {
+    /// Remember what the user changed since the last call.
+    pub(super) fn note(&mut self, cx: &mut App) {
+        let mut now = self.shown.clone();
+        self.section.keep(&mut now, cx);
+        if now != self.shown {
+            change(&self.shown, &now, cx);
+            self.shown = now;
+        }
+    }
+
+    /// Start from what the window shows now. A caller chose it, not the user.
+    pub(in crate::tabs) fn borrow(&mut self, cx: &App) {
+        self.section.keep(&mut self.shown, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample() -> Memory {
+        serde_json::from_value(json!({
+            "terminal": {"query": "失败", "case": true, "regex": true, "all": true},
+            "files": {
+                "query": "main", "glob": "*.rs", "replacement": "a\nb", "names": true,
+                "hidden": true, "place": {"Folder": "/work/a b"},
+            },
+            "conversations": {
+                "query": "cursor", "word": true, "all": true,
+                "place": {"Session": {"instance": "i", "id": 7}},
+            },
+            "commands": {"query": "split"},
+            "help": {"query": "chat"},
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_private_file_returns_every_input() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("new/search.json");
+        assert_eq!(read(&path), Memory::default());
+        let memory = sample();
+        assert_ne!(memory.files, project::Saved::default());
+        assert_ne!(memory.conversations, project::Saved::default());
+        write(&path, &memory).unwrap();
+        assert_eq!(read(&path), memory);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn a_broken_file_is_ignored_and_replaced() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        for bytes in [&b""[..], b"{\"terminal\": {", b"\xff\0", b"[1]", b"null"] {
+            fs::write(&path, bytes).unwrap();
+            assert_eq!(read(&path), Memory::default());
+        }
+        let long = format!(
+            "{{\"help\": {{\"query\": \"{}\"}}}}",
+            "a".repeat(FILE as usize)
+        );
+        fs::write(&path, long).unwrap();
+        assert_eq!(read(&path), Memory::default());
+        write(&path, &sample()).unwrap();
+        assert_eq!(read(&path), sample());
+    }
+
+    #[test]
+    fn a_newer_file_keeps_what_this_version_knows() {
+        let mut value = serde_json::to_value(sample()).unwrap();
+        value["calendar"] = json!({"query": "today"});
+        value["terminal"]["since"] = json!("yesterday");
+        value["files"]["place"] = json!({"Repository": "/work"});
+        value["help"] = json!("another form");
+        let memory: Memory = serde_json::from_value(value).unwrap();
+        let mut expected = sample();
+        expected.files = serde_json::from_value(json!({
+            "query": "main", "glob": "*.rs", "replacement": "a\nb", "names": true, "hidden": true,
+        }))
+        .unwrap();
+        expected.help = Topic::default();
+        assert_eq!(memory, expected);
+    }
+
+    #[test]
+    fn two_processes_keep_the_changes_of_each_other() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("search.json");
+        // The other process has reset the file since this one read it.
+        write(&path, &Memory::default()).unwrap();
+        let mut after = sample();
+        after.terminal.regex = false;
+        after.files.query = "new".into();
+        update(&path, &sample(), &after).unwrap();
+        let mut expected = Memory::default();
+        expected.files.query = "new".into();
+        assert_eq!(read(&path), expected);
+    }
+
+    #[test]
+    fn only_changes_reach_the_memory() {
+        let mut memory = sample();
+        // A caller opened its own search. The user then changed one option.
+        let mut before = sample();
+        before.terminal.query = "from the command line".into();
+        before.terminal.all = false;
+        let mut after = before.clone();
+        after.terminal.regex = false;
+        merge(&mut memory, &before, &after).unwrap();
+        let mut expected = sample();
+        expected.terminal.regex = false;
+        assert_eq!(memory, expected);
+        // Another window searched for something else in the meantime.
+        after = before.clone();
+        after.help.query = "keys".into();
+        merge(&mut memory, &before, &after).unwrap();
+        expected.help.query = "keys".into();
+        assert_eq!(memory, expected);
+    }
+}

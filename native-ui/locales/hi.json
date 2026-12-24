@@ -1160,6 +1160,7 @@
   "Show sessions": "सत्र दिखाएँ",
   "Show sidebar": "साइडबार दिखाएँ",
   "Show the folders as a tree in Files.": "फ़ाइलें में फ़ोल्डर ट्री के रूप में दिखाएँ।",
+  "Showing the newest {} matches. Refine your search.": "सबसे नए {} मिलान दिख रहे हैं। खोज को और सटीक करें।",
   "Showing the first {} matches. Refine your search.": "पहले {} मिलान दिख रहे हैं। खोज को और सटीक करें।",
   "Shrink this pane at the closest horizontal divider.": "सबसे पास के क्षैतिज विभाजक पर इस पैन का आकार घटाएँ।",
   "Shrink this pane at the closest vertical divider.": "सबसे पास के लंबवत विभाजक पर इस पैन का आकार घटाएँ।",
@@ -1652,5 +1653,7 @@
   "Today": "आज",
   "Last 7 days": "पिछले 7 दिन",
   "Last 30 days": "पिछले 30 दिन",
-  "Last 12 months": "पिछले 12 महीने"
+  "Last 12 months": "पिछले 12 महीने",
+  "Last inputs and filters of the search window": "खोज विंडो के पिछले इनपुट और फ़िल्टर",
+  "Inputs and filters were reset.": "इनपुट और फ़िल्टर रीसेट कर दिए गए।"
 }

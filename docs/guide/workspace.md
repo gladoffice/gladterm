@@ -263,12 +263,12 @@ Follow mode checks the working directory of the program in the foreground once a
 
 Press **Ctrl+Alt+F** to open **File**. Type a name or some text. GladTerm lists matching files and folders first, then matching lines inside files. Press **Alt+1** to toggle **Search filenames only**. Try `src/main` for a relative path or `*.rs` for a filename pattern.
 
-Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or a path starting with `~/`. Press **Tab** to return to the query. The folder menu lets you keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Typing a path or picking a folder switches back to **Fixed folder**. To search [all indexed folders](index.md), press **Alt+A**. Press it again to return to one folder.
+Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or a path starting with `~/`. Press **Tab** to return to the query. The folder menu lets you keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Typing a path or picking a folder switches back to **Fixed folder**. The first search takes this choice from the Files pane you used last. After that, **File** and **AI conversations** each [remember their own](terminal.md#what-search-remembers). To search [all indexed folders](index.md), press **Alt+A**. Press it again to return to one folder.
 
 - Use **Alt+C** to match case, **Alt+W** for whole words and **Alt+R** for regular expressions. Narrow the results with **File pattern**, for example `*.md` or `src/**/*.{js,ts}`.
 - **Alt+H** includes hidden files and **Alt+I** includes files excluded by ignore rules. You may need both for a hidden, ignored file.
 - Each matching line appears once. Search includes unsaved text from editors in this app process. For files open in segments, it uses the saved copy.
-- To [replace matching text](replace.md) in one folder, turn off **Search filenames only** and **All indexed folders**, then choose **Replace**. The preview includes only matches inside files.
+- To [replace matching text](replace.md) in one folder, turn off **Search filenames only** and **All indexed folders**, then choose **Replace**. The preview includes only matches inside files. The replacement text is remembered, but the next search always starts without **Replace**.
 
 Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. Both open in the main window and [the search window](terminal.md#scroll-and-find) stays. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 

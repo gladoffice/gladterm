@@ -74,7 +74,7 @@ def exercise():
         assert [s["controlled"] for s in api.call("list")["sessions"]] == [True, False]
         keys("ctrl+Tab")
         title(wid, "AI conversations")
-        wait("folder carried across search tabs", lambda: at(moved))
+        wait("a scope of its own, first taken from Files", lambda: at(active))
         keys("Escape")
         title(wid, "Session 1")
         keys("ctrl+shift+w")
@@ -93,6 +93,12 @@ def exercise():
         paste(str(active))
         keys("Return")
         copied_result("conversation in active")
+        keys("ctrl+shift+Tab")
+        title(wid, "File")
+        wait("remembered session", lambda: at(moved))
+        keys("ctrl+Tab")
+        title(wid, "AI conversations")
+        wait("remembered folder", lambda: at(active))
         assert not any(s["controlled"] for s in api.call("list")["sessions"])
 
 

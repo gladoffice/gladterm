@@ -1160,6 +1160,7 @@
   "Show sessions": "Oturumları göster",
   "Show sidebar": "Kenar çubuğunu göster",
   "Show the folders as a tree in Files.": "Dosyalar bölmesinde klasörleri ağaç olarak göster.",
+  "Showing the newest {} matches. Refine your search.": "En yeni {} eşleşme gösteriliyor. Aramanızı daraltın.",
   "Showing the first {} matches. Refine your search.": "İlk {} eşleşme gösteriliyor. Aramanızı daraltın.",
   "Shrink this pane at the closest horizontal divider.": "Bu bölmeyi en yakın yatay ayırıcıdan küçültün.",
   "Shrink this pane at the closest vertical divider.": "Bu bölmeyi en yakın dikey ayırıcıdan küçültün.",
@@ -1652,5 +1653,7 @@
   "Today": "Bugün",
   "Last 7 days": "Son 7 gün",
   "Last 30 days": "Son 30 gün",
-  "Last 12 months": "Son 12 ay"
+  "Last 12 months": "Son 12 ay",
+  "Last inputs and filters of the search window": "Arama penceresinin son girdileri ve filtreleri",
+  "Inputs and filters were reset.": "Girdiler ve filtreler sıfırlandı."
 }

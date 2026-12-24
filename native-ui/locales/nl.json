@@ -1160,6 +1160,7 @@
   "Show sessions": "Sessies tonen",
   "Show sidebar": "Zijbalk tonen",
   "Show the folders as a tree in Files.": "De mappen als boom tonen in Bestanden.",
+  "Showing the newest {} matches. Refine your search.": "De nieuwste {} overeenkomsten worden getoond. Verfijn je zoekopdracht.",
   "Showing the first {} matches. Refine your search.": "De eerste {} overeenkomsten worden getoond. Verfijn je zoekopdracht.",
   "Shrink this pane at the closest horizontal divider.": "Verklein dit paneel bij de dichtstbijzijnde horizontale scheidslijn.",
   "Shrink this pane at the closest vertical divider.": "Verklein dit paneel bij de dichtstbijzijnde verticale scheidslijn.",
@@ -1652,5 +1653,7 @@
   "Today": "Vandaag",
   "Last 7 days": "Afgelopen 7 dagen",
   "Last 30 days": "Afgelopen 30 dagen",
-  "Last 12 months": "Afgelopen 12 maanden"
+  "Last 12 months": "Afgelopen 12 maanden",
+  "Last inputs and filters of the search window": "Laatste invoer en filters van het zoekvenster",
+  "Inputs and filters were reset.": "Invoer en filters zijn teruggezet."
 }

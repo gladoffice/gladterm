@@ -343,8 +343,8 @@
     },
     "indexes": {
       "title": "Search", "description": "Manage local indexes for file names and contents.",
-      "type": "indexes", "value": "", "keywords": "disk indexing full text folders exclusion paths files 搜索 索引 全文 磁盘 目录 排除",
-      "parts": ["Local disks", "Add folder…", "Paste path", "File names", "File contents", "Build index", "Delete index", "Excluded folders", "Exclude folder…", "Update indexes automatically at low priority"]
+      "type": "indexes", "value": "", "keywords": "disk indexing full text folders exclusion paths files history remember reset 搜索 索引 全文 磁盘 目录 排除",
+      "parts": ["Local disks", "Add folder…", "Paste path", "File names", "File contents", "Build index", "Delete index", "Excluded folders", "Exclude folder…", "Update indexes automatically at low priority", "Last inputs and filters of the search window"]
     },
     "about": {
       "title": "GladTerm", "description": "Visit the homepage, read the documentation or check for new releases.",

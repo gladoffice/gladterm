@@ -1160,6 +1160,7 @@
   "Show sessions": "Показване на сесиите",
   "Show sidebar": "Показване на страничната лента",
   "Show the folders as a tree in Files.": "Показва папките като дърво във Файлове.",
+  "Showing the newest {} matches. Refine your search.": "Показват се най-новите {} съвпадения. Уточнете търсенето.",
   "Showing the first {} matches. Refine your search.": "Показват се първите {} съвпадения. Уточнете търсенето.",
   "Shrink this pane at the closest horizontal divider.": "Свиване на панела чрез преместване на най-близкия хоризонтален разделител.",
   "Shrink this pane at the closest vertical divider.": "Свиване на панела чрез преместване на най-близкия вертикален разделител.",
@@ -1652,5 +1653,7 @@
   "Today": "Днес",
   "Last 7 days": "Последните 7 дни",
   "Last 30 days": "Последните 30 дни",
-  "Last 12 months": "Последните 12 месеца"
+  "Last 12 months": "Последните 12 месеца",
+  "Last inputs and filters of the search window": "Последни въведени данни и филтри в прозореца за търсене",
+  "Inputs and filters were reset.": "Въведените данни и филтрите са нулирани."
 }

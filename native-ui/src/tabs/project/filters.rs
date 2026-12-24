@@ -5,7 +5,7 @@ use crate::{
     chat_view::Draft,
     context_menu::Actions,
     history::{Agent, Filter, Period, Role as Sender},
-    tabs::tip,
+    tabs::{search_window::search_field, tip},
     theme::Theme,
 };
 use gpui::{
@@ -110,9 +110,9 @@ pub(super) struct Bar {
 }
 
 impl Bar {
-    pub fn new(cx: &mut Context<SearchWindow>) -> Self {
+    pub fn new(session: &str, cx: &mut Context<SearchWindow>) -> Self {
         Self {
-            session: cx.new(|cx| Draft::field(tr("Session ID"), tr("Session ID"), cx)),
+            session: search_field("Session ID", tr("Session ID"), session, cx),
             buttons: std::array::from_fn(|_| cx.focus_handle()),
             menu: None,
         }

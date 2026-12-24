@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from flow import (
     SEARCH_TITLES,
@@ -23,7 +24,7 @@ from tests.test_daemon import visible
 def corner():
     # Panels have different widths and heights. Locate their outside border.
     image = screen()
-    border = (47, 47, 47)
+    border = classic.BORDER
     top = next((y for y in range(52, 420) if image.getpixel((470, y)) == border), None)
     if top:
         right = next(

@@ -4,6 +4,7 @@ import os
 import sys
 import threading
 
+import classic
 from automation import APP
 from crash import window
 from editor import clipboard
@@ -27,7 +28,7 @@ from tests.test_daemon import visible
 def user_cards():
     # Each user prompt has a shaded body directly below its Copy button.
     image = screen()
-    shade = (36, 36, 36)
+    shade = classic.MESSAGE
     return [
         y - 18
         for y in range(165, 570)

@@ -54,8 +54,8 @@ def exercise(api):
         x("key", "alt+4")
         preview(light)
         wait(
-            "Classic White toolbar",
-            lambda: count((238, 238, 238), (470, 374, 666, 402)) > 2500,
+            "light toolbar",
+            lambda: count(classic.LIGHT["toolbar"], (470, 374, 666, 402)) > 2500,
         )
         paired_preview(light, (0, 92, 180), (185, 28, 57))
         screen().save(ROOT / "native-ui/target/settings-light.png")
@@ -86,9 +86,9 @@ def exercise(api):
         assert (
             classic.theme(config, "color_scheme")["light"]["ui"]["accent"] == "#762f9c"
         )
-        assert (
-            classic.theme(config, "color_scheme")["dark"]["ui"]["accent"] == "#66ccff"
-        )
+        assert classic.theme(config, "color_scheme")["dark"]["ui"][
+            "accent"
+        ] == classic.hexadecimal(classic.ACCENT)
         assert contents() == original
     with window(1) as wid:
         title(wid, "Session 1")

@@ -159,7 +159,10 @@ def shot(name):
     screen().save(ROOT / "native-ui/target" / ("chat-" + name + ".png"))
 
 
-SEND_COLORS = (classic.ACCENT, (120, 210, 255))  # normal and hover
+SEND_COLORS = (
+    classic.ACCENT,
+    classic.mix(classic.ACCENT, (255,) * 3, 12),
+)  # normal and hover
 
 
 def ready():

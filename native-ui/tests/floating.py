@@ -5,6 +5,7 @@ import unittest
 from contextlib import chdir
 from pathlib import Path
 
+import classic
 from daily import title
 from flow import (
     Desktop,
@@ -53,7 +54,9 @@ class FloatingPanels(Desktop):
             wait("red stripe", lambda: screen().getpixel((432, 72))[0] > 220)
             x("key", "ctrl+shift+r")
             title("Rename tab")
-            wait("panel painted", lambda: screen().getpixel((470, 516)) == (47, 47, 47))
+            wait(
+                "panel painted", lambda: screen().getpixel((470, 516)) == classic.BORDER
+            )
             before = screen()
             for rect in [(9, 60, 55, 80), (594, 60, 674, 80)]:
                 self.assertGreater(
@@ -80,7 +83,7 @@ class FloatingPanels(Desktop):
                 "mouseup",
                 1,
             )
-            wait("moved panel", lambda: screen().getpixel((570, 606)) == (47, 47, 47))
+            wait("moved panel", lambda: screen().getpixel((570, 606)) == classic.BORDER)
             self.assertEqual(visible_windows(parent), [parent])
             click(20, 69)
             title("Rename tab")

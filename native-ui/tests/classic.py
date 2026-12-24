@@ -4,10 +4,13 @@ import json
 from pathlib import Path
 
 BUILTINS = Path(__file__).parents[1] / "src/theme/builtins.json"
-UI = {
-    name: tuple(bytes.fromhex(color[1:]))
-    for name, color in json.loads(BUILTINS.read_bytes())[0][1]["dark"]["ui"].items()
-}
+LIGHT, UI = (
+    {
+        name: tuple(bytes.fromhex(color[1:]))
+        for name, color in json.loads(BUILTINS.read_bytes())[0][1][mode]["ui"].items()
+    }
+    for mode in ("light", "dark")
+)
 
 
 def mix(base, other, percent):
@@ -21,6 +24,10 @@ TOOLBAR = UI["toolbar"]
 BACKGROUND = UI["background"]
 PANEL = UI["status"]
 COMPOSER = UI["composer"]
+MESSAGE = UI["message"]
+TEXT = UI["foreground"]
+MUTED = mix(PANEL, TEXT, 75)
+BORDER = mix(PANEL, TEXT, 14)
 SELECTED = mix(PANEL, ACCENT, 20)
 HOVER = mix(PANEL, ACCENT, 13)
 
@@ -34,6 +41,10 @@ CURRENT_LINE = (26, 34, 49)
 FUNCTION = (107, 198, 255)
 COMMENT = (144, 162, 189)
 KEYWORD = (250, 132, 144)
+
+
+def hexadecimal(color):
+    return f"#{bytes(color).hex()}"
 
 
 def theme(config, key):

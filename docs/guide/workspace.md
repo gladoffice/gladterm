@@ -45,7 +45,7 @@ Click **New pane** next to **+** to add **Files**, **Sessions**, **Git** and **I
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
+2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel.
 
@@ -273,7 +273,7 @@ Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or 
 
 Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. Both open in the main window and [the search window](terminal.md#scroll-and-find) stays. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 
-To search [saved messages of Claude Code, Codex, OpenCode and Google Antigravity](../agents.md#search-saved-conversations), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
+To search [saved messages of Claude Code, Codex, OpenCode and Antigravity](../agents.md#search-saved-conversations), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
 
 File searches stay on the selected filesystem. Choose a mounted folder directly to search it. GladTerm skips symbolic links and `.git` entries. Content search reads UTF-8 and BOM-marked UTF-16, skips binary data and reports incomplete scans if a file cannot be read or a single line exceeds 32 MiB.
 
@@ -486,7 +486,7 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 - **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
 - **Category** separates recognized agents from other terminal sessions.
-- **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Google Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
+- **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
 - **Status** groups by reported activity, such as **Working** or **Needs approval**. A session can move to another group as its state changes.
 
 ### Start or find an agent

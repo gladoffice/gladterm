@@ -780,7 +780,7 @@ fn installed() -> InstalledList {
 fn find_saved(id: &str) -> Result<saved::Saved, Failure> {
     saved::find(&[id], &RUNNING).pop().ok_or_else(|| {
         Failure::missing(format!(
-            "No saved conversation {id:?} of Claude Code, Codex, OpenCode or Google Antigravity. See agent conversations."
+            "No saved conversation {id:?} of Claude Code, Codex, OpenCode or Antigravity. See agent conversations."
         ))
     })
 }

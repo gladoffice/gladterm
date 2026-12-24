@@ -2226,7 +2226,7 @@ Permission: input
 
 ```text
 Usage: gladterm agent conversations [--agent NAME] [--directory DIR] [--limit N] [OPTIONS]
-List the saved conversations of Claude Code, Codex, OpenCode and Google Antigravity.
+List the saved conversations of Claude Code, Codex, OpenCode and Antigravity.
 
 Find one by its text with gladterm search conversations.
 
@@ -4266,7 +4266,7 @@ Permission: read
 
 ```text
 Usage: gladterm search conversations QUERY [--directory DIR] [--agent NAME] [--speaker NAME] [--time PERIOD] [--conversation ID] [--case] [--word] [--regex] [--limit N] [OPTIONS]
-Search saved conversations of Claude Code, Codex, OpenCode and Google Antigravity.
+Search saved conversations of Claude Code, Codex, OpenCode and Antigravity.
 
 Open a result with: gladterm search window --conversation ID --at N.
 

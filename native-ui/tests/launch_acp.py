@@ -113,7 +113,7 @@ def exercise(api, wid):
         wait("Antigravity in ACP settings", lambda: colored_mark((233, 299, 253, 319)))
         click(302, 307)
         x("key", "ctrl+a", "ctrl+c")
-        wait("preset name", lambda: clipboard() == "Google Antigravity")
+        wait("preset name", lambda: clipboard() == "Antigravity")
         x("key", "Tab", "ctrl+a", "ctrl+c")
         wait("official CLI", lambda: clipboard() == "agy")
         click(305, 344)

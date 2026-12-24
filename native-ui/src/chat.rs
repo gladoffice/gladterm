@@ -626,7 +626,7 @@ impl Chat {
                     "claude" => "Claude Agent",
                     "opencode" => "OpenCode",
                     "dsh" => "DeepSeek Harness",
-                    "agy" => "Google Antigravity",
+                    "agy" => "Antigravity",
                     "freehand" => "Freehand",
                     other => other,
                 });

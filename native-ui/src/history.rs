@@ -142,7 +142,7 @@ impl Agent {
             Self::Claude => Harness::Claude.title(),
             Self::Codex => Harness::Codex.title(),
             Self::OpenCode => "OpenCode",
-            Self::Antigravity => "Google Antigravity",
+            Self::Antigravity => "Antigravity",
         }
     }
 

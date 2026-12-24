@@ -1,4 +1,4 @@
-//! Google Antigravity writes a transcript below `brain` for each conversation.
+//! Antigravity writes a transcript below `brain` for each conversation.
 //! Its folder and title are only in a database, where other programs of
 //! Antigravity find them.
 use super::{database::Database, *};

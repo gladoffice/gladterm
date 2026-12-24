@@ -200,12 +200,12 @@ def exercise():
             keys("Escape", "ctrl+a")
             paste("检查进度")
             copied_result(follow_up)
-            # OpenCode and Google Antigravity, with their names in the copies.
+            # OpenCode and Antigravity, with their names in the copies.
             keys("ctrl+a")
             paste("azure")
             copied_result("azure harbor")
             keys("Return")
-            copied_result(said("Google Antigravity", "azure harbor", times[1]))
+            copied_result(said("Antigravity", "azure harbor", times[1]))
             keys("Escape", "Down")
             copied_result("azure lantern")
             keys("Return")

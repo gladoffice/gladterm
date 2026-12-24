@@ -705,7 +705,14 @@ impl Palette {
                 .agents
                 .iter()
                 .enumerate()
-                .filter(|(_, (name, _))| hits(format!("{} {name}", tr("Agent"))))
+                .filter(|(_, (name, _))| {
+                    // Many people know it as Google Antigravity.
+                    let maker = match name.starts_with("Antigravity") {
+                        true => "Google",
+                        false => "",
+                    };
+                    hits(format!("{} {maker} {name}", tr("Agent")))
+                })
                 .map(|(i, _)| Row::Agent(i));
             commands.chain(views).chain(agents).collect()
         };

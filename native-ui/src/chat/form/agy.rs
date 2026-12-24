@@ -1,4 +1,4 @@
-//! Read a dialog of Google Antigravity. A form appears only if the dialog on
+//! Read a dialog of Antigravity. A form appears only if the dialog on
 //! the screen asks about a call that waits in the transcript, so it can show
 //! the full request. Layouts that nobody saw stay in the original prompt.
 use super::{Choice, Form, Kind, Line, choice, join, same_text};

@@ -4,7 +4,7 @@ pub enum Harness {
     Claude,
     Codex,
     OpenCode,
-    /// Google Antigravity. GladTerm has no launcher for it.
+    /// Antigravity. GladTerm has no launcher for it.
     Agy,
 }
 
@@ -41,7 +41,7 @@ impl Harness {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
             Self::OpenCode => "OpenCode",
-            Self::Agy => "Google Antigravity",
+            Self::Agy => "Antigravity",
         }
     }
 }

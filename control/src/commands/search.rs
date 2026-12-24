@@ -391,7 +391,7 @@ commands! {
             context: Option<usize> = "--context N",
         }
 
-        /// Search saved conversations of Claude Code, Codex, OpenCode and Google Antigravity.
+        /// Search saved conversations of Claude Code, Codex, OpenCode and Antigravity.
         ///
         /// Open a result with: gladterm search window --conversation ID --at N.
         Conversations "conversations" Read on Nothing -> ConversationHits, covers [

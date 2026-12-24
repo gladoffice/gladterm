@@ -5,7 +5,7 @@
 In a fresh local shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
 - Type `claude`, `codex` or `opencode` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
-- On Linux, run `agy` and send a first message. **Chat** then shows the [conversation of this terminal](#google-antigravity-in-its-terminal).
+- On Linux, run `agy` and send a first message. **Chat** then shows the [conversation of this terminal](#antigravity-in-its-terminal).
 - Run `codebuddy`, `qodercli`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
 - For a direct ACP session in the current shell, run `gladterm inline opencode --acp`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
@@ -13,7 +13,7 @@ The desktop looks at the local foreground process and known interpreter scripts.
 
 If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. It reads up to the last 4 MiB on attachment. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
 
-### Google Antigravity in its terminal
+### Antigravity in its terminal
 
 On Linux, Chat and Terminal show the same conversation of a local Google Antigravity CLI, whether you started `agy` from the **+** menu or typed it in a shell. GladTerm installs no hooks and changes none of its files.
 
@@ -37,7 +37,7 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
 
 Each agent has one icon, even if its terminal program and its ACP adapter are separate programs, such as `amp` and `amp-acp`.
 
@@ -144,7 +144,7 @@ For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7`
 
 ### Answer questions in Chat
 
-When Claude Code asks a question or wants a plan approved, Chat shows its dialog as a form above your draft. This works in sessions from the launcher and in a Claude that you started in a shell. Questions of [Google Antigravity](#google-antigravity-in-its-terminal) and its approval of a command or a new file appear in the same way. Click a choice or press **Tab** in an empty composer to reach the form.
+When Claude Code asks a question or wants a plan approved, Chat shows its dialog as a form above your draft. This works in sessions from the launcher and in a Claude that you started in a shell. Questions of [Antigravity](#antigravity-in-its-terminal) and its approval of a command or a new file appear in the same way. Click a choice or press **Tab** in an empty composer to reach the form.
 
 | Key | In the form |
 | --- | --- |
@@ -372,14 +372,14 @@ If the service is off or OpenCode is not version 2, Chat says so in one line and
 
 In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Clear the query to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
-Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation with another agent than OpenCode or Google Antigravity, search covers only the messages that Chat still holds in memory. Older ones are not found.
+Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation with another agent than OpenCode or Antigravity, search covers only the messages that Chat still holds in memory. Older ones are not found.
 
 - Use **↑**, **↓**, **F3** and **Shift+F3** to select a line and **Ctrl+Shift+C** to copy it.
 - Press **Enter** or click to open the [session page](#search-saved-conversations) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.
 - Press **F5** to include newer messages and **Esc** to return to the draft.
 - To search a folder or all projects instead, open the list below the query with **Alt+Down**.
 
-For a session on this computer with Claude Code, Codex, OpenCode or Google Antigravity, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
+For a session on this computer with Claude Code, Codex, OpenCode or Antigravity, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
 
 Other ACP agents, Claude Code and Codex over ACP, and sessions over SSH have no transcript here. The same applies if the file is missing. Search then reads the messages Chat holds, after display hooks run. The page shows all of them, without a time for messages that arrived before this Chat opened. Prompts sent outside this tab have no text to search. Chat holds up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 
@@ -393,7 +393,7 @@ The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) 
 
 ### Search saved conversations
 
-The search covers the histories of Claude Code, Codex, OpenCode and Google Antigravity (`agy`), including ACP sessions of these four that the agent saves in the same place. Each agent decides where its history lives. Other ACP agents have their own formats and are not searched.
+The search covers the histories of Claude Code, Codex, OpenCode and Antigravity (`agy`), including ACP sessions of these four that the agent saves in the same place. Each agent decides where its history lives. Other ACP agents have their own formats and are not searched.
 
 Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W** and **Regex** with **Alt+R**.
 
@@ -416,13 +416,13 @@ The desktop reads these files on demand.
 | Claude Code | `~/.claude/projects` | `CLAUDE_CONFIG_DIR` |
 | Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
 | OpenCode 2 | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME` |
-| Google Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
+| Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
 
 GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
 
  Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
 
-**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Google Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
+**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
 These searches contact no remote services and never start an agent, resume a session or execute a recorded command.
 
@@ -461,7 +461,7 @@ The launcher searches absolute directories on the caller's PATH for the program.
 
 ### Continuing a saved ACP conversation
 
-From the same directory where the agent worked, ask for its saved conversations. For example, with Google Antigravity installed and signed in, run the following command.
+From the same directory where the agent worked, ask for its saved conversations. For example, with Antigravity installed and signed in, run the following command.
 
 ```sh
 gladterm run agy --acp --list-sessions

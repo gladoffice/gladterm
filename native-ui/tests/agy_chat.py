@@ -1,4 +1,4 @@
-"""Show the terminal of a local stand-in for Google Antigravity in Chat."""
+"""Show the terminal of a local stand-in for Antigravity in Chat."""
 
 import json
 import os

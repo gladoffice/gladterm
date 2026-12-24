@@ -454,7 +454,7 @@ commands! {
             closed_elsewhere: bool = "--closed-elsewhere",
         }
 
-        /// List the saved conversations of Claude Code, Codex, OpenCode and Google Antigravity.
+        /// List the saved conversations of Claude Code, Codex, OpenCode and Antigravity.
         ///
         /// Find one by its text with gladterm search conversations.
         Conversations "conversations" Read on Nothing -> SavedList, covers [] {

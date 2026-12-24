@@ -13,7 +13,7 @@ use gladterm_control::{AgentPath, commands::agent::InstalledAgent};
 const PROGRAMS: &[(&str, &str)] = &[
     ("claude", "Claude Code"),
     ("codex", "Codex"),
-    ("agy", "Google Antigravity"),
+    ("agy", "Antigravity"),
     ("opencode", "OpenCode"),
     ("amp", "Amp"),
     ("cline", "Cline"),
@@ -229,7 +229,7 @@ mod tests {
             .collect();
         let expected = [
             ("Claude Code", "claude acp:claude-agent-acp"),
-            ("Google Antigravity", "tui:agy acp:agy"),
+            ("Antigravity", "tui:agy acp:agy"),
             ("Amp", "tui:amp acp:amp-acp"),
             ("goose", "acp:goose"),
             ("pi ACP", "acp:pi-acp"),
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(found, expected.map(|(name, r)| (name, r.to_owned())));
         assert_eq!(
             tiles[1].hint(),
-            "Google Antigravity TUI    agy\nRight-click for more ways to open"
+            "Antigravity TUI    agy\nRight-click for more ways to open"
         );
         assert_eq!(tiles[3].hint(), "goose ACP    goose acp");
     }

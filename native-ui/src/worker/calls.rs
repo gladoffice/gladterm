@@ -209,7 +209,7 @@ fn inside<'a>(text: &'a str, folder: &str) -> &'a str {
         .unwrap_or(text)
 }
 
-/// What a call of Google Antigravity does.
+/// What a call of Antigravity does.
 pub(crate) fn agy(name: &str, input: &Value, folder: &str) -> Detail {
     let text = |key: &str| input[key].as_str().filter(|text| !text.trim().is_empty());
     let first = |keys: &[&str]| keys.iter().find_map(|key| text(key)).unwrap_or_default();

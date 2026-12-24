@@ -166,13 +166,13 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
 
-请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#google-antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
+请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 
-点击左侧的**对话**和右侧的**终端**可在同一Claude Code、Codex、[OpenCode](docs/agents.md#opencode-in-chat)或（Linux上的）Google Antigravity进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
+点击左侧的**对话**和右侧的**终端**可在同一Claude Code、Codex、[OpenCode](docs/agents.md#opencode-in-chat)或（Linux上的）Antigravity进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
-启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode，其他已安装的智能体排在下方。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择**在终端打开**或**在对话中打开（ACP）**。按**Ctrl+Shift+P**打开命令面板也能找到这两项。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
+启动菜单首排依次是终端、Claude Code、Codex、Antigravity（`agy`）和OpenCode，其他已安装的智能体排在下方。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择打开方式，例如**OpenCode TUI**或**OpenCode ACP**。按**Ctrl+Shift+P**打开命令面板也能找到这两项。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
 [会话列表](docs/guide/workspace.md#sessions-and-inbox)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 

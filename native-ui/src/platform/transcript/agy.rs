@@ -1,4 +1,4 @@
-//! The conversation in a terminal of Google Antigravity. The program locks
+//! The conversation in a terminal of Antigravity. The program locks
 //! `presence/ID.lock` in its data folder as long as it shows a conversation.
 //! The lock names the folder too, wherever the user keeps it.
 use super::*;

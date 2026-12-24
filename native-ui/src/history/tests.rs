@@ -1943,7 +1943,7 @@ fn finds_prompts_and_replies_of_antigravity() {
         .map(|hit| read(hit).unwrap())
         .collect::<Vec<_>>();
     assert_eq!(texts, ["done word", "修复窗口 word"]);
-    assert_eq!(&*hits[0].agent, "Google Antigravity");
+    assert_eq!(&*hits[0].agent, "Antigravity");
     assert_eq!((hits[0].role, hits[1].role), (Role::Assistant, Role::User));
     assert_eq!((&*hits[1].session, &*hits[1].timestamp), (one, &*time(1)));
     assert_eq!(hits[1].saved_by().unwrap().program(), "agy");

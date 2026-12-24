@@ -88,7 +88,14 @@ def exercise(api, wid):
     # The active tab is wide enough for its title and ×. Drag it by the title.
     x("mousemove", 160, 28, "mousedown", 1, "mousemove", 60, 28)
     wait("scrolled to Build", split_at_start)
-    x("sleep", 0.3, "mouseup", 1, "mousemove", 1200, 980)
+
+    def at_rest():
+        before = screen().crop((0, 0, 540, 52)).tobytes()
+        x("sleep", 0.4)
+        return screen().crop((0, 0, 540, 52)).tobytes() == before
+
+    wait("tab strip at rest", at_rest)
+    x("mouseup", 1, "mousemove", 1200, 980)
     key("ctrl+alt+2", "Session 1 · Build")
     key("ctrl+alt+1", "Session 8")
     verify_focus(8, 12)

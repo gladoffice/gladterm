@@ -219,7 +219,7 @@ def inline(api, provider):
     wait_ready()
     assert session()["agent"] == "opencode"
     x("type", "Stream")
-    click(585, 74)
+    click(725, 74)
     x("key", "ctrl+a", "ctrl+c")
     assert clipboard() == "Stream"
     x("key", "End", "shift+Return")
@@ -228,7 +228,7 @@ def inline(api, provider):
     click(*wait("Stop", lambda: action((60, 40, 45), 65, 85)))
     wait("OpenCode cancelled the model request", provider.cancelled.is_set)
     wait("ready after cancellation", ready)
-    click(585, 74)  # Exit ACP
+    click(725, 74)  # Exit ACP
     back(1)
     send(f'"{CLI[0]}" inline opencode')
     wait_ready()

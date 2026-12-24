@@ -1,0 +1,30 @@
+# End-to-end tests with the real agent programs that tests/agents/install.sh downloads.
+# A server inside each test plays the model. CI runs them without a network.
+7 native-ui/tests/run.sh native-ui/tests/codex_chat.py target/agents/codex
+12 native-ui/tests/run.sh native-ui/tests/codex_chat.py target/agents/codex --hooks
+8 native-ui/tests/run.sh native-ui/tests/codex_chat.py target/agents/codex --no-color
+7 native-ui/tests/run.sh native-ui/tests/inline_codex.py target/agents/codex
+7 native-ui/tests/run.sh native-ui/tests/inline_codex.py target/agents/codex --yolo
+5 native-ui/tests/run.sh native-ui/tests/managed_shell.py codex target/agents/codex
+3 native-ui/tests/run.sh native-ui/tests/managed_shell.py codex target/agents/codex --approval
+5 native-ui/tests/run.sh native-ui/tests/direct_chat.py codex target/agents/codex
+5 native-ui/tests/run.sh native-ui/tests/remote_chat.py codex target/agents/codex
+11 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_chat.py
+4 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_chat.py --suggestions
+8 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/inline_chat.py
+5 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_busy.py
+6 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
+6 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_busy.py --new
+8 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_busy.py --withdraw
+4 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude target/agents/claude
+4 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude target/agents/claude --approval
+5 native-ui/tests/run.sh native-ui/tests/direct_chat.py claude target/agents/claude
+5 native-ui/tests/run.sh native-ui/tests/remote_chat.py claude target/agents/claude
+2 native-ui/tests/run.sh native-ui/tests/remote_agents.py codex target/agents/codex
+4 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/agent_workspaces.py
+3 native-ui/tests/run.sh tests/opencode_acp.py
+6 native-ui/tests/run.sh tests/opencode_acp.py --inline
+3 native-ui/tests/run.sh tests/opencode_acp.py --reattach
+3 native-ui/tests/run.sh tests/opencode_live.py
+3 native-ui/tests/run.sh tests/acp_bridges.py claude
+1 native-ui/tests/run.sh tests/acp_bridges.py codex

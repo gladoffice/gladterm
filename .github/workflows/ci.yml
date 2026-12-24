@@ -37,7 +37,7 @@ jobs:
             cargo fmt --manifest-path "$manifest" --all --check
           done
           ruff check --no-cache .
-          shellcheck --norc gladterm scripts/*.sh mobile/*.sh mobile/ios/*.sh tests/linux-packages.sh tests/linux-homebrew.sh tests/linux-update.sh tests/macos-*.sh native-ui/tests/macos-checks.sh native-ui/tests/run.sh native-ui/build.sh research/ime/native.sh research/ime/isolated.sh
+          shellcheck --norc gladterm scripts/*.sh mobile/*.sh mobile/ios/*.sh tests/linux-packages.sh tests/linux-homebrew.sh tests/linux-update.sh tests/macos-*.sh tests/agents/install.sh native-ui/tests/macos-checks.sh native-ui/tests/run.sh native-ui/build.sh research/ime/native.sh research/ime/isolated.sh
           python3 scripts/version.py --check
           python3 -m unittest tests.test_version tests.test_archive
           python3 scripts/localize.py --check
@@ -154,3 +154,52 @@ jobs:
         run: |
           tar -xf "$RUNNER_TEMP/programs.tar.zst"
           python3 tests/ci.py ${{ strategy.job-index }} ${{ strategy.job-total }}
+
+      - name: Keep the pictures of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-desktop-${{ strategy.job-index }}
+          path: native-ui/target/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Run tests/ci-agents.txt with the real Codex, Claude Code and OpenCode. This job is
+  # separate, so a failed download never hides the results of the tests above.
+  agents:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # The programs stay on this runner. Never put them in a cache or an artifact.
+      - name: Download the pinned agent programs
+        run: tests/agents/install.sh
+
+      - uses: ./.github/actions/linux-tools
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+          path: ${{ runner.temp }}
+
+      # Only loopback works inside, so no test can reach a real service.
+      - name: Exercise Chat with the real agent programs and no network
+        run: |
+          tar -xf "$RUNNER_TEMP/programs.tar.zst"
+          sudo ip netns add offline
+          sudo ip -n offline link set lo up
+          sudo ip netns exec offline sudo -u "$(id -un)" env "PATH=$PWD/target/agents:$PATH" \
+            python3 tests/ci.py 0 1 tests/ci-agents.txt
+
+      - name: Keep the pictures of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-agents
+          path: native-ui/target/*.png
+          if-no-files-found: ignore
+          retention-days: 3

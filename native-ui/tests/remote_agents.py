@@ -1,4 +1,8 @@
-"""Move stock CLI menu focus over SSH without logging in or submitting a choice."""
+"""Move stock CLI menu focus over SSH without logging in or submitting a choice.
+
+Run with claude or codex and the path of the program. Claude Code calls
+api.anthropic.com before it shows this menu, so CI runs only codex.
+"""
 
 import os
 import sys
@@ -25,7 +29,11 @@ def exercise(api, remote, executable, marker, first, second):
         return session["controlled"]
 
     api.call("claim", id=sid)
-    wait(first, lambda: selected(first))
+    try:
+        wait(first, lambda: selected(first), timeout=30)
+    except TimeoutError:
+        print(visible(api.call("poll", id=sid, after=0, wait=0)))
+        raise
     api.call("watch")
     with window(sid, cli=[CLI[0], "--socket", str(remote)]):
         wait("SSH controller", controlled)
@@ -47,8 +55,11 @@ def exercise(api, remote, executable, marker, first, second):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    claude, codex = sys.argv[1:]
+    name, binary = sys.argv[1:]
+    menu = {
+        "claude": ("❯", "Auto (match terminal)", "Dark mode"),
+        "codex": (">", "1. Sign in with ChatGPT", "2. Sign in with Device Code"),
+    }[name]
     remote = Path.home() / "via-ssh"
     with serve() as (_, api), tunnel(SOCKET, remote):
-        exercise(api, remote, claude, "❯", "Auto (match terminal)", "Dark mode")
-        exercise(api, remote, codex, ">", "1. Sign in with ChatGPT", "2. Sign in with Device Code")
+        exercise(api, remote, str(Path(binary).absolute()), *menu)

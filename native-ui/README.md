@@ -292,7 +292,7 @@ GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/in
 native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude "$(command -v claude)"
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py  # Also needs OpenCode 2
-native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"  # Also needs the OpenSSH fixture
+native-ui/tests/run.sh native-ui/tests/remote_agents.py codex "$(command -v codex)"  # Or claude. Also needs the OpenSSH fixture
 native-ui/tests/run.sh native-ui/tests/pair.py  # Needs zbarimg and a private IPv4 LAN. See docs/remote.md
 native-ui/tests/run.sh native-ui/tests/ime_wayland.py  # Needs Sway, Fcitx5 and Rime. See docs/ime.md
 # Build a Ghostty-enabled service as described in docs/vt.md.

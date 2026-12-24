@@ -36,6 +36,9 @@ class Responses(BaseHTTPRequestHandler):
             return self.send_error(404)
         inputs.append(str(body["input"]))
         n = len(inputs)
+        # GladTerm joins the thread during its first turn. No real model answers
+        # before that, but a local reply can end the turn too early.
+        time.sleep(0.5)
         self.send_response(200)
         self.send_header("Content-type", "text/event-stream")
         self.end_headers()
@@ -370,7 +373,7 @@ def environment(home, port, binary):
     project = home / "example"
     project.mkdir()
     (home / "bin").mkdir()
-    (home / "bin/codex").symlink_to(binary)
+    (home / "bin/codex").symlink_to(Path(binary).absolute())
     (home / ".codex").mkdir()
     (home / "instructions").write_text("Answer briefly.")
     (home / ".codex/config.toml").write_text(

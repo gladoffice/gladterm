@@ -12,7 +12,7 @@ use gpui::{
 };
 
 /// The whole window, so that a highlight need not be under the pointer.
-pub(super) const GROUP: &str = "cross-window";
+const GROUP: &str = "cross-window";
 
 #[derive(Clone)]
 struct Transfer {
@@ -162,7 +162,9 @@ impl Tabs {
         None
     }
 
-    pub(super) fn cross_highlight(&self, w: &Window, cx: &App) -> Option<Div> {
+    /// Lies above notices, which would keep the pointer and the drop from the
+    /// rest of the window, and takes the drop itself.
+    pub(super) fn cross_highlight(&self, w: &Window, cx: &Context<Self>) -> Option<Div> {
         if !cx.has_active_drag() {
             return None;
         }
@@ -172,15 +174,22 @@ impl Tabs {
         // The mark between two tabs is narrow and seldom under the pointer.
         // Show every highlight while the pointer is anywhere in this window.
         Some(
-            area.element()
-                // GPUI applies the group style only to elements with a hitbox,
-                // and a group style alone does not create one.
-                .drag_over::<ExternalPaths>(|s, _, _, _| s)
-                .group_drag_over::<ExternalPaths>(GROUP, move |s| {
-                    s.bg(rgba((accent << 8) | 0x48))
-                        .border_2()
-                        .border_color(gpui::rgb(accent))
-                }),
+            gpui::div()
+                .absolute()
+                .inset_0()
+                .group(GROUP)
+                .on_drop(cx.listener(|tabs, _: &ExternalPaths, w, cx| tabs.drop_from_window(w, cx)))
+                .child(
+                    area.element()
+                        // GPUI applies the group style only to elements with a hitbox,
+                        // and a group style alone does not create one.
+                        .drag_over::<ExternalPaths>(|s, _, _, _| s)
+                        .group_drag_over::<ExternalPaths>(GROUP, move |s| {
+                            s.bg(rgba((accent << 8) | 0x48))
+                                .border_2()
+                                .border_color(gpui::rgb(accent))
+                        }),
+                ),
         )
     }
 

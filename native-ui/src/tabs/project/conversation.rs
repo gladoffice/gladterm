@@ -2,7 +2,7 @@
 use super::{Job, Search};
 use crate::{
     history::{Entry, Hit, Info, Page, Reader, Role as Author},
-    i18n::tr,
+    i18n::{shortcut, tr},
     tabs::{
         picker,
         search_window::{SearchWindow, Section},
@@ -401,11 +401,13 @@ impl Conversation {
                         .child(title),
                 )
                 .child(
-                    picker::button(ui, "Copy").on_click(cx.listener(|search, _, _, cx| {
-                        if let Section::Project(p) = &mut search.section {
-                            p.copy(cx);
-                        }
-                    })),
+                    picker::button(ui, "Copy")
+                        .tooltip(tip(shortcut("Ctrl+C")))
+                        .on_click(cx.listener(|search, _, _, cx| {
+                            if let Section::Project(p) = &mut search.section {
+                                p.copy(cx);
+                            }
+                        })),
                 ),
         )
         .child(facts)

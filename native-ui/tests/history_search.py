@@ -23,10 +23,10 @@ def said(author, text, timestamp=None):
     return f"{author} ({time:%Y-%m-%d %H:%M:%S}): {text}"
 
 
-def copied_result(text):
+def copied_result(text, key="ctrl+shift+c"):
     # The worker streams matches after typing stops.
     def matches():
-        keys("ctrl+shift+c")
+        keys(key)
         return clipboard() == text
 
     wait("copy selected AI message", matches)
@@ -130,7 +130,7 @@ def exercise():
             copied_result(f"{line(0)}\n\n{line(2)}")
             select("shift", 5)
             capture("conversation-selection")
-            copied_result("\n\n".join(line(n) for n in (2, 3, 4, 5)))
+            copied_result("\n\n".join(line(n) for n in (2, 3, 4, 5)), "ctrl+c")
             select("ctrl", 3)
             copied_result("\n\n".join(line(n) for n in (2, 4, 5)))
             click(400, 305 + 60)

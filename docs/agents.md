@@ -313,7 +313,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Leave the query empty to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
 - Use **↑**, **↓**, **F3** and **Shift+F3** to select a line and **Ctrl+Shift+C** to copy it.
-- Press **Enter** or click to open the [session page](#search-saved-claude-code-and-codex-messages) at that message, with the matches highlighted. **Ctrl+Shift+C** there copies the whole message.
+- Press **Enter** or click to open the [session page](#search-saved-claude-code-and-codex-messages) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.
 - Press **F5** to include newer messages and **Esc** to return to the draft.
 - To search a folder or all projects instead, open the list below the query with **Alt+Down**.
 
@@ -338,7 +338,7 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 - **Alt+A** switches between all local projects and the selected folder.
 - Each result shows its local time to the second and the first part of its session ID. A search of all projects also names the project.
 - Use **↑** and **↓** to select a result and **Ctrl+Shift+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
-- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.
+- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy**, **Ctrl+C** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 
 The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.

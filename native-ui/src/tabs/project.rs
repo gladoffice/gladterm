@@ -1086,7 +1086,11 @@ impl SearchWindow {
             }
             return;
         }
-        if m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "c" {
+        let secondary = Modifiers::secondary_key(cx);
+        // The page of a conversation has no text field that needs Ctrl+C.
+        if key == "c"
+            && (m == secondary | Modifiers::shift() || m == secondary && p.detail.is_some())
+        {
             p.copy(cx);
         } else if let Some(back) = match_step(k)
             && p.detail.is_none()

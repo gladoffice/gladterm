@@ -24,7 +24,7 @@
   ],
   "Choose colors for the window and Chat. Mix and match light and dark themes for the terminal and editor. Save or share the whole set as one file.": [
     "Choisissez les couleurs de la fenêtre et du Chat. Associez les thèmes clairs et sombres de votre choix pour le terminal et l’éditeur. Enregistrez ou partagez l’ensemble dans un seul fichier.",
-    "Elige los colores de la ventana y de Chat. Combina temas claros y oscuros para el terminal y el editor. Guarda o comparte toda la configuración en un solo archivo.",
+    "Elige los colores de la ventana y de Chat. Combina temas claros y oscuros para la terminal y el editor. Guarda o comparte toda la configuración en un solo archivo.",
     "为窗口和对话选择配色，自由搭配终端和编辑器的浅色与深色主题，再将整套配置保存为一个文件或分享给他人。",
     "ウィンドウとチャットの配色を選び、端末とエディターのライトテーマとダークテーマを自由に組み合わせます。設定一式を1つのファイルで保存・共有できます。",
     "창과 채팅의 색을 고르고 터미널과 편집기의 밝은 테마와 어두운 테마를 자유롭게 조합하세요. 전체 설정을 파일 하나로 저장하거나 공유할 수 있습니다."
@@ -49,7 +49,7 @@
   "Dark": ["Sombre", "Oscuro", "深色", "ダーク", "어둡게"],
   "Terminal theme": [
     "Thème du terminal",
-    "Tema del terminal",
+    "Tema de la terminal",
     "终端主题",
     "端末のテーマ",
     "터미널 테마"
@@ -63,7 +63,7 @@
   ],
   "Follow terminal": [
     "Suivre le terminal",
-    "Seguir el terminal",
+    "Seguir la terminal",
     "跟随终端",
     "端末に合わせる",
     "터미널 설정 따르기"
@@ -145,7 +145,7 @@
     "Variante regional CJK",
     "中日韩地区字形",
     "CJKの地域別字形",
-    "한중일 지역별 글자 형태"
+    "지역별 CJK 글자 모양"
   ],
   "Ligatures where\nyou want them.": [
     "Des ligatures\nlà où vous les voulez.",
@@ -156,7 +156,7 @@
   ],
   "Keep operators separate in the terminal and join them in the editor. Toggle ligatures here to see how each font draws != and =>. Copying preserves the original characters.": [
     "Affichez les opérateurs séparément dans le terminal et joignez-les dans l’éditeur. Activez ou désactivez les ligatures ici pour voir comment chaque police affiche != et =>. La copie conserve les caractères d’origine.",
-    "Mantén separados los caracteres de los operadores en el terminal y únelos en el editor. Activa o desactiva las ligaduras aquí para ver cómo representa cada fuente != y =>. Al copiar se conservan los caracteres originales.",
+    "Mantén separados los caracteres de los operadores en la terminal y únelos en el editor. Activa o desactiva las ligaduras aquí para ver cómo representa cada fuente != y =>. Al copiar se conservan los caracteres originales.",
     "在终端中分开显示运算符的字符，在编辑器里将它们连起来。切换此处的连字开关，看看每种字体如何显示!=和=>。复制时保留原始字符。",
     "端末では演算子の文字を分けて表示し、エディターではつなげて表示できます。合字を切り替えて、各フォントで!=と=>がどう見えるか確認できます。コピーすると元の文字が保たれます。",
     "터미널에서는 연산자 문자를 따로 표시하고 편집기에서는 연결해 표시할 수 있습니다. 합자를 켜고 끄면서 글꼴마다 !=와 =>가 어떻게 보이는지 확인하세요. 복사하면 원래 문자가 그대로 유지됩니다."
@@ -173,17 +173,17 @@
     "Para texto en chino, japonés y coreano, elige entre cinco variantes regionales de Source Han Sans y ajusta el espaciado y la alineación en dos columnas.",
     "显示中日韩文本时，可以从Source Han Sans的五种地区字形中选择，并微调字距和双列对齐。",
     "CJKテキストにはSource Han Sansの5つの地域別字形から選び、字間と2カラム分の幅での配置を細かく調整できます。",
-    "한중일 텍스트는 Source Han Sans의 다섯 지역별 글자 형태 중에서 고르고, 글자 간격과 두 칸 정렬을 세밀하게 조정할 수 있습니다."
+    "CJK 텍스트는 Source Han Sans의 다섯 지역별 글자 모양 중에서 고르고, 글자 간격과 두 칸 정렬을 세밀하게 조정할 수 있습니다."
   ],
   "CJK settings": [
     "Paramètres CJK",
     "Ajustes de CJK",
     "中日韩文字设置",
     "CJKの設定",
-    "한중일 문자 설정"
+    "CJK 문자 설정"
   ],
   "Explore typography settings": [
-    "Découvrir les réglages typographiques",
+    "Découvrir les paramètres typographiques",
     "Explorar los ajustes de tipografía",
     "查看字体排版设置",
     "フォントと文字組みの設定を見る",
@@ -198,7 +198,7 @@
   ],
   "Search across terminals": [
     "Rechercher dans plusieurs terminaux",
-    "Buscar en varios terminales",
+    "Buscar en varias terminales",
     "跨终端搜索",
     "端末を横断して検索",
     "여러 터미널에서 검색"
@@ -208,14 +208,14 @@
     "Encuentra un error de compilación entre pestañas y paneles divididos.",
     "在多个标签页和分屏中查找构建错误。",
     "タブや分割ペインをまたいでビルドエラーを探せます。",
-    "여러 탭과 분할 창에서 빌드 오류를 찾으세요."
+    "여러 탭과 분할된 창 영역에서 빌드 오류를 찾으세요."
   ],
   "Review changes in place": [
     "Examiner les modifications sur place",
     "Revisar cambios en el mismo sitio",
     "在终端旁审查改动",
     "その場で変更を確認",
-    "같은 창에서 변경 사항 검토"
+    "같은 자리에서 변경 사항 검토"
   ],
   "Browse files, edit text or hex, and compare Git revisions alongside your shell.": [
     "Parcourez vos fichiers, modifiez du texte ou des données hexadécimales et comparez des révisions Git à côté de votre shell.",
@@ -233,7 +233,7 @@
   ],
   "Leave a task running on a Linux host and pick it up from another Linux desktop.": [
     "Laissez une tâche tourner sur un hôte Linux et reprenez-la depuis un autre poste Linux.",
-    "Deja una tarea ejecutándose en un equipo Linux y retómala desde otro escritorio Linux.",
+    "Deja una tarea ejecutándose en un host Linux y retómala desde otro escritorio Linux.",
     "让任务留在Linux主机上运行，再从另一台Linux桌面电脑接着操作。",
     "Linuxホストでタスクを動かしたまま、別のLinuxデスクトップから作業を再開できます。",
     "Linux 호스트에서 작업을 계속 실행해 두고 다른 Linux 데스크톱에서 이어서 작업하세요."
@@ -319,10 +319,10 @@
   ],
   "With one line of scrollback in each of 50 terminals, the session service used 18.7 MiB of memory (PSS), down from 128.6 MiB in the previous build.": [
     "Avec une ligne d’historique dans chacun des 50 terminaux, le service de session a utilisé 18,7 Mio de mémoire (PSS), contre 128,6 Mio dans la version précédente.",
-    "Con una línea de historial de desplazamiento en cada uno de los 50 terminales, el servicio de sesiones usó 18,7 MiB de memoria (PSS), frente a los 128,6 MiB de la compilación anterior.",
+    "Con una línea de historial de desplazamiento en cada una de las 50 terminales, el servicio de sesiones usó 18,7 MiB de memoria (PSS), frente a los 128,6 MiB de la compilación anterior.",
     "50个终端各有一行回滚历史时，会话服务的内存用量（PSS）从上一版构建的128.6 MiB降到18.7 MiB。",
-    "50個の端末それぞれに1行のスクロールバックがある状態で、セッションサービスのメモリ使用量（PSS）は前回のビルドの128.6MiBから18.7MiBに減りました。",
-    "터미널 50개에 스크롤백이 한 줄씩 있을 때 세션 서비스의 메모리 사용량(PSS)은 이전 빌드의 128.6 MiB에서 18.7 MiB로 줄었습니다."
+    "50個の端末それぞれに1行のスクロール履歴がある状態で、セッションサービスのメモリ使用量（PSS）は前回のビルドの128.6MiBから18.7MiBに減りました。",
+    "터미널 50개에 스크롤 기록이 한 줄씩 있을 때 세션 서비스의 메모리 사용량(PSS)은 이전 빌드의 128.6 MiB에서 18.7 MiB로 줄었습니다."
   ],
   "See the benchmark for less memory on first scroll": [
     "Consulter le test de consommation mémoire au premier défilement",

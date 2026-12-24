@@ -117,7 +117,7 @@
 "Could not open an SSH session. Check the SSH settings and this device’s authorization line on the host." = "Impossible d’ouvrir une session SSH. Vérifiez les paramètres SSH et la ligne d’autorisation de cet appareil sur l’hôte.";
 "Invalid pairing code. Scan a new code from GladTerm." = "Code non valide. Scannez un nouveau code dans GladTerm.";
 "Could not connect. Check the network and scan a new code from GladTerm." = "Connexion impossible. Vérifiez le réseau et scannez un nouveau code dans GladTerm.";
-"Pairing was not accepted. Scan a new code from GladTerm." = "Jumelage refusé. Scannez un nouveau code dans GladTerm.";
+"Pairing was not accepted. Scan a new code from GladTerm." = "Association refusée. Scannez un nouveau code dans GladTerm.";
 "Connection timed out. Reconnect and check the screen. Sent input may have taken effect." = "Délai de connexion dépassé. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.";
 "Connection lost. Reconnect and check the screen. Sent input may have taken effect." = "Connexion perdue. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.";
 "Host connection closed. Check that the host runs an updated GladTerm service." = "L’hôte a fermé la connexion. Vérifiez qu’il exécute une version à jour du service GladTerm.";

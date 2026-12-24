@@ -17,7 +17,7 @@
     "Personnalisez votre terminal sous Linux, macOS et Windows avec Lua, des thèmes et des polices. Gardez vos shells actifs d’une fenêtre à l’autre et passez du terminal au chat pour Claude Code et Codex.",
     "Personaliza tu terminal en Linux, macOS y Windows con Lua, temas y fuentes. Mantén tus shells en ejecución al cambiar de ventana y alterna entre Terminal y Chat con Claude Code y Codex.",
     "用Lua、主题和字体定制Linux、macOS和Windows上的终端。在不同窗口中继续使用运行中的Shell，并为Claude Code和Codex切换终端与聊天视图。",
-    "Lua、テーマ、フォントでLinux、macOS、Windowsのターミナルをカスタマイズ。ウィンドウを切り替えてもシェルを動かし続け、Claude CodeとCodexをターミナルとチャットの両方で使えます。",
+    "Lua、テーマ、フォントでLinux、macOS、Windowsのターミナルをカスタマイズ。ウィンドウを切り替えてもシェルを動かし続け、Claude CodeとCodexを端末とチャットの両方で使えます。",
     "Lua, 테마, 글꼴로 Linux, macOS, Windows의 터미널을 꾸며 보세요. 창을 바꿔도 셸을 계속 실행하고 Claude Code와 Codex를 터미널과 채팅에서 번갈아 사용할 수 있습니다."
   ],
   "GladTerm’s square-faced robot with a red smile": [
@@ -87,7 +87,7 @@
     "Archivo portátil",
     "便携版压缩包",
     "ポータブル版",
-    "휴대용 압축 파일"
+    "포터블 압축 파일"
   ],
   "Build from source": [
     "Compiler depuis les sources",
@@ -154,7 +154,7 @@
     "La version actuelle est la v{version}. Elle propose des paquets pour Linux x64 et ARM64, macOS 11 ou une version ultérieure et Windows 11 x64 et ARM64. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
     "La versión actual es la v{version}. Incluye paquetes para Linux x64 y ARM64, macOS 11 o posterior y Windows 11 x64 y ARM64. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
     "当前版本为v{version}，提供适用于Linux x64和ARM64、macOS 11或更高版本以及Windows 11（x64和ARM64）的安装包。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
-    "現在のリリースはv{version}です。Linux（x64とARM64）、macOS 11以降、Windows 11（x64とARM64）向けのパッケージがあります。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
+    "現在のリリースはv{version}です。Linux（x64とARM64）、macOS 11以降、Windows 11（x64とARM64）向けのパッケージがあります。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションを端末とチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
     "현재 버전은 v{version}입니다. Linux x64 및 ARM64, macOS 11 이상, Windows 11 x64 및 ARM64용 패키지가 있습니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
   ],
   "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],

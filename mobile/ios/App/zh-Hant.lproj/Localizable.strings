@@ -75,10 +75,10 @@
 "agent.interrupted" = "已中斷";
 "agent.failed" = "失敗";
 "agent.unavailable" = "狀態未知";
-"input.left" = "向左鍵";
-"input.up" = "向上鍵";
-"input.down" = "向下鍵";
-"input.right" = "向右鍵";
+"input.left" = "左方向鍵";
+"input.up" = "上方向鍵";
+"input.down" = "下方向鍵";
+"input.right" = "右方向鍵";
 "input.tab" = "Tab";
 
 "pair.title" = "掃碼或貼上配對碼";

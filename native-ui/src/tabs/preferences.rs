@@ -334,7 +334,12 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions files kept);
+    remembered!(editor_wrap close_tab close_window agent_permissions files);
+    // It can hold a newer rule for agents, so changes on both sides conflict.
+    if options.kept == opened.kept {
+        merged.kept = disk.kept.clone();
+        expected.kept = disk.kept.clone();
+    }
     // A save can fail after writing these options. Allow another attempt.
     let mut written = options.clone();
     written.paint = disk.paint;
@@ -985,6 +990,7 @@ impl SettingsWindow {
                 match picked {
                     Ok(Some(path)) => {
                         p.options.screenshot_folder = path;
+                        p.chosen(Control::ScreenshotFolder);
                         p.error = None;
                     }
                     Ok(None) => return,
@@ -1203,6 +1209,7 @@ impl SettingsWindow {
                 self.open_dropdown(Menu::Theme(Layer::Editor), w, cx);
             } else if index == 4 {
                 p.options.background_blur = !p.options.background_blur;
+                p.chosen(Control::Blur);
                 cx.notify();
             } else if index == 3 {
                 let mode = match p.options.appearance {
@@ -1965,6 +1972,7 @@ impl Editor {
                         s.child(button(cx, ui, tr("Reset")).on_click(cx.listener(
                             |settings, _, _, cx| {
                                 settings.editor.options.screenshot_folder.clear();
+                                settings.editor.chosen(Control::ScreenshotFolder);
                                 cx.notify();
                             },
                         )))
@@ -2279,6 +2287,11 @@ mod tests {
         newer_disk.kept = newer.unwrap().0.kept;
         let merged = save(&options, &newer_disk, &newer_disk).unwrap();
         assert!(merged.kept == newer_disk.kept);
+        let other = Preferences::parse(br#"{"other": 1}"#, "settings.json");
+        let mut edited = options.clone();
+        edited.kept = other.unwrap().0.kept;
+        assert!(save(&edited, &newer_disk, &newer_disk).is_none());
+        assert!(save(&edited, &opened, &opened).unwrap().kept == edited.kept);
         // Another program chose a different value for the same option.
         assert!(save(&options, &disk, &opened).is_none());
 

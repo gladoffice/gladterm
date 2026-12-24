@@ -5,7 +5,7 @@ from time import sleep
 
 import classic
 from builtin_views import text_at
-from cli import HOME, main
+from cli import FAILED, HOME, main
 from editor import check_draft, keys
 from flow import click, screen, title, wait, x
 
@@ -163,6 +163,20 @@ def asks_for_a_commit_message(cli, shown):
     )
     click(75, 706)
     x("type", "Draft")
+    # Commands never lose it silently, in a dock or in a tab.
+    assert "commit message" in cli.fails(FAILED, "window", "close", "--keep")
+    (git,) = [
+        view["name"]
+        for view in cli.json("dock", "list")["views"]
+        if view["name"].startswith("git:")
+    ]
+    cli.json("dock", "move", git, "tab", "--focus")
+    pane = cli.active()
+    assert "commit message" in cli.fails(FAILED, "pane", "close", "--pane", pane)
+    assert "commit message" in cli.fails(FAILED, "tab", "close", "--pane", pane)
+    cli.json("dock", "move", git, "bottom", "--focus")
+    wait("Git back in its dock", lambda: sessions(cli) == before and shown("git"))
+    click(75, 706)
     for answer in (["Escape"], ["Tab", "Return"]):
         check_draft("Draft")
         keys("ctrl+shift+w")

@@ -132,8 +132,13 @@ impl Tabs {
     fn close_step(&self, pane: u64, how: How, cx: &Context<Self>) -> Result<Step> {
         self.movable(pane, cx)?;
         let Some(client) = self.terminal_in(pane) else {
-            let editor = self.tools.get(&pane).and_then(|item| self.editor(item));
-            let mut loses = false;
+            let item = self.tools.get(&pane);
+            let editor = item.and_then(|item| self.editor(item));
+            let mut loses = self.commit_messages(item, cx).is_some();
+            ensure!(
+                !loses || how.discard,
+                "The user wrote a commit message in this pane. Commit it first or use --discard to lose it."
+            );
             if let Some(view) = editor
                 && self.needs_save(std::slice::from_ref(&view), cx)
             {

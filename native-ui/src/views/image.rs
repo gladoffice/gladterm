@@ -22,7 +22,7 @@ use image::{
     Limits, Rgba, RgbaImage,
     codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder},
 };
-use resvg::{tiny_skia, usvg};
+use resvg::usvg;
 use std::{
     fs::File,
     io::{BufRead, BufReader, Cursor, Read, Seek},
@@ -726,7 +726,7 @@ fn svg(bytes: &[u8], side: u32) -> Result<(Frame, usvg::Size), Failure> {
     })
 }
 
-pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
+pub(crate) fn fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
@@ -762,12 +762,8 @@ pub(super) fn draw(
     let scale = scale(size);
     let output = size.scale_by(scale).ok_or(Failure::Invalid)?.to_int_size();
     let (w, h) = (output.width(), output.height());
-    let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or(Failure::TooLarge)?;
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale, scale),
-        &mut pixmap.as_mut(),
-    );
+    let transform = usvg::Transform::from_scale(scale, scale);
+    let pixmap = crate::svg::draw(&tree, transform, (w, h)).ok_or(Failure::TooLarge)?;
     let pixels = RgbaImage::from_raw(w, h, pixmap.take_demultiplied()).ok_or(Failure::Invalid)?;
     Ok((Frame::new(pixels), size))
 }

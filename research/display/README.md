@@ -70,6 +70,8 @@ EOF
 research/display/gnome.py /tmp/home /tmp/shots /tmp/check.py
 ```
 
+The first folder becomes the home folder of the session. It has to be empty or come from an earlier run, which leaves the file `.gladterm-gnome-session` in it.
+
 The script can press keys, click, drag, take pictures and list window titles. Coordinates refer to the 1600 × 1100 screen. Look at the pictures. For Chinese text, start `fcitx5` in the script. It takes the place of IBus on the private bus, and GNOME passes the text on to the window.
 
 [drop.py](drop.py) is such a script. It drops a tab into another window and fails if the keys do not follow.

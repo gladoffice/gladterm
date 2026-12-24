@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 """Try GladTerm in a private GNOME Wayland session: gnome.py HOME SHOTS SCRIPT
 
-The session has its own HOME (an empty folder), buses, processes and network, no
-GPU and no input devices. SCRIPT uses the names below, such as click and shot."""
+The session has its own HOME (an empty folder or one of an earlier run), buses,
+processes and network, no GPU and no input devices. SCRIPT uses the names
+below, such as click and shot."""
 
 import os
 import runpy
@@ -14,6 +15,7 @@ from time import monotonic, sleep
 
 ROOT = Path(__file__).resolve().parents[2]
 HOME, SHOTS, RUN = "/home/user", "/home/shots", "/run/session"
+MARKER = ".gladterm-gnome-session"
 BUS = """<busconfig><apparmor mode="disabled"/><type>session</type>
 <listen>unix:path={}/{}</listen><policy context="default">
 <allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/>
@@ -21,6 +23,12 @@ BUS = """<busconfig><apparmor mode="disabled"/><type>session</type>
 
 
 def isolate(home, shots, script):
+    # The session writes settings and logs. Keep them out of a real home folder.
+    marker = Path(home, MARKER)
+    if not marker.is_file():
+        if any(Path(home).iterdir()):
+            sys.exit(f"{home} is not empty. Choose an empty folder for HOME.")
+        marker.touch()
     env = {
         "HOME": HOME,
         "XDG_RUNTIME_DIR": RUN,

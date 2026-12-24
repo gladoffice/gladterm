@@ -34,7 +34,7 @@ pub(super) use pane::Queue;
 
 use super::{Mode, Placement, Tabs};
 use anyhow::{Result, bail, ensure};
-use async_io::{Async, Timer};
+use async_io::Timer;
 use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -216,10 +216,10 @@ fn older_level(req: &Request) -> Level {
 impl Tabs {
     pub(super) fn listen(w: &mut Window, cx: &mut Context<Self>) -> io::Result<Listener> {
         let (window_id, socket, guard) = gladterm_control::bind_window()?;
-        let socket = Async::new(socket)?;
+        let socket = crate::platform::local::Listener::new(socket)?;
         let task = cx.spawn_in(w, async move |this, cx| {
             loop {
-                let (mut client, _) = match socket.accept().await {
+                let mut client = match socket.accept().await {
                     Ok(c) => c,
                     Err(e) => {
                         eprintln!("Window listener stopped. {e}");
@@ -282,8 +282,9 @@ impl Tabs {
             return;
         }
         let job = cx.background_spawn(async move {
-            process::Command::new(bin)
-                .arg("lua")
+            let mut cmd = process::Command::new(bin);
+            gladterm_control::without_console(&mut cmd);
+            cmd.arg("lua")
                 .arg(script)
                 .env("GLADTERM_WINDOW", process::id().to_string())
                 .env("GLADTERM_NO_STARTUP", "1")

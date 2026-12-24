@@ -500,14 +500,18 @@ impl Views {
         } else if let Some(info) = self.file_details(cx)
             && let Some(path) = &self.selection
         {
-            let mode = info.permissions();
-            let mut label = format!("{}   {mode}", filename(path));
+            // Windows has rules for accounts instead.
+            let mode = cfg!(unix).then(|| info.permissions());
+            let mut label = filename(path);
+            if let Some(mode) = &mode {
+                label.push_str(&format!("   {mode}"));
+            }
             if let Some(bytes) = info.bytes {
                 label.push_str(&format!("   {bytes} B"));
             }
             bar = bar
                 .tooltip(tip(label))
-                .child(div().truncate().child(mode))
+                .child(div().truncate().children(mode))
                 .children(info.size().map(|size| div().flex_none().child(size)));
         }
         bar
@@ -757,6 +761,7 @@ impl Views {
             Column::Owner,
             Column::Git,
         ];
+        keys.retain(|column| column.exists());
         if !keys.contains(&self.look.sort) {
             keys.push(self.look.sort);
         }

@@ -123,8 +123,23 @@ async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(R
     .await
 }
 
+#[cfg(windows)]
+async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(RgbImage, f32)> {
+    use crate::platform::window::windows::{number, picture};
+    let (number, scale) = window
+        .update(cx, |_, w, _| (number(w), w.scale_factor()))
+        .map_err(|_| Failure::missing("The window closed."))?;
+    cx.background_spawn(async move { picture(number?) })
+        .await
+        .map(|picture| (picture, scale))
+        .ok_or_else(|| {
+            let error = "The window is not drawn now. Restore it if it is minimized.";
+            Failure::new(Code::Failed, error).into()
+        })
+}
+
 /// Metal keeps its frames to itself.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 async fn window_picture(_: AnyWindowHandle, _: &mut AsyncApp) -> Result<(RgbImage, f32)> {
     let error = "Pictures of a window are not available on macOS yet. For a terminal use gladterm screenshot pane.";
     Err(Failure::new(Code::Failed, error).into())
@@ -607,7 +622,8 @@ mod tests {
             check("b.png", true),
             Ok(Place::File { replace: true, .. })
         ));
-        std::os::unix::fs::symlink(dir.path().join("b.png"), dir.path().join("c.png")).unwrap();
+        crate::platform::files::symlink(dir.path().join("b.png"), dir.path().join("c.png"))
+            .unwrap();
         assert!(check("c.png", true).is_err());
     }
 

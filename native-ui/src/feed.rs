@@ -734,8 +734,9 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{Frame, log::Tail};
+    use crate::platform::files::symlink;
     use crate::wire::Run;
-    use std::{fs, io::Write, os::unix::fs::symlink};
+    use std::{fs, io::Write};
 
     #[test]
     fn review_requires_the_whole_unwrapped_prompt_and_its_cursor() {
@@ -807,6 +808,10 @@ mod tests {
         assert!(updated.matches(&path));
         fs::remove_file(&path).unwrap();
         assert!(!updated.matches(&path));
+        // Windows gives a new file the creation time of the old one with this
+        // name, and its clock for files advances every 16 ms.
+        #[cfg(windows)]
+        std::thread::sleep(std::time::Duration::from_millis(50));
         fs::write(&path, b"{}\n{}\n").unwrap();
         assert!(!updated.matches(&path));
     }

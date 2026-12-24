@@ -36,7 +36,9 @@ impl Package {
     }
 
     pub fn folder(path: &Path) -> Result<Self> {
-        Ok(Self::new(Files::Folder(path.canonicalize()?)))
+        Ok(Self::new(Files::Folder(
+            crate::platform::files::canonicalize(path)?,
+        )))
     }
 
     pub fn archive(file: fs::File) -> Result<Self> {
@@ -68,9 +70,7 @@ impl Package {
         let limit = self.left.get().min(FILE_LIMIT);
         match &self.files {
             Files::Folder(root) => {
-                let file = root
-                    .join(&path)
-                    .canonicalize()
+                let file = crate::platform::files::canonicalize(&root.join(&path))
                     .with_context(|| name.clone())?;
                 ensure!(file.starts_with(root), "{name}");
                 fs::File::open(file)?
@@ -97,7 +97,7 @@ impl Package {
         let Files::Folder(root) = &self.files else {
             return None;
         };
-        let path = path.canonicalize().ok()?;
+        let path = crate::platform::files::canonicalize(path).ok()?;
         Some(path.strip_prefix(root).ok()?.to_string_lossy().into_owned())
     }
 

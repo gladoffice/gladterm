@@ -459,7 +459,8 @@ impl Tabs {
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         crate::views::project::restore_recent(snapshot.recent, cx);
         self.docks.chosen = snapshot.chosen;
-        self.docks.project = snapshot.root.canonicalize().unwrap_or(snapshot.root);
+        self.docks.project =
+            crate::platform::files::canonicalize(&snapshot.root).unwrap_or(snapshot.root);
         self.docks.reopen = snapshot.panes.into_iter().collect();
         if let Some(file) = snapshot.file {
             self.docks.reopen.insert(

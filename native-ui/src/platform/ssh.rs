@@ -2,9 +2,7 @@
 pub mod mounts;
 use futures_util::lock::Mutex;
 use std::{
-    fs, io,
-    os::unix::fs::{FileTypeExt, PermissionsExt},
-    path::Path,
+    io,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -12,6 +10,7 @@ use std::{
 pub struct Forward {
     path: String,
     child: Mutex<Option<Session>>,
+    #[cfg(unix)]
     _directory: tempfile::TempDir,
 }
 
@@ -25,18 +24,35 @@ impl Drop for Session {
 }
 
 impl Forward {
+    #[cfg(unix)]
     pub fn new() -> io::Result<Self> {
         // A short, private directory also avoids sockaddr_un path overflow
         // and keeps unrelated socket files out of reconnect cleanup.
         let dir = tempfile::Builder::new()
             .prefix("gladterm-ssh-")
-            .permissions(fs::Permissions::from_mode(0o700))
+            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
             .tempdir_in("/tmp")?;
         let path = dir.path().join("control").to_str().unwrap().to_owned();
         Ok(Self {
             path,
             child: Mutex::default(),
             _directory: dir,
+        })
+    }
+
+    /// The ssh of Windows cannot make a socket file. Any program on this
+    /// computer could open a port, so choose an address that nobody guesses.
+    #[cfg(windows)]
+    pub fn new() -> io::Result<Self> {
+        let [a, b, c, d, e] = gladterm_control::random()?;
+        let port = 0xc000 | u16::from_be_bytes([d, e]) & 0x3fff;
+        Ok(Self {
+            path: format!(
+                "{}127.{a}.{b}.{}:{port}",
+                super::local::PORT,
+                c.clamp(1, 254)
+            ),
+            child: Mutex::default(),
         })
     }
 
@@ -54,7 +70,8 @@ impl Forward {
             return Ok(());
         }
         slot.take();
-        if let Err(e) = fs::remove_file(&self.path)
+        #[cfg(unix)]
+        if let Err(e) = std::fs::remove_file(&self.path)
             && e.kind() != io::ErrorKind::NotFound
         {
             return Err(e);
@@ -68,10 +85,7 @@ impl Forward {
                     &[&target],
                 )));
             }
-            if Path::new(&self.path)
-                .symlink_metadata()
-                .is_ok_and(|m| m.file_type().is_socket())
-            {
+            if self.listening().await {
                 *slot = Some(process);
                 return Ok(());
             }
@@ -83,8 +97,29 @@ impl Forward {
             async_io::Timer::after(Duration::from_millis(35)).await;
         }
     }
+
+    #[cfg(unix)]
+    async fn listening(&self) -> bool {
+        use std::os::unix::fs::FileTypeExt;
+        std::path::Path::new(&self.path)
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_socket())
+    }
+
+    #[cfg(windows)]
+    async fn listening(&self) -> bool {
+        let wait = async {
+            async_io::Timer::after(Duration::from_millis(300)).await;
+            Err(io::ErrorKind::TimedOut.into())
+        };
+        futures_lite::future::or(super::local::connect(&self.path), wait)
+            .await
+            .is_ok()
+    }
+
     fn start(&self, target: &str, socket: &str) -> io::Result<Session> {
         let mut cmd = Command::new("ssh");
+        gladterm_control::without_console(&mut cmd);
         cmd.args([
             "-NT",
             "-oBatchMode=yes",
@@ -99,16 +134,22 @@ impl Forward {
             "-oForwardX11=no",
             "-oPermitLocalCommand=no",
         ])
-        // The ssh of macOS 11 does not know this option.
-        .args((!cfg!(target_os = "macos")).then_some("-oForkAfterAuthentication=no"))
+        // The ssh of macOS 11 and Windows 10 does not know this option.
+        .args(cfg!(target_os = "linux").then_some("-oForkAfterAuthentication=no"))
         .arg("-L")
-        .arg(format!("{}:{}", self.path, socket))
+        .arg(format!(
+            "{}:{}",
+            self.path.trim_start_matches("tcp:"),
+            socket
+        ))
         .arg("--")
         .arg(target)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
         super::process::kill_with_parent(&mut cmd);
-        cmd.spawn().map(Session)
+        let session = Session(cmd.spawn()?);
+        super::process::adopt(&session.0)?;
+        Ok(session)
     }
 }

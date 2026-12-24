@@ -130,7 +130,7 @@ impl Tabs {
             }
             InWindow::Maximize { state } => {
                 if changes(state, w.is_maximized()) {
-                    w.zoom_window();
+                    crate::platform::window::zoom(w);
                 }
                 Answer::now(Nothing)
             }

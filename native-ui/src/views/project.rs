@@ -485,6 +485,7 @@ fn recent_projects_stay_few_and_start_with_the_last_one() {
     assert_eq!(recent[1], Path::new("/work/11"));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_project_is_listed_by_name_and_folder() {
     let home = Some(Path::new("/home/me"));

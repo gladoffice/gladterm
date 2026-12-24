@@ -4,6 +4,7 @@ use super::transfer::{Change, Transfer};
 use super::{Follow, Kind, Load, Mode, Open, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
 use crate::chat_view::{Draft, TextEdit};
 use crate::context_menu::matches_shortcut;
+use crate::platform::files;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
     App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window,
@@ -57,6 +58,10 @@ pub(super) fn named_path(parent: &Path, name: &str) -> Result<PathBuf, String> {
     {
         return Err(tr("Enter a single name without slashes.").into());
     }
+    #[cfg(windows)]
+    if files::special(name.as_ref()) {
+        return Err(tr("Windows does not allow this name. Choose a different one.").into());
+    }
     Ok(parent.join(name))
 }
 
@@ -64,7 +69,7 @@ fn create_entry(root: &Path, path: &Path, is_dir: bool) -> Result<(), String> {
     let relative = path
         .strip_prefix(root)
         .map_err(|_| tr("Choose a file inside this folder."))?;
-    crate::platform::files::with_project_file(root, relative, |target| {
+    files::with_project_file(root, relative, |target| {
         if is_dir {
             std::fs::create_dir(target)
         } else {
@@ -154,8 +159,7 @@ fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
 }
 
 fn read_folder(path: PathBuf) -> Result<Folder, String> {
-    let mut root = path
-        .canonicalize()
+    let mut root = files::canonicalize(&path)
         .map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))?;
     let file = root.is_file().then(|| {
         let file = root.clone();
@@ -172,10 +176,9 @@ fn read_folder(path: PathBuf) -> Result<Folder, String> {
 
 /// The file as the tree lists it, and the new root if the current one lacks it.
 fn locate(root: &Path, file: &Path) -> Result<(Option<PathBuf>, PathBuf), String> {
-    let file = file
-        .canonicalize()
+    let file = files::canonicalize(file)
         .map_err(|e| msg("Cannot preview {}. {}", &[&file.display(), &e]))?;
-    if let Ok(base) = root.canonicalize()
+    if let Ok(base) = files::canonicalize(root)
         && let Ok(relative) = file.strip_prefix(base)
     {
         return Ok((None, root.join(relative)));
@@ -795,7 +798,7 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         let root = project.path();
         let parent = root.join("src");
-        std::os::unix::fs::symlink(outside.path(), &parent).unwrap();
+        crate::platform::files::symlink(outside.path(), &parent).unwrap();
         for is_dir in [true, false] {
             assert!(create_entry(root, &parent.join("new"), is_dir).is_err());
             assert!(create_entry(root, &parent, is_dir).is_err());
@@ -833,7 +836,7 @@ mod tests {
     #[test]
     fn entering_a_file_opens_its_parent_and_branches_history() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
         let path = root.join("子目录");
         std::fs::create_dir(&path).unwrap();
         let file = path.join("a b.rs");

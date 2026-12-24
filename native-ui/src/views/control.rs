@@ -85,18 +85,13 @@ pub(crate) async fn settle_within(
 
 /// The same item without links in the folders above it, as Files lists it.
 pub(crate) fn listed(path: &Path) -> Result<PathBuf, Failure> {
-    let real = match (path.parent(), path.file_name()) {
-        (Some(folder), Some(name)) => folder.canonicalize().map(|folder| folder.join(name)),
-        _ => path.canonicalize(),
-    };
-    let found = real.and_then(|path| path.symlink_metadata().map(|_| path));
-    found.map_err(|e| unavailable(path, &e))
+    files::entry_path(path).map_err(|e| unavailable(path, &e))
 }
 
 /// The item as the tree of a view with this folder names it.
 pub(crate) fn in_view(root: &Path, path: &Path) -> Result<PathBuf, Failure> {
     let real = listed(path)?;
-    if let Ok(base) = root.canonicalize()
+    if let Ok(base) = files::canonicalize(root)
         && let Ok(relative) = real.strip_prefix(base)
         && !relative.as_os_str().is_empty()
     {
@@ -107,7 +102,7 @@ pub(crate) fn in_view(root: &Path, path: &Path) -> Result<PathBuf, Failure> {
 
 /// Resolve all links of an existing file or folder.
 pub(crate) fn existing(path: &Path) -> Result<PathBuf, Failure> {
-    path.canonicalize().map_err(|e| unavailable(path, &e))
+    files::canonicalize(path).map_err(|e| unavailable(path, &e))
 }
 
 fn unavailable(path: &Path, error: &std::io::Error) -> Failure {
@@ -152,7 +147,7 @@ pub(crate) fn repository(
         near(file)
             .and_then(|near| {
                 Some(
-                    near.canonicalize()
+                    files::canonicalize(&near)
                         .ok()?
                         .join(file.strip_prefix(near).ok()?),
                 )
@@ -343,15 +338,9 @@ impl Guard {
         let Some(config) = &self.0 else { return Ok(()) };
         let holds = config.ancestors().any(|folder| {
             // A link above the profile folder has a name and a target.
-            let named = folder
-                .parent()
-                .zip(folder.file_name())
-                .and_then(|(above, name)| Some(above.canonicalize().ok()?.join(name)));
             folder == path
-                || named.as_deref() == Some(path)
-                || folder
-                    .canonicalize()
-                    .is_ok_and(|real| real.starts_with(path))
+                || files::entry_path(folder).is_ok_and(|named| named == path)
+                || files::canonicalize(folder).is_ok_and(|real| real.starts_with(path))
         });
         if holds {
             return Err(Failure::denied(format!(
@@ -446,7 +435,7 @@ pub(crate) fn plan(
 /// None of the entries is a standard folder or contains one.
 fn check_standard(entries: &[Entry], folders: &[PathBuf]) -> Result<(), Failure> {
     let holds = |entry: &Entry, folder: &Path| {
-        let real = folder.canonicalize();
+        let real = files::canonicalize(folder);
         folder.starts_with(&entry.path) || real.is_ok_and(|real| real.starts_with(&entry.path))
     };
     let mut entries = entries.iter();
@@ -817,13 +806,16 @@ mod tests {
     #[test]
     fn a_plan_keeps_links_and_resolves_the_folders_above() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
         std::fs::create_dir(root.join("real")).unwrap();
         std::fs::write(root.join("real/a"), "a").unwrap();
-        std::os::unix::fs::symlink(root.join("real"), root.join("way")).unwrap();
+        crate::platform::files::symlink(root.join("real"), root.join("way")).unwrap();
         assert_eq!(listed(&root.join("way/a")).unwrap(), root.join("real/a"));
         assert_eq!(listed(&root.join("way")).unwrap(), root.join("way"));
         assert_eq!(listed(&root.join("no")).unwrap_err().code, Code::Missing);
+        // A folder with another spelling is still the same one.
+        #[cfg(windows)]
+        assert_eq!(listed(&root.join("REAL")).unwrap(), root.join("real"));
         let rename = |name: &str| {
             plan(
                 &[root.join("way/a")],
@@ -846,7 +838,7 @@ mod tests {
     #[test]
     fn a_plan_names_each_item_once_in_any_order() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
         std::fs::create_dir(root.join("a")).unwrap();
         for file in ["a/c", "b"] {
             std::fs::write(root.join(file), "").unwrap();
@@ -860,12 +852,12 @@ mod tests {
     #[test]
     fn an_agent_cannot_reach_its_settings_through_files() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
         for folder in ["real/gladterm", "home", "other/gladterm"] {
             std::fs::create_dir_all(root.join(folder)).unwrap();
         }
         std::fs::write(root.join("real/gladterm/settings.json"), "{}").unwrap();
-        std::os::unix::fs::symlink(root.join("real"), root.join("home/config")).unwrap();
+        crate::platform::files::symlink(root.join("real"), root.join("home/config")).unwrap();
         let guard = Guard(Some(root.join("home/config/gladterm")));
         let denied = |path: &str, change: FileChange| {
             let planned = plan(&[root.join(path)], change, true).ok().unwrap();
@@ -894,9 +886,9 @@ mod tests {
     #[test]
     fn standard_folders_and_their_parents_need_an_option() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
         std::fs::create_dir_all(root.join("home/Documents/project")).unwrap();
-        std::os::unix::fs::symlink(root.join("home"), root.join("link")).unwrap();
+        crate::platform::files::symlink(root.join("home"), root.join("link")).unwrap();
         // The settings can name the folder through a link.
         let folders = [root.join("link/Documents")];
         let check =

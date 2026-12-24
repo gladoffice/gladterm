@@ -45,13 +45,15 @@ impl Selection {
         let mut label = msg("{} selected", &[&self.rows.len()]);
         let mut size = None;
         if let Some(summary) = &self.summary {
-            label.push_str("   ");
-            label.push_str(
-                summary
-                    .permissions
-                    .as_deref()
-                    .unwrap_or_else(|| tr("Mixed")),
-            );
+            if cfg!(unix) {
+                label.push_str("   ");
+                label.push_str(
+                    summary
+                        .permissions
+                        .as_deref()
+                        .unwrap_or_else(|| tr("Mixed")),
+                );
+            }
             size.clone_from(&summary.size);
         }
         status_bar(ui, cx)
@@ -279,7 +281,8 @@ pub(super) fn roots(entries: &[Entry]) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::MetadataExt};
+    use crate::platform::files::{Inspect, MetadataExt};
+    use std::fs;
 
     #[test]
     fn summary_only_counts_files_selected_explicitly() {
@@ -290,7 +293,7 @@ mod tests {
         let file = home.path().join("picked");
         fs::write(&file, "example").unwrap();
         let rows = [folder, file].map(|path| {
-            let metadata = path.metadata().unwrap();
+            let metadata = path.info().unwrap();
             Entry {
                 inode: metadata.ino(),
                 path,

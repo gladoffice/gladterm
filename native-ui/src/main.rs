@@ -1,5 +1,7 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
 #![deny(unsafe_code)]
+// Windows would open a console next to the window.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 mod agents;
 mod button;
 mod capture;
@@ -901,6 +903,19 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
+    #[cfg(windows)]
+    if !platform::process::use_console() {
+        platform::process::keep_log();
+        return platform::window::windows::report(match std::env::args_os().len() {
+            // Started from Explorer. The service opens the window.
+            1 => platform::process::start_service(),
+            _ => run(),
+        });
+    }
+    run()
+}
+
+fn run() -> Result<()> {
     platform::process::limit_heap();
     let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID]]";
     let mut args = std::env::args().skip(1);
@@ -927,7 +942,7 @@ fn main() -> Result<()> {
             "--project" => {
                 // Previews and file operations never follow links below the root.
                 let path = std::path::absolute(args.next().context(usage)?)?;
-                project = path.canonicalize().unwrap_or(path);
+                project = platform::files::canonicalize(&path).unwrap_or(path);
             }
             "--watch" => access = Access::Watch,
             "--temporary" => temporary = true,
@@ -964,6 +979,9 @@ fn main() -> Result<()> {
     let (app, rasterizer) = platform::text::application();
     app.run(move |cx: &mut App| {
         cx.set_global(rasterizer);
+        // Windows shows notifications only of applications it knows.
+        #[cfg(windows)]
+        cx.set_app_identity(app_id, "GladTerm");
         file_index::manager::start();
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");

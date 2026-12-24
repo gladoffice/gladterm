@@ -1,5 +1,6 @@
 //! A share lasts only as long as its visible panel. No saved credentials.
 use super::*;
+use crate::platform::process;
 use futures_lite::io::{AsyncBufReadExt, BufReader};
 use gpui::{Bounds, ClipboardItem, Render, Task, canvas, fill, point, size};
 use qrcode::{Color, QrCode};
@@ -85,7 +86,7 @@ impl Share {
         self.task = Some(cx.spawn(async move |this,cx| {
             let run = async {
                 let mut helper = Helper(cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
-                let mut lines = BufReader::new(async_io::Async::new(helper.0.stdout.take().unwrap())?).lines();
+                let mut lines = BufReader::new(process::pipe(helper.0.stdout.take().unwrap())?).lines();
                 use futures_lite::StreamExt;
                 while let Some(line) = lines.next().await {
                     let text = line?;

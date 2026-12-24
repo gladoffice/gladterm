@@ -567,11 +567,12 @@ mod tests {
 
     #[test]
     fn commands_of_programs_and_relative_folders_never_pass() {
+        let folder = if cfg!(windows) { "C:\\tmp" } else { "/tmp" };
         let program = json!({"agent":"program","argv":["pi","--key=secret"],
-            "directory":"/tmp","launcher":false});
-        let claude = json!({"agent":"claude","id":ID,"directory":"/tmp","launcher":true});
+            "directory":folder,"launcher":false});
+        let claude = json!({"agent":"claude","id":ID,"directory":folder,"launcher":true});
         let mut saved = layout(json!([
-            {"id":1,"access":"control","font":14,"agent":program,"directory":"/tmp"},
+            {"id":1,"access":"control","font":14,"agent":program,"directory":folder},
             {"id":2,"access":"control","font":14,"agent":claude,"directory":"../x"},
             {"id":2,"access":"control","font":14},
         ]));
@@ -602,8 +603,13 @@ mod tests {
 
     #[test]
     fn only_free_sessions_of_the_same_service_are_attached() {
-        let claude = json!({"agent":"claude","id":ID,"directory":"/work","launcher":true});
-        let tab = |id: u64| json!({"id":id,"access":"control","font":14,"directory":"/a"});
+        let (work, a) = if cfg!(windows) {
+            ("C:\\work", "C:\\a")
+        } else {
+            ("/work", "/a")
+        };
+        let claude = json!({"agent":"claude","id":ID,"directory":work,"launcher":true});
+        let tab = |id: u64| json!({"id":id,"access":"control","font":14,"directory":a});
         let mut agent = tab(4);
         agent["agent"] = claude;
         let saved = layout(json!([tab(1), tab(2), tab(3), agent, tab(5)]));
@@ -616,9 +622,7 @@ mod tests {
         .unwrap();
         let actions = |instance: &str, resume, here: &HashMap<_, _>| {
             read(&saved)
-                .plan(instance, &live, resume, here, |path| {
-                    path == Path::new("/a")
-                })
+                .plan(instance, &live, resume, here, |path| path == Path::new(a))
                 .into_iter()
                 .map(|step| step.pane.action)
                 .collect::<Vec<_>>()

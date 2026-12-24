@@ -1,11 +1,10 @@
 //! A single private file per folder. Raw Unix paths preserve non-UTF-8
 //! filenames. The header verifies the selected folder and snapshot size.
 use super::{Stats, cancelled_or_continue, files};
+use crate::platform::files::{Inspect, MetadataExt};
 use std::{
-    ffi::OsStr,
     fs::{self, File},
     io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Component, Path, PathBuf},
     sync::atomic::AtomicBool,
 };
@@ -60,7 +59,7 @@ impl Snapshot {
         let key = self
             .root
             .as_os_str()
-            .as_bytes()
+            .as_encoded_bytes()
             .iter()
             .fold(0xcbf29ce484222325_u64, |n, &b| {
                 (n ^ u64::from(b)).wrapping_mul(0x100000001b3)
@@ -75,12 +74,16 @@ impl Snapshot {
         if !files::private_dir(&self.dir) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let lock = files::open_no_follow(&self.dir)?;
+        let lock = files::lock_file(&self.dir)?;
         lock.try_lock()?;
         let lock = WriterLock(lock);
         for entry in fs::read_dir(&self.dir)? {
             let path = entry?.path();
-            if path.file_name().unwrap().as_bytes().starts_with(b"names-")
+            if path
+                .file_name()
+                .unwrap()
+                .as_encoded_bytes()
+                .starts_with(b"names-")
                 && path.extension().is_some_and(|ext| ext == "building")
             {
                 fs::remove_file(path)?;
@@ -124,7 +127,7 @@ impl Snapshot {
         ] {
             out.write_all(&value.to_le_bytes())?;
         }
-        let root = self.root.as_os_str().as_bytes();
+        let root = self.root.as_os_str().as_encoded_bytes();
         out.write_all(root)?;
         out.write_all(&[0])?;
         Ok((self.format.magic.len() + 40 + root.len() + 1) as u64)
@@ -153,7 +156,7 @@ impl Snapshot {
 // and can be removed without scanning the folder or opening its files.
 fn read_source(path: &Path, format: Format) -> io::Result<(PathBuf, Source)> {
     let file = files::open_no_follow(path)?;
-    let info = file.metadata()?;
+    let info = file.info()?;
     if !info.is_file() || info.len() > format.max_size || info.mode() & 0o077 != 0 {
         return Err(io::ErrorKind::InvalidData.into());
     }
@@ -174,12 +177,12 @@ fn read_source(path: &Path, format: Format) -> io::Result<(PathBuf, Source)> {
         .read_until(0, &mut raw)?;
     if &magic != format.magic
         || bytes != info.len()
-        || raw.first() != Some(&b'/')
         || raw.pop() != Some(0)
+        || !Path::new(files::os_str(&raw)?).is_absolute()
     {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    let root = PathBuf::from(OsStr::from_bytes(&raw));
+    let root = PathBuf::from(files::os_str(&raw)?);
     Ok((
         root,
         Source {
@@ -296,7 +299,7 @@ pub(super) struct Entry<'a> {
 
 impl<'a> Entry<'a> {
     pub fn write(&self, out: &mut impl Write, offset: u64) -> io::Result<u64> {
-        let bytes = self.path.as_os_str().as_bytes();
+        let bytes = self.path.as_os_str().as_encoded_bytes();
         let len = bytes.len() as u64 + 2 + if self.stamp.is_some() { 8 } else { 0 };
         if bytes.len() > MAX_PATH || offset + len > NAMES.max_size {
             return Err(io::ErrorKind::FileTooLarge.into());
@@ -324,7 +327,7 @@ impl<'a> Entry<'a> {
             .get_mut(..usize::from(raw & !(FOLDER | RULES)))
             .ok_or(io::ErrorKind::InvalidData)?;
         input.read_exact(bytes)?;
-        let path = Path::new(OsStr::from_bytes(bytes));
+        let path = Path::new(files::os_str(bytes)?);
         if bytes.is_empty() || bytes.contains(&0) {
             return Err(io::ErrorKind::InvalidData.into());
         }

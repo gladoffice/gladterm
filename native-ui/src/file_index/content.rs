@@ -7,12 +7,11 @@ use super::{
     storage::{Format, Source},
     walk_excluding,
 };
+use crate::platform::files::{Inspect, Metadata, MetadataExt};
 use regex_syntax::hir::{ClassUnicode, ClassUnicodeRange};
 use std::{
-    fs::Metadata,
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufWriter, Read, Seek, Write},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
@@ -77,7 +76,7 @@ fn signature(
     cancelled: &AtomicBool,
 ) -> io::Result<Option<(u64, usize)>> {
     let file = root.open(path)?;
-    let meta = file.metadata()?;
+    let meta = file.info()?;
     if !meta.is_file() || meta.len() == 0 {
         return Ok(None);
     }
@@ -115,7 +114,7 @@ fn signature(
         buf.copy_within(n - carry..n, 0);
     }
     let key = fingerprint(&meta);
-    if key != fingerprint(&input.get_ref().metadata()?) {
+    if key != fingerprint(&input.get_ref().info()?) {
         return Ok(None);
     }
     let occupied = bits.iter().map(|b| b.count_ones() as usize).sum::<usize>();
@@ -258,7 +257,7 @@ impl Output {
         index.write_header(&mut self.out, &self.stats, 0, self.digest.finish())?;
         let stage = self.out.into_inner().map_err(|e| e.into_error())?;
         cancelled_or_continue(cancelled)?;
-        stage.persist(index.path()).map_err(|e| e.error)?;
+        files::publish(stage, &index.path())?;
         Ok(self.stats)
     }
 }
@@ -270,7 +269,7 @@ fn create(
     cancelled: &AtomicBool,
 ) -> io::Result<Stats> {
     cancelled_or_continue(cancelled)?;
-    let root = index.root.canonicalize()?;
+    let root = files::canonicalize(&index.root)?;
     let directory = files::SearchRoot::new(&index.root)?;
     if sensitive(&root) || root.starts_with(&index.dir) {
         return Err(io::ErrorKind::PermissionDenied.into());
@@ -290,7 +289,7 @@ fn create(
     for entry in walk_excluding(
         &root,
         directory_info(&root)?.mount,
-        index.dir.canonicalize()?,
+        files::canonicalize(&index.dir)?,
         &excluded,
     ) {
         cancelled_or_continue(cancelled)?;
@@ -302,9 +301,7 @@ fn create(
             continue;
         }
         if let Some(old) = &mut old
-            && entry
-                .metadata()
-                .is_ok_and(|meta| old.reuse(fingerprint(&meta)))
+            && files::link_info(entry.path()).is_ok_and(|meta| old.reuse(fingerprint(&meta)))
         {
             continue;
         }
@@ -426,7 +423,7 @@ fn load(
     let Some(mut source) = index.open()? else {
         return Ok(None);
     };
-    let root = index.root.canonicalize()?;
+    let root = files::canonicalize(&index.root)?;
     if sensitive(&root) {
         return Ok(None);
     }

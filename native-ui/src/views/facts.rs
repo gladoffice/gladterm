@@ -510,7 +510,7 @@ trailer <</Root 1 0 R/Info 4 0 R/Size 5>>
         assert_eq!(count(&vec![b'a'; MAX_TEXT as usize + 1]), None);
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn tags_and_the_download_address_come_from_attributes() {
         use std::os::unix::ffi::OsStrExt;

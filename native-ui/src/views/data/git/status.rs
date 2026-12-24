@@ -1,10 +1,10 @@
 //! Git's NUL-delimited paths are relative to the worktree, even for nested roots.
 use super::{check_filters, git, run_bytes, run_output};
+use crate::platform::files;
 use std::{
     collections::HashMap,
-    ffi::{OsStr, OsString},
+    ffi::OsString,
     fs,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
@@ -135,7 +135,15 @@ fn parse(bytes: &[u8], top: &Path, root: &Path) -> Option<HashMap<PathBuf, Marks
             // -z writes the new path first, followed by the old one.
             entries.next()?;
         }
-        let file = top.join(OsStr::from_bytes(name));
+        let file = {
+            let file = top.join(files::os_str(name).ok()?);
+            // Git writes slashes on Windows too.
+            if cfg!(windows) {
+                file.components().collect()
+            } else {
+                file
+            }
+        };
         let conflict = xy.contains(&b'U') || matches!(&xy, b"DD" | b"AA");
         let deleted = !conflict && xy.contains(&b'D');
         let added = matches!(x, b'?' | b'A' | b'C');

@@ -1,5 +1,6 @@
 use super::*;
-use std::{fs, os::unix::fs::symlink};
+use crate::platform::files::symlink;
+use std::fs;
 
 fn snapshot(base: &Path) -> Snapshot {
     let root = base.join("project");
@@ -24,14 +25,14 @@ fn literal_filters_keep_unicode_equivalents_and_cross_block_matches() {
     assert_eq!(create(&index, &[], false, &cancel).unwrap().entries, 2);
     for term in ["窗口缩放", "x窗口", "缩", "FOO", "key", "SIGMA", "δέλτα"] {
         let filter = load(&index, term, false, &cancel).unwrap().unwrap();
-        assert!(!filter.contains(&file.metadata().unwrap()), "{term}");
-        assert!(filter.contains(&other.metadata().unwrap()), "{term}");
+        assert!(!filter.contains(&file.info().unwrap()), "{term}");
+        assert!(filter.contains(&other.info().unwrap()), "{term}");
     }
     assert!(load(&index, "xx", false, &cancel).unwrap().is_none());
     let filter = load(&index, "changed", false, &cancel).unwrap().unwrap();
-    assert!(filter.contains(&other.metadata().unwrap()));
+    assert!(filter.contains(&other.info().unwrap()));
     fs::write(&other, "changed").unwrap();
-    assert!(!filter.contains(&other.metadata().unwrap()));
+    assert!(!filter.contains(&other.info().unwrap()));
 }
 
 #[test]
@@ -61,9 +62,9 @@ fn private_signatures_exclude_sensitive_paths_and_leave_utf16_live() {
     let encoded = fs::read(index.path()).unwrap();
     assert_eq!(stats.bytes, encoded.len() as u64);
     assert!(!String::from_utf8_lossy(&encoded).contains("private-"));
-    assert_eq!(index.path().metadata().unwrap().mode() & 0o077, 0);
+    assert_eq!(index.path().info().unwrap().mode() & 0o077, 0);
     let filter = load(&index, "other", true, &cancel).unwrap().unwrap();
-    assert!(!filter.contains(&utf16.metadata().unwrap()));
+    assert!(!filter.contains(&utf16.info().unwrap()));
     index.remove().unwrap();
     assert!(load(&index, "title", false, &cancel).unwrap().is_none());
 }
@@ -109,30 +110,30 @@ fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
         super::super::storage::list_in(temp.path()).unwrap(),
         [(index.root.clone(), true, stats)]
     );
-    let id = index.path().metadata().unwrap().ino();
+    let id = index.path().info().unwrap().ino();
     #[cfg(target_os = "linux")]
     let mut watch = Inotify::init().unwrap();
     #[cfg(target_os = "linux")]
     watch.watches().add(&unchanged, WatchMask::OPEN).unwrap();
     assert_eq!(create(&index, &[], true, &cancel).unwrap(), stats);
-    assert_eq!(index.path().metadata().unwrap().ino(), id);
+    assert_eq!(index.path().info().unwrap().ino(), id);
 
     fs::write(&changed, "changed content").unwrap();
     fs::remove_file(deleted).unwrap();
     let added = index.root.join("new");
     fs::write(&added, "new").unwrap();
     assert_eq!(create(&index, &[], true, &cancel).unwrap().entries, 3);
-    assert_ne!(index.path().metadata().unwrap().ino(), id);
+    assert_ne!(index.path().info().unwrap().ino(), id);
     #[cfg(target_os = "linux")]
     assert!(
         matches!(watch.read_events(&mut [0;1024]),Err(error) if error.kind()==io::ErrorKind::WouldBlock)
     );
     let absent = load(&index, "unrelated", false, &cancel).unwrap().unwrap();
     for path in [&unchanged, &added, &changed] {
-        assert!(absent.contains(&path.metadata().unwrap()));
+        assert!(absent.contains(&path.info().unwrap()));
     }
     let fresh = load(&index, "changed", false, &cancel).unwrap().unwrap();
-    assert!(!fresh.contains(&changed.metadata().unwrap()));
+    assert!(!fresh.contains(&changed.info().unwrap()));
 }
 
 #[test]
@@ -154,8 +155,8 @@ fn refresh_drops_excluded_subtrees_and_counts_hard_links_independently() {
     assert_eq!(create(&index, &[], true, &cancel).unwrap().entries, 3);
     assert_eq!(create(&index, scope, true, &cancel).unwrap().entries, 1);
     let result = load(&index, "unrelated", false, &cancel).unwrap().unwrap();
-    assert!(result.contains(&linked.metadata().unwrap()));
-    assert!(!result.contains(&secret.metadata().unwrap()));
+    assert!(result.contains(&linked.info().unwrap()));
+    assert!(!result.contains(&secret.info().unwrap()));
     assert_eq!(
         create(&index, std::slice::from_ref(&index.root), true, &cancel)
             .unwrap_err()

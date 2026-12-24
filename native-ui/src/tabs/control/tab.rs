@@ -88,7 +88,7 @@ fn folder(directory: Option<FilePath>) -> Result<Option<String>> {
     };
     // The service checks it again. It can hang on a network folder here.
     ensure!(
-        path.starts_with('/'),
+        std::path::Path::new(&path).is_absolute(),
         Failure::usage("Use an absolute folder.")
     );
     Ok(Some(path))

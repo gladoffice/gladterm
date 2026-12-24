@@ -393,8 +393,10 @@ impl Tabs {
                         }
                         // Startup scripts and plugins are there.
                         guard.check(&path)?;
-                        platform::files::open_default(&path)
-                            .map_err(|e| failed(format!("Check the default app and GIO. {e}")))?;
+                        platform::files::open_default(&path).map_err(|e| {
+                            let gio = if cfg!(windows) { "" } else { " and GIO" };
+                            failed(format!("Check the default app{gio}. {e}"))
+                        })?;
                         Ok(Nothing)
                     },
                     cx,

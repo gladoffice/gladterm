@@ -146,7 +146,11 @@ pub(super) fn standard_warning(entries: &[Entry]) -> Option<String> {
     let folders = files::standard_folders();
     let standard: Vec<_> = entries
         .iter()
-        .filter(|item| folders.iter().any(|folder| folder.starts_with(&item.path)))
+        .filter(|item| {
+            folders
+                .iter()
+                .any(|folder| files::within(folder, &item.path))
+        })
         .map(|item| display_path(&item.path))
         .collect();
     (!standard.is_empty()).then(|| {
@@ -243,7 +247,7 @@ impl Change {
             return Ok(());
         }
         let folder = if let Self::Transfer(_, folder) = self {
-            Some(folder.canonicalize().map_err(|error| {
+            Some(files::canonicalize(folder).map_err(|error| {
                 msg(
                     "Cannot transfer {}. Check the destination and permissions. {}",
                     &[&display_path(folder), &error],
@@ -262,7 +266,7 @@ impl Change {
                 return Err(tr("This item changed. Refresh Files and select it again.").into());
             }
             if let Some(folder) = &folder {
-                if entry.is_dir && folder.starts_with(&entry.path) {
+                if entry.is_dir && files::within(folder, &entry.path) {
                     return Err(tr("Choose a destination outside this folder.").into());
                 }
                 let name = entry.path.file_name().unwrap();
@@ -321,6 +325,10 @@ impl Change {
             io::ErrorKind::CrossesDevices => {
                 tr("Move works on one drive. Copy the item to the other drive first.").to_owned()
             }
+            _ if cfg!(windows) && matches!(self, Self::Trash) => msg(
+                "Cannot move {} to the Recycle Bin. {}",
+                &[&path.display(), &e],
+            ),
             _ if matches!(self, Self::Trash) => msg(
                 "Cannot move {} to Trash. Check GIO and folder permissions. {}",
                 &[&display_path(path), &e],
@@ -341,8 +349,8 @@ impl Change {
                 .map(|n| copy_name(path, item.is_dir, n))
                 .find(|path| path.symlink_metadata().is_err()),
             Self::Transfer(_, folder) => {
-                let folder = folder.canonicalize().map_err(error)?;
-                if item.is_dir && folder.starts_with(path) {
+                let folder = files::canonicalize(folder).map_err(error)?;
+                if item.is_dir && files::within(&folder, path) {
                     return Err(tr("Choose a destination outside this folder.").into());
                 }
                 let target = folder.join(path.file_name().unwrap());
@@ -354,16 +362,23 @@ impl Change {
         };
         // Clipboard entries survive navigating to a different root. Open both
         // parent paths without following symlinks, including after a refresh.
-        let root = Path::new("/");
-        let written = files::with_project_file(root, path.strip_prefix(root).unwrap(), |source| {
-            let meta = source.symlink_metadata()?;
+        let below = |path: &Path| {
+            // The drive on Windows.
+            let root = path.ancestors().last().unwrap().to_owned();
+            let relative = path.strip_prefix(&root).unwrap().to_owned();
+            (root, relative)
+        };
+        let (root, relative) = below(path);
+        let written = files::with_project_file(&root, &relative, |source| {
+            let meta = files::link_info(source)?;
             if !item.identifies(&meta) {
                 return Err(io::Error::other(tr(
                     "This item changed. Refresh Files and select it again.",
                 )));
             }
             if let Some(target) = &dest {
-                files::with_project_file(root, target.strip_prefix(root).unwrap(), |new| {
+                let (root, relative) = below(target);
+                files::with_project_file(&root, &relative, |new| {
                     if self.copies() {
                         files::copy_into(source, new, canceled)
                     } else {
@@ -767,13 +782,11 @@ impl Views {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        fs,
-        os::unix::fs::{MetadataExt, symlink},
-    };
+    use crate::platform::files::{Inspect, MetadataExt, symlink};
+    use std::fs;
 
     fn entry(path: &Path) -> Entry {
-        let metadata = path.symlink_metadata().unwrap();
+        let metadata = crate::platform::files::link_info(path).unwrap();
         Entry {
             details: None,
             inode: metadata.ino(),
@@ -814,7 +827,7 @@ mod tests {
     #[test]
     fn undo_moves_back_only_the_same_entries_to_free_places() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
         let target = root.join("target");
         fs::create_dir(&target).unwrap();
         let (a, b) = (root.join("a"), root.join("b"));
@@ -885,7 +898,7 @@ mod tests {
         fs::write(&path, "original").unwrap();
         let item = Entry {
             details: None,
-            inode: path.metadata().unwrap().ino(),
+            inode: path.info().unwrap().ino(),
             path: path.clone(),
             is_dir: false,
             link: false,

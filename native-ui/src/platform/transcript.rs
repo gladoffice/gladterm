@@ -1,6 +1,10 @@
 //! Claude Code advertises one interactive session per process. Never choose a
 //! transcript by recency or directory alone, even if only one file is present.
-use super::{files::open_no_follow, log::Revision, process::started_at};
+use super::{
+    files::{self, Inspect, MetadataExt, open_no_follow},
+    log::Revision,
+    process::started_at,
+};
 use crate::i18n::tr;
 use crate::worker::{calls, notice, summary};
 use anyhow::{Context as _, Result, ensure};
@@ -9,7 +13,6 @@ use serde::Deserialize;
 use std::{
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -52,7 +55,7 @@ pub(crate) enum QueueResult {
 impl QueueBookmark {
     pub fn capture(group: u32) -> Option<Self> {
         let log = Claude::locate(group)?.log;
-        let meta = log.symlink_metadata().ok()?;
+        let meta = files::link_info(&log).ok()?;
         meta.is_file().then_some(Self {
             group,
             log,
@@ -70,7 +73,7 @@ impl QueueBookmark {
 
     fn tail(&self, text: &str) -> Option<QueueResult> {
         let mut file = open_no_follow(&self.log).ok()?;
-        let meta = file.metadata().ok()?;
+        let meta = file.info().ok()?;
         let len = meta.len().checked_sub(self.offset)?;
         // A missing, replaced or long inactive transcript proves nothing.
         // Retire this bookmark instead of scanning unrelated history.
@@ -151,7 +154,7 @@ impl Queue {
     }
 
     fn read(&mut self) -> Result<()> {
-        if self.log.symlink_metadata()?.len() < self.offset {
+        if files::link_info(&self.log)?.len() < self.offset {
             self.offset = 0;
             self.items.clear();
         }
@@ -194,7 +197,7 @@ fn tail(
     mut each: impl FnMut(serde_json::Value),
 ) -> Result<()> {
     let mut file = open_no_follow(log)?;
-    let info = file.metadata()?;
+    let info = file.info()?;
     ensure!(info.is_file());
     if info.len() < *offset {
         *offset = 0;
@@ -300,7 +303,7 @@ impl Claude {
         let home = claude_home()?;
         let session = home.join("sessions").join(format!("{group}.json"));
         let file = open_no_follow(&session).ok()?;
-        let meta = file.metadata().ok()?;
+        let meta = file.info().ok()?;
         if !meta.is_file() {
             return None;
         }
@@ -312,7 +315,7 @@ impl Claude {
                 .session_id
                 .bytes()
                 .all(|c| c.is_ascii_hexdigit() || c == b'-')
-            || !info.cwd.starts_with('/')
+            || !Path::new(&info.cwd).is_absolute()
         {
             return None;
         }
@@ -321,7 +324,7 @@ impl Claude {
             .join("projects")
             .join(project)
             .join(format!("{}.jsonl", info.session_id));
-        let revision = log.symlink_metadata().ok().map(|m| Revision::new(&m));
+        let revision = files::link_info(&log).ok().map(|m| Revision::new(&m));
         let claude = Self {
             session,
             stamp: Revision::new(&meta),
@@ -365,7 +368,7 @@ impl Claude {
         let mut queued = Vec::new();
         if let Some(revision) = self.revision {
             let mut file = open_no_follow(&self.log)?;
-            let info = file.metadata()?;
+            let info = file.info()?;
             ensure!(
                 info.is_file() && revision.bytes >= *offset,
                 "Conversation changed. Check the latest message before sending."
@@ -691,7 +694,7 @@ mod tests {
         let queue = event("enqueue", "Please explain");
         let edit = event("popAll", "Please explain");
         write!(file, "{queue}{edit}").unwrap();
-        let info = file.metadata().unwrap();
+        let info = file.info().unwrap();
         let mark = QueueBookmark {
             log,
             file: (info.dev(), info.ino()),

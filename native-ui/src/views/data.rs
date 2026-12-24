@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     i18n::{msg, tr},
-    platform::files,
+    platform::files::{self, Inspect, Metadata, MetadataExt},
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
@@ -21,7 +21,6 @@ use std::{
     fs,
     io::{self, Read, Seek, Write as _},
     ops::Range,
-    os::unix::fs::{DirEntryExt, MetadataExt},
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
@@ -44,7 +43,7 @@ pub struct Entry {
 
 impl Entry {
     pub(super) fn read(path: &Path) -> io::Result<Self> {
-        let meta = path.symlink_metadata()?;
+        let meta = files::link_info(path)?;
         Ok(Self {
             inode: meta.ino(),
             details: Some(Details::new(&meta)),
@@ -75,7 +74,7 @@ pub struct Source {
     /// The user picked the encoding, so do not detect it again.
     chosen: bool,
     /// None until a new document is saved for the first time.
-    metadata: Option<fs::Metadata>,
+    metadata: Option<Metadata>,
 }
 
 #[derive(Debug, Default)]
@@ -86,7 +85,7 @@ pub struct Document {
     pub inspection: Option<Inspection>,
     pub rows: Vec<Row>,
     /// The file behind a partial preview, to notice when it changes.
-    pub(super) metadata: Option<fs::Metadata>,
+    pub(super) metadata: Option<Metadata>,
     pub truncated: bool,
     pub binary: bool,
 }
@@ -108,7 +107,7 @@ pub(super) struct Details {
 }
 
 impl Details {
-    pub(super) fn new(meta: &fs::Metadata) -> Self {
+    pub(super) fn new(meta: &Metadata) -> Self {
         Self {
             mode: meta.mode(),
             bytes: meta.is_file().then_some(meta.len()),
@@ -156,11 +155,11 @@ pub(crate) fn byte_size(bytes: u64) -> String {
     format!("{bytes} B")
 }
 
-pub(super) fn changed_on_disk(old: &fs::Metadata, root: &Path, path: &Path) -> bool {
+pub(super) fn changed_on_disk(old: &Metadata, root: &Path, path: &Path) -> bool {
     let Ok(relative) = relative_file(root, path) else {
         return true;
     };
-    let metadata = files::with_project_file(root, relative, Path::symlink_metadata);
+    let metadata = files::with_project_file(root, relative, files::link_info);
     metadata.ok().is_none_or(|now| {
         now.dev() != old.dev()
             || now.ino() != old.ino()
@@ -237,24 +236,24 @@ impl Source {
         self.metadata.is_none()
     }
 
-    fn metadata(&self) -> &fs::Metadata {
+    fn metadata(&self) -> &Metadata {
         self.metadata.as_ref().expect("a source read from a file")
     }
 
     /// The new metadata of a file whose content is still the same. A page says
     /// nothing about the rest of its file.
-    fn touched(&self, root: &Path, path: &Path) -> Option<fs::Metadata> {
+    fn touched(&self, root: &Path, path: &Path) -> Option<Metadata> {
         if self.page.is_some() {
             return None;
         }
         let relative = relative_file(root, path).ok()?;
         files::with_project_file(root, relative, |target| {
             let mut file = files::open_no_follow(target)?;
-            let metadata = file.metadata()?;
+            let metadata = file.info()?;
             let same = metadata.is_file()
                 && metadata.len() == self.metadata().len()
                 && self.unchanged(&mut file)?
-                && paged::same_version(&metadata, &file.metadata()?);
+                && paged::same_version(&metadata, &file.info()?);
             Ok(same.then_some(metadata))
         })
         .ok()?
@@ -277,12 +276,12 @@ impl Row {
 
 impl Entry {
     pub(super) fn fetch_details(&self) -> Option<Details> {
-        let meta = self.path.symlink_metadata().ok()?;
+        let meta = files::link_info(&self.path).ok()?;
         self.identifies(&meta).then(|| Details::new(&meta))
     }
 
     /// Whether the path still leads to the entry that was listed.
-    pub(super) fn identifies(&self, meta: &fs::Metadata) -> bool {
+    pub(super) fn identifies(&self, meta: &Metadata) -> bool {
         self.inode == meta.ino()
             && if self.is_dir {
                 meta.is_dir()
@@ -318,6 +317,7 @@ pub(super) fn list_directory(
 ) -> Result<Vec<Arc<Entry>>, String> {
     let error = |e: io::Error| msg("Cannot list {}. {}", &[&path.display(), &e]);
     let mut entries = Vec::new();
+    let inodes = files::Inodes::read(path);
     let sort = |items: &mut Vec<Arc<Entry>>| {
         items.sort_unstable_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.path.cmp(&b.path)));
     };
@@ -329,10 +329,10 @@ pub(super) fn list_directory(
         if let Some(ty) = listed(&entry).map_err(error)? {
             // At a directory mount point readdir reports the covered inode.
             // Regular files need no stat until selected.
-            let meta = ty.is_dir().then(|| entry.metadata().ok()).flatten();
+            let meta = ty.is_dir().then(|| entry.info().ok()).flatten();
             entries.push(Arc::new(Entry {
                 details: meta.as_ref().map(Details::new),
-                inode: meta.map_or_else(|| entry.ino(), |meta| meta.ino()),
+                inode: meta.map_or_else(|| inodes.of(&entry), |meta| meta.ino()),
                 path: entry.path(),
                 is_dir: ty.is_dir(),
                 link: ty.is_symlink(),
@@ -375,7 +375,7 @@ pub(super) fn load_picture(root: &Path, path: &Path) -> Result<(Source, image::P
     let relative = relative_file(root, path)?;
     files::with_project_file(root, relative, |target| {
         let file = files::open_no_follow(target)?;
-        let metadata = file.metadata()?;
+        let metadata = file.info()?;
         if !metadata.is_file() {
             return Err(io::Error::other(tr("Choose a regular file.")));
         }
@@ -396,7 +396,7 @@ pub(super) fn load_picture(root: &Path, path: &Path) -> Result<(Source, image::P
 
 fn preview(path: &Path, kind: View) -> io::Result<Document> {
     let mut f = files::open_no_follow(path)?;
-    let metadata = f.metadata()?;
+    let metadata = f.info()?;
     if !metadata.is_file() {
         return Err(io::Error::other(tr("Choose a regular file.")));
     }
@@ -508,7 +508,7 @@ fn decode_error(encoding: Encoding) -> io::Error {
 /// Read a search candidate without invoking media previews or guessing a
 /// legacy encoding. Keep exactly the snapshot checked by `save_text`.
 pub(crate) fn search_text(mut file: fs::File, budget: usize) -> io::Result<Source> {
-    let metadata = file.metadata()?;
+    let metadata = file.info()?;
     if metadata.len() > budget as u64 {
         return Err(io::Error::other(tr(
             "Too many changes. Narrow your search.",
@@ -545,7 +545,7 @@ fn read_utf8(
     file: &mut fs::File,
     prefix: String,
     tail: &[u8],
-    meta: &fs::Metadata,
+    meta: &Metadata,
 ) -> io::Result<Rope> {
     let mut tree = RopeBuilder::new();
     tree.append(&prefix);
@@ -579,7 +579,7 @@ fn read_utf8(
         carry = size - used;
         buf.copy_within(used..size, 0);
     }
-    let now = file.metadata()?;
+    let now = file.info()?;
     // Text appended to a busy log does not affect the part already read.
     if carry != 0
         || now.len() < meta.len()
@@ -709,19 +709,14 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
 }
 
 /// Save a new document. This never replaces a file.
-fn create(
-    root: &Path,
-    path: &Path,
-    relative: &Path,
-    source: &Source,
-) -> Result<fs::Metadata, String> {
+fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<Metadata, String> {
     files::with_project_file(root, relative, |target| {
         let mut file = fs::File::create_new(target)?;
         let written = source
             .chunks()
             .try_for_each(|chunk| file.write_all(chunk))
             .and_then(|()| file.sync_all())
-            .and_then(|()| file.metadata());
+            .and_then(|()| file.info());
         if written.is_err() {
             let _ = fs::remove_file(target);
         }
@@ -743,7 +738,7 @@ fn persist(
     };
     files::with_project_file(root, relative, |target| {
         let mut current = files::open_no_follow(target)?;
-        let metadata = current.metadata()?;
+        let metadata = current.info()?;
         let changed = || {
             io::Error::other(tr(
                 "File changed on disk. Copy your edits before reloading.",
@@ -757,7 +752,7 @@ fn persist(
             return Err(changed());
         }
         let mut temp = tempfile::NamedTempFile::new_in(target.parent().unwrap())?;
-        let replacement = temp.as_file().metadata()?;
+        let replacement = temp.as_file().info()?;
         if metadata.nlink() != 1
             || metadata.mode() & 0o7200 != 0o200
             || metadata.uid() != replacement.uid()
@@ -782,23 +777,16 @@ fn persist(
         }
         temp.as_file().set_permissions(metadata.permissions())?;
         temp.as_file().sync_all()?;
-        let replacement = temp.as_file().metadata()?;
+        let replacement = temp.as_file().info()?;
 
         // Compare again after staging. An uncooperative writer may still race rename.
-        // The lock keeps two GladTerm windows from saving at the same time. NFS
-        // refuses an exclusive one on a file opened for reading.
-        match current.try_lock() {
-            Err(fs::TryLockError::Error(error)) if error.raw_os_error() == Some(libc::EBADF) => {
-                current.try_lock_shared()
-            }
-            result => result,
-        }
-        .map_err(|error| match error {
+        // The lock keeps two GladTerm windows from saving at the same time.
+        files::lock_to_save(&current).map_err(|error| match error {
             fs::TryLockError::WouldBlock => changed(),
             fs::TryLockError::Error(error) => error,
         })?;
         let unchanged = original.unchanged(&mut current)?;
-        let latest = target.symlink_metadata()?;
+        let latest = files::link_info(target)?;
         if !unchanged
             || latest.dev() != metadata.dev()
             || latest.ino() != metadata.ino()
@@ -814,8 +802,8 @@ fn persist(
             )));
         }
         // Renaming the staged file may update ctime, used by segmented saves.
-        let saved = temp.persist(target)?;
-        next.metadata = Some(saved.metadata().unwrap_or(replacement));
+        let saved = files::replace(temp, target)?;
+        next.metadata = Some(saved.info().unwrap_or(replacement));
         Ok(next)
     })
     .map_err(|error| {

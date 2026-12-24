@@ -13,12 +13,14 @@ use windows_sys::{
                 TH32CS_SNAPPROCESS,
             },
             JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-                JobObjectExtendedLimitInformation, QueryInformationJobObject,
-                SetInformationJobObject, TerminateJobObject,
+                AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
+                JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
+                QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
             },
-            Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess},
+            Threading::{
+                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
+            },
         },
         UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible},
     },
@@ -105,19 +107,43 @@ impl Job {
                 return;
             }
             for pid in members.iter().filter(|pid| !keep.contains(pid)) {
-                kill(*pid);
+                self.kill_member(*pid);
+            }
+        }
+    }
+
+    /// A member can have ended since the list was made, and its number can
+    /// belong to another program. The open handle keeps the number.
+    fn kill_member(&self, pid: u32) {
+        let Some(process) = open(pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION) else {
+            return;
+        };
+        let mut member = 0;
+        // SAFETY: both handles are open and the answer has the right type.
+        unsafe {
+            if IsProcessInJob(process.as_raw_handle(), self.handle(), &mut member) != 0
+                && member != 0
+            {
+                TerminateProcess(process.as_raw_handle(), 1);
             }
         }
     }
 }
 
-pub fn kill(pid: u32) {
-    // SAFETY: a new handle belongs to us and stays open for the call.
+pub fn open(pid: u32, access: u32) -> Option<OwnedHandle> {
+    // SAFETY: a new handle belongs to us.
     unsafe {
-        let process = OpenProcess(PROCESS_TERMINATE, 0, pid);
-        if !process.is_null() {
-            TerminateProcess(OwnedHandle::from_raw_handle(process).as_raw_handle(), 1);
-        }
+        let process = OpenProcess(access, 0, pid);
+        (!process.is_null()).then(|| OwnedHandle::from_raw_handle(process))
+    }
+}
+
+/// By the number alone. `Job::end` checks an older list.
+#[allow(dead_code)]
+pub fn kill(pid: u32) {
+    if let Some(process) = open(pid, PROCESS_TERMINATE) {
+        // SAFETY: the handle is open.
+        unsafe { TerminateProcess(process.as_raw_handle(), 1) };
     }
 }
 

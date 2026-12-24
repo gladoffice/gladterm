@@ -211,6 +211,8 @@ Extract the new archive in a separate directory or build both components in a se
 
 ### Switch the daemon
 
+To continue with an installed update, use [Restart service](guide/README.md#restart-after-an-update). It lists what it ends and brings the layout back. To remove GladTerm or go back to an older version, stop the daemon yourself.
+
 Substitute `/usr/bin/gladterm` for system packages or the path to your AppImage for `~/.local/bin/gladterm` below.
 
 1. From another terminal, run `~/.local/bin/gladterm list --details`. Check with anyone using these sessions remotely.

@@ -18,9 +18,9 @@ Use **F6** to switch between the original program and Chat in a managed Claude C
 
 ## A new feature is missing after an update
 
-Check the launcher first. `gladterm --version` prints the installed version. [GladTerm Daily](../daily.md) is a separate installation with its own command. Reopen the desktop window to load an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
+Check the launcher first. `gladterm --version` prints the installed version. [GladTerm Daily](../daily.md) is a separate installation with its own command. **Restart window** in **Settings → About** loads an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
 
-Use the same profile to list sessions and check for work in detached shells. When all sessions have finished and the list is empty, follow the [service update steps](README.md#update-or-uninstall) or [Daily instructions](../daily.md#update-or-remove). For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
+Use the same profile to list sessions and check for work in detached shells. To replace the service, use [Restart service](README.md#restart-after-an-update), which asks before it ends anything, or follow the [Daily instructions](../daily.md#update-or-remove). For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
 
 ## Bash leaves text behind after resizing
 

@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "滚动查看完整请求",
   "Scroll to top": "滚动到顶部",
   "Scrollback cleared.": "滚动历史已清空。",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "截取滚动历史需要更新版本的会话服务。请结束会话、停止服务，然后重新打开GladTerm。",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "截取滚动历史需要更新版本的会话服务。请打开“设置”>“关于”，然后选择“重启服务”。",
   "Search": "搜索",
   "Search actions by name, identifier or shortcut.": "按名称、ID或快捷键搜索操作。",
   "Search file names and contents.": "搜索文件名和内容。",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "隐藏GladTerm",
   "Quit GladTerm": "退出GladTerm",
   "Not available on macOS.": "在macOS上不可用。",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm无法打开窗口。macOS报告了图形错误。"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm无法打开窗口。macOS报告了图形错误。",
+  "Restart window": "重启窗口",
+  "Restart service": "重启服务",
+  "Start the installed version with the same windows. Sessions keep running.": "启动已安装的版本，并保留相同的窗口。会话会继续运行。",
+  "The running service is not the installed version. Restart it to use the update.": "正在运行的服务不是已安装的版本。重启服务即可使用更新。",
+  "Close the tabs of other hosts first. A restart ends their connections.": "请先关闭其他主机的标签页。重启会断开它们的连接。",
+  "Close the other GladTerm windows first.": "请先关闭其他GladTerm窗口。",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "重启未完成。{} 如果有内容缺失，请运行gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "已安装的程序未能启动。此窗口会保持打开。{}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "这会结束本地服务的所有终端，包括其他窗口或设备正在使用的终端。之后会恢复布局，Shell会在原来的文件夹中重新启动。",
+  "Saved agent conversations continue when you open their tabs.": "打开标签页时，已保存的智能体对话会继续。"
 }

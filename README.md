@@ -262,7 +262,7 @@ GladTerm asks GitHub once a day whether a newer release exists and shows an icon
 
 Keep your previous installer and back up your settings. When changing preview builds, use the [upgrade and rollback instructions](docs/linux-release.md#upgrade-without-interrupting-work) to remove retired helpers before installing the new files.
 
-To reinstall the same build, run `./scripts/install.sh`. Open windows and the service keep their loaded versions. To switch the service, check `gladterm list`, save your work and remove each unneeded session with `gladterm close ID` (for example, `./gladterm close 1`). **Closing a session can terminate the program and discards its history.** Even an exited program retains its final screen. Once the list is empty, run `gladterm stop`. The next launch uses the new build.
+To reinstall the same build, run `./scripts/install.sh`. Open windows and the service keep their loaded versions. To use the new version, [restart the window and the service](docs/guide/README.md#restart-after-an-update). To stop the service yourself, check `gladterm list`, save your work and remove each unneeded session with `gladterm close ID` (for example, `./gladterm close 1`). **Closing a session can terminate the program and discards its history.** Even an exited program retains its final screen. Once the list is empty, run `gladterm stop`. The next launch uses the new build.
 
 To uninstall, stop the service when ready and run `./scripts/install.sh --uninstall`. It removes the installed files under `~/.local/lib/gladterm`, the command, icon and `${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`. Running processes, configuration, plugins and saved window state remain intact.
 

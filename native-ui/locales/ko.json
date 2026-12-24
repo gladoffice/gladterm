@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "스크롤해 요청 전체 검토",
   "Scroll to top": "맨 위로 스크롤",
   "Scrollback cleared.": "스크롤 기록을 지웠습니다.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "스크롤백 스크린샷에는 더 새로운 세션 서비스가 필요합니다. 세션을 마치고 서비스를 중지한 뒤 GladTerm을 다시 여세요.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "스크롤백 스크린샷에는 더 새로운 세션 서비스가 필요합니다. ‘설정’ > ‘정보’를 열고 ‘서비스 다시 시작’을 선택하세요.",
   "Search": "검색",
   "Search actions by name, identifier or shortcut.": "이름, 식별자 또는 단축키로 작업을 검색합니다.",
   "Search file names and contents.": "파일 이름과 내용을 검색합니다.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "GladTerm 가리기",
   "Quit GladTerm": "GladTerm 종료",
   "Not available on macOS.": "macOS에서는 사용할 수 없습니다.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다.",
+  "Restart window": "창 다시 시작",
+  "Restart service": "서비스 다시 시작",
+  "Start the installed version with the same windows. Sessions keep running.": "설치된 버전을 같은 창 구성으로 시작합니다. 세션은 계속 실행됩니다.",
+  "The running service is not the installed version. Restart it to use the update.": "실행 중인 서비스가 설치된 버전이 아닙니다. 업데이트를 사용하려면 다시 시작하세요.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "먼저 다른 호스트의 탭을 닫으세요. 다시 시작하면 연결이 끊깁니다.",
+  "Close the other GladTerm windows first.": "먼저 다른 GladTerm 창을 닫으세요.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "다시 시작을 마치지 못했습니다. {} 빠진 것이 있으면 gladterm layout restore --file {} 명령을 실행하세요",
+  "The installed program did not start. This window stays open. {}": "설치된 프로그램이 시작되지 않았습니다. 이 창은 열린 상태로 유지됩니다. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "다른 창이나 기기에서 사용하는 터미널을 포함하여 로컬 서비스의 모든 터미널이 종료됩니다. 그런 다음 레이아웃이 복원되고 셸이 각 폴더에서 새로 시작됩니다.",
+  "Saved agent conversations continue when you open their tabs.": "저장된 에이전트 대화는 해당 탭을 열면 이어집니다."
 }

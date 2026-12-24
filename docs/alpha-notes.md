@@ -21,6 +21,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Drop files to open them.** Drag a file from your file manager onto a window to [open it in Editor](guide/workspace.md#browse-local-folders). A folder opens in Files. Terminals receive nothing.
 - **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
 - **Edit settings files with any program.** All windows apply changes of `settings.json`, `keys.json`, `acp.json` and color themes at once. A file with an error keeps the values in use and [shows the place](guide/configuration.md#changes-from-other-programs).
+- **Restart after an update.** **Settings → About** and `gladterm restart` start the installed version. A window comes back with its running sessions. The service first lists what it would end and waits for you, then the layout returns and saved agent conversations continue. See [what stays](guide/README.md#restart-after-an-update).
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
 ### Agents and sessions

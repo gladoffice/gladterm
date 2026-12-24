@@ -61,6 +61,15 @@ fn service(socket: &Path) -> Result<Option<Build>, Failure> {
     }
 }
 
+/// Whether the service on disk is another one than the running service.
+pub(in crate::tabs) fn outdated(bin: PathBuf, socket: &Path) -> bool {
+    let Some(installed) = installed(Some(bin)) else {
+        return false;
+    };
+    // A service that cannot tell its version is older than this window.
+    service(socket).is_ok_and(|running| running.is_none_or(|build| build.differs(&installed)))
+}
+
 impl Tabs {
     pub(super) fn update_command(
         &mut self,

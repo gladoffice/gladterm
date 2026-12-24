@@ -854,7 +854,7 @@ impl Render for Client {
 fn main() -> Result<()> {
     platform::process::limit_heap();
     let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID]]";
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
     let path = args.next().context(usage)?;
     if path == "--plugins" {
         return plugins::command(&args.collect::<Vec<_>>());
@@ -863,7 +863,7 @@ fn main() -> Result<()> {
         return plugins::install_piped(&args.collect::<Vec<_>>());
     }
     let id = args
-        .next()
+        .next_if(|arg| !arg.starts_with("--"))
         .map(|arg| arg.parse::<u64>())
         .transpose()
         .context(usage)?;
@@ -873,6 +873,7 @@ fn main() -> Result<()> {
     let mut access = Access::Control;
     let mut temporary = false;
     let mut instance = None;
+    let (mut restart, mut end) = (None, Vec::new());
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--project" => {
@@ -882,6 +883,8 @@ fn main() -> Result<()> {
             }
             "--watch" => access = Access::Watch,
             "--temporary" => temporary = true,
+            "--restart" => restart = Some(args.next().context(usage)?),
+            "--end" => end.push(args.next().context(usage)?),
             "--instance" => instance = Some(args.next().context(usage)?),
             _ => bail!("{usage}"),
         }
@@ -900,8 +903,12 @@ fn main() -> Result<()> {
             ))
         })
         .transpose()?;
-    let saved = if session.is_none() && (preferences.restore_layout || preferences.remember_window)
-    {
+    let restart = restart
+        .map(|file| tabs::Handover::read(file.into(), end))
+        .transpose()?;
+    let saved = if restart.is_some() {
+        Ok(None)
+    } else if session.is_none() && (preferences.restore_layout || preferences.remember_window) {
         tabs::SavedWindow::read()
     } else {
         Ok(None)
@@ -933,6 +940,7 @@ fn main() -> Result<()> {
             .ok()
             .filter(|_| cx.global::<theme::Preferences>().remember_window)
             .and_then(|saved| saved.as_ref()?.placement())
+            .or_else(|| restart.as_ref()?.placement())
             .map_or_else(
                 || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
                 |placement| placement.restore(cx),
@@ -942,7 +950,10 @@ fn main() -> Result<()> {
             if std::env::var_os("GLADTERM_GPU").is_some() {
                 window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
             }
-            cx.new(|cx| Tabs::new(path, project, session, saved, temporary, window, cx))
+            cx.new(|cx| match restart {
+                Some(restart) => Tabs::restarted(path, project, restart, temporary, window, cx),
+                None => Tabs::new(path, project, session, saved, temporary, window, cx),
+            })
         });
         #[cfg(target_os = "macos")]
         cx.spawn(async move |_| {

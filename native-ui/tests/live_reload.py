@@ -83,9 +83,13 @@ def exercise(cli):
     sleep(0.6)
     assert all(key(w) == ["ctrl-shift-y"] for w in windows)
     replace(KEYS, "{}")
-    wait("the default shortcut", lambda: all("ctrl-shift-y" not in key(w) for w in windows))
+    wait(
+        "the default shortcut",
+        lambda: all("ctrl-shift-y" not in key(w) for w in windows),
+    )
 
     # A color theme that is in use.
+    THEME.parent.mkdir(exist_ok=True)
     cli.text("theme", "export", THEME, "--window", cli.window)
     theme = json.loads(THEME.read_text()) | {"name": "Mine"}
     replace(THEME, json.dumps(theme))

@@ -179,6 +179,11 @@ impl From<Client> for Selected {
 }
 
 impl Selected {
+    /// Whether the command names no window.
+    fn is_unset(&self) -> bool {
+        self.id.is_none() && self.client.get().is_none()
+    }
+
     pub fn get(&self) -> io::Result<&Client> {
         if self.client.get().is_none() {
             let _ = self.client.set(Client::connect_for_command(self.id)?);
@@ -218,10 +223,19 @@ pub fn send(
             LauncherRequest::Plugin(request) => match request {},
             LauncherRequest::Host(request) => match request {},
             LauncherRequest::Update(request) => match request {},
+            LauncherRequest::Restart(request) => match request {},
             LauncherRequest::Permission(request) => match request {},
             LauncherRequest::Skill(request) => crate::skill::run(socket, &call, request),
             LauncherRequest::Status(request) => match request {},
         },
+        // Nobody could confirm it in a window.
+        Place::Window
+            if spec.name() == "restart service"
+                && window.is_unset()
+                && Client::windows()?.is_empty() =>
+        {
+            crate::restart::without_window(socket, &call)
+        }
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
             if spec.object == Object::Terminal {
@@ -417,7 +431,7 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
             match older_agent(&crate::overview(socket)?, caller.as_deref()) {
                 None => Ok(()),
                 Some(agent) => Err(Failure::denied(format!(
-                    "{agent} needs the user's permission. The running GladTerm service is older and cannot ask for it. End its sessions and restart it."
+                    "{agent} needs the user's permission. The running GladTerm service is older and cannot ask for it. Restart it with gladterm restart service."
                 ))
                 .into()),
             }

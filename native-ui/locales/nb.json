@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Rull for å se gjennom hele forespørselen",
   "Scroll to top": "Rull til toppen",
   "Scrollback cleared.": "Rullehistorikken er tømt.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Skjermbilder av rullehistorikken krever en nyere økttjeneste. Avslutt øktene dine, stopp tjenesten og åpne GladTerm på nytt.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Skjermbilder av rullehistorikken krever en nyere økttjeneste. Åpne «Innstillinger» > «Om», og velg «Start tjenesten på nytt».",
   "Search": "Søk",
   "Search actions by name, identifier or shortcut.": "Søk etter handlinger med navn, identifikator eller snarvei.",
   "Search file names and contents.": "Søk i filnavn og filinnhold.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Skjul GladTerm",
   "Quit GladTerm": "Avslutt GladTerm",
   "Not available on macOS.": "Ikke tilgjengelig på macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åpne vinduet sitt. macOS meldte om en grafikkfeil."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åpne vinduet sitt. macOS meldte om en grafikkfeil.",
+  "Restart window": "Start vinduet på nytt",
+  "Restart service": "Start tjenesten på nytt",
+  "Start the installed version with the same windows. Sessions keep running.": "Start den installerte versjonen med de samme vinduene. Øktene fortsetter å kjøre.",
+  "The running service is not the installed version. Restart it to use the update.": "Tjenesten som kjører, er ikke den installerte versjonen. Start den på nytt for å bruke oppdateringen.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Lukk først fanene til andre verter. En omstart avslutter tilkoblingene deres.",
+  "Close the other GladTerm windows first.": "Lukk først de andre GladTerm-vinduene.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Omstarten ble ikke fullført. {} Hvis noe mangler, kjør gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Det installerte programmet startet ikke. Dette vinduet forblir åpent. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Dette avslutter alle terminaler i den lokale tjenesten, også dem andre vinduer eller enheter bruker. Deretter kommer oppsettet tilbake, og skall starter på nytt i mappene sine.",
+  "Saved agent conversations continue when you open their tabs.": "Lagrede agentsamtaler fortsetter når du åpner fanene deres."
 }

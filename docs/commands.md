@@ -6166,6 +6166,61 @@ Permission: layout
 | `version` | Version number |
 | `commit` | Commit, if known |
 
+### restart
+
+Use the installed version after an update.
+
+#### restart window
+
+```text
+Usage: gladterm restart window [OPTIONS]
+Start the installed program again with the same windows.
+
+Sessions keep running. All windows of the same process restart
+together. The command changes nothing if a window has unsaved edits,
+drafts, a running file operation or tabs of other hosts. The old
+windows stay if the new program cannot start.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: state
+
+Permission: manage
+```
+
+| JSON field | Meaning |
+|---|---|
+| `state` | asked if the user has to confirm it in the window, otherwise restarted |
+
+#### restart service
+
+```text
+Usage: gladterm restart service [--yes] [OPTIONS]
+End every terminal and start the installed service.
+
+GladTerm lists the running programs in a window, and only the user can
+confirm there. Then the layout returns, shells start again in their
+folders and saved agent conversations continue. Without a window, the
+command prints the list and needs --yes from a person.
+
+Arguments
+  --yes                    Without a window, end the listed sessions.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: state
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `state` | asked if the user has to confirm it in the window, otherwise restarted |
+
 ### permission
 
 What agents may do with these commands.

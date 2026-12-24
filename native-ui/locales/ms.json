@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Tatal untuk menyemak seluruh permintaan",
   "Scroll to top": "Tatal ke atas sekali",
   "Scrollback cleared.": "Sejarah skrol dikosongkan.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Tangkapan skrin sejarah tatal memerlukan perkhidmatan sesi yang lebih baharu. Tamatkan sesi anda, hentikan perkhidmatan dan buka semula GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Tangkapan skrin sejarah tatal memerlukan perkhidmatan sesi yang lebih baharu. Buka “Tetapan” > “Perihal” dan pilih “Mulakan semula perkhidmatan”.",
   "Search": "Cari",
   "Search actions by name, identifier or shortcut.": "Cari tindakan mengikut nama, pengecam atau pintasan.",
   "Search file names and contents.": "Cari dalam nama dan kandungan fail.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Sembunyikan GladTerm",
   "Quit GladTerm": "Keluar dari GladTerm",
   "Not available on macOS.": "Tidak tersedia pada macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm tidak dapat membuka tetingkapnya. macOS melaporkan ralat grafik."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm tidak dapat membuka tetingkapnya. macOS melaporkan ralat grafik.",
+  "Restart window": "Mulakan semula tetingkap",
+  "Restart service": "Mulakan semula perkhidmatan",
+  "Start the installed version with the same windows. Sessions keep running.": "Mulakan versi yang dipasang dengan tetingkap yang sama. Sesi terus berjalan.",
+  "The running service is not the installed version. Restart it to use the update.": "Perkhidmatan yang berjalan bukan versi yang dipasang. Mulakan semula untuk menggunakan kemas kini.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Tutup tab hos lain dahulu. Permulaan semula memutuskan sambungannya.",
+  "Close the other GladTerm windows first.": "Tutup tetingkap GladTerm yang lain dahulu.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Permulaan semula tidak selesai. {} Jika ada yang tiada, jalankan gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Program yang dipasang tidak bermula. Tetingkap ini kekal terbuka. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Ini menamatkan semua terminal perkhidmatan setempat, termasuk yang digunakan oleh tetingkap atau peranti lain. Kemudian susun atur kembali dan shell bermula semula dalam folder masing-masing.",
+  "Saved agent conversations continue when you open their tabs.": "Perbualan ejen yang disimpan bersambung apabila anda membuka tabnya."
 }

@@ -455,6 +455,7 @@ groups! {
     plugin Plugin;
     host Host;
     update Update;
+    restart Restart;
     permission Permission;
     skill Skill;
     status Status;

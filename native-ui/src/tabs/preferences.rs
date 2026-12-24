@@ -111,6 +111,8 @@ pub(super) enum Control {
     About,
     CheckUpdates,
     CheckNow,
+    RestartWindow,
+    RestartService,
     Face,
     Font,
     FontList,
@@ -247,6 +249,8 @@ impl Menu {
     }
 }
 pub(super) struct Editor {
+    /// The running service is not the installed one.
+    pub(super) outdated: bool,
     // The keyboard position. A pointer press clears it until the next Tab.
     // On a text field that field has focus, otherwise the panel does.
     cursor: Option<Control>,
@@ -765,6 +769,7 @@ impl SettingsWindow {
             })
             .collect();
         Editor {
+            outdated: false,
             cursor: None,
             face: None,
             spectrum: None,
@@ -964,6 +969,8 @@ impl SettingsWindow {
             Control::CheckNow if !cx.global::<Updates>().checking() => {
                 crate::update::check(cx).detach()
             }
+            Control::RestartWindow => self.restart(false, cx),
+            Control::RestartService => self.restart(true, cx),
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::CloseTab | Control::CloseWindow => {
@@ -1928,7 +1935,20 @@ impl Editor {
                         )
                     })
             }
-            Widget::Button => div().child(self.command(c, button(cx, ui, name), cx)),
+            Widget::Button => row()
+                .flex_wrap()
+                .child(self.command(c, button(cx, ui, name), cx))
+                .when(c == Control::RestartService && self.outdated, |s| {
+                    s.child(
+                        label(
+                            cx,
+                            ui,
+                            tr("The running service is not the installed version. Restart it to use the update."),
+                        )
+                        .min_w_0()
+                        .whitespace_normal(),
+                    )
+                }),
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
                 let check = row()

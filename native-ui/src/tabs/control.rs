@@ -16,6 +16,7 @@ mod notification;
 mod pane;
 mod permission;
 mod plugin;
+mod restart;
 mod screenshot;
 mod search;
 mod settings;
@@ -25,7 +26,7 @@ mod status;
 mod tab;
 mod terminal;
 mod theme;
-mod update;
+pub(super) mod update;
 mod window;
 
 pub(super) use ask::Questions;

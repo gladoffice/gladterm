@@ -268,6 +268,12 @@ impl Tabs {
     }
 
     /// Show a replacement that is still being saved instead of cutting it off.
+    /// Like `search_saving`, without bringing the window to the front.
+    pub(super) fn replacing(&self, cx: &App) -> bool {
+        let search = self.search.window.and_then(|window| window.read(cx).ok());
+        search.is_some_and(|search| search.section.saving())
+    }
+
     pub(super) fn search_saving(&self, cx: &mut Context<Self>) -> bool {
         self.search.window.is_some_and(|window| {
             window

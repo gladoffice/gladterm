@@ -13,6 +13,8 @@ mod mcp;
 mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
+#[path = "gladterm/restart.rs"]
+mod restart;
 #[path = "gladterm/share.rs"]
 mod share;
 #[path = "gladterm/skill.rs"]
@@ -140,6 +142,28 @@ fn lock_runtime(path: &Path) -> io::Result<fs::File> {
     let dir = private_dir(path)?;
     dir.lock()?;
     Ok(dir)
+}
+
+/// Stop a service without sessions. The caller holds the lock of the folder.
+fn stop_idle(socket: &Path) -> Result<()> {
+    let node = socket
+        .symlink_metadata()
+        .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
+    call(socket, json!({"op":"stop_idle"}))?;
+    // Wait for this socket to disappear, not for a replacement
+    // service that may already be accepting connections.
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline {
+        match socket.symlink_metadata() {
+            Ok(new) if new.ino() == node.ino() && new.dev() == node.dev() => {
+                thread::sleep(Duration::from_millis(10))
+            }
+            Ok(_) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err("Still waiting for the local service to stop. Check gladterm list.".into())
 }
 
 /// macOS runs an application in a disk image, or a download that was never
@@ -478,6 +502,23 @@ fn run(args: &[String]) -> Result<()> {
         let error = agent.args(rest).exec();
         return Err(format!("Cannot start {program}. {error}").into());
     }
+    // A window hands over to the installed desktop, see tabs/restart.rs there.
+    if let [flag, socket, rest @ ..] = args
+        && flag == "--internal-restart"
+    {
+        let mut window = client(bin, "gpui")?;
+        local_window(&mut window, bin, false);
+        return Err(window.arg(socket).args(rest).exec().into());
+    }
+    if let [flag, socket, instance, ids @ ..] = args
+        && flag == "--internal-restart-service"
+    {
+        let ids = ids
+            .iter()
+            .map(|id| session_id(id))
+            .collect::<Result<Vec<_>>>()?;
+        return restart::service(bin, Path::new(socket), instance, &ids);
+    }
     if let [action, rest @ ..] = args
         && action == "inline"
     {
@@ -576,24 +617,7 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("stop", []) if local => {
             let _shutdown = lock_runtime(&runtime)?;
-            let node = socket
-                .symlink_metadata()
-                .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
-            call(&socket, json!({"op":"stop_idle"}))?;
-            // Wait for this socket to disappear, not for a replacement
-            // service that may already be accepting connections.
-            let deadline = Instant::now() + Duration::from_secs(4);
-            while Instant::now() < deadline {
-                match socket.symlink_metadata() {
-                    Ok(new) if new.ino() == node.ino() && new.dev() == node.dev() => {
-                        thread::sleep(Duration::from_millis(10))
-                    }
-                    Ok(_) => return Ok(()),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-                    Err(e) => return Err(e.into()),
-                }
-            }
-            Err("Still waiting for the local service to stop. Check gladterm list.".into())
+            stop_idle(&socket)
         }
         ("list", [flag]) if matches!(flag.as_str(), "--details" | "--json") => {
             let response = overview(&socket)?;

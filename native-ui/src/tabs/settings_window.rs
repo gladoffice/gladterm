@@ -369,6 +369,9 @@ impl SettingsWindow {
             Page::Keys => "GladTerm · Keyboard shortcuts",
             _ => "GladTerm · Settings",
         }));
+        if page == Page::About {
+            self.check_service(cx);
+        }
         match page {
             Page::Search => {
                 w.focus(&self.focus, cx);

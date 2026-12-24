@@ -262,7 +262,7 @@ GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧
 
 请保留旧版安装器并备份设置。更换预览版本时，请按[升级与回滚说明](docs/linux-release.md#upgrade-without-interrupting-work)先移除旧版独有的辅助文件，再安装新版。
 
-重新安装同一版本时，运行`./scripts/install.sh`。已打开的窗口和服务继续使用各自已加载的版本。切换服务版本前，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，并会丢弃其历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。
+重新安装同一版本时，运行`./scripts/install.sh`。已打开的窗口和服务继续使用各自已加载的版本。要使用新版本，请[重启窗口和服务](docs/guide/README.md#restart-after-an-update)。如需自行停止服务，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，并会丢弃其历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。
 
 卸载前，请在方便时按上述步骤停止服务。运行`./scripts/install.sh --uninstall`可移除`~/.local/lib/gladterm`中的安装文件、命令入口、图标和`${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`。运行中的进程、用户配置、插件和窗口记录会保留。
 

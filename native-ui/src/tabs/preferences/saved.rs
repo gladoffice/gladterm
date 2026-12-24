@@ -73,6 +73,17 @@ impl Editor {
             })
     }
 
+    pub(in crate::tabs) fn edited(&self, cx: &App) -> bool {
+        self.composing(cx)
+            || self.source.is_some()
+            || self.looks_edited(cx)
+            || self
+                .opened
+                .as_ref()
+                .is_ok_and(|opened| !difference(opened, &self.options).is_empty())
+            || self.acp.as_ref().is_some_and(|form| form.edited(cx))
+    }
+
     /// Whether an unsaved edit concerns the same settings.
     fn conflicts(&self, change: &Change, cx: &App) -> bool {
         let edits = match &self.opened {

@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Desloque para rever o pedido completo",
   "Scroll to top": "Deslocar até ao início",
   "Scrollback cleared.": "Histórico de deslocamento limpo.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "As capturas do histórico de deslocamento requerem um serviço de sessão mais recente. Termine as suas sessões, pare o serviço e reabra o GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "As capturas do histórico de deslocamento requerem um serviço de sessão mais recente. Abra «Definições» > «Sobre» e escolha «Reiniciar serviço».",
   "Search": "Pesquisar",
   "Search actions by name, identifier or shortcut.": "Pesquise ações por nome, identificador ou atalho.",
   "Search file names and contents.": "Pesquise nos nomes e no conteúdo dos ficheiros.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Ocultar GladTerm",
   "Quit GladTerm": "Terminar GladTerm",
   "Not available on macOS.": "Não disponível no macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "O GladTerm não consegue abrir a janela. O macOS comunicou um erro gráfico."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "O GladTerm não consegue abrir a janela. O macOS comunicou um erro gráfico.",
+  "Restart window": "Reiniciar janela",
+  "Restart service": "Reiniciar serviço",
+  "Start the installed version with the same windows. Sessions keep running.": "Inicia a versão instalada com as mesmas janelas. As sessões continuam em execução.",
+  "The running service is not the installed version. Restart it to use the update.": "O serviço em execução não é a versão instalada. Reinicie-o para usar a atualização.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Feche primeiro os separadores de outros anfitriões. Reiniciar termina as respetivas ligações.",
+  "Close the other GladTerm windows first.": "Feche primeiro as outras janelas do GladTerm.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "O reinício não terminou. {} Se faltar algo, execute gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "O programa instalado não arrancou. Esta janela continua aberta. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Isto termina todos os terminais do serviço local, incluindo os usados por outras janelas ou dispositivos. Depois a disposição regressa e as shells recomeçam nas respetivas pastas.",
+  "Saved agent conversations continue when you open their tabs.": "As conversas guardadas dos agentes continuam quando abre os respetivos separadores."
 }

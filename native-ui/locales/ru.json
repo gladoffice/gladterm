@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Прокрутите для просмотра всего запроса",
   "Scroll to top": "Прокрутить в начало",
   "Scrollback cleared.": "Буфер прокрутки очищен.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Для снимков истории прокрутки нужна более новая служба сеансов. Завершите свои сеансы, остановите службу и заново откройте GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Для снимков истории прокрутки нужна более новая служба сеансов. Откройте «Настройки» > «О программе» и выберите «Перезапустить службу».",
   "Search": "Поиск",
   "Search actions by name, identifier or shortcut.": "Поиск действий по имени, идентификатору или сочетанию клавиш.",
   "Search file names and contents.": "Ищите по именам и содержимому файлов.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Скрыть GladTerm",
   "Quit GladTerm": "Завершить GladTerm",
   "Not available on macOS.": "Недоступно в macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не может открыть своё окно. macOS сообщила об ошибке графики."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не может открыть своё окно. macOS сообщила об ошибке графики.",
+  "Restart window": "Перезапустить окно",
+  "Restart service": "Перезапустить службу",
+  "Start the installed version with the same windows. Sessions keep running.": "Запускает установленную версию с теми же окнами. Сеансы продолжают работать.",
+  "The running service is not the installed version. Restart it to use the update.": "Работающая служба отличается от установленной версии. Перезапустите её, чтобы использовать обновление.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Сначала закройте вкладки других хостов. Перезапуск разрывает их подключения.",
+  "Close the other GladTerm windows first.": "Сначала закройте другие окна GladTerm.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Перезапуск не завершён. {} Если чего-то не хватает, выполните gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Установленная программа не запустилась. Это окно остаётся открытым. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Это завершит все терминалы локальной службы, включая те, которыми пользуются другие окна или устройства. Затем компоновка восстановится, а оболочки запустятся заново в своих папках.",
+  "Saved agent conversations continue when you open their tabs.": "Сохранённые разговоры агентов продолжаются, когда вы открываете их вкладки."
 }

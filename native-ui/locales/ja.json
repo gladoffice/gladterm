@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "スクロールして要求全体を確認",
   "Scroll to top": "一番上へ",
   "Scrollback cleared.": "スクロール履歴を消去しました。",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "スクロールバックのスクリーンショットには、より新しいセッションサービスが必要です。セッションを終了してサービスを停止し、GladTermを開き直してください。",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "スクロールバックのスクリーンショットには、より新しいセッションサービスが必要です。「設定」>「バージョン情報」を開き、「サービスを再起動」を選んでください。",
   "Search": "検索",
   "Search actions by name, identifier or shortcut.": "名前、識別子、ショートカットで操作を検索します。",
   "Search file names and contents.": "ファイル名と内容を検索します。",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "GladTermを隠す",
   "Quit GladTerm": "GladTermを終了",
   "Not available on macOS.": "macOSでは利用できません。",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。",
+  "Restart window": "ウィンドウを再起動",
+  "Restart service": "サービスを再起動",
+  "Start the installed version with the same windows. Sessions keep running.": "インストール済みのバージョンを同じウィンドウ構成で起動します。セッションは動作を続けます。",
+  "The running service is not the installed version. Restart it to use the update.": "実行中のサービスはインストール済みのバージョンではありません。更新を使うには再起動してください。",
+  "Close the tabs of other hosts first. A restart ends their connections.": "先にほかのホストのタブを閉じてください。再起動すると接続が切れます。",
+  "Close the other GladTerm windows first.": "先にほかのGladTermウィンドウを閉じてください。",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "再起動が完了しませんでした。{} 足りないものがあれば、gladterm layout restore --file {} を実行してください",
+  "The installed program did not start. This window stays open. {}": "インストール済みのプログラムを起動できませんでした。このウィンドウは開いたままです。{}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "ローカルサービスのすべてのターミナルが終了します。ほかのウィンドウやデバイスが使用中のものも含みます。その後レイアウトが復元され、シェルはそれぞれのフォルダーで新しく起動します。",
+  "Saved agent conversations continue when you open their tabs.": "保存済みのエージェントの会話は、タブを開くと再開します。"
 }

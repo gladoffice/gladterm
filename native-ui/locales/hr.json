@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Pomaknite se za pregled cijelog zahtjeva",
   "Scroll to top": "Pomakni na vrh",
   "Scrollback cleared.": "Prethodni ispis je očišćen.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Za snimke povijesti terminala potreban je noviji servis sesija. Dovršite svoje sesije, zaustavite servis i ponovno otvorite GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Za snimke povijesti terminala potreban je noviji servis sesija. Otvorite „Postavke” > „O aplikaciji” i odaberite „Ponovno pokreni servis”.",
   "Search": "Pretraži",
   "Search actions by name, identifier or shortcut.": "Pretražite radnje prema nazivu, oznaci ili prečacu.",
   "Search file names and contents.": "Pretražujte nazive i sadržaj datoteka.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Sakrij GladTerm",
   "Quit GladTerm": "Zatvori GladTerm",
   "Not available on macOS.": "Nije dostupno na macOS-u.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne može otvoriti svoj prozor. macOS je prijavio grafičku pogrešku."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne može otvoriti svoj prozor. macOS je prijavio grafičku pogrešku.",
+  "Restart window": "Ponovno pokreni prozor",
+  "Restart service": "Ponovno pokreni servis",
+  "Start the installed version with the same windows. Sessions keep running.": "Pokreće instaliranu verziju s istim prozorima. Sesije se nastavljaju.",
+  "The running service is not the installed version. Restart it to use the update.": "Pokrenuti servis nije instalirana verzija. Ponovno ga pokrenite da biste koristili ažuriranje.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Najprije zatvorite kartice drugih računala. Ponovno pokretanje prekida njihove veze.",
+  "Close the other GladTerm windows first.": "Najprije zatvorite ostale prozore GladTerma.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Ponovno pokretanje nije dovršeno. {} Ako nešto nedostaje, pokrenite gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Instalirani program nije se pokrenuo. Ovaj prozor ostaje otvoren. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Time završavaju svi terminali lokalnog servisa, i oni koje koriste drugi prozori ili uređaji. Zatim se vraća raspored, a ljuske se ponovno pokreću u svojim mapama.",
+  "Saved agent conversations continue when you open their tabs.": "Spremljeni razgovori agenata nastavljaju se kad otvorite njihove kartice."
 }

@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Przewiń, aby przeczytać całe żądanie",
   "Scroll to top": "Przewiń na górę",
   "Scrollback cleared.": "Wyczyszczono bufor przewijania.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Zrzuty historii terminala wymagają nowszej usługi sesji. Zakończ swoje sesje, zatrzymaj usługę i uruchom ponownie GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Zrzuty historii terminala wymagają nowszej usługi sesji. Otwórz „Ustawienia” > „O programie” i wybierz „Uruchom usługę ponownie”.",
   "Search": "Szukaj",
   "Search actions by name, identifier or shortcut.": "Szukaj czynności według nazwy, identyfikatora lub skrótu.",
   "Search file names and contents.": "Szukaj w nazwach i zawartości plików.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Ukryj GladTerm",
   "Quit GladTerm": "Zakończ GladTerm",
   "Not available on macOS.": "Niedostępne w systemie macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nie może otworzyć swojego okna. macOS zgłosił błąd grafiki."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nie może otworzyć swojego okna. macOS zgłosił błąd grafiki.",
+  "Restart window": "Uruchom okno ponownie",
+  "Restart service": "Uruchom usługę ponownie",
+  "Start the installed version with the same windows. Sessions keep running.": "Uruchamia zainstalowaną wersję z tymi samymi oknami. Sesje działają dalej.",
+  "The running service is not the installed version. Restart it to use the update.": "Działająca usługa nie jest zainstalowaną wersją. Uruchom ją ponownie, aby użyć aktualizacji.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Najpierw zamknij karty innych hostów. Ponowne uruchomienie przerywa ich połączenia.",
+  "Close the other GladTerm windows first.": "Najpierw zamknij pozostałe okna GladTerm.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Ponowne uruchomienie nie zostało ukończone. {} Jeśli czegoś brakuje, uruchom gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Zainstalowany program się nie uruchomił. To okno pozostaje otwarte. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "To kończy wszystkie terminale lokalnej usługi, także używane przez inne okna lub urządzenia. Potem wraca układ, a powłoki uruchamiają się od nowa w swoich folderach.",
+  "Saved agent conversations continue when you open their tabs.": "Zapisane rozmowy agentów są kontynuowane po otwarciu ich kart."
 }

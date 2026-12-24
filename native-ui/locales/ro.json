@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Derulează pentru a verifica întreaga cerere",
   "Scroll to top": "Derulează până la început",
   "Scrollback cleared.": "Istoricul derulării a fost golit.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Capturile istoricului derulării necesită un serviciu de sesiune mai nou. Încheiați sesiunile, opriți serviciul și redeschideți GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Capturile istoricului derulării necesită un serviciu de sesiune mai nou. Deschideți „Setări” > „Despre” și alegeți „Repornește serviciul”.",
   "Search": "Caută",
   "Search actions by name, identifier or shortcut.": "Caută acțiuni după nume, identificator sau scurtătură.",
   "Search file names and contents.": "Caută în numele și conținutul fișierelor.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Ascunde GladTerm",
   "Quit GladTerm": "Închide GladTerm",
   "Not available on macOS.": "Indisponibil pe macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică.",
+  "Restart window": "Repornește fereastra",
+  "Restart service": "Repornește serviciul",
+  "Start the installed version with the same windows. Sessions keep running.": "Pornește versiunea instalată cu aceleași ferestre. Sesiunile continuă să ruleze.",
+  "The running service is not the installed version. Restart it to use the update.": "Serviciul care rulează nu este versiunea instalată. Reporniți-l pentru a folosi actualizarea.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Închideți mai întâi filele altor gazde. O repornire le întrerupe conexiunile.",
+  "Close the other GladTerm windows first.": "Închideți mai întâi celelalte ferestre GladTerm.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Repornirea nu s-a încheiat. {} Dacă lipsește ceva, rulați gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Programul instalat nu a pornit. Această fereastră rămâne deschisă. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Aceasta încheie toate terminalele serviciului local, inclusiv cele folosite de alte ferestre sau dispozitive. Apoi revine aranjamentul, iar shell-urile pornesc din nou în dosarele lor.",
+  "Saved agent conversations continue when you open their tabs.": "Conversațiile salvate ale agenților continuă când le deschideți filele."
 }

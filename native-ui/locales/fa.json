@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "برای دیدن کل درخواست پیمایش کنید",
   "Scroll to top": "پیمایش تا ابتدا",
   "Scrollback cleared.": "تاریخچهٔ پیمایش پاک شد.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "گرفتن تصویر از تاریخچهٔ پیمایش به نسخهٔ جدیدتری از سرویس نشست نیاز دارد. نشست‌های خود را به پایان برسانید، سرویس را متوقف کنید و GladTerm را دوباره باز کنید.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "گرفتن تصویر از تاریخچهٔ پیمایش به نسخهٔ جدیدتری از سرویس نشست نیاز دارد. «تنظیمات» > «درباره» را باز کنید و «راه‌اندازی دوبارهٔ سرویس» را انتخاب کنید.",
   "Search": "جستجو",
   "Search actions by name, identifier or shortcut.": "عملیات را با نام، شناسه یا میانبر جستجو کنید.",
   "Search file names and contents.": "در نام و محتوای پرونده‌ها جستجو کنید.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "پنهان کردن GladTerm",
   "Quit GladTerm": "خروج از GladTerm",
   "Not available on macOS.": "در macOS در دسترس نیست.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد.",
+  "Restart window": "راه‌اندازی دوبارهٔ پنجره",
+  "Restart service": "راه‌اندازی دوبارهٔ سرویس",
+  "Start the installed version with the same windows. Sessions keep running.": "نسخهٔ نصب‌شده را با همان پنجره‌ها اجرا می‌کند. نشست‌ها ادامه می‌یابند.",
+  "The running service is not the installed version. Restart it to use the update.": "سرویس در حال اجرا نسخهٔ نصب‌شده نیست. برای استفاده از به‌روزرسانی آن را دوباره راه‌اندازی کنید.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "ابتدا زبانه‌های میزبان‌های دیگر را ببندید. راه‌اندازی دوباره اتصال آن‌ها را قطع می‌کند.",
+  "Close the other GladTerm windows first.": "ابتدا پنجره‌های دیگر GladTerm را ببندید.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "راه‌اندازی دوباره کامل نشد. {} اگر چیزی کم است، gladterm layout restore --file {} را اجرا کنید",
+  "The installed program did not start. This window stays open. {}": "برنامهٔ نصب‌شده اجرا نشد. این پنجره باز می‌ماند. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "این کار همهٔ پایانه‌های سرویس محلی را پایان می‌دهد، حتی آن‌هایی که پنجره‌ها یا دستگاه‌های دیگر به کار می‌برند. سپس چیدمان بازمی‌گردد و پوسته‌ها دوباره در پوشه‌های خود آغاز می‌شوند.",
+  "Saved agent conversations continue when you open their tabs.": "گفتگوهای ذخیره‌شدهٔ عامل‌ها با باز کردن زبانه‌هایشان ادامه می‌یابند."
 }

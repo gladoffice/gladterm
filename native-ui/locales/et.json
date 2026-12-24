@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Keri kogu taotluse ülevaatamiseks",
   "Scroll to top": "Keri algusse",
   "Scrollback cleared.": "Kerimisajalugu tühjendati.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Kerimisajaloo ekraanipiltide jaoks on vaja uuemat seansiteenust. Lõpetage oma seansid, peatage teenus ja avage GladTerm uuesti.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Kerimisajaloo ekraanipiltide jaoks on vaja uuemat seansiteenust. Avage „Sätted“ > „Teave“ ja valige „Taaskäivita teenus“.",
   "Search": "Otsi",
   "Search actions by name, identifier or shortcut.": "Otsi toiminguid nime, tunnuse või kiirklahvi järgi.",
   "Search file names and contents.": "Otsi failinimedest ja faili sisust.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Peida GladTerm",
   "Quit GladTerm": "Lõpeta GladTerm",
   "Not available on macOS.": "macOS-is pole saadaval.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast.",
+  "Restart window": "Taaskäivita aken",
+  "Restart service": "Taaskäivita teenus",
+  "Start the installed version with the same windows. Sessions keep running.": "Käivitab paigaldatud versiooni samade akendega. Seansid töötavad edasi.",
+  "The running service is not the installed version. Restart it to use the update.": "Töötav teenus ei ole paigaldatud versioon. Uuenduse kasutamiseks taaskäivitage see.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Sulgege esmalt teiste hostide kaardid. Taaskäivitamine katkestab nende ühendused.",
+  "Close the other GladTerm windows first.": "Sulgege esmalt teised GladTermi aknad.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Taaskäivitamine ei jõudnud lõpule. {} Kui midagi on puudu, käivitage gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Paigaldatud programm ei käivitunud. See aken jääb avatuks. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "See lõpetab kõik kohaliku teenuse terminalid, ka need, mida kasutavad teised aknad või seadmed. Seejärel taastub paigutus ja kestad käivituvad uuesti oma kaustades.",
+  "Saved agent conversations continue when you open their tabs.": "Salvestatud agendivestlused jätkuvad, kui avate nende kaardid."
 }

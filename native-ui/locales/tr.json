@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "İsteğin tamamını incelemek için kaydırın",
   "Scroll to top": "En üste kaydır",
   "Scrollback cleared.": "Kaydırma geçmişi temizlendi.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Kaydırma geçmişinin ekran görüntüleri için daha yeni bir oturum hizmeti gerekiyor. Oturumlarınızı bitirin, hizmeti durdurun ve GladTerm'i yeniden açın.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Kaydırma geçmişinin ekran görüntüleri için daha yeni bir oturum hizmeti gerekiyor. “Ayarlar” > “Hakkında” sayfasını açın ve “Hizmeti yeniden başlat” seçeneğini belirleyin.",
   "Search": "Ara",
   "Search actions by name, identifier or shortcut.": "Eylemleri ada, tanımlayıcıya veya kısayola göre ara.",
   "Search file names and contents.": "Dosya adlarında ve içeriklerinde arayın.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "GladTerm’i Gizle",
   "Quit GladTerm": "GladTerm’den Çık",
   "Not available on macOS.": "macOS’te kullanılamaz.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm penceresini açamıyor. macOS bir grafik hatası bildirdi."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm penceresini açamıyor. macOS bir grafik hatası bildirdi.",
+  "Restart window": "Pencereyi yeniden başlat",
+  "Restart service": "Hizmeti yeniden başlat",
+  "Start the installed version with the same windows. Sessions keep running.": "Kurulu sürümü aynı pencerelerle başlatır. Oturumlar çalışmaya devam eder.",
+  "The running service is not the installed version. Restart it to use the update.": "Çalışan hizmet kurulu sürüm değil. Güncellemeyi kullanmak için yeniden başlatın.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Önce diğer ana makinelerin sekmelerini kapatın. Yeniden başlatma bağlantılarını sonlandırır.",
+  "Close the other GladTerm windows first.": "Önce diğer GladTerm pencerelerini kapatın.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Yeniden başlatma tamamlanmadı. {} Eksik bir şey varsa gladterm layout restore --file {} komutunu çalıştırın",
+  "The installed program did not start. This window stays open. {}": "Kurulu program başlamadı. Bu pencere açık kalır. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Bu işlem, diğer pencerelerin veya cihazların kullandıkları dahil, yerel hizmetin tüm terminallerini sonlandırır. Ardından düzen geri gelir ve kabuklar klasörlerinde yeniden başlar.",
+  "Saved agent conversations continue when you open their tabs.": "Kayıtlı ajan konuşmaları, sekmelerini açtığınızda devam eder."
 }

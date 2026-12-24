@@ -76,7 +76,21 @@ Update GladTerm the way you installed it. The [installation guide](../linux-rele
 | GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
 | Source checkout | Check out the new release and follow the steps below |
 
-Open windows and the running service keep the version they loaded.
+Open windows and the running service keep the version they loaded. [Restart them](#restart-after-an-update) to use the new one.
+
+### Restart after an update
+
+**Restart window** in **Settings → About** or `gladterm restart window` starts the installed desktop with the same windows. Sessions keep running. All windows of the same process restart together. GladTerm refuses and changes nothing while one of them has unsaved edits, a draft, unfinished work such as a file operation, or a tab of another host. If the new program does not start within 20 seconds, the old windows stay.
+
+**Restart service** or `gladterm restart service` replaces the local service. **This ends every terminal.** GladTerm first lists the sessions, also those without a tab, and the programs that run in them. Nothing ends until you confirm. Then the layout returns, and shells start again in their folders without their history. With **Restore previous layout** and **Continue agent conversations** on, saved agent conversations [continue](../agents.md#continuing-after-a-restart) when you open their tabs. If a session starts after you saw the list, GladTerm ends nothing and says so.
+
+- Other GladTerm processes, such as a window with its own `--socket`, have to close before a service restart. A service on another socket or a remote host is never restarted.
+- An agent can only open the question. You answer it in the window, and an agent permission does not replace that.
+- Without an open window, `gladterm restart service` prints the list. Add `--yes` to end these sessions. Run it outside of GladTerm.
+- If a restart stops halfway, the new window says why and names a layout file. Run `gladterm layout restore --file FILE` to open what is missing.
+- An AppImage window restarts with the AppImage that started it. To use a new one, close the windows and open the new file.
+
+If the running service is not the installed one, About says so. The service of an earlier version can be restarted the same way.
 
 ### Update notices
 
@@ -89,7 +103,7 @@ Each check is one HTTPS request to `api.github.com` for the public [latest relea
 ### Update a source checkout
 
 1. Build both projects. When changing preview versions, follow the [upgrade guide](../linux-release.md#upgrade-without-interrupting-work). To reinstall the same build, rerun `./scripts/install.sh`. Existing windows and the running service continue using the versions they loaded.
-2. To switch the service to the new build, first check `gladterm list --details`. Finish work in every session you intend to remove and save any local drafts. **`gladterm close ID` removes the session and can terminate its running program.** Replace `ID` with a number from the current service. Remove exited sessions too.
+2. To switch to the new build, [restart the window and the service](#restart-after-an-update). To stop the service by hand, first check `gladterm list --details`. Finish work in every session you intend to remove and save any local drafts. **`gladterm close ID` removes the session and can terminate its running program.** Replace `ID` with a number from the current service. Remove exited sessions too.
 3. When the list is empty, run `gladterm stop`. The next `gladterm open` starts the updated local service. You can defer this step while you still need any of the sessions.
 
 ### Uninstall

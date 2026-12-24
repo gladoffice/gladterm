@@ -317,7 +317,7 @@ impl Tabs {
                 }
                 let service = wire::Changes::open(&service).await.map_err(|e| {
                     let message = if e.to_string().starts_with("unknown variant `changes`") {
-                        "The running GladTerm service is older than this command. End its sessions and restart it.".into()
+                        "The running GladTerm service is older than this command. Restart it with gladterm restart service.".into()
                     } else {
                         e.to_string()
                     };

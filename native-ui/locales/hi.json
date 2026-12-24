@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "पूरा अनुरोध देखने के लिए स्क्रॉल करें",
   "Scroll to top": "शीर्ष तक स्क्रॉल करें",
   "Scrollback cleared.": "स्क्रॉल इतिहास साफ़ हो गया।",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "स्क्रॉलबैक के स्क्रीनशॉट के लिए सेशन सेवा का नया संस्करण चाहिए। अपने सेशन पूरे करें, सेवा बंद करें और GladTerm दोबारा खोलें।",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "स्क्रॉलबैक के स्क्रीनशॉट के लिए सेशन सेवा का नया संस्करण चाहिए। “सेटिंग्स” > “परिचय” खोलें और “सेवा रीस्टार्ट करें” चुनें।",
   "Search": "खोजें",
   "Search actions by name, identifier or shortcut.": "नाम, पहचानकर्ता या शॉर्टकट से कार्रवाइयाँ खोजें।",
   "Search file names and contents.": "फ़ाइलों के नाम और सामग्री में खोजें।",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "GladTerm छिपाएँ",
   "Quit GladTerm": "GladTerm से बाहर निकलें",
   "Not available on macOS.": "macOS पर उपलब्ध नहीं है।",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm अपनी विंडो नहीं खोल सकता। macOS ने ग्राफ़िक्स त्रुटि की सूचना दी।"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm अपनी विंडो नहीं खोल सकता। macOS ने ग्राफ़िक्स त्रुटि की सूचना दी।",
+  "Restart window": "विंडो रीस्टार्ट करें",
+  "Restart service": "सेवा रीस्टार्ट करें",
+  "Start the installed version with the same windows. Sessions keep running.": "उन्हीं विंडो के साथ इंस्टॉल किया गया संस्करण शुरू करें। सत्र चलते रहते हैं।",
+  "The running service is not the installed version. Restart it to use the update.": "चल रही सेवा इंस्टॉल किया गया संस्करण नहीं है। अपडेट का उपयोग करने के लिए इसे रीस्टार्ट करें।",
+  "Close the tabs of other hosts first. A restart ends their connections.": "पहले अन्य होस्ट के टैब बंद करें। रीस्टार्ट से उनके कनेक्शन टूट जाते हैं।",
+  "Close the other GladTerm windows first.": "पहले GladTerm की अन्य विंडो बंद करें।",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "रीस्टार्ट पूरा नहीं हुआ। {} अगर कुछ गायब है, तो gladterm layout restore --file {} चलाएँ",
+  "The installed program did not start. This window stays open. {}": "इंस्टॉल किया गया प्रोग्राम शुरू नहीं हुआ। यह विंडो खुली रहती है। {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "इससे स्थानीय सेवा के सभी टर्मिनल समाप्त हो जाते हैं, वे भी जिनका उपयोग अन्य विंडो या डिवाइस कर रहे हैं। फिर लेआउट लौट आता है और शेल अपने फ़ोल्डर में दोबारा शुरू होते हैं।",
+  "Saved agent conversations continue when you open their tabs.": "एजेंट की सहेजी गई बातचीत उनके टैब खोलने पर जारी रहती है।"
 }

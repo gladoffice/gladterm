@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "مرّر لمراجعة الطلب كاملًا",
   "Scroll to top": "تمرير إلى البداية",
   "Scrollback cleared.": "مُسح سجل التمرير.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "تتطلب لقطات سجل التمرير إصدارًا أحدث من خدمة الجلسة. أنهِ جلساتك، ثم أوقف الخدمة وأعد فتح GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "تتطلب لقطات سجل التمرير إصدارًا أحدث من خدمة الجلسة. افتح «الإعدادات» > «حول» واختر «إعادة تشغيل الخدمة».",
   "Search": "بحث",
   "Search actions by name, identifier or shortcut.": "ابحث عن إجراء باسمه أو معرّفه أو اختصاره.",
   "Search file names and contents.": "ابحث في أسماء الملفات ومحتوياتها.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "إخفاء GladTerm",
   "Quit GladTerm": "إنهاء GladTerm",
   "Not available on macOS.": "غير متاح على macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "يتعذر على GladTerm فتح نافذته. أبلغ macOS عن خطأ في الرسومات."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "يتعذر على GladTerm فتح نافذته. أبلغ macOS عن خطأ في الرسومات.",
+  "Restart window": "إعادة تشغيل النافذة",
+  "Restart service": "إعادة تشغيل الخدمة",
+  "Start the installed version with the same windows. Sessions keep running.": "تشغيل الإصدار المثبت بالنوافذ نفسها. تستمر الجلسات في العمل.",
+  "The running service is not the installed version. Restart it to use the update.": "الخدمة العاملة ليست الإصدار المثبت. أعد تشغيلها لاستخدام التحديث.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "أغلق أولًا علامات تبويب المضيفين الآخرين. تنهي إعادة التشغيل اتصالاتها.",
+  "Close the other GladTerm windows first.": "أغلق نوافذ GladTerm الأخرى أولًا.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "لم تكتمل إعادة التشغيل. {} إذا كان هناك شيء مفقود، فشغّل gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "لم يبدأ البرنامج المثبت. تبقى هذه النافذة مفتوحة. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "ينهي هذا جميع الطرفيات في الخدمة المحلية، بما فيها التي تستخدمها نوافذ أو أجهزة أخرى. بعد ذلك يعود التخطيط وتبدأ الأصداف من جديد في مجلداتها.",
+  "Saved agent conversations continue when you open their tabs.": "تُستأنف محادثات الوكلاء المحفوظة عند فتح علامات تبويبها."
 }

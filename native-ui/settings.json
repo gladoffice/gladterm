@@ -77,7 +77,10 @@
       { "items": ["about"] },
       { "divider": true },
       { "items": ["check_updates"], "top": 8 },
-      { "items": ["check_now"], "top": 8 }
+      { "items": ["check_now"], "top": 8 },
+      { "divider": true },
+      { "items": ["restart_window"], "top": 8 },
+      { "items": ["restart_service"], "top": 8 }
     ] }
   ],
   "fields": {
@@ -350,6 +353,14 @@
     "check_now": {
       "title": "Check now", "description": "Ask GitHub for the latest release.",
       "type": "button", "value": "", "keywords": "update upgrade release version 更新 升级 新版本 检查"
+    },
+    "restart_window": {
+      "title": "Restart window", "description": "Start the installed version with the same windows. Sessions keep running.",
+      "type": "button", "value": "", "keywords": "restart relaunch update version 重启 重新启动 更新 窗口"
+    },
+    "restart_service": {
+      "title": "Restart service", "description": "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.",
+      "type": "button", "value": "", "keywords": "restart daemon update version 重启 重新启动 更新 服务"
     },
     "bindings": {
       "title": "Keyboard shortcuts", "description": "Find a command and change its shortcut.",

@@ -1056,7 +1056,7 @@
   "Scroll to review the full request": "Posunutím zobrazíte celú požiadavku na kontrolu",
   "Scroll to top": "Posunúť na začiatok",
   "Scrollback cleared.": "História výstupu vymazaná.",
-  "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.": "Snímky histórie výstupu vyžadujú novšiu službu relácií. Dokončite svoje relácie, zastavte službu a znova otvorte GladTerm.",
+  "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.": "Snímky histórie výstupu vyžadujú novšiu službu relácií. Otvorte „Nastavenia“ > „O aplikácii“ a vyberte „Reštartovať službu“.",
   "Search": "Hľadať",
   "Search actions by name, identifier or shortcut.": "Hľadať akcie podľa názvu, identifikátora alebo skratky.",
   "Search file names and contents.": "Hľadajte v názvoch a obsahu súborov.",
@@ -1577,5 +1577,15 @@
   "Hide GladTerm": "Skryť GladTerm",
   "Quit GladTerm": "Ukončiť GladTerm",
   "Not available on macOS.": "V systéme macOS nie je k dispozícii.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky.",
+  "Restart window": "Reštartovať okno",
+  "Restart service": "Reštartovať službu",
+  "Start the installed version with the same windows. Sessions keep running.": "Spustí nainštalovanú verziu s rovnakými oknami. Relácie bežia ďalej.",
+  "The running service is not the installed version. Restart it to use the update.": "Bežiaca služba nie je nainštalovaná verzia. Ak chcete použiť aktualizáciu, reštartujte ju.",
+  "Close the tabs of other hosts first. A restart ends their connections.": "Najprv zatvorte karty iných hostiteľov. Reštart ukončí ich pripojenia.",
+  "Close the other GladTerm windows first.": "Najprv zatvorte ostatné okná GladTerm.",
+  "The restart did not finish. {} If something is missing, run gladterm layout restore --file {}": "Reštart sa nedokončil. {} Ak niečo chýba, spustite gladterm layout restore --file {}",
+  "The installed program did not start. This window stays open. {}": "Nainštalovaný program sa nespustil. Toto okno zostáva otvorené. {}",
+  "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Tým sa ukončia všetky terminály miestnej služby, aj tie, ktoré používajú iné okná alebo zariadenia. Potom sa vráti rozloženie a shelly sa znova spustia vo svojich priečinkoch.",
+  "Saved agent conversations continue when you open their tabs.": "Uložené konverzácie agentov pokračujú, keď otvoríte ich karty."
 }

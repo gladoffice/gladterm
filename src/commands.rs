@@ -219,6 +219,7 @@ impl Server {
             ServiceRequest::Plugin(request) => self.plugin(request, order).await,
             ServiceRequest::Host(request) => self.host(request, order).await,
             ServiceRequest::Update(request) => self.update(request, order).await,
+            ServiceRequest::Restart(request) => match request {},
             ServiceRequest::Permission(request) => self.permission(request, order).await,
             ServiceRequest::Skill(request) => self.skill(request, order).await,
             ServiceRequest::Status(request) => self.status(request, order).await,

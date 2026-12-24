@@ -709,7 +709,9 @@ async fn main() -> ExitCode {
     if bound_child::guarded() {
         return ExitCode::SUCCESS;
     }
-    match run().await {
+    let result = run().await;
+    bound_child::end_rest();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("ACP: {}", diagnostic(&e.to_string()));

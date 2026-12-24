@@ -45,13 +45,42 @@ def until(condition, what, seconds=20):
 
 
 AGENT = """
-import json, os, pathlib, sys
+import json, os, pathlib, subprocess, sys, time
 for result in ({"protocolVersion": 1, "agentCapabilities": {}}, {"sessionId": "one"}):
     request = json.loads(input())
     print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
-pathlib.Path(__file__).with_name("pid").write_text(f"{os.getpid()} {sys.argv[1:]}")
+here = pathlib.Path(__file__)
+here.with_name("pid").write_text(f"{os.getpid()} {sys.argv[1:]}")
+plan = here.with_name("plan")
+if plan.exists():
+    # Open programs like a tool of an agent, and never end by itself.
+    pids = {"agent": os.getpid(), "wrapper": os.getppid()}
+    for step in json.loads(plan.read_text("utf-8")):
+        flags = subprocess.CREATE_NO_WINDOW if step["hidden"] else 0
+        null = subprocess.DEVNULL
+        program = subprocess.Popen(
+            step["argv"], env=step["env"], creationflags=flags, stdin=null, stdout=null, stderr=null
+        )
+        if step["name"]:
+            pids[step["name"]] = program.pid
+        else:
+            program.wait()
+    here.with_name("part").write_text(json.dumps(pids))
+    here.with_name("part").replace(here.with_name("opened"))
+    time.sleep(600)
 for line in sys.stdin:
     pass
+"""
+
+# An editor: a visible window without a console.
+WINDOW = """
+import ctypes, ctypes.wintypes
+user = ctypes.WinDLL("user32")
+if not user.CreateWindowExW(0, "STATIC", "draft", 0x10CF0000, 0, 0, 200, 100, *[None] * 4):
+    raise ctypes.WinError()
+message = ctypes.wintypes.MSG()
+while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+    user.DispatchMessageW(ctypes.byref(message))
 """
 
 
@@ -575,6 +604,110 @@ class Service(unittest.TestCase):
         self.assertIsNone(self.get(sid)["agent"])
         self.type(sid, "echo back in %OS%")
         self.wait_text(sid, "back in Windows_NT")
+
+    def check_what_an_agent_opened(self, end):
+        """`end` ends the agent. The agent and its hidden programs must follow
+        at the latest when the terminal closes. The rest stays."""
+        name = end.__name__
+        home = self.home / f"opened {name}"
+        env = self.env | {
+            "XDG_RUNTIME_DIR": str(home / "run"),
+            "XDG_CONFIG_HOME": str(home / "config"),
+        }
+        pythonw = str(Path(sys.base_prefix) / "pythonw.exe")
+        steps = [
+            {"name": "window", "argv": [pythonw, "-c", WINDOW], "env": None, "hidden": False},
+            {
+                "name": "hidden",
+                "argv": [PYTHON, "-c", "import time; time.sleep(600)"],
+                "env": None,
+                "hidden": True,
+            },
+            # The first command of this profile, so it starts the service.
+            {
+                "name": "",
+                "argv": [str(self.program), "open", "--detach"],
+                "env": env,
+                "hidden": True,
+            },
+        ]
+        tools = self.home / "tools"
+        opened = tools / "opened"
+        (tools / "plan").write_text(json.dumps(steps), "utf-8")
+        self.addCleanup((tools / "plan").unlink, missing_ok=True)
+        self.addCleanup(opened.unlink, missing_ok=True)
+        self.addCleanup((tools / "pid").unlink, missing_ok=True)
+
+        def service(*args):
+            return subprocess.run(
+                [self.program, *args], check=False, env=env, capture_output=True,
+                encoding="utf-8", timeout=30, creationflags=NO_WINDOW,
+            )
+
+        def stop():
+            for line in service("list").stdout.splitlines():
+                service("close", line.split()[0])
+            service("stop")
+
+        self.addCleanup(stop)
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        self.type(sid, '"%GLADTERM_CLI%" inline opencode')
+        until(opened.exists, "programs of the agent", 60)
+        pids = json.loads(opened.read_text())
+        self.addCleanup(lambda: subprocess.run(
+            ["taskkill", "/f", "/pid", str(pids["window"])], check=False, capture_output=True
+        ))
+        self.assertTrue(all(map(alive, pids.values())), pids)
+        self.assertEqual(service("list").returncode, 0)
+        time.sleep(1)  # The window needs a moment to appear.
+        end(sid, pids)
+        until(lambda: not alive(pids["agent"]) and not alive(pids["hidden"]), "end of the agent")
+        time.sleep(2)
+        self.assertTrue(alive(pids["window"]), "The window with unsaved work ended.")
+        self.assertEqual(service("list").returncode, 0, "The service ended.")
+
+    def test_leaving_an_agent_spares_windows_and_the_service(self):
+        def leave(sid, _):
+            person = Client(self)
+            person.call("watch", id=sid)
+            person.call("claim")
+            person.press("interrupt")
+            person.close()
+            until(lambda: self.get(sid)["program"] == "cmd", "shell after the agent")
+
+        self.check_what_an_agent_opened(leave)
+
+    def test_closing_an_agent_spares_windows_and_the_service(self):
+        def close(sid, _):
+            self.cli("terminal", "close", "--force", "--session", sid)
+
+        self.check_what_an_agent_opened(close)
+
+    def test_killing_the_helper_of_an_agent_spares_windows_and_the_service(self):
+        def kill(sid, pids):
+            subprocess.run(
+                ["taskkill", "/f", "/im", "gladterm-acp.exe"], check=True, capture_output=True
+            )
+            # What the helper itself started ends with it, the rest with the terminal.
+            until(lambda: not alive(pids["wrapper"]), "end of the wrapper")
+            self.cli("terminal", "close", "--force", "--session", sid)
+
+        self.check_what_an_agent_opened(kill)
+
+    def test_only_an_unused_cmd_closes_without_a_question(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        self.cli("terminal", "close", "--session", sid)
+
+        sid, pid = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        # A command of the shell itself has no process of its own.
+        self.type(sid, "for /l %i in (1,1,2000000000) do @rem")
+        self.wait_text(sid, "do @rem")
+        refused = self.run_cli("terminal", "close", "--session", sid)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertTrue(alive(pid))
 
     def test_many_terminals_at_once(self):
         source = "import time; print('up', flush=True); time.sleep(300)"

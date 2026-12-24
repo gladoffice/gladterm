@@ -6,7 +6,7 @@ use crate::{
     input::{self, Event, Key, Modes},
     process,
     screen::{Alacritty, At, Range, Size, Text},
-    session::{Session, soon},
+    session::{Foreground, Session, soon},
     valid_label,
 };
 use gladterm_control::{
@@ -456,8 +456,14 @@ impl Session {
         }
     }
 
-    fn at_prompt(&self) -> bool {
-        self.idle_shell(self.foreground().as_ref())
+    /// Whether the shell seems to wait for a command. Without marks a command of
+    /// a shell on Windows looks the same, so never end a terminal because of this.
+    fn at_prompt(&self, foreground: Option<&Foreground>) -> bool {
+        let busy = cfg!(windows)
+            && self
+                .text(|vt| vt.runs_command())
+                .is_ok_and(|runs| runs == Some(true));
+        !busy && self.only_shell(foreground)
     }
 
     /// The command that runs now or, after `position`, one that started since.
@@ -479,7 +485,7 @@ impl Session {
         });
         match marked.unwrap_or(None) {
             Some(running) => running,
-            None if position.is_none() && self.at_prompt() => None,
+            None if position.is_none() && self.at_prompt(self.foreground().as_ref()) => None,
             None => Some(Running::Process(position.unwrap_or(0))),
         }
         .ok_or_else(|| {
@@ -516,7 +522,7 @@ impl Session {
                 .ok()?,
             Running::Process(row) => (settled
                 && self.text(|vt| vt.place().line != row).unwrap_or(true)
-                && self.at_prompt())
+                && self.at_prompt(self.foreground().as_ref()))
             .then_some(Ended {
                 source: "process",
                 exit: None,
@@ -594,7 +600,7 @@ impl Session {
                     "Unfinished text stands at the prompt. Clear it with terminal key ctrl-u or finish it.".into(),
                 );
             }
-            if runs.unwrap_or_else(|| !self.idle_shell(foreground.as_ref())) {
+            if runs.unwrap_or_else(|| !self.at_prompt(foreground.as_ref())) {
                 return failed(format!(
                     "No shell waits for a command. {} is in the foreground. Use terminal send for its input.",
                     foreground.map_or("Another program".into(), |f| f.program)
@@ -1181,10 +1187,17 @@ impl Server {
             InService::Close { force, shared } => {
                 let id = order.session()?;
                 let session = self.free(id, shared)?;
-                if !force && session.exit.borrow().is_none() && !session.at_prompt() {
+                if !force
+                    && session.exit.borrow().is_none()
+                    && !session.idle_shell(session.foreground().as_ref())
+                {
                     return Err(Failure::new(
                         Code::Failed,
-                        "A program runs in this terminal. Add --force to end it.",
+                        if session.at_prompt(session.foreground().as_ref()) {
+                            "This shell does not tell whether a command runs. Add --force to end it."
+                        } else {
+                            "A program runs in this terminal. Add --force to end it."
+                        },
                     ));
                 }
                 self.end(id)?;

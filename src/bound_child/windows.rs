@@ -1,65 +1,65 @@
-//! The system ends a job with its last handle, which only this process has.
-use std::{
-    io,
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    ptr::null,
-    sync::OnceLock,
-};
+//! Two jobs hold an agent. One has everything it starts, so that its helper can
+//! end that when it leaves. The system closes the other one, which has only the
+//! agent, even if somebody kills the helper. The rest of the agent then ends
+//! with the terminal, whose own job has all of it. Neither job ends a program
+//! just because it was started in there: it can have a window with unsaved work.
+#[path = "../job.rs"]
+mod job;
+
+use job::Job;
+use std::{io, sync::OnceLock};
 use tokio::process::{Child, Command};
 use windows_sys::Win32::System::{
     Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent},
-    JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        SetInformationJobObject,
-    },
+    JobObjects::{JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK},
     Threading::CREATE_NEW_PROCESS_GROUP,
 };
 
-fn job() -> io::Result<OwnedHandle> {
-    // SAFETY: the new job is ours. The record has the size and type of its class.
-    unsafe {
-        let job = CreateJobObjectW(null(), null());
-        if job.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let job = OwnedHandle::from_raw_handle(job);
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(
-            job.as_raw_handle(),
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            size_of_val(&limits) as u32,
-        ) == 0
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(job)
+struct Jobs {
+    everything: Job,
+    agents: Job,
+}
+
+static JOBS: OnceLock<Jobs> = OnceLock::new();
+
+fn jobs() -> io::Result<&'static Jobs> {
+    if let Some(jobs) = JOBS.get() {
+        return Ok(jobs);
     }
+    let new = Jobs {
+        everything: Job::new(0)?,
+        // What an agent starts is only in the jobs around this one.
+        agents: Job::new(
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+        )?,
+    };
+    Ok(JOBS.get_or_init(|| new))
 }
 
 pub fn spawn(cmd: &mut Command) -> io::Result<Child> {
-    static JOB: OnceLock<OwnedHandle> = OnceLock::new();
-    let job = match JOB.get() {
-        Some(job) => job,
-        None => {
-            let new = job()?;
-            JOB.get_or_init(|| new)
-        }
-    };
+    let jobs = jobs()?;
     let mut child = cmd.spawn()?;
     let process = child.raw_handle().unwrap_or_default();
-    // SAFETY: both handles are open.
-    if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process) } == 0 {
-        let error = io::Error::last_os_error();
-        // Without a job the agent must already have exited.
-        if child.try_wait()?.is_none() {
-            child.start_kill()?;
-            return Err(error);
-        }
+    // The inner job must come last.
+    let added = jobs
+        .everything
+        .add(process)
+        .and_then(|()| jobs.agents.add(process));
+    // Without the jobs the agent must already have exited.
+    if let Err(error) = added
+        && child.try_wait()?.is_none()
+    {
+        child.start_kill()?;
+        return Err(error);
     }
     Ok(child)
+}
+
+/// End what the agents of this helper left behind, except programs with windows.
+pub fn end_rest() {
+    if let Some(jobs) = JOBS.get() {
+        jobs.everything.end();
+    }
 }
 
 /// Windows needs no second process.

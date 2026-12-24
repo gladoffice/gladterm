@@ -212,6 +212,8 @@ pub struct Session {
     wake: Notify,
     closed: Cell<bool>,
     hung_up: Cell<bool>,
+    /// Whether anybody has sent input.
+    typed: Cell<bool>,
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<Inline>>,
     pub exit: RefCell<Option<String>>,
@@ -272,6 +274,7 @@ impl Session {
             wake: Notify::new(),
             closed: Cell::new(false),
             hung_up: Cell::new(false),
+            typed: Cell::new(false),
             inline: RefCell::default(),
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
@@ -874,13 +877,15 @@ impl Session {
             .is_ok_and(|pty| pty::hides_input(pty.get_ref()))
     }
 
+    /// Whether closing this terminal ends nothing but a waiting shell.
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
-        // PowerShell runs its own commands and scripts without another process.
-        let busy = cfg!(windows)
-            && self
-                .text(|vt| vt.runs_command())
-                .is_ok_and(|runs| runs == Some(true));
-        !busy && self.only_shell(target)
+        // On Windows a shell runs its own commands without another process and
+        // without a sign of it. Trust its marks, or that nobody typed a command.
+        let waits = || match self.text(|vt| vt.runs_command()) {
+            Ok(Some(runs)) => !runs,
+            _ => !self.typed.get(),
+        };
+        self.only_shell(target) && (cfg!(unix) || waits())
     }
 
     /// Whether an interactive shell has no other programs.
@@ -942,6 +947,7 @@ impl Session {
         if data.is_empty() {
             return Ok(());
         }
+        self.typed.set(true);
         self.write_pty(&pty, &data)?;
         let scrolled = self.screen.borrow().offset() != 0;
         if scrolled {

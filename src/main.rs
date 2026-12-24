@@ -12,6 +12,8 @@ mod exit_watch;
 mod ghostty;
 #[path = "../shared/input.rs"]
 mod input;
+#[cfg(windows)]
+mod job;
 #[path = "../shared/local_socket.rs"]
 mod local_socket;
 #[path = "../shared/overview.rs"]

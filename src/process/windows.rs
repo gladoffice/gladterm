@@ -1,5 +1,6 @@
 //! Process details from the process table and the memory of a process.
 use super::Identity;
+use crate::job::{Entry, kill, snapshot};
 use std::{
     ffi::{OsString, c_void},
     io,
@@ -18,31 +19,19 @@ use windows_sys::{
         ProcessCommandLineInformation,
     },
     Win32::{
-        Foundation::{
-            FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LocalFree, UNICODE_STRING,
-        },
+        Foundation::{FILETIME, HANDLE, LocalFree, UNICODE_STRING},
         Security::{EqualSid, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser},
         System::{
-            Diagnostics::{
-                Debug::ReadProcessMemory,
-                ToolHelp::{
-                    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-                    TH32CS_SNAPPROCESS,
-                },
-            },
+            Diagnostics::Debug::ReadProcessMemory,
             Threading::{
                 GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken,
                 PROCESS_BASIC_INFORMATION, PROCESS_QUERY_INFORMATION,
-                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-                PROCESS_VM_READ, QueryFullProcessImageNameW, TerminateProcess,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_VM_READ,
+                QueryFullProcessImageNameW,
             },
         },
-        UI::{
-            Shell::CommandLineToArgvW,
-            WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible},
-        },
+        UI::Shell::CommandLineToArgvW,
     },
-    core::BOOL,
 };
 
 /// `collects_lines` is never true here, so nothing reaches this limit.
@@ -58,13 +47,6 @@ fn open(pid: u32, access: u32) -> Option<OwnedHandle> {
 
 pub fn open_to_wait(pid: u32) -> io::Result<OwnedHandle> {
     open(pid, PROCESS_SYNCHRONIZE).ok_or_else(io::Error::last_os_error)
-}
-
-pub fn kill(pid: u32) {
-    if let Some(process) = open(pid, PROCESS_TERMINATE) {
-        // SAFETY: the handle is open.
-        unsafe { TerminateProcess(process.as_raw_handle(), 1) };
-    }
 }
 
 /// End a program and what it started, but not a program with its own windows.
@@ -301,12 +283,6 @@ pub fn identity(pid: u32) -> Option<Identity> {
     })
 }
 
-struct Entry {
-    pid: u32,
-    parent: u32,
-    name: String,
-}
-
 type Table = Arc<Vec<Entry>>;
 
 /// All processes. An overview asks for every terminal in a row, so keep the
@@ -322,34 +298,6 @@ fn table() -> Table {
     let table = Arc::new(snapshot());
     *saved = Some((Instant::now(), table.clone()));
     table
-}
-
-fn snapshot() -> Vec<Entry> {
-    let mut entries = Vec::new();
-    // SAFETY: the new handle is ours. The record tells its size.
-    unsafe {
-        let handle = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if handle == INVALID_HANDLE_VALUE {
-            return entries;
-        }
-        let handle = OwnedHandle::from_raw_handle(handle);
-        let mut entry = PROCESSENTRY32W {
-            dwSize: size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        let mut more = Process32FirstW(handle.as_raw_handle(), &mut entry);
-        while more != 0 {
-            let name = &entry.szExeFile;
-            let len = name.iter().position(|c| *c == 0).unwrap_or(name.len());
-            entries.push(Entry {
-                pid: entry.th32ProcessID,
-                parent: entry.th32ParentProcessID,
-                name: String::from_utf16_lossy(&name[..len]).to_lowercase(),
-            });
-            more = Process32NextW(handle.as_raw_handle(), &mut entry);
-        }
-    }
-    entries
 }
 
 const SHELLS: &[&str] = &[
@@ -479,36 +427,6 @@ pub fn is_interactive_shell(pid: u32, program: &str) -> bool {
             .iter()
             .all(|arg| matches!(arg.as_str(), "-i" | "-l" | "--login")),
     }
-}
-
-/// Those of the processes that show a window, with what they started.
-pub fn with_windows(pids: &[u32]) -> Vec<u32> {
-    unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> BOOL {
-        let mut pid = 0;
-        // SAFETY: the caller passes its vector, which nobody else uses.
-        unsafe {
-            if IsWindowVisible(window) != 0 {
-                GetWindowThreadProcessId(window, &mut pid);
-                (&mut *(found as *mut Vec<u32>)).push(pid);
-            }
-        }
-        1
-    }
-    let mut found: Vec<u32> = Vec::new();
-    // SAFETY: the vector lives until the call returns.
-    unsafe { EnumWindows(Some(visit), (&raw mut found) as LPARAM) };
-    found.retain(|pid| pids.contains(pid));
-    let table = snapshot();
-    let mut next = 0;
-    while let Some(parent) = found.get(next).copied() {
-        next += 1;
-        for entry in table.iter().filter(|entry| entry.parent == parent) {
-            if pids.contains(&entry.pid) && !found.contains(&entry.pid) {
-                found.push(entry.pid);
-            }
-        }
-    }
-    found
 }
 
 /// The name of a program by its file, without the extension of programs.

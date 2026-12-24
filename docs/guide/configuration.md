@@ -91,7 +91,7 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 | Change settings and end sessions | `agent_manage` | `"ask"` (default), `"allow"`, `"deny"` |
 | Always allowed | `agent_permissions` | A list of `{"agent": NAME, "level": LEVEL}` |
 
-If one of these rules has an invalid value in the file, the service asks for that level and keeps the other rules, but GladTerm opens no new window until you correct the file. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. For answers that last only for a session, use `gladterm permission list` and `gladterm permission revoke`. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
+If one of these rules has an unknown value in the file, the service refuses that level and keeps the other rules. If it cannot read the file, it refuses all of them. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. For answers that last only for a session, use `gladterm permission list` and `gladterm permission revoke`. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
 
 ## ACP agents
 

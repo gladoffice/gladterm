@@ -140,10 +140,11 @@ pub struct Saved {
     pub level: Level,
 }
 
-/// An invalid rule asks and leaves the others alone.
+/// A rule that is not understood refuses and leaves the others alone. A newer
+/// version may have written a stricter one.
 fn rule<'de, D: Deserializer<'de>>(value: D) -> Result<Rule, D::Error> {
     let value = Value::deserialize(value)?;
-    Ok(serde_json::from_value(value).unwrap_or(Rule::Ask))
+    Ok(serde_json::from_value(value).unwrap_or(Rule::Deny))
 }
 
 /// An invalid answer permits nothing and leaves the others alone.
@@ -185,12 +186,20 @@ impl Default for Policy {
 }
 
 impl Policy {
-    /// Read the settings of this profile. Without readable ones, ask.
+    /// Read the settings of this profile. A file that cannot be read may hold
+    /// stricter rules than the defaults, so refuse then.
     pub fn load(config: &Path) -> Self {
-        std::fs::read(config.join("settings.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        let bytes = match std::fs::read(config.join("settings.json")) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            bytes => bytes.unwrap_or_default(),
+        };
+        serde_json::from_slice(&bytes).unwrap_or(Self {
+            layout: Rule::Deny,
+            read: Rule::Deny,
+            input: Rule::Deny,
+            manage: Rule::Deny,
+            saved: vec![],
+        })
     }
 
     pub fn rule(&self, level: Level) -> Rule {
@@ -367,7 +376,7 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_settings_ask() {
+    fn settings_that_are_not_understood_refuse() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Policy::load(dir.path()), Policy::default());
         let file = dir.path().join("settings.json");
@@ -375,13 +384,21 @@ mod tests {
         assert_eq!(Policy::load(dir.path()).read, Rule::Allow);
         assert_eq!(Policy::load(dir.path()).input, Rule::Ask);
         std::fs::write(&file, r#"{"agent_read":"yes"}"#).unwrap();
-        assert_eq!(Policy::load(dir.path()), Policy::default());
+        let policy = Policy::load(dir.path());
+        assert_eq!((policy.read, policy.layout), (Rule::Deny, Rule::Allow));
+        for broken in ["{", "[]", ""] {
+            std::fs::write(&file, broken).unwrap();
+            let policy = Policy::load(dir.path());
+            for level in [Level::Layout, Level::Read, Level::Input, Level::Manage] {
+                assert_eq!(policy.rule(level), Rule::Deny, "{broken}");
+            }
+        }
         // One wrong value does not touch the others.
         let text = r#"{"agent_layout":1,"agent_input":"no","agent_manage":"deny",
             "agent_permissions":[{"agent":"a","level":"all"},{"agent":"b","level":"read"}]}"#;
         std::fs::write(&file, text).unwrap();
         let policy = Policy::load(dir.path());
-        assert_eq!((policy.layout, policy.input), (Rule::Ask, Rule::Ask));
+        assert_eq!((policy.layout, policy.input), (Rule::Deny, Rule::Deny));
         assert_eq!((policy.read, policy.manage), (Rule::Ask, Rule::Deny));
         assert_eq!(policy.saved.len(), 1);
         std::fs::write(&file, r#"{"agent_manage":"deny","agent_permissions":7}"#).unwrap();

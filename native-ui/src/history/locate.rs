@@ -2,6 +2,14 @@
 use super::*;
 
 impl Hit {
+    /// The program that saved it, or None for the messages of a Chat.
+    pub fn saved_by(&self) -> Option<Agent> {
+        match &self.transcript {
+            Transcript::Saved(source) => Some(source.agent),
+            Transcript::Held(_) => None,
+        }
+    }
+
     /// Where the message is in its conversation, for `locate`.
     pub fn at(&self) -> u64 {
         self.at
@@ -10,7 +18,7 @@ impl Hit {
 
 /// The message at a position, or the last one of the conversation.
 pub fn locate(session: &str, at: Option<u64>) -> io::Result<Hit> {
-    let source = [Harness::Claude, Harness::Codex]
+    let source = Agent::ALL
         .into_iter()
         .find_map(|native| {
             let held = Held {
@@ -34,14 +42,17 @@ pub(super) fn read(source: &Source, session: &str, at: Option<u64>) -> io::Resul
     let hit = |at, bytes: &[u8]| {
         let row = serde_json::from_slice::<Value>(bytes).ok()?;
         let (role, text) = message(source.agent, &row)?;
-        let timestamp = row["timestamp"].as_str().unwrap_or_default();
+        let timestamp = timestamp(source.agent, &row);
+        let folder = source.folders().first();
         Some(Hit {
-            agent: source.agent.harness().title().into(),
+            agent: source.agent.title().into(),
             role,
             session: session.to_owned(),
             time: timestamp.parse().unwrap_or_else(|_| source.changed()),
-            timestamp: timestamp.to_owned(),
-            cwd: row["cwd"].as_str().map(PathBuf::from),
+            timestamp,
+            cwd: folder
+                .cloned()
+                .or_else(|| row["cwd"].as_str().map(PathBuf::from)),
             excerpt: Excerpt {
                 text: excerpt(&text, 0),
                 matched: None,
@@ -53,18 +64,14 @@ pub(super) fn read(source: &Source, session: &str, at: Option<u64>) -> io::Resul
             fingerprint: fingerprint(bytes),
         })
     };
-    let mut file = source.open()?;
+    let mut log = source.open()?;
     let mut found = None;
     if let Some(at) = at {
-        let mut line = Vec::new();
-        file.seek(SeekFrom::Start(at))?;
-        BufReader::new(file.take(RECORD_LIMIT as u64)).read_until(b'\n', &mut line)?;
-        found = hit(at, line.strip_suffix(b"\n").unwrap_or(&line));
+        found = hit(at, &log.record(at, None)?);
     } else {
-        let end = file.metadata()?.len();
-        let mut buffer = vec![0; 64 * 1024];
+        let all = 0..log.end()?;
         let running = AtomicBool::new(false);
-        visit_recent(&mut file, 0..end, &mut buffer, &running, |at, bytes| {
+        log.recent(all, &mut Scratch::default(), &running, |at, bytes| {
             found = bytes.and_then(|bytes| hit(at, bytes));
             found.is_none()
         })?;

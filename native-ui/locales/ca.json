@@ -1084,7 +1084,6 @@
   "Search tabs and terminal output": "Cerca pestanyes i sortida del terminal",
   "Search this tab’s saved drafts…": "Cerca als esborranys desats d’aquesta pestanya…",
   "Search this window by tab name, session number or terminal output.": "Cerca en aquesta finestra pel nom de la pestanya, el número de sessió o la sortida del terminal.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Cerca als missatges visibles de l’historial local de Claude Code i Codex. Un índex privat amb el text de les instruccions i les respostes es queda en aquest ordinador.",
   "Searching…": "S’està cercant…",
   "Second font": "Segon tipus de lletra",
   "Select a commit for its diff": "Selecciona un commit per veure’n els canvis",

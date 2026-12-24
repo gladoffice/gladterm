@@ -1084,7 +1084,6 @@
   "Search tabs and terminal output": "Tìm thẻ và đầu ra của terminal",
   "Search this tab’s saved drafts…": "Tìm bản nháp đã lưu trong thẻ này…",
   "Search this window by tab name, session number or terminal output.": "Tìm trong cửa sổ này theo tên thẻ, số phiên hoặc đầu ra của terminal.",
-  "Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.": "Tìm trong các tin nhắn hiển thị trong lịch sử cục bộ của Claude Code và Codex. Một chỉ mục riêng tư chứa nội dung lời nhắc và câu trả lời được giữ trên máy tính này.",
   "Searching…": "Đang tìm…",
   "Second font": "Phông chữ thứ hai",
   "Select a commit for its diff": "Chọn một commit để xem thay đổi",

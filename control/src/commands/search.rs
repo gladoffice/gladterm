@@ -113,7 +113,7 @@ record! {
 
 record! {
     pub struct ConversationHit {
-        /// claude or codex
+        /// claude, codex, opencode or agy
         pub agent: String,
         /// ID of the conversation
         pub conversation: String,
@@ -138,6 +138,8 @@ record! {
         pub skipped: usize,
         /// Whether --limit left out matches
         pub truncated: bool,
+        /// Why the results have nothing of an agent
+        pub warning: Option<String>,
     }
 }
 
@@ -284,6 +286,7 @@ impl Reply for ConversationHits {
             ));
         }
         notices(&mut out, self.truncated, self.skipped);
+        out.extend(self.warning.clone());
         out.join("\n")
     }
 }
@@ -388,7 +391,7 @@ commands! {
             context: Option<usize> = "--context N",
         }
 
-        /// Search saved conversations of Claude Code and Codex.
+        /// Search saved conversations of Claude Code, Codex, OpenCode and Google Antigravity.
         ///
         /// Open a result with: gladterm search window --conversation ID --at N.
         Conversations "conversations" Read on Nothing -> ConversationHits, covers [

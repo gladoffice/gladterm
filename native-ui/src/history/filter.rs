@@ -71,19 +71,29 @@ impl Source {
     }
 
     /// The ID that resumes this session.
-    fn session(&self) -> Option<Cow<'_, str>> {
-        let name = self.file.file_stem()?.to_str()?;
+    pub(super) fn session(&self) -> Option<Cow<'_, str>> {
+        let name = self.name();
         match self.agent {
-            Agent::Claude => Some(name.into()),
             // Codex puts the date in front of the ID.
             Agent::Codex => match name.len().checked_sub(36).and_then(|at| name.get(at..)) {
-                Some(id) if is_uuid(id) => Some(id.into()),
+                Some(id) if is_uuid(id) => Some(id.to_owned().into()),
                 _ => {
                     let header = codex_header(&mut self.open().ok()?).ok()?;
                     Some(header["id"].as_str()?.to_owned().into())
                 }
             },
+            _ => Some(name),
         }
+    }
+
+    /// The part of its path that has the ID.
+    pub(super) fn name(&self) -> Cow<'_, str> {
+        let part = match self.agent {
+            Agent::Claude | Agent::Codex => self.file.file_stem(),
+            Agent::OpenCode => Some(self.file.as_os_str()),
+            Agent::Antigravity => self.file.iter().next(),
+        };
+        part.unwrap_or_default().to_string_lossy()
     }
 }
 

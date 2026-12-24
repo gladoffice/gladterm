@@ -873,6 +873,16 @@ impl Tabs {
             })
     }
 
+    /// Close a tool wherever it is, and ask about unsaved text first.
+    pub(super) fn close_item(&mut self, item: &Item, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(side) = self.docks.edge(item) {
+            let i = self.docks.slots[side as usize].index(item) as usize;
+            self.change_dock(Change::Close(side, i), w, cx);
+        } else if let Some(key) = self.tool_id(item) {
+            self.request_close(Close::Pane(key), w, cx);
+        }
+    }
+
     fn close_tool(
         &mut self,
         side: Option<Side>,

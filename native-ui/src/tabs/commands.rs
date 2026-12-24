@@ -139,7 +139,11 @@ impl Tabs {
         {
             return false;
         }
-        if self.command_unavailable(cmd, cx).is_some() && (tool.is_none() || shared(cmd, k)) {
+        let closes = tool.is_some() && matches!(cmd, Cmd::ClosePane | Cmd::Detach);
+        if !closes
+            && self.command_unavailable(cmd, cx).is_some()
+            && (tool.is_none() || shared(cmd, k))
+        {
             return false;
         }
         if !e.is_held || Action::Run(cmd).repeats() {
@@ -305,6 +309,12 @@ impl Tabs {
     }
 
     pub(super) fn command(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
+        // The tool with the keyboard closes, never the terminal behind it.
+        if matches!(cmd, Cmd::ClosePane | Cmd::Detach)
+            && let Some(tool) = self.focused_tool(w)
+        {
+            return self.close_item(&tool, w, cx);
+        }
         if let Err(reason) = self.run_command(cmd, w, cx) {
             if let Some((_, page)) = self.active_page() {
                 page.update(cx, |p, cx| p.status(reason, cx));

@@ -23,7 +23,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Move a tab or pane to a separate window | Drag it to [**New window**](#move-work-to-another-window) in the title bar |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
-| Close the selected view | **Ctrl+Shift+W** closes a terminal view or a tool. Choose **Keep running** to detach. You can also click **×** on a pane tab. |
+| Close the selected view | **Ctrl+Shift+W** closes the terminal view or tool with the keyboard focus. Choose **Keep running** to detach. You can also click **×** on a pane tab. |
 | Close a whole tab | Middle-click the tab or click **×** on the tab |
 
 Drag the empty part of the title bar to move the window. Dragging a maximized window restores its normal size. Double-click empty space to toggle maximization.

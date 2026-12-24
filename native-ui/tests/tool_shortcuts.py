@@ -1,5 +1,7 @@
 """Shortcuts of the window with the keyboard in a docked tool."""
 
+from time import sleep
+
 from cli import HOME, main
 from editor import keys
 from flow import click, title, wait, x
@@ -53,6 +55,10 @@ def exercise(cli):
     keys("ctrl+shift+m")
     wait("the shortcut of Inbox hides it", lambda: not shown("inbox"))
 
+    closes_tools(cli, shown, terminal)
+    asks_for_unsaved_text(cli, edit, shown, tabs)
+    assert source.read_text() == "one\ntwo"
+
     # Without tabs the Editor still opens a shell.
     cli.json("file", "open", source, "--keep", "--focus")
     terminal()
@@ -87,6 +93,45 @@ def commands_from_editor(wid, edit, tabs):
         keys("ctrl+Tab")
         title(wid, "Session 1")
     assert tabs() == 2
+
+
+def closes_tools(cli, shown, terminal):
+    """Ctrl+Shift+W closes the tool with the keyboard and no terminal."""
+
+    def sessions():
+        return [tab["sessions"] for tab in cli.json("tab", "list")["tabs"]]
+
+    before = sessions()
+    for key, kind in [
+        ("ctrl+shift+m", "inbox"),
+        ("ctrl+shift+o", "sessions"),
+        ("ctrl+shift+b", "files"),
+        ("ctrl+shift+g", "git"),
+    ]:
+        terminal()
+        keys(key)
+        wait(f"{kind} opened", lambda kind=kind: shown(kind))
+        keys("ctrl+shift+w")
+        wait(f"{kind} closed", lambda kind=kind: not shown(kind))
+        assert sessions() == before, kind
+
+
+def asks_for_unsaved_text(cli, edit, shown, tabs):
+    count = tabs()
+    for answer in (["Escape"], ["Left", "Return"]):
+        edit()
+        x("type", "unsaved")
+        keys("ctrl+f", "ctrl+shift+w")
+        title(cli.wid, "Unsaved changes")
+        # The question blocks the commands of the window.
+        keys("ctrl+shift+t")
+        sleep(0.3)
+        assert tabs() == count
+        title(cli.wid, "Unsaved changes")
+        keys(*answer)
+        title(cli.wid, "Session 1")
+        assert shown("editor") == (answer == ["Escape"])
+    assert tabs() == count
 
 
 if __name__ == "__main__":

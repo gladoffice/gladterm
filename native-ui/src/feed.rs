@@ -236,7 +236,7 @@ impl Client {
     pub(super) fn event_hint(&mut self, cx: &mut Context<Self>) {
         if self.in_chat() && self.is_acp_chat() {
             return self.status(
-                "ACP   ·   F6   Diagnostics   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",
+                "ACP   ·   F6   Connection log   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",
                 cx,
             );
         }

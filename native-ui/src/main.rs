@@ -250,7 +250,7 @@ impl Client {
         if self.view.watching() {
             "Watching only   ·   Select to copy   ·   Take control to type"
         } else if self.is_acp_chat() {
-            "ACP diagnostics   ·   Read only   ·   F6   Return to Chat"
+            "ACP connection log   ·   Read only   ·   F6   Return to Chat"
         } else {
             ""
         }

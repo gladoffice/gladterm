@@ -645,9 +645,9 @@ async fn serve(
             directory: env::current_dir()?,
         }
         .write(dir)?;
-        println!("GladTerm ACP · diagnostics only · F6 opens Chat");
+        println!("GladTerm ACP · Connection log · F6 opens Chat");
         if *inline {
-            println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
+            println!("Press Ctrl+C in the connection log to exit ACP and return to your shell.");
         }
         println!("Starting {:?}…", program);
     }

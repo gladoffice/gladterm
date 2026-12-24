@@ -883,7 +883,7 @@ impl Client {
                     tr(if self.view.watching() {
                         "Watching only   ·   Select to copy   ·   Take control to type"
                     } else if h.is_acp() {
-                        "Send a prompt here. F6 shows connection diagnostics."
+                        "Send a prompt here. Press F6 for the connection log."
                     } else if h.draft_only() {
                         "F6 opens Terminal for sign-in, permissions and sending. Replies appear here."
                     } else if blocker.is_some() {

@@ -815,7 +815,7 @@ impl Client {
                 chat.sent.pop_back();
             }
             let notice = if chat.harness.is_acp() {
-                "Sent   ·   F6   Diagnostics"
+                "Sent   ·   F6   Connection log"
             } else {
                 "Sent   ·   F6   Original terminal"
             };
@@ -866,7 +866,7 @@ impl Client {
         } else if chat.harness.is_acp() && chat.live.as_ref().is_some_and(|s| s.running) {
             "Wait for the reply or click Stop."
         } else if chat.harness.is_acp() && !chat.state.idle {
-            "Connecting to ACP. Check F6 for diagnostics."
+            "Connecting to ACP. Press F6 for the connection log."
         } else if target.as_ref().is_none_or(|t| {
             if chat.harness.is_acp() {
                 !t.acp_helper()

@@ -242,6 +242,7 @@ impl Views {
                     Ok((doc, hunks)) => {
                         v.git_panel.source.as_mut().unwrap().hunks = hunks.map(Arc::new);
                         Load::Ready(Page::Preview(Box::new(Preview {
+                            details: Default::default(),
                             widest: widest_row(&doc.rows),
                             doc,
                             scroll: UniformListScrollHandle::new(),

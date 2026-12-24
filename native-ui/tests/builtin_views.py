@@ -21,13 +21,6 @@ def text_at(bounds):
     return screen().crop(bounds).getextrema()[1][1] > 120
 
 
-def committed_row():
-    """The details of a commit take a part of this low pane. Scroll the patch."""
-    x("mousemove", 450, 820, "click", "--repeat", 5, 5)
-    x("mousemove", 450, 470)  # Keep the hover color off the patch.
-    return added_row()
-
-
 def open_row(x, row):
     """Open a file from Files and go to Editor. A click alone stays in Files."""
     click(x, file_row(row))
@@ -81,6 +74,13 @@ def added_row():
         (y + 8 for y in range(678, 835) if image.getpixel((4, y)) == ADDED),
         None,
     )
+
+
+def committed_row(find=added_row):
+    """The details of a commit take a part of this low pane. Scroll the patch."""
+    x("mousemove", 450, 768, "click", "--repeat", 5, 5)
+    x("mousemove", 450, 470)  # Keep the hover color off the patch.
+    return find()
 
 
 def capture_view(name):
@@ -273,8 +273,9 @@ class BuiltinViews(ProjectDesktop):
                 "commit message instead of patch",
                 lambda: text_at((6, 687, 95, 716)) and not added_row(),
             )
-            click(58, 751)  # src/main.rs
-            wait("jumped to file patch", added_row)
+            x("mousemove", 450, 780, "click", "--repeat", 9, 5)
+            click(58, 822)  # src/main.rs, below the details
+            wait("jumped to file patch", committed_row)
             click(20, 852)  # Side-by-side diff
 
             def replacement_row():
@@ -289,7 +290,10 @@ class BuiltinViews(ProjectDesktop):
                     None,
                 )
 
-            y = wait("both sides of the edit on one row", replacement_row)
+            y = wait(
+                "both sides of the edit on one row",
+                lambda: committed_row(replacement_row),
+            )
             copy_row(52, y, "-fn base() {}")
             copy_row(550, y, "+fn topic() {}")
 

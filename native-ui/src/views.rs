@@ -99,6 +99,8 @@ struct Preview {
     doc: Document,
     widest: Option<usize>,
     scroll: UniformListScrollHandle,
+    /// The details of a commit above its patch.
+    details: gpui::ScrollHandle,
     copied: Option<usize>,
 }
 
@@ -482,6 +484,7 @@ impl Views {
                         } else {
                             let scroll = UniformListScrollHandle::new();
                             Load::Ready(Page::Preview(Box::new(Preview {
+                                details: Default::default(),
                                 doc,
                                 widest,
                                 scroll,
@@ -690,6 +693,7 @@ impl Views {
                 .flex_none()
                 .max_h(gpui::relative(0.4))
                 .overflow_y_scroll()
+                .track_scroll(&page.details)
                 .px_2()
                 .py_1()
                 .border_b_1()
@@ -698,6 +702,7 @@ impl Views {
         }))
         .child(list)
         .children(crate::scrollbar::vertical(&page.scroll, cx))
+        .children(details.and_then(|_| crate::scrollbar::vertical(&page.details, cx)))
         .child(
             footer
                 .when_some(doc.patch.as_ref(), |footer, patch| {

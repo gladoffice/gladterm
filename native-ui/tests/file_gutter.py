@@ -126,7 +126,7 @@ class FileGutter(ProjectDesktop):
             )
             self.assertTrue(0 < number_width(189, 206) < 10)
             keys("x")
-            code_menu("End")  # Wrap lines
+            code_menu("End", "Up")  # Wrap lines, above Folding
             wait("wrapped comment again", lambda: text_at((644, 211, 800, 225)))
             self.assertFalse(number_width(210, 227))
             keys("ctrl+s")

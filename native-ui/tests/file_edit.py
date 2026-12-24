@@ -20,8 +20,8 @@ from builtin_views import (
     text_at,
 )
 from crash import title
-from editor import check_draft, clipboard, keys
-from flow import click, count, return_to_main, screen, settings_window, wait, x
+from editor import check_draft, check_kept_draft, clipboard, keys
+from flow import at_rest, click, count, return_to_main, screen, settings_window, wait, x
 from PIL import Image
 
 
@@ -803,7 +803,7 @@ class FileEdit(ProjectDesktop):
             wait("binary reopened", tabbed_hex)
             check_hex("00 FF 47 6C 61 64 21 21")
             click(625, 149)
-            check_draft("fn kept() {}")
+            check_kept_draft("fn kept() {}")
             keys("ctrl+s")
             wait("source saved", lambda: self.source.read_text() == "fn kept() {}")
             click(380, 380)
@@ -989,8 +989,8 @@ class FileEdit(ProjectDesktop):
         def rows(first, last):
             return screen().crop((585, 125 + first * 20, 920, 145 + last * 20))
 
-        def caret_line():
-            return count(classic.CURRENT_LINE, (930, 145, 931, 835)) >= 19
+        def caret_line(top=145, bottom=835):
+            return count(classic.CURRENT_LINE, (930, top, 931, bottom)) >= 19
 
         with self.project_window():
             self.edit(1, lambda: text_at((640, 146, 760, 165)))
@@ -1000,11 +1000,14 @@ class FileEdit(ProjectDesktop):
             # above it, then put the caret into the second one.
             keys("ctrl+g", *"150", "Return")
             wait("second block", lambda: rows(1, 30) != before)
-            sleep(0.5)
+            at_rest((585, 145, 920, 745))
+            before = rows(1, 30)
             x("mousemove", 750, 400, "click", 4, "click", 4)
-            sleep(0.5)
+            wait("scrolled up", lambda: rows(1, 30) != before)
+            at_rest((585, 145, 920, 745))
             click(850, 135 + 25 * 20)
-            sleep(0.5)
+            wait("caret in the line", lambda: caret_line(610, 660))
+            at_rest((585, 145, 920, 745))
             above, line = rows(1, 20), rows(25, 25)
             keys("x")
             wait("typed letter", lambda: rows(25, 25) != line)

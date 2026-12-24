@@ -10,7 +10,7 @@ from time import sleep
 
 import gi
 from crash import serve, shell, window
-from flow import CLI, ROOT, return_to_main, settings_window, wait, x
+from flow import CLI, ROOT, compositor_window, return_to_main, settings_window, wait, x
 
 from tests.test_daemon import visible
 
@@ -255,8 +255,7 @@ def wayland(api, bus):
     ) as compositor:
         try:
             wait("weston", (Path.home() / "wltest").is_socket)
-            sleep(0.6)
-            wid = x("search", "--onlyvisible", "--name", ".*").splitlines()[-1]
+            wid = compositor_window()
             x("windowfocus", wid, "mousemove", 130, 90)
             os.environ["WAYLAND_DISPLAY"] = "wltest"
             env = dict(

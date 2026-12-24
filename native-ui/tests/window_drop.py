@@ -4,16 +4,15 @@ import json
 import os
 import subprocess as sp
 from pathlib import Path
-from time import sleep
 
 import classic
 import numpy as np
 from automation import APP, panes, run
 from crash import shell
-from flow import click, drag, wait, x
+from flow import click, compositor_window, drag, wait, x
 from hosts import local_service
 from PIL import ImageGrab
-from toolbar import mapped_window, pixels
+from toolbar import mapped_window, origin, pixels
 
 from tests.test_daemon import visible
 
@@ -26,12 +25,14 @@ def outlined():
 def exercise(app, api):
     left, top, _ = mapped_window(app)
     drag(left + 440, top + 25, 450, 105)
-    sleep(0.4)
+    wait("moved window", lambda: (at := origin()) and at[:2] == (10, 80))
     first = pixels()
     logo = first[90:121, 23:54]
     x("key", "ctrl+shift+t")
     wait("two tabs", lambda: len(panes(app.pid)) == 2)
-    sleep(0.3)
+    # The command answers before the window shows the tab.
+    strip = np.s_[90:121, 270:320]
+    wait("painted tab", lambda: (pixels()[strip] != first[strip]).any())
     drag(293, 106, 510, 106)  # The "New window" target follows "New tab".
     wait(
         "two desktops",
@@ -48,7 +49,7 @@ def exercise(app, api):
 
     left, top = wait("second logo", second)
     drag(left + 409, top + 25, 1400, 175)
-    sleep(0.4)
+    wait("second window moved", lambda: second() == (991, 150))
     before = outlined()
     x(
         "mousemove",
@@ -113,8 +114,7 @@ if __name__ == "__main__":
     ) as compositor:
         try:
             wait("weston", (Path.home() / "wltest").is_socket)
-            sleep(0.6)
-            wid = x("search", "--onlyvisible", "--name", ".*").splitlines()[-1]
+            wid = compositor_window()
             x("windowfocus", wid, "mousemove", 130, 90)
             env = os.environ | {
                 "XDG_SESSION_TYPE": "wayland",

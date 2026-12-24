@@ -9,11 +9,12 @@ from pathlib import Path
 
 import classic
 from crash import serve, window
-from editor import clipboard
+from editor import check_changed_draft, check_draft, clipboard
 from flow import (
     CLI,
     ROOT,
     Connection,
+    chat_active,
     click,
     count,
     return_to_main,
@@ -81,13 +82,11 @@ end
         x("type", "second")
         x("key", "Return")
         time.sleep(0.35)
-        x("key", "ctrl+a", "ctrl+c")
-        assert clipboard() == "first\nsecond" and "characters" not in raw()
+        check_draft("first\nsecond")
+        assert "characters" not in raw()
         x("type", "private")
         x("key", "Return")
-        time.sleep(0.35)
-        x("key", "ctrl+a", "ctrl+c")
-        assert clipboard() == "public"
+        check_changed_draft("public")
         assert "characters" not in raw()
         x("key", "End", "Return")
         wait("guarded send", lambda: "6 characters" in raw())
@@ -106,7 +105,7 @@ end
         x("type", "old")
         wait("original draft", lambda: "Text> old" in raw())
         x("key", "F6")
-        time.sleep(0.45)
+        wait("Chat with a draft in the terminal", chat_active)
         assert not ready()
         details = adapter_details()
         assert "empty prompt" in details and "old" not in details, details

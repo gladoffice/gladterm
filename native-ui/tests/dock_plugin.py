@@ -8,7 +8,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import clipboard
-from flow import ROOT, capture, click, return_to_main, screen, wait, x
+from flow import ROOT, capture, click, drag, return_to_main, screen, wait, x
 from palette import selected_row
 from workspace import title
 
@@ -91,25 +91,7 @@ def exercise(api, wid):
     press(COPY, 220)
     wait("stateful button action", lambda: clipboard() == "cargo check --workspace")
     # Drag the running view into a split. Switching parents must not reset Lua.
-    x(
-        "mousemove",
-        32,
-        69,
-        "mousedown",
-        1,
-        "sleep",
-        0.1,
-        "mousemove",
-        917,
-        460,
-        "sleep",
-        0.2,
-        "mouseup",
-        1,
-        "mousemove",
-        1200,
-        980,
-    )
+    drag(32, 69, 917, 460)
     wait("Lua split", lambda: api.call("poll", id=1, after=0, wait=0)["cols"] == 53)
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"changed", check=True)
     press(COPY)

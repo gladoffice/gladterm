@@ -20,10 +20,11 @@ from builtin_views import (
     text_at,
 )
 from crash import title, window
-from editor import check_draft, clipboard, keys
+from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
 from flow import (
     CLI,
+    at_rest,
     click,
     confirm_paste,
     count,
@@ -280,7 +281,7 @@ class FileBrowser(ProjectDesktop):
             wait("another preview", hex_address)
             x("mousemove", 58, file_row(1), "click", "--repeat", 2, "--delay", 90, 1)
             wait("double click", opened)
-            check_draft(original)
+            check_kept_draft(original)
             self.assertEqual(self.source.read_text(), original)
             click(370, 340)
 
@@ -403,14 +404,14 @@ class FileBrowser(ProjectDesktop):
             wait("details below the list", lambda: text_at((5, 837, 116, 862)))
             x("mousemove", 100, 500, "click", "--repeat", 40, "5")
             wait("end of the list", lambda: not src_folder())
-            sleep(0.3)
+            at_rest((0, 165, 270, 830))
             click(68, 829)
             x("mousemove", 450, 470)  # The row under the pointer has another color.
             wait("last file selected", lambda: selected() >= 180)
             capture_view("last-file")
             x("mousemove", 100, 500, "click", "--repeat", 40, "4")
-            wait("top of the list", lambda: selected() == 0)
-            sleep(0.3)
+            wait("top of the list", src_folder)
+            at_rest((0, 165, 270, 830))
             # Selecting the folder makes the reveal load other details.
             click(142, file_row(0))
             wait("folder closed", lambda: not file_visible(2))
@@ -419,7 +420,7 @@ class FileBrowser(ProjectDesktop):
                 "Editor menu", lambda: screen().getpixel((929, 180)) == classic.TOOLBAR
             )
             keys("Down", "Down", "Return")
-            wait("last row revealed", lambda: selected() > 0)
+            wait("last row revealed", lambda: selected() >= 180)
             sleep(0.5)
             capture_view("show-in-files")
             self.assertGreaterEqual(selected(), 180)

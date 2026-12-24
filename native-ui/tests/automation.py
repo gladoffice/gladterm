@@ -35,7 +35,7 @@ def run(*args, stdin="", reject=False):
         check=False,
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=30,
     )
     if reject:
         assert p.returncode and p.stderr.strip(), (args, p.stdout)

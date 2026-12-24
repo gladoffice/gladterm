@@ -3,6 +3,7 @@
 import subprocess as sp
 import unittest
 from pathlib import Path
+from time import sleep
 
 import classic
 from automation import APP, BASH
@@ -15,7 +16,7 @@ from builtin_views import (
     text_at,
 )
 from crash import window
-from editor import check_draft, clipboard, keys
+from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
 from flow import capture, child_window, click, count, screen, wait, x
 from hosts import local_service
@@ -28,8 +29,14 @@ def git(*args):
 
 
 def selected_path():
+    # The clipboard must not still hold the path that was copied before.
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"-", check=True)
     keys("ctrl+l", "ctrl+c")
-    return clipboard()
+    for _ in range(20):
+        if (path := clipboard()) != "-":
+            break
+        sleep(0.05)
+    return path
 
 
 def repository_path():
@@ -118,7 +125,7 @@ class SourceControl(ProjectDesktop):
             )
             x("windowraise", wid, "windowfocus", wid)
             click(591, 657)
-            self.assertEqual(selected_path(), str(Path.cwd()))
+            wait("first repository", lambda: selected_path() == str(Path.cwd()))
             click(837, 658)
             keys("End", "Return")
             click(591, 657)
@@ -146,7 +153,7 @@ class SourceControl(ProjectDesktop):
         with self.project_window():
             keys("ctrl+shift+g")
             wait("project commit", lambda: text_at((49, 685, 95, 716)))
-            self.assertEqual(repository_path(), str(Path.cwd()))
+            wait("same repository", lambda: repository_path() == str(Path.cwd()))
             hover_panes()
             click(220, 122)
             click(240, 73)
@@ -213,7 +220,7 @@ class SourceControl(ProjectDesktop):
             )
             click(75, 748)
             check_draft("Keep this draft")
-            self.assertEqual(repository_path(), str(Path.cwd()))
+            wait("same repository", lambda: repository_path() == str(Path.cwd()))
             click(380, 380)
 
     def test_stage_one_hunk_and_remove_it_from_the_index(self):
@@ -303,7 +310,7 @@ class SourceControl(ProjectDesktop):
             self.assertEqual(git("diff", "--cached"), "")
             self.assertEqual(self.source.read_text(), "fn staged() {}\n")
             click(670, 150)
-            check_draft("x")
+            check_kept_draft("x")
             click(380, 380)
 
     def test_saving_another_file_keeps_the_open_patch(self):

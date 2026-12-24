@@ -126,7 +126,7 @@ def exercise(cli):
     # A program that starts now was not in the list, so the card returns.
     cli.text("terminal", "send", "sleep 600", "--enter", "--session", 1)
     sleep(0.6)
-    answer(cli, "Right", "sleep", 0.6, "key", "Return")
+    answer(cli, "Right", "sleep", 1, "key", "Return")
     sleep(2)
     assert unchanged()
     answer(cli, "Return")
@@ -139,7 +139,7 @@ def exercise(cli):
 
     # Now confirm it. New shells take the places of the old ones.
     sleep(0.6)
-    answer(cli, "Right", "sleep", 0.6, "key", "Return")
+    answer(cli, "Right", "sleep", 1, "key", "Return")
     next_window(cli)
     wait("terminals again", lambda: len(shown(cli)) == len(tabs), timeout=30)
     cli.api = Connection(str(CONTROL))

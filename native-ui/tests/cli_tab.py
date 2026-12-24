@@ -157,8 +157,7 @@ def exercise(cli):
     editor = cli.json("tab", "new", "--tool", "editor", "--focus")
     assert editor["active"]
     x("type", "unsaved")
-
-    x("sleep", 1)
+    wait("typed text", lambda: cli.json("editor", "show", "--untitled")["unsaved"])
     message = cli.fails(FAILED, "tab", "close", "--pane", editor["pane"])
     assert "--discard" in message
     code, _, err = agent.run(

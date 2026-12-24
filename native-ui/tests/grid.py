@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 import gi
-from flow import terminal_active
+from flow import screen, terminal_active
 
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
@@ -31,8 +31,15 @@ os.write(1, f"\x1b[?1000l\r\n{cols}x{rows}\r\n{data.hex()}".encode())
 """
 
 
+def open_menu():
+    before = screen().tobytes()
+    x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
+    until(lambda: screen().tobytes() != before)
+    time.sleep(0.2)
+
+
 def until(check):
-    end = time.monotonic() + 8
+    end = time.monotonic() + 30
     while not check():
         if time.monotonic() > end:
             raise TimeoutError(check.__name__)
@@ -91,16 +98,17 @@ def exercise(conn, sid, gui, daemon):
     until(lambda: clipboard() == copied)
     # Shift-right-click keeps the selection and explicitly bypasses SGR mouse.
     sp.run(["xclip", "-selection", "clipboard"], input=b"old", check=True)
-    x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
-    x("sleep", "0.2", "mousemove", "95", "91", "click", "1")
+    open_menu()
+    x("mousemove", "95", "91", "click", "1")
     until(lambda: clipboard() == copied)
     # A paste and the keys after it arrive in order, even if the service is slow
     # and the view scrolled since. Input returns to the latest output.
     daemon.send_signal(signal.SIGSTOP)
     try:
         x("key", "shift+Page_Up")
-        x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
-        x("sleep", "0.2", "mousemove", "129", "144", "click", "1")
+        time.sleep(0.2)  # The scrolled view must not count as the menu.
+        open_menu()
+        x("mousemove", "129", "144", "click", "1")
         x("key", "Return")
     finally:
         daemon.send_signal(signal.SIGCONT)

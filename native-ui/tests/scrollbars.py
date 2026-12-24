@@ -152,7 +152,7 @@ class Scrollbars(Desktop):
                     x("click", "--repeat", 50, "--delay", 15, 4)
                     wait("wheel returns to first lines", lambda: contents() == start)
                     keys("ctrl+End", "ctrl+Home", "shift+Right", "ctrl+c")
-                    self.assertEqual(clipboard(), "{")
+                    wait("copied brace", lambda: clipboard() == "{")
                 keys("Escape", "Escape")
                 title(wid, f"Session {self.sid}")
                 self.assertEqual(config.read_bytes(), original)

@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 import claude_chat
 import codex_chat
 from crash import window
-from editor import clipboard
 from flow import CLI, wait, x
 
 from tests.opencode_acp import copy_last_code
@@ -78,8 +77,10 @@ def main(name):
                     if name == "claude":
                         copy_last_code(expected)
                     else:
-                        codex_chat.copy_last()
-                        wait("reply copied", lambda: expected in clipboard())
+                        wait(
+                            "reply copied",
+                            lambda: expected in (codex_chat.copy_last() or ""),
+                        )
                     assert prompt not in log.read_text()
             finally:
                 daemon.terminate()

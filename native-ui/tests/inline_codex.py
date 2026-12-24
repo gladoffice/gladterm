@@ -7,7 +7,6 @@ from pathlib import Path
 
 from automation import APP, panes
 from crash import window
-from editor import clipboard
 from flow import CHAT_X, ROOT, click, screen, terminal_active, wait, x
 from managed_shell import local_agent, round_trip_draft
 from workspace import send
@@ -55,10 +54,9 @@ def exercise(api, wid, fixture):
     wait("prompt sent", lambda: any(prompt in p for p in fixture.inputs))
     wait("Codex reply", lambda: "separate conversation" in visible(frame()))
     wait("Chat ready", fixture.ready)
-    fixture.copy_last()
     wait(
         "Chat copies the structured reply, without the terminal prompt",
-        lambda: clipboard().startswith("## A separate conversation"),
+        lambda: (fixture.copy_last() or "").startswith("## A separate conversation"),
     )
     if yolo:
 

@@ -1,10 +1,12 @@
 """gladterm settings in a real window."""
 
 import json
+import os
 import shutil
 
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import return_to_main, settings_window, title, visible_windows, wait, x
+from PIL import ImageGrab
 
 CONFIG = HOME / ".config/gladterm"
 FILE = CONFIG / "settings.json"
@@ -139,7 +141,14 @@ def open_window(cli):
     cli.text("settings", "open", "terminal", "--focus")
     settings_window(window)
     # The fourth control is the stepper of the wheel lines.
-    x("key", "Tab", "Tab", "Tab", "Tab", "Right", "sleep", 0.3)
+    x("key", "Tab", "Tab", "Tab", "Tab", "sleep", 0.3)
+
+    def desktop():
+        return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).tobytes()
+
+    shown = desktop()
+    x("key", "Right")
+    wait("changed value", lambda: desktop() != shown)
     before = FILE.read_bytes()
     cli.fails(DENIED, "settings", "set", "wheel_lines=9")
     cli.fails(FAILED, "settings", "reset", "--all")

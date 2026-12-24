@@ -3,7 +3,8 @@ use crate::{
     i18n::{msg, tr},
     platform::files,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
+use gladterm_control::commands::Failure;
 use std::{
     fs, io,
     io::Read,
@@ -125,7 +126,7 @@ fn install(path: &str) -> Result<()> {
 /// that text and only take the name from the path.
 pub fn install_piped(args: &[String]) -> Result<()> {
     let [path] = args else {
-        bail!("Use gladterm plugin install FILE.");
+        return Err(Failure::usage("Use gladterm plugin install FILE.").into());
     };
     install_as(checked_name(path)?.0, io::stdin().lock())
 }
@@ -210,7 +211,10 @@ pub fn command(args: &[String]) -> Result<()> {
         [op, path] if op == "install" => install(path),
 
         [op, name, file] if op == "replay" => {
-            let path = adapter(name)?;
+            let path = adapter(name)
+                .ok()
+                .filter(|path| path.is_file())
+                .ok_or_else(|| not_installed(name))?;
             crate::feed::replay(
                 path.to_str().context("Use a UTF-8 install directory")?,
                 Path::new(file),
@@ -223,26 +227,40 @@ pub fn command(args: &[String]) -> Result<()> {
             Ok(())
         }
         [op, name] if op == "remove" => {
-            ensure!(
-                kind(name).is_some(),
-                "Use the installed file name without a path. See ./gladterm plugin list."
-            );
             let path = installed()?
                 .into_iter()
                 .map(|(_, p)| p)
                 .find(|p| Path::new(p).file_name() == Some(name.as_ref()))
-                .context("Plugin not listed. Check ./gladterm plugin list.")?;
-            fs::remove_file(path)
-                .with_context(|| format!("Cannot remove {name}. Check ./gladterm plugin list."))?;
+                .ok_or_else(|| not_installed(name))?;
+            fs::remove_file(path).with_context(|| format!("Cannot remove {name}"))?;
             println!(
                 "Removed {name}. Open tabs keep running until you switch or close their Chat."
             );
             Ok(())
         }
-        _ => bail!(
-            "Usage: ./gladterm plugin install FILE | list | remove NAME | replay NAME EVENTS.jsonl"
-        ),
+        _ => Err(Failure::usage(
+            "Usage: gladterm plugin install FILE | list | remove NAME | replay NAME EVENTS.jsonl",
+        )
+        .into()),
     }
+}
+
+fn not_installed(name: &str) -> Failure {
+    Failure::missing(format!(
+        "No plugin {name:?} is installed. See gladterm plugin list."
+    ))
+}
+
+/// End a command that needs no window, with the exit codes of the others.
+pub fn finish(result: Result<()>) -> ! {
+    std::process::exit(match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{e:#}");
+            e.downcast_ref::<Failure>()
+                .map_or(1, |failure| failure.code as i32)
+        }
+    })
 }
 
 #[test]

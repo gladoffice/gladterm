@@ -293,6 +293,29 @@ class LauncherTests(unittest.TestCase):
                     self.assertNotIn("os error", result.stderr)
         self.assertEqual(asked, ["close", "spawn", "list", "explain"])
 
+    def test_wrong_words_are_named_with_the_code_for_arguments(self):
+        for args, word in [
+            (("nonsense",), "nonsense"),
+            (("./x.lua",), "gladterm lua"),
+            (("list", "--bogus"), "--bogus"),
+            (("open", "--bogus"), "--bogus"),
+            (("close", "x"), '"x"'),
+            (("explain",), "explain"),
+            (("attach",), "attach"),
+            (("run", "claude", "--native", "--acp"), "one launch mode"),
+            (("plugin", "nonsense"), "nonsense"),
+            (("mcp", "--bogus"), "mcp"),
+        ]:
+            with self.subTest(args=args):
+                result = self.cli(*args, check=False)
+                self.assertEqual(result.returncode, 6, result.stderr)
+                self.assertIn(word, result.stderr)
+                self.assertLess(result.stderr.count("\n"), 8, result.stderr)
+        # Their own table in docs/cli.md says so.
+        self.assertEqual(self.cli("wait", "x", check=False).returncode, 1)
+        self.assertEqual(self.cli("cli", "nonsense", check=False).returncode, 1)
+        self.assertEqual(self.cli("list", "--details").stdout, "")
+
     def test_an_unknown_session_has_one_code(self):
         for args in [
             ("close", "99"),

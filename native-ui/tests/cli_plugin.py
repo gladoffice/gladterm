@@ -88,6 +88,17 @@ def exercise(cli):
     assert cli.text("plugin", "install", source).startswith("Installed ")
     installed = CONFIG / "plugins/length.chat.lua"
     assert cli.text("plugin", "list") == f"Adapter\t{installed}\n"
+    # These know no --json.
+    for code, text, *args in (
+        (MISSING, "plugin list", "remove", "nope"),
+        (MISSING, "plugin list", "remove", "nope.chat.lua"),
+        (MISSING, "plugin list", "remove", installed),
+        (MISSING, "does not exist", "install", HOME / "nope.chat.lua"),
+        (MISSING, "plugin list", "replay", "nope", HOME / "events.jsonl"),
+        (USAGE, "Usage", "remove"),
+    ):
+        p = cli.result("plugin", *args)
+        assert (p.returncode, text in p.stderr) == (code, True), (args, p.stderr)
     before = installed.read_text()
     source.write_text(before + "-- New\n")
     assert "--yes" in cli.fails(USAGE, "plugin", "update", source)

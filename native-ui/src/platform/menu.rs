@@ -5,7 +5,7 @@ use gpui::{App, AsyncApp, KeyBinding, Menu, MenuItem, OsAction, actions};
 use objc2::{
     class, ffi, msg_send,
     rc::Retained,
-    runtime::{AnyClass, AnyObject, Imp, Sel},
+    runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
     sel,
 };
 use objc2_app_kit::NSApplicationTerminateReply;
@@ -80,6 +80,48 @@ extern "C-unwind" fn should_terminate(
     } else {
         NSApplicationTerminateReply::TerminateCancel
     }
+}
+
+/// Whether the usual window opens now. Otherwise the system shows a minimized one.
+type OpenMain = fn(&mut App) -> bool;
+
+thread_local! {
+    static OPEN_MAIN: OnceCell<(AsyncApp, OpenMain)> = const { OnceCell::new() };
+}
+
+/// Run this for a click on the icon in the Dock. GPUI has a callback for it but
+/// leaves it out while any window is visible.
+pub fn on_reopen(cx: &App, open_main: OpenMain) {
+    OPEN_MAIN.with(|hook| _ = hook.set((cx.to_async(), open_main)));
+    let name = c"GPUIApplicationDelegate";
+    let class = AnyClass::get(name).expect("GPUI registers its delegate at start");
+    // SAFETY: the function has the signature of the method that it replaces, so
+    // the types of the class stay in use.
+    let replaced = unsafe {
+        ffi::class_replaceMethod(
+            std::ptr::from_ref(class).cast_mut(),
+            sel!(applicationShouldHandleReopen:hasVisibleWindows:),
+            std::mem::transmute::<
+                extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, Bool) -> Bool,
+                Imp,
+            >(should_handle_reopen),
+            std::ptr::null(),
+        )
+    };
+    assert!(replaced.is_some(), "GPUI no longer handles the Dock");
+}
+
+extern "C-unwind" fn should_handle_reopen(
+    _: &AnyObject,
+    _: Sel,
+    _: *mut AnyObject,
+    _: Bool,
+) -> Bool {
+    let opened = OPEN_MAIN.with(|hook| {
+        hook.get()
+            .is_some_and(|(cx, open_main)| cx.update(|cx| open_main(cx)))
+    });
+    Bool::new(!opened)
 }
 
 /// The system gives a reason when it quits everything.

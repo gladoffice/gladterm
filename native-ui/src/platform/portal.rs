@@ -44,6 +44,29 @@ pub async fn screenshot(place: &Place) -> Result<Option<PathBuf>> {
     save(&uri, place, asked).map(Some)
 }
 
+/// Show a message of `gladterm` that nobody would see otherwise.
+pub async fn notify(message: &str) -> zbus::Result<()> {
+    const NAME: &str = "org.freedesktop.Notifications";
+    // Most desktops read the text as markup.
+    let text = message.replace('&', "&amp;").replace('<', "&lt;");
+    let actions: &[&str] = &[];
+    let call = (
+        "GladTerm",
+        0_u32,
+        "gladterm",
+        "GladTerm",
+        text,
+        actions,
+        Options::new(),
+        -1_i32,
+    );
+    let path = "/org/freedesktop/Notifications";
+    let bus = Connection::session().await?;
+    bus.call_method(Some(NAME), path, Some(NAME), "Notify", &call)
+        .await?;
+    Ok(())
+}
+
 /// Let the user pick one pixel. The result is 0xRRGGBB.
 pub async fn pick_color() -> Result<Option<u32>> {
     let Some(mut results) = ask("PickColor", Options::new()).await? else {

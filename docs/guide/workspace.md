@@ -301,7 +301,7 @@ Your file manager can open files in GladTerm. Right-click one or more files and 
 - Up to 20 files and one folder open at once.
 - GladTerm shows a file and never runs it, even if it is a script. Nothing is typed into a terminal.
 
-GladTerm never makes itself the default program. To always use it for a type of file, choose it yourself:
+GladTerm does not make itself the default program. Only a desktop without a chosen text editor can pick it for text by itself. To always use it for a type of file, choose it yourself:
 
 | System | Steps |
 |---|---|
@@ -310,7 +310,9 @@ GladTerm never makes itself the default program. To always use it for a type of 
 | macOS | Select a file, press **Command+I**, choose **GladTerm** under **Open with** and click **Change All…**. |
 | Windows 11 | Right-click a file, choose **Open with → Choose another app**, select **GladTerm** and click **Always**. |
 
-On Linux and macOS, GladTerm is suggested for text, source code, JSON, XML, YAML and the pictures that Editor shows. For another type, choose it from the list of all applications. The Windows installer adds it for every type. The portable ZIP registers nothing, and an AppImage appears only once it has a menu entry.
+On Linux and macOS, GladTerm is suggested only for plain text and types based on it, such as source code. For anything else, such as pictures, choose it from the list of all applications. Naming more types could make it their default without your choice. The Windows installer adds it for every type. The portable ZIP registers nothing, and an AppImage appears only once it has a menu entry.
+
+If a file cannot open, the others still do. The window or a notification of the desktop tells you why.
 
 Return to another program the same way.
 

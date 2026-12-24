@@ -24,6 +24,7 @@ version=$(jq -r .version packaging/linux.json)
 "$cli" --version | grep -F "GladTerm $version ("
 desktop-file-validate "$profile/share/applications/gladterm.desktop"
 grep -Exq 'Exec=/nix/store/[^" ]+/bin/gladterm %F' "$profile/share/applications/gladterm.desktop"
+grep -Fxq 'MimeType=text/plain;' "$profile/share/applications/gladterm.desktop"
 test -s "$profile/share/icons/hicolor/scalable/apps/gladterm.svg"
 
 export HOME="$work/home" SHELL=/bin/bash XDG_RUNTIME_DIR="$work/runtime" GLADTERM_UPDATE_PORT=0

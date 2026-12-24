@@ -2,13 +2,14 @@
 //! was active last. Without one, start a desktop that shows nothing else.
 use gladterm_control::{
     Client,
-    commands::{Call, Code, Failure},
+    commands::{Call, Code, Failure, edit::names_file},
     permission::Query,
     private_dir, runtime_dir, spawn_service,
 };
 use serde_json::Value;
 use std::{
     env,
+    ffi::OsString,
     fs::File,
     path::Path,
     process::Stdio,
@@ -49,7 +50,58 @@ pub fn run(socket: &Path, mut call: Call) -> Result<Value, Failure> {
         None => start(socket, &call, Path::new(&first))?,
     };
     drop(turn);
-    window.command(&call, |_| Ok(()))
+    window.command(&call, |_| Ok(())).map_err(|e| match e.code {
+        // This program checked the arguments, so the window does not know them.
+        Code::Usage => Failure::new(Code::Failed, OLD_WINDOW),
+        _ => e,
+    })
+}
+
+const OLD_WINDOW: &str = "This GladTerm window is from an older version that cannot open files this way. Close and reopen it.";
+
+/// Whether a file manager started the program with these words.
+pub fn is_selection(args: &[OsString]) -> bool {
+    args.first().is_some_and(|first| {
+        Path::new(first).is_absolute() || first.to_str().is_some_and(names_file)
+    })
+}
+
+/// Open the files whose names the window can get, and name the first other one.
+pub fn selection(args: Vec<OsString>) -> crate::Result<()> {
+    let (mut words, mut skipped) = (Vec::new(), None);
+    for arg in args {
+        match arg.into_string() {
+            Ok(word) => words.push(word),
+            Err(name) => _ = skipped.get_or_insert(name),
+        }
+    }
+    if !words.is_empty() {
+        crate::run(&words)?;
+    }
+    match skipped {
+        Some(name) => {
+            let name = name.display();
+            Err(format!("Cannot open {name}. GladTerm needs names in UTF-8.").into())
+        }
+        None => Ok(()),
+    }
+}
+
+/// A file manager shows nothing that a program prints. On Windows,
+/// gladterm-start.exe shows it, and Finder does not use this program.
+#[cfg(target_os = "linux")]
+pub fn notify(message: &str) {
+    let desktop = gladterm_control::executable()
+        .map_err(Into::into)
+        .and_then(|program| crate::client(program.parent().unwrap(), "gpui"));
+    if let Ok(mut desktop) = desktop {
+        let _ = desktop
+            .args(["--notify", message])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
 }
 
 fn start(socket: &Path, call: &Call, first: &Path) -> Result<Client, Failure> {

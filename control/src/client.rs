@@ -586,7 +586,7 @@ fn converse(
             Err(_) => {
                 return Err(Failure::new(
                     Code::Failed,
-                    "This GladTerm window or service is older than the command. Restart it after an update.",
+                    "This GladTerm window or service is older than the command. Close and reopen the window, or restart the service.",
                 ));
             }
         }
@@ -640,7 +640,9 @@ fn last_active(dir: &Path) -> io::Result<Option<Client>> {
     {
         return Ok(Some(client));
     }
-    Ok(discover(dir)?.pop().map(|(client, _)| client))
+    // Files can open in a new window if one of the others does not answer.
+    let last = discover(dir).unwrap_or_default().pop();
+    Ok(last.map(|(client, _)| client))
 }
 
 fn select(

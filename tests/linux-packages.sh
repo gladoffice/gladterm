@@ -35,7 +35,7 @@ chmod +x "$work/$image"
 (cd "$work" && "./$image" --appimage-extract >/dev/null)
 desktop-file-validate "$work/squashfs-root/gladterm.desktop"
 grep -Fxq 'Exec=gladterm %F' "$work/squashfs-root/gladterm.desktop"
-grep -Eq '^MimeType=text/plain;.*;$' "$work/squashfs-root/gladterm.desktop"
+grep -Fxq 'MimeType=text/plain;' "$work/squashfs-root/gladterm.desktop"
 test -s "$work/squashfs-root/usr/share/doc/gladterm/appimage-runtime.txt"
 sources=$work/squashfs-root/usr/share/doc/gladterm/runtime-sources
 tar -tf "$sources/type2-runtime-20251108.tar.gz" type2-runtime-20251108/src/runtime/runtime.c
@@ -143,7 +143,7 @@ for format in deb rpm arch; do
     desktop=$usr/share/applications/gladterm.desktop
     desktop-file-validate "$desktop"
     grep -Fxq 'Exec=/usr/bin/gladterm %F' "$desktop"
-    grep -Eq '^MimeType=text/plain;.*;$' "$desktop"
+    grep -Fxq 'MimeType=text/plain;' "$desktop"
     grep -Fxq 'Exec=/usr/bin/gladterm open --ui gpui' "$desktop"
     cmp "$preview/assets/gladterm.svg" "$usr/share/icons/hicolor/scalable/apps/gladterm.svg"
     cmp "$preview/LICENSE" "$docs/copyright"

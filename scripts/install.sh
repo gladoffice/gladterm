@@ -93,10 +93,9 @@ done
 
 # Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
 exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
-# File managers offer GladTerm for these types and those based on text/plain. It
-# leaves out folders, because some desktops then prefer it to the file manager.
-types=(text/plain application/{json,xml,yaml,toml,sql,javascript,x-shellscript}
-       image/{png,jpeg,gif,webp,bmp,tiff,vnd.microsoft.icon,svg+xml})
+# text/plain covers source code and other text. Do not name any type below it or a
+# picture. GLib prefers a program that names the exact type to the default for
+# text/plain, so GladTerm would replace the text editor for that type.
 cat > "$stage/gladterm.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -105,7 +104,7 @@ Comment=Resume the last terminal window
 Exec="$exe" %F
 Icon=$profile
 Terminal=false
-MimeType=$(printf '%s;' "${types[@]}")
+MimeType=text/plain;
 Categories=System;TerminalEmulator;
 Actions=New;
 

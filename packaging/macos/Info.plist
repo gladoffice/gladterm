@@ -26,29 +26,7 @@
 			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>public.text</string>
-				<string>public.json</string>
-				<string>public.xml</string>
-				<string>public.yaml</string>
-			</array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeName</key>
-			<string>Picture</string>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-			<key>LSHandlerRank</key>
-			<string>Alternate</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>public.png</string>
-				<string>public.jpeg</string>
-				<string>com.compuserve.gif</string>
-				<string>org.webmproject.webp</string>
-				<string>com.microsoft.bmp</string>
-				<string>public.tiff</string>
-				<string>com.microsoft.ico</string>
-				<string>public.svg-image</string>
+				<string>public.plain-text</string>
 			</array>
 		</dict>
 		<dict>

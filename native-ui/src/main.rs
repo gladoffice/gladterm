@@ -939,6 +939,11 @@ fn run() -> Result<()> {
     if path == "--plugins" {
         return plugins::command(&args.collect::<Vec<_>>());
     }
+    #[cfg(target_os = "linux")]
+    if path == "--notify" {
+        let message = args.next().context(usage)?;
+        return Ok(async_io::block_on(platform::portal::notify(&message))?);
+    }
     if path == "--install-plugin" {
         return plugins::install_piped(&args.collect::<Vec<_>>());
     }
@@ -991,8 +996,8 @@ fn run() -> Result<()> {
         .transpose()?;
     let saved = if restart.is_some() || files {
         Ok(None)
-    } else if session.is_none() && (preferences.restore_layout || preferences.remember_window) {
-        tabs::SavedWindow::read()
+    } else if session.is_none() {
+        saved_window(&preferences)
     } else {
         Ok(None)
     };
@@ -1032,18 +1037,18 @@ fn run() -> Result<()> {
         views::icons::Icons::install(cx);
         #[cfg(target_os = "macos")]
         platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
+        #[cfg(target_os = "macos")]
+        platform::menu::on_reopen(cx, open_main);
         update::start(cx);
         tabs::watch_settings(cx);
-        let bounds = saved
-            .as_ref()
-            .ok()
-            .filter(|_| cx.global::<theme::Preferences>().remember_window)
-            .and_then(|saved| saved.as_ref()?.placement())
-            .or_else(|| restart.as_ref()?.placement())
-            .map_or_else(
-                || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
-                |placement| placement.restore(cx),
-            );
+        if files {
+            cx.set_global(MainWindow {
+                path: path.clone(),
+                project: project.clone(),
+            });
+        }
+        let placement = placement(&saved, cx).or_else(|| restart.as_ref()?.placement());
+        let bounds = window_bounds(placement, cx);
         let opened = cx.open_window(desktop_options(app_id, bounds, cx), move |window, cx| {
             cx.on_window_closed(Tabs::desktop_closed).detach();
             if std::env::var_os("GLADTERM_GPU").is_some() {
@@ -1070,6 +1075,60 @@ fn run() -> Result<()> {
         cx.activate(true);
     });
     Ok(())
+}
+
+/// What the usual window needs in a desktop that started only with some files.
+/// macOS runs one application, so nothing else would open that window there.
+struct MainWindow {
+    path: String,
+    project: std::path::PathBuf,
+}
+
+impl gpui::Global for MainWindow {}
+
+/// Open the usual window with the saved layout. False if this desktop had it.
+fn open_main(cx: &mut App) -> bool {
+    if !cx.has_global::<MainWindow>() {
+        return false;
+    }
+    let MainWindow { path, project } = cx.remove_global();
+    let app_id = match gladterm_control::app_id() {
+        Ok(id) => id,
+        Err(e) => {
+            eprintln!("{e}");
+            return false;
+        }
+    };
+    let saved = saved_window(cx.global());
+    let bounds = window_bounds(placement(&saved, cx), cx);
+    cx.open_window(desktop_options(app_id, bounds, cx), move |window, cx| {
+        cx.new(|cx| Tabs::new(path, project, None, saved, false, window, cx))
+    })
+    .detach_and_log_err(cx);
+    true
+}
+
+type Saved = std::io::Result<Option<tabs::SavedWindow>>;
+
+fn saved_window(preferences: &theme::Preferences) -> Saved {
+    if preferences.restore_layout || preferences.remember_window {
+        tabs::SavedWindow::read()
+    } else {
+        Ok(None)
+    }
+}
+
+fn placement(saved: &Saved, cx: &App) -> Option<platform::window::Placement> {
+    let saved = saved.as_ref().ok()?.as_ref()?;
+    let remember = cx.global::<theme::Preferences>().remember_window;
+    remember.then(|| saved.placement()).flatten()
+}
+
+fn window_bounds(placement: Option<platform::window::Placement>, cx: &App) -> WindowBounds {
+    placement.map_or_else(
+        || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
+        |placement| placement.restore(cx),
+    )
 }
 
 fn desktop_options(app_id: &'static str, bounds: WindowBounds, cx: &App) -> WindowOptions {

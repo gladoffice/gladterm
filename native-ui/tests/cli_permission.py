@@ -63,6 +63,27 @@ def keyboard(cli, agent, pane):
     assert agent.finish(base)[0] == DENIED
     typed("denied")
 
+    # A screen reader follows the selected answer.
+    def spoken(name):
+        node = wait(name, lambda: button(name))
+
+        def focused():
+            node.clear_cache()
+            return node.get_state_set().contains(Atspi.StateType.FOCUSED)
+
+        wait(f"focus on {name}", focused)
+
+    base = ask_again()
+    x("key", "ctrl+alt+g")
+    spoken("Deny")
+    x("key", "Right")
+    spoken("Allow once")
+    x("key", "Left")
+    spoken("Allow for this session")
+    x("key", "Right", "Right", "Return")
+    assert agent.finish(base)[0] == DENIED
+    typed("followed")
+
     # The arrows and Tab select. Enter answers.
     base = ask_again()
     x("key", "ctrl+alt+g", "Right", "Tab", "shift+Tab", "sleep", 0.6, "key", "Return")

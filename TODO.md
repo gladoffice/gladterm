@@ -51,7 +51,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji. Still open: ⚡ in Chat code blocks and the Nerd Font branch icon.
 - [x] Name the [launcher icon that has the keyboard](docs/guide/workspace.md#launch-a-tab-or-split).
 - [ ] Hold Enter on a permission question on a real Mac. A repeat must never answer it. [Tests](native-ui/tests/ime_wayland.py) cover X11 and Wayland with Fcitx5, and GPUI passes on the repeat flag of macOS and Windows.
-- [ ] Let a screen reader follow the selected answer of a permission question and of a paste review.
+- [x] Let a [screen reader](docs/guide/terminal.md#use-a-screen-reader) follow the selected answer of a permission question and of a paste review.
 
 ## Before beta
 

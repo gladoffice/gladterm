@@ -541,7 +541,10 @@ impl Tabs {
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))
                 })
-                .when(selected == Some(i), |s| ring(s, cx))
+                .when(selected == Some(i), |s| {
+                    // Screen readers follow the answer, as the card keeps the focus.
+                    ring(s, cx).aria_active_descendant()
+                })
                 .on_click(cx.listener(move |tabs, _, w, cx| tabs.answer_question(choice, w, cx)))
                 .child(tr(label))
         };

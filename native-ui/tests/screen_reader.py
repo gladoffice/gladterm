@@ -1,5 +1,6 @@
 """Read terminal text, hidden input and Chat through AT-SPI on a private D-Bus and X display."""
 
+import os
 import subprocess as sp
 import sys
 from contextlib import contextmanager
@@ -258,6 +259,26 @@ def launcher():
     wait("focus back in the terminal", lambda: focused(terminal()))
 
 
+def paste_review():
+    """The reader hears the selected answer, which stands outside of the terminal."""
+    wait("terminal", terminal)
+    clip("one\ntwo")
+    with recording("object:announcement") as events:
+
+        def said(text):
+            wait(text, lambda: drain() or any(text in value for _, value in events))
+            events.clear()
+
+        x("key", "ctrl+shift+v")
+        said("No Enter is added. Cancel")
+        x("key", "Right")
+        said("Paste once")
+        x("key", "Left")
+        said("Cancel")
+        x("key", "Return")
+        wait("canceled", lambda: find(Atspi.Role.BUTTON, "Paste once") is None)
+
+
 def hidden_tab():
     send("echo only-in-tab-one")
     node = terminal()
@@ -343,6 +364,10 @@ if __name__ == "__main__":
                     menu()
                     launcher()
                     hidden_tab()
+                # Pasting asks first with an input method other than Fcitx.
+                os.environ["XMODIFIERS"] = "@im=none-here"
+                with window(1):
+                    paste_review()
     finally:
         Atspi.exit()
         bus.down()

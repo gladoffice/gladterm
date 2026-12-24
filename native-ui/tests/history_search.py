@@ -48,7 +48,7 @@ def opencode(home, folder, text, time):
 def said(author, text, timestamp=None):
     """The text that a session page copies for one message."""
     if not timestamp:
-        return f"{author}: {text}"
+        return f"{author}:\n{text}"
     time = datetime.fromisoformat(timestamp).astimezone()
     return f"{author} ({time:%Y-%m-%d %H:%M:%S}):\n{text}"
 

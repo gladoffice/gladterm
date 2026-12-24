@@ -12,7 +12,10 @@ use crate::{
     overview::State,
     tabs::{
         Quiet, Tabs,
-        launcher::acp,
+        launcher::{
+            acp,
+            terminal::{self, Tile},
+        },
         layout::Group,
         resume::{Check, Sleeping},
     },
@@ -329,6 +332,12 @@ impl Tabs {
                 model,
                 timeout,
             } => {
+                if message.is_some() && terminal::only(&name) {
+                    return Err(Failure::usage(format!(
+                        "{name} runs in a terminal without Chat. Leave out --message and use terminal send."
+                    ))
+                    .into());
+                }
                 let spot = self.spot(order, split, beside, detached, w, cx)?;
                 let patience = seconds(timeout)?.unwrap_or(Duration::from_secs_f64(START));
                 let quiet = self.new_agent(name, model, cwd.map(|dir| dir.0), order, cx)?;
@@ -746,27 +755,14 @@ fn delivery(confirmed: bool) -> &'static str {
 
 fn installed() -> InstalledList {
     let found = acp::installed();
-    let native = found.programs.iter().filter_map(|action| {
-        let harness = Harness::from_action(*action)?;
-        Some(InstalledAgent {
-            name: harness.program().into(),
-            title: harness.title().into(),
-            command: vec![harness.program().into()],
-            acp: false,
-        })
-    });
-    let others = found.featured.into_iter().chain(found.agents);
     InstalledList {
-        agents: native
-            .chain(others.map(|agent| {
-                let command: Vec<_> = std::iter::once(agent.program).chain(agent.args).collect();
-                InstalledAgent {
-                    name: agent.id,
-                    title: agent.name,
-                    command: hide_secrets(&command),
-                    acp: true,
-                }
-            }))
+        agents: found
+            .tiles()
+            .flat_map(Tile::commands)
+            .map(|agent| InstalledAgent {
+                command: hide_secrets(&agent.command),
+                ..agent
+            })
             .collect(),
         warning: found.error,
     }

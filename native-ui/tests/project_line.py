@@ -36,7 +36,7 @@ def exercise(cli):
         keys(*names)
 
     def draft():
-        click(200, 740)  # Below the note that the repository is held.
+        click(200, 748)  # Below the note that the repository is held.
         # An empty clipboard would end the wait for a copy.
         sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
         keys("ctrl+a", "ctrl+c")
@@ -65,8 +65,8 @@ def exercise(cli):
 
     # An unfinished message holds its repository, and so does the stage button.
     cli.text("git", "status")
-    wait("message field", lambda: text_at((20, 690, 110, 708)))
-    click(200, 698)
+    wait("message field", lambda: text_at((20, 698, 110, 716)))
+    click(200, 706)
     x("type", "Not done")
     choose(FILES, "Home", "Down", "Down", "Down", "Return")
     shows("file", shop, "fixed")
@@ -75,7 +75,7 @@ def exercise(cli):
     assert draft() == "Not done"
     wait("list of lib", lambda: view("git")["files"])
     x("sleep", 0.6)
-    click(920, 802)
+    click(920, 810)
     wait("staged in lib", lambda: staged(lib) == "a.txt")
     assert staged(shop) == ""
 

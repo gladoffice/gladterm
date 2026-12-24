@@ -97,7 +97,12 @@ jobs:
     # Mac runners are scarce. macos.yml builds packages for branches.
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     uses: ./.github/workflows/macos-package.yml
-    secrets: inherit
+    secrets:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+      MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+      MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
 
   # A release has all packages or does not appear. If a macOS runner fails or
   # never starts, this run fails and nothing is published. Rerun its failed jobs.
@@ -170,6 +175,7 @@ jobs:
         working-directory: dist
         env:
           PHASE: ${{ needs.preview.outputs.phase }}
+          NOTARIZED: ${{ needs.macos.outputs.notarized }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -191,6 +197,11 @@ jobs:
           published=$(gh release view "$tag" --json isDraft,assets \
             --jq 'select(.isDraft | not) | .assets | length' || true)
           if [[ $published == $((${#files[@]} + 2 * ${#images[@]})) ]]; then exit 0; fi
+          if [[ $NOTARIZED == true ]]; then
+            macos='**The macOS application is an early preview** for macOS 11 or later. It is signed and notarized by Apple. Read [how to install it, and its limitations]'
+          else
+            macos='**macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations]'
+          fi
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
           **Linux x64 and ARM64** · **macOS early preview** · $tag ($stage)
 
@@ -208,7 +219,7 @@ jobs:
           | .AppImage | Make executable and run as a regular user |
           | .tar.gz | Per-user installation without sudo |
 
-          **macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations](https://github.com/$GH_REPO/blob/$tag/docs/macos.md) first. Use the **x86_64** .dmg on Intel or the **aarch64** .dmg on Apple silicon.
+          $macos(https://github.com/$GH_REPO/blob/$tag/docs/macos.md) first. Use the **x86_64** .dmg on Intel or the **aarch64** .dmg on Apple silicon.
 
           Verify the downloaded package with [GitHub CLI](https://cli.github.com/). Substitute your filename for your architecture and format.
 
@@ -269,3 +280,37 @@ jobs:
           gh api --method PUT "$path" --silent -f branch=main -f sha="$base" \
             -f message="$message" \
             -f content="$(base64 -w0 "$RUNNER_TEMP/linux.json")"
+
+  # Last and on its own. The release is complete without it.
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Offer the release in the Homebrew tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if [[ -z $TAP_KEY ]]; then
+            message="The Homebrew tap still has the previous version, because the secret HOMEBREW_TAP_KEY is not set. Run scripts/update-tap.sh $version git@github.com:gladoffice/homebrew-tap.git"
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A rerun of an older release must not replace a newer Cask.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ $latest != "$GITHUB_REF_NAME" ]]; then
+            echo "The latest release is $latest. The tap stays as it is."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$TAP_KEY" > "$RUNNER_TEMP/tap-key"
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known-hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known-hosts"
+          scripts/update-tap.sh "$version" git@github.com:gladoffice/homebrew-tap.git

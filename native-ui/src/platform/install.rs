@@ -7,10 +7,14 @@ pub enum Install {
     Script,
     Deb,
     Rpm,
+    /// An RPM on openSUSE, which has no dnf.
+    Zypper,
     Arch,
     AppImage,
     Nix,
     MacApp,
+    /// The macOS application or the AppImage installed with a Homebrew Cask.
+    Homebrew,
     Source,
     Other,
 }
@@ -26,12 +30,26 @@ impl Install {
     fn in_folder(dir: &Path, exists: impl Fn(&Path) -> bool) -> Self {
         // The deb, rpm and Arch packages share one layout. Ask which package
         // database this system has.
-        const DATABASES: [(&str, Install); 4] = [
+        const DATABASES: [(&str, Install); 5] = [
             ("/var/lib/dpkg/info/gladterm.list", Install::Deb),
             ("/var/lib/pacman/local", Install::Arch),
+            ("/usr/bin/zypper", Install::Zypper),
             ("/usr/lib/sysimage/rpm", Install::Rpm),
             ("/var/lib/rpm", Install::Rpm),
         ];
+        // Homebrew keeps a folder for each cask that it installed.
+        const CASKS: [&str; 3] = [
+            "/opt/homebrew/Caskroom/gladterm",
+            "/usr/local/Caskroom/gladterm",
+            "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
+        ];
+        let or_homebrew = |install| {
+            if CASKS.iter().any(|cask| exists(Path::new(cask))) {
+                Self::Homebrew
+            } else {
+                install
+            }
+        };
         if dir == Path::new("/usr/libexec/gladterm") {
             DATABASES
                 .into_iter()
@@ -40,14 +58,14 @@ impl Install {
         } else if dir.starts_with("/nix/store") {
             Self::Nix
         } else if dir.ends_with("Contents/MacOS") {
-            Self::MacApp
+            or_homebrew(Self::MacApp)
         } else if dir.ends_with(".local/lib/gladterm") {
             Self::Script
         } else if dir
             .parent()
             .is_some_and(|p| p.ends_with("gladterm/appimage"))
         {
-            Self::AppImage
+            or_homebrew(Self::AppImage)
         } else if dir.ends_with("native-ui/target/release")
             // An extracted archive has the same folders without the sources.
             && dir.ancestors().nth(2).is_some_and(|ui| exists(&ui.join("Cargo.toml")))
@@ -77,11 +95,17 @@ mod tests {
             (package, "/var/lib/pacman/local", Install::Arch),
             (package, "/usr/lib/sysimage/rpm", Install::Rpm),
             (package, "/var/lib/rpm", Install::Rpm),
+            (package, "/usr/bin/zypper", Install::Zypper),
             (package, "", Install::Other),
             (
                 "/home/me/.cache/gladterm/appimage/1f2e",
                 "",
                 Install::AppImage,
+            ),
+            (
+                "/home/me/.cache/gladterm/appimage/1f2e",
+                "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
+                Install::Homebrew,
             ),
             (
                 "/nix/store/abc-gladterm-1.0.0/libexec/gladterm",
@@ -92,6 +116,11 @@ mod tests {
                 "/Applications/GladTerm.app/Contents/MacOS",
                 "",
                 Install::MacApp,
+            ),
+            (
+                "/Applications/GladTerm.app/Contents/MacOS",
+                "/opt/homebrew/Caskroom/gladterm",
+                Install::Homebrew,
             ),
             (
                 checkout,

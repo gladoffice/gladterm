@@ -105,6 +105,12 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
             ".rpm",
             format!("sudo dnf install ./gladterm-{version}-linux-{arch}.rpm"),
         ),
+        // GitHub signs where a package comes from. The package has no signature,
+        // and zypper would stop there.
+        Install::Zypper => package(
+            ".rpm",
+            format!("sudo zypper install --allow-unsigned-rpm ./gladterm-{version}-linux-{arch}.rpm"),
+        ),
         // pacman does not allow a hyphen in a version.
         Install::Arch => package(
             ".pkg.tar.zst",
@@ -116,10 +122,12 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
         Install::AppImage => (
             tr("Download the new AppImage from the release page and use it instead of the old one.")
                 .into(),
-            None,
+            // A download is not executable.
+            Some(format!("chmod +x ./gladterm-{version}-linux-{arch}.AppImage")),
         ),
+        Install::Homebrew => run("brew update && brew upgrade --cask gladterm"),
         Install::MacApp => (
-            tr("Download the new app from the release page and replace GladTerm in Applications.")
+            tr("Download the new app from the release page, quit GladTerm and replace it in Applications.")
                 .into(),
             None,
         ),
@@ -353,6 +361,10 @@ mod tests {
                 "sudo apt install ./gladterm-1.0.0-alpha.2-linux-amd64.deb"
             );
         }
+        assert_eq!(
+            command(Install::AppImage).unwrap(),
+            format!("chmod +x ./gladterm-1.0.0-alpha.2-linux-{arch}.AppImage")
+        );
         assert!(command(Install::Other).is_none());
     }
 }

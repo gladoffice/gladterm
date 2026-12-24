@@ -259,7 +259,7 @@ impl Calls {
 }
 
 /// New events, what the calls in them do and queued prompts.
-type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
+pub(crate) type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 
 fn claude_home() -> Option<PathBuf> {
     env::var_os("CLAUDE_CONFIG_DIR")
@@ -429,6 +429,11 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
             id: format!("{}{offset}", notice::ID),
             text: notice::shorten(&text),
         }
+    } else if role == "assistant" && row["isApiErrorMessage"] == true {
+        Event::Message {
+            id: format!("{}{offset}", notice::STATUS),
+            text: calls::clip(&text, calls::LINE),
+        }
     } else if role == "user" {
         Event::Submitted { text: Some(text) }
     } else {
@@ -475,7 +480,33 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String)> {
             .collect::<Vec<_>>()
             .join("\n"),
     };
+    let typed = (role == "user").then(|| notice::typed(&text)).flatten();
+    let text = typed.unwrap_or(text);
     (!text.is_empty()).then_some((role, text))
+}
+
+/// Read a transcript that grows by some rows at a time, for tests of Chat.
+#[cfg(test)]
+pub(crate) fn replay(rows: &[serde_json::Value], step: usize) -> Vec<Batch> {
+    let home = tempfile::tempdir().unwrap();
+    let log = home.path().join("f00.jsonl");
+    let mut text = String::new();
+    let mut offset = 0;
+    rows.chunks(step)
+        .map(|rows| {
+            text.extend(rows.iter().map(|row| format!("{row}\n")));
+            std::fs::write(&log, &text).unwrap();
+            let stamp = Revision::new(&log.metadata().unwrap());
+            let claude = Claude {
+                session: log.clone(),
+                stamp,
+                log: log.clone(),
+                revision: Some(stamp),
+                status: "idle".into(),
+            };
+            claude.events(&mut offset).unwrap()
+        })
+        .collect()
 }
 
 #[cfg(test)]

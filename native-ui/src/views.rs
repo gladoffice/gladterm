@@ -27,6 +27,7 @@ mod markdown;
 pub(crate) use instances::{editor_views, files_views, git_views};
 mod media;
 mod multi;
+pub(crate) use multi::Batch;
 mod navigation;
 mod order;
 mod outline;
@@ -50,6 +51,7 @@ use gpui::{
     UniformListScrollHandle, div, prelude::*, px, rgb, uniform_list,
 };
 use std::{
+    borrow::Cow,
     cell::Cell,
     collections::HashMap,
     path::{Path, PathBuf},
@@ -774,7 +776,39 @@ pub(crate) fn document_name(file: Option<&Path>) -> String {
 }
 
 pub(crate) fn display_path(path: &Path) -> String {
-    path.to_string_lossy().replace(char::is_control, "�")
+    let name = path.to_string_lossy().replace(char::is_control, "�");
+    mark_directions(&name).into_owned()
+}
+
+/// Shows the invisible characters that change the direction of text, which can
+/// make code or a file name read differently from what it is. Letters keep their
+/// own direction. Use this only for drawing. A mark has as many bytes as its
+/// character, so byte ranges fit both texts.
+pub(crate) fn mark_directions(text: &str) -> Cow<'_, str> {
+    let mark = |c| match c {
+        '\u{61c}' => '¤',
+        '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => '⇄',
+        c => c,
+    };
+    if text.is_ascii() || text.chars().all(|c| mark(c) == c) {
+        return text.into();
+    }
+    text.chars().map(mark).collect()
+}
+
+#[test]
+fn direction_marks_keep_letters_and_byte_ranges() {
+    let plain = "let שלום = \"مرحبا\"; // 中文 e\u{301} 👨\u{200d}👩";
+    assert!(matches!(mark_directions(plain), Cow::Borrowed(p) if p == plain));
+    let hidden = "a\u{202e}b\u{2066}ש\u{200f}\u{61c}ب\u{2069}";
+    let shown = mark_directions(hidden);
+    assert_eq!(shown, "a⇄b⇄ש⇄¤ب⇄");
+    let starts = |s: &str| s.char_indices().map(|(at, _)| at).collect::<Vec<_>>();
+    assert_eq!(starts(&shown), starts(hidden));
+    assert_eq!(
+        filename(Path::new("/a/photo\u{202e}gpj.sh")),
+        "photo⇄gpj.sh"
+    );
 }
 
 fn status_bar(ui: UiColors, cx: &gpui::App) -> Div {

@@ -393,7 +393,7 @@ impl Views {
         let label = source
             .repo
             .as_ref()
-            .and_then(|r| Some(r.items[source.patch?].path.clone()));
+            .and_then(|r| Some(mark_directions(&r.items[source.patch?].path).into_owned()));
         bar.when(
             source.patch.is_none() && source.branches.is_none() && source.repo.is_some(),
             |bar| {
@@ -519,11 +519,12 @@ impl Views {
                                     'D' | 'U' => ui.error,
                                     _ => ui.link,
                                 };
+                                let path = mark_directions(&item.path).into_owned();
                                 let hint = if item.blocked {
                                     let advice = tr("Use Git in the terminal for this repository.");
-                                    format!("{}\n{advice}", item.path)
+                                    format!("{path}\n{advice}")
                                 } else {
-                                    item.path.clone()
+                                    path.clone()
                                 };
                                 row.hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(hint))
@@ -531,13 +532,7 @@ impl Views {
                                     .child(
                                         div().text_color(rgb(tone)).child(item.status.to_string()),
                                     )
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .flex_1()
-                                            .truncate()
-                                            .child(item.path.clone()),
-                                    )
+                                    .child(div().min_w_0().flex_1().truncate().child(path))
                                     .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(stage_button(index, item.group, ui, cx))
                                     })

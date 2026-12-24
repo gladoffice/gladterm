@@ -20,7 +20,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 使用[Nix flakes](docs/linux-release.md#run-or-install-with-nix)时，运行`nix run github:gladoffice/gladterm`即可试用，运行`nix profile add github:gladoffice/gladterm`即可安装。两种方式都使用已经发布的Linux二进制文件。
 
-**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
+**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 11和15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 
@@ -52,7 +52,7 @@ cargo build --release --locked
 
 点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框的顶部，可以查看后面仍在刷新的窗格。搜索和命令面板在独立窗口中打开，可以移到一旁。
 
-- 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**会话**和**Git**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。**文件**和**Git**的地址行写明所在的电脑、文件夹和分支，点击电脑图标可[同时更换两者的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)。
+- 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**会话**、**Git**和**收件箱**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。**文件**和**Git**的地址行写明所在的电脑、文件夹和分支，点击电脑图标可[同时更换两者的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
 
 在Mac上，这些快捷键大多用Command代替Ctrl，例如按**Command+N**打开新窗口。**Ctrl+Tab**保持不变。不同的按键请查看[macOS键盘表](docs/macos.md#keyboard)。
@@ -167,7 +167,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
-启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode。其他[ACP智能体](docs/acp-agents.md)排在下方。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
+启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode，其他已安装的智能体排在下方。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择**在终端打开**或**在对话中打开（ACP）**。按**Ctrl+Shift+P**打开命令面板也能找到这两项。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
 [会话列表](docs/guide/workspace.md#sessions-and-inbox)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 
@@ -181,7 +181,7 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上，点击**OpenCode**。右键点击可选择对话 | `./gladterm run opencode --acp` |
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
 

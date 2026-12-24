@@ -59,7 +59,7 @@ Return 1–64 rows of the four kinds above. Use one nonempty printable line of a
 
 ## Lua environment and trust
 
-The [restricted script host](../../shared/lua_script.rs) runs dock, hook and adapter Lua. It accepts UTF-8 Lua 5.4 source up to 256 KiB. Each state has an 8 MiB Lua heap. Loading and each call get roughly two million VM instructions or 100 ms, checked every 1,000 instructions. Keep callbacks short. A hook cannot interrupt a running C function. Host allocations live outside the Lua heap. In-process faults can affect the desktop.
+The [restricted script host](../../shared/lua_script.rs) runs dock, hook and adapter Lua. It accepts UTF-8 Lua 5.4 source up to 256 KiB. Each state has an 8 MiB Lua heap. Loading and each call get roughly two million VM instructions or 100 ms of processor time, checked every 1,000 instructions. Keep callbacks short. A hook cannot interrupt a running C function. Host allocations live outside the Lua heap. In-process faults can affect the desktop.
 
 Available globals are `assert`, `error`, `ipairs`, `next`, `pairs`, `select`, `tonumber`, `tostring`, `type`, `math`, `utf8` and trimmed `string` and `table`. `string.find` searches literal bytes. There is no `string.match`, `gmatch`, `gsub`, `dump`, `table.move`, `pcall`, `xpcall`, coroutine, module loading, user metatable setup, file, process or network API.
 

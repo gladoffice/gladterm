@@ -46,7 +46,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/edit/segment.rs`, `editor/fold.rs` | `file_moves.py`, `file_segments.py`, `file_folds.py`, `git_source.py` |
 | Commands `gladterm GROUP COMMAND` and permissions of agents | [definitions](control/src/commands/), [rules](control/src/permission.rs), [service](src/commands/), [window](native-ui/src/tabs/control/), [reference](docs/commands.md) | `cargo test --manifest-path control/Cargo.toml`, `cli_*.py` |
 | Settings, keyboard actions and translations | [form layout](native-ui/settings.json), `theme.rs`, `tabs/preferences/catalog.rs`, [actions](control/src/lib.rs), [catalogs](native-ui/locales/) | `preferences.py`, `settings_search.py`, `language.py` |
-| Update notices | `update.rs`, `tabs/updates.rs`, `platform/install.rs` | `updates.py` |
+| Update notices | `update.rs`, `tabs/updates.rs`, `platform/install.rs` | `updates.py`, [all package formats](.github/workflows/updates.yml) |
 | Website and published guides | [site development](site/README.md), [guide sources](docs/guide/), [Chromium tests](site/tests/) | From `site/`, run `bun run build` then `bun run test` |
 
 ### Reproduce a report

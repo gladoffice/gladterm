@@ -281,7 +281,7 @@ class FileBrowser(ProjectDesktop):
     def test_a_click_keeps_files_in_front_of_an_editor_in_the_same_stack(self):
         with self.project_window():
             hover_panes()
-            click(300, 73)  # Editor
+            click(280, 73)  # Editor
             wait("Editor covers Files", lambda: not src_folder())
             click(28, 68)
             wait("Files in front", src_folder)
@@ -538,7 +538,7 @@ class FileBrowser(ProjectDesktop):
         target = sibling / "hello.txt"
         target.write_text("Another folder\n")
         with self.project_window():
-            address(f"~/{sibling.relative_to(Path.home())}")
+            address(f" ~/{sibling.relative_to(Path.home())}  ")
             wait("single sibling file", lambda: not file_visible(1))
             copy_path(0, target)
             click(20, 143)  # Back

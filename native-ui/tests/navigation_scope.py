@@ -66,7 +66,7 @@ def exercise(cli):
         files = [f["path"] for f in shown(folder)["files"] if f["path"] == "a.txt"]
         assert files == ["a.txt"]
         x("sleep", 0.6)  # The command returns before the new list is drawn.
-        click(920, 760)  # Stage the first changed file.
+        click(920, 768)  # Stage the first changed file.
         wait("staged", lambda folder=folder: staged(folder) == "a.txt")
         assert not any(staged(other) for other in places[i + 1 :])
         git(folder, "restore", "--staged", "a.txt")

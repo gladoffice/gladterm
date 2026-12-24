@@ -444,6 +444,43 @@ print(repr(result))
 """)
         self.wait_for(r"b'\x1b[3;17R\x1b[8;8;80t'", exited=True)
 
+    def test_more_queries_than_the_reply_queue_holds_leave_the_session_alone(self):
+        # The same bytes can come from a file that a person prints in a shell.
+        self.spawn(r"""
+import os, select, tty
+tty.setraw(0)
+os.write(1, b'\x1b[?2026h' + b'\x1b[c' * 100000 + b'\x1b[?2026l')
+result = b''
+while select.select([0], [], [], 0.5)[0]:
+    result += os.read(0, 65536)
+size = len(result)
+whole = size > 0 and result == b'\x1b[?6c' * (size // 5)
+os.write(1, b'\x1b[6n')
+print("whole" if whole else "cut", len(os.read(0, 100)) > 0)
+""")
+        self.wait_for("whole True", exited=True)
+
+    def test_output_below_fixed_rows_leaves_an_earlier_view_alone(self):
+        self.spawn(r"""
+import os, time
+print(*range(20), sep="\n", flush=True)
+while not os.path.exists("scrolled"):
+    time.sleep(0.02)
+print("\x1b[2;8r\x1b[8;1H" + "\n" * 9000 + "done", flush=True)
+input()
+""")
+        self.wait_for("19")
+        self.rpc("scroll", id=self.sid, delta=1)
+        view = self.wait_for("12")
+        # Typing would leave the earlier output.
+        mark = Path(self.path).with_name("scrolled")
+        self.addCleanup(mark.unlink)
+        mark.touch()
+        frame = self.rpc("poll", id=self.sid, after=view["seq"], wait=2000)
+        self.assertEqual((frame["offset"], frame["lines"][0]), (1, view["lines"][0]))
+        self.rpc("scroll", id=self.sid, delta=-1)
+        self.wait_for("done")
+
     def test_unclosed_synchronized_update_becomes_visible_without_more_output(self):
         self.spawn(r"""
 import os

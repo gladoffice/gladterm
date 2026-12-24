@@ -217,9 +217,9 @@ impl Tabs {
         let mut ids = local
             .iter()
             .map(|(key, page)| {
-                // The number belongs to a service that has been replaced.
-                let lost =
-                    page.view.instance != instance && resume && page.agent.conversation().is_some();
+                // The number belongs to a service that has been replaced. The new
+                // one uses it for another session.
+                let lost = page.view.instance != instance;
                 let id = asleep.by_ref().take(lost.into()).next();
                 (*key, id.unwrap_or(page.view.id))
             })

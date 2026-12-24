@@ -58,6 +58,7 @@ pub enum Action {
     ChatPath(PathBuf, usize, usize),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
+    OpenInbox,
     ZoomPane,
     Capture(gpui::EntityId),
     Open,
@@ -110,7 +111,7 @@ struct Start {
     parent: Option<u64>,
     /// Attach this session instead of starting a program.
     resume: Option<(u64, Access)>,
-    /// A launcher entry such as `claude` or `acp:opencode`.
+    /// A launcher entry such as `claude`, `acp:opencode` or `tui:opencode`.
     reader: Option<String>,
     /// Without it and without a reader, the user's shell. A reader passes it on
     /// to its program.
@@ -172,6 +173,10 @@ pub struct Tabs {
     vacant: bool,
     /// Panes came from another window, and this one has not drawn them yet.
     arriving: bool,
+    /// Whether the window has drawn once. Nothing watches the service before.
+    drawn: bool,
+    /// Whether this is the active window.
+    focused: bool,
     // Empty windows still belong to the service that owned their panes.
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
@@ -194,7 +199,10 @@ pub struct Tabs {
     last_tab: Option<u64>,
     keys: Rc<palette::Bindings>,
     docks: Docks,
+    incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
+    /// The alerts of the other hosts that this window watched before.
+    feeds: std::collections::HashMap<String, board::Activity>,
     messages: board::Messages,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
@@ -266,6 +274,8 @@ impl Tabs {
             temporary,
             vacant: true,
             arriving: false,
+            drawn: false,
+            focused: false,
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,
@@ -284,7 +294,9 @@ impl Tabs {
             last_tab: None,
             keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
+            incoming: None,
             board: None,
+            feeds: Default::default(),
             messages: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
@@ -325,6 +337,9 @@ impl Tabs {
         cx.observe_window_activation(window, |tabs, w, cx| {
             tabs.update_window_events(w, cx);
             let focused = w.is_window_active();
+            tabs.focused = focused;
+            tabs.note_inbox(w, cx);
+            tabs.read_visible(cx);
             tabs.changed(
                 "window.focused",
                 || serde_json::json!({ "focused": focused }),
@@ -338,6 +353,8 @@ impl Tabs {
             }
         })
         .detach();
+        cx.observe_global::<board::ReadAlerts>(Self::sync_read)
+            .detach();
         let owner = cx.weak_entity();
         window.on_window_should_close(cx, move |w, cx| {
             owner
@@ -639,8 +656,9 @@ impl Tabs {
             }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
+            Action::OpenInbox => self.open_inbox(window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
-            Action::Capture(view) => self.capture_view(view, cx),
+            Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
@@ -841,9 +859,9 @@ impl Tabs {
                     let (argv, events) = match &reader {
                         Some(plugin) => {
                             let (mut argv, events) =
-                                launcher::chat_command(plugin, launchers.as_deref())?;
+                                launcher::command(plugin, launchers.as_deref())?;
                             argv.append(&mut args);
-                            (argv, Some(events))
+                            (argv, events)
                         }
                         None => {
                             if args.is_empty()
@@ -855,7 +873,7 @@ impl Tabs {
                         }
                     };
                     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
-                    wire::Session::spawn(
+                    let mut session = wire::Session::spawn(
                         &path,
                         dims,
                         instance.as_deref(),
@@ -864,7 +882,12 @@ impl Tabs {
                         events.as_deref(),
                         cwd.as_deref(),
                     )
-                    .await
+                    .await?;
+                    session.launched = reader
+                        .as_deref()
+                        .and_then(launcher::terminal::resolve)
+                        .map(|(program, _)| program);
+                    Ok(session)
                 }
             }
         })
@@ -873,6 +896,8 @@ impl Tabs {
     // A disconnected tab retains only its local state. Re-open both sockets
     // against the original service and never replay pending input.
     fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The answer belongs to this tab, whichever is active by then.
+        let page = self.terminal().1.downgrade();
         let client = self.terminal().1.read(cx);
         let id = client.view.id;
         let access = client.view.access;
@@ -886,7 +911,7 @@ impl Tabs {
         cx.spawn_in(window, async move |this, cx| {
             let result = join.await;
             let _ = this.update_in(cx, |tabs, w, cx| {
-                tabs.terminal().1.update(cx, |client, cx| match result {
+                let _ = page.update(cx, |client, cx| match result {
                     Ok(session) => {
                         let (view, frame, updates) = session.start(cx.background_executor());
                         client.view = view;
@@ -923,6 +948,7 @@ impl Tabs {
 
     // Keep input suspended until the service processes all preceding commands.
     fn change_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.terminal().1.downgrade();
         let view = &self.terminal().1.read(cx).view;
         let next = if view.watching() {
             Access::Control
@@ -944,7 +970,9 @@ impl Tabs {
                     Ok(answer) => answer,
                     Err(e) => return tabs.finish_pending(Some(Panel::Error(e)), window, cx),
                 };
-                let client = tabs.terminal().1.clone();
+                let Some(client) = page.upgrade() else {
+                    return tabs.finish_pending(None, window, cx);
+                };
                 client.update(cx, |page, cx| {
                     page.view.access = next;
                     // A local watcher first learns about managed events on claim.
@@ -1205,6 +1233,7 @@ impl Client {
                 .map(|(path, plugin)| (super::feed::Location::Local(path), plugin))
         };
         let directory = session.directory.take();
+        let launched = session.launched;
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         cx.on_release(|this, cx| {
@@ -1234,6 +1263,7 @@ impl Client {
             frame: frame.into(),
             chat: None,
             acp_offer: None,
+            launched,
             menu: None,
             feed: None,
             mode: if restore_chat {

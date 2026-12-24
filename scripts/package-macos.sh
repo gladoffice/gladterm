@@ -48,7 +48,7 @@ out=$PWD/target/dist
 mkdir -p "$out"
 work=$(mktemp -d "$out/build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-app=$work/GladTerm/GladTerm.app
+app=$work/GladTerm.app
 bin=$app/Contents/MacOS
 res=$app/Contents/Resources
 mkdir -p "$bin" "$res/licenses"
@@ -75,12 +75,9 @@ if [[ $desktop ]]; then
         --example syntax_notices >> "$res/licenses/THIRD-PARTY-LICENSES.txt"
 fi
 
-# Fill the open middle of the logo.
 icon=$work/GladTerm.iconset
 mkdir "$icon"
-sed 's|</title>|&<rect x="1" y="1" width="14" height="14" fill="#0C1320"/>|' \
-    assets/gladterm.svg > "$work/icon.svg"
-osascript -l JavaScript packaging/macos/icon.js "$work/icon.svg" "$icon"
+osascript -l JavaScript packaging/macos/icon.js assets/gladterm.svg "$icon"
 iconutil -c icns -o "$res/GladTerm.icns" "$icon"
 
 plist=$app/Contents/Info.plist
@@ -105,34 +102,5 @@ if grep -rlF -e "$HOME/" -e "$PWD/" "$app"; then
     exit 1
 fi
 
-# Without an Apple Developer identity, sign ad hoc. Apple silicon requires it.
-sign() {
-    if [[ -n ${GLADTERM_SIGN_IDENTITY:-} ]]; then
-        codesign --force --options runtime --timestamp \
-            --entitlements packaging/macos/entitlements.plist --sign "$GLADTERM_SIGN_IDENTITY" "$1"
-    else
-        codesign --force --sign - "$1"
-    fi
-}
-for file in "$bin"/*; do
-    if [[ ${file##*/} != gladterm ]]; then sign "$file"; fi
-done
-sign "$app" # Signs the main executable and seals the resources.
-codesign --verify --deep --strict "$app"
-
-ln -s /Applications "$work/GladTerm/Applications"
-# Another program, such as a virus scan, can briefly keep the new volume busy.
-for try in 1 2 3; do
-    if hdiutil create -ov -volname GladTerm -srcfolder "$work/GladTerm" -fs HFS+ -format UDZO \
-        "$work/$name.dmg"; then break; fi
-    if [[ $try == 3 ]]; then exit 1; fi
-    sleep 10
-done
-if [[ -n ${GLADTERM_NOTARY_PROFILE:-} ]]; then
-    xcrun notarytool submit "$work/$name.dmg" --keychain-profile "$GLADTERM_NOTARY_PROFILE" --wait
-    xcrun stapler staple "$work/$name.dmg"
-fi
-cd "$work"
-shasum -a 256 "$name.dmg" > "$name.dmg.sha256"
-mv -- "$name.dmg" "$name.dmg.sha256" "$out/"
+scripts/macos-image.sh "$app" "$out/$name.dmg"
 echo "Local preview at $out/$name.dmg"

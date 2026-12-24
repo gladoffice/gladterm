@@ -10,6 +10,8 @@ use std::{
     path::Path,
 };
 
+#[path = "approvals.rs"]
+mod approvals;
 #[path = "journal_format.rs"]
 mod format;
 pub use format::{LIMIT, LINE};
@@ -120,13 +122,19 @@ fn starts_turn(name: &str, row: &Value, last: &mut Option<String>) -> io::Result
         if last.as_deref() == Some(current) {
             return Ok(false);
         }
+        // A command can end after its turn did, and a review reports its start
+        // before its turn. Neither begins a turn.
+        if last.is_some() && name.starts_with("item/") {
+            return Ok(false);
+        }
         if last.is_some() && name != "turn/started" {
             return Err(Error::other("Out-of-order Codex turn. Check Terminal."));
         }
         *last = Some(current.to_owned());
         return Ok(true);
     }
-    Ok(name == "submitted")
+    // Claude also submits the results of its background tasks.
+    Ok(name == "submitted" && row["notice"].is_null())
 }
 
 fn permission(name: &str, row: &Value, pending: &mut HashSet<String>) -> io::Result<()> {
@@ -162,9 +170,12 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     let next: Value = serde_json::from_slice(submit)?;
     let mut previous_base = 0u64;
     let mut prompts = 0usize;
+    // Turns that background tasks start count here, but not as prompts.
+    let mut turns = 0usize;
     let mut status = None;
     let mut turn: Option<String> = None;
     let mut pending = HashSet::new();
+    let mut claude = approvals::Approvals::default();
     let mut messages = BTreeMap::<String, (usize, BTreeMap<u64, bool>)>::new();
     let mut closed = Vec::<String>::new();
     let mut cut = None;
@@ -187,23 +198,26 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
             }
         }
 
-        if starts_turn(name, &row, &mut turn)? {
-            // A submission settles every Claude request, so track only approvals
-            // with an ID here.
+        // A prompt settles every Claude request, but a background task does not.
+        claude.apply(&row);
+        let prompt = starts_turn(name, &row, &mut turn)?;
+        if prompt || name == "submitted" {
             if cut.is_none()
                 && offset >= old.len() - KEEP
                 && pending.is_empty()
+                && claude.is_empty()
                 && messages.is_empty()
             {
                 cut = Some((offset, prompts, status.take(), closed.clone()));
             }
             prompts = prompts
-                .checked_add(1)
+                .checked_add(prompt.into())
                 .ok_or_else(|| Error::other("Too many Chat turns"))?;
+            turns += 1;
             // A hook can be lost, and Esc ends a reply without its final batch.
             // Like the Chat reader, accept late batches for one more turn.
             messages.retain(|key, (opened, _)| {
-                let open = prompts < *opened + 2;
+                let open = turns < *opened + 2;
                 if !open {
                     closed.push(key.clone());
                 }
@@ -241,7 +255,7 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 };
                 let (_, batches) = messages
                     .entry(key.to_owned())
-                    .or_insert_with(|| (prompts, BTreeMap::new()));
+                    .or_insert_with(|| (turns, BTreeMap::new()));
                 if batches.insert(index, done).is_some() {
                     return Err(Error::other("Repeated Claude batch. Check Terminal."));
                 }
@@ -258,8 +272,14 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     if next["event"] == "turn/started" && turn.as_deref() == Some(id(&next["turnId"])?) {
         return Ok(None);
     }
+    claude.apply(&next);
     let Some((drop, prompts, status, closed)) = cut.or_else(|| {
-        (pending.is_empty() && messages.is_empty()).then_some((old.len(), prompts, status, closed))
+        (pending.is_empty() && claude.is_empty() && messages.is_empty()).then_some((
+            old.len(),
+            prompts,
+            status,
+            closed,
+        ))
     }) else {
         return Ok(None);
     };

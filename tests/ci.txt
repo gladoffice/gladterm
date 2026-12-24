@@ -1,6 +1,7 @@
 # Every end-to-end test that CI runs, one command per line after its usual seconds.
 # tests/ci.py spreads the lines over the runners by these times. A rough value is fine.
 13 tests/run.sh tests.test_daemon tests.test_acp tests.test_startup
+60 tests/run.sh tests.test_stress
 4 tests/run.sh tests.test_grid tests.test_window
 2 tests/chat-shell.sh
 1 tests/completion-bash.sh
@@ -39,6 +40,7 @@
 50 native-ui/tests/run.sh native-ui/tests/resume_agents.py
 94 native-ui/tests/run.sh native-ui/tests/panes.py
 2 native-ui/tests/run.sh native-ui/tests/session_panes.py
+39 native-ui/tests/run.sh native-ui/tests/board.py
 6 native-ui/tests/run.sh native-ui/tests/dock_splits.py
 6 native-ui/tests/run.sh native-ui/tests/automation.py
 3 native-ui/tests/run.sh native-ui/tests/cli_window.py
@@ -82,6 +84,7 @@
 9 native-ui/tests/run.sh native-ui/tests/startup.py
 7 native-ui/tests/run.sh native-ui/tests/launch_menu.py
 2 native-ui/tests/run.sh native-ui/tests/launch_acp.py
+4 native-ui/tests/run.sh native-ui/tests/launch_acp.py --terminal
 2 native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
 1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi
@@ -97,6 +100,7 @@
 21 native-ui/tests/run.sh native-ui/tests/appearance.py
 6 native-ui/tests/run.sh native-ui/tests/opacity.py
 4 native-ui/tests/run.sh native-ui/tests/drag_tabs.py
+40 native-ui/tests/run.sh native-ui/tests/file_drop.py
 17 native-ui/tests/run.sh native-ui/tests/language.py
 10 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 5 native-ui/tests/run.sh native-ui/tests/file_icons.py
@@ -139,3 +143,9 @@
 5 native-ui/tests/run.sh native-ui/tests/panel_close.py
 4 native-ui/tests/run.sh native-ui/tests/window_actions.py
 2 native-ui/tests/run.sh native-ui/tests/window_title.py
+40 native-ui/tests/run.sh native-ui/tests/host_storm.py
+35 native-ui/tests/run.sh native-ui/tests/plugin_stress.py
+100 native-ui/tests/run.sh native-ui/tests/long_life.py
+12 native-ui/tests/run.sh native-ui/tests/full_disk.py
+30 native-ui/tests/run.sh native-ui/tests/hosts.py
+15 native-ui/tests/run.sh native-ui/tests/remote.py

@@ -2,7 +2,7 @@
 //! or allocate a texture as tall as the scrollback.
 use super::{Client, Frame, Metrics, Preferences, Run, blocks::Symbol, layout};
 use crate::{
-    capture::{Glyphs, Png, blend, color},
+    capture::{Glyphs, Png, Scale, blend, color},
     platform::{files::Place, text::Rasterizer},
     theme::library::Terminal,
     wire::Capture,
@@ -23,12 +23,14 @@ impl Client {
     }
 
     /// Save the screen, even of a background tab. `all` adds every retained row.
+    /// Also returns the factor of the picture, `scale` or less.
     pub(crate) fn capture(
         &mut self,
         place: Place,
         all: bool,
+        scale: Scale,
         cx: &mut Context<Self>,
-    ) -> Task<Result<PathBuf>> {
+    ) -> Task<Result<(PathBuf, f32)>> {
         let prefs = cx.global::<Preferences>();
         let style = Style {
             metrics: self.grid.metrics,
@@ -52,13 +54,16 @@ impl Client {
             } else {
                 None
             };
-            style.save(&place, frame, history).await.map_err(|e| {
-                if e.to_string().starts_with("unknown variant `capture`") {
-                    anyhow::Error::msg(OLD_SERVICE)
-                } else {
-                    e
-                }
-            })
+            style
+                .save(&place, frame, history, scale)
+                .await
+                .map_err(|e| {
+                    if e.to_string().starts_with("unknown variant `capture`") {
+                        anyhow::Error::msg(OLD_SERVICE)
+                    } else {
+                        e
+                    }
+                })
         })
     }
 }
@@ -77,7 +82,8 @@ impl Style {
         place: &Place,
         frame: Frame,
         mut history: Option<Capture>,
-    ) -> Result<PathBuf> {
+        scale: Scale,
+    ) -> Result<(PathBuf, f32)> {
         let rows = if history.is_some() {
             frame.rows.saturating_add(frame.history)
         } else {
@@ -98,8 +104,14 @@ impl Style {
                 pages.push(page);
             }
         }
-        let width = frame.cols as u32 * self.metrics.cw as u32;
-        let height = rows as u32 * self.metrics.ch as u32;
+        let size = |scale: Scale| {
+            (
+                frame.cols as u32 * scale.pixels(self.metrics.cw),
+                rows as u32 * scale.pixels(self.metrics.ch),
+            )
+        };
+        let scale = scale.fit(size);
+        let (width, height) = size(scale);
         if history.is_none() {
             pages.push(frame);
         }
@@ -107,25 +119,32 @@ impl Style {
         let mut writer = file.writer(width, height)?;
         let mut stream = writer.stream_writer()?;
         for page in &pages {
-            self.render(page, &mut stream)?;
+            self.render(page, scale, &mut stream)?;
         }
         stream.finish()?;
         writer.finish()?;
-        file.save()
+        Ok((file.save()?, scale.factor()))
     }
 
-    fn render(&self, frame: &Frame, stream: &mut impl Write) -> Result<()> {
+    fn render(&self, frame: &Frame, scale: Scale, stream: &mut impl Write) -> Result<()> {
         // Both caches are local to one page, independent of the window's GPU atlas.
         let text = WindowTextSystem::new(self.text.clone());
-        let mut glyphs = Glyphs::new(self.raster.clone());
-        let m = self.metrics;
-        let (cw, ch) = (m.cw as u32, m.ch as u32);
+        let mut glyphs = Glyphs::new(self.raster.clone(), scale);
+        let (cw, ch) = (scale.pixels(self.metrics.cw), scale.pixels(self.metrics.ch));
+        // Lay out in units of the window, with cells of whole pixels.
+        let m = Metrics {
+            font: self.metrics.font,
+            cw: scale.snap(self.metrics.cw),
+            ch: scale.snap(self.metrics.ch),
+        };
+        let factor = scale.factor();
+        let stroke = scale.pixels(1.);
         let mut row = RgbImage::new(frame.cols as u32 * cw, ch);
         for (number, runs) in frame.lines.iter().enumerate() {
             for pixel in row.pixels_mut() {
                 *pixel = color(self.theme.background.0);
             }
-            self.images(frame, number, true, &mut row);
+            self.images(frame, number, true, cw as usize, &mut row);
             for Run(x, chars, fg, bg, flags, cells, slots) in runs.iter() {
                 ensure!(
                     *x <= frame.cols && *cells <= frame.cols - *x,
@@ -146,27 +165,26 @@ impl Style {
                     }
                 }
                 if let Some(symbol) = Symbol::parse(chars, *cells) {
-                    let cell =
-                        Bounds::new(point(px(start as f32), px(0.)), size(px(m.cw), px(m.ch)));
+                    let cell = Bounds::new(point(px(0.), px(0.)), size(px(m.cw), px(m.ch)));
                     symbol.rectangles(cell, |r| {
-                        let round = |v| f32::from(v).round() as u32;
+                        let round = |v| scale.pixels(f32::from(v));
                         for y in round(r.top())..round(r.bottom()) {
                             for x in round(r.left())..round(r.right()) {
-                                row.put_pixel(x, y, ink);
+                                row.put_pixel(start + x, y, ink);
                             }
                         }
                     });
                 } else if !chars.trim().is_empty() {
                     let line = layout::shape(&self.face, m, chars, *flags, *cells, &text);
-                    let baseline = (m.ch + f32::from(line.ascent - line.descent)) * 0.5;
+                    let baseline = (m.ch + f32::from(line.ascent - line.descent)) * 0.5 * factor;
                     for run in &line.runs {
                         for glyph in run.glyphs.iter() {
                             glyphs.paint(
                                 &mut row,
                                 start..end,
                                 (
-                                    start as f32 + f32::from(glyph.position.x),
-                                    baseline + f32::from(glyph.position.y),
+                                    start as f32 + f32::from(glyph.position.x) * factor,
+                                    baseline + f32::from(glyph.position.y) * factor,
                                 ),
                                 run.font_id,
                                 line.font_size,
@@ -177,22 +195,23 @@ impl Style {
                     }
                 }
                 for x in start..end {
-                    if flags & 4 != 0 {
-                        row.put_pixel(x, ch - 2, ink);
-                    }
-                    if flags & 8 != 0 {
-                        row.put_pixel(x, ch / 2, ink);
+                    for y in 0..stroke {
+                        if flags & 4 != 0 {
+                            row.put_pixel(x, ch - 2 * stroke + y, ink);
+                        }
+                        if flags & 8 != 0 {
+                            row.put_pixel(x, ch / 2 + y, ink);
+                        }
                     }
                 }
             }
-            self.images(frame, number, false, &mut row);
+            self.images(frame, number, false, cw as usize, &mut row);
             stream.write_all(row.as_raw())?;
         }
         Ok(())
     }
 
-    fn images(&self, frame: &Frame, number: usize, below: bool, row: &mut RgbImage) {
-        let cw = self.metrics.cw as usize;
+    fn images(&self, frame: &Frame, number: usize, below: bool, cw: usize, row: &mut RgbImage) {
         let ch = row.height() as usize;
         for p in &frame.terminal.images {
             let y = number as i64 - i64::from(p.y);
@@ -227,6 +246,51 @@ impl Style {
                         bytes[at + 3],
                     );
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_join_and_lines_stay_visible_at_every_factor() {
+        let prefs = Preferences::default();
+        let raster = crate::platform::text::rasterizer();
+        let text = Arc::new(TextSystem::new(raster.clone()));
+        crate::fonts::register(&text).unwrap();
+        let style = Style {
+            metrics: Metrics::new(14.),
+            theme: prefs.terminal(),
+            face: crate::fonts::Face::Terminal.font(&prefs),
+            text,
+            raster,
+        };
+        let (ink, back) = (0xffffff, 0x10151e);
+        let run =
+            |x, text: &str, flags, cells| Run(x, text.into(), ink, back, flags, cells, [None; 2]);
+        let mut frame = super::super::tests::frame();
+        let blocks: Vec<_> = (0..6).map(|x| run(x, "█", 0, 1)).collect();
+        frame.lines = vec![
+            blocks.clone().into(),
+            blocks.into(),
+            vec![run(0, "      ", 4 | 8, 6)].into(),
+        ];
+        for factor in [1., 1.25, 1.5, 1.75, 2., 3.] {
+            let scale = Scale::new(factor);
+            let (width, height) = (6 * scale.pixels(8.), scale.pixels(18.));
+            let mut bytes = vec![];
+            style.render(&frame, scale, &mut bytes).unwrap();
+            let picture = RgbImage::from_raw(width, 3 * height, bytes).unwrap();
+            for (x, y, pixel) in picture.enumerate_pixels() {
+                let stroke = scale.pixels(1.);
+                let y = y as i32 - 2 * height as i32;
+                let line = |top: u32| (top..top + stroke).contains(&(y as u32));
+                let inked = y < 0 || line(height / 2) || line(height - 2 * stroke);
+                let expected = color(if inked { ink } else { back });
+                assert_eq!(*pixel, expected, "{factor}: {x}, {y}");
             }
         }
     }

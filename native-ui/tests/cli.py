@@ -115,10 +115,12 @@ class Cli:
         return error["error"]
 
     def active(self):
-        return next(p["pane"] for p in self.json("pane", "list")["panes"] if p["active"])
+        return next(
+            p["pane"] for p in self.json("pane", "list")["panes"] if p["active"]
+        )
 
 
-def main(exercise, keep=True):
+def main(exercise, keep=True, start=(APP,)):
     """`keep=False` leaves the default question before a tab closes."""
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
@@ -137,7 +139,7 @@ def main(exercise, keep=True):
             wait("private service", control.is_socket)
             with closing(Connection(str(control))) as api:
                 shell = api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)
-                with window(shell["id"], cli=[APP]) as wid:
+                with window(shell["id"], cli=start) as wid:
                     exercise(Cli(api, wid))
         finally:
             daemon.terminate()

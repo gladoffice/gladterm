@@ -2,6 +2,16 @@
 name: Package for macOS
 on:
   workflow_call:
+    secrets:
+      MACOS_CERTIFICATE: {required: false}
+      MACOS_CERTIFICATE_PASSWORD: {required: false}
+      MACOS_NOTARY_KEY: {required: false}
+      MACOS_NOTARY_KEY_ID: {required: false}
+      MACOS_NOTARY_ISSUER: {required: false}
+    outputs:
+      notarized:
+        description: Whether Apple notarized the images
+        value: ${{ jobs.package.outputs.notarized }}
 
 permissions:
   contents: read
@@ -9,7 +19,9 @@ permissions:
 jobs:
   package:
     runs-on: macos-15-intel
-    timeout-minutes: 180
+    timeout-minutes: 240
+    outputs:
+      notarized: ${{ steps.identity.outputs.notarized }}
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
@@ -21,42 +33,27 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-apple-darwin aarch64-apple-darwin
 
-      # Set these secrets to sign with a Developer ID. Without them the
-      # application is signed ad hoc and Gatekeeper asks before opening it.
+      # docs/macos.md lists the secrets. Without them the application is signed
+      # ad hoc and Gatekeeper asks before opening it.
       - name: Import the signing identity
+        id: identity
         env:
-          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
         run: |
-          if [[ -z $CERTIFICATE ]]; then
-            if [[ -n $IDENTITY$NOTARY_KEY ]]; then
-              echo 'Set MACOS_CERTIFICATE too.' >&2
-              exit 1
-            fi
-            exit 0
-          fi
-          : "${IDENTITY:?Set MACOS_SIGN_IDENTITY too}"
-          keychain=$RUNNER_TEMP/signing.keychain-db
-          secret=$(uuidgen)
-          security create-keychain -p "$secret" "$keychain"
-          security set-keychain-settings -lut 7200 "$keychain"
-          security unlock-keychain -p "$secret" "$keychain"
-          base64 -d <<< "$CERTIFICATE" > "$RUNNER_TEMP/identity.p12"
-          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/identity.p12"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$secret" "$keychain" > /dev/null
-          security default-keychain -s "$keychain"
-          echo "GLADTERM_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
-          if [[ -n $NOTARY_KEY ]]; then
-            echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-            xcrun notarytool store-credentials gladterm --key "$RUNNER_TEMP/notary.p8" \
-              --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
-            rm "$RUNNER_TEMP/notary.p8"
-            echo GLADTERM_NOTARY_PROFILE=gladterm >> "$GITHUB_ENV"
+          mkdir -m 700 "$RUNNER_TEMP/signing"
+          identity=$(scripts/macos-identity.sh "$RUNNER_TEMP/signing")
+          if [[ $identity ]]; then
+            echo "$identity" >> "$GITHUB_ENV"
+            echo notarized=true >> "$GITHUB_OUTPUT"
+            echo 'These macOS images are signed and notarized.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            message='These macOS images are NOT signed by a developer and NOT notarized. The secrets in docs/macos.md are not set.'
+            echo "::notice::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Package for both CPUs and test the native one
@@ -64,8 +61,21 @@ jobs:
           python3 scripts/version.py --check
           scripts/package-macos.sh x86_64
           scripts/package-macos.sh aarch64
-          tests/macos-app.sh target/dist/*-x86_64*.dmg
+          tests/macos-app.sh target/dist/*-x86_64*.dmg "$RUNNER_TEMP/icon.png"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gladterm-macos-icon
+          path: ${{ runner.temp }}/icon.png
+          retention-days: 7
+      - name: Remove the signing identity
+        if: always() && steps.identity.outputs.notarized
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/signing.keychain-db"
+          rm "$RUNNER_TEMP/signing/notary.p8"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # Keep a package that failed a check, to look into it. The job still fails.
+        if: ${{ !cancelled() }}
         with:
           name: gladterm-macos
           path: target/dist/*

@@ -25,7 +25,12 @@ pub struct Review {
     /// What to know besides the fields.
     pub detail: String,
     /// Labels and values. Only the label column can name a field.
+    /// Older helpers put everything into the detail.
+    #[serde(default)]
     pub fields: Vec<(String, String)>,
+    /// Older windows know only the detail. The new name makes them refuse a
+    /// request that they would show without its command.
+    #[serde(rename = "allowed", alias = "can_allow")]
     pub can_allow: bool,
 }
 

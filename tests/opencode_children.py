@@ -74,9 +74,9 @@ class OpenCodeChildren(AgentSession):
                 )
                 key = self.wait("permission", timeout=30)
                 request = self.command("inspect", key=key)["Review"]
-                self.assertTrue(request["can_allow"])
+                self.assertTrue(request["allowed"])
                 self.assertIn("OpenCode child session", request["detail"])
-                self.assertIn("printf child > accepted.txt", request["detail"])
+                self.assertIn("printf child > accepted.txt", json.dumps(request))
                 self.assertFalse(result.exists())
                 self.assertEqual(
                     self.command("decide", key=key, allow=True), "Accepted"

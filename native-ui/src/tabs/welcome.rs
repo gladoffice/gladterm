@@ -115,7 +115,8 @@ impl Logo {
     }
 }
 
-pub(super) fn workspace_actions(cx: &Context<Tabs>) -> gpui::Div {
+/// Without the button for the sidebar while that is open.
+pub(super) fn workspace_actions(sidebar: bool, cx: &Context<Tabs>) -> gpui::Div {
     let ui = crate::theme::Theme::get(cx).ui();
     let button = |id: &'static str, label: &'static str, icon: gpui::Div| {
         crate::button::button(id, label)
@@ -145,7 +146,7 @@ pub(super) fn workspace_actions(cx: &Context<Tabs>) -> gpui::Div {
             .hover(|s| s.bg(rgb(ui.accent_hover)))
             .on_click(cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::Open, w, cx))),
         )
-        .child(
+        .children((!sidebar).then(|| {
             button(
                 "welcome-sidebar",
                 tr("Show sidebar"),
@@ -154,6 +155,6 @@ pub(super) fn workspace_actions(cx: &Context<Tabs>) -> gpui::Div {
             .bg(rgb(ui.control))
             .text_color(rgb(ui.text))
             .hover(|s| s.bg(rgb(ui.hover)))
-            .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx))),
-        )
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx)))
+        }))
 }

@@ -6,10 +6,12 @@ use crate::{
     platform::files::{Inspect, MetadataExt, watch},
     plugin_paths::config_dir,
 };
+use futures_lite::future;
 use gpui::{App, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
+    time::Duration,
 };
 
 const FILES: [&str; 3] = ["settings.json", "keys.json", "acp.json"];
@@ -72,7 +74,17 @@ pub(crate) fn watch_settings(cx: &mut App) {
                 let _ = paths.try_send(next.clone());
                 watched = Some(next);
             }
-            if changes.recv().await.is_err() {
+            // Nothing reports the return of a folder that is gone.
+            let missing = watched.as_ref().is_some_and(HashSet::is_empty);
+            let changed = async { changes.recv().await.is_ok() };
+            let later = async {
+                if !missing {
+                    future::pending::<()>().await;
+                }
+                async_io::Timer::after(Duration::from_secs(5)).await;
+                true
+            };
+            if !future::or(changed, later).await {
                 break;
             }
             let now = cx.background_spawn(async { stamps() }).await;

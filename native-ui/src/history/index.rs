@@ -117,10 +117,12 @@ pub(super) struct Wanted {
 }
 
 impl Rows {
-    pub fn wanted(&self, target: &Target, cancelled: &AtomicBool) -> Vec<Wanted> {
+    /// The records that a search of a transcript of this length has to read.
+    pub fn wanted(&self, target: &Target, length: u64, cancelled: &AtomicBool) -> Vec<Wanted> {
         let mut wanted = vec![];
-        // An edit leads to the prompt before it.
-        let mut pending = false;
+        // An edit leads to the prompt before it. The newer text can start with
+        // one, and the search leaves out what it does not need.
+        let mut pending = self.range.end < length;
         let mut input = self.records.as_slice();
         while !cancelled.load(Ordering::Relaxed)
             && let Some(record) = Record::read(&mut input)
@@ -372,6 +374,8 @@ impl Builder {
         if !outdated(saved.as_ref(), stamp.length) {
             return None;
         }
+        // Without room only its place was saved. There may be room now.
+        let saved = saved.filter(|rows| !rows.range.is_empty());
         let from = saved.as_ref().map_or(0, |rows| rows.range.end);
         let mut rows = build(source.agent, file, from..stamp.length)?;
         let (old, new) = digests(file, from, rows.range.end).ok()?;

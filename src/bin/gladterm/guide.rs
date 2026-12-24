@@ -283,7 +283,12 @@ pub fn settings(request: settings::InLauncher) -> Result<Value, Failure> {
 pub fn shortcuts(request: shortcut::InLauncher) -> Result<Value, Failure> {
     let shortcut::InLauncher::Schema {} = request;
     let action = |spec: &gladterm_control::Spec| {
-        let rule = json!({"type": "string", "title": spec.title, "description": spec.detail});
+        let rule = json!({
+            "type": ["string", "array"],
+            "items": {"type": "string"},
+            "title": spec.title,
+            "description": spec.detail,
+        });
         (spec.action.id().to_owned(), rule)
     };
     let mut properties: Map<_, _> = Action::ALL.iter().map(action).collect();
@@ -292,7 +297,7 @@ pub fn shortcuts(request: shortcut::InLauncher) -> Result<Value, Failure> {
         schema: json!({
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "title": "GladTerm keys.json",
-            "description": "One key for each action, such as ctrl-shift-t. It needs Ctrl or Alt. An empty text removes the shortcut. Actions without an entry have their default keys.",
+            "description": "The key of each action, such as ctrl-shift-t, or a list of several keys. A key needs Ctrl or Alt. An empty text or list removes the shortcut. Actions without an entry have their default keys.",
             "type": "object",
             "properties": properties,
             "additionalProperties": false,
@@ -380,5 +385,6 @@ mod tests {
         let value = shortcuts(shortcut::InLauncher::Schema {}).unwrap();
         let known = value["schema"]["properties"].as_object().unwrap();
         assert_eq!(known.len(), Action::ALL.len() + 1);
+        assert_eq!(known["tab.new"]["type"], json!(["string", "array"]));
     }
 }

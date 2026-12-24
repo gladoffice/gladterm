@@ -19,11 +19,10 @@ use std::{
     cell::Cell,
     collections::{BTreeMap, HashMap, HashSet},
     fs,
-    io::{ErrorKind, Write},
+    io::ErrorKind,
     path::PathBuf,
     rc::Rc,
 };
-use tempfile::NamedTempFile;
 
 // Keep the file's entries verbatim so a save never drops one GladTerm cannot use.
 // An action has one key as a string or several as a list. Both can be empty.
@@ -420,12 +419,8 @@ impl Bindings {
     }
 
     fn persist(&mut self, updated: Self) -> Result<()> {
-        let path = Self::path()?;
-        let dir = path.parent().unwrap();
-        fs::create_dir_all(dir)?;
-        let mut f = NamedTempFile::new_in(dir)?;
-        f.write_all(&serde_json::to_vec_pretty(&updated.entries)?)?;
-        f.persist(path)?;
+        let data = serde_json::to_vec_pretty(&updated.entries)?;
+        crate::theme::write(&Self::path()?, &data, true)?;
         *self = updated;
         Ok(())
     }

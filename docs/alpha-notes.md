@@ -27,7 +27,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Drop files to open them.** Drag a file from your file manager onto a window to [open it in Editor](guide/workspace.md#browse-local-folders). A folder opens in Files. Terminals receive nothing.
 - **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
 - **Edit settings files with any program.** All windows apply changes of `settings.json`, `keys.json`, `acp.json` and color themes at once. A file with an error keeps the values in use and [shows the place](guide/configuration.md#changes-from-other-programs).
-- **Restart after an update.** **Settings → About** and `gladterm restart` start the installed version. A window comes back with its running sessions. The service first lists what it would end and waits for you, then the layout returns and saved agent conversations continue. See [what stays](guide/README.md#restart-after-an-update).
+- **Restart after an update.** **Settings → About** and the commands `gladterm restart window` and `gladterm restart service` start the installed version. A window comes back with its running sessions. The service first lists what it would end and waits for you, then the layout returns and saved agent conversations continue. See [what stays](guide/README.md#restart-after-an-update).
 - **Unplug a monitor safely.** On GNOME with Wayland, a maximized window no longer returns to a monitor that is gone when you restore its size.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
@@ -96,7 +96,7 @@ The release has an installer and a portable ZIP for Windows 11, each for x64 and
 - **It is new and hardly tried on real computers.** Automated tests ran only on GitHub's Windows Server, without a graphics card.
 - **An update keeps your sessions.** The installer [asks whether to keep or end them](windows.md#update).
 - **It does not run as administrator.** Use [`sudo` in a tab](windows.md#administrator-rights) instead.
-- **Some features are missing**, such as **Scroll select**, screenshots of an area, the color picker and GladTerm Daily. See what differs on the [desktop](windows.md#desktop) and the other [limitations](windows.md#limitations). There is no ARM64 package yet.
+- **Some features are missing**, such as **Scroll select**, screenshots of an area, the color picker and GladTerm Daily. See what differs on the [desktop](windows.md#desktop) and the other [limitations](windows.md#limitations).
 
 ### Speed and memory
 

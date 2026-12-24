@@ -7,6 +7,8 @@
         # starts, so no prompt has a mark either.
         Read = $function:PSConsoleHostReadLine
         Runs = $false
+        # Whether the prompt below has marked the line that is read now.
+        Marked = $false
         # Marks in the output of a command do not have it.
         Key = ';gladterm=' + [guid]::NewGuid().ToString('N')
     }
@@ -37,6 +39,7 @@
         if ($global:__gladterm.Read) {
             $out += "$escape]133;A$($global:__gladterm.Key)$end"
             $after = "$escape]133;B$end"
+            $global:__gladterm.Marked = $true
         }
         $global:LASTEXITCODE = $code
         # The original prompt can look at $? itself.
@@ -45,12 +48,23 @@
         $global:LASTEXITCODE = $code
         "$out$text$after"
     }
+    $global:__gladterm.Own = "$function:prompt"
     if ($global:__gladterm.Read) {
         function global:PSConsoleHostReadLine {
+            $mark = [char]27 + ']133;'
+            $end = $global:__gladterm.Key + [char]27 + '\'
+            # A profile or theme can replace the prompt. Then nothing marks the
+            # end of a command. A line that goes on has no new prompt either.
+            $lost = -not $global:__gladterm.Marked -and "$function:prompt" -ne $global:__gladterm.Own
+            $global:__gladterm.Marked = $false
+            if ($lost) {
+                $global:__gladterm.Runs = $false
+                [Console]::Write($mark + 'X' + $end)
+            }
             $line = & $global:__gladterm.Read
-            if ("$line".Trim()) {
+            if (-not $lost -and "$line".Trim()) {
                 $global:__gladterm.Runs = $true
-                [Console]::Write([char]27 + ']133;C' + $global:__gladterm.Key + [char]27 + '\')
+                [Console]::Write($mark + 'C' + $end)
             }
             $line
         }

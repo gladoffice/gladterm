@@ -411,7 +411,7 @@ fn scan(
     let rows = index.and_then(|index| index.load(source, &mut file));
     let mut wanted = vec![];
     if let Some(rows) = &rows {
-        wanted = rows.wanted(target, cancelled);
+        wanted = rows.wanted(target, end, cancelled);
         if wanted.is_empty() && rows.range == (0..end) {
             return Ok(true);
         }

@@ -13,7 +13,7 @@ use crate::{
 use gpui::{Context, Window};
 use std::{
     fs,
-    io::{ErrorKind, Write},
+    io::ErrorKind,
 };
 
 impl SettingsWindow {
@@ -102,9 +102,7 @@ impl Tabs {
         })?;
         if let Err(e) = self.change_keys(Bindings::reset, cx) {
             if let Some(bytes) = previous {
-                let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
-                file.write_all(&bytes)?;
-                file.persist(&path)?;
+                crate::theme::write(&path, &bytes, true)?;
             } else {
                 fs::remove_file(&path)?;
             }

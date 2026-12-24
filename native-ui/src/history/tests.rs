@@ -929,6 +929,50 @@ fn an_edit_of_the_indexed_part_is_found_when_the_transcript_grows() {
 }
 
 #[test]
+fn an_edit_after_the_indexed_part_leads_to_its_prompt() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let mut rows = vec![
+        json!({"type":"user","cwd":"/work","message":{"content":"Change the file"}}),
+        json!({"type":"assistant","cwd":"/work","message":{"content":"I start now"}}),
+    ];
+    let name = ".claude/projects/demo/s.jsonl";
+    log(home, name, &rows);
+    let target = Target::Related(Path::new("/work/a.rs"));
+    assert_eq!(same_with_index(home, &target).0.len(), 0);
+    rows.push(
+        json!({"type":"assistant","cwd":"/work","message":{"content":[
+        {"type":"tool_use","name":"Write","input":{"file_path":"/work/a.rs"}}]}}),
+    );
+    log(home, name, &rows);
+    assert_eq!(same_with_index(home, &target).0.len(), 1);
+}
+
+#[test]
+fn a_transcript_without_room_gets_its_whole_index_later() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |text: &str| json!({"type":"user","message":{"content":text}});
+    let mut rows = vec![said(&"early ".repeat(1000))];
+    let name = ".claude/projects/demo/s.jsonl";
+    log(home, name, &rows);
+    let source = || {
+        let claude = home.join(".claude");
+        let never = AtomicBool::new(false);
+        sources(Some(&claude), None, &never, &mut Report::default()).remove(0)
+    };
+    let mut full = Builder::open(home.join("index")).unwrap();
+    full.limit = 10;
+    full.update(&source()).unwrap();
+    assert!(index_files(home)[0].1.len() < 4096);
+    rows.push(said(&"later ".repeat(1000)));
+    log(home, name, &rows);
+    build(&home.join("index"), &[source()]);
+    let index = &index_files(home)[0].1;
+    assert!(index.windows(5).any(|part| part == b"early"));
+}
+
+#[test]
 fn broken_and_large_records_do_not_make_an_index_grow() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();

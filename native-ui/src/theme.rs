@@ -392,8 +392,16 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
     ui_text(cx) * (width / 16.)
 }
 
-/// Write a whole file or nothing.
+/// Write a whole file or nothing. A link stays, and its file changes.
 pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+    let linked;
+    let path = if path.is_symlink() {
+        linked = crate::platform::files::canonicalize(path)
+            .with_context(|| msg("Check permissions for {}", &[&path.display()]))?;
+        &linked
+    } else {
+        path
+    };
     let file = Preferences::stage(path, bytes)?;
     if replace {
         file.persist(path)?;
@@ -579,6 +587,23 @@ mod tests {
             p.background_opacity = value;
             assert_eq!(p.validate().is_ok(), (50..=100).contains(&value));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_file_changes_and_its_link_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, link) = (dir.path().join("dotfiles/a"), dir.path().join("a"));
+        fs::create_dir(dir.path().join("dotfiles")).unwrap();
+        fs::write(&file, "old").unwrap();
+        std::os::unix::fs::symlink("dotfiles/a", &link).unwrap();
+        write(&link, b"new", true).unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(fs::read(&file).unwrap(), b"new");
+        // Without its file nothing replaces the link.
+        fs::remove_file(&file).unwrap();
+        assert!(write(&link, b"new", true).is_err());
+        assert!(link.is_symlink());
     }
 
     #[test]

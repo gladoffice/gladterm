@@ -6,7 +6,6 @@ use resvg::{tiny_skia, usvg};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
     path::Path,
     sync::{Arc, LazyLock, RwLock},
 };
@@ -174,11 +173,8 @@ pub fn save_source(text: &str) -> Result<()> {
 }
 
 fn save(entries: Vec<Agent>) -> Result<()> {
-    let dir = crate::plugin_paths::config_dir()?;
-    fs::create_dir_all(&dir)?;
-    let mut file = tempfile::NamedTempFile::new_in(&dir)?;
-    file.write_all(&serde_json::to_vec_pretty(&entries)?)?;
-    file.persist(dir.join("acp.json"))?;
+    let path = crate::plugin_paths::config_dir()?.join("acp.json");
+    crate::theme::write(&path, &serde_json::to_vec_pretty(&entries)?, true)?;
     *SAVED.write().unwrap() = Ok(entries);
     Ok(())
 }

@@ -186,6 +186,7 @@ impl Activity {
             } else if let Some((at, state)) = shown {
                 // The result of the turn that a request covered until now.
                 let covered = !waits
+                    && state != State::Unknown
                     && last
                         .and_then(|a| a.event)
                         .is_some_and(|(of, was)| of == at && was != state);
@@ -1240,6 +1241,17 @@ mod tests {
             feed.accept(one(1, State::Ready, Some((9, result))));
             assert_eq!(feed.alerts[0].number, number);
         }
+    }
+
+    #[test]
+    fn an_answer_does_not_bring_back_the_message_of_its_question() {
+        let mut feed = Activity::default();
+        feed.accept(one(1, State::Blocked, Some((3, State::Blocked))));
+        feed.accept(one(1, State::Blocked, Some((5, State::Unknown))));
+        assert_eq!(feed.alerts[0].state, State::Blocked);
+        let number = feed.alerts[0].number;
+        feed.accept(one(1, State::Working, Some((5, State::Unknown))));
+        assert_eq!(feed.alerts[0].number, number);
     }
 
     #[test]

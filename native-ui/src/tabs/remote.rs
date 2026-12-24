@@ -68,12 +68,8 @@ pub(super) fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>>
 }
 
 fn persist(list: Vec<Host>) -> io::Result<Vec<Host>> {
-    let path = location()?;
-    let dir = path.parent().unwrap();
-    fs::create_dir_all(dir)?;
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer_pretty(&mut file, &list)?;
-    file.persist(path)?;
+    let data = serde_json::to_vec_pretty(&list)?;
+    crate::theme::write(&location()?, &data, true).map_err(io::Error::other)?;
     Ok(list)
 }
 

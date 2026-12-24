@@ -284,6 +284,17 @@ class Service(unittest.TestCase):
         self.cli("terminal", "run", "cd $env:SystemRoot", "--session", sid)
         place = self.get(sid)["current_directory"]
         self.assertEqual(place.lower(), os.environ["SystemRoot"].lower())
+        # A theme that starts later has a prompt without marks. No command may
+        # seem to run forever.
+        self.type(sid, "function prompt { 'mine> ' }")
+        for text in ("two", "three"):
+            until(
+                lambda: self.get(sid).get("shell") not in ("prompt", "running"),
+                "a shell without marks",
+                20,
+            )
+            self.type(sid, f"echo {text}")
+            self.wait_text(sid, f"\n{text}")
 
     def test_the_default_shell_is_the_new_powershell(self):
         self.check_powershell([], "pwsh")

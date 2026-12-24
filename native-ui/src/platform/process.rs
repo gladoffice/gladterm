@@ -46,10 +46,18 @@ pub fn adopt(_: &Child) -> io::Result<()> {
     Ok(())
 }
 
-/// Let the index work in the background.
-#[cfg(unix)]
+/// Let this thread work in the background.
+#[cfg(target_os = "linux")]
 pub fn lower_priority() {
     let _ = rustix::process::nice(10);
+}
+
+/// Let this thread work in the background. `nice` would slow down the whole
+/// process for good, and every program that it starts.
+#[cfg(target_os = "macos")]
+pub fn lower_priority() {
+    // SAFETY: This only changes the calling thread.
+    unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0) };
 }
 pub use system::{STDIN, working_directory};
 

@@ -1,5 +1,5 @@
 //! `gladterm search`
-use super::{FilePath, Reply, values::table};
+use super::{NO_MATCHES, FilePath, Reply, values::table};
 
 choices! {
     /// Part of the search window.
@@ -192,7 +192,7 @@ fn lines(out: &mut Vec<String>, at: &str, line: usize, text: &str, around: [&[St
 
 fn notices(out: &mut Vec<String>, truncated: bool, skipped: usize) {
     if out.is_empty() {
-        out.push("No matches.".into());
+        out.push(NO_MATCHES.into());
     }
     if truncated {
         out.push("There are more matches. Refine the search or raise --limit.".into());

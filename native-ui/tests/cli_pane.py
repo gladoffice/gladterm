@@ -222,7 +222,7 @@ def close(cli, first):
     again = cli.json("pane", "attach", session, "--side", "down", "--size", "30%")
     assert again["session"] == session and cli.active() == first
     assert "already" in cli.fails(FAILED, "pane", "attach", session)
-    cli.fails(FAILED, "pane", "attach", 999)
+    cli.fails(MISSING, "pane", "attach", 999)
     cli.text("pane", "close", "--end", "--force", "--pane", again["pane"])
     assert again["pane"] not in panes(cli) and session not in sessions(cli)
 

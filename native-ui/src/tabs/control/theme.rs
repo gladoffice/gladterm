@@ -1,5 +1,5 @@
 //! `gladterm theme`
-use super::{Answer, Order};
+use super::{Answer, Order, settings::found};
 use crate::{
     tabs::{Tabs, preferences::Saved},
     theme::{
@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::Result;
 use gladterm_control::commands::{
-    Failure, Nothing,
+    Code, Failure, Nothing,
     theme::{
         Colors, Exported, Format, InWindow, Mode, Part, Source, ThemeColors, ThemeInfo, ThemeList,
         ThemeState,
@@ -104,10 +104,10 @@ pub(super) fn export_target(path: &Path, replace: bool) -> Result<(), Failure> {
     if replace || path.symlink_metadata().is_err() {
         return Ok(());
     }
-    Err(Failure::usage(format!(
-        "{} exists. Use --replace to overwrite it.",
-        path.display()
-    )))
+    Err(Failure::new(
+        Code::Failed,
+        format!("{} exists. Add --replace to overwrite it.", path.display()),
+    ))
 }
 
 /// The theme to import from a file with one or several.
@@ -460,8 +460,10 @@ impl Tabs {
                 name,
             } => {
                 // Foreign files can be large. Settings are read after the wait.
-                let read =
-                    cx.background_spawn(async move { exchange::read_colors(Path::new(&file.0)) });
+                let read = cx.background_spawn(async move {
+                    found(&file.0)?;
+                    exchange::read_colors(Path::new(&file.0)).map_err(|e| anyhow::anyhow!("{e:#}"))
+                });
                 let work = cx.spawn_in(w, async move |tabs, cx| {
                     let found = choose(read.await?, theme.as_deref(), |theme| &theme.name)?;
                     tabs.update_in(cx, |tabs, w, cx| {

@@ -1,5 +1,5 @@
 //! `gladterm search`
-use super::{Answer, Order};
+use super::{Answer, Order, settings::found};
 use crate::{
     file_index::manager::{self, Action as Index, Catalog},
     history::{self, Role},
@@ -975,7 +975,12 @@ impl Tabs {
 
 fn index(action: Index, cx: &mut Context<Tabs>) -> Result<Answer> {
     blocking(
-        move |cancelled| Ok(index_list(manager::apply(action, cancelled)?)),
+        move |cancelled| {
+            if let Index::Build(path, _) = &action {
+                found(&path.to_string_lossy())?;
+            }
+            Ok(index_list(manager::apply(action, cancelled)?))
+        },
         cx,
     )
 }

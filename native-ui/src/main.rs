@@ -941,7 +941,7 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
     let path = args.next().context(usage)?;
     if path == "--plugins" {
-        return plugins::command(&args.collect::<Vec<_>>());
+        plugins::finish(plugins::command(&args.collect::<Vec<_>>()));
     }
     #[cfg(target_os = "linux")]
     if path == "--notify" {
@@ -952,7 +952,7 @@ fn run() -> Result<()> {
         return views::check_svg();
     }
     if path == "--install-plugin" {
-        return plugins::install_piped(&args.collect::<Vec<_>>());
+        plugins::finish(plugins::install_piped(&args.collect::<Vec<_>>()));
     }
     let id = args
         .next_if(|arg| !arg.starts_with("--"))

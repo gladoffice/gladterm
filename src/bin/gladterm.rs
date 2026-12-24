@@ -36,8 +36,9 @@ mod skill;
 mod status;
 
 use gladterm_control::{
-    SocketFile, UnixStream, commands::Failure, exec, hand_over, private_dir, program_name,
-    spawn_service,
+    SocketFile, UnixStream,
+    commands::{Code, Failure},
+    exec, hand_over, lost_reply, private_dir, program_name, spawn_service,
 };
 use serde_json::{Value, json};
 use std::{
@@ -104,10 +105,43 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
 fn call(socket: &Path, request: Value) -> Result<Value> {
     let stream = connect(socket).map_err(|e| no_connection(socket, &e))?;
     let response = converse(stream, &request)?;
-    if let Some(reason) = response["error"].as_str() {
-        return Err(reason.into());
+    if let Some(e) = Failure::reply(&response) {
+        return Err(Failure::from(e).into());
     }
     Ok(response)
+}
+
+/// Like `call`, for requests that change nothing.
+fn read(socket: &Path, request: Value) -> Result<Value> {
+    call(socket, request).map_err(|e| unanswered(e).into())
+}
+
+/// Keep the code of an error, if it has one.
+fn or_code(e: Box<dyn std::error::Error>, code: Code) -> Failure {
+    match e.downcast::<Failure>() {
+        Ok(failure) => *failure,
+        Err(e) => Failure::new(code, e.to_string()),
+    }
+}
+
+fn failure(e: Box<dyn std::error::Error>) -> Failure {
+    or_code(e, Code::Failed)
+}
+
+fn wrong_arguments(e: Box<dyn std::error::Error>) -> Failure {
+    or_code(e, Code::Usage)
+}
+
+/// Without an answer to a question about the service, nothing has changed.
+fn unanswered(e: Box<dyn std::error::Error>) -> Failure {
+    let failure = failure(e);
+    if failure.code != Code::Unknown {
+        return failure;
+    }
+    Failure::new(
+        Code::Failed,
+        "The GladTerm service does not answer, so nothing was done. Try again.",
+    )
 }
 
 fn no_connection(socket: &Path, e: &io::Error) -> String {
@@ -124,26 +158,71 @@ fn converse(mut stream: UnixStream, request: &Value) -> Result<Value> {
     stream.set_write_timeout(timeout)?;
     let mut bytes = serde_json::to_vec(request)?;
     bytes.push(b'\n');
-    stream.write_all(&bytes)?;
+    let lost = |e| Failure::from(lost_reply(e));
+    stream.write_all(&bytes).map_err(lost)?;
     bytes.clear();
     BufReader::new(stream)
         .read_until(b'\n', &mut bytes)
-        .map_err(|e| format!("No service reply ({e}). Check gladterm list before retrying."))?;
+        .map_err(lost)?;
     if !bytes.ends_with(b"\n") {
-        return Err("Daemon disconnected. Check ./gladterm list before retrying.".into());
+        return Err(lost(io::ErrorKind::UnexpectedEof.into()).into());
     }
-    Ok(serde_json::from_slice(&bytes)?)
+    Ok(serde_json::from_slice(&bytes).map_err(|e| lost(e.into()))?)
 }
 
 fn overview(socket: &Path) -> Result<Value> {
-    call(socket, json!({"op":"overview"})).map_err(|e| {
+    read(socket, json!({"op":"overview"})).map_err(|e| {
         format!("Session overview unavailable. Check the service version on this host. {e}").into()
     })
 }
 
 fn session_id(s: &str) -> Result<u64> {
-    Ok(s.parse()
-        .map_err(|_| "Expected a numeric session ID. Use ./gladterm list.")?)
+    Ok(s.parse().map_err(|_| {
+        Failure::usage(format!(
+            "Expected a session number, not {s:?}. See gladterm list."
+        ))
+    })?)
+}
+
+/// Name the word that no command accepts. The full help would hide it.
+fn unknown(args: &[String]) -> Failure {
+    const HELP: &str = "Run gladterm --help.";
+    let (action, rest) = args.split_first().unwrap();
+    // The options of the commands that leave their other words to this.
+    let known: &[&str] = match action.as_str() {
+        "stop" | "join" | "-h" | "--help" => &[],
+        "list" => &["--details", "--json"],
+        "mobile" => &["--control"],
+        "serve" => &["--engine", "alacritty", "ghostty"],
+        "share" => &["--pipe"],
+        "close" if rest.is_empty() => {
+            return Failure::usage("gladterm close needs a session number. See gladterm list.");
+        }
+        "close" => {
+            return Failure::usage(format!("Unexpected {:?} after gladterm close ID.", rest[1]));
+        }
+        "--socket" => return Failure::usage(format!("--socket needs a path. {HELP}")),
+        option if option.starts_with('-') => {
+            return Failure::usage(format!("Unknown option {option:?}. {HELP}"));
+        }
+        path if path.ends_with(".lua") => {
+            return Failure::usage(format!(
+                "Unknown command {path:?}. Run a script with gladterm lua FILE or open it with gladterm edit FILE."
+            ));
+        }
+        path if path.contains(std::path::is_separator) || Path::new(path).exists() => {
+            return Failure::usage(format!(
+                "Unknown command {path:?}. Open a file or folder with gladterm edit PATH."
+            ));
+        }
+        _ => return Failure::usage(format!("Unknown command {action:?}. {HELP}")),
+    };
+    let wrong = rest.iter().find(|word| !known.contains(&word.as_str()));
+    // Otherwise a known word appears twice.
+    Failure::usage(match wrong.or(rest.last()) {
+        Some(word) => format!("Unexpected {word:?} after gladterm {action}. {HELP}"),
+        None => format!("gladterm {action} does not work like this. {HELP}"),
+    })
 }
 
 fn lock_runtime(path: &Path) -> io::Result<fs::File> {
@@ -666,12 +745,24 @@ fn run(args: &[String]) -> Result<()> {
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {
+            if let [op, ..] = rest
+                && !matches!(op.as_str(), "install" | "list" | "remove" | "replay")
+            {
+                return Err(Failure::usage(format!(
+                    "Unknown command plugin {op:?}. Run gladterm plugin --help."
+                ))
+                .into());
+            }
             let mut desktop = client(bin, "gpui")?;
             match rest {
                 [op, file] if op == "install" => {
                     // The file can change while the question is open.
-                    let text = commands::snapshot(file)
-                        .map_err(|e| format!("Cannot open {file} ({e})."))?;
+                    let text = commands::snapshot(file).map_err(|e| match e.kind() {
+                        io::ErrorKind::NotFound => {
+                            Failure::missing(format!("{file} does not exist."))
+                        }
+                        _ => Failure::new(Code::Failed, format!("Cannot open {file} ({e}).")),
+                    })?;
                     commands::permit_plugin(&socket, op, file)?;
                     desktop.args(["--install-plugin", file]).stdin(text);
                 }
@@ -695,7 +786,12 @@ fn run(args: &[String]) -> Result<()> {
                 {
                     name
                 }
-                _ => return Err("Use serve --engine alacritty or serve --engine ghostty".into()),
+                _ => {
+                    return Err(Failure::usage(
+                        "Use serve --engine alacritty or serve --engine ghostty",
+                    )
+                    .into());
+                }
             };
             check_volume(bin)?;
             if local {
@@ -705,7 +801,10 @@ fn run(args: &[String]) -> Result<()> {
             service.args(["--engine", engine]).arg(socket);
             Err(exec(&mut service).into())
         }
-        ("stop", []) if local => {
+        ("stop", []) if !local => {
+            Err(Failure::usage("gladterm stop works on the local service. Omit --socket.").into())
+        }
+        ("stop", []) => {
             let _shutdown = lock_runtime(&runtime)?;
             stop_idle(&socket)
         }
@@ -744,7 +843,7 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         ("list", []) => {
-            let response = call(&socket, json!({"op":"list"}))?;
+            let response = read(&socket, json!({"op":"list"}))?;
             for session in response["sessions"]
                 .as_array()
                 .ok_or("Missing session list")?
@@ -777,7 +876,33 @@ fn run(args: &[String]) -> Result<()> {
             print!("{}", gladterm_control::commands::overview());
             Ok(())
         }
-        _ => Err(HELP.into()),
+        _ => Err(unknown(args).into()),
+    }
+}
+
+#[test]
+fn an_unknown_word_is_named_without_the_whole_help() {
+    for (line, word) in [
+        ("nonsense", "nonsense"),
+        ("--bogus", "--bogus"),
+        ("./x.lua", "gladterm lua"),
+        ("folder/file", "gladterm edit"),
+        ("list --bogus", "--bogus"),
+        ("list --json --bogus", "--bogus"),
+        ("list --json --json", "--json"),
+        ("stop now", "now"),
+        ("mobile --contrl", "--contrl"),
+        ("close", "number"),
+        ("close 1 2", "\"2\""),
+        ("share", "share"),
+        ("serve --engine", "--engine"),
+        ("--socket", "path"),
+    ] {
+        let words: Vec<_> = line.split(' ').map(str::to_owned).collect();
+        let failure = unknown(&words);
+        assert_eq!(failure.code, Code::Usage, "{line}");
+        assert!(failure.message.contains(word), "{line}: {failure}");
+        assert!(failure.message.lines().count() == 1, "{line}: {failure}");
     }
 }
 

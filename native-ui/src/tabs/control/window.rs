@@ -1,6 +1,6 @@
 //! `gladterm window`
 use super::{
-    Answer, Order, Reply,
+    Answer, Order,
     tab::{Doomed, Terms, new_title, tool_item},
 };
 use crate::{
@@ -194,7 +194,7 @@ impl Tabs {
                 }
                 None => None,
             };
-            let (tx, rx) = async_channel::bounded::<Reply>(1);
+            let (tx, rx) = async_channel::bounded(1);
             let (open, program) = match open {
                 Open::Program(_, launch) => {
                     let reply = Some(tx);
@@ -212,10 +212,10 @@ impl Tabs {
                         && let Err(e) = rx
                             .recv()
                             .await
-                            .unwrap_or_else(|_| Err("The new window was closed.".into()))
+                            .unwrap_or_else(|_| Err(Failure::missing("The new window was closed.")))
                     {
                         let _ = window.update(cx, |_, w, _| w.remove_window());
-                        anyhow::bail!(e);
+                        return Err(e.into());
                     }
                     window.update(cx, |dest, w, cx| {
                         if title.is_some() {

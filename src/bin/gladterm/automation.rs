@@ -5,7 +5,7 @@ use super::{
 };
 use gladterm_control::{
     Action, Client, Direction, Request, WindowInfo,
-    commands::{self, Call, Target},
+    commands::{self, Call, Code, Failure, Target},
 };
 use mlua::{Lua, LuaSerdeExt, Table, chunk::ChunkMode, serde::SerializeOptions};
 use serde::Deserialize;
@@ -142,7 +142,17 @@ fn cli(window: Option<u64>, args: &[&str]) -> Result<()> {
         ["spawn" | "split-pane", opts @ ..] => launch(args[0] == "split-pane", opts)?,
         _ => (command(args)?, false),
     };
-    let value = Client::connect(window)?.call(request)?;
+    let value =
+        Client::connect(window)?
+            .call(request)
+            .map_err(|e| -> Box<dyn std::error::Error> {
+                // These commands know no other codes. This one keeps a script from
+                // doing something twice.
+                match Failure::within(&e) {
+                    Some(lost) if lost.code == Code::Unknown => lost.into(),
+                    _ => e.into(),
+                }
+            })?;
     if json {
         println!("{value}");
     } else if args[0] == "list" {

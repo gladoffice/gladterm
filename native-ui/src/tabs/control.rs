@@ -31,6 +31,7 @@ pub(super) mod update;
 mod window;
 
 pub(super) use ask::Questions;
+pub(super) use call::failure;
 pub(super) use changes::Changes;
 pub(super) use pane::Queue;
 
@@ -64,7 +65,7 @@ pub(super) struct Listener {
 pub(super) struct Launch {
     pub cwd: Option<String>,
     pub argv: Vec<String>,
-    pub reply: Option<async_channel::Sender<Reply>>,
+    pub reply: Option<async_channel::Sender<Result<Value, Failure>>>,
     pub origin: Option<super::LaunchOrigin>,
 }
 
@@ -116,7 +117,13 @@ impl Order {
         self.terminal
             .as_deref()
             .and_then(|token| token.split_once(':')?.1.parse().ok())
-            .ok_or_else(|| Failure::usage("Choose a terminal with --session N.").into())
+            .ok_or_else(|| {
+                Failure::missing(match self.target {
+                    Some(_) => "This pane has no terminal. See pane list.",
+                    None => "Choose a terminal with --session N. See terminal list.",
+                })
+                .into()
+            })
     }
 
     fn query(&self, level: Level, object: Option<String>) -> Query {
@@ -577,9 +584,10 @@ impl Tabs {
             cx,
         );
         Ok(cx.background_spawn(async move {
-            rx.recv()
-                .await
-                .unwrap_or_else(|_| Err("Window closed. Check the session list.".into()))
+            match rx.recv().await {
+                Ok(result) => result.map_err(|failure| failure.message),
+                Err(_) => Err("Window closed. Check the session list.".into()),
+            }
         }))
     }
 }

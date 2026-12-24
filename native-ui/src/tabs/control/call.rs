@@ -32,10 +32,18 @@ struct Prepared {
 }
 
 /// Handlers can return a `Failure` to choose the exit code.
-fn failure(error: anyhow::Error) -> Failure {
-    error
-        .downcast()
-        .unwrap_or_else(|e| Failure::new(Code::Failed, e.to_string()))
+pub(in crate::tabs) fn failure(error: anyhow::Error) -> Failure {
+    let error = match error.downcast::<Failure>() {
+        Ok(failure) => return failure,
+        Err(error) => error,
+    };
+    match error.downcast_ref().and_then(Failure::within) {
+        Some(lost) if lost.code == Code::Unknown => {
+            Failure::lost(format!("{}.", lost.message.trim_end_matches('.')))
+        }
+        Some(failure) => failure,
+        None => Failure::new(Code::Failed, error.to_string()),
+    }
 }
 
 async fn send(mut client: &Stream, line: &impl Serialize) -> io::Result<()> {
@@ -144,7 +152,7 @@ async fn permit_older(
         {
             return Ok(());
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(Failure::before(e)),
     };
     if verdict.caller.agent.is_none() {
         return Ok(());
@@ -208,7 +216,7 @@ async fn permit(
             }
             return Ok(());
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(Failure::before(e)),
     };
     match (verdict.decision, verdict.question) {
         (Decision::Allow, _) => return Ok(()),
@@ -219,7 +227,9 @@ async fn permit(
         (Decision::Ask, Some(number)) => {
             let choice = ask(tabs, service, number, cx).await?;
             if choice != Choice::Once {
-                wire::answer(service, number, permission::Reply::Session).await?;
+                wire::answer(service, number, permission::Reply::Session)
+                    .await
+                    .map_err(Failure::before)?;
             }
         }
     }
@@ -228,7 +238,10 @@ async fn permit(
         approved: true,
         ..query.clone()
     };
-    match wire::authorize(service, &again).await?.decision {
+    let verdict = wire::authorize(service, &again)
+        .await
+        .map_err(Failure::before)?;
+    match verdict.decision {
         Decision::Allow => Ok(()),
         Decision::Deny(reason) => Err(Failure::denied(reason)),
         Decision::Ask => Err(Failure::denied("This needs the user's permission.")),
@@ -248,7 +261,9 @@ async fn forward(
         Choice::Once => permission::Reply::Once,
         _ => permission::Reply::Session,
     };
-    wire::answer(&service, number, reply).await?;
+    wire::answer(&service, number, reply)
+        .await
+        .map_err(Failure::before)?;
     Ok(Value::Null)
 }
 
@@ -259,7 +274,9 @@ async fn ask(
     number: u64,
     cx: &mut AsyncWindowContext,
 ) -> Result<Choice, Failure> {
-    let question = wire::question(service, number).await?;
+    let question = wire::question(service, number)
+        .await
+        .map_err(Failure::before)?;
     let text = readable(question.call.line()).map_err(Failure::denied)?;
     let since = Instant::now();
     let turn = tabs
@@ -356,7 +373,10 @@ impl Tabs {
     ) -> anyhow::Result<Task<Result<Caller, Failure>>> {
         let query = order.query(Level::Layout, None);
         let service = self.command_service()?;
-        Ok(cx.background_spawn(async move { Ok(wire::authorize(&service, &query).await?.caller) }))
+        Ok(cx.background_spawn(async move {
+            let verdict = wire::authorize(&service, &query).await;
+            Ok(verdict.map_err(Failure::before)?.caller)
+        }))
     }
 
     /// The number of this window for --window. None without its listener.

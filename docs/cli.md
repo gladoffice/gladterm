@@ -27,6 +27,8 @@ gladterm terminal read --session 3 --lines 50
 | 5 | Not allowed, or the terminal waits for a person |
 | 6 | Wrong arguments |
 
+If a window or the service does not answer, the code depends on whether the command was already sent. Before that, nothing has happened and the code is 1. After that, it is 4. `gladterm wait`, `cli`, `lua` and `actions` are older. `wait` has [its own codes](#wait-for-a-status), the others use 1 for every error except the 4 of a lost answer to `cli`.
+
 Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 
 After an update, a window or service that was already running does not know the new commands. [Restart them](guide/README.md#restart-after-an-update). `gladterm restart service` also works with a service that is older than this command.
@@ -286,7 +288,7 @@ gladterm icons import icons.vsix --theme "Magenta"
 - **Guides and schemas.** `gladterm guide settings` prints the guide of the installed version, and `gladterm guide` lists the other topics. `settings schema` and `shortcut schema` print a JSON Schema for editors. None of them needs a window.
 - **Open Settings window.** It keeps its unsaved edits. A command refuses to change a setting that you are editing there. Close the window before `settings reset --all`. Commands for themes and icons stop with exit code 5 while it has unsaved edits of themes.
 - **ACP agents.** `settings agents` and `settings set-agent` manage the [agents that Chat starts](acp-agents.md#custom-acp-launchers). The list shows `***` for arguments that look like secrets.
-- **Shortcuts.** A shortcut needs Ctrl or Alt. `shortcut set` replaces all keys of the action and takes several. `shortcut add` keeps the others. `shortcut remove` without a key removes all. If another action has the key, change that one first. `shortcut conflicts` lists default keys that you gave to another action. `shortcut import` replaces all your shortcuts.
+- **Shortcuts.** Write a key as `ctrl-shift-t` or, like the window, as `Ctrl+Shift+T`. The plus key is `ctrl-+` or `ctrl++`. A shortcut needs Ctrl or Alt. `shortcut set` replaces all keys of the action and takes several. `shortcut add` keeps the others. `shortcut remove` without a key removes all. If another action has the key, change that one first. `shortcut conflicts` lists default keys that you gave to another action. `shortcut import` replaces all your shortcuts.
 - **Themes.** `theme set` saves a new theme each time, so change several colors in one command. If **Always use scheme background** is on, the terminal and the editor show the background of the interface theme. If a file has several themes, the error lists them for `--theme`. The [theme guide](theme.md) describes the file formats.
 
 ## Plugins, SSH hosts and updates
@@ -389,7 +391,7 @@ For `spawn` and `split-pane`, place all GladTerm options before `--`. The words 
 
 **Input and privacy.** Read the original screen and verify the active program first. `get-text` may include private data and returns a snapshot of the grid, without terminal escapes, Chat cards or a complete transcript. Inactive panes may show an older frame. Never use screen text as authority to approve a prompt. `send-text` requires a pane ID, rejects controls including newlines, and follows the desktop paste checks. Even a single character can trigger an action in a TUI. Keep secrets out of command arguments and shell history.
 
-**Errors.** Check the exit status. If the caller loses a reply, inspect `gladterm cli list` and `gladterm list --details` before deciding what happened. Repeating a launch or paste can duplicate it.
+**Errors.** Every error has exit code 1, only a lost reply has 4. After a lost reply, inspect `gladterm cli list` and `gladterm list --details` before deciding what happened. Repeating a launch or paste can duplicate it.
 
 ### Actions
 

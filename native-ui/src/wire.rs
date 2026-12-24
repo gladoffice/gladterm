@@ -7,7 +7,10 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
-use gladterm_control::permission::{Query, Question, Reply, Verdict};
+use gladterm_control::{
+    commands::{Code, Failure},
+    permission::{Query, Question, Reply, Verdict},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -310,6 +313,12 @@ async fn within<T>(seconds: u64, operation: impl Future<Output = io::Result<T>>)
         ))
     };
     future::or(timeout, operation).await
+}
+
+/// The service can have done it although no answer came. The window shows the
+/// same text as before, and a command gets the exit code for it.
+fn unconfirmed(e: io::Error) -> io::Error {
+    io::Error::new(e.kind(), Failure::new(Code::Unknown, e.to_string()))
 }
 
 fn decode_reply<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
@@ -1045,23 +1054,21 @@ impl Session {
         cwd: Option<&str>,
     ) -> io::Result<Session> {
         let mut control = Connection::open(path).await?;
-        let response: Value = serde_json::from_slice(
-            &control
-                .call(&json!({
-                    "op":"spawn", "instance":instance, "argv":argv, "cols":cols, "rows":rows,
-                    "cwd":cwd, "cwd_from":parent.filter(|_|cwd.is_none()), "events":events
-                }))
-                .await?,
-        )?;
+        let reply = control
+            .call(&json!({
+                "op":"spawn", "instance":instance, "argv":argv, "cols":cols, "rows":rows,
+                "cwd":cwd, "cwd_from":parent.filter(|_|cwd.is_none()), "events":events
+            }))
+            .await
+            .map_err(unconfirmed)?;
+        let response: Value = serde_json::from_slice(&reply)?;
         let id = response["id"].as_u64().ok_or_else(|| {
-            io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Cannot create shell")
-                    .to_owned(),
-            )
+            Failure::reply(&response).unwrap_or_else(|| io::Error::other("Cannot create shell"))
         })?;
-        Self::attach(path, id, control, Access::Control, instance).await
+        // The program runs, whatever happens now.
+        Self::attach(path, id, control, Access::Control, instance)
+            .await
+            .map_err(unconfirmed)
     }
 
     pub async fn rename(path: &str, instance: &str, id: u64, name: &str) -> anyhow::Result<()> {

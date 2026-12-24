@@ -8,7 +8,7 @@ use crate::{
         Alacritty, Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, notices::Notice,
     },
 };
-use gladterm_control::{file, program_name};
+use gladterm_control::{commands::Failure, file, program_name};
 use std::{
     cell::{Cell, RefCell},
     ffi::OsStr,
@@ -47,10 +47,17 @@ pub async fn aside<T: Send + 'static>(
 }
 
 /// Touch what a new process enters and runs, so that starting it cannot wait
-/// for a dead mount. Starting itself reports a missing folder or program.
-pub fn touch(program: &OsStr, cwd: Option<&Path>) {
-    if let Some(dir) = cwd {
-        let _ = dir.metadata();
+/// for a dead mount. Starting itself reports a missing program, but it cannot
+/// tell that from a missing folder.
+pub fn touch(program: &OsStr, cwd: Option<&Path>) -> io::Result<()> {
+    if let Some(dir) = cwd.filter(|dir| dir.is_absolute()) {
+        let missing = match dir.metadata() {
+            Ok(info) => !info.is_dir(),
+            Err(e) => e.kind() == io::ErrorKind::NotFound,
+        };
+        if missing {
+            return Err(Failure::missing(format!("There is no folder {}.", dir.display())).into());
+        }
     }
     let open = |path: PathBuf| {
         let found = path.is_file();
@@ -65,6 +72,7 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) {
     } else if let Some(folders) = std::env::var_os("PATH") {
         std::env::split_paths(&folders).any(|dir| open(dir.join(program)));
     }
+    Ok(())
 }
 
 fn open(

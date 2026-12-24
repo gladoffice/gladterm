@@ -1,6 +1,6 @@
 //! Local MCP over stdio. The command line fixes the tools and the target.
 //! Neither the full request enum nor arbitrary desktop responses cross this boundary.
-use gladterm_control::{Action, Client, Request, WindowInfo};
+use gladterm_control::{Action, Client, Request, WindowInfo, commands::Failure};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
 
@@ -48,16 +48,19 @@ impl Scope {
                         .next()
                         .and_then(|s| s.parse::<u64>().ok())
                         .filter(|p| *p > 0);
-                    window = Some(id.ok_or(USAGE)?);
+                    window = Some(id.ok_or_else(|| Failure::usage(USAGE))?);
                 }
                 "--layout" if !layout => layout = true,
-                _ => return Err(USAGE.into()),
+                _ => return Err(Failure::usage(USAGE).into()),
             }
         }
         // Keep the original socket identity even if the OS later reuses a PID.
-        let client = window.map(|id| Client::connect(Some(id))).transpose()?;
+        let client = window
+            .map(|id| Client::connect(Some(id)))
+            .transpose()
+            .map_err(Failure::from)?;
         if layout {
-            Ok(Self::Layout(client.ok_or(USAGE)?))
+            Ok(Self::Layout(client.ok_or_else(|| Failure::usage(USAGE))?))
         } else {
             Ok(Self::Read(client))
         }
@@ -112,8 +115,7 @@ impl Scope {
         let windows = match self {
             Self::Read(None) => Client::windows()?,
             Self::Read(Some(client)) | Self::Layout(client) => {
-                let info = client.call(Request::List)?;
-                vec![serde_json::from_value(info)?]
+                vec![client.list()?]
             }
         };
         Ok(json!({"windows":windows.iter().map(public_window).collect::<Vec<_>>()}))

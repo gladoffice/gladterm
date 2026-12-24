@@ -232,6 +232,9 @@ def paste(text):
 
 def talk(cli, project):
     active = cli.active()
+    for args in (("message", "hello"), ("read",), ("interrupt",), ("wait",)):
+        unknown = cli.fails(MISSING, "agent", args[0], "--session", 99, *args[1:])
+        assert "terminal list" in unknown, unknown
     cli.fails(MISSING, "agent", "start", "no-such-agent")
     cli.fails(MISSING, "agent", "start", "claude", "--cwd", HOME / "missing")
     cli.fails(USAGE, "agent", "start", "claude", "--detached", "--focus")

@@ -390,14 +390,74 @@ impl std::fmt::Display for Failure {
 
 impl std::error::Error for Failure {}
 
+/// The answer of every service to a number that it does not know. Older windows
+/// and services compare it, so the text must stay.
+pub const UNKNOWN_SESSION: &str = "unknown session; use list";
+
+impl Failure {
+    /// The connection ended after the request was sent. `reason` says how.
+    pub fn lost(reason: impl std::fmt::Display) -> Self {
+        Self::new(
+            Code::Unknown,
+            format!("{reason} The result is unknown. Check it before you try again."),
+        )
+    }
+
+    /// The failure that an error of a connection stands for, if it is not just
+    /// any error of the system.
+    pub fn within(e: &std::io::Error) -> Option<Self> {
+        if let Some(failure) = e.get_ref().and_then(|e| e.downcast_ref::<Self>()) {
+            return Some(failure.clone());
+        }
+        (e.to_string() == UNKNOWN_SESSION)
+            .then(|| Self::missing("No session with this number. See terminal list."))
+    }
+
+    /// The error in a reply of the service, if there is one. Most have no code.
+    pub fn reply(reply: &serde_json::Value) -> Option<std::io::Error> {
+        let reason = reply["error"].as_str()?;
+        Some(match Self::deserialize(reply) {
+            Ok(failure) => failure.into(),
+            Err(_) => std::io::Error::other(reason),
+        })
+    }
+
+    /// An error before the command itself was sent or changed anything. Neither
+    /// a time limit nor the target of the command is to blame.
+    pub fn before(e: std::io::Error) -> Self {
+        Self::within(&e).unwrap_or_else(|| {
+            let reason = match e.kind() {
+                std::io::ErrorKind::WouldBlock => NO_ANSWER.to_owned(),
+                _ => format!("{}.", e.to_string().trim_end_matches('.')),
+            };
+            Self::new(Code::Failed, format!("{reason} Nothing was done."))
+        })
+    }
+}
+
+/// The text of an empty list of finds. The JSON is an empty list.
+const NO_MATCHES: &str = "No matches.";
+
+pub(crate) const NO_ANSWER: &str = "GladTerm did not answer in time.";
+
 impl From<std::io::Error> for Failure {
     fn from(e: std::io::Error) -> Self {
+        if let Some(failure) = Self::within(&e) {
+            return failure;
+        }
         let code = match e.kind() {
             std::io::ErrorKind::NotFound => Code::Missing,
             std::io::ErrorKind::TimedOut => Code::Timeout,
             _ => Code::Failed,
         };
         Self::new(code, e.to_string())
+    }
+}
+
+/// Carry a failure through code that knows only errors of the system.
+impl From<Failure> for std::io::Error {
+    fn from(failure: Failure) -> Self {
+        Self::other(failure)
     }
 }
 

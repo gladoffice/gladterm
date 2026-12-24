@@ -345,7 +345,18 @@ The desktop reads local JSONL files on demand from Claude Code's `~/.claude/proj
 
 **Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools and Codex's apply_patch, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
-These searches create no persistent index, contact no remote services and never start an agent, resume a session or execute a recorded command.
+These searches contact no remote services and never start an agent, resume a session or execute a recorded command.
+
+#### The local index of conversations
+
+The first search copies the prompts and replies of each transcript it reads into a private index, so that later searches read little more than that. Results are the same with and without it, because every result still comes from the transcript. The index also lists the paths of requested edits for **Related conversations**. GladTerm creates and updates it only while you search. It reads new and changed transcripts again, and only the new part of a transcript that grew.
+
+- **It contains conversation text.** The copy is not encrypted and never leaves this computer. Only your account can open the folder. On Windows, the folder relies on the protection of your user profile.
+- **Location.** `$XDG_STATE_HOME/gladterm/conversation-index/`, by default `~/.local/state/gladterm/conversation-index/` on Linux and macOS and `%LOCALAPPDATA%\gladterm\conversation-index\` on Windows. A second profile has its own folder.
+- **Size.** In a test with 321 MB of generated transcripts, the index took 6.7 MB, about 2 percent. Transcripts with fewer tool results need a larger share. The index stops growing at 512 MB, and GladTerm searches the remaining transcripts directly.
+- **Delete it.** Remove the `conversation-index` folder at any time. The next search creates it again. After you delete a transcript, its copy stays until the next search of all projects, a folder or a related file. Remove the folder to delete it at once.
+
+If GladTerm cannot write the index, it searches the transcripts directly. It replaces a damaged index and one from another version during a search.
 
 ## Tool call cards
 

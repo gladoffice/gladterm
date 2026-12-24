@@ -74,15 +74,27 @@ impl Transcript {
         &self,
         query: &Query,
         cancelled: &AtomicBool,
+        emit: impl FnMut(Hit) -> bool,
+    ) -> Result<Report, regex::Error> {
+        self.search_with(query, index::folder(), cancelled, emit)
+    }
+
+    pub(super) fn search_with(
+        &self,
+        query: &Query,
+        index: Option<PathBuf>,
+        cancelled: &AtomicBool,
         mut emit: impl FnMut(Hit) -> bool,
     ) -> Result<Report, regex::Error> {
         let target = Target::text(query, None, true)?;
         let mut report = Report::default();
         match self {
             Self::Saved(source) => {
+                let index = index.and_then(|folder| Index::open(folder, None));
                 let mut buffer = vec![0; 64 * 1024];
                 let found = scan(
                     source,
+                    index.as_ref(),
                     &mut buffer,
                     &target,
                     cancelled,

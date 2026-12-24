@@ -195,7 +195,8 @@ impl Reader {
         let end = end.map_or_else(|| file.metadata().map(|meta| meta.len()), Ok)?;
         let mut page = Page::default();
         let mut buffer = vec![0; 64 * 1024];
-        visit_recent(&mut file, end, &mut buffer, cancelled, |offset, bytes| {
+        let all = 0..end;
+        visit_recent(&mut file, all, &mut buffer, cancelled, |offset, bytes| {
             if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
                 page.push(entry);
             }
@@ -243,7 +244,8 @@ impl Reader {
         let end = file.metadata()?.len();
         let mut buffer = vec![0; 64 * 1024];
         let codex = matches!(source.agent, Agent::Codex);
-        visit_recent(&mut file, end, &mut buffer, cancelled, |offset, bytes| {
+        let all = 0..end;
+        visit_recent(&mut file, all, &mut buffer, cancelled, |offset, bytes| {
             if let Some(bytes) = bytes
                 && let Ok(row) = serde_json::from_slice::<Value>(bytes)
             {

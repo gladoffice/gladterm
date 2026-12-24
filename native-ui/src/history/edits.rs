@@ -3,17 +3,25 @@
 use super::{Agent, Path, Value};
 
 pub(super) fn references(agent: Agent, row: &Value, cwd: Option<&Path>, file: &Path) -> bool {
+    let cwd = match agent {
+        Agent::Claude => row["cwd"].as_str().map(Path::new),
+        Agent::Codex => cwd,
+    };
+    any(agent, row, |path| matches_path(cwd, path, file))
+}
+
+/// Whether a path that the record asks to edit is wanted.
+pub(super) fn any(agent: Agent, row: &Value, mut wanted: impl FnMut(&str) -> bool) -> bool {
     match agent {
         Agent::Claude => {
             if row["type"] != "assistant" || row["isSidechain"] == true || row["isMeta"] == true {
                 return false;
             }
-            let cwd = row["cwd"].as_str().map(Path::new);
             row["message"]["content"].as_array().is_some_and(|blocks| {
                 blocks.iter().any(|block| {
                     block["type"] == "tool_use"
                         && edit_path(block["name"].as_str(), &block["input"])
-                            .is_some_and(|p| matches_path(cwd, p, file))
+                            .is_some_and(&mut wanted)
                 })
             })
         }
@@ -47,11 +55,11 @@ pub(super) fn references(agent: Agent, row: &Value, cwd: Option<&Path>, file: &P
                             ]
                             .iter()
                             .filter_map(|prefix| line.strip_prefix(*prefix))
-                            .any(|p| matches_path(cwd, p, file))
+                            .any(&mut wanted)
                         })
                     });
             }
-            edit_path(name, input).is_some_and(|p| matches_path(cwd, p, file))
+            edit_path(name, input).is_some_and(wanted)
         }
     }
 }

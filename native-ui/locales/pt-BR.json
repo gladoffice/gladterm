@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "O Windows não permite este nome. Escolha outro.",
   "Cannot move {} to the Recycle Bin. {}": "Não é possível mover {} para a Lixeira. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Esta unidade não tem Lixeira. Exclua o item no Explorador.",
+  "Windows could not finish replacing the file. Your version is in {}.": "O Windows não conseguiu concluir a substituição do arquivo. Sua versão está em {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "O GladTerm não consegue abrir a janela. O macOS informou um erro gráfico."
 }

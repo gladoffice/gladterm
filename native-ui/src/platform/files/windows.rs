@@ -1,5 +1,6 @@
 //! File system calls and desktop handlers on Windows.
 use super::DirectoryInfo;
+use crate::i18n::msg;
 use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},
@@ -18,8 +19,9 @@ use std::{
 use windows::{
     Win32::{
         Foundation::{
-            ERROR_CANT_ACCESS_FILE, ERROR_REQUEST_ABORTED, ERROR_SHARING_VIOLATION, GENERIC_READ,
-            HANDLE,
+            ERROR_CANT_ACCESS_FILE, ERROR_REQUEST_ABORTED, ERROR_SHARING_VIOLATION,
+            ERROR_UNABLE_TO_MOVE_REPLACEMENT, ERROR_UNABLE_TO_MOVE_REPLACEMENT_2,
+            ERROR_UNABLE_TO_REMOVE_REPLACED, GENERIC_READ, HANDLE, WIN32_ERROR,
         },
         Storage::FileSystem::*,
         System::{
@@ -287,6 +289,21 @@ impl Inodes {
 /// A path without links, in the form that other programs understand too.
 pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize().map(plain)
+}
+
+/// The entry with its name as stored and without links in the folders above.
+pub fn entry_path(entry: &Path) -> io::Result<PathBuf> {
+    let entry = File::options()
+        .access_mode(FILE_READ_ATTRIBUTES.0)
+        .custom_flags(ENTRY)
+        .open(entry)?;
+    path(&entry)
+}
+
+/// Whether a path is this folder or below it.
+pub fn within(path: &Path, folder: &Path) -> bool {
+    let fold = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    fold(path).starts_with(fold(folder))
 }
 
 /// The usual form of a \\?\ path. Keep names that only that form can hold.
@@ -607,54 +624,94 @@ pub fn directory_info(path: &Path) -> io::Result<DirectoryInfo> {
     })
 }
 
-/// Fail if a file, folder or link already has the new name.
-pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
-    let (from, to) = (wide(source), wide(destination));
-    let mut tries = 0;
-    loop {
-        // SAFETY: both paths end with zero. Without flags nothing is replaced
-        // and nothing moves to another drive.
-        let result = system(unsafe {
-            MoveFileExW(
-                PCWSTR(from.as_ptr()),
-                PCWSTR(to.as_ptr()),
-                MOVE_FILE_FLAGS(0),
-            )
-        });
-        match result {
-            // A virus scanner opens new files for a moment.
-            Err(e) if is(&e, ERROR_SHARING_VIOLATION.0) && tries < 5 => {
-                tries += 1;
+/// A virus scanner or a program that synchronizes opens new files for a moment.
+/// Nothing has changed after these errors.
+fn retry<T>(mut change: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for _ in 0..5 {
+        match change() {
+            Err(e)
+                if is(&e, ERROR_SHARING_VIOLATION) || is(&e, ERROR_UNABLE_TO_REMOVE_REPLACED) =>
+            {
                 std::thread::sleep(Duration::from_millis(40));
             }
             result => return result,
         }
     }
+    change()
 }
 
-fn is(error: &io::Error, code: u32) -> bool {
-    error.raw_os_error() == Some(code as i32)
+/// Fail if a file, folder or link already has the new name.
+pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
+    let (from, to) = (wide(source), wide(destination));
+    // SAFETY: both paths end with zero. Without flags nothing is replaced and
+    // nothing moves to another drive.
+    retry(|| {
+        system(unsafe {
+            MoveFileExW(
+                PCWSTR(from.as_ptr()),
+                PCWSTR(to.as_ptr()),
+                MOVE_FILE_FLAGS(0),
+            )
+        })
+    })
+}
+
+fn is(error: &io::Error, code: WIN32_ERROR) -> bool {
+    error.raw_os_error() == Some(code.0 as i32)
 }
 
 /// Put a finished file in the place of another one. The new file receives the
 /// rights, attributes, times of creation and other streams of the old one.
+/// File systems without this operation fail and keep the old file.
 pub fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
     let staged = file.into_temp_path();
     let (new, old) = (wide(&*staged), wide(target));
     // SAFETY: both paths end with zero and the other pointers may be null.
-    system(unsafe {
-        ReplaceFileW(
-            PCWSTR(old.as_ptr()),
-            PCWSTR(new.as_ptr()),
-            PCWSTR::null(),
-            REPLACE_FILE_FLAGS(0),
-            None,
-            None,
-        )
-    })?;
-    // The staged name is free now. It must not be deleted if somebody takes it.
-    std::mem::forget(staged);
-    File::open(target)
+    let swap = || {
+        system(unsafe {
+            ReplaceFileW(
+                PCWSTR(old.as_ptr()),
+                PCWSTR(new.as_ptr()),
+                PCWSTR::null(),
+                REPLACE_FILE_FLAGS(0),
+                None,
+                None,
+            )
+        })
+    };
+    replace_by(staged, target, swap)?;
+    retry(|| File::open(target))
+}
+
+/// Windows can fail after it has removed or renamed the old file. The staged
+/// file is then the only one with a known name, so never delete it.
+fn replace_by(
+    staged: tempfile::TempPath,
+    target: &Path,
+    swap: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    let removed = match retry(swap) {
+        Ok(()) => {
+            // The staged name is free now. It must not be deleted if somebody
+            // takes it.
+            std::mem::forget(staged);
+            return Ok(());
+        }
+        Err(e) if is(&e, ERROR_UNABLE_TO_MOVE_REPLACEMENT) => true,
+        Err(e) if is(&e, ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) => false,
+        Err(e) => return Err(e),
+    };
+    let path = staged.to_path_buf();
+    if let Err(error) = staged.keep() {
+        std::mem::forget(error.path);
+    }
+    if removed && rename_new(&path, target).is_ok() {
+        return Ok(());
+    }
+    Err(io::Error::other(msg(
+        "Windows could not finish replacing the file. Your version is in {}.",
+        &[&plain(path).display()],
+    )))
 }
 
 /// Put a finished file in the place of one that may be open.
@@ -1110,6 +1167,7 @@ fn copy_link(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::Foundation::ERROR_NOT_SUPPORTED;
 
     static RUN: AtomicBool = AtomicBool::new(false);
 
@@ -1268,6 +1326,83 @@ mod tests {
         assert_eq!(fs::read(&path)?, b"new");
         assert_eq!(fs::read(root.path().join("file:note"))?, b"kept");
         assert_eq!(root.path().read_dir()?.count(), 1);
+        Ok(())
+    }
+
+    /// The answers of ReplaceFileW and what it has done until then.
+    #[test]
+    fn a_failed_replacement_keeps_the_new_version() -> io::Result<()> {
+        let error = |code: WIN32_ERROR| io::Error::from_raw_os_error(code.0 as i32);
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("file");
+        let staged = || {
+            fs::write(&path, "old").unwrap();
+            let new = tempfile::NamedTempFile::new_in(root.path()).unwrap();
+            fs::write(new.path(), "new").unwrap();
+            new.into_temp_path()
+        };
+        let files = || root.path().read_dir().unwrap().count();
+
+        // The old file is gone. The new one takes its place.
+        replace_by(staged(), &path, || {
+            fs::remove_file(&path)?;
+            Err(error(ERROR_UNABLE_TO_MOVE_REPLACEMENT))
+        })?;
+        assert_eq!(fs::read(&path)?, b"new");
+        assert_eq!(files(), 1);
+
+        // Somebody else took the name, or the old file has another one.
+        for code in [
+            ERROR_UNABLE_TO_MOVE_REPLACEMENT,
+            ERROR_UNABLE_TO_MOVE_REPLACEMENT_2,
+        ] {
+            let new = staged();
+            let kept = new.to_path_buf();
+            let failure = replace_by(new, &path, || Err(error(code))).unwrap_err();
+            assert!(failure.to_string().contains(kept.to_str().unwrap()));
+            assert_eq!(fs::read(&path)?, b"old");
+            assert_eq!(fs::read(&kept)?, b"new");
+            fs::remove_file(kept)?;
+        }
+
+        // A file that is busy for a moment, and a system without this call.
+        let mut busy = 3;
+        let new = staged();
+        let from = new.to_path_buf();
+        replace_by(new, &path, || {
+            busy -= 1;
+            match busy {
+                0 => fs::rename(&from, &path),
+                _ => Err(error(ERROR_SHARING_VIOLATION)),
+            }
+        })?;
+        assert_eq!(fs::read(&path)?, b"new");
+        replace_by(staged(), &path, || Err(error(ERROR_NOT_SUPPORTED))).unwrap_err();
+        assert_eq!(fs::read(&path)?, b"old");
+        assert_eq!(files(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_in_a_network_folder_is_saved() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = canonicalize(root.path())?.join("file");
+        fs::write(&path, "old")?;
+        let name = path.to_str().unwrap().replacen(':', "$", 1);
+        let shared = PathBuf::from(format!(r"\\localhost\{name}"));
+        // Only an administrator reaches the drive this way.
+        let Ok(current) = File::open(&shared) else {
+            return Ok(());
+        };
+        let new = tempfile::NamedTempFile::new_in(shared.parent().unwrap())?;
+        fs::write(new.path(), "new")?;
+        lock_to_save(&current).unwrap();
+        replace(new, &shared)?;
+        assert_eq!(fs::read(&path)?, b"new");
+        // A server keeps the old file under another name while it is open.
+        drop(current);
+        let names: Vec<_> = root.path().read_dir()?.flatten().collect();
+        assert_eq!(names.len(), 1, "{names:?}");
         Ok(())
     }
 

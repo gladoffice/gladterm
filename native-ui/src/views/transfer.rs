@@ -146,7 +146,11 @@ pub(super) fn standard_warning(entries: &[Entry]) -> Option<String> {
     let folders = files::standard_folders();
     let standard: Vec<_> = entries
         .iter()
-        .filter(|item| folders.iter().any(|folder| folder.starts_with(&item.path)))
+        .filter(|item| {
+            folders
+                .iter()
+                .any(|folder| files::within(folder, &item.path))
+        })
         .map(|item| display_path(&item.path))
         .collect();
     (!standard.is_empty()).then(|| {
@@ -262,7 +266,7 @@ impl Change {
                 return Err(tr("This item changed. Refresh Files and select it again.").into());
             }
             if let Some(folder) = &folder {
-                if entry.is_dir && folder.starts_with(&entry.path) {
+                if entry.is_dir && files::within(folder, &entry.path) {
                     return Err(tr("Choose a destination outside this folder.").into());
                 }
                 let name = entry.path.file_name().unwrap();
@@ -346,7 +350,7 @@ impl Change {
                 .find(|path| path.symlink_metadata().is_err()),
             Self::Transfer(_, folder) => {
                 let folder = files::canonicalize(folder).map_err(error)?;
-                if item.is_dir && folder.starts_with(path) {
+                if item.is_dir && files::within(&folder, path) {
                     return Err(tr("Choose a destination outside this folder.").into());
                 }
                 let target = folder.join(path.file_name().unwrap());

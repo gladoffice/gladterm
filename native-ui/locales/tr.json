@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows bu ada izin vermiyor. Başka bir ad seçin.",
   "Cannot move {} to the Recycle Bin. {}": "{} Geri Dönüşüm Kutusu’na taşınamıyor. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Bu sürücüde Geri Dönüşüm Kutusu yok. Öğeyi Gezgin’de silin.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows dosyayı değiştirme işlemini tamamlayamadı. Sizin sürümünüz şurada: {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm penceresini açamıyor. macOS bir grafik hatası bildirdi."
 }

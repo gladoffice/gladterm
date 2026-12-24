@@ -81,6 +81,8 @@ fn exclusions_refresh_and_deletion() {
     assert!(load().unwrap().entries.is_empty());
     run(Action::Automatic(false));
     assert!(!read(&dir).unwrap().automatic);
+    // The process for automatic updates gets its lock and has nothing to do.
+    maintain(&dir).unwrap();
 
     // Without read access the outer folder cannot be rebuilt, but the inner one can.
     #[cfg(unix)]

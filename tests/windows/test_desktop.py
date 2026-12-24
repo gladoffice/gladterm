@@ -38,9 +38,10 @@ user.SendMessageW.argtypes = [
 user.SendMessageW.restype = ctypes.c_ssize_t
 user.PostMessageW.argtypes = user.SendMessageW.argtypes
 user.LoadKeyboardLayoutW.restype = ctypes.c_void_p
+user.GetForegroundWindow.restype = ctypes.c_void_p
 Callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-CTRL, SHIFT, ENTER, LCTRL, RALT = 0x11, 0x10, 0x0D, 0xA2, 0xA5
+CTRL, SHIFT, ENTER, ESCAPE, LCTRL, RALT = 0x11, 0x10, 0x0D, 0x1B, 0xA2, 0xA5
 WM_CLOSE, WM_NCHITTEST, WM_INPUTLANGCHANGEREQUEST = 0x10, 0x84, 0x50
 HTMAXBUTTON, HTTOP = 9, 12
 
@@ -236,7 +237,7 @@ class Desktop(unittest.TestCase):
             return new
 
         try:
-            cls.window, cls.pid, _ = until(opened, "window", 60)[0]
+            cls.window, _, _ = until(opened, "window", 60)[0]
             until(lambda: cls.cli("window", "list")["windows"], "window list", 30)
         except AssertionError:
             ImageGrab.grab(all_screens=True).save(PICTURES / "failed-start.png")
@@ -261,10 +262,18 @@ class Desktop(unittest.TestCase):
 
     @classmethod
     def focus(cls):
-        # Another process may only take the foreground after a key.
-        press(0x12)
-        user.SetForegroundWindow(cls.window)
-        time.sleep(0.3)
+        def front():
+            # Another process may only take the foreground after a key.
+            press(0x12)
+            user.SetForegroundWindow(cls.window)
+            time.sleep(0.3)
+            if user.GetForegroundWindow() == cls.window:
+                return True
+            # The Start menu opens by itself after the first sign-in.
+            press(ESCAPE)
+            return False
+
+        until(front, "foreground")
 
     @classmethod
     def run_cli(cls, *args):
@@ -301,7 +310,6 @@ class Desktop(unittest.TestCase):
 
     def terminal(self):
         """A new tab with the default shell that is ready for keys."""
-        self.focus()
         sid = self.cli("tab", "new", "--focus", "--directory", self.work)["session"]
         until(
             lambda: (
@@ -311,6 +319,7 @@ class Desktop(unittest.TestCase):
             60,
         )
         self.addCleanup(self.cli, "tab", "close", "--end")
+        self.focus()
         return sid
 
     def wait_text(self, sid, text):
@@ -490,12 +499,13 @@ class Desktop(unittest.TestCase):
             "second window",
             30,
         )
-        kinds = [kind for _, _, kind in windows()]
-        self.assertNotIn("ConsoleWindowClass", kinds)
         new = [window for window in windows() if window[0] not in before]
-        self.assertEqual(len(new), 1, new)
         # The taskbar and Alt+F4 send this. Settings keep the sessions.
-        user.PostMessageW(new[0][0], WM_CLOSE, 0, 0)
+        for handle, _, kind in new:
+            if kind == "Zed::Window":
+                user.PostMessageW(handle, WM_CLOSE, 0, 0)
+        # This includes consoles, which must not appear.
+        self.assertEqual(len(new), 1, new)
         until(
             lambda: len(self.cli("window", "list")["windows"]) == count,
             "closed window",

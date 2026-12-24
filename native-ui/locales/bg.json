@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows не позволява това име. Изберете друго.",
   "Cannot move {} to the Recycle Bin. {}": "{} не може да се премести в кошчето. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Това устройство няма кошче. Изтрийте елемента от Explorer.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows не успя да завърши замяната на файла. Вашата версия е в {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може да отвори прозореца си. macOS съобщи за графична грешка."
 }

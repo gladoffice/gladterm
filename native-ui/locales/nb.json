@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows tillater ikke dette navnet. Velg et annet.",
   "Cannot move {} to the Recycle Bin. {}": "Kan ikke flytte {} til papirkurven. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Denne stasjonen har ingen papirkurv. Slett elementet i Filutforsker.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows kunne ikke fullføre erstatningen av filen. Din versjon ligger i {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åpne vinduet sitt. macOS meldte om en grafikkfeil."
 }

@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows इस नाम की अनुमति नहीं देता। दूसरा नाम चुनें।",
   "Cannot move {} to the Recycle Bin. {}": "{} को रीसायकल बिन में नहीं ले जाया जा सका। {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "इस ड्राइव में रीसायकल बिन नहीं है। आइटम को Explorer में हटाएँ।",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows फ़ाइल को बदलना पूरा नहीं कर सका। आपका संस्करण {} में है।",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm अपनी विंडो नहीं खोल सकता। macOS ने ग्राफ़िक्स त्रुटि की सूचना दी।"
 }

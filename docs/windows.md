@@ -152,6 +152,7 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 - Programs that a terminal opened as another user or with more rights do not end with it.
 - Command Prompt and Git Bash do not tell GladTerm that a built-in command or a batch file runs. Closing the terminal then gives no warning.
 - The Ghostty engine is not built for Windows.
+- Files cannot list a tar archive with names outside the system code page of the computer, such as Chinese names on an English system. ZIP archives have no such limit.
 
 ## Build and test the service
 

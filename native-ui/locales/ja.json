@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "この名前はWindowsで使用できません。別の名前を選んでください。",
   "Cannot move {} to the Recycle Bin. {}": "{}をごみ箱に移動できません。{}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "このドライブにはごみ箱がありません。エクスプローラーで削除してください。",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windowsはファイルの置き換えを完了できませんでした。変更後の内容は{}にあります。",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。"
 }

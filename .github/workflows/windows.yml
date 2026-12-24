@@ -136,6 +136,13 @@ jobs:
         with:
           name: programs-${{ matrix.os }}
           path: target/programs
+      # Windows 11 covers a new desktop with questions about privacy.
+      - name: Uncover the desktop
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          Stop-Process -Name WWAHost, UserOOBEBroker -Force -ErrorAction Ignore
+          Start-Sleep 15
       # The runner has no graphics card. Windows draws with the processor.
       - name: Use the window
         run: |

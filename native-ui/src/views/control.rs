@@ -85,12 +85,7 @@ pub(crate) async fn settle_within(
 
 /// The same item without links in the folders above it, as Files lists it.
 pub(crate) fn listed(path: &Path) -> Result<PathBuf, Failure> {
-    let real = match (path.parent(), path.file_name()) {
-        (Some(folder), Some(name)) => files::canonicalize(folder).map(|folder| folder.join(name)),
-        _ => files::canonicalize(path),
-    };
-    let found = real.and_then(|path| path.symlink_metadata().map(|_| path));
-    found.map_err(|e| unavailable(path, &e))
+    files::entry_path(path).map_err(|e| unavailable(path, &e))
 }
 
 /// The item as the tree of a view with this folder names it.
@@ -343,12 +338,8 @@ impl Guard {
         let Some(config) = &self.0 else { return Ok(()) };
         let holds = config.ancestors().any(|folder| {
             // A link above the profile folder has a name and a target.
-            let named = folder
-                .parent()
-                .zip(folder.file_name())
-                .and_then(|(above, name)| Some(files::canonicalize(above).ok()?.join(name)));
             folder == path
-                || named.as_deref() == Some(path)
+                || files::entry_path(folder).is_ok_and(|named| named == path)
                 || files::canonicalize(folder).is_ok_and(|real| real.starts_with(path))
         });
         if holds {
@@ -822,6 +813,9 @@ mod tests {
         assert_eq!(listed(&root.join("way/a")).unwrap(), root.join("real/a"));
         assert_eq!(listed(&root.join("way")).unwrap(), root.join("way"));
         assert_eq!(listed(&root.join("no")).unwrap_err().code, Code::Missing);
+        // A folder with another spelling is still the same one.
+        #[cfg(windows)]
+        assert_eq!(listed(&root.join("REAL")).unwrap(), root.join("real"));
         let rename = |name: &str| {
             plan(
                 &[root.join("way/a")],

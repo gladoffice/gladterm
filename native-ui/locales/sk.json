@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows tento názov nepovoľuje. Vyberte iný.",
   "Cannot move {} to the Recycle Bin. {}": "{} nemožno presunúť do koša. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Táto jednotka nemá kôš. Odstráňte položku v Prieskumníkovi.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Systém Windows nedokončil nahradenie súboru. Vaša verzia je v {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky."
 }

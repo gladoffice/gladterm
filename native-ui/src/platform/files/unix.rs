@@ -46,6 +46,21 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize()
 }
 
+/// The entry without links in the folders above it.
+pub fn entry_path(path: &Path) -> io::Result<PathBuf> {
+    let real = match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) => canonicalize(folder)?.join(name),
+        _ => canonicalize(path)?,
+    };
+    real.symlink_metadata()?;
+    Ok(real)
+}
+
+/// Whether a path is this folder or below it.
+pub fn within(path: &Path, folder: &Path) -> bool {
+    path.starts_with(folder)
+}
+
 /// The Pictures folder of the user, if the desktop knows it.
 pub fn pictures() -> Option<PathBuf> {
     Command::new("xdg-user-dir")

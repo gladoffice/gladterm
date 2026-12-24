@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows n’autorise pas ce nom. Choisissez-en un autre.",
   "Cannot move {} to the Recycle Bin. {}": "Impossible de déplacer {} vers la corbeille. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Ce lecteur n’a pas de corbeille. Supprimez l’élément dans l’Explorateur.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows n’a pas pu terminer le remplacement du fichier. Votre version se trouve dans {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne peut pas ouvrir sa fenêtre. macOS a signalé une erreur graphique."
 }

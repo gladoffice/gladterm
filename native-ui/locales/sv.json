@@ -1583,5 +1583,6 @@
   "Windows does not allow this name. Choose a different one.": "Windows tillåter inte det här namnet. Välj ett annat.",
   "Cannot move {} to the Recycle Bin. {}": "Kan inte flytta {} till papperskorgen. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Den här enheten har ingen papperskorg. Ta bort objektet i Utforskaren.",
+  "Windows could not finish replacing the file. Your version is in {}.": "Windows kunde inte slutföra ersättningen av filen. Din version finns i {}.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan inte öppna sitt fönster. macOS rapporterade ett grafikfel."
 }

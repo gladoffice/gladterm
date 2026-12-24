@@ -273,7 +273,7 @@ fn maintain(dir: &Path) -> io::Result<()> {
     // A second process can take over when the first closes. Waiting for the
     // lock consumes no CPU, and process exit releases it automatically.
     let mut options = File::options();
-    gladterm_control::file::private(options.create(true).append(true));
+    gladterm_control::file::private(options.read(true).create(true).append(true));
     let leader = gladterm_control::file::no_follow(&mut options).open(dir.join("worker.lock"))?;
     leader.lock()?;
     let mut delay = Duration::from_secs(30);

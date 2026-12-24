@@ -134,7 +134,7 @@ impl Tabs {
     pub(in crate::tabs) fn focused_tool(&self, w: &Window, cx: &App) -> Option<Item> {
         // GPUI panics if it searches a window before the first frame.
         let drawn = w.focused(cx).is_some_and(|focus| focus.is_rendered(w));
-        let path = drawn.then(|| w.context_stack()).unwrap_or_default();
+        let path = if drawn { w.context_stack() } else { Vec::new() };
         self.items()
             .find(|item| {
                 let name = item.name();

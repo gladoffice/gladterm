@@ -26,6 +26,36 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Guide command, restored windows, Windows release and alpha.1 texts
+
+| | |
+|---|---|
+| Code read | Candidate `52a02e1d`: `762a77ba`, `820891e1`, `dc98ca47`, `beaf4b84`, `a2d78d1a`, `f925926a`, `8fbc0016`, `81168c25`, `7eca79d9` and `ea75e922` with the surrounding code, and the macOS and Windows file watchers as used by `reload.rs` |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | CI results, real releases, translation quality, most of `README.zh.md`, most texts about dev.8 and earlier, the macOS packaging scripts, most of `tests/windows_package.py` and the rest of the vendored GPUI code. Interface descriptions in the READMEs were only sampled. Nothing was built or run |
+| Findings | No P0, 1 P1, 4 P2, all from reading the code. Saving replaced a linked `settings.json`, `keys.json` or `acp.json` with a regular file, although the guide allows links. Answering an agent could raise a stale message in Inbox, the schema of `keys.json` rejected several keys for one action, live settings stopped after the settings folder was deleted and created again, and the release notes named `gladterm restart` without `window` or `service`. |
+| Outcome | Fixed in `e82af7ee`, also for `hosts.json` and **Reset all**. The fixes were not reviewed. Whether GNOME can show a minimized window again after a monitor was unplugged needs a test. |
+
+### 2026-12-24 · Fixes after the reviews and the merges into integrate/beta
+
+| | |
+|---|---|
+| Code read | `4556bfc2`, `2958971e`, `4472b6fd`, `ec57087d` and `8b0f0fa0` with the surrounding code, and the conflict resolutions of the merges `f7904b8e`, `8d9a575b`, `f201a88f` and `94b43280`, all as of `52a02e1d` |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | Translations, CI results, the merged branches in full, `speech.rs`, the picture decoder, most of `palette.rs`, the service side of the restart, and the Windows package and test scripts beyond the diff. Nothing was built or run |
+| Findings | No P0, 1 P1, 3 P2, all from reading the code. **Related conversations** misses a prompt that is in the index if its edit is in the newer text that is not. On macOS, the thread for the index lowers the priority of the whole application, and a service restarted from it inherits that. PowerShell stays "running" after something replaces its prompt function. A transcript that a full index left out never gets its old part indexed. |
+| Outcome | The other fixes of the earlier findings hold, and the merges lost nothing in their conflicts. The four findings were fixed in `e82af7ee` with tests for the index and PowerShell. The fixes were not reviewed. |
+
+### 2026-12-24 · Translations new since dev.8
+
+| | |
+|---|---|
+| Code read | New and changed texts from `v1.0.0-alpha.0.dev.8` to `52a02e1d`: 263 to 267 desktop strings in each of 41 languages, 25 website texts in five languages and the changed lines of `README.zh.md` |
+| Models | One Claude Opus 5.6 reviewer, no native speakers |
+| Not reviewed | Strings that did not change, the Android, iOS and Windows catalogs and the other documentation. Traditional Chinese was only looked through as generated output. No string was seen in a window, and neither the window tests nor the website tests ran |
+| Findings | 244 desktop strings in 34 languages and one website text. In Hindi, an agent permission said that agents may remove tabs and panes instead of move them. "Resume" read as "Restart" in Korean, and "Downloaded from" as "Download location" in Hungarian. Catalan, Romanian, German and Estonian mixed formal and informal address. Many languages had two words for pane, tab, file, folder, host or plugin. |
+| Outcome | All corrected in `7d911594`, and Traditional Chinese generated again. Scripts found no missing placeholder and no space between CJK and Latin text in the new desktop strings. The corrections were not reviewed again. Some older strings still use the less common form of address. |
+
 ### 2026-12-24 · Index of conversations, small alpha.1 changes and restart fixes
 
 | | |

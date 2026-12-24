@@ -213,6 +213,24 @@ end
         title(wid, "Session 1")
         answer("Replay Answer 1")
         check_draft(draft)
+        # Another tab does not move a reader or drop the selection.
+        drag(936, 686, 300)
+        x("mousemove", 200, 300, "sleep", 0.3, "mousedown", 1, "sleep", 0.2)
+        x("mousemove", 500, 420, "sleep", 0.3, "mouseup", 1)
+        sleep(1)
+
+        def rows():
+            return screen().crop((60, 180, 860, 560)).tobytes()
+
+        reading = rows()
+        x("key", "ctrl+Page_Down")
+        title(wid, "Session 2")
+        x("key", "ctrl+Page_Up")
+        title(wid, "Session 1")
+        wait("same rows and selection after a tab change", lambda: rows() == reading)
+        drag(936, 300, 698)
+        answer("Replay Answer 1")
+        check_draft(draft)
         # This answer is outside the visible 200 blocks. No transcript is saved
         # yet, so search reads what Chat holds after its display hook.
         # Type immediately so the search text cannot reach the Chat draft.
@@ -292,6 +310,9 @@ end
         answer("Replay Answer 2")
         assert original()["pid"] == session["pid"]
         x("type", "Still here")
+        # Sending from far above shows the message and its reply.
+        drag(936, 686, 94)
+        wait("scrolled up", lambda: screen().getpixel((936, 111))[1] > 55)
         submit("Still here", 3)
 
         # Claude submits the result of a background task by itself. The next

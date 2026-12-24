@@ -1,6 +1,6 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
-use super::{MAX_BLOCKS, Screen, paragraph, profile::Harness};
+use super::{Height, MAX_BLOCKS, Screen, paragraph, profile::Harness};
 use crate::{
     history::{self, Held},
     i18n::{msg, tr},
@@ -97,6 +97,8 @@ pub struct Conversation {
     pub asked: bool,
     pub idle: bool,
     pub session: Option<SessionKey>,
+    /// The view starts later than the conversation.
+    pub cut: bool,
 }
 
 /// Tells conversations of one program apart. A reload gives the same key.
@@ -555,7 +557,9 @@ impl EventLog {
         self.conversation.status = self.status;
         self.conversation.permission = !self.approvals.is_empty() || !self.requests.is_empty();
         self.conversation.asked = std::mem::take(&mut self.asked);
-        self.screen()
+        let (screen, cut) = self.screen()?;
+        self.conversation.cut = cut;
+        Ok(screen)
     }
 
     fn message(&mut self, id: &str, delta: &str, final_batch: bool) -> Result<(), String> {
@@ -810,7 +814,8 @@ impl EventLog {
         });
     }
 
-    fn screen(&self) -> Result<Screen, String> {
+    /// Also says whether older messages have no place in it.
+    fn screen(&self) -> Result<(Screen, bool), String> {
         // A running native Claude turn can take another explicit message
         // through its own input box. Never enable a pending approval.
         let can_queue = self.expected == Some(Source::Claude)
@@ -834,7 +839,7 @@ impl EventLog {
                 _ if work => (1, 120),
                 Entry::Message { body, display, .. } => {
                     let view = display.as_ref().unwrap_or(body);
-                    (view.lines().count(), view.len())
+                    (Height::of(view), view.len())
                 }
                 Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
                 Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
@@ -854,6 +859,7 @@ impl EventLog {
             rows += n;
             bytes += len;
         }
+        let cut = self.first_entry > 0 || first > 0 || room.is_some();
         let pieces = &pieces[first..];
         for piece in pieces {
             let entry = &self.entries[piece.start];
@@ -911,9 +917,12 @@ impl EventLog {
                     let start = room.take().map_or(0, |(rows, bytes)| {
                         let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
                         let tail = &body[start..];
-                        let skip = tail.lines().count().saturating_sub(rows);
-                        let skipped = tail.split_inclusive('\n').take(skip);
-                        start + skipped.map(str::len).sum::<usize>()
+                        let mut height = Height::default();
+                        let shown = tail.split_inclusive('\n').rev().take_while(|line| {
+                            height.add(line);
+                            height.rows() <= rows
+                        });
+                        start + tail.len() - shown.map(str::len).sum::<usize>()
                     });
                     // Mark the rest of a fence that opened above the cut.
                     let carried = super::rich::carried(body, start);
@@ -923,7 +932,7 @@ impl EventLog {
                     }
                     let start = screen.blocks.len();
                     for (n, line) in body.lines().enumerate() {
-                        if n >= MAX_BLOCKS {
+                        if n >= 2 * MAX_BLOCKS {
                             return Err(tr(
                                 "Too many lines. Continue in Terminal or attach a shorter log.",
                             )
@@ -970,7 +979,7 @@ impl EventLog {
             }
         }
         super::limit_links(&mut screen);
-        Ok(screen)
+        Ok((screen, cut))
     }
 }
 
@@ -1117,6 +1126,30 @@ mod tests {
             crate::overview::State::Interrupted
         );
         assert!(!doc.readonly);
+    }
+
+    #[test]
+    fn a_failed_acp_turn_stays_in_the_history() {
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        let failed = json!({"event":"finished","data":"Rate limit reached. Wait."});
+        let doc = reader
+            .update(vec![json!({"event":"submitted"}), failed])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
+        let issue = |reader: &EventLog| reader.live.as_ref().unwrap().issue.clone();
+        assert_eq!(issue(&reader).unwrap(), "Rate limit reached. Wait.");
+        let doc = reader
+            .update(vec![
+                json!({"event":"submitted"}),
+                json!({"event":"finished","data":"end_turn"}),
+            ])
+            .unwrap();
+        assert_eq!(issue(&reader), None);
+        assert_eq!(doc.sections.len(), 3);
+        assert_eq!(doc.sections[1].title, "Rate limit reached. Wait.");
     }
 
     #[test]
@@ -1869,6 +1902,31 @@ mod tests {
     }
 
     #[test]
+    fn blank_lines_take_no_space_from_the_history() {
+        let mut reader = EventLog::default();
+        let spaced = "line\n\n".repeat(MAX_BLOCKS - 1);
+        let doc = reader
+            .update(vec![batch(0, "Earlier reply", true)])
+            .unwrap();
+        assert_eq!(doc.blocks.len(), 1);
+        assert!(!reader.conversation.cut);
+        let next = json!({"message_id":"next","index":0,"delta":spaced,"final":true});
+        let doc = reader.update(vec![claude("message", next)]).unwrap();
+        assert_eq!(doc.blocks[0].text, "Earlier reply");
+        assert_eq!(doc.blocks.len(), 2 * MAX_BLOCKS - 1);
+        assert!(!reader.conversation.cut);
+        super::super::validate(&doc).unwrap();
+        // Nothing but blank lines is still bounded, and Chat says what is missing.
+        let blank = format!("{}end", "\n".repeat(5000));
+        let last = json!({"message_id":"last","index":0,"delta":blank,"final":true});
+        let doc = reader.update(vec![claude("message", last)]).unwrap();
+        assert_eq!(doc.blocks.len(), 2 * MAX_BLOCKS);
+        assert_eq!(doc.blocks.last().unwrap().text, "end");
+        assert!(reader.conversation.cut);
+        super::super::validate(&doc).unwrap();
+    }
+
+    #[test]
     fn a_reply_trimmed_while_streaming_keeps_track_of_its_open_fence() {
         let mut reader = EventLog {
             ..Default::default()
@@ -1876,7 +1934,7 @@ mod tests {
         let mut body = format!("intro\n```py\n{}", "__a__\n".repeat(MAX_BLOCKS));
         reader.consume(vec![batch(0, &body, false)]).unwrap();
         // A blank line ends the table.
-        let filler = format!("\n{}", "z\n".repeat(MAX_BLOCKS - 6));
+        let filler = format!("\n{}", "z\n".repeat(MAX_BLOCKS - 5));
         for (index, delta, code) in [
             (1, "x\n", MAX_BLOCKS),
             (2, "```\n**b**\n", MAX_BLOCKS - 1),
@@ -1889,7 +1947,9 @@ mod tests {
             let doc = reader.update(vec![batch(index, delta, false)]).unwrap();
             let text: Vec<_> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
             let source: Vec<_> = body.lines().collect();
-            assert_eq!(text, source[source.len() - MAX_BLOCKS..]);
+            // The blank line does not count.
+            let shown = MAX_BLOCKS + usize::from(index > 3);
+            assert_eq!(text, source[source.len() - shown..]);
             let styled = doc.blocks.iter().take_while(|b| b.style == "code").count();
             assert_eq!(styled, code, "batch {index}");
             let lines = super::super::rich::Painter::default().chat(&doc);

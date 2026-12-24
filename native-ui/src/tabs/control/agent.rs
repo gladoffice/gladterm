@@ -5,7 +5,10 @@ use super::{
 };
 use crate::{
     Client,
-    chat::{Harness, deliver::Recipient},
+    chat::{
+        Harness,
+        deliver::{MESSAGE_SENT, Recipient},
+    },
     feed::Log,
     grid,
     history::{Entry, Reader, Role, Transcript, saved},
@@ -546,7 +549,7 @@ impl Tabs {
                 let until = limit.map(|limit| Instant::now() + limit);
                 reply = agent.finish(&sent, until).await?;
             }
-            let now = agent.look().await?;
+            let now = agent.look_after(MESSAGE_SENT).await?;
             if wait && reply.is_none() && !sent.confirmed {
                 let now = now.clone();
                 reply = cx

@@ -1,7 +1,8 @@
 //! App-local typefaces. Regional families in the collection share their outlines.
 use crate::{i18n::Language, platform::fonts::EMOJI, theme::Preferences};
 use gpui::{
-    Font, FontFallbacks, FontFeatures, HighlightStyle, SharedString, StyledText, TextSystem,
+    Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, HighlightStyle, SharedString,
+    StyledText, TextSystem,
 };
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
@@ -224,6 +225,25 @@ pub(crate) fn symbols(mut font: Font) -> Font {
     font
 }
 
+/// Whether a character is an edge of a prompt segment, which joins its neighbors.
+pub(crate) fn is_segment_edge(ch: char) -> bool {
+    matches!(ch, '\u{e0b0}'..='\u{e0d7}')
+}
+
+/// Take the edges of prompt segments from fonts that draw them one cell wide.
+/// In the icon font they lie in a wider box, partly outside the cell.
+pub(crate) fn segment_edges(mut font: Font) -> Font {
+    let mut chain = font
+        .fallbacks
+        .take()
+        .map_or_else(Vec::new, |f| f.0.to_vec());
+    // The chain ends with the icon family.
+    let end = chain.len().saturating_sub(1);
+    chain.splice(end..end, [MONO[0].to_owned(), "JuliaMono".to_owned()]);
+    font.fallbacks = Some(FontFallbacks::from_fonts(chain));
+    font
+}
+
 /// Whether a character has no meaning of its own. Programs use these for icons.
 pub(crate) fn is_private(ch: char) -> bool {
     matches!(ch, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}')
@@ -231,13 +251,16 @@ pub(crate) fn is_private(ch: char) -> bool {
 
 /// Take icons from the icon font even if the family has glyphs of its own for
 /// these codes, as Inter does. GPUI loads no family without Latin letters by
-/// itself, so one without any icon goes first and the icon font follows.
+/// itself, so one without any icon goes first and the icon font follows. That
+/// has one weight, and on Linux another one could select a different font.
 pub(crate) fn icons(font: &Font) -> Font {
     let mut chain = vec![ICONS.to_owned(), font.family.to_string()];
     chain.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
     Font {
         family: MONO[2].into(),
         fallbacks: Some(FontFallbacks::from_fonts(chain)),
+        weight: FontWeight::NORMAL,
+        style: FontStyle::Normal,
         ..font.clone()
     }
 }

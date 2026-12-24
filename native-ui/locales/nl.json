@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Toon in Markdown de koppen tot en met dit niveau. Klap in code blokken in vanaf deze diepte.",
   "Open a text file in the Editor first": "Open eerst een tekstbestand in de Editor",
   "Folding": "In- en uitklappen",
-  "Hidden lines: {}": "Verborgen regels: {}"
+  "Hidden lines: {}": "Verborgen regels: {}",
+  "Find earlier messages": "Eerdere berichten zoeken"
 }

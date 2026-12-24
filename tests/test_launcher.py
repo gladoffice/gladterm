@@ -265,6 +265,84 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("busy", result.stderr)
             self.assertEqual(self.cli("list").stdout, "")
 
+    def test_a_lost_reply_is_unknown_only_if_something_can_have_changed(self):
+        path = self.home / "mute"
+        asked = []
+        with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:
+            server = stack.enter_context(socket.socket(socket.AF_UNIX))
+            server.bind(str(path))
+            server.listen(4)
+
+            def hang_up():
+                peer, _ = server.accept()
+                with peer, peer.makefile() as lines:
+                    asked.append(json.loads(lines.readline())["op"])
+
+            for args, code in [
+                (("close", "1"), 4),
+                (("open", "--detach", "--", "/bin/true"), 4),
+                (("list",), 1),
+                (("explain", "1"), 1),
+            ]:
+                with self.subTest(args=args):
+                    done = pool.submit(hang_up)
+                    result = self.cli("--socket", path, *args, check=False)
+                    done.result(timeout=15)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertEqual("unknown" in result.stderr, code == 4, result.stderr)
+                    self.assertNotIn("os error", result.stderr)
+        self.assertEqual(asked, ["close", "spawn", "list", "explain"])
+
+    def test_wrong_words_are_named_with_the_code_for_arguments(self):
+        for args, word in [
+            (("nonsense",), "nonsense"),
+            (("./x.lua",), "gladterm lua"),
+            (("list", "--bogus"), "--bogus"),
+            (("open", "--bogus"), "--bogus"),
+            (("close", "x"), '"x"'),
+            (("explain",), "explain"),
+            (("attach",), "attach"),
+            (("run", "claude", "--native", "--acp"), "one launch mode"),
+            (("plugin", "nonsense"), "nonsense"),
+            (("mcp", "--bogus"), "mcp"),
+        ]:
+            with self.subTest(args=args):
+                result = self.cli(*args, check=False)
+                self.assertEqual(result.returncode, 6, result.stderr)
+                self.assertIn(word, result.stderr)
+                self.assertLess(result.stderr.count("\n"), 8, result.stderr)
+        # Their own table in docs/cli.md says so.
+        self.assertEqual(self.cli("wait", "x", check=False).returncode, 1)
+        self.assertEqual(self.cli("cli", "nonsense", check=False).returncode, 1)
+        self.assertEqual(self.cli("list", "--details").stdout, "")
+
+    def test_a_session_closed_during_the_wait_leaves_the_result_unknown(self):
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            waiting = pool.submit(
+                self.cli, "terminal", "new", "--wait", "--", "/bin/sleep", "60", check=False
+            )
+            deadline = time.monotonic() + 10
+            while not (sessions := self.cli("list").stdout):
+                self.assertLess(time.monotonic(), deadline, "start of the program")
+                time.sleep(0.05)
+            self.cli("close", sessions.split()[0])
+            result = waiting.result(timeout=15)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("may have run", result.stderr)
+
+    def test_an_unknown_session_has_one_code(self):
+        for args in [
+            ("close", "99"),
+            ("explain", "99"),
+            ("wait", "99", "--until", "ready"),
+            ("agent", "wait", "--session", "99"),
+            ("terminal", "read", "--session", "99"),
+        ]:
+            with self.subTest(args=args):
+                result = self.cli(*args, check=False)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertNotIn("use list", result.stderr)
+
     def test_idle_stop_racing_new_local_shells_keeps_every_opened_session(self):
         with ThreadPoolExecutor(max_workers=3) as pool:
             stop = pool.submit(self.cli, "stop", check=False)
@@ -353,7 +431,8 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(entry["directory"], str(project))
         self.cli("close", sid)
         missing = self.cli("open", "--cd", "missing", "--detach", check=False)
-        self.assertIn("working directory", missing.stderr)
+        self.assertEqual(missing.returncode, 3)
+        self.assertIn("There is no folder", missing.stderr)
         self.assertEqual(self.cli("list").stdout, "")
 
     def test_workspace_overview_tracks_the_foreground_without_disclosing_terminal_data(self):
@@ -444,7 +523,8 @@ class LauncherTests(unittest.TestCase):
                 # create a session or leave a temporary event directory behind.
                 missing = self.cli(app, "--cd", "missing project", "--detach", check=False)
                 self.assertNotEqual(missing.returncode, 0)
-                self.assertIn("working directory", missing.stderr)
+                self.assertEqual(missing.returncode, 3)
+                self.assertIn("There is no folder", missing.stderr)
                 self.assertEqual(self.cli("list").stdout, "")
                 self.assertEqual(list(private.glob("events-*")), [])
                 sid = self.cli(app, "--cd", self.home, "--detach").stdout.strip()

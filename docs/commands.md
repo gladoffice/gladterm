@@ -5746,7 +5746,7 @@ Show which action a key runs.
 Example: shortcut find ctrl-shift-t
 
 Arguments
-  KEY                      Such as ctrl-shift-t, ctrl-alt-left or ctrl-=.
+  KEY                      Such as ctrl-shift-t, Ctrl+Shift+T, ctrl-alt-left or ctrl-=.
 
 Options
   --window N               A window number from window list

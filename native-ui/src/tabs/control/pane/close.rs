@@ -1,7 +1,7 @@
 //! Close a pane without a question. What the interface would ask needs an option.
 use super::{Answer, Order, queue::Turn, when_free};
 use crate::{
-    tabs::{Mode, Tabs},
+    tabs::{Mode, Tabs, close::all_ended},
     theme::{ClosePolicy, Preferences},
     views::Views,
     wire::End,
@@ -132,8 +132,13 @@ impl Tabs {
     fn close_step(&self, pane: u64, how: How, cx: &Context<Self>) -> Result<Step> {
         self.movable(pane, cx)?;
         let Some(client) = self.terminal_in(pane) else {
-            let editor = self.tools.get(&pane).and_then(|item| self.editor(item));
-            let mut loses = false;
+            let item = self.tools.get(&pane);
+            let editor = item.and_then(|item| self.editor(item));
+            let mut loses = self.commit_messages(item, cx).is_some();
+            ensure!(
+                !loses || how.discard,
+                "The user wrote a commit message in this pane. Commit it first or use --discard to lose it."
+            );
             if let Some(view) = editor
                 && self.needs_save(std::slice::from_ref(&view), cx)
             {
@@ -222,7 +227,7 @@ impl Tabs {
         let work = cx.spawn_in(w, async move |this, cx| {
             let _turn = turn;
             let (ended, failed) = requests.await;
-            ensure!(failed.is_empty(), failed.join("\n"));
+            all_ended(&failed)?;
             this.update_in(cx, |tabs, w, cx| {
                 tabs.forget_ended(&ended, cx);
                 tabs.close_pane(&ended, w, cx);
@@ -233,12 +238,27 @@ impl Tabs {
     }
 
     fn close_pane(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
-        self.forget_positions(w, cx);
+        let dialog = self.panel.is_some();
         let before = self.before(w, cx);
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
+        if self.panel.is_some() {
+            // It opened while the session ended, and keeps the keyboard.
+            return self.refresh_layout(w, cx);
+        }
+        // So does a menu, or the place without text after either closed.
+        let keyboard = w.focused(cx).filter(|focus| {
+            let menu = self.view_menu.as_ref().map(|menu| &menu.focus);
+            *focus == self.nowhere || menu == Some(focus)
+        });
         // The pane is gone, so there is none to select in its place.
         self.restore(before, 0, false, w, cx);
+        if dialog {
+            self.show(w, cx);
+        }
+        if let Some(keyboard) = keyboard {
+            w.focus(&keyboard, cx);
+        }
     }
 }
 

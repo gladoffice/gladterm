@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Στο Markdown εμφανίζει τις επικεφαλίδες έως αυτό το επίπεδο. Στον κώδικα συμπτύσσει τα μπλοκ από αυτό το βάθος.",
   "Open a text file in the Editor first": "Ανοίξτε πρώτα ένα αρχείο κειμένου στον Επεξεργαστή",
   "Folding": "Σύμπτυξη μπλοκ",
-  "Hidden lines: {}": "Κρυφές γραμμές: {}"
+  "Hidden lines: {}": "Κρυφές γραμμές: {}",
+  "Find earlier messages": "Εύρεση παλαιότερων μηνυμάτων"
 }

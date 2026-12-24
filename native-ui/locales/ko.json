@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown에서는 이 수준까지의 제목을 표시합니다. 코드에서는 이 깊이부터 블록을 접습니다.",
   "Open a text file in the Editor first": "먼저 편집기에서 텍스트 파일을 여세요",
   "Folding": "블록 접기",
-  "Hidden lines: {}": "숨겨진 줄: {}"
+  "Hidden lines: {}": "숨겨진 줄: {}",
+  "Find earlier messages": "이전 메시지 찾기"
 }

@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "În Markdown, afișează titlurile până la acest nivel. În cod, restrânge blocurile de la această adâncime.",
   "Open a text file in the Editor first": "Deschide mai întâi un fișier text în Editor",
   "Folding": "Restrângerea blocurilor",
-  "Hidden lines: {}": "Linii ascunse: {}"
+  "Hidden lines: {}": "Linii ascunse: {}",
+  "Find earlier messages": "Caută mesaje anterioare"
 }

@@ -18,7 +18,8 @@ use gpui::{
 
 pub(super) struct Titles {
     pub(super) input: Entity<Draft>,
-    rename: usize,
+    /// The position of the tab. It follows the tab when others close.
+    pub(super) rename: usize,
     _subscription: gpui::Subscription,
 }
 

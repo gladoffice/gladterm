@@ -2,9 +2,10 @@
 //! commands that show a tab change the selection.
 use super::{Answer, Order, custom_title, pane::needs_focus};
 use crate::{
-    Access, Handoff, Mode,
+    Access, Mode,
     tabs::{
-        Drag, LaunchOrigin, Panel, Quiet, Tabs,
+        LaunchOrigin, Quiet, Tabs,
+        close::all_ended,
         docks::Item,
         layout::Group,
         pane_drag::Source,
@@ -17,7 +18,7 @@ use crate::{
 use anyhow::{Result, bail, ensure};
 use gladterm_control::{
     commands::{
-        Failure, FilePath, Nothing,
+        Code, Failure, FilePath, Nothing,
         tab::{InWindow, TabInfo, TabList, TabPlace, Tool},
     },
     permission::Level,
@@ -669,6 +670,15 @@ impl Tabs {
             .collect()
     }
 
+    fn doomed_message(&self, doomed: Doomed, keys: &HashSet<u64>, cx: &App) -> bool {
+        let message = if matches!(doomed, Doomed::Window) {
+            self.commit_messages(self.items(), cx)
+        } else {
+            self.commit_messages(keys.iter().filter_map(|key| self.tools.get(key)), cx)
+        };
+        message.is_some()
+    }
+
     /// Refuse what the interface would ask about. Returns whether sessions or
     /// unsaved work get lost, which needs a permission.
     fn check_close(
@@ -736,17 +746,22 @@ impl Tabs {
             ));
         }
         let unsaved = self.needs_save(&editors, cx);
+        let message = self.doomed_message(doomed, keys, cx);
         if !terms.discard {
             ensure!(
                 !unsaved,
                 "The Editor has unsaved changes. Save them first or add --discard to lose them."
             );
             ensure!(
+                !message,
+                "Git has a commit message that is not used. Commit it first or add --discard to lose it."
+            );
+            ensure!(
                 drafts == 0,
                 "{drafts} unsent message drafts would be lost. Add --discard to lose them."
             );
         }
-        Ok(terms.end || unsaved || drafts > 0)
+        Ok(terms.end || unsaved || message || drafts > 0)
     }
 
     /// Close tabs or the whole window without any question in the window.
@@ -814,20 +829,22 @@ impl Tabs {
                 let editors = tabs.doomed_editors(doomed, &keys);
                 let whole = matches!(doomed, Doomed::Window);
                 if editors.iter().any(|editor| editor.read(cx).editor_saving())
-                    || !terms.discard && tabs.needs_save(&editors, cx)
+                    || !terms.discard
+                        && (tabs.needs_save(&editors, cx) || tabs.doomed_message(doomed, &keys, cx))
                     || whole
                         && (tabs.search_saving(cx)
                             || tabs.docks.panes.values().any(|p| p.view.read(cx).busy()))
                 {
-                    failed.push(
-                        "The user changed or is saving something there. It stays open.".into(),
-                    );
+                    failed.push(Failure::new(
+                        Code::Failed,
+                        "The user changed or is saving something there. It stays open.",
+                    ));
                 }
                 if !failed.is_empty() {
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
-                    anyhow::bail!("{}", failed.join("\n"));
+                    return all_ended(&failed).map(|()| Nothing).map_err(Into::into);
                 }
                 if whole {
                     // Keep the split tree for the saved layout, like the interface.
@@ -842,32 +859,9 @@ impl Tabs {
         })
     }
 
-    /// End what refers to positions of tabs before they change. It can only be
-    /// new since the check, while the command waited.
-    pub(super) fn forget_positions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.panel, Some(Panel::Titles(_))) {
-            self.show(w, cx);
-        }
-        self.dismiss_menu(w, cx);
-        // The divider belongs to the visible tab.
-        if matches!(self.drag, Some(Drag::Split(None, _))) {
-            self.drag = None;
-        }
-        // An input method can hold back what the user chose in a menu.
-        if let Some((_, page)) = self.active_page().cloned() {
-            page.update(cx, |page, cx| {
-                if matches!(&page.handoff, Some(Handoff::Tab(action)) if action.names_position()) {
-                    page.handoff = None;
-                    page.ime_check = None;
-                    cx.notify();
-                }
-            });
-        }
-    }
-
     /// Remove panes and leave the keyboard where it is, unless it was in them.
     fn drop_panes(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
-        self.forget_positions(w, cx);
+        let dialog = self.panel.is_some();
         let visible = self
             .groups
             .get(self.group)
@@ -876,13 +870,14 @@ impl Tabs {
             self.pages.iter().any(|(key, page)| {
                 keys.contains(key) && page.read(cx).focus.contains_focused(w, cx)
             }) || self
-                .focused_views(w)
+                .focused_views(w, cx)
                 .and_then(|view| self.tool_id(&self.editor_item(&view)?))
                 .is_some_and(|key| keys.contains(&key));
-        let keyboard = w.focused(cx).filter(|_| !typing);
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
-        if visible && self.panel.is_none() {
+        // Only now, as the dialog or menu of a closed tab gives it away.
+        let keyboard = w.focused(cx).filter(|_| !typing);
+        if self.panel.is_none() && (visible || dialog) {
             self.show(w, cx);
             if let Some(keyboard) = keyboard {
                 w.focus(&keyboard, cx);

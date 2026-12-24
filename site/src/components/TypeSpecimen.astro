@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { ArrowRight } from 'lucide';
 import Icon from './Icon.astro';
 import { url } from '../lib/links';
+import { space } from '../lib/languages';
 import { translator } from '../lib/locales';
 
 const t = translator(Astro.props.locale);
@@ -87,7 +88,7 @@ const description = t('Keep operators separate in the terminal and join them in 
       {t('Choose a font, two ordered fallbacks, size and ligatures independently for eight parts of GladTerm, from Chat to the status bar.')}
     </p>
     <p class="cjk">
-      {t('For CJK text, choose from five regional forms of Source Han Sans and fine-tune spacing and two-column alignment.')}
+      {t('For CJK text, choose from five regional forms of Source Han Sans and fine-tune spacing and two-column alignment.')}{space(Astro.props.locale)}
       <a href={url('docs/theme/#language')}>{t('CJK settings')}</a>
     </p>
     <a class="textlink" href={url('docs/theme/#fonts--layout')}>

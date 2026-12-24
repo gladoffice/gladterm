@@ -926,6 +926,11 @@ impl Client {
         } else {
             Intent::Message
         };
+        // Someone who sends wants to see the message and its reply.
+        if intent == Intent::Message {
+            self.conversation.follow_chat();
+            cx.notify();
+        }
         if let Mode::Chat(Projection::Events {
             channel: Some(channel),
             checking,

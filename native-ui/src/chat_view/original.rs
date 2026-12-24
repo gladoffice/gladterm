@@ -15,6 +15,8 @@ use std::{cell::Cell, rc::Rc};
 #[derive(Default)]
 pub(crate) struct OriginalPrompt {
     active: bool,
+    /// Opened to answer a permission request.
+    reviewing: bool,
     rows: Option<usize>,
     drag: Option<(f32, usize)>,
     pub origin: Rc<Cell<Point<Pixels>>>,
@@ -23,6 +25,7 @@ pub(crate) struct OriginalPrompt {
 impl Chat {
     pub(crate) fn reset_original(&mut self) {
         self.original.active = false;
+        self.original.reviewing = false;
         self.original.drag = None;
     }
 }
@@ -79,6 +82,7 @@ impl Client {
         }
         chat.reset_original();
         chat.original.active = open;
+        chat.original.reviewing = open && chat.permission_blocks(&self.frame);
         if !open {
             self.feed.as_mut().unwrap().draft = true;
         }
@@ -94,6 +98,32 @@ impl Client {
         }
         self.resize(w, cx);
         cx.notify();
+    }
+
+    /// After the answer neither the hint nor the original prompt is needed.
+    /// Only its empty prompt gives the keys back to the composer.
+    pub(crate) fn settle_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        const HINTS: [&str; 2] = [
+            "F6: review the permission request.",
+            "Review the tool request above.",
+        ];
+        let Some(chat) = &self.chat else { return };
+        let hinted = HINTS.contains(&self.notice.as_str());
+        if !(hinted || chat.original.reviewing)
+            || !self.in_chat()
+            || chat.permission_blocks(&self.frame)
+        {
+            return;
+        }
+        let back = chat.original.reviewing
+            && chat.harness.prompt_blocker(&self.frame).is_none()
+            && !self.composing(cx);
+        if hinted {
+            self.event_hint(cx);
+        }
+        if back {
+            self.set_original(false, w, cx);
+        }
     }
 
     pub(super) fn original_panel(&self, cx: &mut Context<Self>) -> Div {

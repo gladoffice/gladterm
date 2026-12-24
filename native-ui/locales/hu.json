@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownban a címsorok megjelenítése eddig a szintig. Kódban a blokkok összecsukása ettől a mélységtől.",
   "Open a text file in the Editor first": "Előbb nyisson meg egy szövegfájlt a Szerkesztőben",
   "Folding": "Blokkok összecsukása",
-  "Hidden lines: {}": "Rejtett sorok: {}"
+  "Hidden lines: {}": "Rejtett sorok: {}",
+  "Find earlier messages": "Korábbi üzenetek keresése"
 }

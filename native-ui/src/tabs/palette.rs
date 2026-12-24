@@ -60,6 +60,16 @@ pub(super) struct Bindings {
     error: Option<String>,
 }
 
+/// The window shows plus signs between keys, but files hold hyphens. A plus
+/// sign at the end is the key itself.
+pub(super) fn dashed(key: &str) -> String {
+    let (keys, plus) = match key.strip_suffix('+') {
+        Some(keys) => (keys, "+"),
+        None => (key, ""),
+    };
+    keys.replace('+', "-") + plus
+}
+
 fn pretty(s: &str) -> String {
     let mut label = String::new();
     let ordered = ordered(s);
@@ -294,7 +304,7 @@ impl Bindings {
     /// Read a key as a person types it. Returns the form that keys.json uses.
     pub(super) fn normal(&self, key: &str) -> Result<String> {
         // GPUI reads a capital letter as Shift. In the window it is only a label.
-        Keystroke::parse_with_os(&key.to_ascii_lowercase(), self.os)
+        Keystroke::parse_with_os(&dashed(&key.to_ascii_lowercase()), self.os)
             .ok()
             .filter(|k| has_key(&k.key))
             .map(|k| k.unparse(self.os))
@@ -1463,10 +1473,19 @@ mod tests {
             ("Ctrl-Alt-Y", "ctrl-alt-y"),
             ("ctrl--", "ctrl--"),
             ("ctrl-alt-PageUp", "ctrl-alt-pageup"),
+            ("Ctrl+Shift+T", "ctrl-shift-t"),
+            ("ctrl+shift-t", "ctrl-shift-t"),
+            // The plus and minus keys themselves
+            ("ctrl-+", "ctrl-+"),
+            ("Ctrl++", "ctrl-+"),
+            ("ctrl+alt++", "ctrl-alt-+"),
+            ("ctrl+-", "ctrl--"),
         ] {
             assert_eq!(keys.normal(typed).unwrap(), key);
         }
-        for bad in ["ctrl+shift+t", "ctrl-foo", "ctrl", "", "ctrl-f99"] {
+        for bad in [
+            "ctrl+", "ctrl+t+", "ctrl+foo", "ctrl-foo", "ctrl", "", "ctrl-f99",
+        ] {
             assert!(keys.normal(bad).is_err(), "{bad}");
         }
         assert_eq!(keys.usage("ctrl-shift-t"), (Some(Cmd::NewTab), false));

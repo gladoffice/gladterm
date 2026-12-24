@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown’da bu düzeye kadar olan başlıkları gösterir. Kodda blokları bu derinlikten başlayarak daraltır.",
   "Open a text file in the Editor first": "Önce Düzenleyicide bir metin dosyası açın",
   "Folding": "Blokları daraltma",
-  "Hidden lines: {}": "Gizli satırlar: {}"
+  "Hidden lines: {}": "Gizli satırlar: {}",
+  "Find earlier messages": "Önceki iletileri bul"
 }

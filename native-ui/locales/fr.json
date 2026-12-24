@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "En Markdown, affiche les titres jusqu’à ce niveau. Dans le code, replie les blocs à partir de cette profondeur.",
   "Open a text file in the Editor first": "Ouvrez d’abord un fichier texte dans l’Éditeur",
   "Folding": "Repli des blocs",
-  "Hidden lines: {}": "Lignes masquées : {}"
+  "Hidden lines: {}": "Lignes masquées : {}",
+  "Find earlier messages": "Rechercher les messages précédents"
 }

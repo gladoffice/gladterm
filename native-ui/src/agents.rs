@@ -33,11 +33,7 @@ impl Agent {
     }
 
     pub fn validate(&mut self) -> Result<()> {
-        ensure!(
-            crate::worker::profile::acp_name(&format!("acp:{}", self.id)).is_some()
-                && !matches!(self.id.as_str(), "codex" | "claude"),
-            "ID · a–z 0–9 . _ -"
-        );
+        ensure!(valid_id(&self.id), "ID · a–z 0–9 . _ -");
         ensure!(
             !self.name.trim().is_empty() && !self.name.contains(char::is_control),
             "{}",
@@ -55,6 +51,11 @@ impl Agent {
         self.icon = logo(&self.svg)?;
         Ok(())
     }
+}
+
+pub fn valid_id(id: &str) -> bool {
+    crate::worker::profile::acp_name(&format!("acp:{id}")).is_some()
+        && !matches!(id, "codex" | "claude")
 }
 
 pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {

@@ -1,5 +1,5 @@
 //! `gladterm settings`
-use super::{FilePath, Reply, values::table};
+use super::{NO_MATCHES, FilePath, Reply, values::table};
 use serde_json::Value as Json;
 
 choices! {
@@ -219,6 +219,9 @@ impl Reply for FontList {
     const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
 
     fn text(&self) -> String {
+        if self.fonts.is_empty() {
+            return NO_MATCHES.into();
+        }
         let names = self.fonts.iter().map(|font| font.name.as_str());
         names.collect::<Vec<_>>().join("\n")
     }

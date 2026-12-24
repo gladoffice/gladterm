@@ -6,7 +6,7 @@ mod flow;
 mod html;
 mod parse;
 
-use super::{Kind, Views, data::Source};
+use super::{Kind, Views, animation, data::Source};
 use crate::{
     chat_view::Draft,
     i18n::{msg, tr},
@@ -598,21 +598,8 @@ impl Preview {
     }
 
     /// Repaint when the next picture of a visible animation is due.
-    fn animate(&mut self, w: &Window, cx: &mut Context<Self>) {
-        let Some(delay) = self.wake.take() else {
-            return;
-        };
-        if self.alarm.is_some() || !w.is_window_active() || cx.reduce_motion() {
-            return;
-        }
-        let timer = cx.background_executor().timer(delay);
-        self.alarm = Some(cx.spawn(async move |this, cx| {
-            timer.await;
-            let _ = this.update(cx, |this, cx| {
-                this.alarm = None;
-                cx.notify();
-            });
-        }));
+    fn animate(&mut self, cx: &Context<Self>) {
+        self.alarm = (self.wake.take()).map(|delay| animation::wake(delay, cx));
     }
 }
 
@@ -684,10 +671,10 @@ impl Render for Preview {
             // After the list has asked for what it shows.
             .child(
                 canvas(
-                    move |_, w, cx| {
+                    move |_, _, cx| {
                         entity.update(cx, |this, cx| {
                             this.draw(cx);
-                            this.animate(w, cx);
+                            this.animate(cx);
                         });
                     },
                     |_, (), _, _| {},

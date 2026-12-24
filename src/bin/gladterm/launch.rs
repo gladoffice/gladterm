@@ -2,7 +2,7 @@
 //! spawn on the session host and hand this process over to the desktop client.
 use super::{
     HELP, Result, acp_arguments, call, client, desktop_shell, local_window, lua_adapter, overview,
-    resume_id, session_id, start_local,
+    resume_id, session_id, start_local, wrong_arguments,
 };
 use gladterm_control::{exec, hand_over, program_name};
 use serde_json::{Value, json};
@@ -37,11 +37,11 @@ struct Launch<'a> {
 }
 
 pub fn run(bin: &Path, socket: &Path, local: bool, action: &str, args: &[String]) -> Result<()> {
-    let Some(launch) = Launch::parse(action, args, local)? else {
+    let Some(launch) = Launch::parse(action, args, local).map_err(wrong_arguments)? else {
         println!("{HELP}");
         return Ok(());
     };
-    launch.check(local)?;
+    launch.check(local).map_err(wrong_arguments)?;
     if let Some(query) = launch.list_sessions {
         return launch.list_acp_sessions(bin, query);
     }
@@ -56,10 +56,7 @@ pub fn run(bin: &Path, socket: &Path, local: bool, action: &str, args: &[String]
         let (id, instance) = launch.spawn(bin, socket, local, request)?;
         (id, Some(instance))
     } else {
-        let id = launch
-            .id
-            .ok_or("Specify a session ID. Use ./gladterm list.")?;
-        (id, None)
+        (launch.id.unwrap(), None)
     };
     match window {
         Some(window) => launch.show(window, bin, socket, local, id, instance),
@@ -163,7 +160,9 @@ impl<'a> Launch<'a> {
                     args = rest;
                 }
                 _ if flag.starts_with('-') => {
-                    return Err(format!("Unknown option {flag}\n{HELP}").into());
+                    return Err(
+                        format!("Unknown option {flag}. Run gladterm {action} --help.").into(),
+                    );
                 }
                 _ if launch.id.is_none() => launch.id = Some(session_id(flag)?),
                 _ => return Err("Attach accepts one session ID.".into()),
@@ -190,6 +189,9 @@ impl<'a> Launch<'a> {
             "gtk" if self.watch => return Err("--watch requires GPUI".into()),
             "gtk" | "gpui" => {}
             _ => return Err("Choose --ui gpui or --ui gtk".into()),
+        }
+        if !self.opens() && self.id.is_none() {
+            return Err("gladterm attach needs a session number. See gladterm list.".into());
         }
         let acp = self.mode == Some(Mode::Acp);
         if acp && !local {

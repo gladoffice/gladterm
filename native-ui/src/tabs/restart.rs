@@ -336,6 +336,12 @@ impl Tabs {
                 1 => bail!(tr("One pane has a local draft.")),
                 count => bail!(msg("{} panes have local drafts.", &[&count])),
             }
+            ensure!(
+                tabs.commit_messages(tabs.items(), cx).is_none(),
+                "{} · {}",
+                tr("Commit message"),
+                tr("Save or discard your edits first.")
+            );
             let views = || tabs.docks.panes.values().map(|pane| pane.view.read(cx));
             ensure!(
                 views().all(|view| !view.editor_protected(cx)),

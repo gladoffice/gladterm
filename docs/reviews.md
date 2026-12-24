@@ -8,10 +8,10 @@ Take the commit from the newest full review below.
 
 ```sh
 # Files changed since that review, most changed first
-git diff --numstat 5c1f26fe -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
+git diff --numstat 36178313 -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
 
 # The new lines in one file
-git diff 5c1f26fe -- native-ui/src/chat.rs
+git diff 36178313 -- native-ui/src/chat.rs
 ```
 
 `git blame` shows the commit behind each line. A line from an unreviewed commit has not been reviewed.
@@ -25,6 +25,47 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 - Keep session text, credentials and private paths out of this file.
 
 ## Reviews
+
+### 2026-12-24 · All code without a review, and the fixes that followed
+
+| | |
+|---|---|
+| Code read | At `36178313`: saving, encodings, search in files; agent adapters, launchers and helpers; pairing, phone apps and remote access; the release path; the Windows part of `17c30d5a` in vendored GPUI. At `6f88b6c1`: every line that `git blame` shows outside the ranges of this log, 174 source files with 10,760 lines, 16 build files and 57 test files. This includes `917ffd0b` and `17c30d5a`, the Windows service and desktop. |
+| Read completely again | At `5ca9aef0`, because older entries contradicted later ranges: `speech.rs`, `palette.rs`, `views/git/source/{control,tools}.rs`; `views/{image,thumbnails,loader,media,inspection,archive}.rs`, `views/edit/picture.rs`, `grid/pictures.rs`, `svg.rs`, `shared/sixel.rs`; `platform/{preview,process,archive,input,shortcuts}.rs` with their system files, the macOS file watcher, `grid/keyboard.rs`; `localize.py`, `color_study.py`, `ios.yml`, `fonts.yml`; `ui/`, the plugin API, `plugins/`, `shell/` |
+| Models | Eight Claude Opus 5.6 reviewers for separate parts |
+| Not reviewed | `tests/agents/package-lock.json` and six lines of `demo.css`. The tests in `platform/files/windows.rs` and `control/src/client.rs` were sampled. Unchanged vendored code is upstream's. |
+| Findings | No P0, 2 P1, 20 P2, read from the code. Examples: a message could go to a conversation that opened after Send, saving in an old encoding could change bytes that nobody edited, an unknown group in a replacement removed text, a range in Files took hidden folders, and some batch files on Windows lost their own lines. |
+| Outcome | Fixed in the merged branches listed below. A few previews also got stricter limits. |
+
+### 2026-12-24 · Independent review of these fixes
+
+| | |
+|---|---|
+| Code read | The branches merged between `36178313` and the release: `fix/chat`, `fix/files`, `fix/after-alpha-ui`, `fix/settings` (three times), `fix/shortcuts` and `fix/platform` (twice), `fix/panes`, `fix/after-alpha-service` with `fix/phone`, and `fix/leftovers` |
+| Models | Six Claude Opus 5.6 reviewers that had written none of it |
+| Findings | No P0, 5 P1, 37 P2 or lower. Examples: a list counted as a valid settings file, broken settings opened no window and showed nothing, an icon still had the wrong glyph on Linux, and closing a tool could reach the terminal behind it if its filter had just vanished. |
+| Outcome | Fixed and read again where the change was not trivial. Known and left for later: a taskbar at the top on Windows was only checked by reading, and a message sent in the instant between a new empty prompt and its hook can reach the new conversation. |
+
+### 2026-12-24 · Candidate used in real windows
+
+| | |
+|---|---|
+| Programs | `c1de8cf1` on X11, with a short pass on Wayland. All pictures of the macOS and Windows tests of the same commit. |
+| Covered | Files, Editor, Git, docks, layouts, languages, menus, Settings, Chat with test agents, Sessions, Inbox, permission questions, most commands, and the cost of a resting window |
+| Models | Four Claude Opus 5.6 testers |
+| Not covered | Real agents, remote hosts, input methods in Chat, a graphics card, scaling above 100% on Windows, right-to-left languages on macOS and Windows |
+| Findings | No crash and no lost data. 3 P1: window shortcuts did nothing in a docked Editor, a long command of an ACP agent was cut in its approval card, and Chat dropped the beginning of a long conversation without a hint. 25 P2. At rest hidden tabs cost nothing measurable. An animated picture in Editor used about 22% of a core. |
+| Outcome | Fixed for alpha.1 except the refresh timer of X11, which wakes a resting window about 60 times a second for about 0.4% of a core. |
+
+### 2026-12-24 · Translations and documentation
+
+| | |
+|---|---|
+| Texts read | About 1,400 of 1,649 texts in each of 40 languages, all that the earlier review had not covered, the installer, the phone apps and 215 texts of the website in four languages. Two further readers compared all 2,246 changed texts with the English source. |
+| Documentation | Every statement of the README files, the user guide and the guides for the command line, agents, startup, remote access, automation, themes and extensions was compared with the code. The release notes were compared with all commits since dev.8. |
+| Models | Five Claude Opus 5.6 agents |
+| Not checked | No native speaker read the texts. Arabic, Persian, Hebrew, Hindi and Bengali need one most. Texts were not seen in a window. |
+| Findings | One form of address and one term for each thing per language. 57 of the changed texts needed a second correction. The comparison with WezTerm was the most outdated guide. |
 
 ### 2026-12-24 · Final candidate of alpha.1
 

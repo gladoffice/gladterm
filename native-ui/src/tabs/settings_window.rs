@@ -95,7 +95,8 @@ pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pi
             visible.right() - bounds.size.width,
             visible.bottom() - bounds.size.height,
         );
-        bounds.origin = bounds.origin.clamp(&visible.origin, &last);
+        let origin = bounds.origin.clamp(&visible.origin, &last);
+        bounds.origin = crate::platform::window::placed(origin, display.as_ref());
     }
     bounds
 }

@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "V Markdownu pokaži naslove do te ravni. V kodi strni bloke od te globine.",
   "Open a text file in the Editor first": "Najprej odprite besedilno datoteko v urejevalniku",
   "Folding": "Strnjevanje blokov",
-  "Hidden lines: {}": "Skrite vrstice: {}"
+  "Hidden lines: {}": "Skrite vrstice: {}",
+  "Find earlier messages": "Najdi prejšnja sporočila"
 }

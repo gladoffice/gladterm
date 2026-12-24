@@ -88,7 +88,8 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [block-padding](https://crates.io/crates/block-padding/0.4.2) | 0.4.2 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [block2](https://crates.io/crates/block2/0.5.1) | 0.5.1 | `MIT` | `native-ui`, `research/gui` |
 | [block2](https://crates.io/crates/block2/0.6.2) | 0.6.2 | `MIT` | `native-ui`, `research/gui` |
-| [blocking](https://crates.io/crates/blocking/1.7.0) | 1.7.0 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
+| [blocking](https://crates.io/crates/blocking/1.6.2) | 1.6.2 | `Apache-2.0 OR MIT` | `native-ui` |
+| [blocking](https://crates.io/crates/blocking/1.7.0) | 1.7.0 | `Apache-2.0 OR MIT` | `research/gui` |
 | [bstr](https://crates.io/crates/bstr/1.14.0) | 1.14.0 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/runtime` |
 | [built](https://crates.io/crates/built/0.8.1) | 0.8.1 | `MIT` | `native-ui`, `research/engines`, `research/gui` |
 | [bumpalo](https://crates.io/crates/bumpalo/3.20.4) | 3.20.4 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/engines`, `research/gui`, `research/isolation`, `research/runtime` |

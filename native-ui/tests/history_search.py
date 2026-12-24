@@ -5,9 +5,10 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import capture, click, paste, title, wait, x
+from flow import RESULTS, capture, click, count, paste, title, wait, x
 
 
 def transcript(path, *rows):
@@ -156,7 +157,19 @@ def exercise():
             keys("ctrl+a")
             paste("再检查")
             copied_result("再检查一次")
-            keys("Escape", "Escape")
+            # A match far down in a long message is on screen at once.
+            with claude.open("a") as file:
+                text = "\n".join(["filler"] * 200 + ["needle"])
+                row = {"type": "user", "message": {"content": text}}
+                file.write(json.dumps(row) + "\n")
+            keys("ctrl+a")
+            paste("needle")
+            copied_result("needle")
+            keys("Return")
+            copied_result(f"User: {text}")
+            wait("match on screen", lambda: count(classic.ACCENT, RESULTS) > 60)
+            capture("conversation-match")
+            keys("Escape", "Escape", "Escape")
             title(wid, "Session 1")
             assert len(api.call("list")["sessions"]) == 1
 

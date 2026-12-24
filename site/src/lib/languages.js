@@ -8,4 +8,6 @@ export const languages = {
   ja: '日本語',
   ko: '한국어',
 };
+// Chinese and Japanese have no space between sentences or lines.
+export const space = (code) => (/^(zh|ja)/.test(code) ? '' : ' ');
 export const homePath = (code) => (code === defaultLocale ? '/' : '/' + code + '/');

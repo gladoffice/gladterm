@@ -611,6 +611,8 @@ impl EventLog {
                     "max_turn_requests" => "Turn limit reached",
                     "refusal" => "Request declined",
                     _ => {
+                        // The banner goes away with the next message.
+                        self.status_line(&reason);
                         self.live.as_mut().unwrap().issue = Some(reason);
                         "Check response"
                     }

@@ -133,7 +133,7 @@ commands! {
         ///
         /// Example: shortcut find ctrl-shift-t
         Find "find" Layout on Nothing -> KeyUse, covers [] {
-            /// Such as ctrl-shift-t, ctrl-alt-left or ctrl-=.
+            /// Such as ctrl-shift-t, Ctrl+Shift+T, ctrl-alt-left or ctrl-=.
             key: String = "KEY",
         }
         /// Give an action one or more keys.

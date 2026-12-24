@@ -1,6 +1,6 @@
 //! Explain or await the status of a session. Neither command sends input.
-use crate::{Result, call, session_id};
-use gladterm_control::commands::agent::Until;
+use crate::{Result, read, session_id};
+use gladterm_control::commands::{Failure, agent::Until};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -24,10 +24,10 @@ pub fn explain(socket: &Path, args: &[String]) -> Result<()> {
     let (id, screen) = match args {
         [id] => (id, false),
         [id, flag] if flag == "--screen" => (id, true),
-        _ => return Err("Usage: gladterm explain ID [--screen]".into()),
+        _ => return Err(Failure::usage("Usage: gladterm explain ID [--screen]").into()),
     };
     let request = json!({"op":"explain", "id":session_id(id)?, "screen":screen});
-    println!("{:#}", call(socket, request)?);
+    println!("{:#}", read(socket, request)?);
     Ok(())
 }
 
@@ -74,7 +74,7 @@ pub fn wait(socket: &Path, args: &[String]) -> Result<()> {
     let mut known = start;
     let mut instance = Value::Null;
     loop {
-        let reply = call(socket, json!({"op":"overview", "id":wait.id}))?;
+        let reply = read(socket, json!({"op":"overview", "id":wait.id}))?;
         if instance.is_null() {
             instance = reply["instance"].clone();
         }

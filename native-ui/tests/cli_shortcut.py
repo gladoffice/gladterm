@@ -25,7 +25,10 @@ def exercise(cli):
     assert cli.text("shortcut", "find", "Ctrl-Shift-T").strip() == "tab.new"
     assert cli.json("shortcut", "find", "ctrl-alt-1")["reserved"]
     assert cli.json("shortcut", "find", "ctrl-alt-y")["action"] is None
-    cli.fails(USAGE, "shortcut", "find", "ctrl+shift+t")
+    assert cli.text("shortcut", "find", "Ctrl+Shift+T").strip() == "tab.new"
+    assert cli.json("shortcut", "find", "ctrl++")["key"] == "ctrl-+"
+    assert "tab.new" in cli.text("shortcut", "list", "Ctrl+Shift+T")
+    cli.fails(USAGE, "shortcut", "find", "ctrl+")
     assert "tab.new" in cli.text("shortcut", "list", "new tab")
     assert cli.text("shortcut", "conflicts").strip() == "No conflicts."
 

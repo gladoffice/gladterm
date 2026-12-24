@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownではこのレベルまでの見出しを表示します。コードではこの深さ以降のブロックを折りたたみます。",
   "Open a text file in the Editor first": "先にエディターでテキストファイルを開いてください",
   "Folding": "折りたたみ",
-  "Hidden lines: {}": "隠れている行：{}"
+  "Hidden lines: {}": "隠れている行：{}",
+  "Find earlier messages": "以前のメッセージを検索"
 }

@@ -101,6 +101,11 @@ fn unknown(reason: &str) -> Failure {
     )
 }
 
+/// An agent that just started runs even if its first message cannot be sent.
+fn unsent(e: std::io::Error) -> Failure {
+    Failure::without(e, "Nothing was sent.")
+}
+
 fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Failed, error.to_string())
 }
@@ -110,6 +115,7 @@ const APPROVAL: &str =
 const BUSY_AGENT: &str =
     "The agent is working. Wait for it with agent wait or stop it with agent interrupt.";
 const WATCHING: &str = "This window only watches the terminal. Take control in the window first.";
+pub(crate) const MESSAGE_SENT: &str = "The message was sent";
 const CLOSED: &str = "The pane of this agent was closed.";
 
 /// Give up a wait. The message itself stays delivered.
@@ -143,15 +149,16 @@ impl Recipient {
             Some(page) => Link::Page(page),
             None => {
                 // Fails if another client controls the terminal.
-                let session =
-                    wire::Session::connect(&socket, id, Access::Control, Some(&instance)).await?;
+                let session = wire::Session::connect(&socket, id, Access::Control, Some(&instance))
+                    .await
+                    .map_err(unsent)?;
                 let (view, _, updates) = session.start(cx.background_executor());
                 view.set_pacing(false, None);
                 Link::Own(view, updates)
             }
         };
         Ok(Self {
-            service: Agents::open(&socket).await?,
+            service: Agents::open(&socket).await.map_err(unsent)?,
             socket,
             instance,
             id,
@@ -169,8 +176,33 @@ impl Recipient {
         }
     }
 
+    /// The agent before anything was sent.
     pub async fn look(&mut self) -> Result<wire::Agent, Failure> {
-        Ok(self.service.get(self.id).await?)
+        self.service.get(self.id).await.map_err(unsent)
+    }
+
+    /// The agent after `sent` arrived, such as the message. A connection that
+    /// fails now must not look as if nothing happened.
+    pub async fn look_after(&mut self, sent: &str) -> Result<wire::Agent, Failure> {
+        self.service.get(self.id).await.map_err(|e| {
+            let reason = match Failure::before(e) {
+                gone if gone.code == Code::Missing => {
+                    return Failure::missing(format!("{sent}, but the terminal was closed."));
+                }
+                _ => "the service does not answer",
+            };
+            Failure::new(
+                Code::Unknown,
+                format!("{sent}, but {reason}. Do not send it again. Check it with agent read."),
+            )
+        })
+    }
+
+    /// The screen before anything was sent.
+    async fn screen(&self) -> Result<Frame, Failure> {
+        wire::screen(&self.socket, &self.instance, self.id)
+            .await
+            .map_err(unsent)
     }
 
     /// Whether the user is busy in this pane.
@@ -274,7 +306,7 @@ impl Recipient {
     ) -> Result<Attempt, Failure> {
         self.check_page(cx)?;
         // Look at the screen first. A later change makes the service refuse.
-        let frame = wire::screen(&self.socket, &self.instance, self.id).await?;
+        let frame = self.screen().await?;
         let agent = self.check_agent().await?;
         if !self.read_log(&agent, cx).await? {
             return later("The agent is still starting.");
@@ -365,7 +397,7 @@ impl Recipient {
         if native == Some(Harness::Codex) && index == 0 {
             // Codex can show a valid prompt while it still draws its welcome.
             Timer::after(Duration::from_millis(180)).await;
-            let now = wire::screen(&self.socket, &self.instance, self.id).await?;
+            let now = self.screen().await?;
             if now.seq != frame.seq {
                 return later("The agent is still starting.");
             }
@@ -521,8 +553,10 @@ impl Recipient {
         const ASKED: &str = "The message was sent. The agent now waits for the user's approval. Only the user can answer it in the window.";
         const LEFT: &str = "the agent opened another conversation";
         if !sent.turn {
-            return Err(Failure::usage(
-                "The command was sent. A command starts no turn to wait for.",
+            // Wrong arguments would invite the caller to send it again.
+            return Err(Failure::new(
+                Code::Unknown,
+                "The command was sent. It starts no turn to wait for. Do not send it again. Read the terminal.",
             ));
         }
         // Only to write. The user can take the terminal while the agent works.
@@ -551,8 +585,9 @@ impl Recipient {
                     Timer::after(Duration::from_millis(300)).await;
                     Ok(())
                 };
-                future::or(log.next(), quiet).await.map_err(failed)?;
-                let held = log.held().await.map_err(failed)?;
+                let read = |e: anyhow::Error| unknown(&e.to_string());
+                future::or(log.next(), quiet).await.map_err(read)?;
+                let held = log.held().await.map_err(read)?;
                 // The end of the turn and another conversation can arrive
                 // together. The reply is no longer here then.
                 if sent
@@ -574,7 +609,7 @@ impl Recipient {
         let quiet = Instant::now() + QUIET;
         limited(until, async {
             loop {
-                let agent = self.look().await?;
+                let agent = self.look_after(MESSAGE_SENT).await?;
                 if let Some(log) = &mut self.log {
                     // The service still knows the state if the log fails.
                     let _ = log.catch_up();
@@ -611,7 +646,7 @@ impl Recipient {
     pub async fn interrupt(&mut self, cx: &mut AsyncApp) -> Result<wire::Agent, Failure> {
         let until = Instant::now() + PATIENCE;
         let before = loop {
-            let frame = wire::screen(&self.socket, &self.instance, self.id).await?;
+            let frame = self.screen().await?;
             let agent = self.check_agent().await?;
             self.read_log(&agent, cx).await?;
             let profile = self.profile(&agent);
@@ -699,7 +734,7 @@ impl Recipient {
         // Say how it ended, but only what is known within a moment.
         let until = Instant::now() + REPORT;
         loop {
-            let agent = self.look().await?;
+            let agent = self.look_after("The key or request was sent").await?;
             if agent.state != State::Working
                 || agent.notice != before.notice
                 || Instant::now() >= until

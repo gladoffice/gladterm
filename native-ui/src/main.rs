@@ -124,7 +124,7 @@ struct Client {
     updates: async_channel::Receiver<Result<wire::Frame, String>>,
     listener: Task<()>,
     active: bool,
-    program_watch: Option<gpui::Task<()>>,
+    program_watch: Option<tabs::ProgramWatch>,
     area: Option<tabs::layout::Rect>,
     focus: FocusHandle,
     ime: InputMethod,
@@ -203,6 +203,7 @@ impl Client {
             self.unconfirmed = false;
         }
         self.mode = mode;
+        self.program_activity();
         if let Some(chat) = &mut self.chat {
             chat.reset_original();
         }
@@ -409,6 +410,7 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        self.program_activity();
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
             self.grid.copied_at = Some(std::time::Instant::now());
             self.accept_copy(window, cx);
@@ -462,6 +464,7 @@ impl Client {
         if matches!(self.mode, Mode::Review { .. }) {
             self.pause("Screen changed. Review the new prompt.", window, cx);
         }
+        self.settle_permission(window, cx);
         cx.notify();
     }
 
@@ -939,7 +942,7 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
     let path = args.next().context(usage)?;
     if path == "--plugins" {
-        return plugins::command(&args.collect::<Vec<_>>());
+        plugins::finish(plugins::command(&args.collect::<Vec<_>>()));
     }
     #[cfg(target_os = "linux")]
     if path == "--notify" {
@@ -950,7 +953,7 @@ fn run() -> Result<()> {
         return views::check_svg();
     }
     if path == "--install-plugin" {
-        return plugins::install_piped(&args.collect::<Vec<_>>());
+        plugins::finish(plugins::install_piped(&args.collect::<Vec<_>>()));
     }
     let id = args
         .next_if(|arg| !arg.starts_with("--"))

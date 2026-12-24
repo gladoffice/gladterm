@@ -1,6 +1,7 @@
 //! `gladterm icons`
 use super::{
     Answer, Order,
+    settings::found,
     theme::{choose, confirm, export_target, own},
 };
 use crate::{
@@ -109,8 +110,10 @@ impl Tabs {
                 Answer::now(Nothing)
             }
             InWindow::Import { file, theme, name } => {
-                let read =
-                    cx.background_spawn(async move { exchange::read_icons(Path::new(&file.0)) });
+                let read = cx.background_spawn(async move {
+                    found(&file.0)?;
+                    exchange::read_icons(Path::new(&file.0)).map_err(|e| anyhow::anyhow!("{e:#}"))
+                });
                 let work = cx.spawn_in(w, async move |tabs, cx| {
                     let set = choose(read.await?, theme.as_deref(), |set: &Set| &set.name)?;
                     tabs.update_in(cx, |tabs, w, cx| {

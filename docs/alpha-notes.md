@@ -40,6 +40,12 @@ Until step 4, these features do not work or are incomplete: new pictures and not
 - **A daily request to GitHub** looks for a new release. Turn it off in **Settings → About**.
 - **Files.** A click shows a file but leaves the keyboard in Files. Moving by drag asks first.
 - **Windows.** A window closes with its last tab and dock if another one is open.
+- **Exit codes** of the command line tell errors apart. Until dev.8, every error was 1 in the commands that dev.8 already had. The [table](cli.md) lists all codes.
+  - **4:** the result is unknown, because the reply to `open`, `run`, `codex`, `claude`, `close`, `stop` or `cli` was lost. Check before you repeat the command.
+  - **3:** the target does not exist, such as a session or a folder.
+  - **6:** wrong arguments. One line names the wrong word instead of the whole help.
+  - **1:** any other failure. `cli`, `lua` and `actions` keep 1 for every error except a lost reply to `cli`.
+  - A service from before the update answers 1 for a missing folder until you restart it.
 
 ### Go back to dev.8
 

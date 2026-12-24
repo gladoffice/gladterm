@@ -2,13 +2,18 @@
 mod background;
 mod choice;
 mod end;
-use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, panel::session_title, wire};
+use super::{
+    Client, Close, Drag, Mode, Panel, Route, Tabs, docks::Item, panel::session_title,
+    toolbar::Content, wire,
+};
 use crate::{
+    Handoff,
     button::{first_stop, stop},
     i18n::{msg, tr},
 };
 pub(super) use choice::Choice;
 use choice::Scope;
+pub(super) use end::all_ended;
 use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, rgb};
 use std::collections::HashSet;
 
@@ -274,6 +279,23 @@ impl Tabs {
                 keys.insert(id);
             });
         }
+        let views = keys.iter().filter_map(|k| self.tools.get(k));
+        if let Some(message) = self.commit_messages(views, cx) {
+            return self.ask_discard_message(message, w, cx, move |this, w, cx| {
+                this.close_after_message(target, tabs.clone(), keys.clone(), w, cx)
+            });
+        }
+        self.close_after_message(target, tabs, keys, w, cx);
+    }
+
+    fn close_after_message(
+        &mut self,
+        target: Close,
+        tabs: Vec<usize>,
+        keys: HashSet<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let closing: Vec<_> = keys
             .iter()
             .filter_map(|k| self.tools.get(k).and_then(|i| self.editor(i)))
@@ -349,6 +371,67 @@ impl Tabs {
         self.finish_pending(None, w, cx);
     }
 
+    /// An open menu or the dialog for a tab name means a tab by its position. Let
+    /// it follow its tab, and close it only if that tab is gone.
+    fn follow_tabs(
+        &mut self,
+        closed: &[usize],
+        gone: &HashSet<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moved = |i: usize| {
+            let before = closed.iter().filter(|c| **c < i).count();
+            (!closed.contains(&i)).then(|| i - before)
+        };
+        let mut lost = false;
+        if let Some(Panel::Titles(titles)) = &mut self.panel {
+            if let Some(i) = moved(titles.rename) {
+                titles.rename = i;
+            } else {
+                self.panel = None;
+                self.panel_return = None;
+                lost = true;
+            }
+        }
+        if let Some(menu) = &mut self.view_menu
+            && let Content::Actions(actions) = &mut menu.content
+        {
+            let mut stays = true;
+            actions.commands_mut(&mut |command| {
+                if let Handoff::Tab(action) = command {
+                    stays &= action.follow(&moved, gone);
+                }
+            });
+            if !stays {
+                lost |= menu.focus.is_focused(w);
+                self.view_menu = None;
+            }
+        }
+        if lost {
+            w.focus(&self.nowhere, cx);
+        }
+        // The divider belongs to the visible tab.
+        if matches!(self.drag, Some(Drag::Split(None, _))) {
+            self.drag = None;
+        }
+        // An input method can hold back what the user chose in a menu.
+        for (_, page) in &self.pages {
+            if page.read(cx).handoff.is_none() {
+                continue;
+            }
+            page.update(cx, |page, cx| {
+                if let Some(Handoff::Tab(action)) = &mut page.handoff
+                    && !action.follow(&moved, gone)
+                {
+                    page.handoff = None;
+                    page.ime_check = None;
+                    cx.notify();
+                }
+            });
+        }
+    }
+
     // Work in window keys throughout. Even a hidden tab can have the same PTY
     // number as the active one on a different host.
     pub(super) fn remove_pages(
@@ -399,6 +482,8 @@ impl Tabs {
                 remaining
             })
             .collect();
+        let positions: Vec<_> = closed.iter().map(|(tab, _)| tab - 1).collect();
+        self.follow_tabs(&positions, keys, w, cx);
         for (tab, pane) in closed {
             self.changed("tab.closed", || serde_json::json!({"tab":tab,"pane":pane}));
         }

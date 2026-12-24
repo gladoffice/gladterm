@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "En Markdown, mostra els títols fins a aquest nivell. En codi, replega els blocs a partir d’aquesta profunditat.",
   "Open a text file in the Editor first": "Obre primer un fitxer de text a l’Editor",
   "Folding": "Replegament de blocs",
-  "Hidden lines: {}": "Línies amagades: {}"
+  "Hidden lines: {}": "Línies amagades: {}",
+  "Find earlier messages": "Cerca missatges anteriors"
 }

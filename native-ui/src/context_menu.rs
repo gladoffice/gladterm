@@ -397,6 +397,18 @@ impl<C: Clone + 'static> Actions<C> {
         item
     }
 
+    /// Change every command, also those of submenus.
+    pub(crate) fn commands_mut(&mut self, change: &mut impl FnMut(&mut C)) {
+        for item in &mut self.items {
+            if let Some(command) = &mut item.command {
+                change(command);
+            }
+            if let Some(menu) = &mut item.submenu {
+                menu.commands_mut(change);
+            }
+        }
+    }
+
     fn opened(&self) -> Option<(usize, &Self)> {
         let i = self.open.get()?;
         Some((i, self.items.get(i)?.submenu.as_deref()?))

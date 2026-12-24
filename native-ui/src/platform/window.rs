@@ -1,7 +1,7 @@
 use gpui::{
     App, Bounds, DispatchPhase, IntoElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    Pixels, PlatformInput, Point, Size, Styled, TitlebarOptions, Window, WindowBounds,
-    WindowDecorations, WindowOptions,
+    Pixels, PlatformDisplay, PlatformInput, Point, Size, Styled, TitlebarOptions, Window,
+    WindowBounds, WindowDecorations, WindowOptions,
 };
 
 /// macOS draws its own window buttons on the left of our title bar, and its
@@ -329,10 +329,26 @@ pub fn room(area: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
+/// A position on a screen as GPUI places windows there. Windows counts from the
+/// corner of the work area, also when the taskbar is at the top or on the left.
+pub fn placed(origin: Point<Pixels>, display: &dyn PlatformDisplay) -> Point<Pixels> {
+    if SYSTEM_FRAME {
+        origin - (display.visible_bounds().origin - display.bounds().origin)
+    } else {
+        origin
+    }
+}
+
+/// The part of a screen without the taskbar, as GPUI places windows in it.
+fn work_area(display: &dyn PlatformDisplay) -> Bounds<Pixels> {
+    let visible = display.visible_bounds();
+    Bounds::new(placed(visible.origin, display), visible.size)
+}
+
 /// Bounds for a window without a saved place.
 pub fn first_bounds(size: Size<Pixels>, cx: &App) -> Bounds<Pixels> {
     match cx.primary_display() {
-        Some(display) if SYSTEM_FRAME => inside(size, display.visible_bounds()),
+        Some(display) if SYSTEM_FRAME => inside(size, work_area(display.as_ref())),
         _ => Bounds::centered(None, size, cx),
     }
 }
@@ -402,7 +418,7 @@ impl Placement {
         if cx.compositor_name() != "Wayland"
             && let Some(display) = display.or_else(|| cx.primary_display())
         {
-            bounds = fit(bounds, display.visible_bounds(), relocate);
+            bounds = fit(bounds, work_area(display.as_ref()), relocate);
         }
         if self.maximized {
             WindowBounds::Maximized(bounds)

@@ -3,6 +3,7 @@
 import os
 import unittest
 from pathlib import Path
+from time import sleep
 from unittest.mock import patch
 
 import classic
@@ -140,6 +141,53 @@ class ImageView(ProjectDesktop):
             check_draft(vector.read_text())
             click(862, 110)  # Image
             wait("SVG rendered again", lambda: count((0, 255, 0), area) > 500)
+            click(380, 380)
+
+    def test_an_animation_only_wakes_the_window_for_its_next_frame(self):
+        red, blue = (Image.new("RGB", (32, 32), color) for color in ("red", "blue"))
+        area = (675, 345, 825, 530)
+        red.save(self.source.with_name("a.png"))
+        options = {"save_all": True, "append_images": [blue], "duration": 1000}
+        red.save(self.source.with_name("b.gif"), loop=0, **options)
+        # One repetition, then it stays on its last frame.
+        red.save(self.source.with_name("c.gif"), loop=1, **options)
+
+        def wakeups(pid):
+            """How often any thread of the desktop woke up in four seconds."""
+
+            def counts():
+                result = {}
+                for task in Path(f"/proc/{pid}/task").iterdir():
+                    try:
+                        status = (task / "status").read_text()
+                    except OSError:
+                        continue  # The thread just ended.
+                    line = status.partition("\nvoluntary_ctxt_switches:")[2]
+                    result[task.name] = int(line.split()[0])
+                return result
+
+            before = counts()
+            sleep(4)
+            after = counts()
+            return sum(n - before.get(task, 0) for task, n in after.items())
+
+        with self.project_window() as wid:
+            pid = x("getwindowpid", wid).strip()
+            open_row(58, 1)
+            wait("still picture", lambda: count((255, 0, 0), area) > 500)
+            sleep(2)
+            still = wakeups(pid)
+            open_row(58, 2)
+            for color in ((0, 0, 255), (255, 0, 0), (0, 0, 255)):
+                wait(f"frame {color}", lambda color=color: count(color, area) > 500)
+            playing = wakeups(pid)
+            self.assertLess(playing, 2 * still + 200)
+            open_row(58, 3)
+            wait("first frame", lambda: count((255, 0, 0), area) > 500)
+            sleep(6)
+            for _ in range(6):
+                self.assertGreater(count((0, 0, 255), area), 500)
+                sleep(0.5)
             click(380, 380)
 
 

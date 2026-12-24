@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown faile rodyti antraštes iki šio lygio. Kode suskleisti blokus nuo šio gylio.",
   "Open a text file in the Editor first": "Pirma atverkite tekstinį failą rengyklėje",
   "Folding": "Blokų suskleidimas",
-  "Hidden lines: {}": "Paslėptos eilutės: {}"
+  "Hidden lines: {}": "Paslėptos eilutės: {}",
+  "Find earlier messages": "Ieškoti ankstesnių žinučių"
 }

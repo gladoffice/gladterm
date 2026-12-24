@@ -428,7 +428,7 @@ impl Tabs {
             inside: match self.active_page() {
                 Some((_, page)) => page.read(cx).focus.contains_focused(w, cx),
                 None => self
-                    .focused_tool(w)
+                    .focused_tool(w, cx)
                     .is_none_or(|item| self.docks.edge(&item).is_none()),
             },
         }

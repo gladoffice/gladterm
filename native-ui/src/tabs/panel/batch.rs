@@ -238,7 +238,7 @@ impl Tabs {
             stream::iter(commands)
                 .map(|(id, attached)| async move {
                     let result = if let Some((key, done)) = attached {
-                        done.await.map(|()| Some(key))
+                        done.await.map(|()| Some(key)).map_err(|e| e.message)
                     } else {
                         wire::Session::end_detached(path, instance, id, wire::End::Explicit)
                             .await

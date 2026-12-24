@@ -1,6 +1,6 @@
 //! `gladterm window`
 use super::{
-    Answer, Order, Reply,
+    Answer, Order,
     tab::{Doomed, Terms, new_title, tool_item},
 };
 use crate::{
@@ -14,7 +14,7 @@ use crate::{
 use anyhow::{Result, ensure};
 use gladterm_control::{
     commands::{
-        Failure, FilePath, Nothing,
+        Code, Failure, FilePath, Nothing,
         window::{InWindow, Switch, WindowState},
     },
     permission::Level,
@@ -194,7 +194,7 @@ impl Tabs {
                 }
                 None => None,
             };
-            let (tx, rx) = async_channel::bounded::<Reply>(1);
+            let (tx, rx) = async_channel::bounded(1);
             let (open, program) = match open {
                 Open::Program(_, launch) => {
                     let reply = Some(tx);
@@ -205,17 +205,23 @@ impl Tabs {
             let work = tabs.update_in(cx, |tabs, w, cx| {
                 let opened = tabs.new_desktop(open, focus, w, cx);
                 let work = cx.spawn(async move |_, cx| {
-                    let Desktop { window, .. } = opened
-                        .await?
-                        .ok_or_else(|| anyhow::anyhow!("The new window closed at once."))?;
+                    let Desktop { window, .. } = opened.await?.ok_or_else(|| {
+                        let text = "The new window closed at once.";
+                        if program {
+                            // It may run in the service.
+                            Failure::lost(text)
+                        } else {
+                            Failure::new(Code::Failed, text)
+                        }
+                    })?;
                     if program
                         && let Err(e) = rx
                             .recv()
                             .await
-                            .unwrap_or_else(|_| Err("The new window was closed.".into()))
+                            .unwrap_or_else(|_| Err(Failure::lost("The new window was closed.")))
                     {
                         let _ = window.update(cx, |_, w, _| w.remove_window());
-                        anyhow::bail!(e);
+                        return Err(e.into());
                     }
                     window.update(cx, |dest, w, cx| {
                         if title.is_some() {

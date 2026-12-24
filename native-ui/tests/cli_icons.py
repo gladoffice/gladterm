@@ -39,6 +39,9 @@ def exercise(cli):
     assert again["name"] == "Blue"
     cli.fails(FAILED, "icons", "import", source, "--theme", 1, "--name", "a\nb")
     cli.fails(FAILED, "icons", "import", "/dev/zero")
+    for group in ("icons", "theme"):
+        nothing = cli.fails(MISSING, group, "import", HOME / "nothing.vsix")
+        assert "nothing.vsix does not exist" in nothing, nothing
 
     folder = CONFIG / "icons"
     renamed = cli.json("icons", "rename", "Magenta", "Pink")
@@ -50,7 +53,7 @@ def exercise(cli):
     for name in ("Out.gladicons", "Out.vsix"):
         file = HOME / name
         cli.text("icons", "export", file, "--theme", "Pink")
-        cli.fails(USAGE, "icons", "export", file)
+        cli.fails(FAILED, "icons", "export", file)
         cli.text("icons", "export", file, "--replace")
         assert cli.json("icons", "import", file, "--name", "Back")["active"]
         cli.text("icons", "delete", "Back", "--yes")

@@ -105,10 +105,6 @@ pub fn notify(message: &str) {
 }
 
 fn start(socket: &Path, call: &Call, first: &Path) -> Result<Client, Failure> {
-    let failed = |e: Box<dyn std::error::Error>| match e.downcast::<Failure>() {
-        Ok(failure) => *failure,
-        Err(e) => Failure::new(Code::Failed, e.to_string()),
-    };
     if socket != runtime_dir()?.join("control") {
         return Err(Failure::usage(
             "This opens files of this computer. Omit --socket.",
@@ -121,12 +117,13 @@ fn start(socket: &Path, call: &Call, first: &Path) -> Result<Client, Failure> {
         object: None,
         approved: false,
     };
-    crate::commands::permit(&crate::commands::own_service(socket), &query).map_err(failed)?;
+    crate::commands::permit(&crate::commands::own_service(socket), &query)
+        .map_err(crate::failure)?;
     let executable = gladterm_control::executable()?;
     let bin = executable.parent().unwrap();
-    let mut desktop = crate::client(bin, "gpui").map_err(failed)?;
+    let mut desktop = crate::client(bin, "gpui").map_err(crate::failure)?;
     crate::local_window(&mut desktop, bin, false);
-    crate::start_local(bin, socket).map_err(failed)?;
+    crate::start_local(bin, socket).map_err(crate::failure)?;
     let folder = if first.is_dir() {
         first
     } else {

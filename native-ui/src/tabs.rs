@@ -19,6 +19,8 @@ mod placement;
 mod preferences;
 pub(crate) use preferences::{Families, Spectrum, Track};
 mod program_notices;
+mod program_watch;
+pub(crate) use program_watch::ProgramWatch;
 mod project;
 mod reload;
 mod restart;
@@ -234,6 +236,9 @@ pub struct Tabs {
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     inbox_focus: gpui::FocusHandle,
+    /// Takes no text. The keyboard waits here after the tab of an open dialog or
+    /// menu closed, so that the rest of the typing reaches no program.
+    nowhere: gpui::FocusHandle,
     /// The button of a panel that has the keyboard first.
     panel_first: gpui::FocusHandle,
     /// The dock that had the keyboard before the panel.
@@ -335,6 +340,7 @@ impl Tabs {
             dialog: None,
             panel_focus: cx.focus_handle(),
             inbox_focus: cx.focus_handle(),
+            nowhere: cx.focus_handle(),
             panel_first: cx.focus_handle().tab_stop(true),
             panel_return: None,
             scroll_shot: None,
@@ -852,7 +858,7 @@ impl Tabs {
                 }
                 Err(e) => {
                     if let Some(reply) = reply {
-                        let _ = reply.try_send(Err(e.to_string()));
+                        let _ = reply.try_send(Err(control::failure(e.into())));
                         return this.finish_pending(None, window, cx);
                     }
                     let panel = if let Some(host) = route.host() {
@@ -1015,6 +1021,7 @@ impl Tabs {
                 };
                 client.update(cx, |page, cx| {
                     page.view.access = next;
+                    page.program_activity();
                     // A local watcher first learns about managed events on claim.
                     if next == Access::Control
                         && page.route.host().is_none()
@@ -1107,10 +1114,34 @@ impl Client {
 
     // A foreground job can exit without writing anything. Query only the active
     // local terminal, independently of PTY output and the Sessions pane.
-    fn watch_program(window: &mut Window, cx: &mut Context<Self>) -> gpui::Task<()> {
+    fn watch_program(window: &mut Window, cx: &mut Context<Self>) -> ProgramWatch {
+        ProgramWatch::new(|pace| Self::ask_program(pace, window, cx))
+    }
+
+    /// Something happened that can come with another foreground program.
+    pub(crate) fn program_activity(&self) {
+        if let Some(watch) = &self.program_watch {
+            watch.activity();
+        }
+    }
+
+    fn ask_program(
+        mut pace: program_watch::Pace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Task<()> {
         cx.spawn_in(window, async move |this, cx| {
+            let mut last: Option<wire::Foreground> = None;
             loop {
-                async_io::Timer::after(std::time::Duration::from_millis(500)).await;
+                pace.next().await;
+                match this.update_in(cx, |_, window, _| window.is_visible()) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        pace.rest().await;
+                        continue;
+                    }
+                    Err(_) => break,
+                }
                 let Ok(query) = this.read_with(cx, |page, _| {
                     if !page.active
                         || page.area.is_none()
@@ -1139,6 +1170,7 @@ impl Client {
                     break;
                 };
                 let Some((query, pending)) = query else {
+                    pace.answered(true);
                     continue;
                 };
                 let target = match query {
@@ -1150,6 +1182,8 @@ impl Client {
                         .and_then(|r| r.target),
                     None => None,
                 };
+                pace.answered(target == last);
+                last.clone_from(&target);
                 if let Some(name) = pending {
                     if let Some(job) = target.filter(|job| job.program == name) {
                         let _ = this.update(cx, |page, cx| {
@@ -1328,6 +1362,8 @@ impl Client {
             client.bind_events(location, plugin, directory);
         }
         client.notice = client.terminal_help().into();
+        cx.subscribe(&client.conversation.editor, Client::refuse_picture)
+            .detach();
 
         client
     }
@@ -1341,6 +1377,7 @@ impl Client {
     }
 
     fn update_pacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.program_activity();
         self.view.set_pacing(
             self.area.is_some() && window.is_visible(),
             window.refresh_interval(cx),
@@ -1386,6 +1423,7 @@ impl Client {
         self.grid.drop_layouts();
         self.view.set_pacing(false, None);
         if matches!(self.mode, Mode::Chat(_)) {
+            self.conversation.keep_place();
             self.switch(Mode::Sleeping, window, cx);
         }
     }

@@ -10,6 +10,7 @@ use crate::platform::{
 use crate::views::{Kind, Mode as LookMode, Views};
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, Entity, KeyDownEvent, Keystroke, Modifiers, Window};
+use std::collections::HashSet;
 
 /// Programs use scrolling and arrow keys too, and a custom shortcut can be one of
 /// theirs. Any other unavailable shortcut explains itself. Terminals drop Shift
@@ -58,18 +59,33 @@ impl Client {
 }
 
 impl Action {
-    /// Whether it means a tab by its position, which another change can shift.
-    pub fn names_position(&self) -> bool {
-        matches!(
-            self,
-            Self::RenameTab(_)
-                | Self::MoveTab(..)
-                | Self::ColorTab(..)
-                | Self::DuplicateTab(_)
-                | Self::Close(
-                    Close::Tab(_) | Close::EndTab(_) | Close::Others(_) | Close::Right(_)
-                )
-        )
+    /// Follow a tab to its new position after others closed. False if the tab or
+    /// pane that this needs is gone.
+    pub fn follow(&mut self, moved: &impl Fn(usize) -> Option<usize>, gone: &HashSet<u64>) -> bool {
+        let position = match self {
+            Self::RenameTab(i)
+            | Self::ColorTab(i, _)
+            | Self::DuplicateTab(i)
+            | Self::Close(Close::Tab(i) | Close::EndTab(i) | Close::Others(i) | Close::Right(i)) => {
+                i
+            }
+            Self::MoveTab(from, to) => {
+                let (Some(new_from), Some(new_to)) = (moved(*from), moved(*to)) else {
+                    return false;
+                };
+                (*from, *to) = (new_from, new_to);
+                return true;
+            }
+            Self::Select(key) | Self::Close(Close::Pane(key) | Close::Detach(key)) => {
+                return !gone.contains(key);
+            }
+            _ => return true,
+        };
+        let Some(new) = moved(*position) else {
+            return false;
+        };
+        *position = new;
+        true
     }
 
     /// Holding a key may move through tabs and panes or resize one. It must not
@@ -141,10 +157,10 @@ impl Tabs {
         };
         if cmd.is_editor() {
             return self
-                .focused_views(w)
+                .focused_views(w, cx)
                 .is_some_and(|v| v.update(cx, |v, cx| v.fold_key(cmd, e.is_held, w, cx)));
         }
-        let tool = self.focused_tool(w);
+        let tool = self.focused_tool(w, cx);
         // Text size, scrollback and the clipboard belong to the focused terminal.
         if cmd.is_grid()
             || tool
@@ -162,7 +178,16 @@ impl Tabs {
         }
         if !e.is_held || Action::Run(cmd).repeats() {
             self.close_launcher(w, cx);
-            self.command(cmd, w, cx);
+            // The field with the keyboard can be gone. Its tool cannot close then,
+            // and the terminal behind it must not close instead.
+            let lost = matches!(cmd, Cmd::ClosePane | Cmd::Detach)
+                && self.focused_tool(w, cx).is_none()
+                && self
+                    .active_page()
+                    .is_some_and(|(_, page)| !page.read(cx).focus.contains_focused(w, cx));
+            if !lost {
+                self.command(cmd, w, cx);
+            }
         }
         true
     }
@@ -325,7 +350,7 @@ impl Tabs {
     pub(super) fn command(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
         // The tool with the keyboard closes, never the terminal behind it.
         if matches!(cmd, Cmd::ClosePane | Cmd::Detach)
-            && let Some(tool) = self.focused_tool(w)
+            && let Some(tool) = self.focused_tool(w, cx)
         {
             return self.close_item(&tool, w, cx);
         }

@@ -2,7 +2,7 @@
 
 use crate::{
     Action,
-    commands::{Call, Code, Failure},
+    commands::{Call, Code, Failure, NO_ANSWER},
     platform::{self, Listening, SocketFile, UnixListener, UnixStream, private_dir},
 };
 use serde::{Deserialize, Serialize};
@@ -367,7 +367,7 @@ impl Client {
         if !node.is_own_socket() {
             return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
-                "Expected a desktop socket owned by you. Check gladterm cli list-windows.",
+                "This is not the socket of your window. See gladterm window list.",
             ));
         }
         Ok(Self { path, node })
@@ -388,16 +388,23 @@ impl Client {
 
     fn open(&self) -> io::Result<UnixStream> {
         let socket = stream(&self.path).map_err(|e| {
-            io::Error::new(
-                e.kind(),
-                format!("Cannot reach the selected window ({e}). Check gladterm cli list-windows."),
-            )
+            let failure = match e.kind() {
+                ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
+                    Failure::missing("The window was closed. See gladterm window list.")
+                }
+                ErrorKind::WouldBlock => {
+                    Failure::new(Code::Failed, "The window is busy. Nothing was sent.")
+                }
+                _ => Failure::new(Code::Failed, format!("Cannot reach the window ({e}).")),
+            };
+            io::Error::new(e.kind(), failure)
         })?;
         // Check after connect and before sending anything to a possibly reused window ID.
         if !self.is_current() {
-            return Err(io::Error::other(
-                "The selected window changed. Choose a new ID from gladterm cli list-windows.",
-            ));
+            return Err(Failure::missing(
+                "The selected window changed. Nothing was sent. See gladterm window list.",
+            )
+            .into());
         }
         Ok(socket)
     }
@@ -433,20 +440,20 @@ impl Client {
             id
         } else if let Some(value) = env::var_os("GLADTERM_WINDOW") {
             value.to_str().and_then(|s| s.parse().ok()).ok_or_else(|| {
-                io::Error::new(
-                    ErrorKind::InvalidInput,
-                    "Invalid GLADTERM_WINDOW. Use --window ID from gladterm cli list-windows.",
+                Failure::usage(
+                    "GLADTERM_WINDOW is no window number. Use --window N from gladterm window list.",
                 )
             })?
         } else {
             let session = env::var_os("GLADTERM_SESSION");
             return select(discover(&dir)?, session.as_deref(), or_only);
         };
-        Self::pin(dir.join(id.to_string())).map_err(|e| {
-            io::Error::new(
-                e.kind(),
-                format!("Cannot select window {id} ({e}). Check gladterm cli list-windows."),
-            )
+        Self::pin(dir.join(id.to_string())).map_err(|e| match e.kind() {
+            ErrorKind::NotFound => {
+                let text = format!("There is no window {id}. See gladterm window list.");
+                io::Error::new(e.kind(), Failure::missing(text))
+            }
+            _ => e,
         })
     }
 
@@ -467,6 +474,19 @@ impl Client {
         converse(self.open()?, &request, |_| Ok(())).map(|_| ())
     }
 
+    /// What the window shows. Nothing changes, so a lost reply leaves no doubt.
+    pub fn list(&self) -> io::Result<WindowInfo> {
+        let reply = self.call(Request::List).map_err(|e| {
+            if Failure::within(&e).is_some_and(|failure| failure.code == Code::Unknown) {
+                let text = "A window does not answer, so nothing was done. Try again.";
+                io::Error::new(e.kind(), Failure::new(Code::Failed, text))
+            } else {
+                e
+            }
+        })?;
+        Ok(serde_json::from_value(reply)?)
+    }
+
     /// Send one request. A lost reply leaves the result unknown, so never retry automatically.
     pub fn call(&self, request: Request) -> io::Result<Value> {
         let mut bytes = serde_json::to_vec(&request)?;
@@ -482,12 +502,6 @@ impl Client {
         socket.set_read_timeout(timeout)?;
         socket.set_write_timeout(timeout)?;
         let waiting = socket.try_clone()?;
-        let lost_reply = |e: io::Error| {
-            io::Error::new(
-                e.kind(),
-                format!("No window reply ({e}). Check gladterm cli list before retrying."),
-            )
-        };
         socket.write_all(&bytes).map_err(lost_reply)?;
         let mut lines = BufReader::new(socket);
         let mut next = |bytes: &mut Vec<u8>| {
@@ -497,20 +511,28 @@ impl Client {
         next(&mut bytes)?;
         if bytes == ACCEPTED {
             // The user has to allow it in the window first.
-            wait_forever(&waiting)?;
+            wait_forever(&waiting).map_err(lost_reply)?;
             next(&mut bytes)?;
         }
         if !bytes.ends_with(b"\n") {
-            return Err(io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Window disconnected. Check gladterm cli list before retrying.",
-            ));
+            return Err(lost_reply(ErrorKind::UnexpectedEof.into()));
         }
-        match serde_json::from_slice(&bytes)? {
+        match serde_json::from_slice(&bytes).map_err(|e| lost_reply(e.into()))? {
             Reply::Ok(value) => Ok(value),
             Reply::Error(message) => Err(io::Error::other(message)),
         }
     }
+}
+
+/// The error of a connection that broke after the request was sent.
+pub fn lost_reply(e: io::Error) -> io::Error {
+    let reason = match e.kind() {
+        // The system reports a time limit in both ways.
+        ErrorKind::WouldBlock | ErrorKind::TimedOut => NO_ANSWER,
+        ErrorKind::InvalidData => "GladTerm gave an answer that this version cannot read.",
+        _ => "The connection to GladTerm closed without an answer.",
+    };
+    io::Error::new(e.kind(), Failure::lost(reason))
 }
 
 /// macOS refuses the option once the peer has closed the connection. The rest of
@@ -558,29 +580,23 @@ fn converse(
     if bytes.len() > MAX_REQUEST {
         return Err(Failure::usage("Shorten the request to fit within 1 MiB."));
     }
-    let lost = |e: &dyn std::fmt::Display| {
-        Failure::new(
-            Code::Unknown,
-            format!("No reply ({e}). The result is unknown. Check it before you try again."),
-        )
-    };
     let timeout = Some(Duration::from_secs(5));
     socket.set_read_timeout(timeout)?;
     socket.set_write_timeout(timeout)?;
-    socket.write_all(&bytes).map_err(|e| lost(&e))?;
+    socket.write_all(&bytes).map_err(lost_reply)?;
     let mut lines = BufReader::new(socket);
     loop {
         bytes.clear();
-        lines.read_until(b'\n', &mut bytes).map_err(|e| lost(&e))?;
+        lines.read_until(b'\n', &mut bytes).map_err(lost_reply)?;
         if !bytes.ends_with(b"\n") {
-            return Err(lost(&"connection closed"));
+            return Err(lost_reply(ErrorKind::UnexpectedEof.into()).into());
         }
         if let Ok(failure) = serde_json::from_slice::<Failure>(&bytes) {
             return Err(failure);
         }
         match serde_json::from_slice(&bytes) {
             // Waiting and questions to the user take as long as they need.
-            Ok(Line::Accepted(_)) => wait_forever(lines.get_ref())?,
+            Ok(Line::Accepted(_)) => wait_forever(lines.get_ref()).map_err(lost_reply)?,
             Ok(Line::Item(value)) => item(value)?,
             Ok(Line::Ok(value)) => return Ok(value),
             Err(_) => {
@@ -617,7 +633,7 @@ fn discover_one(entry: &fs::DirEntry) -> io::Result<Option<(Client, WindowInfo)>
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
-    let reply = match client.call(Request::List) {
+    let info = match client.list() {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
             clear_stale(&client.path)?;
@@ -626,7 +642,6 @@ fn discover_one(entry: &fs::DirEntry) -> io::Result<Option<(Client, WindowInfo)>
         Err(_) if client.closes() => return Ok(None),
         result => result?,
     };
-    let info: WindowInfo = serde_json::from_value(reply)?;
     if info.window != id {
         return Err(io::Error::other(
             "Unexpected window ID. Reopen the affected desktop window.",
@@ -639,7 +654,7 @@ fn last_active(dir: &Path) -> io::Result<Option<Client>> {
     let last = fs::read_to_string(dir.join(LAST)).ok();
     if let Some(id) = last.and_then(|text| text.parse::<u64>().ok())
         && let Ok(client) = Client::pin(dir.join(id.to_string()))
-        && client.call(Request::List).is_ok()
+        && client.list().is_ok()
     {
         return Ok(Some(client));
     }
@@ -668,19 +683,18 @@ fn select(
     }
     let mut matches = windows.into_iter();
     let Some((client, _)) = matches.next() else {
-        return Err(io::Error::new(
-            ErrorKind::NotFound,
-            if session.is_some() {
-                "No window controls GLADTERM_SESSION. Use --window ID from gladterm cli list-windows."
-            } else {
-                "No desktop windows found. Start one with gladterm open."
-            },
-        ));
+        let failure = Failure::missing(if session.is_some() {
+            "No window shows this terminal. Use --window N from gladterm window list."
+        } else {
+            "No GladTerm window is open. Start one with gladterm open."
+        });
+        return Err(io::Error::new(ErrorKind::NotFound, failure));
     };
     if matches.next().is_some() {
-        return Err(io::Error::other(
-            "Multiple windows match. Use --window ID from gladterm cli list-windows.",
-        ));
+        return Err(Failure::usage(
+            "Several windows are open. Use --window N from gladterm window list.",
+        )
+        .into());
     }
     Ok(client)
 }
@@ -857,9 +871,69 @@ mod tests {
         for reply in ["", "{\"accepted\":null}\n", "{\"accepted\":null}\n{\"ok\":"] {
             assert_eq!(talk(reply).0.unwrap_err().code, Code::Unknown, "{reply}");
         }
+        let failure = talk("").0.unwrap_err().message;
+        assert!(failure.contains("result is unknown"), "{failure}");
         // The answer of a version without this request.
         let (result, _) = talk("{\"error\":\"unknown variant `command`\"}\n");
         assert_eq!(result.unwrap_err().code, Code::Failed);
+    }
+
+    #[test]
+    fn a_reply_that_never_comes_is_unknown_only_after_a_change() -> io::Result<()> {
+        let dir = tempdir()?;
+        let (listener, _guard) = bind(dir.path().join("1"))?;
+        let client = Client::pin(dir.path().join("1"))?;
+        let silent = thread::spawn(move || {
+            for _ in 0..2 {
+                let (socket, _) = listener.accept().unwrap();
+                BufReader::new(socket)
+                    .read_line(&mut String::new())
+                    .unwrap();
+            }
+        });
+        // Nothing was sent that could have changed something.
+        let error = Failure::from(client.list().unwrap_err());
+        assert_eq!(error.code, Code::Failed, "{error}");
+        let paste = Request::SendText {
+            pane: 1,
+            text: "x".into(),
+        };
+        let error = Failure::from(client.call(paste).unwrap_err());
+        assert_eq!(error.code, Code::Unknown, "{error}");
+        silent.join().unwrap();
+        // A time limit has other names than a closed connection.
+        for kind in [ErrorKind::WouldBlock, ErrorKind::TimedOut] {
+            let error = Failure::from(lost_reply(kind.into()));
+            assert_eq!(error.code, Code::Unknown);
+            assert!(error.message.starts_with(NO_ANSWER), "{error}");
+        }
+        let system = io::Error::from(ErrorKind::WouldBlock);
+        let error = Failure::before(system);
+        assert_eq!(error.code, Code::Failed);
+        assert!(error.message.starts_with(NO_ANSWER), "{error}");
+        Ok(())
+    }
+
+    #[test]
+    fn choosing_a_window_has_a_code_for_each_mistake() -> io::Result<()> {
+        let dir = tempdir()?;
+        let path = dir.path().join("1");
+        let (_listener, _guard) = bind(path.clone())?;
+        let window = || {
+            let info = WindowInfo {
+                window: 1,
+                title: None,
+                panes: vec![],
+            };
+            (Client::pin(path.clone()).unwrap(), info)
+        };
+        let code = |windows| {
+            let error = select(windows, None, true).unwrap_err();
+            Failure::from(error).code
+        };
+        assert_eq!(code(vec![]), Code::Missing);
+        assert_eq!(code(vec![window(), window()]), Code::Usage);
+        Ok(())
     }
 
     #[cfg(unix)]

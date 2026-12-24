@@ -99,6 +99,25 @@ fn stalled_peers_are_dropped_while_a_slow_phone_can_pair() {
 }
 
 #[test]
+fn a_host_that_never_finishes_does_not_hold_up_the_phone() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+    let phone = Invitation::parse(&host.code()).unwrap();
+    thread::spawn(move || {
+        let mut tcp = listener.accept().unwrap().0;
+        for byte in b"HTTP/1.1 101 Switching Protocols" {
+            if tcp.write_all(&[*byte]).is_err() {
+                break;
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    });
+    let start = Instant::now();
+    assert!(phone.connect().is_err());
+    assert!(start.elapsed() < Duration::from_secs(20));
+}
+
+#[test]
 fn only_accept_local_ipv4_or_a_tls_host() {
     for url in ["ws://192.168.1.1:8080", "wss://my.example.org/"] {
         let code = Invitation::new(url).unwrap().code();

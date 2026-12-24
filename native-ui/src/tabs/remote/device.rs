@@ -138,6 +138,8 @@ impl Device {
                 let mut automatic = true;
                 loop {
                     let reply = exchange(&mut input, &mut output, &request).await?;
+                    // The host refuses a poll only when the session is gone.
+                    let closed = request["op"] == "poll" && matches!(reply, Reply::Rejected { .. });
                     let watching = this.update(cx, |device, cx| {
                         device.receive(&request, reply, automatic, cx);
                         matches!(device.content, Some(Content::Screen(_)))
@@ -146,6 +148,11 @@ impl Device {
                     if matches!(request["op"].as_str(), Some("send" | "press")) {
                         request = json!({"op":"poll"});
                         automatic = false;
+                        continue;
+                    }
+                    if closed {
+                        request = json!({"op":"sessions"});
+                        automatic = true;
                         continue;
                     }
                     let delay = if watching { 500 } else { 12000 };
@@ -183,11 +190,9 @@ impl Device {
             Reply::Rejected { .. } => {
                 self.notice = Some(match request["op"].as_str() {
                     Some("claim") => "Release control on the host and try again.",
+                    Some("poll") => "Session closed",
                     _ => "Review the latest screen before trying again.",
                 });
-                if request["op"] == "poll" {
-                    self.content = None;
-                }
             }
             Reply::Ok { result } => {
                 if (!automatic && request["op"] != "poll") || self.content.is_none() {

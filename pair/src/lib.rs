@@ -15,7 +15,7 @@ use tungstenite::{
 type Socket = WebSocket<MaybeTlsStream<Timed>>;
 const PREFIX: &str = "gladterm://pair/";
 const HANDSHAKE: Duration = Duration::from_secs(5);
-// A slow phone may use the full wait for its upgrade, key and proof.
+// A slow phone or host may use the full wait for its upgrade, key and proof.
 const ACCEPT: Duration = Duration::from_secs(15);
 const MAX: usize = u16::MAX as usize; // Noise ciphertext limit, including the 16-byte tag.
 
@@ -132,7 +132,8 @@ impl Invitation {
         });
         let tcp = Timed {
             tcp,
-            deadline: None,
+            deadline: Some(Instant::now() + ACCEPT),
+            step: HANDSHAKE,
         };
         let (socket, _) =
             client_tls_with_config(self.endpoint.clone(), tcp, Some(config()), connector).map_err(
@@ -146,6 +147,7 @@ impl Invitation {
         let tcp = Timed {
             tcp,
             deadline: Some(Instant::now() + ACCEPT),
+            step: HANDSHAKE,
         };
         let socket = accept_with_config(MaybeTlsStream::Plain(tcp), Some(config()))
             .map_err(|_| io::Error::other("Expected a GladTerm WebSocket connection"))?;
@@ -195,7 +197,6 @@ impl Invitation {
                 return Err(invalid());
             }
         }
-        timed(&mut stream.socket).deadline = None;
         stream.set_timeout(Duration::from_secs(30))?;
         Ok(stream)
     }
@@ -205,6 +206,8 @@ impl Invitation {
 struct Timed {
     tcp: TcpStream,
     deadline: Option<Instant>,
+    /// The longest silence before that.
+    step: Duration,
 }
 
 impl Timed {
@@ -214,7 +217,7 @@ impl Timed {
             if left.is_zero() {
                 return Err(io::ErrorKind::TimedOut.into());
             }
-            self.set_timeout(left.min(HANDSHAKE))?;
+            self.set_timeout(left.min(self.step))?;
         }
         Ok(())
     }
@@ -290,8 +293,18 @@ pub struct Stream {
 }
 
 impl Stream {
+    /// Limit each read and write from now on.
     pub fn set_timeout(&mut self, timeout: Duration) -> io::Result<()> {
-        timed(&mut self.socket).set_timeout(timeout)
+        let tcp = timed(&mut self.socket);
+        tcp.deadline = None;
+        tcp.set_timeout(timeout)
+    }
+
+    /// Limit everything from now on together, such as a request and its reply.
+    pub fn set_deadline(&mut self, limit: Duration) {
+        let tcp = timed(&mut self.socket);
+        tcp.deadline = Some(Instant::now() + limit);
+        tcp.step = limit;
     }
 }
 

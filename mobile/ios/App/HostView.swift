@@ -173,6 +173,7 @@ struct HostView: View {
                     .onReceive(NotificationCenter.default.publisher(
                         for: UITextField.textDidBeginEditingNotification)) {
                         field = $0.object as? UITextField
+                        sendAsTyped(field)
                     }
                 Button("input.send") {
                     // Ignore the tap while an input method still composes the text.
@@ -197,6 +198,15 @@ struct HostView: View {
                 }.disabled(!session.draft.isEmpty)
             }.buttonStyle(.bordered).disabled(session.busy)
         }
+    }
+
+    // A command needs its straight quotes and double hyphens.
+    private func sendAsTyped(_ field: UITextField?) {
+        guard let field, field.smartQuotesType != .no else { return }
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
+        field.smartInsertDeleteType = .no
+        field.reloadInputViews()
     }
 
     private func arrow(_ key: TerminalKey, _ image: String, _ label: LocalizedStringKey,

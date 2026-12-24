@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
+    collections::HashSet,
     fmt::Display,
     io::{self, BufRead, Read, Write},
     sync::{Arc, Mutex, OnceLock},
@@ -308,7 +309,7 @@ impl Transport {
                     .block_on(timed(limit, expired, link.exchange(&mut bytes)))?;
             }
             Self::Paired(stream) => {
-                stream.get_mut().set_timeout(limit).map_err(lost)?;
+                stream.get_mut().set_deadline(limit);
                 stream.get_mut().write_all(&bytes).map_err(lost)?;
                 bytes.clear();
                 stream
@@ -345,7 +346,7 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
     let mut stream = offer.connect().map_err(|_| {
         disconnected("Could not connect. Check the network and scan a new code from GladTerm.")
     })?;
-    stream.set_timeout(ANSWER).map_err(pairing_failed)?;
+    stream.set_deadline(ANSWER);
     stream.write_all(b"mobile\n").map_err(pairing_failed)?;
     let mut reply = [0; 3];
     stream.read_exact(&mut reply).map_err(pairing_failed)?;
@@ -408,7 +409,11 @@ impl Mobile {
     }
 
     pub fn sessions(&self) -> Result<Catalog> {
-        self.call(json!({"op":"sessions"}))
+        let mut catalog: Catalog = self.call(json!({"op":"sessions"}))?;
+        // The lists of the apps need a different ID for every entry.
+        let mut seen = HashSet::new();
+        catalog.entries.retain(|entry| seen.insert(entry.id));
+        Ok(catalog)
     }
     pub fn watch(&self, id: u64) -> Result<Snapshot> {
         self.call(json!({"op":"watch","id":id}))
@@ -436,7 +441,7 @@ impl Mobile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{net::TcpListener, thread};
+    use std::{net::TcpListener, thread, time::Instant};
 
     #[test]
     fn scanner_does_not_display_secret_from_an_invalid_invitation() {
@@ -462,28 +467,6 @@ mod tests {
     }
 
     #[test]
-    fn phone_waits_for_the_first_screen_of_a_busy_terminal() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
-        let code = offer.code();
-        let server = thread::spawn(move || {
-            let mut socket =
-                io::BufReader::new(offer.accept(listener.accept().unwrap().0).unwrap());
-            let mut line = String::new();
-            socket.read_line(&mut line).unwrap();
-            socket.get_mut().write_all(b"ok\n").unwrap();
-            socket.read_line(&mut line).unwrap();
-            thread::sleep(ANSWER + Duration::from_secs(1));
-            let screen =
-                json!({"text":"after","revision":1,"offset":0,"controlled":false,"exit":null});
-            let reply = format!("{}\n", json!({"result":screen}));
-            socket.get_mut().write_all(reply.as_bytes()).unwrap();
-        });
-        assert_eq!(connect_pair(code).unwrap().watch(1).unwrap().text, "after");
-        server.join().unwrap();
-    }
-
-    #[test]
     fn phone_checks_mobile_handshake_before_opening_a_session() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
@@ -500,5 +483,69 @@ mod tests {
         assert!(
             matches!(result, Err(MobileError::Disconnected { reason }) if reason.contains("not accepted"))
         );
+    }
+
+    /// Pair with a host that answers each request as told.
+    fn paired(answer: impl FnOnce(io::BufReader<Stream>) + Send + 'static) -> Arc<Mobile> {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let code = offer.code();
+        thread::spawn(move || {
+            let mut stream =
+                io::BufReader::new(offer.accept(listener.accept().unwrap().0).unwrap());
+            stream.read_line(&mut String::new()).unwrap();
+            stream.get_mut().write_all(b"ok\n").unwrap();
+            answer(stream);
+        });
+        connect_pair(code).unwrap()
+    }
+
+    #[test]
+    fn the_catalog_lists_every_session_once() {
+        let phone = paired(|mut host| {
+            host.read_line(&mut String::new()).unwrap();
+            let entry = |id, pid| json!({"id":id,"pid":pid,"controlled":false,"state":"ready"});
+            let entries = [entry(2, 10), entry(1, 11), entry(2, 12)];
+            let reply = json!({"result":{"writable":false,"entries":entries}});
+            host.get_mut()
+                .write_all(format!("{reply}\n").as_bytes())
+                .unwrap();
+        });
+        let entries = phone.sessions().unwrap().entries;
+        let entries: Vec<_> = entries.iter().map(|entry| (entry.id, entry.pid)).collect();
+        assert_eq!(entries, [(2, 10), (1, 11)]);
+    }
+
+    #[test]
+    fn a_reply_that_never_ends_does_not_hold_up_the_phone() {
+        let phone = paired(|mut host| {
+            host.read_line(&mut String::new()).unwrap();
+            for _ in 0..20 {
+                if host.get_mut().write_all(b" ").is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+        });
+        let start = Instant::now();
+        assert!(matches!(
+            phone.poll(),
+            Err(MobileError::Disconnected { .. })
+        ));
+        assert!(start.elapsed() < Duration::from_secs(15));
+    }
+
+    #[test]
+    fn the_first_screen_of_a_busy_session_may_take_longer() {
+        let phone = paired(|mut host| {
+            host.read_line(&mut String::new()).unwrap();
+            thread::sleep(Duration::from_secs(12));
+            let screen = json!({"text":"ready","revision":1,"offset":0,"controlled":false});
+            let reply = json!({ "result": screen });
+            host.get_mut()
+                .write_all(format!("{reply}\n").as_bytes())
+                .unwrap();
+        });
+        assert_eq!(phone.watch(1).unwrap().text, "ready");
     }
 }

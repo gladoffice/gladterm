@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
+    collections::HashSet,
     fmt::Display,
     io::{self, BufRead, Read, Write},
     sync::{Arc, Mutex, OnceLock},
@@ -395,7 +396,11 @@ impl Mobile {
     }
 
     pub fn sessions(&self) -> Result<Catalog> {
-        self.call(json!({"op":"sessions"}))
+        let mut catalog: Catalog = self.call(json!({"op":"sessions"}))?;
+        // The lists of the apps need a different ID for every entry.
+        let mut seen = HashSet::new();
+        catalog.entries.retain(|entry| seen.insert(entry.id));
+        Ok(catalog)
     }
     pub fn watch(&self, id: u64) -> Result<Snapshot> {
         self.call(json!({"op":"watch","id":id}))
@@ -465,5 +470,36 @@ mod tests {
         assert!(
             matches!(result, Err(MobileError::Disconnected { reason }) if reason.contains("not accepted"))
         );
+    }
+
+    /// Pair with a host that answers each request as told.
+    fn paired(answer: impl FnOnce(io::BufReader<Stream>) + Send + 'static) -> Arc<Mobile> {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let code = offer.code();
+        thread::spawn(move || {
+            let mut stream =
+                io::BufReader::new(offer.accept(listener.accept().unwrap().0).unwrap());
+            stream.read_line(&mut String::new()).unwrap();
+            stream.get_mut().write_all(b"ok\n").unwrap();
+            answer(stream);
+        });
+        connect_pair(code).unwrap()
+    }
+
+    #[test]
+    fn the_catalog_lists_every_session_once() {
+        let phone = paired(|mut host| {
+            host.read_line(&mut String::new()).unwrap();
+            let entry = |id, pid| json!({"id":id,"pid":pid,"controlled":false,"state":"ready"});
+            let entries = [entry(2, 10), entry(1, 11), entry(2, 12)];
+            let reply = json!({"result":{"writable":false,"entries":entries}});
+            host.get_mut()
+                .write_all(format!("{reply}\n").as_bytes())
+                .unwrap();
+        });
+        let entries = phone.sessions().unwrap().entries;
+        let entries: Vec<_> = entries.iter().map(|entry| (entry.id, entry.pid)).collect();
+        assert_eq!(entries, [(2, 10), (1, 11)]);
     }
 }

@@ -37,6 +37,10 @@ fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
                 && matches!(ink, Ink::Inline(Emphasis { code: true, .. })))
     );
     assert_eq!(block.text, source);
+    // A line break by two spaces changes nothing else.
+    let ended = markdown::project(&paragraph(format!("{source}  "), "markdown")).unwrap();
+    assert_eq!(ended.display.unwrap().text, shown.text);
+    assert!(markdown::project(&paragraph("snake_case  ".into(), "markdown")).is_none());
 }
 
 #[test]

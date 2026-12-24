@@ -104,7 +104,8 @@ fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<us
 }
 
 pub(super) fn project(block: &Block) -> Option<Line> {
-    let source = block.text.as_str();
+    // Two spaces at the end are a line break. They show nothing by themselves.
+    let source = block.text.trim_end();
     let content = source.trim_start_matches(' ');
     if !(content.starts_with(['#', '>', '-', '+'])
         || content.starts_with(|c: char| c.is_ascii_digit())
@@ -113,7 +114,6 @@ pub(super) fn project(block: &Block) -> Option<Line> {
             .any(|b| matches!(b, b'*' | b'_' | b'`' | b'~'))
         || source.contains("]("))
         || content.starts_with(char::is_whitespace)
-        || source.ends_with(char::is_whitespace)
     {
         return None;
     }

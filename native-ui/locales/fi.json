@@ -1594,5 +1594,7 @@
   "Go to permission question": "Siirry lupakysymykseen",
   "Answer an agent with the keyboard. Deny is selected first.": "Vastaa agentille näppäimistöllä. Ensin on valittuna kieltäminen.",
   "No agent is asking for permission.": "Mikään agentti ei pyydä lupaa.",
-  "Add key": "Lisää näppäin"
+  "Add key": "Lisää näppäin",
+  "Mark prompts and commands in Bash and Zsh": "Merkitse kehotteet ja komennot Bashissa ja Zshissä",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tietää silloin, milloin komento päättyy ja epäonnistuiko se. Koskee uusia välilehtiä."
 }

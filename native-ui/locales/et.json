@@ -1594,5 +1594,7 @@
   "Go to permission question": "Mine loaküsimuse juurde",
   "Answer an agent with the keyboard. Deny is selected first.": "Vasta agendile klaviatuurilt. Esmalt on valitud keeldumine.",
   "No agent is asking for permission.": "Ükski agent ei küsi luba.",
-  "Add key": "Lisa klahv"
+  "Add key": "Lisa klahv",
+  "Mark prompts and commands in Bash and Zsh": "Märgi Bashis ja Zshis viibad ja käsud",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Siis teab GladTerm, millal käsk lõpeb ja kas see nurjus. Kehtib uutele kaartidele."
 }

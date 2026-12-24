@@ -1594,5 +1594,7 @@
   "Go to permission question": "Eiti į leidimo klausimą",
   "Answer an agent with the keyboard. Deny is selected first.": "Atsakykite agentui klaviatūra. Pirmiausia pažymėtas atmetimas.",
   "No agent is asking for permission.": "Joks agentas neprašo leidimo.",
-  "Add key": "Pridėti klavišą"
+  "Add key": "Pridėti klavišą",
+  "Mark prompts and commands in Bash and Zsh": "Žymėti raginimus ir komandas „Bash“ ir „Zsh“",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Tada „GladTerm“ žino, kada komanda baigiasi ir ar ji nepavyko. Taikoma naujoms kortelėms."
 }

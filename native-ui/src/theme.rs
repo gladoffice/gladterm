@@ -257,6 +257,8 @@ pub struct Preferences {
     pub ctrl_v_paste: bool,
     pub ctrl_c_copy: bool,
     pub program_copy: bool,
+    /// Read by the launcher of a new Bash or Zsh, not by the desktop.
+    pub shell_marks: bool,
     pub wheel_lines: u8,
     pub screenshot_folder: String,
     pub check_updates: bool,
@@ -345,6 +347,7 @@ impl Default for Preferences {
             ctrl_v_paste: false,
             ctrl_c_copy: false,
             program_copy: true,
+            shell_marks: true,
             wheel_lines: 3,
             screenshot_folder: String::new(),
             check_updates: true,

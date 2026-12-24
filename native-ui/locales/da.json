@@ -1594,5 +1594,7 @@
   "Go to permission question": "Gå til spørgsmål om tilladelse",
   "Answer an agent with the keyboard. Deny is selected first.": "Svar en agent med tastaturet. Afvis er valgt først.",
   "No agent is asking for permission.": "Ingen agent beder om tilladelse.",
-  "Add key": "Tilføj tast"
+  "Add key": "Tilføj tast",
+  "Mark prompts and commands in Bash and Zsh": "Markér prompter og kommandoer i Bash og Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Så ved GladTerm, hvornår en kommando slutter, og om den mislykkedes. Gælder for nye faner."
 }

@@ -1594,5 +1594,7 @@
   "Go to permission question": "Ugrás az engedélykérdésre",
   "Answer an agent with the keyboard. Deny is selected first.": "Válaszoljon az ügynöknek a billentyűzettel. Először az elutasítás van kijelölve.",
   "No agent is asking for permission.": "Egyetlen ügynök sem kér engedélyt.",
-  "Add key": "Billentyű hozzáadása"
+  "Add key": "Billentyű hozzáadása",
+  "Mark prompts and commands in Bash and Zsh": "Parancssorok és parancsok megjelölése Bashben és Zsh-ban",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Így a GladTerm tudja, mikor ér véget egy parancs, és hogy sikertelen volt-e. Az új lapokra érvényes."
 }

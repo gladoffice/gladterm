@@ -1594,5 +1594,7 @@
   "Go to permission question": "Ves a la pregunta de permís",
   "Answer an agent with the keyboard. Deny is selected first.": "Responeu a un agent amb el teclat. Primer hi ha seleccionat el rebuig.",
   "No agent is asking for permission.": "Cap agent no demana permís.",
-  "Add key": "Afegeix una tecla"
+  "Add key": "Afegeix una tecla",
+  "Mark prompts and commands in Bash and Zsh": "Marca els indicadors i les ordres a Bash i Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Així GladTerm sap quan acaba una ordre i si ha fallat. S'aplica a les pestanyes noves."
 }

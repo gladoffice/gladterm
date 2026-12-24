@@ -457,6 +457,18 @@ An alert appears when an agent completes a turn, fails, is interrupted, or waits
 
 Each window collects alerts for the host of its current tab, even while Inbox is closed. It looks every two seconds while Sessions or Inbox is visible, otherwise every five seconds. When a window opens, a session that already waits for you appears as an alert. Earlier completions do not. A window retains alerts of up to 64 sessions per host. They are still there when you return to a tab of that host. A remote host is watched only while one of its tabs is current. Notifications stop when the application closes.
 
+#### Notifications from programs
+
+A program can send a notification with the [Kitty protocol](https://sw.kovidgoyal.net/kitty/desktop-notifications/), OSC 99:
+
+```sh
+printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
+```
+
+It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in Inbox and, if the window is in the background, on your desktop. The first line always names the terminal, so a program cannot pose as GladTerm. A session can send 10 a minute. `gladterm notification mute` works for terminals on this computer. All sessions over SSH share the limits of one. A click only selects the pane. If the program asked for it, it learns that you opened or removed the notification, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
+
+This works for terminals that a window controls, also over SSH. Otherwise, the session gets an alert in Inbox without the text, as with OSC 9 and OSC 777. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
+
 ## Reattach and restore
 
 Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. Session 42 appears as **42** in the list. Hover to see **Session (PTY) 42**. Status appears beside the name or number. Renamed sessions show their number below the name. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.

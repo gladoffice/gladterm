@@ -1594,5 +1594,7 @@
   "Go to permission question": "الانتقال إلى سؤال الإذن",
   "Answer an agent with the keyboard. Deny is selected first.": "أجب الوكيل من لوحة المفاتيح. يكون الرفض محددًا أولًا.",
   "No agent is asking for permission.": "لا يطلب أي وكيل إذنًا.",
-  "Add key": "إضافة مفتاح"
+  "Add key": "إضافة مفتاح",
+  "Mark prompts and commands in Bash and Zsh": "تمييز المحثات والأوامر في Bash وZsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "يعرف GladTerm عندئذٍ متى ينتهي الأمر وهل فشل. ينطبق على علامات التبويب الجديدة."
 }

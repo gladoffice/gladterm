@@ -4,6 +4,7 @@
 60 tests/run.sh tests.test_stress
 4 tests/run.sh tests.test_grid tests.test_window
 2 tests/chat-shell.sh
+1 tests/run.sh tests.test_shell_marks
 1 tests/completion-bash.sh
 13 zsh -f tests/completion-zsh.zsh
 8 research/ime/native.sh --on-the-spot startup
@@ -57,6 +58,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_search.py
 3 native-ui/tests/run.sh native-ui/tests/cli_screenshot.py
 3 native-ui/tests/run.sh native-ui/tests/cli_notification.py
+3 native-ui/tests/run.sh native-ui/tests/program_notifications.py
 3 native-ui/tests/run.sh native-ui/tests/cli_events.py
 3 native-ui/tests/run.sh native-ui/tests/cli_settings.py
 3 native-ui/tests/run.sh native-ui/tests/cli_theme.py

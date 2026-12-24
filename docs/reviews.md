@@ -26,6 +26,15 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Shell marks, notifications of programs and the pixel mouse
+
+| | |
+|---|---|
+| Code read | `feature/shell-marks` from `066369d2`, before the fixes in `a61c2d37` and `e5e967a8` |
+| Models | One Claude Opus 5.6 reviewer at high effort |
+| Findings | 8 |
+| Outcome | The author fixed all of them or corrected the guide. Marks now carry a key for each shell, and a report about a notification never goes to an interactive shell. The merge into `integrate/beta` was not reviewed. |
+
 ### 2026-12-24 · Keyboard shortcuts and permission questions by keyboard
 
 | | |

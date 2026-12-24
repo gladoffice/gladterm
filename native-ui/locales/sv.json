@@ -1594,5 +1594,7 @@
   "Go to permission question": "Gå till frågan om tillåtelse",
   "Answer an agent with the keyboard. Deny is selected first.": "Svara en agent med tangentbordet. Neka är valt först.",
   "No agent is asking for permission.": "Ingen agent ber om tillåtelse.",
-  "Add key": "Lägg till tangent"
+  "Add key": "Lägg till tangent",
+  "Mark prompts and commands in Bash and Zsh": "Markera prompter och kommandon i Bash och Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm vet då när ett kommando är klart och om det misslyckades. Gäller nya flikar."
 }

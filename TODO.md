@@ -32,7 +32,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
-- [ ] Let the default Bash and Zsh tabs mark prompts and commands with OSC 133, so that `gladterm terminal run` and `gladterm events` know exit codes. Leave the shell files of the user alone.
+- [x] Let new Bash and Zsh tabs [mark prompts and commands](docs/startup.md#marks-of-prompts-and-commands) with OSC 133, so that `gladterm terminal run` and `gladterm events` know exit codes. The shell files of the user stay unchanged.
+- [ ] Try the marks of prompts and commands with Zsh 5.10 and on macOS.
 - [x] Allow [several custom keys](docs/guide/configuration.md) for one action.
 - [x] Add [tab colors, duplicate tab and reopen closed tab](docs/guide/workspace.md#arrange-tabs-and-panes), each with a command.
 - [ ] Let `gladterm tab reopen` open an older local tab when the tab closed last belongs to another host. It refuses now.
@@ -49,7 +50,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [x] Show [SIXEL, Kitty animations and Unicode placeholders](docs/guide/terminal.md#show-pictures) in the terminal.
-- [ ] Add OSC 99 notifications and the SGR pixel mouse.
+- [x] Add [OSC 99 notifications and the SGR pixel mouse](docs/vt.md#mode-1016-and-osc-99).
+- [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.
 - [ ] Compare the speed of plain text output before and after the picture protocols.
 - [ ] Decide whether [NOTICE.md](NOTICE.md) names Kitty's `rowcolumn-diacritics.txt`.
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.

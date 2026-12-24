@@ -1594,5 +1594,7 @@
   "Go to permission question": "Prejsť na žiadosť o povolenie",
   "Answer an agent with the keyboard. Deny is selected first.": "Odpovedzte agentovi z klávesnice. Najprv je vybraté zamietnutie.",
   "No agent is asking for permission.": "Žiadny agent nežiada o povolenie.",
-  "Add key": "Pridať kláves"
+  "Add key": "Pridať kláves",
+  "Mark prompts and commands in Bash and Zsh": "Označovať výzvy a príkazy v Bashi a Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm potom vie, kedy sa príkaz skončí a či zlyhal. Platí pre nové karty."
 }

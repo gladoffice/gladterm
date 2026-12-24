@@ -1594,5 +1594,7 @@
   "Go to permission question": "轉到許可權請求",
   "Answer an agent with the keyboard. Deny is selected first.": "用鍵盤答覆智慧體。預設先選中“拒絕”。",
   "No agent is asking for permission.": "沒有智慧體請求許可權。",
-  "Add key": "新增按鍵"
+  "Add key": "新增按鍵",
+  "Mark prompts and commands in Bash and Zsh": "在Bash和Zsh中標記提示符和命令",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "這樣GladTerm就能知道命令何時結束、是否失敗。對新標籤頁生效。"
 }

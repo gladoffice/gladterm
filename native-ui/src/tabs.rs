@@ -18,6 +18,7 @@ pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
 pub(crate) use preferences::{Families, Spectrum, Track};
+mod program_notices;
 mod project;
 mod scroll_shot;
 mod search_window;
@@ -209,6 +210,7 @@ pub struct Tabs {
     /// The alerts of the other hosts that this window watched before.
     feeds: std::collections::HashMap<String, board::Activity>,
     messages: board::Messages,
+    program_notices: program_notices::ProgramNotices,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
     zoomed: Option<u64>,
@@ -308,6 +310,7 @@ impl Tabs {
             board: None,
             feeds: Default::default(),
             messages: Default::default(),
+            program_notices: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
             drag: None,
@@ -330,6 +333,8 @@ impl Tabs {
             resume: Default::default(),
         };
         tabs.resume.keep_saving(window, cx);
+        cx.observe_self(|tabs, cx| tabs.close_program_notices(cx))
+            .detach();
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
                 Ok(listener) => tabs.control = Some(listener),
@@ -961,6 +966,7 @@ impl Tabs {
                         cx,
                     ),
                 });
+                tabs.follow_programs(w, cx);
                 tabs.finish_pending(None, w, cx);
             });
         })

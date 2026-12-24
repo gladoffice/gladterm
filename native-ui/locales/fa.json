@@ -1594,5 +1594,7 @@
   "Go to permission question": "رفتن به پرسش مجوز",
   "Answer an agent with the keyboard. Deny is selected first.": "با صفحه‌کلید به عامل پاسخ دهید. ابتدا رد کردن انتخاب شده است.",
   "No agent is asking for permission.": "هیچ عاملی اجازه نمی‌خواهد.",
-  "Add key": "افزودن کلید"
+  "Add key": "افزودن کلید",
+  "Mark prompts and commands in Bash and Zsh": "نشانه‌گذاری اعلان‌ها و فرمان‌ها در Bash و Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "به این ترتیب GladTerm می‌داند فرمان چه زمانی پایان می‌یابد و آیا ناموفق بوده است. برای زبانه‌های جدید اعمال می‌شود."
 }

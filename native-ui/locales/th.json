@@ -1594,5 +1594,7 @@
   "Go to permission question": "ไปที่คำถามขออนุญาต",
   "Answer an agent with the keyboard. Deny is selected first.": "ตอบเอเจนต์ด้วยแป้นพิมพ์ โดยเลือกปฏิเสธไว้ก่อน",
   "No agent is asking for permission.": "ไม่มีเอเจนต์ขออนุญาต",
-  "Add key": "เพิ่มปุ่ม"
+  "Add key": "เพิ่มปุ่ม",
+  "Mark prompts and commands in Bash and Zsh": "ทำเครื่องหมายพรอมต์และคำสั่งใน Bash และ Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm จะทราบว่าคำสั่งสิ้นสุดเมื่อใดและล้มเหลวหรือไม่ ใช้กับแท็บใหม่"
 }

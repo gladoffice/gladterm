@@ -1594,5 +1594,7 @@
   "Go to permission question": "Pergi ke soalan kebenaran",
   "Answer an agent with the keyboard. Deny is selected first.": "Jawab ejen dengan papan kekunci. Tolak dipilih dahulu.",
   "No agent is asking for permission.": "Tiada ejen meminta kebenaran.",
-  "Add key": "Tambah kekunci"
+  "Add key": "Tambah kekunci",
+  "Mark prompts and commands in Bash and Zsh": "Tandakan gesaan dan perintah dalam Bash dan Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm kemudian tahu bila perintah tamat dan sama ada ia gagal. Terpakai pada tab baharu."
 }

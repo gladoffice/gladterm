@@ -1594,5 +1594,7 @@
   "Go to permission question": "Pāriet uz atļaujas jautājumu",
   "Answer an agent with the keyboard. Deny is selected first.": "Atbildiet aģentam ar tastatūru. Sākumā ir atlasīts noraidījums.",
   "No agent is asking for permission.": "Neviens aģents nelūdz atļauju.",
-  "Add key": "Pievienot taustiņu"
+  "Add key": "Pievienot taustiņu",
+  "Mark prompts and commands in Bash and Zsh": "Atzīmēt uzvednes un komandas Bash un Zsh čaulās",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Tad GladTerm zina, kad komanda beidzas un vai tā neizdevās. Attiecas uz jaunām cilnēm."
 }

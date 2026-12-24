@@ -38,6 +38,19 @@ class GridModes(Desktop):
                 b"\x1b[<0;2;2M\x1b[<2;2;2M\x1b[<0;2;2m\x1b[<2;2;2mz",
             )
 
+    def test_pixel_mouse_reports_positions_inside_a_cell(self):
+        capture = self.mouse_capture(1016)
+        with self.window():
+            # The second cell in the second row, in cells of 9 by 19 pixels.
+            x("mousemove", 33, 89, "click", 1, "click", 4)
+            x("mousemove", 34, 92, "click", 1, "key", "z")
+            wait("mouse events delivered", lambda: capture.read_bytes().endswith(b"z"))
+            self.assertEqual(
+                capture.read_bytes(),
+                b"\x1b[<0;15;27M\x1b[<0;15;27m\x1b[<64;15;27M"
+                b"\x1b[<0;16;30M\x1b[<0;16;30mz",
+            )
+
     def test_utf8_mouse_on_the_right_of_a_wide_grid(self):
         capture = self.mouse_capture(1005)
         with self.window():

@@ -1594,5 +1594,7 @@
   "Go to permission question": "Mergi la întrebarea de permisiune",
   "Answer an agent with the keyboard. Deny is selected first.": "Răspundeți unui agent de la tastatură. Refuzul este selectat primul.",
   "No agent is asking for permission.": "Niciun agent nu cere permisiunea.",
-  "Add key": "Adaugă tastă"
+  "Add key": "Adaugă tastă",
+  "Mark prompts and commands in Bash and Zsh": "Marchează prompturile și comenzile în Bash și Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Astfel GladTerm știe când se încheie o comandă și dacă a eșuat. Se aplică filelor noi."
 }

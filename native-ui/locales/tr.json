@@ -1594,5 +1594,7 @@
   "Go to permission question": "İzin sorusuna git",
   "Answer an agent with the keyboard. Deny is selected first.": "Bir aracıya klavyeyle yanıt verin. Önce reddetme seçilidir.",
   "No agent is asking for permission.": "Hiçbir aracı izin istemiyor.",
-  "Add key": "Tuş ekle"
+  "Add key": "Tuş ekle",
+  "Mark prompts and commands in Bash and Zsh": "Bash ve Zsh'de istemleri ve komutları işaretle",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Böylece GladTerm bir komutun ne zaman bittiğini ve başarısız olup olmadığını bilir. Yeni sekmelerde geçerlidir."
 }

@@ -653,13 +653,24 @@ pub struct Changes(Connection);
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
+        Self::follow(path, "changes").await
+    }
+
+    /// The OSC 99 notifications of all sessions.
+    pub async fn notices(path: &str) -> io::Result<Self> {
+        Self::follow(path, "notices").await
+    }
+
+    async fn follow(path: &str, op: &str) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
             #[serde(rename = "instance")]
             _instance: String,
         }
         let mut control = Connection::open(path).await?;
-        decode_reply::<Hello>(&control.call(&json!({"op":"changes"})).await?)?;
+        let hello = control.call(&json!({"op":op})).await?;
+        // A service without this feature answers. Tell that from a broken line.
+        decode_reply::<Hello>(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
         Ok(Self(control))
     }
 
@@ -875,6 +886,11 @@ enum Command {
     Focus {
         id: u64,
         active: bool,
+    },
+    Notified {
+        id: u64,
+        number: u64,
+        opened: bool,
     },
     Claim {
         id: u64,
@@ -1220,6 +1236,12 @@ impl View {
             },
             None,
         )
+    }
+    /// The user opened or removed a notification of the program.
+    pub fn notified(&self, number: u64, opened: bool) -> Accepted {
+        let id = self.id;
+        let message = Command::Notified { id, number, opened };
+        self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
         self.send(
@@ -1575,6 +1597,31 @@ mod tests {
             let result = future::or(changes.next(), flood).await;
             assert_eq!(result.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
         });
+    }
+
+    #[test]
+    fn an_old_service_differs_from_a_broken_connection() {
+        use std::{io::Read, os::unix::net::UnixListener};
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = UnixListener::bind(&path).unwrap();
+        let replies: [&[u8]; 3] = [b"{\"error\":\"unknown\"}\n", b"", b"{\"instance\":\"a\"}\n"];
+        let service = std::thread::spawn(move || {
+            for reply in replies {
+                let mut peer = listener.accept().unwrap().0;
+                let _ = peer.read(&mut [0; 256]).unwrap();
+                std::io::Write::write_all(&mut peer, reply).unwrap();
+            }
+        });
+        let open = || {
+            let opened = async_io::block_on(Changes::notices(path.to_str().unwrap()));
+            opened.map(|_| ()).map_err(|e| e.kind())
+        };
+        assert_eq!(open(), Err(io::ErrorKind::Unsupported));
+        assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
+        assert_eq!(open(), Ok(()));
+        service.join().unwrap();
+        assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
     }
 
     #[test]

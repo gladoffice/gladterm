@@ -1594,5 +1594,7 @@
   "Go to permission question": "מעבר לשאלת ההרשאה",
   "Answer an agent with the keyboard. Deny is selected first.": "מענה לסוכן מהמקלדת. הדחייה נבחרת תחילה.",
   "No agent is asking for permission.": "אף סוכן אינו מבקש הרשאה.",
-  "Add key": "הוספת מקש"
+  "Add key": "הוספת מקש",
+  "Mark prompts and commands in Bash and Zsh": "סימון הנחיות ופקודות ב‑Bash וב‑Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "כך GladTerm יודע מתי פקודה מסתיימת ואם היא נכשלה. חל על כרטיסיות חדשות."
 }

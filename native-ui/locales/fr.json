@@ -1594,5 +1594,7 @@
   "Go to permission question": "Aller à la demande d’autorisation",
   "Answer an agent with the keyboard. Deny is selected first.": "Répondez à un agent au clavier. Le refus est sélectionné en premier.",
   "No agent is asking for permission.": "Aucun agent ne demande d’autorisation.",
-  "Add key": "Ajouter une touche"
+  "Add key": "Ajouter une touche",
+  "Mark prompts and commands in Bash and Zsh": "Marquer les invites et les commandes dans Bash et Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm sait alors quand une commande se termine et si elle a échoué. S’applique aux nouveaux onglets."
 }

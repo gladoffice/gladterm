@@ -1594,5 +1594,7 @@
   "Go to permission question": "Buka pertanyaan izin",
   "Answer an agent with the keyboard. Deny is selected first.": "Jawab agen dengan papan tik. Tolak dipilih lebih dulu.",
   "No agent is asking for permission.": "Tidak ada agen yang meminta izin.",
-  "Add key": "Tambah tombol"
+  "Add key": "Tambah tombol",
+  "Mark prompts and commands in Bash and Zsh": "Tandai prompt dan perintah di Bash dan Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm jadi tahu kapan perintah selesai dan apakah perintah itu gagal. Berlaku untuk tab baru."
 }

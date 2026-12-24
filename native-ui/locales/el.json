@@ -1594,5 +1594,7 @@
   "Go to permission question": "Μετάβαση στην ερώτηση άδειας",
   "Answer an agent with the keyboard. Deny is selected first.": "Απαντήστε σε έναν πράκτορα με το πληκτρολόγιο. Αρχικά είναι επιλεγμένη η άρνηση.",
   "No agent is asking for permission.": "Κανένας πράκτορας δεν ζητά άδεια.",
-  "Add key": "Προσθήκη πλήκτρου"
+  "Add key": "Προσθήκη πλήκτρου",
+  "Mark prompts and commands in Bash and Zsh": "Σήμανση προτροπών και εντολών σε Bash και Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Έτσι το GladTerm γνωρίζει πότε τελειώνει μια εντολή και αν απέτυχε. Ισχύει για νέες καρτέλες."
 }

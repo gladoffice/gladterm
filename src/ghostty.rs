@@ -25,7 +25,7 @@ struct Meta {
     y: u16,
     cursor: bool,
     alternate: bool,
-    modes: [bool; 8],
+    modes: [bool; 9],
 }
 
 #[repr(C)]
@@ -232,6 +232,7 @@ impl Screen for Ghostty {
             "sgr_mouse",
             "focus",
             "alternate_scroll",
+            "sgr_pixels",
         ]
         .into_iter()
         .zip(meta.modes)

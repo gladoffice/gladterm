@@ -1594,5 +1594,7 @@
   "Go to permission question": "許可の確認へ移動",
   "Answer an agent with the keyboard. Deny is selected first.": "キーボードでエージェントに答えます。最初は拒否が選択されています。",
   "No agent is asking for permission.": "許可を求めているエージェントはありません。",
-  "Add key": "キーを追加"
+  "Add key": "キーを追加",
+  "Mark prompts and commands in Bash and Zsh": "BashとZshのプロンプトとコマンドに印を付ける",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "コマンドの終了と失敗の有無がGladTermに伝わります。新しいタブに適用されます。"
 }

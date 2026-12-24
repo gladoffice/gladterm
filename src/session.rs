@@ -1,9 +1,11 @@
 //! One task owns the PTY and child. Detached sessions keep parsing on the same reactor.
 use crate::{
-    commands::events::Changes,
+    commands::events::{Changes, Windows},
     exit_watch::exit_watch,
     process::CANONICAL_LINE,
-    screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size},
+    screen::{
+        Alacritty, Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, notices::Notice,
+    },
 };
 use rustix_openpty::{
     openpty,
@@ -169,6 +171,28 @@ pub struct Foreground {
     pub program: String,
 }
 
+/// Whether this is a shell without a script or a command to run.
+fn interactive_shell(target: &Foreground) -> bool {
+    if !matches!(
+        target.program.as_str(),
+        "bash" | "zsh" | "fish" | "dash" | "sh"
+    ) {
+        return false;
+    }
+    let Some(args) = crate::process::arguments(target.group) else {
+        return false;
+    };
+    let mut args = args.iter().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_slice() {
+            b"-i" | b"-l" | b"--norc" | b"--noprofile" | b"--login" => {}
+            b"--rcfile" if args.next().is_some() => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// A connection that can control sessions.
 pub struct Client {
     pid: Option<u32>,
@@ -270,6 +294,8 @@ pub struct Session {
     pub watch: RefCell<Option<crate::agents::Watch>>,
     /// The number of this session and the listeners of `gladterm events`.
     pub changes: std::cell::OnceCell<(u64, Rc<Changes>)>,
+    /// The windows that show notifications of programs.
+    pub notices: std::cell::OnceCell<Rc<Windows>>,
 }
 
 impl Session {
@@ -327,6 +353,7 @@ impl Session {
             exit: RefCell::new(None),
             watch: RefCell::default(),
             changes: Default::default(),
+            notices: Default::default(),
         });
         let owner = s.clone();
         task::spawn_local(async move {
@@ -519,8 +546,64 @@ impl Session {
             screen.take_changes()
         };
         for change in changes {
+            match &change {
+                Change::Notice(notice) => self.show(notice),
+                Change::Withdrawn(number) => {
+                    self.tell_windows("withdrawn", || serde_json::json!({"number":number}));
+                    continue;
+                }
+                _ => {}
+            }
             self.report(change.name(), || change.data());
         }
+    }
+
+    /// Hand an OSC 99 notification to the window that controls this terminal.
+    fn show(&self, notice: &Notice) {
+        let number = notice.number;
+        let owner = self.controller.borrow().upgrade();
+        let owner = owner.and_then(|client| client.pid);
+        let listens = self.notices.get().is_some_and(|all| all.include(owner));
+        if listens && self.tell_windows("notice", || serde_json::json!(notice)) {
+            let group = self.foreground_group();
+            let _ = self.text(|vt| vt.notice_from(number, group));
+            return;
+        }
+        let _ = self.text(Alacritty::alert);
+        let _ = self.answer_notice(number, false);
+    }
+
+    fn tell_windows(&self, name: &str, data: impl FnOnce() -> serde_json::Value) -> bool {
+        let (Some(windows), Some((id, _))) = (self.notices.get(), self.changes.get()) else {
+            return false;
+        };
+        windows.tell(name, *id, data)
+    }
+
+    fn foreground_group(&self) -> Option<u32> {
+        let pty = self.master().ok()?;
+        let group = termios::tcgetpgrp(pty.get_ref()).ok()?;
+        Some(group.as_raw_nonzero().get() as u32)
+    }
+
+    /// Tell the program what became of its notification, if it asked for that.
+    /// After it has left the foreground the report would be input of another
+    /// program, so nobody gets it. An interactive shell would read it as typed
+    /// text at its prompt.
+    pub fn answer_notice(&self, number: u64, opened: bool) -> io::Result<()> {
+        let answer = self.text(|vt| vt.answer_notice(number, opened))?;
+        let Some((group, report)) = answer else {
+            return Ok(());
+        };
+        if self.hung_up.get()
+            || self.exit.borrow().is_some()
+            || group.is_some_and(|group| Some(group) != self.foreground_group())
+            || self.text(|vt| vt.runs_command())? == Some(false)
+            || self.foreground().is_some_and(|f| interactive_shell(&f))
+        {
+            return Ok(());
+        }
+        self.write_pty(&*self.master()?, report.as_bytes())
     }
 
     fn read_output<const N: usize>(&self, file: &File) -> io::Result<usize> {
@@ -881,37 +964,16 @@ impl Session {
     // Only skip the warning for a sleeping interactive leader with no children.
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
         let Some(target) = target else { return false };
-        if target.group != self.pid
-            || !matches!(
-                target.program.as_str(),
-                "bash" | "zsh" | "fish" | "dash" | "sh"
-            )
-            || self.events.borrow().is_some()
-        {
-            return false;
-        }
-        let Some(args) = crate::process::arguments(self.pid) else {
-            return false;
-        };
-        let mut args = args.iter().skip(1);
-        while let Some(arg) = args.next() {
-            match arg.as_slice() {
-                b"-i" | b"-l" | b"--norc" | b"--noprofile" | b"--login" => {}
-                b"--rcfile" if args.next().is_some() => {}
-                _ => return false,
-            }
-        }
-        crate::process::waits_alone(self.pid)
+        target.group == self.pid
+            && self.events.borrow().is_none()
+            && interactive_shell(target)
+            && crate::process::waits_alone(self.pid)
     }
 
     // Only explicit queries and foreground-guarded input look up a process.
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     pub fn foreground(&self) -> Option<Foreground> {
-        let pty = self.master().ok()?;
-        let group = termios::tcgetpgrp(pty.get_ref())
-            .ok()?
-            .as_raw_nonzero()
-            .get() as u32;
+        let group = self.foreground_group()?;
         let exe = crate::process::executable(group)?;
         Some(Foreground {
             group,

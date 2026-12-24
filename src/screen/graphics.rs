@@ -7,7 +7,7 @@ pub(super) mod cells;
 use super::{Alacritty, Column, Dimensions, Glyph, Handler, Line, M, Size};
 use crate::{
     sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
-    terminal::{Placement, SIXEL, Terminal, View},
+    terminal::{self, Placement, SIXEL, Terminal, View},
 };
 use animation::Motion;
 use base64::prelude::*;
@@ -19,8 +19,7 @@ pub(super) const MAX_DATA: usize = 6 * 1024 * 1024;
 const FILES: usize = 64;
 /// Pictures on the screen at once, and those for Unicode placeholders.
 const SPOTS: usize = 256;
-/// The size of a cell that programs are told.
-const CELL: (u32, u32) = (9, 19);
+const CELL: (u32, u32) = (terminal::CELL.0 as u32, terminal::CELL.1 as u32);
 
 #[derive(Default)]
 pub(super) struct Graphics {

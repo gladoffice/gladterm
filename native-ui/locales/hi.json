@@ -1594,5 +1594,7 @@
   "Go to permission question": "अनुमति के सवाल पर जाएँ",
   "Answer an agent with the keyboard. Deny is selected first.": "कीबोर्ड से एजेंट को जवाब दें। पहले अस्वीकार चुना रहता है।",
   "No agent is asking for permission.": "कोई एजेंट अनुमति नहीं माँग रहा है।",
-  "Add key": "कुंजी जोड़ें"
+  "Add key": "कुंजी जोड़ें",
+  "Mark prompts and commands in Bash and Zsh": "Bash और Zsh में प्रॉम्प्ट और कमांड चिह्नित करें",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "इससे GladTerm जान पाता है कि कमांड कब समाप्त हुआ और विफल हुआ या नहीं। नए टैब पर लागू।"
 }

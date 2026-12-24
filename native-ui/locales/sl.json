@@ -1594,5 +1594,7 @@
   "Go to permission question": "Pojdi na vprašanje o dovoljenju",
   "Answer an agent with the keyboard. Deny is selected first.": "Odgovorite agentu s tipkovnico. Najprej je izbrana zavrnitev.",
   "No agent is asking for permission.": "Noben agent ne prosi za dovoljenje.",
-  "Add key": "Dodaj tipko"
+  "Add key": "Dodaj tipko",
+  "Mark prompts and commands in Bash and Zsh": "Označi pozive in ukaze v lupinah Bash in Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tako ve, kdaj se ukaz konča in ali ni uspel. Velja za nove zavihke."
 }

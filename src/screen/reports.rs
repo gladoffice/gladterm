@@ -13,8 +13,14 @@ pub(super) struct Reports {
     pub notice: Option<(u64, State)>,
 }
 
+/// Characters that hide text or change its order.
+pub(super) fn unsafe_char(c: char) -> bool {
+    c.is_control()
+        || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200b}'..='\u{200f}'|'\u{061c}')
+}
+
 pub(super) fn clean(s: &str) -> bool {
-    !s.chars().any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200b}'..='\u{200f}'|'\u{061c}'))
+    !s.chars().any(unsafe_char)
 }
 
 fn decode(value: &str, limit: usize) -> Option<String> {

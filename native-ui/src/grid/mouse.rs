@@ -1,4 +1,5 @@
-//! Mouse coordinates are zero-based in the grid, one-based on the wire.
+//! Mouse coordinates are zero-based in the grid, one-based on the wire. Mode 1016
+//! counts pixels instead of cells.
 use super::{Cell, Frame, Metrics};
 use gpui::{Modifiers, MouseButton, ScrollDelta};
 
@@ -14,7 +15,7 @@ pub(super) fn button(button: MouseButton) -> Option<u8> {
 impl Frame {
     pub(super) fn mouse(&self, (row, col): Cell, mods: Modifiers, button: u8, up: bool) -> Vec<u8> {
         let flags = 8 * mods.alt as u8 + 16 * mods.control as u8;
-        if self.mode("sgr_mouse") {
+        if self.mode("sgr_mouse") || self.mode("sgr_pixels") {
             let end = if up { 'm' } else { 'M' };
             return format!("\x1b[<{};{};{}{end}", flags + button, col + 1, row + 1).into_bytes();
         }
@@ -114,6 +115,33 @@ mod tests {
             f.mouse((0, 399), Modifiers::control(), 2, true),
             b"\x1b[<18;400;1m"
         );
+    }
+
+    #[test]
+    fn pixels_do_not_depend_on_the_size_of_the_drawn_cells() {
+        use super::super::{X, Y};
+        let mut f = super::super::tests::frame();
+        f.modes = vec!["sgr_pixels".into()];
+        let (cols, rows) = (f.cols, f.rows);
+        for metrics in [Metrics::new(9.), Metrics::new(16.), Metrics::new(31.)] {
+            let at = |col: f32, row: f32| {
+                let position = point(px(X + metrics.cw * col), px(Y + metrics.ch * row));
+                metrics.reported(&f, position)
+            };
+            assert_eq!(at(0., 0.), (0, 0));
+            assert_eq!(at(1.5, 0.5), (9, 13));
+            // Outside of the grid counts as its last pixel.
+            assert_eq!(at(-3., -3.), (0, 0));
+            assert_eq!(at(900., 900.), (rows * 19 - 1, cols * 9 - 1));
+            let m = Modifiers::default();
+            assert_eq!(f.mouse(at(1.5, 0.5), m, 0, false), b"\x1b[<0;14;10M");
+            assert_eq!(f.mouse(at(1.5, 0.5), m, 0, true), b"\x1b[<0;14;10m");
+        }
+        // Without mode 1016 the same position is a cell.
+        f.modes = vec!["sgr_mouse".into()];
+        let m = Metrics::new(16.);
+        let position = point(px(X + m.cw * 1.5), px(Y + m.ch * 0.5));
+        assert_eq!(m.reported(&f, position), (0, 1));
     }
 
     #[test]

@@ -1,8 +1,12 @@
 use super::{
     Alacritty, CHANGES, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen,
-    Scroll, graphics, reports,
+    Scroll, graphics, notices::Effect, reports,
 };
-use crate::{overview::State, sixel, terminal::Terminal};
+use crate::{
+    overview::State,
+    sixel,
+    terminal::{CELL, Terminal},
+};
 use base64::prelude::*;
 
 const COPY: &[u8] = b"\x1b]52;";
@@ -266,6 +270,8 @@ impl Alacritty {
                         };
                         self.graphics.reset();
                         self.reports.reset();
+                        self.notices.reset();
+                        self.pixel_mouse = false;
                         self.progress.clear();
                         self.keyboards = Default::default();
                         self.primary = Default::default();
@@ -376,7 +382,9 @@ impl Alacritty {
             }
             // A VT220 with SIXEL and ANSI colors.
             b"c" | b"0c" => self.replies.push(b"\x1b[?62;4;22c"),
-            b"16t" => self.replies.push(b"\x1b[6;19;9t"),
+            b"16t" => self
+                .replies
+                .push(format!("\x1b[6;{};{}t", CELL.1, CELL.0).as_bytes()),
             // Every SIXEL picture has its own colors.
             b"?1070$p" => self.replies.push(b"\x1b[?1070;3$y"),
             [b'?', query @ .., b'S'] => {
@@ -394,17 +402,42 @@ impl Alacritty {
                 self.replies
                     .push(format!("\x1b[?{mode};{state}$y").as_bytes());
             }
+            b"?1016$p" => {
+                let state = if self.pixel_mouse { 1 } else { 2 };
+                self.replies
+                    .push(format!("\x1b[?1016;{state}$y").as_bytes())
+            }
             [b'?', modes @ .., end @ (b'h' | b'l')] => {
+                let set = *end == b'h';
                 for mode in modes.split(|b| *b == b';') {
                     let mode = std::str::from_utf8(mode).unwrap_or_default();
-                    self.graphics.mode(mode, Some(*end == b'h'));
+                    self.graphics.mode(mode, Some(set));
                 }
-                self.ansi(data)
+                let pixels = self.choose_pixels(modes, set);
+                self.ansi(data);
+                if pixels {
+                    self.ansi(b"\x1b[?1005;1006l")
+                }
             }
             [.., b'b'] => self.repeat(&data[2..]),
             [.., b'u'] if !self.count_keyboard_modes(&data[2..]) => {}
             _ => self.ansi(data),
         }
+    }
+
+    // One encoding of the mouse replaces another, and the last one counts.
+    // Returns whether this command chose pixels.
+    fn choose_pixels(&mut self, modes: &[u8], set: bool) -> bool {
+        let mut chosen = false;
+        for mode in modes.split(|b| *b == b';') {
+            match mode {
+                b"1016" => chosen = set,
+                b"1005" | b"1006" if set => chosen = false,
+                _ => continue,
+            }
+            self.pixel_mouse = chosen;
+        }
+        chosen
     }
 
     // A few bytes can ask for 65535 repetitions. More than a full screen adds
@@ -555,11 +588,21 @@ impl Alacritty {
             "133"=>{
                 if self.vt.mode().contains(M::ALT_SCREEN){return}
                 let mut fields=value.split(';');
-                match fields.next(){
+                let kind=fields.next();
+                let key=fields.clone().find_map(|field|field.strip_prefix("gladterm="));
+                if self.mark_key.is_none(){self.mark_key=key.filter(|key|key.len()<=64).map(Into::into)}
+                // Jumps between prompts also find those of other shells.
+                if kind==Some("A"){
+                    let row=self.vt.grid().cursor.point.line.0;
+                    if let Err(index)=self.info.prompts.binary_search(&row){self.info.prompts.insert(index,row)}
+                }
+                // The output of a command must not pass for the end of it. The
+                // place where typing starts is safe right after our prompt.
+                let own=self.mark_key.as_deref()==key || kind==Some("B") && self.info.phase==Some('A');
+                if !own{return}
+                match kind{
                     Some("A")=>{
                         self.reports.prompt(&mut self.info);
-                        let row=self.vt.grid().cursor.point.line.0;
-                        if let Err(index)=self.info.prompts.binary_search(&row){self.info.prompts.insert(index,row)}
                         self.info.phase=Some('A');
                         self.mark_prompt();
                     }
@@ -576,6 +619,13 @@ impl Alacritty {
                         if self.mark_end(self.info.command_exit){
                             self.changed(Change::Finished(self.info.command_exit));
                         }
+                    }
+                    // Our shell has lost its hooks and will not mark an end.
+                    Some("X") if key.is_some()=>{
+                        self.mark_key=None;
+                        self.info.phase=None;
+                        self.info.command_exit=None;
+                        self.mark_prompt();
                     }
                     _=>{}
                 }
@@ -600,6 +650,18 @@ impl Alacritty {
                     self.changed(Change::Notification(text.clone()));
                     self.info.message=Some(text);
                     self.reports.notify(State::Unknown);
+                }
+            }
+            "99"=>{
+                for effect in self.notices.accept(value,std::time::Instant::now()){
+                    match effect{
+                        Effect::Show(notice)=>{
+                            self.info.message=Some(notice.line());
+                            self.changed(Change::Notice(notice));
+                        }
+                        Effect::Withdraw(number)=>self.changed(Change::Withdrawn(number)),
+                        Effect::Reply(reply)=>self.replies.offer(reply.as_bytes()),
+                    }
                 }
             }
             "1337" if value.starts_with("File=")=>{
@@ -643,6 +705,51 @@ mod tests {
             }
             assert_eq!(batch.frame(1, None).unwrap(), split.frame(1, None).unwrap());
         }
+    }
+
+    #[test]
+    fn a_shell_with_a_key_is_the_only_one_that_ends_its_commands() {
+        use super::Change::*;
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let mut read = |bytes: &[u8]| {
+            screen.advance(bytes);
+            let changes = screen.take_changes();
+            (screen.text().unwrap().runs_command(), changes)
+        };
+        read(b"\x1b]133;D;0;gladterm=1a\x07\x1b]133;A;gladterm=1a\x07$ \x1b]133;B\x07");
+        let started = (Some(true), vec![Started]);
+        assert_eq!(read(b"\x1b]133;C;gladterm=1a\x07"), started);
+        for mark in [
+            "D;0",
+            "A",
+            "B",
+            "C",
+            "X",
+            "D;0;gladterm=2b",
+            "X;gladterm=2b",
+        ] {
+            let command = format!("\x1b]133;{mark}\x07");
+            assert_eq!(read(command.as_bytes()), (Some(true), vec![]), "{mark}");
+        }
+        assert_eq!(read(b"\x1bc\x1b]133;D;0\x07").1, []);
+        let ended = (Some(false), vec![Finished(Some(3))]);
+        assert_eq!(read(b"\x1b]133;D;3;gladterm=1a\x07"), ended);
+        // After the shell gives up its marks, those of others count again.
+        read(b"\x1b]133;C;gladterm=1a\x07");
+        assert_eq!(read(b"\x1b]133;X;gladterm=1a\x07"), (None, vec![]));
+        assert_eq!(read(b"\x1b]133;C\x07"), started);
+    }
+
+    #[test]
+    fn repeated_questions_never_fill_the_reply_queue() {
+        let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let shown: String = (0..10)
+            .map(|i| format!("\x1b]99;i={i:0128};x\x07"))
+            .collect();
+        let asked = "\x1b]99;p=alive;\x07\x1b]99;p=?;\x07".repeat(4000);
+        screen.advance(format!("\x1b[?2026h{shown}{asked}\x1b[?2026l").as_bytes());
+        let length = replies.queue.borrow().len();
+        assert!((1024..=16 * 1024).contains(&length), "{length}");
     }
 
     #[test]

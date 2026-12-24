@@ -1594,5 +1594,7 @@
   "Go to permission question": "Към въпроса за разрешение",
   "Answer an agent with the keyboard. Deny is selected first.": "Отговорете на агент от клавиатурата. Първо е избран отказът.",
   "No agent is asking for permission.": "Никой агент не иска разрешение.",
-  "Add key": "Добавяне на клавиш"
+  "Add key": "Добавяне на клавиш",
+  "Mark prompts and commands in Bash and Zsh": "Отбелязване на подканите и командите в Bash и Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Така GladTerm знае кога приключва командата и дали е неуспешна. Важи за нови раздели."
 }

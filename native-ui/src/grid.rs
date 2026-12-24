@@ -28,7 +28,10 @@ use std::ops::Range;
 const X: f32 = 20.;
 const Y: f32 = 12.;
 
-use crate::theme::{Preferences, Theme};
+use crate::{
+    terminal::CELL,
+    theme::{Preferences, Theme},
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Metrics {
@@ -90,7 +93,20 @@ impl Metrics {
         (row.min(frame.rows - 1), col.min(frame.cols - 1))
     }
 
-    // Mouse protocols report cells. Text selection instead starts and ends
+    /// What a program with the mouse learns: the cell, or with mode 1016 the pixel
+    /// in cells of the size that the service tells programs. So the font, the
+    /// scale and the place of the pane do not matter.
+    fn reported(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
+        if !frame.mode("sgr_pixels") {
+            return self.cell(frame, pos);
+        }
+        let (w, h) = (usize::from(CELL.0), usize::from(CELL.1));
+        let row = ((f32::from(pos.y) - Y) / self.ch * h as f32) as usize;
+        let col = ((f32::from(pos.x) - X) / self.cw * w as f32) as usize;
+        (row.min(frame.rows * h - 1), col.min(frame.cols * w - 1))
+    }
+
+    // Text selection instead starts and ends
     // at the nearest edge, including the edge after the last column.
     fn edge(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
         let row = self.cell(frame, pos).0;
@@ -444,6 +460,12 @@ impl Client {
         self.grid
             .metrics
             .cell(&self.frame, self.local_position(position))
+    }
+
+    fn reported(&self, position: Point<Pixels>) -> Cell {
+        self.grid
+            .metrics
+            .reported(&self.frame, self.local_position(position))
     }
 
     pub(super) fn stop_blink(&mut self) {
@@ -830,7 +852,7 @@ impl Client {
             let Some(button) = mouse::button(e.button) else {
                 return;
             };
-            let data = frame.mouse(point, e.modifiers, button, false);
+            let data = frame.mouse(self.reported(e.position), e.modifiers, button, false);
             if !data.is_empty() {
                 self.grid.buttons.retain(|&b| b != button);
                 self.grid.buttons.push(button);
@@ -867,7 +889,7 @@ impl Client {
             self.grid.last_motion = None;
             let frame = &self.frame;
             self.raw(
-                frame.mouse(self.cell(e.position), e.modifiers, button, true),
+                frame.mouse(self.reported(e.position), e.modifiers, button, true),
                 window,
                 cx,
             );
@@ -905,8 +927,9 @@ impl Client {
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && !self.grid.buttons.is_empty())
         {
-            // These protocols report character cells. Sub-cell pointer
-            // movement would send identical bytes ahead of the next key.
+            // Movement below the reported unit, usually a cell, would send
+            // identical bytes ahead of the next key.
+            let point = self.reported(e.position);
             if self.grid.last_motion == Some((point, e.modifiers)) {
                 return;
             }
@@ -955,7 +978,7 @@ impl Client {
             return;
         }
         if reporting {
-            let at = self.cell(e.position);
+            let at = self.reported(e.position);
             let mut data = Vec::new();
             for (base, count) in [(64, steps), (66, horizontal)] {
                 if count != 0 {

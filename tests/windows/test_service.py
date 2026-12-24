@@ -1,0 +1,507 @@
+"""The service and its commands with real consoles and shells of Windows.
+
+Build target/release first. The programs run from a copy in a folder with a
+space and Chinese characters, with folders of their own for all data.
+"""
+
+import ctypes
+import json
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PYTHON = sys.executable
+NO_WINDOW = subprocess.CREATE_NO_WINDOW
+
+
+def alive(pid):
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    process = ctypes.c_void_p(kernel.OpenProcess(0x100000, False, pid))
+    if not process:
+        return False
+    running = kernel.WaitForSingleObject(process, 0) == 0x102
+    kernel.CloseHandle(process)
+    return running
+
+
+def until(condition, what, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if result := condition():
+            return result
+        time.sleep(0.1)
+    raise AssertionError(f"Timeout: {what}")
+
+
+AGENT = """
+import json, os, pathlib, sys
+for result in ({"protocolVersion": 1, "agentCapabilities": {}}, {"sessionId": "one"}):
+    request = json.loads(input())
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+pathlib.Path(__file__).with_name("pid").write_text(f"{os.getpid()} {sys.argv[1:]}")
+for line in sys.stdin:
+    pass
+"""
+
+
+class Client:
+    """One connection that watches and controls terminals."""
+
+    def __init__(self, test):
+        self.process = subprocess.Popen(
+            [test.program, "mobile", "--control"],
+            env=test.env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            creationflags=NO_WINDOW,
+        )
+        self.lines = queue.Queue()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.process.stdout:
+            self.lines.put(line)
+
+    def call(self, op, **fields):
+        self.process.stdin.write(json.dumps(dict(op=op, **fields)).encode() + b"\n")
+        self.process.stdin.flush()
+        return json.loads(self.lines.get(timeout=15))
+
+    def press(self, key):
+        """The service refuses a key for a screen that has changed since."""
+
+        def once():
+            self.call("poll")
+            screen = self.call("live").get("result")
+            return screen and "error" not in self.call(
+                "press", key=key, revision=screen["revision"]
+            )
+
+        until(once, f"{key} on the latest screen")
+
+    def close(self):
+        self.process.stdin.close()
+        self.process.wait(10)
+        self.process.stdout.close()
+
+
+class Service(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(home.cleanup)
+        cls.home = Path(home.name).resolve()
+        cls.bin = cls.home / "Glad Term 终端"
+        cls.bin.mkdir()
+        for file in (ROOT / "target/release").glob("glad*.exe"):
+            shutil.copy(file, cls.bin)
+        # A window that closes at once.
+        shutil.copy(r"C:\Windows\System32\where.exe", cls.bin / "gladterm-ui.exe")
+        cls.program = cls.bin / "gladterm.exe"
+        cls.work = cls.home / "工作 folder"
+        cls.work.mkdir()
+        cls.env = {
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith(("GLADTERM", "CLAUDE", "CODEX"))
+        } | {
+            "XDG_RUNTIME_DIR": str(cls.home / "run"),
+            "XDG_CONFIG_HOME": str(cls.home / "config"),
+        }
+        # A stand-in for an ACP agent, with a launcher that needs cmd.
+        tools = cls.home / "tools"
+        tools.mkdir()
+        (tools / "agent.py").write_text(AGENT)
+        (tools / "opencode.cmd").write_text(f'@"{PYTHON}" "%~dp0agent.py" %*\n')
+        cls.env["PATH"] = f"{tools};{os.environ['PATH']}"
+        # The launcher starts the service, opens the window and ends.
+        started = time.monotonic()
+        done = subprocess.run(
+            [cls.program], check=False, env=cls.env, capture_output=True, timeout=60, cwd=cls.work
+        )
+        # Nobody waits for the service that inherits nothing.
+        cls.startup = time.monotonic() - started
+        if done.returncode:
+            raise RuntimeError(done.stderr.decode(errors="replace"))
+        cls.addClassCleanup(cls.stop)
+
+    @classmethod
+    def stop(cls):
+        for session in cls.cli("terminal", "list")["terminals"]:
+            sid = session["session"]
+            cls.cli("terminal", "close", "--force", "--shared", "--session", sid)
+        done = cls.run_cli("stop")
+        assert done.returncode == 0, done.stderr
+
+    @classmethod
+    def run_cli(cls, *args, timeout=90):
+        return subprocess.run(
+            [cls.program, *map(str, args)],
+            check=False,
+            env=cls.env,
+            cwd=cls.work,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=timeout,
+            creationflags=NO_WINDOW,
+        )
+
+    @classmethod
+    def cli(cls, *args):
+        args = list(args)
+        place = args.index("--") if "--" in args else len(args)
+        args.insert(place, "--json")
+        done = cls.run_cli(*args)
+        if done.returncode:
+            raise AssertionError(f"{args}: {done.returncode} {done.stdout}{done.stderr}")
+        return json.loads(done.stdout) if done.stdout.strip() else None
+
+    def new(self, *argv, options=()):
+        command = ["--", *argv] if argv else []
+        made = self.cli("terminal", "new", *options, *command)
+        sid = made["session"]
+        self.addCleanup(self.run_cli, "terminal", "close", "--force", "--session", sid)
+        return sid, made["pid"]
+
+    def text(self, sid):
+        return self.cli("terminal", "read", "--history", "--session", sid)["text"]
+
+    def get(self, sid):
+        return self.cli("terminal", "get", "--session", sid)
+
+    def wait_text(self, sid, text, seconds=30):
+        try:
+            return until(lambda: text in self.text(sid), text, seconds)
+        except AssertionError as error:
+            raise AssertionError(f"{error}\n{self.text(sid)}") from None
+
+    def type(self, sid, text):
+        self.cli("terminal", "send", text, "--enter", "--session", sid)
+
+    def test_the_folder_of_the_socket_belongs_to_the_user(self):
+        run = self.home / "run/gladterm/run"
+        self.assertTrue((run / "control").exists())
+        for path in (run, run / "control"):
+            rules = subprocess.run(
+                ["icacls", path], check=False, capture_output=True, text=True, errors="replace"
+            ).stdout
+            names = [line for line in rules.splitlines() if ":(" in line]
+            self.assertEqual(len(names), 2, rules)
+            self.assertIn(os.environ["USERNAME"].lower(), rules.lower())
+            self.assertIn("SYSTEM", rules)
+
+    def test_exit_code_output_folder_and_arguments(self):
+        source = "import os,sys; print(os.getcwd()); print(sys.argv[1:]); sys.exit(7)"
+        words = ["a b", 'say "hi"', "back\\", "", "声音", "%PATH%", "a&b"]
+        made = self.cli(
+            "terminal", "new", "--cols", 200, "--wait", "--close",
+            "--", PYTHON, "-X", "utf8", "-c", source, *words,
+        )
+        finished = made["finished"]
+        self.assertEqual(finished["exit_code"], 7)
+        text = finished["output"]["text"]
+        self.assertIn("工作 folder", text)
+        self.assertIn(repr(words), text)
+
+    def test_all_output_arrives_before_the_end(self):
+        source = "print('\\n'.join(f'line {i}' for i in range(3000))); print('last one')"
+        made = self.cli(
+            "terminal", "new", "--wait", "--close", "--lines", 1000,
+            "--", PYTHON, "-c", source,
+        )
+        text = made["finished"]["output"]["text"]
+        self.assertIn("line 2999", text)
+        self.assertIn("last one", text)
+
+    def test_a_missing_program_has_an_error(self):
+        done = self.run_cli("terminal", "new", "--", "gladterm-no-such-program")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("Cannot start", done.stderr)
+
+    def check_powershell(self, name, program):
+        # The desktop asks for a shell like this.
+        sid, _ = self.new(self.program, "--internal-shell", *name)
+        try:
+            until(lambda: self.get(sid).get("shell") == "prompt", "first prompt", 60)
+        except AssertionError:
+            self.fail(self.text(sid) + str(self.get(sid)))
+        self.assertEqual(self.get(sid)["program"], program)
+        done = self.cli("terminal", "run", "cmd /c exit 5", "--session", sid)
+        self.assertEqual((done["exit_code"], done["source"]), (5, "shell"))
+        done = self.cli("terminal", "run", "echo one; echo 声音", "--session", sid)
+        self.assertEqual(done["exit_code"], 0)
+        self.assertEqual(done["output"]["text"].split(), ["one", "声音"])
+        self.cli("terminal", "run", "cd $env:SystemRoot", "--session", sid)
+        place = self.get(sid)["current_directory"]
+        self.assertEqual(place.lower(), os.environ["SystemRoot"].lower())
+
+    def test_the_default_shell_is_the_new_powershell(self):
+        self.check_powershell([], "pwsh")
+
+    def test_windows_powershell(self):
+        self.check_powershell(["Windows PowerShell"], "powershell")
+
+    def test_a_command_inside_powershell_is_not_idle(self):
+        sid, _ = self.new(self.program, "--internal-shell")
+
+        def shell(state):
+            until(lambda: self.get(sid).get("shell") == state, state, 60)
+
+        shell("prompt")
+        self.type(sid, "Start-Sleep 99")
+        shell("running")
+        for command in (["close"], ["signal", "terminate"]):
+            refused = self.run_cli("terminal", *command, "--session", sid)
+            self.assertNotEqual(refused.returncode, 0, command)
+        self.cli("terminal", "signal", "interrupt", "--session", sid)
+        shell("prompt")
+        self.cli("terminal", "close", "--session", sid)
+
+    def test_chinese_text_and_emoji_reach_programs_and_the_screen(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        self.type(sid, "echo 你好，世界 é ü")
+        until(lambda: self.text(sid).count("你好，世界 é ü") == 2, "Chinese in cmd")
+        source = "x=input('ask '); print('got', x, len(x))"
+        sid, _ = self.new(PYTHON, "-X", "utf8", "-c", source)
+        self.wait_text(sid, "ask")
+        self.type(sid, "中文输入，é")
+        self.wait_text(sid, "got 中文输入，é 6")
+
+    def test_the_service_stops_and_starts_after_an_upgrade(self):
+        home = self.home / "second"
+        bin = home / "bin"
+        shutil.copytree(self.bin, bin)
+        env = self.env | {
+            "XDG_RUNTIME_DIR": str(home / "run"),
+            "XDG_CONFIG_HOME": str(home / "config"),
+            # Git Bash gives this to the programs that it starts.
+            "SHELL": r"C:\Program Files\Git\usr\bin\bash.exe",
+            "MSYSTEM": "MINGW64",
+        }
+
+        def run(*args, cwd=home):
+            return subprocess.run(
+                [bin / "gladterm.exe", *map(str, args)],
+                check=False, env=env, cwd=cwd, capture_output=True, encoding="utf-8", timeout=60,
+            )
+
+        place = home / "place"
+        place.mkdir()
+        self.assertEqual(run(cwd=place).returncode, 0)
+
+        def removed():
+            try:
+                place.rmdir()
+                return True
+            except PermissionError:
+                return False
+
+        until(removed, "a folder that the service does not use", 10)
+        made = run("terminal", "new", "--json")
+        sid = json.loads(made.stdout)["session"]
+
+        def program():
+            return json.loads(run("terminal", "get", "--json", "--session", sid).stdout)["program"]
+
+        until(lambda: program() == "pwsh", "the default shell")
+        self.assertEqual(run("terminal", "close", "--force", "--session", sid).returncode, 0)
+        made = run("terminal", "new", "--json", "--", "cmd.exe")
+        sid = json.loads(made.stdout)["session"]
+        # A service with sessions does not stop.
+        self.assertNotEqual(run("stop").returncode, 0)
+        self.assertIn(f"{sid} pid", run("list").stdout)
+        self.assertEqual(run("close", sid).returncode, 0)
+        stopped = run("stop")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+
+        def replaced():
+            try:
+                for file in self.bin.glob("*.exe"):
+                    shutil.copy(file, bin)
+                return True
+            except PermissionError:
+                return False
+
+        until(replaced, "programs that nobody uses", 10)
+        again = run()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(run("list").stdout.strip(), "")
+        self.assertEqual(run("stop").returncode, 0)
+
+    def test_cmd_and_git_bash(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        self.type(sid, "cd /d %SystemRoot%")
+        self.wait_text(sid, "Windows>")
+        place = self.get(sid)["current_directory"]
+        self.assertEqual(place.lower(), os.environ["SystemRoot"].lower())
+        self.assertEqual(self.get(sid)["program"], "cmd")
+        self.type(sid, "exit 3")
+        until(lambda: self.get(sid).get("ended"), "end of cmd")
+        self.assertIn("3", self.get(sid)["ended"])
+
+        bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+        sid, _ = self.new(bash, "--login", "-i")
+        self.wait_text(sid, "$", 60)
+        self.type(sid, "echo $((40 + 2)) && uname -o")
+        self.wait_text(sid, "Msys", 60)
+        self.assertIn("42", self.text(sid))
+        self.assertEqual(self.get(sid)["program"], "bash")
+        self.type(sid, "echo 你好 && cd /c/Windows && pwd")
+        until(lambda: self.text(sid).count("你好") == 2, "Chinese in Bash")
+        self.wait_text(sid, "\n/c/Windows")
+        self.assertEqual(self.get(sid)["current_directory"].lower(), "c:\\windows")
+
+    def test_resize_reaches_the_program(self):
+        source = (
+            "import os,time\nlast=None\n"
+            "while True:\n size=tuple(os.get_terminal_size())\n"
+            " if size!=last: print('size',*size,flush=True); last=size\n"
+            " time.sleep(.05)"
+        )
+        sid, _ = self.new(PYTHON, "-c", source, options=["--cols", 90, "--rows", 20])
+        self.wait_text(sid, "size 90 20")
+        self.cli("terminal", "resize", 120, 33, "--session", sid)
+        self.wait_text(sid, "size 120 33")
+
+    def test_ctrl_c_reaches_the_program_and_not_the_shell(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        source = "import time; print('rea'+'dy', flush=True); time.sleep(99)"
+        self.type(sid, f'"{PYTHON}" -c "{source}"')
+        self.wait_text(sid, "ready")
+        self.assertIn("python", self.get(sid)["program"])
+        self.cli("terminal", "key", "ctrl-c", "--session", sid)
+        self.wait_text(sid, "KeyboardInterrupt")
+        self.type(sid, "echo still %OS%")
+        self.wait_text(sid, "still Windows_NT")
+        self.type(sid, f'"{PYTHON}" -c "{source}"')
+        until(lambda: self.get(sid)["program"].startswith("python"), "second program")
+        self.cli("terminal", "signal", "terminate", "--session", sid)
+        until(lambda: self.get(sid)["program"] == "cmd", "shell after terminate")
+
+    def tree(self):
+        """A shell with a program that has a child without this console."""
+        source = (
+            "import subprocess,sys,time;"
+            "p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(300)'],"
+            "creationflags=subprocess.CREATE_NO_WINDOW);"
+            "print('child',p.pid,'.',flush=True);time.sleep(300)"
+        )
+        sid, pid = self.new("cmd.exe", "/d", "/k", PYTHON, "-c", source)
+        self.wait_text(sid, " .")
+        words = self.text(sid).split()
+        child = int(words[words.index("child") + 1])
+        self.assertTrue(alive(pid) and alive(child))
+        return sid, pid, child
+
+    def test_close_ends_the_whole_tree(self):
+        sid, pid, child = self.tree()
+        refused = self.run_cli("terminal", "close", "--session", sid)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertTrue(alive(child))
+        self.cli("terminal", "close", "--force", "--session", sid)
+        until(lambda: not alive(pid) and not alive(child), "end of the tree")
+
+    def test_a_client_controls_leaves_and_comes_back(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        first = Client(self)
+        ids = [entry["id"] for entry in first.call("sessions")["result"]["entries"]]
+        self.assertIn(sid, ids)
+        self.assertIn("folder>", first.call("watch", id=sid)["result"]["text"])
+        screen = first.call("claim")["result"]
+        self.assertTrue(screen["controlled"])
+
+        second = Client(self)
+        second.call("watch", id=sid)
+        self.assertIn("error", second.call("claim"))
+
+        first.call("send", text="echo from %OS%", revision=screen["revision"])
+        self.wait_text(sid, "echo from %OS%")
+        first.press("enter")
+        self.wait_text(sid, "from Windows_NT")
+        # The connection ends without a goodbye.
+        first.process.kill()
+        first.process.wait(10)
+        first.process.stdin.close()
+        first.process.stdout.close()
+
+        def claim():
+            second.call("watch", id=sid)
+            return second.call("claim").get("result")
+
+        self.assertIn("from Windows_NT", until(claim, "second control")["text"])
+        second.close()
+        self.assertEqual(self.get(sid)["controlled"], False)
+
+    def test_sessions_belong_to_a_service_without_a_window(self):
+        self.assertLess(self.startup, 30)
+        sid, _ = self.new("cmd.exe")
+        listed = self.cli("terminal", "list")["terminals"]
+        self.assertIn(sid, [session["session"] for session in listed])
+        # Another start finds the same service.
+        done = subprocess.run([self.program], check=False, env=self.env, capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.get(sid)["program"], "cmd")
+
+    def test_a_launcher_of_npm_gets_its_arguments_literally(self):
+        folder = self.home / "npm"
+        folder.mkdir(exist_ok=True)
+        script = folder / "tool.py"
+        script.write_text("import sys; print(sys.argv[1:])")
+        shim = folder / "tool.cmd"
+        shim.write_text(f'@"{PYTHON}" "%~dp0tool.py" %*\n')
+        made = self.cli(
+            "terminal", "new", "--cols", 200, "--wait", "--close",
+            "--", shim, "a b", "c&echo bad", "^x",
+        )
+        self.assertIn(repr(["a b", "c&echo bad", "^x"]), made["finished"]["output"]["text"])
+        for bad in ("%PATH%", 'a" & calc'):
+            done = self.run_cli("terminal", "new", "--", shim, bad)
+            self.assertNotEqual(done.returncode, 0, bad)
+
+    def test_an_acp_agent_runs_in_the_shell_and_ends_with_its_helper(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        note = self.home / "tools/pid"
+        self.type(sid, '"%GLADTERM_CLI%" inline opencode')
+        try:
+            until(note.exists, "ACP session", 30)
+        except AssertionError:
+            self.fail(self.text(sid))
+        pid, arguments = until(note.read_text, "note").split(" ", 1)
+        self.assertEqual(arguments, "['acp']")
+        until(lambda: self.get(sid)["agent"] == "opencode", "agent in the terminal")
+        self.assertTrue(alive(int(pid)))
+        # Commands leave a Chat alone. A person at the terminal can end it.
+        person = Client(self)
+        person.call("watch", id=sid)
+        person.call("claim")
+        person.press("interrupt")
+        person.close()
+        until(lambda: self.get(sid)["program"] == "cmd", "shell after the agent")
+        until(lambda: not alive(int(pid)), "end of the agent")
+        self.assertIsNone(self.get(sid)["agent"])
+        self.type(sid, "echo back in %OS%")
+        self.wait_text(sid, "back in Windows_NT")
+
+    def test_many_terminals_at_once(self):
+        source = "import time; print('up', flush=True); time.sleep(300)"
+        sids = [self.new(PYTHON, "-c", source)[0] for _ in range(12)]
+        for sid in sids:
+            self.wait_text(sid, "up", 60)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

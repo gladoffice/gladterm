@@ -1,40 +1,26 @@
 //! One task owns the PTY and child. Detached sessions keep parsing on the same reactor.
 use crate::{
     commands::events::{Changes, Windows},
-    exit_watch::exit_watch,
+    local_socket::{UnixStream, peer_pid},
     process::CANONICAL_LINE,
+    pty::{self, Child, Inline, Master, Pty},
     screen::{
         Alacritty, Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, notices::Notice,
     },
 };
-use rustix_openpty::{
-    openpty,
-    rustix::{
-        fs,
-        io::{Errno, read},
-        process, termios,
-    },
-};
+use gladterm_control::{file, program_name};
 use std::{
     cell::{Cell, RefCell},
     ffi::OsStr,
     fs::File,
     io::{self, Write},
     mem::MaybeUninit,
-    os::{
-        fd::BorrowedFd,
-        unix::{
-            ffi::OsStrExt,
-            fs::{OpenOptionsExt, PermissionsExt},
-        },
-    },
     path::{Path, PathBuf},
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };
 use tokio::{
-    io::{Interest, unix::AsyncFd},
-    process::Child,
+    io::Interest,
     sync::Notify,
     task,
     time::{sleep_until, timeout, timeout_at},
@@ -60,14 +46,6 @@ pub async fn aside<T: Send + 'static>(
     }
 }
 
-fn terminal(size: Size) -> io::Result<(AsyncFd<File>, File)> {
-    let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
-    fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
-    // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
-    let master = unsafe { AsyncFd::register(File::from(controller))? };
-    Ok((master, user.into()))
-}
-
 /// Touch what a new process enters and runs, so that starting it cannot wait
 /// for a dead mount. Starting itself reports a missing folder or program.
 pub fn touch(program: &OsStr, cwd: Option<&Path>) {
@@ -81,7 +59,8 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) {
         }
         found
     };
-    if program.as_bytes().contains(&b'/') {
+    let separator = |byte: &u8| std::path::is_separator(char::from(*byte));
+    if program.as_encoded_bytes().iter().any(separator) {
         open(cwd.unwrap_or(Path::new("")).join(program));
     } else if let Some(folders) = std::env::var_os("PATH") {
         std::env::split_paths(&folders).any(|dir| open(dir.join(program)));
@@ -95,13 +74,16 @@ fn open(
     events: Option<&Events>,
     launch: (&Path, &str),
     token: Option<&str>,
-) -> io::Result<(AsyncFd<File>, Child)> {
+) -> io::Result<(Pty, Child)> {
     let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
         if !dir.is_absolute() {
             return Err(io::Error::other("Use an absolute start directory."));
         }
-        cmd.current_dir(dir).env("PWD", dir);
+        cmd.current_dir(dir);
+        // The shells of Git for Windows expect their own form.
+        #[cfg(unix)]
+        cmd.env("PWD", dir);
     }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
@@ -111,9 +93,7 @@ fn open(
         Some(token) => cmd.env(crate::resume::TOKEN, token),
         None => cmd.env_remove(crate::resume::TOKEN),
     };
-    let (master, user) = terminal(size)?;
-    cmd.kill_on_drop(true)
-        .env("TERM", "xterm-256color")
+    cmd.env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
         .env("GLADTERM_SOCKET", launch.0)
         .env("GLADTERM_SESSION", launch.1)
@@ -121,38 +101,17 @@ fn open(
         .env("GLADTERM_PROFILE", gladterm_control::app_id()?)
         .env_remove("GLADTERM_WINDOW")
         .env_remove("LINES")
-        .env_remove("COLUMNS")
-        .stdin(user.try_clone()?)
-        .stdout(user.try_clone()?)
-        .stderr(user);
-    // SAFETY: only async-signal-safe syscalls between fork and exec.
-    unsafe {
-        cmd.pre_exec(|| {
-            process::setsid()?;
-            process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
-            Ok(())
-        });
-    }
-    let child = cmd.spawn().map_err(|e| {
-        let program = cmd.as_std().get_program();
-        io::Error::new(
-            e.kind(),
-            format!("Cannot start {program:?}. Check the program, working directory and permissions. {e}"),
-        )
-    })?;
-    // The command still holds the slave. If a short program has already ended,
-    // this is the last close. On macOS that waits up to 0.6 s for the output to
-    // be read and then discards it, so never do it on the thread that reads.
-    #[cfg(target_os = "macos")]
-    task::spawn_blocking(move || drop(cmd));
-    Ok((master, child))
+        .env_remove("COLUMNS");
+    pty::spawn(cmd, size)
 }
 
 /// The command line of this installation. Several can be on one computer.
 fn program() -> Option<std::path::PathBuf> {
     // After an update the path of a running service ends in " (deleted)", but
     // its folder is still right.
-    let path = std::env::current_exe().ok()?.with_file_name("gladterm");
+    let path = std::env::current_exe()
+        .ok()?
+        .with_file_name(program_name("gladterm"));
     path.is_file().then_some(path)
 }
 
@@ -171,38 +130,15 @@ pub struct Foreground {
     pub program: String,
 }
 
-/// Whether this is a shell without a script or a command to run.
-fn interactive_shell(target: &Foreground) -> bool {
-    if !matches!(
-        target.program.as_str(),
-        "bash" | "zsh" | "fish" | "dash" | "sh"
-    ) {
-        return false;
-    }
-    let Some(args) = crate::process::arguments(target.group) else {
-        return false;
-    };
-    let mut args = args.iter().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_slice() {
-            b"-i" | b"-l" | b"--norc" | b"--noprofile" | b"--login" => {}
-            b"--rcfile" if args.next().is_some() => {}
-            _ => return false,
-        }
-    }
-    true
-}
-
 /// A connection that can control sessions.
 pub struct Client {
     pid: Option<u32>,
 }
 
 impl Client {
-    pub fn new(peer: &tokio::net::UnixStream) -> Rc<Self> {
-        let pid = peer.peer_cred().ok().and_then(|peer| peer.pid());
+    pub fn new(peer: &UnixStream) -> Rc<Self> {
         Rc::new(Self {
-            pid: pid.and_then(|pid| pid.try_into().ok()),
+            pid: peer_pid(peer).ok(),
         })
     }
 
@@ -232,26 +168,21 @@ impl Events {
     // input admission, without waiting on the PTY reactor.
     pub fn lock_current(&self, revision: crate::event_log::Revision) -> Option<File> {
         let path = self.dir.path().join("events.jsonl");
-        let file = File::options()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        let file = file::no_follow(File::options().read(true))
             .open(&path)
             .ok()?;
-        file.try_lock_shared().ok()?;
+        file::try_lock_shared(&file).ok()?;
         revision.matches(&path).then_some(file)
     }
 
     fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {
-        let dir = tempfile::Builder::new()
-            .prefix("events-")
-            .rand_bytes(16)
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in(directory)?;
-        let file = File::options()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
+        let mut dir = tempfile::Builder::new();
+        dir.prefix("events-").rand_bytes(16);
+        // On Windows it inherits the rules of the private directory.
+        #[cfg(unix)]
+        dir.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        let dir = dir.tempdir_in(directory)?;
+        let file = file::private(File::options().read(true).write(true).create_new(true))
             .open(dir.path().join("events.jsonl"))?;
         Ok(Self {
             dir,
@@ -262,13 +193,6 @@ impl Events {
     }
 }
 
-// Keep the slave open until the launcher exits. This prevents a transient
-// hangup before the child opens it and lets us drain its final output.
-struct InlinePty {
-    master: Rc<AsyncFd<File>>,
-    _slave: File,
-}
-
 pub struct Session {
     pub pid: u32,
     pub cwd: Option<PathBuf>,
@@ -276,7 +200,7 @@ pub struct Session {
     pub name: RefCell<Option<String>>,
     pub events: RefCell<Option<Events>>,
     controller: RefCell<Weak<Client>>,
-    master: Weak<AsyncFd<File>>,
+    master: Weak<Pty>,
     screen: RefCell<Box<dyn Screen>>,
     latest: RefCell<Weak<Frame>>,
     replies: Replies,
@@ -289,7 +213,7 @@ pub struct Session {
     closed: Cell<bool>,
     hung_up: Cell<bool>,
     inline: RefCell<Option<task::AbortHandle>>,
-    inline_pty: RefCell<Option<InlinePty>>,
+    inline_pty: RefCell<Option<Inline>>,
     pub exit: RefCell<Option<String>>,
     pub watch: RefCell<Option<crate::agents::Watch>>,
     /// The number of this session and the listeners of `gladterm events`.
@@ -373,9 +297,12 @@ impl Session {
                     }
                     result
                 },
-                _ = child.wait() => timeout(grace, owner.pump(&pty)).await.unwrap_or_else(|_| {
-                    Err(io::Error::other("session leader exited; output drain timed out"))
-                }),
+                _ = child.wait() => {
+                    pty::finish(&pty);
+                    timeout(pty::DRAIN, owner.pump(&pty)).await.unwrap_or_else(|_| {
+                        Err(io::Error::other("session leader exited; output drain timed out"))
+                    })
+                }
             };
             owner.inline_pty.take();
             drop(pty);
@@ -386,6 +313,9 @@ impl Session {
                     Err(error) => error.to_string(),
                 },
             };
+            if owner.closed.get() {
+                pty::end_descendants(&child);
+            }
             // Flushing makes held output visible. Publish it and exit in the
             // same reactor turn, with no await before the revision changes.
             owner.draw(|screen| screen.flush());
@@ -435,7 +365,7 @@ impl Session {
     // Only the native TUIs receive message bytes through a PTY.
     pub fn inline(
         self: &Rc<Self>,
-        peer: &tokio::net::UnixStream,
+        peer: &UnixStream,
         directory: &Path,
         reader: String,
         cwd: String,
@@ -445,17 +375,9 @@ impl Session {
                 "Exit the active Chat before starting another.",
             ));
         }
-        let pid = peer
-            .peer_cred()?
-            .pid()
-            .and_then(process::Pid::from_raw)
-            .ok_or_else(|| io::Error::other("Cannot identify the Chat launcher."))?;
-        let fd = exit_watch(pid)?;
-        // SAFETY: AsyncFd exclusively owns the descriptor until the watcher ends.
-        let fd = unsafe { AsyncFd::register_with_interest(fd, Interest::READABLE)? };
-        if process::getsid(Some(pid))?.as_raw_nonzero().get() as u32 != self.pid
-            || termios::tcgetpgrp(self.master()?.get_ref())? != process::getpgid(Some(pid))?
-        {
+        let pid = peer_pid(peer)?;
+        let mut launcher = pty::Watch::new(pid)?;
+        if !pty::in_foreground(self.master()?.get_ref(), self.pid, pid)? {
             return Err(io::Error::other(
                 "Launch Chat from the foreground GladTerm shell.",
             ));
@@ -463,14 +385,8 @@ impl Session {
         let events = Events::new(directory, reader, Some(cwd))?;
         let path = events.dir.path().to_owned();
         let tty = if matches!(events.reader.as_str(), "claude" | "codex") {
-            let (master, slave) = terminal(self.replies.size.get())?;
-            let tty = termios::ttyname(&slave, Vec::new())?
-                .into_string()
-                .map_err(io::Error::other)?;
-            self.inline_pty.replace(Some(InlinePty {
-                master: Rc::new(master),
-                _slave: slave,
-            }));
+            let (inline, tty) = Inline::open(self.replies.size.get())?;
+            self.inline_pty.replace(Some(inline));
             self.switch_input();
             Some(tty)
         } else {
@@ -479,7 +395,7 @@ impl Session {
         self.events.replace(Some(events));
         let session = Rc::downgrade(self);
         let watcher = task::spawn_local(async move {
-            let _ = fd.readable().await;
+            launcher.exited().await;
             if let Some(s) = session.upgrade() {
                 if let Some(pty) = s.inline_pty.take() {
                     // The launcher has reaped the agent. Its last screen update
@@ -582,8 +498,7 @@ impl Session {
 
     fn foreground_group(&self) -> Option<u32> {
         let pty = self.master().ok()?;
-        let group = termios::tcgetpgrp(pty.get_ref()).ok()?;
-        Some(group.as_raw_nonzero().get() as u32)
+        pty::foreground(pty.get_ref())
     }
 
     /// Tell the program what became of its notification, if it asked for that.
@@ -599,23 +514,25 @@ impl Session {
             || self.exit.borrow().is_some()
             || group.is_some_and(|group| Some(group) != self.foreground_group())
             || self.text(|vt| vt.runs_command())? == Some(false)
-            || self.foreground().is_some_and(|f| interactive_shell(&f))
+            || self
+                .foreground()
+                .is_some_and(|f| crate::process::is_interactive_shell(f.group, &f.program))
         {
             return Ok(());
         }
         self.write_pty(&*self.master()?, report.as_bytes())
     }
 
-    fn read_output<const N: usize>(&self, file: &File) -> io::Result<usize> {
+    fn read_output<const N: usize>(&self, pty: &Master) -> io::Result<usize> {
         let mut buf = [MaybeUninit::<u8>::uninit(); N];
-        let (data, _) = read(file, &mut buf)?;
+        let data = pty::read(pty, &mut buf)?;
         if !data.is_empty() {
             self.draw(|screen| screen.advance(data));
         }
         Ok(data.len())
     }
 
-    async fn pump(&self, shell: &AsyncFd<File>) -> io::Result<()> {
+    async fn pump(&self, shell: &Pty) -> io::Result<()> {
         // All PTYs on this reactor share one thread. A change since our last
         // read means another PTY also produced output while we yielded.
         thread_local! {
@@ -641,8 +558,9 @@ impl Session {
                     let mut queue = self.replies.queue.borrow_mut();
                     match result {
                         Ok(n) => drop(queue.drain(..n)),
-                        // The Chat program has gone. See the end of input below.
-                        Err(_) if inline.is_some() => queue.clear(),
+                        // The program has gone. Its last output and the end
+                        // of input come below.
+                        Err(e) if inline.is_some() || pty::ended(&e) => queue.clear(),
                         Err(e) => return Err(e),
                     }
                 }
@@ -666,8 +584,7 @@ impl Session {
                 }) => {
                     let ended = match result {
                         Ok(n) => n == 0,
-                        // Linux returns EIO when the last slave closes.
-                        Err(e) if e.raw_os_error() == Some(Errno::IO.raw_os_error()) => true,
+                        Err(e) if pty::ended(&e) => true,
                         Err(e) => return Err(e),
                     };
                     if ended && inline.is_some() {
@@ -688,11 +605,11 @@ impl Session {
         Ok(())
     }
 
-    fn inline_master(&self) -> Option<Rc<AsyncFd<File>>> {
+    fn inline_master(&self) -> Option<Rc<Pty>> {
         self.inline_pty.borrow().as_ref().map(|p| p.master.clone())
     }
 
-    fn master(&self) -> io::Result<Rc<AsyncFd<File>>> {
+    fn master(&self) -> io::Result<Rc<Pty>> {
         self.inline_master()
             .or_else(|| self.master.upgrade())
             .ok_or_else(|| io::Error::other("process ended"))
@@ -744,7 +661,8 @@ impl Session {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.
         let live = if self.exit.borrow().is_none() {
-            crate::process::directory(self.pid).filter(|dir| dir.is_absolute())
+            crate::process::directory(crate::process::shell(self.pid))
+                .filter(|dir| dir.is_absolute())
         } else {
             None
         };
@@ -802,9 +720,9 @@ impl Session {
             .master
             .upgrade()
             .ok_or_else(|| io::Error::other("process ended"))?;
-        termios::tcsetwinsize(shell.get_ref(), size.winsize())?;
+        pty::resize(shell.get_ref(), size)?;
         if let Some(pty) = self.inline_master() {
-            termios::tcsetwinsize(pty.get_ref(), size.winsize())?;
+            pty::resize(pty.get_ref(), size)?;
         }
         self.replies.size.set(size);
         self.screen.borrow_mut().resize(size)?;
@@ -952,22 +870,25 @@ impl Session {
     /// Whether the terminal reads a whole line without echo, as for a password.
     /// Shells and full-screen programs read single keys instead.
     fn hides_input(&self) -> bool {
-        use termios::LocalModes;
         self.master()
-            .and_then(|pty| Ok(termios::tcgetattr(pty.get_ref())?))
-            .is_ok_and(|tty| {
-                (tty.local_modes & (LocalModes::ICANON | LocalModes::ECHO)) == LocalModes::ICANON
-            })
+            .is_ok_and(|pty| pty::hides_input(pty.get_ref()))
     }
 
-    // A shell can own the foreground while a background job or script is running.
-    // Only skip the warning for a sleeping interactive leader with no children.
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
-        let Some(target) = target else { return false };
-        target.group == self.pid
-            && self.events.borrow().is_none()
-            && interactive_shell(target)
-            && crate::process::waits_alone(self.pid)
+        // PowerShell runs its own commands and scripts without another process.
+        let busy = cfg!(windows)
+            && self
+                .text(|vt| vt.runs_command())
+                .is_ok_and(|runs| runs == Some(true));
+        !busy && self.only_shell(target)
+    }
+
+    /// Whether an interactive shell has no other programs.
+    pub fn only_shell(&self, target: Option<&Foreground>) -> bool {
+        target.is_some_and(|target| {
+            self.events.borrow().is_none()
+                && crate::process::is_idle_shell(self.pid, target.group, &target.program)
+        })
     }
 
     // Only explicit queries and foreground-guarded input look up a process.
@@ -977,7 +898,7 @@ impl Session {
         let exe = crate::process::executable(group)?;
         Some(Foreground {
             group,
-            program: crate::process::program(&exe)?.to_owned(),
+            program: crate::process::program(&exe)?,
         })
     }
 
@@ -1012,9 +933,7 @@ impl Session {
             && data
                 .split(|b| *b == b'\n' || *b == b'\r')
                 .any(|line| line.len() > CANONICAL_LINE)
-            && termios::tcgetattr(pty.get_ref())?
-                .local_modes
-                .contains(termios::LocalModes::ICANON)
+            && pty::collects_lines(pty.get_ref())?
         {
             return Err(io::Error::other(
                 "Line too long for canonical input. Use a file or shorten the line.",
@@ -1053,7 +972,7 @@ impl Session {
         self.write_pty(&pty, if active { b"\x1b[I" } else { b"\x1b[O" })
     }
 
-    fn write_pty(&self, pty: &AsyncFd<File>, data: &[u8]) -> io::Result<()> {
+    fn write_pty(&self, pty: &Pty, data: &[u8]) -> io::Result<()> {
         let mut q = self.replies.queue.borrow_mut();
         if q.len() + data.len() > MAX_PENDING {
             return Err(io::Error::other("input queue full; wait for application"));

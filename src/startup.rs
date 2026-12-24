@@ -6,7 +6,6 @@ use std::{
     env,
     ffi::OsString,
     io,
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
 };
 use tokio::process::Command;
@@ -18,11 +17,15 @@ pub fn config_dir() -> Option<PathBuf> {
     let base = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(absolute)
-        .or_else(|| env::home_dir().filter(absolute).map(|h| h.join(".config")))?;
+        .or_else(|| gladterm_control::config_home().filter(absolute))?;
     Some(base.join(gladterm_control::app_id().ok()?))
 }
 
 fn script() -> io::Result<Option<PathBuf>> {
+    // Every program of the user can write this file on Windows.
+    if cfg!(windows) && gladterm_control::privileged() {
+        return Ok(None);
+    }
     let Some(path) = config_dir().map(|dir| dir.join("startup.lua")) else {
         return Ok(None);
     };
@@ -38,6 +41,35 @@ fn script() -> io::Result<Option<PathBuf>> {
 }
 
 /// The user's shell and its arguments.
+#[cfg(windows)]
+pub fn default_shell() -> Vec<String> {
+    let shell = gladterm_control::shells().into_iter().next();
+    shell.map_or_else(|| vec!["cmd.exe".into()], |shell| shell.argv)
+}
+
+/// Add marks to the prompt of PowerShell. Without a separate launcher no other
+/// process waits for the shell.
+#[cfg(windows)]
+fn with_marks(mut argv: Vec<String>) -> Vec<String> {
+    let name = Path::new(&argv[0])
+        .file_stem()
+        .and_then(|name| name.to_str());
+    if matches!(
+        name.map(str::to_lowercase).as_deref(),
+        Some("pwsh" | "powershell")
+    ) {
+        // A script file would need permission from the execution policy.
+        argv.extend([
+            "-NoExit".into(),
+            "-Command".into(),
+            include_str!("../shell/gladterm.ps1").into(),
+        ]);
+    }
+    argv
+}
+
+/// The user's shell and its arguments.
+#[cfg(unix)]
 pub fn default_shell() -> Vec<String> {
     let shell = env::var("SHELL")
         .ok()
@@ -54,6 +86,28 @@ pub fn default_shell() -> Vec<String> {
         argv.push("-l".into());
     }
     argv
+}
+
+/// The shell that the desktop asks for with its additions: the default one or,
+/// on Windows, one with a name from `gladterm_control::shells`.
+fn requested(argv: &[String]) -> Option<Vec<String>> {
+    let [bin, flag, name @ ..] = argv else {
+        return None;
+    };
+    if flag != "--internal-shell"
+        || !Path::new(bin).ends_with(gladterm_control::program_name("gladterm"))
+    {
+        return None;
+    }
+    match name {
+        [] => Some(default_shell()),
+        #[cfg(windows)]
+        [name] => gladterm_control::shells()
+            .into_iter()
+            .find(|shell| shell.name == *name)
+            .map(|shell| shell.argv),
+        _ => None,
+    }
 }
 
 pub fn command(argv: &[String]) -> io::Result<Command> {
@@ -75,6 +129,10 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
         cmd.arg("--startup").arg(path);
         cmd
     } else {
+        #[cfg(windows)]
+        let shell = requested(argv).map(with_marks);
+        #[cfg(windows)]
+        let argv = shell.as_deref().unwrap_or(argv);
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..]);
         return Ok(cmd);
@@ -82,12 +140,10 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
 
     // A desktop may not see the service's custom startup configuration.
     // Give that startup program the requested shell, never the desktop helper.
-    if matches!(argv, [bin, flag] if flag == "--internal-shell" && Path::new(bin).ends_with("gladterm"))
-    {
-        cmd.args(default_shell());
-    } else {
-        cmd.args(argv);
-    }
+    match requested(argv) {
+        Some(shell) => cmd.args(shell),
+        None => cmd.args(argv),
+    };
     Ok(cmd)
 }
 
@@ -95,7 +151,7 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
 // never go through a shell, including strings supplied by a remote controller.
 pub fn run(path: &Path, argv: &[OsString]) -> ! {
     let error = match configure(path, argv) {
-        Ok(mut cmd) => Box::new(cmd.exec()),
+        Ok(mut cmd) => Box::new(gladterm_control::exec(&mut cmd)),
         Err(error) => error,
     };
     eprintln!("Launch failed: {error}");

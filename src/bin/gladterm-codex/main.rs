@@ -2,45 +2,24 @@
 //! group. The observer never proxies the TUI connection or sends input.
 #[path = "../../bound_child.rs"]
 mod bound_child;
+#[path = "../../ending.rs"]
+mod ending;
 mod events;
+#[path = "../../../shared/local_socket.rs"]
+mod local_socket;
 
 use std::{
-    env, io,
+    env,
     path::PathBuf,
     process::{ExitCode, Stdio},
     time::Duration,
 };
-use tokio::{
-    process::Command,
-    signal::unix::{SignalKind, signal},
-    time::timeout,
-};
+use tokio::{process::Command, time::timeout};
 
 fn codex(program: &std::path::Path, foreground: bool) -> Command {
     let mut cmd = Command::from(gladterm_control::agent_command(program));
-    cmd.kill_on_drop(true)
-        .process_group(0)
-        .env_remove("GLADTERM_EVENT_DIR");
-    // SAFETY: no allocation or locks between fork and exec. Set up job
-    // control before the TUI can read its tty. A background process group
-    // needs SIGTTOU blocked while taking the foreground.
-    unsafe {
-        cmd.pre_exec(move || {
-            if foreground {
-                let mut mask = std::mem::zeroed();
-                let mut previous = std::mem::zeroed();
-                libc::sigemptyset(&mut mask);
-                libc::sigaddset(&mut mask, libc::SIGTTOU);
-                if libc::sigprocmask(libc::SIG_BLOCK, &mask, &mut previous) < 0
-                    || libc::tcsetpgrp(0, libc::getpgrp()) < 0
-                    || libc::sigprocmask(libc::SIG_SETMASK, &previous, std::ptr::null_mut()) < 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
-            }
-            Ok(())
-        });
-    }
+    cmd.kill_on_drop(true).env_remove("GLADTERM_EVENT_DIR");
+    bound_child::in_group(&mut cmd, foreground);
     cmd
 }
 
@@ -65,7 +44,7 @@ async fn run() -> events::Result<ExitCode> {
         _ => None,
     };
     let notes = events::Notes::new(&dir, resumed.clone())?;
-    let mut hup = signal(SignalKind::hangup())?;
+    let mut hup = ending::hangup()?;
     let program = env::args_os()
         .nth(2)
         .map(PathBuf::from)
@@ -118,10 +97,7 @@ async fn run() -> events::Result<ExitCode> {
     // screen and the event log are retained for reattachment.
     // Let the server flush its own state before forcing shutdown.
     if let Some(pid) = server.id() {
-        // SAFETY: this child has not been reaped. Its PID cannot be reused.
-        unsafe {
-            libc::kill(pid as libc::pid_t, libc::SIGTERM);
-        }
+        bound_child::ask_to_end(pid);
         match timeout(Duration::from_secs(3), server.wait()).await {
             Ok(result) => {
                 result?;

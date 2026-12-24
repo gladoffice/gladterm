@@ -242,7 +242,7 @@ impl Reply for Entries {
     fn text(&self) -> String {
         let mut lines = Vec::new();
         for entry in &self.entries {
-            let name = entry.path.rsplit('/').next().unwrap_or_default();
+            let name = entry.path.rsplit(std::path::is_separator).next().unwrap_or_default();
             lines.push(format!(
                 "{} {}{}{}",
                 if entry.selected { "*" } else { " " },
@@ -579,24 +579,25 @@ mod tests {
 
     #[test]
     fn a_file_opens_at_a_line_and_paths_become_absolute() {
+        let file = crate::native("/tmp/a b.rs");
         let InWindow::Open {
             path,
             line,
             view,
             keep,
             ..
-        } = request("file open", &["/tmp/a b.rs", "--line", "7", "--keep"]).unwrap()
+        } = request("file open", &[&file, "--line", "7", "--keep"]).unwrap()
         else {
             panic!()
         };
         assert_eq!(
             (path.0.as_str(), line, view, keep),
-            ("/tmp/a b.rs", Some(7), None, true)
+            (file.as_str(), Some(7), None, true)
         );
         let InWindow::Launch { path, .. } = request("file launch", &["a"]).unwrap() else {
             panic!()
         };
-        assert!(path.0.starts_with('/'));
+        assert!(std::path::Path::new(&path.0).is_absolute());
         assert_eq!(request("file open", &[]).unwrap_err(), Code::Usage);
         assert_eq!(
             request("file open", &["a", "--line", "-1"]).unwrap_err(),
@@ -608,7 +609,7 @@ mod tests {
     fn a_move_needs_its_destination_and_the_look_known_words() {
         assert_eq!(request("file move", &["a"]).unwrap_err(), Code::Usage);
         let InWindow::Move { paths, .. } =
-            request("file move", &["a", "b", "--to", "/tmp"]).unwrap()
+            request("file move", &["a", "b", "--to", &crate::native("/tmp")]).unwrap()
         else {
             panic!()
         };

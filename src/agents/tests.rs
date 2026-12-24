@@ -215,23 +215,26 @@ fn agents_without_rules_need_a_clear_name_or_path() {
     );
 
     // A package manager links a command to its script.
-    let dir = tempfile::tempdir().unwrap();
-    let package = dir.path().join("lib/@compass-ai/nova/scripts");
-    fs::create_dir_all(&package).unwrap();
-    fs::write(package.join("bin-wrapper.mjs"), "").unwrap();
-    let command = dir.path().join("nova");
-    std::os::unix::fs::symlink(package.join("bin-wrapper.mjs"), &command).unwrap();
-    assert_eq!(
-        identified("node", &["node", command.to_str().unwrap()]),
-        Some("nova")
-    );
-    // The same command from elsewhere is another program.
-    fs::remove_file(&command).unwrap();
-    fs::write(&command, "").unwrap();
-    assert_eq!(
-        identified("node", &["node", command.to_str().unwrap()]),
-        None
-    );
+    #[cfg(unix)]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let package = dir.path().join("lib/@compass-ai/nova/scripts");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(package.join("bin-wrapper.mjs"), "").unwrap();
+        let command = dir.path().join("nova");
+        std::os::unix::fs::symlink(package.join("bin-wrapper.mjs"), &command).unwrap();
+        assert_eq!(
+            identified("node", &["node", command.to_str().unwrap()]),
+            Some("nova")
+        );
+        // The same command from elsewhere is another program.
+        fs::remove_file(&command).unwrap();
+        fs::write(&command, "").unwrap();
+        assert_eq!(
+            identified("node", &["node", command.to_str().unwrap()]),
+            None
+        );
+    }
 
     // Every table entry leads to one agent.
     for (.., name) in SCRIPTS {

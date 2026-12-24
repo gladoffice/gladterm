@@ -9,7 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{self, Read},
+    io,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -69,11 +69,10 @@ enum Action {
 
 /// A fresh secret for one terminal. A service of the administrator has none.
 pub fn token() -> io::Result<Option<String>> {
-    if rustix_openpty::rustix::process::geteuid().is_root() {
+    if gladterm_control::privileged() {
         return Ok(None);
     }
-    let mut secret = [0; 24];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut secret)?;
+    let secret: [u8; 24] = gladterm_control::random()?;
     Ok(Some(BASE64_URL_SAFE_NO_PAD.encode(secret)))
 }
 
@@ -281,6 +280,7 @@ mod tests {
     const DEMO: &str = "dummy-token-replace-me";
     const TIME: u64 = 1795543200;
     const NVIM: &str = "pid=74877:time=1795543200:argv=bnZpbQ==,LVM=,L2hvbWUvdXNlci8ubG9jYWwvc3RhdGUvbnZpbS9zZXNzaW9ucy84ZjJjMWQudmlt:mac=9dbb99bfb856749a87563839d7ce9062818d78cf25909db93f309e0cd3b1909b";
+    #[cfg(unix)]
     const LAZYGIT: &str = "pid=74877:time=1795543200:argv=bGF6eWdpdA==:cwd=L2hvbWUvdXNlci9zcmMvcHJvamVjdA==:mac=35cb909805c380336efd3689a125acc774a9dec8422a1d21492ebec06ca758e1";
     const CLEAR: &str = "pid=74877:time=1795543200:clear=1:mac=c30603369f98fef581a4098be889175b0c74f0641e49f8b25f4326cb38f97c93";
 
@@ -309,11 +309,15 @@ mod tests {
         };
         assert_eq!(nvim.argv[..2], ["nvim", "-S"]);
         assert_eq!(nvim.directory, None);
-        let Some(Some(Action::Set(lazygit))) = action(LAZYGIT, DEMO, TIME) else {
-            panic!()
-        };
-        assert_eq!(lazygit.argv, ["lazygit"]);
-        assert_eq!(lazygit.directory, Some("/home/user/src/project".into()));
+        // The report names a folder of Unix.
+        #[cfg(unix)]
+        {
+            let Some(Some(Action::Set(lazygit))) = action(LAZYGIT, DEMO, TIME) else {
+                panic!()
+            };
+            assert_eq!(lazygit.argv, ["lazygit"]);
+            assert_eq!(lazygit.directory, Some("/home/user/src/project".into()));
+        }
         assert_eq!(action(CLEAR, DEMO, TIME + 60), Some(Some(Action::Clear)));
         assert_eq!(action(CLEAR, DEMO, TIME - 60), Some(Some(Action::Clear)));
         assert_eq!(action(CLEAR, DEMO, TIME + 61), None);

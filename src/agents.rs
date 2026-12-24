@@ -200,6 +200,8 @@ fn named(program: &str) -> Option<&'static Agent> {
 }
 
 fn script(path: &str, link: impl FnOnce(&str) -> Option<&'static Agent>) -> Option<&'static Agent> {
+    #[cfg(windows)]
+    let path = &path.replace('\\', "/");
     let command = basename(path);
     named(command).or_else(|| packaged(path)).or_else(|| {
         // Package managers link the command to the script. Follow the link only
@@ -219,8 +221,15 @@ pub fn follow(link: &str) -> Option<&'static Agent> {
     packaged(fs::canonicalize(link).ok()?.to_str()?)
 }
 
+#[cfg(unix)]
 fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
+}
+
+#[cfg(windows)]
+fn basename(path: &str) -> &str {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    name.strip_suffix(".exe").unwrap_or(name)
 }
 
 /// Whether a new terminal gets a token for OSC 7577. Codex hides its program,

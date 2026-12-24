@@ -1,7 +1,6 @@
 //! Process details from the process table and the memory of a process.
 use super::Identity;
-pub use crate::job::kill;
-use crate::job::{Entry, snapshot};
+use crate::job::{Entry, kill, snapshot};
 use std::{
     ffi::{OsString, c_void},
     io,

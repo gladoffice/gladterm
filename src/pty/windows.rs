@@ -1,6 +1,10 @@
 //! Pseudoconsoles of Windows. A console host translates between the program
 //! and two pipes, of which we hold the other ends.
-use crate::{job::Job, process, screen::Size};
+use crate::{
+    job::{self, Job},
+    process,
+    screen::Size,
+};
 use gladterm_control::{batch, find_program};
 use std::{
     collections::BTreeMap,
@@ -344,7 +348,7 @@ impl Child {
     }
 
     pub async fn kill(&mut self) -> io::Result<()> {
-        process::kill(self.pid);
+        job::kill(self.pid);
         self.wait.exited().await;
         Ok(())
     }

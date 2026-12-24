@@ -9,6 +9,10 @@ mod commands;
 mod desktop_shell;
 #[path = "gladterm/guide.rs"]
 mod guide;
+#[cfg(windows)]
+#[allow(dead_code)]
+#[path = "../job.rs"]
+mod job;
 #[path = "gladterm/launch.rs"]
 mod launch;
 #[path = "gladterm/mcp.rs"]

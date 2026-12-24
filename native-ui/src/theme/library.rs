@@ -581,6 +581,10 @@ mod tests {
             assert_eq!(lib.list(layer).next().unwrap().0, "gladterm");
         }
         assert_eq!(lib.list(Layer::Ui).count(), 10);
+        assert_eq!(
+            lib.list(Layer::Ui).next().unwrap().0,
+            Layer::Ui.default_id()
+        );
         for (id, pair) in BUILTINS.iter() {
             let file = dir.path().join(format!("{id}{SUFFIX}"));
             pair.write(&file, false)?;
@@ -598,7 +602,7 @@ mod tests {
         assert_eq!(p.code(), syntax);
         assert!(p.use_scheme_background);
         let original = p.raw();
-        assert_eq!(p.code().background, Color(0));
+        assert_eq!(p.code().background, p.colors().background);
         assert_eq!(p.terminal().ansi, original.terminal.unwrap().ansi);
         p.use_scheme_background = false;
         assert_eq!(p.terminal(), original.terminal.unwrap());

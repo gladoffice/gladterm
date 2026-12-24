@@ -26,6 +26,26 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Folding and the visible permission question
+
+| | |
+|---|---|
+| Code read | `46443279`: `1fcea442` and `3a7a0961` with the Editor code around folds, undo, several carets, navigation and storage, the permission question, and parts of the list and keyboard code of GPUI |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | Translations, the regex search, encodings and saving, most window tests and the keyboard code for macOS. Nothing was built or run |
+| Findings | No P0, 1 P1, 5 P2, all from reading the code. A fold at the end of a file without a final line break ended in the middle of a line after an append. A selection could start in folded text without opening it, folding shortcuts set by the user were taken from terminal programs, and headers far down in a large file had no colors. The permission question left out the middle of very long commands, its note about lasting answers could be out of view, and a menu could cover it. |
+| Outcome | Fixed in `4485140e` and `a872ffcd`. A separate review of these fixes follows. |
+
+### 2026-12-24 · Open with and copying of search results
+
+| | |
+|---|---|
+| Code read | `4886070b` to `46443279`: `219fbd16`, `86d7e595`, `2ccb8a13`, `e6e5447a` and `772d2e4b` with the surrounding code |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | Translations and most of the Nix and packaging scripts. Nothing was built or run |
+| Findings | No P0, 2 P1, 4 P2, all from reading the code. On GNOME, GladTerm could become the default program for several file types. On macOS, opening a file first kept the saved layout from coming back. Failures were invisible on Linux, Ctrl+C in the search window ignored which field had the keyboard in two cases, and `gladterm edit` did not bring the app forward on macOS. |
+| Outcome | Fixed in `3671e114` and `cbbf1f06`. The Linux entry now names only plain text. A desktop without a preset text editor can still choose GladTerm, which the guide states. The changes for macOS were not tried on a Mac. A separate review of these fixes follows. |
+
 ### 2026-12-24 · Dropped files, interface fixes and Windows jobs
 
 | | |

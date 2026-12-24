@@ -191,8 +191,7 @@ impl Policy {
     pub fn load(config: &Path) -> Self {
         let path = config.join("settings.json");
         let bytes = match std::fs::read(&path) {
-            // A link whose file is missing says that there are settings.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !broken_link(config) => {
                 return Self::default();
             }
             bytes => bytes.unwrap_or_default(),
@@ -256,6 +255,13 @@ impl Policy {
             }
         }
     }
+}
+
+/// Whether the settings or their folder are a link to something that is
+/// missing. There are settings then, but nobody can read them.
+pub fn broken_link(config: &Path) -> bool {
+    let broken = |path: &Path| path.is_symlink() && !path.exists();
+    broken(config) || broken(&config.join("settings.json"))
 }
 
 /// Follow symlinks as far as the path exists.
@@ -416,6 +422,12 @@ mod tests {
             std::fs::remove_file(&file).unwrap();
             std::os::unix::fs::symlink(dir.path().join("missing"), &file).unwrap();
             assert_eq!(Policy::load(dir.path()).layout, Rule::Deny);
+            // The folder is the link. One that works needs no settings file.
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(dir.path().join("folder"), &link).unwrap();
+            assert_eq!(Policy::load(&link).layout, Rule::Deny);
+            std::fs::create_dir(dir.path().join("folder")).unwrap();
+            assert_eq!(Policy::load(&link), Policy::default());
         }
     }
 }

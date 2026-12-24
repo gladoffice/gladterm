@@ -1049,7 +1049,7 @@ fn run() -> Result<()> {
         #[cfg(target_os = "macos")]
         platform::menu::on_reopen(cx, open_main);
         update::start(cx);
-        tabs::watch_settings(cx);
+        tabs::watch_settings(notices[0].clone(), cx);
         if files {
             cx.set_global(MainWindow {
                 path: path.clone(),

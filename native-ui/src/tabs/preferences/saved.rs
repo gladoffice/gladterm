@@ -195,8 +195,10 @@ impl Tabs {
         if options.file_icons != current.file_icons {
             crate::theme::file_icons::Set::load(&options.file_icons)?;
         }
-        if options.kept != current.kept {
-            cx.global_mut::<Preferences>().kept = options.kept.clone();
+        if options.kept != current.kept || current.temporary {
+            let in_use = cx.global_mut::<Preferences>();
+            in_use.kept = options.kept.clone();
+            in_use.temporary = false;
         }
         let settings = difference(&current, &options);
         let change = Change {

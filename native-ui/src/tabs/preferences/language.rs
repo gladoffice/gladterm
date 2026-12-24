@@ -59,6 +59,7 @@ impl SettingsWindow {
         p.languages = None;
         if let Some(lang) = chosen {
             p.options.language = lang;
+            p.chosen(Control::Language);
         }
         w.focus(&self.focus, cx);
         cx.notify();

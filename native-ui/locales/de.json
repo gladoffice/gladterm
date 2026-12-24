@@ -1643,5 +1643,7 @@
   "Folding": "Einklappen und ausklappen",
   "Hidden lines: {}": "Ausgeblendete Zeilen: {}",
   "Find earlier messages": "Frühere Nachrichten suchen",
-  "Chat sends text only. The picture was not added.": "Chat sendet nur Text. Das Bild wurde nicht hinzugefügt."
+  "Chat sends text only. The picture was not added.": "Chat sendet nur Text. Das Bild wurde nicht hinzugefügt.",
+  "Last inputs and filters of the search window": "Letzte Eingaben und Filter des Suchfensters",
+  "Inputs and filters were reset.": "Eingaben und Filter wurden zurückgesetzt."
 }

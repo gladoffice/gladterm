@@ -1643,5 +1643,7 @@
   "Folding": "Strnjevanje blokov",
   "Hidden lines: {}": "Skrite vrstice: {}",
   "Find earlier messages": "Najdi prejšnja sporočila",
-  "Chat sends text only. The picture was not added.": "Klepet pošilja samo besedilo. Slika ni bila dodana."
+  "Chat sends text only. The picture was not added.": "Klepet pošilja samo besedilo. Slika ni bila dodana.",
+  "Last inputs and filters of the search window": "Zadnji vnosi in filtri iskalnega okna",
+  "Inputs and filters were reset.": "Vnosi in filtri so ponastavljeni."
 }

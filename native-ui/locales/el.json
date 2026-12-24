@@ -1643,5 +1643,7 @@
   "Folding": "Σύμπτυξη μπλοκ",
   "Hidden lines: {}": "Κρυφές γραμμές: {}",
   "Find earlier messages": "Εύρεση παλαιότερων μηνυμάτων",
-  "Chat sends text only. The picture was not added.": "Η συνομιλία στέλνει μόνο κείμενο. Η εικόνα δεν προστέθηκε."
+  "Chat sends text only. The picture was not added.": "Η συνομιλία στέλνει μόνο κείμενο. Η εικόνα δεν προστέθηκε.",
+  "Last inputs and filters of the search window": "Τελευταίες καταχωρίσεις και φίλτρα του παραθύρου αναζήτησης",
+  "Inputs and filters were reset.": "Έγινε επαναφορά των καταχωρίσεων και των φίλτρων."
 }

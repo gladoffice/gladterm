@@ -1643,5 +1643,7 @@
   "Folding": "Penguncupan",
   "Hidden lines: {}": "Baris tersembunyi: {}",
   "Find earlier messages": "Cari mesej terdahulu",
-  "Chat sends text only. The picture was not added.": "Sembang hanya menghantar teks. Gambar tidak ditambahkan."
+  "Chat sends text only. The picture was not added.": "Sembang hanya menghantar teks. Gambar tidak ditambahkan.",
+  "Last inputs and filters of the search window": "Input dan penapis terakhir tetingkap carian",
+  "Inputs and filters were reset.": "Input dan penapis telah ditetapkan semula."
 }

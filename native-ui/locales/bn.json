@@ -1643,5 +1643,7 @@
   "Folding": "ব্লক গুটানো",
   "Hidden lines: {}": "লুকানো লাইন: {}",
   "Find earlier messages": "আগের বার্তা খুঁজুন",
-  "Chat sends text only. The picture was not added.": "চ্যাট শুধু লেখা পাঠায়। ছবিটি যোগ করা হয়নি।"
+  "Chat sends text only. The picture was not added.": "চ্যাট শুধু লেখা পাঠায়। ছবিটি যোগ করা হয়নি।",
+  "Last inputs and filters of the search window": "অনুসন্ধান উইন্ডোর সর্বশেষ ইনপুট ও ফিল্টার",
+  "Inputs and filters were reset.": "ইনপুট ও ফিল্টার রিসেট করা হয়েছে।"
 }

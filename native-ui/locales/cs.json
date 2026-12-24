@@ -1643,5 +1643,7 @@
   "Folding": "Sbalování",
   "Hidden lines: {}": "Skryté řádky: {}",
   "Find earlier messages": "Hledat starší zprávy",
-  "Chat sends text only. The picture was not added.": "Chat odesílá jen text. Obrázek nebyl přidán."
+  "Chat sends text only. The picture was not added.": "Chat odesílá jen text. Obrázek nebyl přidán.",
+  "Last inputs and filters of the search window": "Poslední zadání a filtry okna hledání",
+  "Inputs and filters were reset.": "Zadání a filtry byly obnoveny na výchozí."
 }

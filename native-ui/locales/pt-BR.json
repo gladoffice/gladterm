@@ -1643,5 +1643,7 @@
   "Folding": "Recolher blocos",
   "Hidden lines: {}": "Linhas ocultas: {}",
   "Find earlier messages": "Buscar mensagens anteriores",
-  "Chat sends text only. The picture was not added.": "O chat envia apenas texto. A imagem não foi adicionada."
+  "Chat sends text only. The picture was not added.": "O chat envia apenas texto. A imagem não foi adicionada.",
+  "Last inputs and filters of the search window": "Últimas entradas e filtros da janela de busca",
+  "Inputs and filters were reset.": "As entradas e os filtros foram redefinidos."
 }

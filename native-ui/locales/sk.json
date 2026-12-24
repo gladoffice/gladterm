@@ -1643,5 +1643,7 @@
   "Folding": "Zbaľovanie",
   "Hidden lines: {}": "Skryté riadky: {}",
   "Find earlier messages": "Hľadať staršie správy",
-  "Chat sends text only. The picture was not added.": "Chat odosiela iba text. Obrázok nebol pridaný."
+  "Chat sends text only. The picture was not added.": "Chat odosiela iba text. Obrázok nebol pridaný.",
+  "Last inputs and filters of the search window": "Posledné zadania a filtre okna hľadania",
+  "Inputs and filters were reset.": "Zadania a filtre boli obnovené na predvolené."
 }

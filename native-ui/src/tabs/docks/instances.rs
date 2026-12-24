@@ -179,6 +179,20 @@ impl Tabs {
             )
     }
 
+    /// What the Files pane shown last follows, and its folder.
+    pub(in crate::tabs) fn files_scope(&self, cx: &App) -> (Follow, PathBuf) {
+        let pane = self.existing(Kind::Files);
+        if let Some(pane) = pane.and_then(|i| self.docks.panes.get(&i)) {
+            let view = pane.view.read(cx);
+            return (view.follow.clone(), view.root().to_owned());
+        }
+        // A project that was chosen since then comes first.
+        let closed = self.docks.closed_scope.clone();
+        closed
+            .filter(|_| self.docks.chosen.is_none())
+            .unwrap_or_else(|| (Follow::Fixed, self.project_root(cx)))
+    }
+
     pub(in crate::tabs) fn editor(&self, item: &Item) -> Option<Entity<Views>> {
         if !matches!(item, Item::Builtin(Kind::Editor, _)) {
             return None;
@@ -587,6 +601,7 @@ impl Tabs {
         {
             let v = view.view.read(cx);
             self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));
+            self.docks.closed_scope = Some((v.follow.clone(), v.root().to_owned()));
         }
         self.docks.recent.retain(|i| tools.contains(i));
         self.docks

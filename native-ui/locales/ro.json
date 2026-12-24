@@ -1643,5 +1643,7 @@
   "Folding": "Restrângerea blocurilor",
   "Hidden lines: {}": "Linii ascunse: {}",
   "Find earlier messages": "Caută mesaje anterioare",
-  "Chat sends text only. The picture was not added.": "Chatul trimite doar text. Imaginea nu a fost adăugată."
+  "Chat sends text only. The picture was not added.": "Chatul trimite doar text. Imaginea nu a fost adăugată.",
+  "Last inputs and filters of the search window": "Ultimele texte introduse și filtre ale ferestrei de căutare",
+  "Inputs and filters were reset.": "Textele introduse și filtrele au fost resetate."
 }

@@ -1643,5 +1643,7 @@
   "Folding": "כיווץ בלוקים",
   "Hidden lines: {}": "שורות מוסתרות: {}",
   "Find earlier messages": "חיפוש הודעות קודמות",
-  "Chat sends text only. The picture was not added.": "הצ׳אט שולח טקסט בלבד. התמונה לא נוספה."
+  "Chat sends text only. The picture was not added.": "הצ׳אט שולח טקסט בלבד. התמונה לא נוספה.",
+  "Last inputs and filters of the search window": "הקלט והמסננים האחרונים של חלון החיפוש",
+  "Inputs and filters were reset.": "הקלט והמסננים אופסו."
 }

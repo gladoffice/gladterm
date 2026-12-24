@@ -1643,5 +1643,7 @@
   "Folding": "Згортання",
   "Hidden lines: {}": "Приховано рядків: {}",
   "Find earlier messages": "Знайти раніші повідомлення",
-  "Chat sends text only. The picture was not added.": "Чат надсилає лише текст. Зображення не додано."
+  "Chat sends text only. The picture was not added.": "Чат надсилає лише текст. Зображення не додано.",
+  "Last inputs and filters of the search window": "Останні введені дані та фільтри вікна пошуку",
+  "Inputs and filters were reset.": "Введені дані та фільтри скинуто."
 }

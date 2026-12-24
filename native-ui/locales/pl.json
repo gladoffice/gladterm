@@ -1643,5 +1643,7 @@
   "Folding": "Zwijanie",
   "Hidden lines: {}": "Ukryte wiersze: {}",
   "Find earlier messages": "Znajdź wcześniejsze wiadomości",
-  "Chat sends text only. The picture was not added.": "Czat wysyła tylko tekst. Obraz nie został dodany."
+  "Chat sends text only. The picture was not added.": "Czat wysyła tylko tekst. Obraz nie został dodany.",
+  "Last inputs and filters of the search window": "Ostatnie wpisy i filtry okna wyszukiwania",
+  "Inputs and filters were reset.": "Wpisy i filtry zostały zresetowane."
 }

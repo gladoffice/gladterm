@@ -17,12 +17,14 @@ use std::time::Duration;
 
 #[derive(Default)]
 pub(super) struct Location {
-    source: Follow,
+    pub(super) source: Follow,
     assigned: Option<String>,
     following: Option<Task<()>>,
     picker: Option<Task<()>>,
     menu: Option<Menu>,
-    error: Option<String>,
+    pub(super) error: Option<String>,
+    /// Followed as soon as the search is in a folder.
+    pub(super) waiting: Option<Follow>,
 }
 
 #[derive(Clone)]
@@ -38,12 +40,21 @@ struct Menu {
 }
 
 impl Location {
-    pub(super) fn edited(&mut self, text: &str) {
+    pub(super) fn waiting(source: Option<Follow>) -> Self {
+        Self {
+            waiting: source,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the user chose this folder instead of a terminal.
+    pub(super) fn edited(&mut self, text: &str) -> bool {
         // A user edit pins the typed path. Updating a followed path goes through
         // the same Draft observer, and must leave the subscription intact.
         if self.assigned.as_deref() != Some(text) {
             *self = Self::default();
         }
+        self.source == Follow::Fixed
     }
 }
 
@@ -118,18 +129,26 @@ impl Search {
     pub(super) fn location_row(&self, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         let source = &self.location.source;
-        let (icon, label) = if let Some(current) = &self.current {
-            (crate::icon!("bot", 16.), current.label.clone())
-        } else if self.flags.all {
-            (crate::icon!("folder", 16.), tr("All projects").into())
-        } else if *source == Follow::Fixed {
-            (crate::icon!("pin", 16.), Views::mode_label(source))
-        } else {
-            (crate::icon!("terminal", 16.), Views::mode_label(source))
-        };
         let folder = self.in_folder();
-        // One dropdown covers everything a conversation search can read.
-        let named = self.scope == Scope::History;
+        // The icon, the text beside it and the full name.
+        let (icon, short, label) = if let Some(current) = &self.current {
+            let label = format!("{} · {}", tr("Current conversation"), current.label);
+            let icon = crate::icon!("bot", 16.);
+            (Some(icon), Some(current.label.clone()), label)
+        } else if !folder {
+            (None, Some(tr("All").to_owned()), tr("All projects").into())
+        } else {
+            let icon = if *source == Follow::Fixed {
+                crate::icon!("pin", 16.)
+            } else {
+                crate::icon!("terminal", 16.)
+            };
+            let number = match source {
+                Follow::Session { id, .. } => Some(id.to_string()),
+                _ => None,
+            };
+            (Some(icon), number, Views::mode_label(source))
+        };
         let button = |id: &'static str, text: String| {
             crate::button::button(id, text.clone())
                 .flex()
@@ -160,23 +179,11 @@ impl Search {
                 )
             })
             .child(
-                button("project-folder-source", label.clone())
+                button("project-folder-source", label)
                     .bg(rgb(ui.control))
-                    .child(icon)
-                    .when(named, |s| {
-                        s.min_w_0()
-                            .px_2()
-                            .gap_1()
-                            .text_color(rgb(ui.text))
-                            .child(div().truncate().child(label))
-                    })
-                    .when_some(
-                        match source {
-                            Follow::Session { id, .. } if !named => Some(id.to_string()),
-                            _ => None,
-                        },
-                        |s, id| s.child(id),
-                    )
+                    .min_w_0()
+                    .children(icon)
+                    .children(short.map(|text| div().truncate().child(text)))
                     .child(crate::icon!("chevron-down", 14.))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -320,15 +327,6 @@ impl SearchWindow {
     }
 
     fn choose_location(&mut self, place: Option<Place>, w: &mut Window, cx: &mut Context<Self>) {
-        let active = self
-            .main
-            .read(cx)
-            .ok()
-            .and_then(|tabs| tabs.file_terminal())
-            .map(|(_, p)| p.read(cx))
-            .filter(|p| p.route.host().is_none())
-            .map(|p| Follow::session(&p.view));
-        let socket = self.search_socket(cx);
         let Section::Project(p) = &mut self.section else {
             return;
         };
@@ -347,10 +345,40 @@ impl SearchWindow {
         if !p.in_folder() {
             p.search_all(false, cx);
         }
+        self.follow(source, false, cx);
+    }
+
+    /// Follow the remembered terminal once the folder is in use.
+    pub(in crate::tabs) fn follow_waiting(&mut self, cx: &mut Context<Self>) {
+        if let Section::Project(p) = &mut self.section
+            && p.in_folder()
+            && let Some(source) = p.location.waiting.take()
+        {
+            self.follow(source, true, cx);
+        }
+    }
+
+    /// Use the folder of a terminal. A remembered session can be gone by now, so
+    /// the active terminal takes its place.
+    fn follow(&mut self, source: Follow, remembered: bool, cx: &mut Context<Self>) {
+        let active = self
+            .main
+            .read(cx)
+            .ok()
+            .and_then(|tabs| tabs.file_terminal())
+            .map(|(_, p)| p.read(cx))
+            .filter(|p| p.route.host().is_none())
+            .map(|p| Follow::session(&p.view));
+        let socket = self.search_socket(cx);
+        let Section::Project(p) = &mut self.section else {
+            return;
+        };
         p.location = Location::default();
+        cx.notify();
         if source == Follow::Fixed {
             return;
         }
+        let mut replace = remembered && source != Follow::Active;
         let target = if source == Follow::Active {
             active
         } else {
@@ -364,13 +392,14 @@ impl SearchWindow {
         p.location.following = Some(cx.spawn(async move |this, cx| {
             if let Ok(mut reader) = FolderSource::open(&socket, &instance, id).await {
                 while let Ok(group) = reader.group().await {
+                    replace = false;
                     let path = cx.background_spawn(async move {
                         let path = crate::platform::process::working_directory(group?).ok()?;
                         path.into_os_string().into_string().ok()
                     }).await;
                     let _ = this.update(cx, |search, cx| {
                         let Section::Project(p) = &mut search.section else { return };
-                        if !p.accepts_location() || p.composing(cx) || p.indexing.is_some() { return; }
+                        if !p.accepts_location() || p.composing(cx) || p.indexing.is_some() || p.reading.is_some() { return; }
                         if let Some(path) = path {
                             if p.location.assigned.as_ref() != Some(&path) || p.location.error.is_some() {
                                 p.set_location(path, cx);
@@ -384,7 +413,9 @@ impl SearchWindow {
                 }
             }
             let _ = this.update(cx, |search, cx| {
-                if let Section::Project(p) = &mut search.section {
+                if replace {
+                    search.follow(Follow::Active, true, cx);
+                } else if let Section::Project(p) = &mut search.section {
                     p.location.source = Follow::Closed;
                     p.location.error = Some(tr("Choose a local terminal to follow.").into());
                     cx.notify();

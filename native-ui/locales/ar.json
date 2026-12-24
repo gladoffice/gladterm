@@ -1643,5 +1643,7 @@
   "Folding": "الطيّ",
   "Hidden lines: {}": "الأسطر المخفية: {}",
   "Find earlier messages": "البحث في الرسائل السابقة",
-  "Chat sends text only. The picture was not added.": "لا ترسل الدردشة سوى النص. لم تُضَف الصورة."
+  "Chat sends text only. The picture was not added.": "لا ترسل الدردشة سوى النص. لم تُضَف الصورة.",
+  "Last inputs and filters of the search window": "آخر المدخلات وعوامل التصفية في نافذة البحث",
+  "Inputs and filters were reset.": "أُعيد ضبط المدخلات وعوامل التصفية."
 }

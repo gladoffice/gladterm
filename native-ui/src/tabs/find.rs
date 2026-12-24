@@ -3,7 +3,7 @@ mod panes;
 mod picker;
 use super::{
     Client, Mode, Tabs,
-    search_window::{Request, SearchWindow, Section},
+    search_window::{Request, SearchWindow, Section, memory, search_field},
     wire::{Entry, Frame, Response, SessionList, Transcript},
 };
 use crate::{
@@ -334,15 +334,17 @@ pub(super) struct Find {
 }
 
 impl Find {
-    pub(super) fn new(tabs: &Entity<Tabs>, cx: &mut Context<SearchWindow>) -> Self {
+    pub(super) fn new(
+        saved: &memory::Terminal,
+        tabs: &Entity<Tabs>,
+        cx: &mut Context<SearchWindow>,
+    ) -> Self {
         let (mut sources, panes) = tabs.read(cx).find_sources(cx);
         for source in &mut sources {
-            source.checked = source.current;
+            source.checked = source.current || saved.all;
         }
-        let input = cx.new(|cx| {
-            let placeholder = tr("Search tabs and terminal output");
-            Draft::field(tr("Find"), placeholder, cx)
-        });
+        let hint = tr("Search tabs and terminal output");
+        let input = search_field("Find", hint, &saved.query, cx);
         let subscription = cx.observe(&input, |search, input, cx| {
             if let Section::Find(f) = &mut search.section
                 && f.query != input.read(cx).text()
@@ -354,7 +356,7 @@ impl Find {
         let mut find = Self {
             input,
             sources,
-            every: false,
+            every: saved.all,
             panes,
             titles: Vec::new(),
             pattern: None,
@@ -367,8 +369,8 @@ impl Find {
             loading: false,
             searched: 0,
             options: Options {
-                ignore_case: true,
-                regex: false,
+                ignore_case: !saved.case,
+                regex: saved.regex,
             },
             search: None,
             query: String::new(),
@@ -383,6 +385,15 @@ impl Find {
         };
         find.reload(cx);
         find
+    }
+
+    pub(super) fn saved(&self, cx: &App) -> memory::Terminal {
+        memory::Terminal {
+            query: memory::text(&self.input, cx),
+            case: !self.options.ignore_case,
+            regex: self.options.regex,
+            all: self.every,
+        }
     }
 
     fn source(&self, id: &Id) -> Option<&Source> {

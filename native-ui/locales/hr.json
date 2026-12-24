@@ -1643,5 +1643,7 @@
   "Folding": "Sažimanje blokova",
   "Hidden lines: {}": "Skriveni redci: {}",
   "Find earlier messages": "Pronađi ranije poruke",
-  "Chat sends text only. The picture was not added.": "Razgovor šalje samo tekst. Slika nije dodana."
+  "Chat sends text only. The picture was not added.": "Razgovor šalje samo tekst. Slika nije dodana.",
+  "Last inputs and filters of the search window": "Posljednji unosi i filtri prozora za pretraživanje",
+  "Inputs and filters were reset.": "Unosi i filtri vraćeni su na zadano."
 }

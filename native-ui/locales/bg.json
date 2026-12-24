@@ -1643,5 +1643,7 @@
   "Folding": "Свиване на блокове",
   "Hidden lines: {}": "Скрити редове: {}",
   "Find earlier messages": "Търсене в по-ранни съобщения",
-  "Chat sends text only. The picture was not added.": "Чатът изпраща само текст. Изображението не беше добавено."
+  "Chat sends text only. The picture was not added.": "Чатът изпраща само текст. Изображението не беше добавено.",
+  "Last inputs and filters of the search window": "Последни въведени данни и филтри в прозореца за търсене",
+  "Inputs and filters were reset.": "Въведените данни и филтрите са нулирани."
 }

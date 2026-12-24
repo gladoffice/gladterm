@@ -1643,5 +1643,7 @@
   "Folding": "Bloku sakļaušana",
   "Hidden lines: {}": "Paslēptās rindas: {}",
   "Find earlier messages": "Meklēt agrākas ziņas",
-  "Chat sends text only. The picture was not added.": "Tērzēšana sūta tikai tekstu. Attēls netika pievienots."
+  "Chat sends text only. The picture was not added.": "Tērzēšana sūta tikai tekstu. Attēls netika pievienots.",
+  "Last inputs and filters of the search window": "Meklēšanas loga pēdējās ievades un filtri",
+  "Inputs and filters were reset.": "Ievades un filtri ir atiestatīti."
 }

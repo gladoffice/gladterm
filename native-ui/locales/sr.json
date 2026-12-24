@@ -1643,5 +1643,7 @@
   "Folding": "Скупљање блокова",
   "Hidden lines: {}": "Скривени редови: {}",
   "Find earlier messages": "Нађи раније поруке",
-  "Chat sends text only. The picture was not added.": "Ћаскање шаље само текст. Слика није додата."
+  "Chat sends text only. The picture was not added.": "Ћаскање шаље само текст. Слика није додата.",
+  "Last inputs and filters of the search window": "Последњи уноси и филтери прозора за претрагу",
+  "Inputs and filters were reset.": "Уноси и филтери су враћени на подразумевано."
 }

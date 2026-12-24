@@ -2,7 +2,7 @@
 use super::dialog::{Dialog, Outcome, Prompt};
 use super::{
     Tabs, launcher,
-    search_window::{Choice, Request, SearchWindow, Section, section_command},
+    search_window::{Choice, Request, SearchWindow, Section, search_field, section_command},
     settings_window::SettingsWindow,
 };
 use crate::chat_view::Draft;
@@ -711,15 +711,18 @@ impl Palette {
 
 impl Palette {
     /// Lua views are read from disk later, so the first frame never waits for them.
-    pub(super) fn new(mode: Cmd, main: WindowHandle<Tabs>, cx: &mut Context<SearchWindow>) -> Self {
-        let input = cx.new(|cx| {
-            let placeholder = if mode == Cmd::Help {
-                tr("Find a topic or shortcut")
-            } else {
-                tr("Type a command, shortcut or action ID")
-            };
-            Draft::field(tr("Search"), placeholder, cx)
-        });
+    pub(super) fn new(
+        mode: Cmd,
+        query: &str,
+        main: WindowHandle<Tabs>,
+        cx: &mut Context<SearchWindow>,
+    ) -> Self {
+        let hint = if mode == Cmd::Help {
+            tr("Find a topic or shortcut")
+        } else {
+            tr("Type a command, shortcut or action ID")
+        };
+        let input = search_field("Search", hint, query, cx);
         let sub = cx.observe(&input, |search, _, cx| {
             if let Section::Commands(p) = &mut search.section {
                 p.update(&search.keys, cx);

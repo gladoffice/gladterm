@@ -1643,5 +1643,7 @@
   "Folding": "Hopfällning",
   "Hidden lines: {}": "Dolda rader: {}",
   "Find earlier messages": "Sök tidigare meddelanden",
-  "Chat sends text only. The picture was not added.": "Chatten skickar bara text. Bilden lades inte till."
+  "Chat sends text only. The picture was not added.": "Chatten skickar bara text. Bilden lades inte till.",
+  "Last inputs and filters of the search window": "Senaste inmatningar och filter i sökfönstret",
+  "Inputs and filters were reset.": "Inmatningar och filter har återställts."
 }

@@ -1,7 +1,6 @@
 //! Search the conversation shown in Chat instead of a folder.
-use super::{Location, Scope, Search, SearchWindow, Section};
+use super::{Location, Search, SearchWindow, Section};
 use crate::{Client, history::Transcript, tabs::Tabs};
-use gladterm_control::Action as Cmd;
 use gpui::{App, Context, Entity, EntityId, Task, WeakEntity};
 
 pub(super) struct Current {
@@ -96,9 +95,6 @@ impl SearchWindow {
         };
         if p.follows(page.entity_id()) {
             return p.read_current(cx);
-        }
-        if p.scope != Scope::History || p.related.is_some() {
-            p.switch(Cmd::HistorySearch, cx);
         }
         p.location = Location::default();
         p.flags.all = false;

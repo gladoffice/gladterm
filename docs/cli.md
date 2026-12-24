@@ -213,7 +213,7 @@ gladterm search edits src/main.rs
 gladterm search window "error" --focus
 ```
 
-This is the search of the search window, so a GladTerm window must be open. It ignores case unless you add `--case`, and the output says if there are more results. Lines move up when a terminal drops old output, so `search go` with `--text` refuses if the line has changed.
+This is the search of the search window, so a GladTerm window must be open. It ignores case unless you add `--case`, and the output says if there are more results. `search window --focus` without text or options shows the [last inputs](guide/terminal.md#what-search-remembers). Lines move up when a terminal drops old output, so `search go` with `--text` refuses if the line has changed.
 
 A command returns at most 10,000 results and 8 MiB. Lines are cut after 2,000 bytes, and context is left out for files over 16 MiB. An agent can search its own terminal without a question.
 

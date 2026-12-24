@@ -904,7 +904,7 @@ impl Tabs {
         }
         let focus = order.focus;
         let preset = Preset {
-            query: query.clone(),
+            query,
             folder: directory.map(|path| path.0),
             glob,
             names,
@@ -944,15 +944,24 @@ impl Tabs {
                     request,
                     focus,
                     Box::new(move |search, w, cx| {
+                        // Without any option the section shows its last inputs.
+                        let given = preset != Preset::default();
                         match &mut search.section {
-                            Shows::Find(find) => find.preset(query, case, regex, all, cx),
+                            Shows::Find(find) if given => {
+                                find.preset(preset.query, case, regex, all, cx);
+                            }
                             Shows::Project(project) if !related => {
-                                project.preset(preset, cx);
+                                if given {
+                                    project.preset(preset, cx);
+                                }
                                 if let Some(hit) = hit {
                                     project.open_conversation(hit, w, cx);
                                 }
                             }
                             _ => {}
+                        }
+                        if given {
+                            search.borrow(cx);
                         }
                         let _ = done.try_send(());
                     }),

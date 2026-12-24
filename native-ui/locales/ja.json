@@ -1643,5 +1643,7 @@
   "Folding": "折りたたみ",
   "Hidden lines: {}": "隠れている行：{}",
   "Find earlier messages": "以前のメッセージを検索",
-  "Chat sends text only. The picture was not added.": "チャットで送信できるのはテキストのみです。画像は追加されませんでした。"
+  "Chat sends text only. The picture was not added.": "チャットで送信できるのはテキストのみです。画像は追加されませんでした。",
+  "Last inputs and filters of the search window": "検索ウィンドウの前回の入力とフィルター",
+  "Inputs and filters were reset.": "入力とフィルターをリセットしました。"
 }

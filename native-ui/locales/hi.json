@@ -1643,5 +1643,7 @@
   "Folding": "ब्लॉक समेटना",
   "Hidden lines: {}": "छिपी पंक्तियाँ: {}",
   "Find earlier messages": "पुराने संदेश खोजें",
-  "Chat sends text only. The picture was not added.": "चैट केवल टेक्स्ट भेजता है। चित्र नहीं जोड़ा गया।"
+  "Chat sends text only. The picture was not added.": "चैट केवल टेक्स्ट भेजता है। चित्र नहीं जोड़ा गया।",
+  "Last inputs and filters of the search window": "खोज विंडो के पिछले इनपुट और फ़िल्टर",
+  "Inputs and filters were reset.": "इनपुट और फ़िल्टर रीसेट कर दिए गए।"
 }

@@ -1,5 +1,6 @@
 //! One movable search window per workspace. Terminals stay usable beside it.
 //! It reads sessions and never attaches or takes control of one.
+pub(super) mod memory;
 use super::{
     Tabs,
     find::Find,
@@ -24,6 +25,7 @@ use gpui::{
     Modifiers, MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowBounds,
     WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
 };
+use memory::Memory;
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
 pub(super) const SECTIONS: [(Cmd, &str); 5] = [
@@ -97,30 +99,64 @@ pub(super) enum Section {
     Commands(Box<Palette>),
 }
 
+/// A field with a clear button that starts with the remembered text.
+pub(super) fn search_field(
+    label: &'static str,
+    placeholder: &str,
+    text: &str,
+    cx: &mut Context<SearchWindow>,
+) -> Entity<Draft> {
+    cx.new(|cx| {
+        let mut field = Draft::field(tr(label), placeholder, cx).clearable();
+        if !text.is_empty() {
+            field.set_text(text.to_owned(), cx);
+        }
+        field
+    })
+}
+
 impl Section {
     fn new(
         request: Option<Request>,
+        saved: &Memory,
         main: WindowHandle<Tabs>,
         cx: &mut Context<SearchWindow>,
     ) -> Self {
-        match (request, main.entity(cx)) {
-            (Some(Request::Section(Cmd::Palette)), _) => {
-                Self::Commands(Box::new(Palette::new(Cmd::Palette, main, cx)))
+        let Ok(tabs) = main.entity(cx) else {
+            // Help needs nothing from a main window that just closed.
+            return Self::Commands(Box::new(Palette::new(Cmd::Help, "", main, cx)));
+        };
+        let project = |mode, related, saved, cx: &mut Context<SearchWindow>| {
+            Self::Project(Box::new(project::Search::new(
+                mode, related, saved, &tabs, cx,
+            )))
+        };
+        match request {
+            Some(Request::Section(Cmd::Search)) => {
+                Self::Find(Box::new(Find::new(&saved.terminal, &tabs, cx)))
             }
-            (Some(Request::Section(Cmd::Search) | Request::Terminal), Ok(tabs)) => {
-                Self::Find(Box::new(Find::new(&tabs, cx)))
+            Some(Request::Terminal) => {
+                let mut saved = saved.terminal.clone();
+                saved.all = false;
+                Self::Find(Box::new(Find::new(&saved, &tabs, cx)))
             }
-            (Some(Request::Section(mode @ (Cmd::FileSearch | Cmd::HistorySearch))), Ok(tabs)) => {
-                Self::Project(Box::new(project::Search::new(mode, None, &tabs, cx)))
+            Some(Request::Section(Cmd::FileSearch)) => {
+                project(Cmd::FileSearch, None, &saved.files, cx)
             }
-            (Some(Request::Conversation), Ok(tabs)) => Self::Project(Box::new(
-                project::Search::new(Cmd::HistorySearch, None, &tabs, cx),
-            )),
-            (Some(Request::Related(path)), Ok(tabs)) => Self::Project(Box::new(
-                project::Search::new(Cmd::HistorySearch, Some(path), &tabs, cx),
-            )),
-            // Help also needs nothing from a main window that just closed.
-            _ => Self::Commands(Box::new(Palette::new(Cmd::Help, main, cx))),
+            Some(Request::Section(Cmd::HistorySearch) | Request::Conversation) => {
+                project(Cmd::HistorySearch, None, &saved.conversations, cx)
+            }
+            Some(Request::Related(path)) => {
+                project(Cmd::HistorySearch, Some(path), &Default::default(), cx)
+            }
+            Some(Request::Section(Cmd::Palette)) => {
+                let query = &saved.commands.query;
+                Self::Commands(Box::new(Palette::new(Cmd::Palette, query, main, cx)))
+            }
+            _ => {
+                let query = &saved.help.query;
+                Self::Commands(Box::new(Palette::new(Cmd::Help, query, main, cx)))
+            }
         }
     }
 
@@ -161,9 +197,13 @@ impl Section {
     fn searched(&self) -> Option<&Entity<Draft>> {
         match self {
             Self::Commands(_) => None,
-            Self::Project(p) if p.anchored() => None,
-            _ => self.fields().first().copied(),
+            _ => self.fields().first().copied().filter(|_| self.searchable()),
         }
+    }
+
+    /// The conversations about one file have no text to type.
+    fn searchable(&self) -> bool {
+        !matches!(self, Self::Project(p) if p.anchored())
     }
 
     /// Something here would be lost or left half done by showing another section.
@@ -183,8 +223,13 @@ pub(super) struct SearchWindow {
     /// last. Drawing this window must not read `Tabs` or its panes.
     pub(super) keys: Rc<Bindings>,
     pub(super) section: Section,
-    /// What was searched last, for the next section.
-    query: String,
+    /// The memory when the section opened, with what changed here since then.
+    shown: Memory,
+    /// What was typed in this window to find, for the next section. Without it
+    /// every section shows its own last text.
+    query: Option<String>,
+    /// The text that the section started with.
+    given: String,
     /// The last key or click went to a result. The field keeps the keyboard
     /// and may still show selected text.
     pub(super) on_results: bool,
@@ -433,8 +478,15 @@ impl SearchWindow {
             w.remove_window();
         }
         // Every change here can change what the terminals highlight.
-        cx.observe_self(|search, cx| search.mark(cx)).detach();
+        cx.observe_self(|search, cx| {
+            search.mark(cx);
+            search.follow_waiting(cx);
+            search.note(cx);
+        })
+        .detach();
         cx.on_release(|search, cx| {
+            search.note(cx);
+            memory::flush(cx);
             for page in search.pages(cx) {
                 page.update(cx, |page, cx| page.highlight(None, cx));
             }
@@ -449,22 +501,23 @@ impl SearchWindow {
                 .read_with(cx, |search, _| !search.section.saving())
                 .unwrap_or(true)
         });
-        let current = matches!(request, Some(Request::Conversation));
+        let (current, own) = Self::scope(request.as_ref());
+        let shown = memory::get(cx);
         let mut search = Self {
             main,
             keys,
-            section: Section::new(request, main, cx),
+            section: Section::new(request, &shown, main, cx),
+            shown,
             focus: cx.focus_handle(),
-            query: String::new(),
+            query: None,
+            given: String::new(),
             on_results: false,
             input_menu: None,
             drag: TitleDrag::Idle,
             placing: None,
         };
-        if current {
-            search.search_current(cx);
-        }
-        search.present(w, cx);
+        search.begin(current, own, cx);
+        search.carry(w, cx);
         if let Some(then) = then {
             then(&mut search, w, cx);
         }
@@ -488,8 +541,13 @@ impl SearchWindow {
         if self.section.busy(cx) {
             return;
         }
+        self.note(cx);
         if let Some(input) = self.section.searched() {
-            self.query = input.read(cx).text().to_owned();
+            let text = input.read(cx).text();
+            if text != self.given {
+                self.query = Some(text.to_owned()).filter(|text| !text.is_empty());
+                self.given = text.to_owned();
+            }
         }
         if let Request::Section(mode) = request {
             // The conversations about one file are not the whole section.
@@ -497,45 +555,88 @@ impl SearchWindow {
             if self.section.mode() == Some(mode) && !related {
                 return;
             }
-            if let Section::Project(p) = &mut self.section
-                && matches!(mode, Cmd::FileSearch | Cmd::HistorySearch)
-            {
-                p.switch(mode, cx);
-                return self.carry(w, cx);
-            }
         }
         if matches!(request, Request::Terminal)
             && let Section::Find(f) = &mut self.section
         {
             f.search_current(cx);
+            self.borrow(cx);
             return self.present(w, cx);
         }
-        let current = matches!(request, Request::Conversation);
-        let related = matches!(request, Request::Related(_));
-        if !current || !matches!(self.section, Section::Project(_)) {
-            self.section = Section::new(Some(request), self.main, cx);
-        }
-        if current {
+        let conversations = matches!(&self.section, Section::Project(p)
+            if p.action() == Cmd::HistorySearch && !p.anchored());
+        if conversations && matches!(request, Request::Conversation) {
             self.search_current(cx);
+            self.borrow(cx);
+            return self.present(w, cx);
         }
-        if current || related {
-            self.present(w, cx);
-        } else {
-            self.carry(w, cx);
+        self.show(request, w, cx);
+    }
+
+    /// Start a section with its last inputs and the text typed in this window.
+    fn show(&mut self, request: Request, w: &mut Window, cx: &mut Context<Self>) {
+        let (current, own) = Self::scope(Some(&request));
+        self.shown = memory::get(cx);
+        let mut saved = self.shown.clone();
+        if let Some(query) = &self.query {
+            for field in [
+                &mut saved.terminal.query,
+                &mut saved.files.query,
+                &mut saved.conversations.query,
+            ] {
+                field.clone_from(query);
+            }
+        }
+        self.section = Section::new(Some(request), &saved, self.main, cx);
+        self.begin(current, own, cx);
+        self.carry(w, cx);
+    }
+
+    /// Whether a request is about the conversation in Chat, and whether it
+    /// brings its own scope instead of the remembered one.
+    fn scope(request: Option<&Request>) -> (bool, bool) {
+        (
+            matches!(request, Some(Request::Conversation)),
+            !matches!(request, Some(Request::Section(_))),
+        )
+    }
+
+    /// Finish what a new section cannot read by itself.
+    fn begin(&mut self, current: bool, own: bool, cx: &mut Context<Self>) {
+        let again = !own
+            && self.shown.conversations.current
+            && self.section.mode() == Some(Cmd::HistorySearch);
+        if (current || again) && self.active_chat(cx).is_some() {
+            self.search_current(cx);
+        } else if again {
+            // Without a Chat the folder counts, but the choice stays.
+            self.shown.conversations.current = false;
+        }
+        self.follow_waiting(cx);
+        if own {
+            self.borrow(cx);
         }
     }
 
-    /// Search for the same text here. Typing replaces it.
+    /// Start again after the memory was reset.
+    fn forget(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.query = None;
+        match self.section.mode() {
+            Some(mode) if !self.section.busy(cx) && self.section.searchable() => {
+                self.show(Request::Section(mode), w, cx);
+            }
+            // Later changes still count.
+            _ => self.borrow(cx),
+        }
+    }
+
+    /// Select the text in the field. Typing replaces it.
     fn carry(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.present(w, cx);
-        if let Some(input) = self.section.searched().cloned() {
-            let query = self.query.clone();
-            input.update(cx, |input, cx| {
-                if input.text() != query {
-                    input.set_text(query, cx);
-                }
-                input.edit(TextEdit::SelectAll, w, cx);
-            });
+        if self.section.searchable() {
+            let input = self.section.fields()[0].clone();
+            self.given = input.read(cx).text().to_owned();
+            input.update(cx, |input, cx| input.edit(TextEdit::SelectAll, w, cx));
         }
     }
 

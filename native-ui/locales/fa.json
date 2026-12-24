@@ -1643,5 +1643,7 @@
   "Folding": "تا کردن بلوک‌ها",
   "Hidden lines: {}": "سطرهای پنهان: {}",
   "Find earlier messages": "یافتن پیام‌های قبلی",
-  "Chat sends text only. The picture was not added.": "گفتگو فقط متن ارسال می‌کند. تصویر اضافه نشد."
+  "Chat sends text only. The picture was not added.": "گفتگو فقط متن ارسال می‌کند. تصویر اضافه نشد.",
+  "Last inputs and filters of the search window": "آخرین ورودی‌ها و پالایه‌های پنجرهٔ جستجو",
+  "Inputs and filters were reset.": "ورودی‌ها و پالایه‌ها بازنشانی شدند."
 }

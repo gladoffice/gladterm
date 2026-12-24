@@ -312,7 +312,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 ## Long conversations and search
 
-In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Leave the query empty to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
+In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Clear the query to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
 Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation, search covers only the messages that Chat still holds in memory. Older ones are not found.
 
@@ -339,7 +339,7 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 
 - Press **Alt+Down** or click the button below the query to choose what to search: the **Current conversation** while the active tab shows one in Chat, **All projects** or a folder.
 - Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
-- **Alt+A** switches between all local projects and the selected folder.
+- **Alt+A** switches between all local projects and the selected folder. The next search [remembers](guide/terminal.md#what-search-remembers) your choice.
 - Each result shows its local time to the second and the first part of its session ID. A search of all projects also names the project.
 - Use **↑** and **↓** to select a result and **Ctrl+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
 - A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy**, **Ctrl+C** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.

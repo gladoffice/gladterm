@@ -1643,5 +1643,7 @@
   "Folding": "Foldning",
   "Hidden lines: {}": "Skjulte linjer: {}",
   "Find earlier messages": "Find tidligere beskeder",
-  "Chat sends text only. The picture was not added.": "Chat sender kun tekst. Billedet blev ikke tilføjet."
+  "Chat sends text only. The picture was not added.": "Chat sender kun tekst. Billedet blev ikke tilføjet.",
+  "Last inputs and filters of the search window": "Seneste indtastninger og filtre i søgevinduet",
+  "Inputs and filters were reset.": "Indtastninger og filtre er nulstillet."
 }

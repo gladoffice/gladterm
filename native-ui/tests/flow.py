@@ -337,7 +337,9 @@ class Desktop(unittest.TestCase):
 
     @contextmanager
     def window(self, *args):
-
+        # Each test starts its searches without the options of the last one.
+        memory = Path.home() / ".local/state/gladterm/search.json"
+        memory.unlink(missing_ok=True)
         app = sp.Popen([*CLI, "attach", "--ui", "gpui", *args, str(self.sid)])
         try:
             win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[

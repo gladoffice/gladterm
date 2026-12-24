@@ -1643,5 +1643,7 @@
   "Folding": "Blokkok összecsukása",
   "Hidden lines: {}": "Rejtett sorok: {}",
   "Find earlier messages": "Korábbi üzenetek keresése",
-  "Chat sends text only. The picture was not added.": "A csevegés csak szöveget küld. A kép nem lett hozzáadva."
+  "Chat sends text only. The picture was not added.": "A csevegés csak szöveget küld. A kép nem lett hozzáadva.",
+  "Last inputs and filters of the search window": "A keresőablak legutóbbi bevitelei és szűrői",
+  "Inputs and filters were reset.": "A bevitelek és a szűrők visszaállítva."
 }

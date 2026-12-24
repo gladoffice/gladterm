@@ -1643,5 +1643,7 @@
   "Folding": "Сворачивание",
   "Hidden lines: {}": "Скрыто строк: {}",
   "Find earlier messages": "Найти более ранние сообщения",
-  "Chat sends text only. The picture was not added.": "Чат отправляет только текст. Изображение не добавлено."
+  "Chat sends text only. The picture was not added.": "Чат отправляет только текст. Изображение не добавлено.",
+  "Last inputs and filters of the search window": "Последние введённые данные и фильтры окна поиска",
+  "Inputs and filters were reset.": "Введённые данные и фильтры сброшены."
 }

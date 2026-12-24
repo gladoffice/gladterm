@@ -100,9 +100,9 @@ Choose **Pick a color** in the Tools menu, then click any point on your screens.
 
 Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
-Click the magnifying glass or press **Ctrl+Shift+F** or **Ctrl+Alt+P** to search. Search opens in its own window, one for each main window. Move it aside to keep the terminals in view. Hover over the magnifying glass to choose a section directly. In the search window, **Ctrl+Tab** cycles through **Terminal**, [File](workspace.md#search-a-project), [AI conversations](../agents.md#search-saved-claude-code-and-codex-messages), **Commands** and **Help**. The text to find stays when you switch between the first three, and typing replaces it.
+Click the magnifying glass or press **Ctrl+Shift+F** or **Ctrl+Alt+P** to search. Search opens in its own window, one for each main window. Move it aside to keep the terminals in view. Hover over the magnifying glass to choose a section directly. In the search window, **Ctrl+Tab** cycles through **Terminal**, [File](workspace.md#search-a-project), [AI conversations](../agents.md#search-saved-claude-code-and-codex-messages), **Commands** and **Help**. Text that you type to find stays when you switch between the first three. The **×** in a field clears it, and **Ctrl+Z** brings the text back.
 
-Enter some text from terminal output, a tab title or a PTY number. The search starts with the current terminal. [Check more sessions](#choose-sessions) to search them together. While **Terminal** is open, the terminals highlight every match on their screens and the selected one stands out.
+Enter some text from terminal output, a tab title or a PTY number. **Ctrl+Shift+F** starts with the current terminal. [Check more sessions](#choose-sessions) to search them together. While **Terminal** is open, the terminals highlight every match on their screens and the selected one stands out.
 
 1. Press **Ctrl+Shift+F** in Terminal and type a literal query. While the search window is open, press it in another terminal to search that one with the same query. Sessions that are already checked stay checked.
 2. Upper and lower case match each other. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on.
@@ -114,9 +114,17 @@ Terminal search reads each selected screen and its retained history. The default
 
 To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 
+### What Search remembers
+
+Each section opens with the text, options and folder that you used there last, also after a restart. The old text is selected, so typing replaces it. **Terminal** remembers whether you searched the current terminal or **All** sessions, but no other selection. If a session that **File** or **AI conversations** followed has ended, they follow the active terminal instead.
+
+Some searches bring their own scope, such as **Ctrl+Shift+F**, **Related conversations** and `gladterm search window` with a query. They leave the remembered one alone until you change something. To forget everything, press **Reset** (**Alt+R**) in **Settings → Search**.
+
+Search keeps this in the unencrypted file `~/.local/state/gladterm/search.json`, which only your account can read. Texts over 4 KiB are not kept.
+
 ### Choose sessions
 
-Click the button below the query, or press **Alt+Down**, to list every session in this window and the other sessions on the same services. The active terminal carries the note **(Current)** and is the only one checked at first. Each check applies at once, and the button shows the name, the number of sessions or **All**.
+Click the button below the query, or press **Alt+Down**, to list every session in this window and the other sessions on the same services. The active terminal carries the note **(Current)** and is the only one checked at first, unless **Ctrl+Alt+P** opens Search after you last searched **All**. Each check applies at once, and the button shows the name, the number of sessions or **All**.
 
 - **All** at the top is filled while every session is checked. Click it, or press **Alt+A**, to check all of them or none.
 - In the open list, move with **↑** and **↓**, toggle with **Space** and close with **Esc**.

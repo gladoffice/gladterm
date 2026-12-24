@@ -1643,5 +1643,7 @@
   "Folding": "블록 접기",
   "Hidden lines: {}": "숨겨진 줄: {}",
   "Find earlier messages": "이전 메시지 찾기",
-  "Chat sends text only. The picture was not added.": "채팅은 텍스트만 전송합니다. 이미지는 추가되지 않았습니다."
+  "Chat sends text only. The picture was not added.": "채팅은 텍스트만 전송합니다. 이미지는 추가되지 않았습니다.",
+  "Last inputs and filters of the search window": "검색 창의 마지막 입력 및 필터",
+  "Inputs and filters were reset.": "입력과 필터를 초기화했습니다."
 }

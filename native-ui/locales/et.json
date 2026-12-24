@@ -1643,5 +1643,7 @@
   "Folding": "Ahendamine",
   "Hidden lines: {}": "Peidetud ridu: {}",
   "Find earlier messages": "Otsi varasemaid sõnumeid",
-  "Chat sends text only. The picture was not added.": "Vestlus saadab ainult teksti. Pilti ei lisatud."
+  "Chat sends text only. The picture was not added.": "Vestlus saadab ainult teksti. Pilti ei lisatud.",
+  "Last inputs and filters of the search window": "Otsinguakna viimased sisestused ja filtrid",
+  "Inputs and filters were reset.": "Sisestused ja filtrid on lähtestatud."
 }

@@ -36,6 +36,8 @@ pub struct Detail {
     removed: usize,
     /// The plan that Claude asks to approve.
     pub plan: String,
+    /// Each question to the user and the answers, one per line.
+    pub answers: String,
 }
 
 impl Detail {
@@ -54,6 +56,9 @@ impl Detail {
         self.removed = self.removed.max(next.removed);
         if !next.plan.is_empty() {
             self.plan = next.plan;
+        }
+        if !next.answers.is_empty() {
+            self.answers = next.answers;
         }
     }
 
@@ -85,6 +90,7 @@ impl Detail {
             added: number("added"),
             removed: number("removed"),
             plan: String::new(),
+            answers: String::new(),
         }
     }
 }
@@ -202,10 +208,56 @@ fn result(value: &Value) -> Detail {
     }
     Detail {
         line: clip(&answers, PART),
+        answers: chosen(value),
         added,
         removed,
         ..Detail::default()
     }
+}
+
+/// Starts each line that holds an answer.
+pub(crate) const ANSWER: &str = "→ ";
+
+/// Several answers share one string. A label can contain a comma itself, so
+/// compare with the options and leave the rest as typed text.
+fn chosen(value: &Value) -> String {
+    let mut lines = Vec::new();
+    for question in value["questions"].as_array().into_iter().flatten() {
+        let Some(text) = question["question"].as_str() else {
+            continue;
+        };
+        let Some(mut rest) = value["answers"][text].as_str() else {
+            continue;
+        };
+        lines.push(text.replace(char::is_control, " "));
+        let labels: Vec<_> = question["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|option| option["label"].as_str())
+            .filter(|label| !label.is_empty())
+            .collect();
+        let several = question["multiSelect"] == true;
+        while let Some((label, after)) = labels
+            .iter()
+            .filter(|_| several)
+            .filter_map(|label| {
+                let rest = rest.strip_prefix(label)?;
+                let rest = rest.strip_prefix(", ").or(rest.is_empty().then_some(""))?;
+                Some((label, rest))
+            })
+            .max_by_key(|(label, _)| label.len())
+        {
+            lines.push(format!("{ANSWER}{}", label.replace(char::is_control, " ")));
+            rest = after;
+        }
+        if !rest.is_empty() {
+            lines.push(format!("{ANSWER}{}", rest.replace(char::is_control, " ")));
+        }
+    }
+    let mut text = lines.join("\n");
+    text.truncate(text.floor_char_boundary(PLAN));
+    text
 }
 
 fn failure(content: &Value) -> Detail {
@@ -404,6 +456,25 @@ mod tests {
         let mut calls = claude(&row);
         assert_eq!(calls.len(), 1);
         calls.remove(0)
+    }
+
+    #[test]
+    fn answers_are_split_at_the_options_and_not_at_commas() {
+        let options = |labels: &[&str]| -> Vec<_> {
+            labels
+                .iter()
+                .map(|l| json!({"label":l,"description":""}))
+                .collect()
+        };
+        let row = json!({"questions":[
+            {"question":"Tools?","multiSelect":true,"options":options(&["Search","Search, sort","Export"])},
+            {"question":"Color?","multiSelect":false,"options":options(&["Dark, blue","Light"])},
+            {"question":"Skipped?","options":[]},
+        ],"answers":{"Tools?":"Search, sort, Export, red, green","Color?":"Dark, blue"}});
+        assert_eq!(
+            result(&row).answers,
+            "Tools?\n→ Search, sort\n→ Export\n→ red, green\nColor?\n→ Dark, blue"
+        );
     }
 
     #[test]

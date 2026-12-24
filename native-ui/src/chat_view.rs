@@ -951,6 +951,7 @@ impl ChatView {
         if id.starts_with("user-")
             || id.starts_with(crate::worker::notice::ID)
             || id.starts_with(crate::worker::PLAN)
+            || id.starts_with(crate::worker::ANSWERS)
         {
             tr(&section.title)
         } else if id.starts_with(crate::worker::calls::ID)
@@ -1009,6 +1010,7 @@ impl ChatView {
             "user-",
             crate::worker::notice::ID,
             crate::worker::PLAN,
+            crate::worker::ANSWERS,
             crate::worker::calls::ID,
         ];
         gutter.is_none()

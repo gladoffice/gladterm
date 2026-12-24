@@ -186,7 +186,8 @@ impl ChatView {
         let user = section.id.starts_with("user-");
         let work = section.id.starts_with(crate::worker::calls::ID);
         let notice = section.id.starts_with(crate::worker::notice::ID)
-            || section.id.starts_with(crate::worker::PLAN);
+            || section.id.starts_with(crate::worker::PLAN)
+            || section.id.starts_with(crate::worker::ANSWERS);
         let quiet = work || notice;
         let queued = user && !self.queue.is_empty() && self.split_queue().0.contains(&index);
         let theme = Theme::get(cx);
@@ -496,6 +497,16 @@ impl ChatView {
         }
         if s.id.starts_with(crate::worker::notice::ID) {
             return row.text_color(rgb(theme.chat.ink(0xa9bbd1)));
+        }
+        if s.id.starts_with(crate::worker::ANSWERS) {
+            return if self.blocks[index]
+                .text
+                .starts_with(crate::worker::calls::ANSWER)
+            {
+                row.pl_5().font_weight(FontWeight::SEMIBOLD)
+            } else {
+                row.text_color(rgb(theme.chat.ink(0xa9bbd1)))
+            };
         }
         if matches!(s.kind, SectionKind::Activity { .. }) {
             return row

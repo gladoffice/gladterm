@@ -47,6 +47,8 @@ const MAX_TEXT: usize = 65000;
 pub(crate) const MAX_ENTRIES: usize = 1000;
 /// The task list of an agent.
 pub(crate) const PLAN: &str = "plan-";
+/// What the user answered to questions of an agent.
+pub(crate) const ANSWERS: &str = "answers-";
 
 enum Entry {
     /// Only the prompt that started a turn has a number.
@@ -385,23 +387,33 @@ impl EventLog {
         self.began = self.began.map(|n| n + usize::from(i < n));
     }
 
-    /// Show the plan that Claude proposes below its call.
+    /// Show the plan that Claude proposes, or the answers to its questions,
+    /// below the call.
     fn show_plans(&mut self) {
         for at in (0..self.entries.len()).rev() {
-            if let Entry::Tool { id, .. } = &self.entries[at]
-                && let Some(detail) = self.details.get(id)
-                && !detail.plan.is_empty()
-                && !matches!(self.entries.get(at + 1), Some(Entry::Message { id: next, .. })
-                    if next.strip_prefix(PLAN) == Some(id))
-            {
-                let entry = Entry::Message {
-                    id: format!("{PLAN}{id}"),
-                    body: detail.plan.clone(),
-                    display: None,
-                    next: None,
-                };
-                self.insert(at + 1, entry);
+            let Entry::Tool { id, .. } = &self.entries[at] else {
+                continue;
+            };
+            let Some(detail) = self.details.get(id) else {
+                continue;
+            };
+            let (kind, body) = if detail.plan.is_empty() {
+                (ANSWERS, &detail.answers)
+            } else {
+                (PLAN, &detail.plan)
+            };
+            let shown = matches!(self.entries.get(at + 1), Some(Entry::Message { id: next, .. })
+                if next.strip_prefix(kind) == Some(id));
+            if body.is_empty() || shown {
+                continue;
             }
+            let entry = Entry::Message {
+                id: format!("{kind}{id}"),
+                body: body.clone(),
+                display: None,
+                next: None,
+            };
+            self.insert(at + 1, entry);
         }
     }
 
@@ -641,7 +653,10 @@ impl EventLog {
                 Entry::User(n, text) => (Some((*n)?), text.clone().unwrap_or_default()),
                 Entry::Message {
                     id, body, display, ..
-                } if !id.starts_with(notice::ID) && !id.starts_with(PLAN) => {
+                } if ![notice::ID, PLAN, ANSWERS]
+                    .iter()
+                    .any(|kind| id.starts_with(kind)) =>
+                {
                     let text = match display {
                         Some(text) => text,
                         None if self.hooks.is_none() => body,
@@ -915,7 +930,7 @@ impl EventLog {
                 Entry::Message {
                     id, body, display, ..
                 } if !body.is_empty() => {
-                    let kind = [notice::ID, PLAN]
+                    let kind = [notice::ID, PLAN, ANSWERS]
                         .into_iter()
                         .find(|kind| id.starts_with(kind))
                         .unwrap_or("message-");
@@ -930,6 +945,7 @@ impl EventLog {
                         .map(|title| calls::clip(&title, 119))
                         .filter(|title| !title.is_empty());
                     let plan = kind == PLAN;
+                    let answers = kind == ANSWERS;
                     let reply = kind == "message-";
                     let start = room.take().map_or(0, |(rows, bytes)| {
                         let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
@@ -970,7 +986,14 @@ impl EventLog {
                             )
                             .into());
                         }
-                        let style = if n < carried { "code" } else { "body" };
+                        let style = if n < carried {
+                            "code"
+                        } else if answers {
+                            // The words of a dialog are not Markdown.
+                            "accent"
+                        } else {
+                            "body"
+                        };
                         screen.blocks.push(paragraph(self.reply_line(line), style));
                     }
                     screen.sections.push(Section {
@@ -980,6 +1003,8 @@ impl EventLog {
                                 "Message"
                             } else if plan {
                                 "Plan"
+                            } else if answers {
+                                "Your answers"
                             } else if !reply {
                                 "Summary"
                             } else if self.source == Some(Source::Acp) {
@@ -1358,6 +1383,27 @@ mod tests {
         assert_eq!(plans(&mut reader), 1);
         reader.update(vec![]).unwrap();
         assert_eq!(plans(&mut reader), 1);
+    }
+
+    #[test]
+    fn answers_follow_their_question_without_markdown() {
+        let row = json!({"event":"tool","session_id":"s","phase":"PermissionRequest",
+            "name":"AskUserQuestion","id":"q"});
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        reader.consume(vec![row]).unwrap();
+        let mut answers = calls::Detail::default();
+        answers.answers = "Which *color*?\n→ Dark".into();
+        reader.describe(vec![("q".into(), answers)]);
+        for _ in 0..2 {
+            let screen = reader.render().unwrap();
+            let section = screen.sections.last().unwrap();
+            assert!(section.id.starts_with(ANSWERS));
+            assert_eq!((section.title.as_str(), section.count), ("Your answers", 2));
+            let blocks = &screen.blocks[section.start..];
+            assert!(blocks.iter().all(|b| b.style == "accent"));
+            assert_eq!(blocks[0].text, "Which *color*?");
+        }
     }
 
     #[test]

@@ -1384,7 +1384,7 @@ impl SearchWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let copies = self.copies(event, cx);
+        let copies = self.copies(event, window, cx);
         let Section::Find(f) = &mut self.section else {
             return;
         };

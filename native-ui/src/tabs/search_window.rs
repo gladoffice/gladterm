@@ -540,6 +540,7 @@ impl SearchWindow {
     }
 
     fn present(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.on_results = false;
         self.input_menu = None;
         w.set_window_title(tr(self.section.title()));
         let focus = match &self.section {
@@ -651,10 +652,13 @@ impl SearchWindow {
 
     /// Whether this key copies the selected result. Without Shift, selected
     /// text in a field comes first, unless the user has moved to a result.
-    pub(super) fn copies(&self, e: &KeyDownEvent, cx: &App) -> bool {
+    pub(super) fn copies(&self, e: &KeyDownEvent, w: &Window, cx: &App) -> bool {
         let (k, secondary) = (&e.keystroke, Modifiers::secondary_key(cx));
         let read = || matches!(&self.section, Section::Project(p) if p.reading_conversation());
-        let selected = |field: &&Entity<Draft>| field.read(cx).has_selection();
+        let selected = |field: &&Entity<Draft>| {
+            let field = field.read(cx);
+            field.focus.is_focused(w) && field.has_selection()
+        };
         k.key == "c"
             && (k.modifiers == secondary | Modifiers::shift()
                 || k.modifiers == secondary

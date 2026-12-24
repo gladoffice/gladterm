@@ -1027,7 +1027,7 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
-        let copies = self.copies(e, cx);
+        let copies = self.copies(e, w, cx);
         let Section::Project(p) = &mut self.section else {
             return;
         };

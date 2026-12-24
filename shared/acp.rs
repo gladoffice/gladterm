@@ -22,7 +22,10 @@ pub enum Reply {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Review {
     pub key: u64,
+    /// What to know besides the fields.
     pub detail: String,
+    /// Labels and values. Only the label column can name a field.
+    pub fields: Vec<(String, String)>,
     pub can_allow: bool,
 }
 

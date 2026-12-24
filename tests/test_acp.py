@@ -507,7 +507,7 @@ read()
         self.assertIn("Rejected", self.command("decide", key=3, allow=True))
         self.assertIn("Rejected", self.command("prompt", after=1, text="busy"))
         self.assertIn(
-            "private:next", self.command("inspect", key=2)["Review"]["detail"]
+            "private:next", json.dumps(self.command("inspect", key=2)["Review"])
         )
         self.assertEqual(self.command("decide", key=2, allow=True), "Accepted")
         self.assertIn("Rejected", self.command("decide", key=2, allow=True))

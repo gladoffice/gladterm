@@ -600,7 +600,7 @@ impl Views {
         focus: &FocusHandle,
         root: PathBuf,
         path: PathBuf,
-        source: data::Source,
+        (source, inspection): (data::Source, Option<Arc<super::Inspection>>),
         revision: u64,
         cx: &mut Context<Self>,
     ) {
@@ -619,7 +619,6 @@ impl Views {
             tab.root = root;
             tab.path = Some(path.clone());
         }
-        let inspection = data::inspection(&source).map(Arc::new);
         let (inode, details) = (source.inode(), source.details());
         document.original.replace(Arc::new(source));
         document.rewrite.set(false);

@@ -29,11 +29,14 @@ use image::{
 };
 use resvg::usvg;
 use std::{
+    collections::VecDeque,
     fs::File,
+    hash::{BuildHasher, RandomState},
     io::{BufRead, BufReader, Cursor, Read, Seek, Write},
     num::NonZeroU32,
-    sync::{Arc, LazyLock},
-    time::Instant,
+    panic::resume_unwind,
+    sync::{Arc, LazyLock, Mutex},
+    time::{Duration, Instant},
 };
 
 const MAX_FILE: u64 = 32 * 1024 * 1024;
@@ -568,8 +571,8 @@ fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header
 /// The size that a drawing gives itself.
 pub(super) fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let text = std::str::from_utf8(bytes).ok()?;
-    check(text).ok()?;
-    let size = parse(text, None).ok()?.size();
+    check(text, false).ok()?;
+    let size = with_stack(STACK, || parse(text, None).map(|tree| tree.size())).ok()?;
     Some((size.width().round() as u32, size.height().round() as u32))
 }
 
@@ -777,25 +780,62 @@ fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Fr
 /// Make the desktop only read an SVG from its standard input.
 pub(crate) const CHECK_SVG: &str = "--check-svg";
 
+/// Comes before a drawing whose text matters. No SVG starts with it.
+const WITH_FONTS: &str = "fonts\n";
+
 pub(crate) fn check_svg() -> anyhow::Result<()> {
     // Report only that reading ends. The window explains what is wrong.
-    let text = std::io::read_to_string(std::io::stdin())?;
-    let _ = parse(&text, fonts_for(&text));
+    let input = std::io::read_to_string(std::io::stdin())?;
+    let (fonts, text) = match input.strip_prefix(WITH_FONTS) {
+        Some(text) => (fonts_for(text), text),
+        None => (None, &*input),
+    };
+    // The window has more, so it can read and draw whatever passes here.
+    let _ = with_stack(STACK / 8, || parse(text, fonts).map(drop));
     Ok(())
 }
 
 /// Definitions that refer to each other can keep the parser busy for minutes,
 /// and nothing can interrupt it. Read such a drawing in a helper process first,
-/// which ends after a few seconds.
-pub(super) fn check(text: &str) -> Result<(), Failure> {
+/// which ends after a few seconds. Long style sheets and texts are slow as well.
+pub(super) fn check(text: &str, with_fonts: bool) -> Result<(), Failure> {
+    let has = |parts: &[&str]| parts.iter().any(|part| text.contains(part));
     let parts = [
-        "pattern", "mask", "marker", "clipPath", "filter", "<!ENTITY",
+        "pattern", "mask", "marker", "clipPath", "filter", "<!ENTITY", "href",
     ];
-    if !parts.iter().any(|part| text.contains(part)) {
+    if !has(&parts) && !(text.len() > 64 * 1024 && has(&["style", "<text"])) {
         return Ok(());
     }
+    let with_fonts = with_fonts && fonts_for(text).is_some();
+
+    // A thumbnail, the size and the page need the same answer. A busy computer
+    // can be the reason for a refusal, so forget that one soon.
+    type Known = VecDeque<(u64, bool, Instant, bool)>;
+    static KNOWN: Mutex<Known> = Mutex::new(VecDeque::new());
+    static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    let key = KEYS.hash_one(text);
+    let known = (KNOWN.lock().unwrap().iter().rev())
+        .find(|(other, fonts, at, passed)| {
+            *other == key
+                && (*fonts || !with_fonts)
+                && (*passed || at.elapsed() < Duration::from_secs(60))
+        })
+        .map(|(.., passed)| *passed);
+    if let Some(passed) = known {
+        return if passed {
+            Ok(())
+        } else {
+            Err(Failure::TooLarge)
+        };
+    }
+
     let run = || {
         let mut file = tempfile::NamedTempFile::new()?;
+        if with_fonts {
+            // `fonts_for` loaded the fonts here, so the helper finds them in the
+            // cache of the system and spends its time on the drawing.
+            file.write_all(WITH_FONTS.as_bytes())?;
+        }
         file.write_all(text.as_bytes())?;
         // An update may have replaced the file of this program.
         let program = if cfg!(target_os = "linux") {
@@ -811,13 +851,38 @@ pub(super) fn check(text: &str) -> Result<(), Failure> {
         preview::run(file.as_file(), &program.to_string_lossy(), args, 4096)
     };
     use std::io::ErrorKind::{Interrupted, InvalidData, OutOfMemory, TimedOut};
-    match run() {
-        Err(e) if matches!(e.kind(), Interrupted | InvalidData | OutOfMemory | TimedOut) => {
+    let result = match run() {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == Interrupted => return Err(Failure::TooLarge),
+        Err(e) if matches!(e.kind(), InvalidData | OutOfMemory | TimedOut) => {
             Err(Failure::TooLarge)
         }
         // Without the helper, open it as before.
-        _ => Ok(()),
+        Err(_) => return Ok(()),
+    };
+    let mut known = KNOWN.lock().unwrap();
+    known.push_back((key, with_fonts, Instant::now(), result.is_ok()));
+    if known.len() > 256 {
+        known.pop_front();
     }
+    result
+}
+
+/// Enough for all levels that a drawing can have. Threads in the background
+/// have 2 MiB, or 512 KiB on macOS, and an overflow would end the program.
+const STACK: usize = 64 * 1024 * 1024;
+
+fn with_stack<T: Send>(
+    size: usize,
+    job: impl FnOnce() -> Result<T, Failure> + Send,
+) -> Result<T, Failure> {
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(size);
+        let thread = thread
+            .spawn_scoped(scope, job)
+            .map_err(|_| Failure::TooLarge)?;
+        thread.join().unwrap_or_else(|e| resume_unwind(e))
+    })
 }
 
 pub(super) const SVG_LIMIT: usize = 4 * 1024 * 1024;
@@ -834,7 +899,7 @@ fn svg(bytes: &[u8], side: u32) -> Result<(Frame, usvg::Size), Failure> {
         return Err(Failure::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
-    check(text)?;
+    check(text, true)?;
     draw(text, fonts_for(text), |size| {
         side as f32 / size.width().max(size.height())
     })
@@ -866,12 +931,35 @@ fn parse(text: &str, fonts: Option<Arc<usvg::fontdb::Database>>) -> Result<usvg:
     if let Some(fonts) = fonts {
         options.fontdb = fonts;
     }
-    usvg::Tree::from_str(text, &options).map_err(|_| Failure::Invalid)
+    let xml = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    let document =
+        roxmltree::Document::parse_with_options(text, xml).map_err(|_| Failure::Invalid)?;
+    let extent = crate::svg::Extent {
+        levels: 100,
+        elements: u64::MAX,
+        // `check` reads these with a smaller stack first.
+        styled: true,
+    };
+    if !extent.holds(&document) {
+        return Err(Failure::TooLarge);
+    }
+    usvg::Tree::from_xmltree(&document, &options).map_err(|_| Failure::Invalid)
 }
 
 /// Draw an SVG at the scale chosen for its own size, or at half of it if that
 /// takes too much. A large shadow on a sharp screen needs hundreds of MB.
 pub(super) fn draw(
+    text: &str,
+    fonts: Option<Arc<usvg::fontdb::Database>>,
+    scale: impl FnOnce(usvg::Size) -> f32 + Send,
+) -> Result<(Frame, usvg::Size), Failure> {
+    with_stack(STACK, || draw_here(text, fonts, scale))
+}
+
+fn draw_here(
     text: &str,
     fonts: Option<Arc<usvg::fontdb::Database>>,
     scale: impl FnOnce(usvg::Size) -> f32,
@@ -1068,6 +1156,63 @@ mod tests {
         assert!(matches!(drawing(45).0, Err(Failure::TooLarge)));
         assert!(start.elapsed().as_secs() < 20);
         assert!(drawing(1).0.is_ok());
+    }
+
+    #[test]
+    fn chains_in_style_sheets_end_in_the_helper_or_fit_the_window() {
+        // The depth limit does not see these names.
+        let drawing = |count: usize| {
+            let rules: String = (0..count)
+                .map(|i| format!(".c{i}{{fill:url(#p{})}}", i + 1))
+                .collect();
+            let patterns: String = (1..=count)
+                .map(|i| {
+                    format!(
+                        "<pattern id='p{i}' width='1' height='1'>\
+                         <rect class='c{i}' width='8' height='8'/></pattern>"
+                    )
+                })
+                .collect();
+            let text = format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>\
+                 <style>{rules}</style>{patterns}<rect class='c0' width='8' height='8'/></svg>"
+            );
+            from_bytes(text.as_bytes()).0
+        };
+        let small = std::thread::Builder::new().stack_size(512 * 1024);
+        let test = move || {
+            assert!(drawing(3).is_ok());
+            // Any result is fine as long as this process survives.
+            for count in [100, 300, 1000, 3000] {
+                let _ = drawing(count);
+            }
+        };
+        small.spawn(test).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn a_deep_drawing_is_refused_on_a_small_stack() {
+        let drawing = |open: &str, close: &str, count| {
+            let (open, close) = (open.repeat(count), close.repeat(count));
+            format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>\
+                 {open}<rect width='8' height='8'/>{close}</svg>"
+            )
+        };
+        let small = std::thread::Builder::new().stack_size(512 * 1024);
+        let test = move || {
+            for (open, close) in [("<g opacity='.9'>", "</g>"), ("<text>", "</text>")] {
+                for count in [500, 100_000] {
+                    let text = drawing(open, close, count);
+                    let picture = from_bytes(text.as_bytes()).0;
+                    assert!(matches!(picture, Err(Failure::TooLarge)));
+                    assert_eq!(svg_size(text.as_bytes()), None);
+                }
+            }
+            let text = drawing("<g opacity='.99'>", "</g>", 90);
+            assert!(from_bytes(text.as_bytes()).0.is_ok());
+        };
+        small.spawn(test).unwrap().join().unwrap();
     }
 
     #[test]

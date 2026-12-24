@@ -209,7 +209,10 @@ impl Set {
         self.svg(icon).filter(|svg| {
             roxmltree::Document::parse_with_options(svg, options).is_ok_and(|document| {
                 let has = |name| document.descendants().any(|n| n.tag_name().name() == name);
-                !has("image") && !has("feImage") && is_light(&document, has("text"))
+                !has("image")
+                    && !has("feImage")
+                    && crate::svg::ICON.holds(&document)
+                    && is_light(&document, has("text"))
             })
         })
     }

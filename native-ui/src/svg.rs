@@ -6,6 +6,7 @@ use resvg::{
     tiny_skia::{IntRect, Pixmap},
     usvg::{self, Group, ImageKind, Node, NonZeroRect, Paint, Rect, Transform, filter},
 };
+use std::collections::HashMap;
 
 /// The bytes of all layers that may exist at the same time, and the output.
 const MEMORY: u64 = 256 * 1024 * 1024;
@@ -16,6 +17,128 @@ const WORK: u64 = 8 << 30;
 pub const ICON_WORK: u64 = WORK / 8;
 /// What a node takes, whatever its size.
 const NODE: u64 = 1024;
+
+/// What an icon may contain. GPUI reads it again on a thread with a small stack.
+pub const ICON: Extent = Extent {
+    levels: 32,
+    elements: 1 << 17,
+    styled: false,
+};
+
+/// How deep and how large a document may get.
+pub struct Extent {
+    pub levels: usize,
+    pub elements: u64,
+    /// Whether style sheets may name more than gradients. This does not follow
+    /// such names, so whoever allows them needs another limit.
+    pub styled: bool,
+}
+
+/// The elements that a property like `fill` names.
+fn named(value: &str) -> impl Iterator<Item = &str> {
+    value.split("url(").skip(1).filter_map(|part| {
+        let quotes = |c: char| c.is_whitespace() || matches!(c, '\'' | '"');
+        let id = part.trim_start_matches(quotes).strip_prefix('#')?;
+        id.split([')', '\'', '"']).next().map(str::trim)
+    })
+}
+
+impl Extent {
+    /// usvg calls itself for each level of a document and for each element that
+    /// another one names, so a deep one overflows the stack of the thread.
+    pub fn holds(&self, document: &roxmltree::Document) -> bool {
+        // The number of a node is its place in this list.
+        let nodes: Vec<_> = document.descendants().collect();
+        // Several elements can have the same ID, and usvg uses the first or the
+        // last one. Count with all of them.
+        let mut ids = HashMap::new();
+        let mut group = vec![None; nodes.len()];
+        for (node, group) in nodes.iter().zip(&mut group) {
+            if let Some(id) = node.attribute("id") {
+                let next = ids.len();
+                *group = Some(*ids.entry(id).or_insert(next));
+            }
+        }
+        if !self.styled {
+            let gradient = |name| matches!(name, "linearGradient" | "radialGradient");
+            let mut plain = vec![true; ids.len()];
+            for (node, group) in nodes.iter().zip(&group) {
+                if let Some(group) = *group {
+                    plain[group] &= gradient(node.tag_name().name());
+                }
+            }
+            let sheets = nodes.iter().filter(|n| n.tag_name().name() == "style");
+            let mut names = sheets
+                .flat_map(|sheet| sheet.children())
+                .flat_map(|text| named(text.text().unwrap_or_default()));
+            if names.any(|id| ids.get(id).is_some_and(|group| !plain[*group])) {
+                return false;
+            }
+        }
+        // Each element with the group that it names, in the order of the document.
+        let mut names: Vec<(usize, usize)> = Vec::new();
+        for (from, node) in nodes.iter().enumerate() {
+            for attribute in node.attributes() {
+                let value = attribute.value();
+                if attribute.name() != "href" {
+                    names.extend(named(value).filter_map(|id| Some((from, *ids.get(id)?))));
+                } else if let Some(id) = value.trim().strip_prefix('#')
+                    // A link to a place in the document draws nothing there.
+                    && node.tag_name().name() != "a"
+                    && let Some(group) = ids.get(id)
+                {
+                    names.push((from, *group));
+                }
+            }
+        }
+
+        // Move every element below its parent and below all that name it.
+        // Elements that name each other in a circle move down without end.
+        let mut levels = vec![0; nodes.len()];
+        let mut lowest = vec![0; ids.len()];
+        let mut moved = true;
+        while moved {
+            moved = false;
+            let mut names = names.iter().peekable();
+            for (i, node) in nodes.iter().enumerate() {
+                if let Some(parent) = node.parent() {
+                    levels[i] = levels[i].max(levels[parent.id().get_usize()] + 1);
+                }
+                if let Some(group) = group[i] {
+                    levels[i] = levels[i].max(lowest[group]);
+                }
+                if levels[i] > self.levels {
+                    return false;
+                }
+                while let Some((_, to)) = names.next_if(|(from, _)| *from == i) {
+                    if lowest[*to] <= levels[i] {
+                        lowest[*to] = levels[i] + 1;
+                        moved = true;
+                    }
+                }
+            }
+        }
+
+        // Count an element again for each time that it is named, the deepest first.
+        let mut order: Vec<_> = (0..nodes.len()).collect();
+        order.sort_unstable_by_key(|i| std::cmp::Reverse(levels[*i]));
+        let mut elements = vec![1u64; nodes.len()];
+        let mut largest = vec![0; ids.len()];
+        for i in order {
+            let start = names.partition_point(|(from, _)| *from < i);
+            let named = names[start..].iter().take_while(|(from, _)| *from == i);
+            let inside = (nodes[i]
+                .children()
+                .map(|child| elements[child.id().get_usize()]))
+            .chain(named.map(|(_, to)| largest[*to]));
+            elements[i] = inside.fold(1, u64::saturating_add);
+            if let Some(group) = group[i] {
+                largest[group] = elements[i].max(largest[group]);
+            }
+        }
+        elements[0] <= self.elements
+    }
+}
 
 type Canvas = (u32, u32);
 /// Nothing if the drawing goes over the budget.
@@ -342,6 +465,53 @@ mod tests {
             (side, side),
             WORK,
         )
+    }
+
+    #[test]
+    fn deep_and_growing_documents_are_refused() {
+        let holds = |body: &str| {
+            let document = format!("<svg xmlns='http://www.w3.org/2000/svg'>{body}</svg>");
+            ICON.holds(&roxmltree::Document::parse(&document).unwrap())
+        };
+        let nested = |count| "<g>".repeat(count) + &"</g>".repeat(count);
+        assert!(holds(&nested(20)));
+        assert!(!holds(&nested(40)));
+        assert!(!holds(&nested(100_000)));
+        // Each element names the next one, in both orders of the document.
+        let chain = |count: usize, times: usize, back: bool| {
+            let link = |i: usize| {
+                let uses = format!("<use href='#a{}'/>", i + 1).repeat(times);
+                format!("<g id='a{i}'>{uses}</g>")
+            };
+            let links = (0..count).map(link);
+            if back {
+                links.rev().collect::<String>()
+            } else {
+                links.collect()
+            }
+        };
+        for back in [false, true] {
+            assert!(holds(&chain(8, 1, back)));
+            assert!(!holds(&chain(40, 1, back)));
+            assert!(holds(&chain(8, 2, back)));
+            assert!(!holds(&chain(8, 9, back)));
+        }
+        let clip = |to| format!("<clipPath id='a' clip-path=\"url( '#{to}' )\"/>");
+        assert!(holds(&clip("b")));
+        assert!(!holds(&clip("a")));
+        // The definition can be inside the element that names it.
+        assert!(holds("<g clip-path='url(#a)'><clipPath id='a'/></g>"));
+        assert!(holds("<a id='a' href='#a'/>"));
+        // One of two elements with the same ID leads back.
+        let twice = |ids: [&str; 2]| {
+            let [first, last] = ids.map(|to| format!("<g id='a'><use href='#{to}'/></g>"));
+            holds(&format!("{first}{last}<g id='b'/>"))
+        };
+        assert!(twice(["b", "b"]));
+        assert!(!twice(["a", "b"]) && !twice(["b", "a"]));
+        let sheet = "<style>.x{fill:url(#a)}</style>";
+        assert!(holds(&format!("{sheet}<linearGradient id='a'/>")));
+        assert!(!holds(&format!("{sheet}<pattern id='a'/>")));
     }
 
     #[test]

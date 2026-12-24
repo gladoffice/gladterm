@@ -318,6 +318,32 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
 }
 
 #[test]
+fn a_repository_without_commits_has_an_empty_history_and_its_staged_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-qb", "main"]);
+    let history = load_view(root, None, View::History).unwrap();
+    assert!(history.rows.is_empty() && history.history.is_some());
+    let changes = load_view(root, None, View::Diff(None)).unwrap();
+    assert!(changes.rows.is_empty());
+    fs::write(root.join("first"), "text\n").unwrap();
+    run_git(root, &["add", "--all"]);
+    let changes = load_view(root, None, View::Diff(None)).unwrap();
+    assert!(changes.rows.iter().any(|row| row.text == "+text"));
+
+    // The other branches stay visible from a new one.
+    run_git(root, &["commit", "-qm", "original"]);
+    run_git(root, &["symbolic-ref", "HEAD", "refs/heads/new"]);
+    let history = load_view(root, None, View::History).unwrap();
+    assert_eq!(history.rows[0].text, "original");
+
+    // A damaged branch is not a new one.
+    fs::write(root.join(".git/refs/heads/new"), "damaged\n").unwrap();
+    assert!(load_view(root, None, View::History).is_err());
+    assert!(load_view(root, None, View::Diff(None)).is_err());
+}
+
+#[test]
 fn changes_keep_renames_and_patch_offsets_for_paths_with_spaces() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

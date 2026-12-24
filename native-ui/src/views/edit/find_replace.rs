@@ -1,6 +1,6 @@
 //! Single-line patterns use the same matcher as project search. Scan a rope
 //! snapshot, leaving the live buffer (including undo) untouched until commit.
-use crate::project_search::pattern;
+use crate::project_search::{check_groups, pattern};
 use crop::Rope;
 use std::{
     ops::Range,
@@ -53,15 +53,27 @@ pub(super) struct Hit {
     pub replaced: usize,
 }
 
+/// Why a search did not start.
+#[derive(Debug)]
+pub(super) enum Refused {
+    Pattern(regex::Error),
+    /// The replacement names a group that the pattern does not have.
+    Group(String),
+}
+
 impl Search {
-    pub fn scan(&self, file: &Rope, cancel: &AtomicBool) -> Result<Option<Hit>, regex::Error> {
+    pub fn scan(&self, file: &Rope, cancel: &AtomicBool) -> Result<Option<Hit>, Refused> {
         let options = self.options;
         let re = pattern(
             &self.query,
             !options.ignore_case,
             options.word,
             options.regex,
-        )?;
+        )
+        .map_err(Refused::Pattern)?;
+        if options.regex && matches!(self.action, Action::Replace | Action::ReplaceAll) {
+            check_groups(&re, &self.replacement).map_err(Refused::Group)?;
+        }
         let mut tree = file.clone();
         let mut touched = 0;
         let mut replaced = 0;
@@ -301,6 +313,26 @@ A3 a4a a5";
         s.query = "(".to_string();
         assert!(s.scan(&file, &AtomicBool::new(false)).is_err());
         assert_eq!(file.to_string(), text);
+    }
+
+    #[test]
+    fn a_replacement_with_an_unknown_group_is_refused() {
+        let text = "item_17 item_18";
+        let file = Rope::from(text);
+        let mut s = sample(text, r"item_(\d+)", "$1_item");
+        s.options.regex = true;
+        for action in [Action::Replace, Action::ReplaceAll] {
+            s.action = action;
+            let refused = s.scan(&file, &AtomicBool::new(false)).err().unwrap();
+            assert!(matches!(refused, Refused::Group(m) if m.contains("${1}_item")));
+        }
+        // The replacement field does not matter while only searching.
+        s.action = Action::Next;
+        assert_eq!(result(&s, text).selection, 0..7);
+        s.action = Action::ReplaceAll;
+        s.replacement = "${1}_item$$".into();
+        let changed = result(&s, text).change.unwrap().0.to_string();
+        assert_eq!(changed, "17_item$ 18_item$");
     }
 
     #[test]

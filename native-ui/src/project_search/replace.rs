@@ -114,6 +114,9 @@ impl Replacement {
         dirty: HashSet<PathBuf>,
         cancel: &AtomicBool,
     ) -> Result<Batch, String> {
+        if self.captures {
+            super::check_groups(&self.pattern, &self.value)?;
+        }
         let directory = files::SearchRoot::new(root).map_err(|e| e.to_string())?;
         let mut groups = BTreeMap::<PathBuf, Vec<Hit>>::new();
         for hit in hits {

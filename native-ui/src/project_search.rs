@@ -92,6 +92,56 @@ pub(crate) fn pattern(
         .build()
 }
 
+/// Refuse a replacement that names a group the pattern does not have. The regex
+/// crate would insert nothing: it reads `$1_item` as a group named `1_item`.
+pub(crate) fn check_groups(pattern: &Regex, value: &str) -> Result<(), String> {
+    let known = |name: &str| match name.parse::<usize>() {
+        Ok(number) => number < pattern.captures_len(),
+        Err(_) => pattern.capture_names().flatten().any(|n| n == name),
+    };
+    let mut rest = value;
+    while let Some(at) = rest.find('$') {
+        rest = &rest[at + 1..];
+        if let Some(after) = rest.strip_prefix('$') {
+            rest = after;
+            continue;
+        }
+        let braced = rest.strip_prefix('{').and_then(|r| r.split_once('}'));
+        let name = braced.map_or_else(
+            || {
+                let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+                &rest[..end.unwrap_or(rest.len())]
+            },
+            |(name, _)| name,
+        );
+        // A dollar sign without a name stays as it is.
+        if braced.is_none() && name.is_empty() || known(name) {
+            continue;
+        }
+        if braced.is_some() {
+            return Err(msg(
+                "The pattern has no group {}. Write $$ for a dollar sign.",
+                &[&format!("${{{name}}}")],
+            ));
+        }
+        let group = (1..name.len()).rev().find(|&end| known(&name[..end]));
+        return Err(match group {
+            Some(end) => msg(
+                "The pattern has no group {}. Write {} to put text after a group.",
+                &[
+                    &format!("${name}"),
+                    &format!("${{{}}}{}", &name[..end], &name[end..]),
+                ],
+            ),
+            None => msg(
+                "The pattern has no group {}. Write $$ for a dollar sign.",
+                &[&format!("${name}")],
+            ),
+        });
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 struct Glob {
     path: bool,
@@ -687,6 +737,37 @@ mod tests {
                     assert!(Path::new(&hit.text).is_absolute());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_replacement_names_only_groups_of_the_pattern() {
+        let re = pattern(r"item_(\d+)(?<unit>px)?", true, false, true).unwrap();
+        for value in [
+            "",
+            "$",
+            "$ 5",
+            "$$1_item",
+            "$$$1",
+            "$0$1$2",
+            "${1}_item",
+            "$unit-",
+            "${unit}s",
+            "${1",
+        ] {
+            assert_eq!(check_groups(&re, value), Ok(()), "{value}");
+        }
+        for (value, hint) in [
+            ("$1_item", "${1}_item"),
+            ("a $1px", "${1}px"),
+            ("$10", "${1}0"),
+            ("$units", "${unit}s"),
+            ("$3", "$$"),
+            ("${3}", "$$"),
+            ("$$$price", "$$"),
+        ] {
+            let error = check_groups(&re, value).unwrap_err();
+            assert!(error.contains(hint), "{value}: {error}");
         }
     }
 

@@ -23,7 +23,7 @@ Type `hello` in the composer and press **Enter**. The example uses Bash Readline
 
 You can also press **Ctrl+Shift+X** in a local window, select `length.chat.lua` and click **Open Chat tab**. To use the keyboard, move with the arrow keys, press **Space** to select and **Enter** to launch. The new tab gets its own PTY. The process and draft in the original tab stay intact. Windows opened with `--socket` omit the local launch option.
 
-The [OpenCode 2 example](../plugins/opencode/README.md) pairs the original TUI with a server plugin. Available events vary by application. In this example, OpenCode itself loads the companion JavaScript file.
+The [OpenCode 2 example](../plugins/opencode/README.md) pairs the original TUI with a server plugin. Available events vary by application. In this example, OpenCode itself loads the companion JavaScript file. You do not need it for daily use, because [OpenCode has built-in Chat](agents.md#opencode-in-chat).
 
 ## Minimal interface
 

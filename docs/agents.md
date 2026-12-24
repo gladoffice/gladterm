@@ -4,9 +4,9 @@
 
 In a fresh local shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
-- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
-- Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
-- For a direct ACP session in the current shell, run `gladterm inline opencode`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
+- Type `claude`, `codex` or `opencode` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
+- Run `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
+- For a direct ACP session in the current shell, run `gladterm inline opencode --acp`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
 The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. ACP programs and ACP conversations have no such switch.
 
@@ -14,11 +14,12 @@ If the shell bypassed startup integration, opening Chat checks the local foregro
 
 ### Bash and Zsh shortcuts
 
-The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines functions for Claude Code and Codex. Bash reads your .bashrc. Zsh installs the helper at the first prompt. GladTerm leaves your dotfiles and PATH unchanged.
+The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines functions for Claude Code, Codex and OpenCode. Bash reads your .bashrc. Zsh installs the helper at the first prompt. GladTerm leaves your dotfiles and PATH unchanged.
 
-- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude` or `codex` wins. A wrapper that calls the bare name may itself call the shortcut.
+- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude`, `codex` or `opencode` wins. A wrapper that calls the bare name may itself call the shortcut.
 - Codex also uses the same private event stream as **New Codex** when you pass only interactive model, sandbox, approval or search options. Supported options are `-m`/`--model`, `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--search`, `--yolo` and `--dangerously-bypass-approvals-and-sandbox`. GladTerm passes your options to the TUI unchanged. The last two disable Codex safeguards and are never added automatically.
-- Other arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude` or `command codex` for direct execution. If startup fails, check the error in Terminal before trying again.
+- OpenCode gets [Chat](#opencode-in-chat) without arguments and with `--continue`, `--session`, `--prompt` and `--auto`. Its subcommands and other options run as usual.
+- Other arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude`, `command codex` or `command opencode` for direct execution. If startup fails, check the error in Terminal before trying again.
 - Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
 - Use a daemon and shell of the same version. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
 
@@ -30,11 +31,11 @@ Each agent has one icon, even if its terminal program and its ACP adapter are se
 
 | Installed | Click | Right-click |
 |---|---|---|
-| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code and Codex also have Chat of the same session | **Open in Terminal** |
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code, Codex and OpenCode also have Chat of the same session | **Open in Terminal** |
 | An [ACP command](acp-agents.md) of one of them as well | The same | **Open in Terminal** or **Open in Chat (ACP)** |
 | Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | **Open in Chat (ACP)** |
 
-The terminal program starts without arguments, and GladTerm does not change its settings. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode · Open in Terminal**. **New OpenCode** there still opens Chat over ACP.
+The terminal program starts without arguments, and GladTerm does not change your settings files. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode · Open in Terminal**. **New OpenCode** there still opens Chat over ACP.
 
 Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
 
@@ -56,7 +57,7 @@ Click the status next to the agent name to see how GladTerm receives events and 
 
 ### Follow what the agent is doing
 
-In Claude Code and Codex, Chat shows a run of tool calls as one line, much like the original program.
+In Claude Code, Codex and OpenCode, Chat shows a run of tool calls as one line, much like the original program.
 
 - While the agent works, the line says what it is doing now, such as *Reading the test results…*. This is the agent's own progress update, or the description, command or path of its latest call.
 - When it moves on, the line becomes a count, such as *Ran 3 commands, read 2 files, launched 1 agent*. Edits add the number of added and removed lines. A single call keeps its own line.
@@ -73,7 +74,7 @@ After scrolling up to earlier replies, click **↓ Latest** at the top of the me
 
 Sessions, Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
 
-1. Events from Claude Code hooks, Codex, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
+1. Events from Claude Code hooks, Codex, OpenCode, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
 2. A status that the program reports itself with OSC 7501.
 3. Rules that recognize what the agent shows on its screen, in its window title or as progress.
 4. Otherwise the status is **Unknown**.
@@ -219,7 +220,7 @@ An agent can switch to another conversation in its own list, so its command line
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed `claude` or `codex` in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed `claude`, `codex` or `opencode` in a shell. The pane keeps the last screen when the agent exits. OpenCode comes back if it started with [Chat](#opencode-in-chat). Terminal programs that do not report how to resume them, such as Gemini CLI, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 
@@ -330,6 +331,29 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py
 native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 ```
 
+## OpenCode in Chat
+
+Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in the **+** menu, type `opencode` in a default Bash or Zsh shell, or run `gladterm run opencode --native`. Press **F6** to switch.
+
+- **Conversations.** Chat follows `/new`, `/sessions` and other switches in the TUI. It shows the last 100 messages of a conversation that was there before, up to 512 KiB. The conversation of a subagent is read-only. Chat does not show reasoning.
+- **Sending.** A message goes to the conversation that the TUI shows. If you switched in the meantime, GladTerm keeps the draft and tells you. During a turn the message waits in the queue of OpenCode. On the home screen GladTerm types the first message into the empty prompt, because OpenCode creates the conversation from there. Nothing is sent twice.
+- **Commands.** Use Terminal for `/` and `!` commands.
+- **Requests.** Permission requests and questions, including those of subagents, appear in both views. The first answer counts, and the other view closes the request. **Allow** in Chat allows a request once. Use Terminal for a permanent rule and for questions that Chat cannot show in full.
+
+**How it works.** OpenCode runs a service on this computer for all its windows. GladTerm finds it through the private `service.json` of OpenCode, accepts only a loopback address and keeps the password in memory. A small [plugin](../src/bin/gladterm-acp/opencode/plugin.js) tells GladTerm which conversation the TUI shows. GladTerm passes it to this one process in `OPENCODE_CLI_CONFIG_CONTENT`, together with the plugins from your `cli.json`, and writes nothing to your configuration.
+
+**Without Chat.** OpenCode then starts unchanged:
+
+- with `--standalone`, `--server`, a folder or an option that GladTerm does not know
+- if GladTerm cannot read or merge the plugins in `cli.json` or in your own `OPENCODE_CLI_CONFIG_CONTENT`, for example a path with `~` or a substitution
+- with `command opencode`, in Fish, PowerShell or another shell, or if `opencode` is your own alias or function
+- on SSH hosts, and on Windows if you type `opencode` in a shell
+- if it started before you updated GladTerm
+
+If the service is off or OpenCode is not version 2, Chat says so in one line and Terminal keeps working. OpenCode calls its interfaces experimental, so a new version can have the same effect.
+
+**What gets saved.** The private `events.jsonl` (0600) of the session holds your messages, the replies and one line for each call, such as a command or a path. It omits reasoning, tool results and the contents of permission requests. It disappears with the session. OpenCode manages its own history.
+
 ## Long conversations and search
 
 In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Clear the query to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
@@ -347,7 +371,7 @@ ACP agents and sessions over SSH have no transcript here. The same applies if th
 
 To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can also include text hidden by Chat display hooks.
 
-The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
+The built-in Claude Code, Codex, OpenCode and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
 
 A record can be at most 1 MiB including its newline. The journal has a 16 MiB ceiling with space reserved for an error. If a turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
 
@@ -406,7 +430,7 @@ Use a local window to open a new [ACP v1](https://agentclientprotocol.com/protoc
 
 The Claude Agent SDK runs inside the external bridge. GladTerm does not bundle it. Starting an ACP bridge creates a separate process. To keep working in an existing Claude Code or Codex terminal, use **F6** in that terminal.
 
-The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
+The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or `gladterm run opencode --native`.
 
 ### Continuing a saved ACP conversation
 

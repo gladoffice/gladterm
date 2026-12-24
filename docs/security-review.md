@@ -45,7 +45,7 @@ Paths in the third column are relative to the repository root.
 | Copy, move, rename, trash | File names, links | `native-ui/src/views/transfer.rs`, `native-ui/src/platform/files.rs` |
 | Themes and icon packages | Downloaded files | `native-ui/src/theme/exchange/`, `native-ui/src/theme/file_icons.rs`, `native-ui/src/theme/library.rs` |
 | Lua | Installed scripts | `shared/lua_script.rs`, `src/lua_command.rs`, `native-ui/src/lua.rs`, `native-ui/src/dock_plugin.rs`, `src/bin/gladterm/automation.rs` |
-| Agent journals and hooks | Agents, tools | `shared/journal.rs`, `src/bin/gladterm-acp/`, `src/bin/gladterm-codex/`, `src/bin/gladterm-claude.rs`, `native-ui/src/feed.rs` |
+| Agent journals and hooks | Agents, tools | `shared/journal.rs`, `src/bin/gladterm-acp/`, `src/bin/gladterm-codex/`, `src/bin/gladterm-claude.rs`, `shared/opencode_config.rs`, `native-ui/src/feed.rs` |
 | Commands to continue an agent | OSC 7577 with a token | `src/resume.rs`, `control/src/conversation.rs`, `native-ui/src/tabs/resume.rs` |
 | Release information | GitHub | `native-ui/src/update.rs` |
 | Installation | Downloads | `scripts/install-web.sh`, `scripts/install.sh`, `scripts/appimage-run.sh` |

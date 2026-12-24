@@ -13,7 +13,7 @@ const MEMORY: u64 = 256 * 1024 * 1024;
 /// ends drawings that would take minutes.
 const WORK: u64 = 8 << 30;
 /// Icons are checked while a list is drawn.
-pub const ICON_WORK: u64 = WORK / 64;
+pub const ICON_WORK: u64 = WORK / 8;
 /// What a node takes, whatever its size.
 const NODE: u64 = 1024;
 

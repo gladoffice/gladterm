@@ -463,6 +463,7 @@ impl Views {
 
     fn apply(&mut self, action: Action, entries: Batch, w: &mut Window, cx: &mut Context<Self>) {
         self.notice = None;
+        self.drop_typed_address(cx);
         cx.notify();
         match (action, entries.first().cloned()) {
             (Action::Editor(id), _) => self.editor_target = id,

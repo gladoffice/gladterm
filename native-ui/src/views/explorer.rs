@@ -426,10 +426,13 @@ impl Views {
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
                 Some(dir) if dir.complete => dir.message.as_deref().unwrap_or_else(|| {
-                    if self.filter_text().is_empty() {
-                        tr("This folder is empty.")
-                    } else {
+                    if !self.filter_text().is_empty() {
                         tr("No matching names.")
+                    } else if self.notice.is_some() {
+                        // An error above can be about another folder.
+                        ""
+                    } else {
+                        tr("This folder is empty.")
                     }
                 }),
                 _ => tr("Opening folder…"),

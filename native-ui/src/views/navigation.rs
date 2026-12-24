@@ -1,5 +1,6 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
-//! editor and history untouched so the user can correct the address.
+//! editor and history untouched so the user can correct the address. Leaving
+//! the field restores it.
 use super::transfer::{Change, Transfer};
 use super::{
     Follow, Kind, Load, Mode, Open, OpenFile, ReturnFocus, UiColors, Views, msg, strip, tip, tr,
@@ -511,6 +512,18 @@ impl Views {
         });
     }
 
+    /// Name the folder that is shown again, before a command acts on it. After a
+    /// failed request the field still holds the other path.
+    pub(super) fn drop_typed_address(&mut self, cx: &mut Context<Self>) {
+        let field = self.nav.address.read(cx);
+        if self.nav.pending.is_none()
+            && !field.composing()
+            && field.text() != self.root.to_string_lossy()
+        {
+            self.restore_address(cx);
+        }
+    }
+
     pub(super) fn cancel_navigation(&mut self) {
         self.nav.pending = None;
     }
@@ -741,6 +754,11 @@ impl Views {
             .min_w_0()
             .flex_1()
             .capture_key_down(cx.listener(Self::address_key))
+            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+                if !crate::tabs::input_menu::active(w, cx) {
+                    v.drop_typed_address(cx);
+                }
+            }))
             .child(self.nav.address.clone())
     }
 

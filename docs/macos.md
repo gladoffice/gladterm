@@ -57,6 +57,8 @@ An ad hoc signature changes with every build. After an update, macOS can ask aga
 
 Command belongs to GladTerm and Control to the program in the terminal. Option types characters or acts as Alt for the program. Shortcuts that this table does not list use Command where [Desktop actions](actions.md) and the other guides name Ctrl. Your own shortcuts replace these.
 
+The window shows shortcuts with the symbols of Mac menus: ⌃ Control, ⌥ Option, ⇧ Shift and ⌘ Command. Cmd+Shift+P in this table appears as ⇧⌘P.
+
 | Purpose | Keys |
 | --- | --- |
 | New window | Cmd+N |

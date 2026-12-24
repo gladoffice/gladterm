@@ -3,6 +3,7 @@ use super::{CATALOG, Page, SettingsWindow, Widget};
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::{shortcut, tr},
+    platform::shortcuts::searchable,
     tabs::{launcher::acp, preferences::Control, toolbar},
     theme::Theme,
 };
@@ -130,6 +131,7 @@ impl SettingsWindow {
                 if let Some(role) = role {
                     context.push_str(&format!(" {role} {}", tr(role)));
                 }
+                let context = searchable(context);
                 let mut add = |name: &str, extra: &str, target: Target| {
                     let local = tr(name);
                     let score = rank(&q, name, extra).max(rank(&q, local, extra));
@@ -212,7 +214,7 @@ impl SettingsWindow {
                                         &format!(
                                             "{} {} {} {} {} {}",
                                             spec.action.id(),
-                                            self.keys.label(spec.action),
+                                            self.keys.search_text(spec.action, 1),
                                             spec.group,
                                             tr(spec.group),
                                             spec.detail,

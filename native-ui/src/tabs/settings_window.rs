@@ -17,7 +17,7 @@ use super::{
 use crate::{
     context_menu::matches_shortcut,
     i18n::{shortcut, tr},
-    platform::window::TitleDrag,
+    platform::{shortcuts as keys, window::TitleDrag},
     theme::{Preferences, Theme},
 };
 use gladterm_control::Action as Cmd;
@@ -642,7 +642,10 @@ impl Render for SettingsWindow {
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .when(filtering, |d| d.child(count.to_string()))
                     .tooltip(toolbar::tip(match i {
-                        0..=9 => format!("{label}    {}{}", shortcut("Ctrl+"), (i + 1) % 10),
+                        0..=9 => format!(
+                            "{label}    {}",
+                            keys::label(&format!("Ctrl+{}", (i + 1) % 10))
+                        ),
                         _ => label.to_owned(),
                     }))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

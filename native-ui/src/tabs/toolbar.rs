@@ -5,7 +5,10 @@ use crate::{
     BAR, Handoff,
     context_menu::Actions,
     i18n::{msg, tr},
-    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH, layout_button, zoom},
+    platform::{
+        shortcuts::words,
+        window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH, layout_button, zoom},
+    },
     theme::{Color, Theme, ui_text},
     views::Batch,
 };
@@ -614,7 +617,9 @@ impl Tabs {
             strip_button(cmd.id(), command_title(cmd), cx)
                 .when(window.is_a11y_active(), |s| {
                     let shortcut = self.keys.label(cmd);
-                    s.when(!shortcut.is_empty(), |s| s.aria_keyshortcuts(shortcut))
+                    s.when(!shortcut.is_empty(), |s| {
+                        s.aria_keyshortcuts(words(shortcut))
+                    })
                 })
                 .on_click(
                     cx.listener(move |tabs, _, w, cx| tabs.choose_action(action.clone(), w, cx)),
@@ -726,7 +731,9 @@ impl Tabs {
             .relative()
             .when(window.is_a11y_active(), |s| {
                 let shortcut = self.keys.label(Cmd::Inbox);
-                s.when(!shortcut.is_empty(), |s| s.aria_keyshortcuts(shortcut))
+                s.when(!shortcut.is_empty(), |s| {
+                    s.aria_keyshortcuts(words(shortcut))
+                })
             })
             .when(self.view_menu.is_none(), |s| {
                 s.tooltip(tip(if unread {

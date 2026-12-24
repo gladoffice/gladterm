@@ -186,8 +186,11 @@ fn english(text: &str) -> &str {
     known.map_or(text, |(key, _)| shortcut(key))
 }
 
+/// Parts of the texts that name a shortcut.
+const KEYS: [&str; 4] = ["Ctrl", "Strg", "Alt", "Shift"];
+
 fn names_keys(text: &str) -> bool {
-    cfg!(target_os = "macos") && ["Ctrl", "Strg", "Alt"].iter().any(|key| text.contains(key))
+    cfg!(target_os = "macos") && KEYS.iter().any(|key| text.contains(key))
 }
 
 /// Name the keys of a shortcut written in the code the way this system does.
@@ -200,7 +203,7 @@ pub fn shortcut(keys: &'static str) -> &'static str {
     let mut names = NAMES.lock().unwrap();
     names
         .entry(keys)
-        .or_insert_with(|| shortcuts::mac(keys).leak())
+        .or_insert_with(|| shortcuts::label(keys).into_owned().leak())
 }
 
 pub fn msg(key: &str, args: &[&dyn Display]) -> String {
@@ -224,6 +227,39 @@ mod tests {
         }
         let known = "Use Ctrl or Alt with a key.";
         assert_eq!(english(known), shortcut(known));
+    }
+    /// macOS shows symbols in place of these names in every language.
+    #[test]
+    fn translated_shortcuts_become_symbols() {
+        let show = |text: &str| shortcuts::symbols(&shortcuts::sentence(text));
+        for lang in Language::ALL {
+            let Some(catalog) = lang.catalog() else {
+                continue;
+            };
+            assert_eq!(show(&catalog["Ctrl+Shift+E"]), "⇧⌘E");
+            for (key, symbols) in [
+                (
+                    "Only when Send is enabled. Shift+Enter inserts a line break.",
+                    "⇧↩",
+                ),
+                ("Enter to send    ·    Shift Enter for a new line", "⇧↩"),
+                (
+                    "Return to the same live terminal with F6. Shift+F6 sends F6 directly.",
+                    "⇧F6",
+                ),
+                (
+                    "Input contains control characters. Use Ctrl+Shift+V to paste.",
+                    "⇧⌘V",
+                ),
+                (
+                    "Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere.",
+                    "⌥⌦",
+                ),
+            ] {
+                let text = show(&catalog[key]);
+                assert!(text.contains(symbols), "{lang:?}: {text}");
+            }
+        }
     }
     #[test]
     fn locales_follow_system_scripts_and_regions() {

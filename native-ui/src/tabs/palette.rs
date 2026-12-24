@@ -7,7 +7,9 @@ use super::{
 };
 use crate::chat_view::Draft;
 use crate::i18n::{msg, shortcut, tr};
-use crate::platform::shortcuts::{SYSTEM, alt_key, defaults, key_name, ordered};
+use crate::platform::shortcuts::{
+    SYSTEM, alt_key, defaults, key_name, mac_key, ordered, searchable, words,
+};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
@@ -68,6 +70,15 @@ pub(super) fn dashed(key: &str) -> String {
         None => (key, ""),
     };
     keys.replace('+', "-") + plus
+}
+
+/// The label of a key, in symbols on macOS.
+fn shown(key: &str, os: OperatingSystem) -> String {
+    if os == OperatingSystem::Mac {
+        mac_key(key)
+    } else {
+        pretty(key)
+    }
 }
 
 fn pretty(s: &str) -> String {
@@ -268,7 +279,7 @@ impl Bindings {
     fn assigned(&self, key: &str, other: Cmd) -> String {
         msg(
             "{} is assigned to {}. Clear it there first.",
-            &[&pretty(key), &tr(other.spec().title)],
+            &[&shown(key, self.os), &tr(other.spec().title)],
         )
     }
 
@@ -367,7 +378,17 @@ impl Bindings {
     }
 
     fn labels(&self, cmd: Cmd) -> impl Iterator<Item = String> {
-        self.keys(cmd).iter().map(|key| pretty(key))
+        self.keys(cmd).iter().map(|key| shown(key, self.os))
+    }
+
+    /// The first keys of an action, as people may type them in a search.
+    pub(super) fn search_text(&self, cmd: Cmd, count: usize) -> String {
+        let keys = self.keys(cmd).iter().take(count);
+        let texts = keys.map(|key| match self.os {
+            OperatingSystem::Mac => format!("{} {}", searchable(mac_key(key)), pretty(key)),
+            _ => pretty(key),
+        });
+        texts.collect::<Vec<_>>().join(" ")
     }
 
     fn change(&self, cmd: Cmd, change: Change) -> Result<Self> {
@@ -568,6 +589,14 @@ const GUIDE: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The key of a topic. Symbols need no translation.
+fn guide_key(key: &'static str) -> &'static str {
+    match shortcut(key) {
+        same if same == key => shortcut(tr(key)),
+        symbols => symbols,
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Row {
     Command(Cmd),
@@ -641,7 +670,10 @@ impl Palette {
             GUIDE
                 .iter()
                 .enumerate()
-                .filter(|(_, r)| hits(format!("{} {} {}", tr(r.0), shortcut(tr(r.1)), tr(r.2))))
+                .filter(|(_, r)| {
+                    let text = format!("{} {} {}", tr(r.0), guide_key(r.1), tr(r.2));
+                    hits(searchable(text))
+                })
                 .map(|(i, _)| Row::Guide(i))
                 .collect()
         } else {
@@ -653,7 +685,7 @@ impl Palette {
                     hits(format!(
                         "{title} {group} {} {}",
                         s.action.id(),
-                        keys.labels(s.action).collect::<Vec<_>>().join(" ")
+                        keys.search_text(s.action, usize::MAX)
                     ))
                 })
                 .map(|s| Row::Command(s.action));
@@ -893,7 +925,7 @@ impl Palette {
                     (
                         gpui::SharedString::from(tr(title)),
                         "",
-                        vec![shortcut(tr(key)).to_owned()],
+                        vec![guide_key(key).to_owned()],
                         Some(tr(detail)),
                         None,
                         None,
@@ -960,9 +992,11 @@ impl Palette {
                     .role(Role::ListBoxOption)
                     .aria_label(title)
                     .aria_selected(active)
-                    .when(!caps.is_empty(), |d| d.aria_keyshortcuts(caps.join(" ")))
+                    .when(!caps.is_empty(), |d| {
+                        d.aria_keyshortcuts(words(caps.join(" ")))
+                    })
                     .when_some(reason.or(detail), |d, text| {
-                        d.aria_description(text.to_owned())
+                        d.aria_description(words(text.to_owned()))
                     })
                     .flex()
                     .items_center()
@@ -1126,7 +1160,7 @@ impl SettingsWindow {
                     .keys
                     .keys(cmd)
                     .iter()
-                    .map(|key| (key.clone(), pretty(key)))
+                    .map(|key| (key.clone(), shown(key, self.keys.os)))
                     .collect(),
                 selected: 0,
                 change,
@@ -1327,17 +1361,54 @@ mod tests {
                 assert!(!k.modifiers.control || k.modifiers.platform || k.key == "tab");
             }
         }
-        assert_eq!(keys.label(Cmd::NewTab), "Cmd+T");
+        assert_eq!(keys.label(Cmd::NewTab), "⌘T");
         assert_eq!(keys.keys(Cmd::NewTab), ["cmd-t", "cmd-shift-t"]);
         assert!(keys.conflicts().is_empty());
-        assert_eq!(keys.label(Cmd::Settings), "Cmd+,");
+        assert_eq!(keys.label(Cmd::Settings), "⌘,");
         assert_eq!(bound("cmd-shift-t"), Some(Cmd::NewTab));
-        assert_eq!(keys.label(Cmd::Help), "Cmd+?");
+        assert_eq!(keys.label(Cmd::Help), "⌘?");
+        assert_eq!(keys.label(Cmd::Zoom), "⇧⌘↩");
+        assert_eq!(keys.label(Cmd::Next), "⌃⇥");
+        assert_eq!(keys.labels(Cmd::Next).nth(1).unwrap(), "⇧⌘]");
+        assert_eq!(keys.label(Cmd::Fold), "⌥⌘[");
+        assert_eq!(keys.label(Cmd::Fullscreen), "⌃⌘F");
         assert_eq!(bound("cmd-shift-z"), None);
         assert!(keys.check(Cmd::Zoom, "cmd-alt-z").is_ok());
         for reserved in ["cmd-q", "cmd-h", "cmd-alt-d", "cmd-1", "cmd-shift-e", "z"] {
             assert!(keys.check(Cmd::Zoom, reserved).is_err(), "{reserved}");
         }
+    }
+
+    #[test]
+    fn macos_labels_follow_the_order_of_its_menus() {
+        for (key, label) in [
+            ("alt-cmd-shift-ctrl-x", "⌃⌥⇧⌘X"),
+            ("cmd-shift-o", "⇧⌘O"),
+            ("cmd-alt-backspace", "⌥⌘⌫"),
+            ("alt-delete", "⌥⌦"),
+            ("cmd-shift-up", "⇧⌘↑"),
+            ("cmd-pageup", "⌘⇞"),
+            ("shift-home", "⇧↖"),
+            ("cmd-shift-space", "⇧⌘Space"),
+            ("cmd--", "⌘-"),
+            ("cmd-+", "⌘+"),
+            ("cmd-}", "⇧⌘]"),
+            ("f5", "F5"),
+        ] {
+            assert_eq!(shown(key, OperatingSystem::Mac), label);
+        }
+        assert_eq!(shown("ctrl-shift-o", OS), "Ctrl+Shift+O");
+    }
+
+    #[test]
+    fn macos_shortcuts_are_found_by_words_and_symbols() {
+        let keys = Bindings::build(Entries::new(), OperatingSystem::Mac);
+        let text = keys.search_text(Cmd::Zoom, 1).to_lowercase();
+        for query in ["cmd", "command", "shift", "cmd+shift+enter", "⌘", "⇧⌘↩"] {
+            assert!(text.contains(query), "{query}: {text}");
+        }
+        let linux = build(json!({}));
+        assert_eq!(linux.search_text(Cmd::NewTab, 1), "Ctrl+Shift+T");
     }
 
     #[test]

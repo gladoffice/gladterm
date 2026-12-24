@@ -323,7 +323,7 @@ impl Tabs {
                     .child(
                         div()
                             .id("notice-text")
-                            .spoken(label)
+                            .spoken(crate::platform::shortcuts::words(label))
                             .announced(Live::Polite)
                             .flex_1()
                             .min_w_0()

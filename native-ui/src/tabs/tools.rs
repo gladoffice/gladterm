@@ -572,8 +572,9 @@ impl Tabs {
                 }
                 s.when(w.is_a11y_active(), |s| {
                     let shortcut = self.keys.label(Cmd::Tools);
-                    s.aria_expanded(open)
-                        .when(!shortcut.is_empty(), |s| s.aria_keyshortcuts(shortcut))
+                    s.aria_expanded(open).when(!shortcut.is_empty(), |s| {
+                        s.aria_keyshortcuts(crate::platform::shortcuts::words(shortcut))
+                    })
                 })
                 .when(open, |s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
                 .child(crate::icon!("wrench", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))

@@ -1106,7 +1106,9 @@ impl Render for Draft {
                 let caret = Some(buf.head);
                 let text = crate::speech::Text::field(buf.text.input(), caret, buf.selection());
                 s.a11y_synthetic_children(move |tree| text.expose(tree))
-                    .when_some(editor, |s, c| s.aria_placeholder(c.placeholder.clone()))
+                    .when_some(editor, |s, c| {
+                        s.aria_placeholder(crate::platform::shortcuts::words(c.placeholder.clone()))
+                    })
             })
             .when(!self.menu.get(), |s| s.track_focus(&self.focus))
             .track_scroll(&self.scroll)

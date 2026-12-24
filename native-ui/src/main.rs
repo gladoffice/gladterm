@@ -56,7 +56,7 @@ use gpui::{
 use grid::Grid;
 use platform::{
     input::{InputMethod, Switch},
-    shortcuts::switches_chat,
+    shortcuts::{switches_chat, words},
 };
 use speech::Spoken;
 use std::rc::Rc;
@@ -893,7 +893,7 @@ impl Render for Client {
                         })
                         .id("status")
                         .when(self.speech.is_some() && !notice.is_empty(), |s| {
-                            s.spoken(tr(notice).to_owned())
+                            s.spoken(words(tr(notice).to_owned()))
                         })
                         .child(tr(notice).to_owned()),
                 )

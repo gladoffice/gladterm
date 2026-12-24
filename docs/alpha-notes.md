@@ -153,7 +153,7 @@ The release has a disk image for Intel and one for Apple silicon, for macOS 11 o
 - **It is not signed by Apple.** The application is not notarized, so macOS blocks its first launch until you [allow it](macos.md#open-an-application-that-is-not-notarized).
 - **Install with Homebrew.** `brew install --cask gladoffice/tap/gladterm` picks the version for your processor. macOS still blocks the first launch.
 - **It is barely tested.** Automated tests ran only on GitHub's Intel Macs with macOS 15, and one person tried it on macOS 11. The Apple silicon version has never been started on a Mac.
-- **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard).
+- **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard). Menus and hints show shortcuts with the usual Mac symbols, such as ⇧⌘P.
 - **Some features are missing**, such as **Scroll select**, GladTerm Daily, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
 
 ### First Windows preview

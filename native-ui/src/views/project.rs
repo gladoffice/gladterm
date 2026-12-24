@@ -227,7 +227,7 @@ impl Views {
         };
         let button = crate::button::button("project-line", format!("{names}. {hint}"))
             .aria_expanded(open)
-            .aria_keyshortcuts(SHORTCUT)
+            .aria_keyshortcuts(crate::platform::shortcuts::words(shortcut(SHORTCUT)))
             .flex()
             .items_center()
             .justify_center()

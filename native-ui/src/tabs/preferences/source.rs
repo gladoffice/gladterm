@@ -119,7 +119,7 @@ impl Editor {
             .justify_end()
             .child(
                 button(cx, ui, tr("Cancel"))
-                    .tooltip(tip("Esc"))
+                    .tooltip(tip(crate::i18n::shortcut("Esc")))
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.leave_source(false, w, cx);
                     })),

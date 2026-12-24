@@ -1,7 +1,7 @@
 """Stand in for the notifications of a desktop on a private bus.
 
-Prints "ready", then one JSON line per notification. The file "click" in the
-folder makes it click the next one."""
+Prints "ready", then one JSON line per notification and per withdrawal. The file
+"click" in the folder makes it click the next one."""
 
 import json
 import os
@@ -27,14 +27,22 @@ class Notifications(dbus.service.Object):
     @dbus.service.method(NAME, in_signature="susssasa{sv}i", out_signature="u")
     def Notify(self, app, replaces, icon, title, body, actions, hints, timeout):
         self.last += 1
-        print(json.dumps({"title": title, "body": body}), flush=True)
-        if (self.folder / "click").exists():
+        shown = {"id": self.last, "title": title, "body": body}
+        print(json.dumps(shown), flush=True)
+        click = self.folder / "click"
+        if click.exists():
+            click.unlink()
             GLib.timeout_add(200, self.click, self.last)
         return self.last
 
     def click(self, number):
         self.ActionInvoked(number, "default")
         self.NotificationClosed(number, 2)
+
+    @dbus.service.method(NAME, in_signature="u")
+    def CloseNotification(self, number):
+        print(json.dumps({"withdrawn": number}), flush=True)
+        self.NotificationClosed(number, 3)
 
     @dbus.service.method(NAME, out_signature="as")
     def GetCapabilities(self):

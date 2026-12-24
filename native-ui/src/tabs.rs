@@ -351,6 +351,11 @@ impl Tabs {
         tabs.resume.keep_saving(window, cx);
         cx.observe_self(|tabs, cx| tabs.close_program_notices(cx))
             .detach();
+        cx.on_release(|tabs, cx| {
+            tabs.withdraw_messages(cx);
+            tabs.questions.withdraw(cx);
+        })
+        .detach();
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
                 Ok(listener) => tabs.control = Some(listener),
@@ -376,6 +381,7 @@ impl Tabs {
                 let _ = gladterm_control::note_active(number);
             }
             tabs.note_inbox(w, cx);
+            tabs.see_messages(cx);
             tabs.read_visible(cx);
             tabs.changed(
                 "window.focused",

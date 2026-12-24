@@ -7,7 +7,11 @@ use crate::{
     button::{button, ring},
     context_menu::popup,
     i18n::{msg, tr},
-    tabs::preferences::{Control, help_text},
+    platform::notification,
+    tabs::{
+        board::show_in_system,
+        preferences::{Control, help_text},
+    },
     theme::{Preferences, Theme},
 };
 use async_channel::{Receiver, Sender};
@@ -18,8 +22,8 @@ use gladterm_control::{
 };
 use gpui::{
     AsyncWindowContext, Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
-    Role, ScrollHandle, SharedString, Subscription, SystemNotification, WeakEntity, Window, div,
-    prelude::*, px, relative, rgb,
+    Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, div, prelude::*, px,
+    relative, rgb,
 };
 use std::{
     cell::Cell,
@@ -35,7 +39,6 @@ const WAITING: usize = 16;
 /// Characters of the longest command that the card shows. A longer one is
 /// refused: a part would hide something, and all of it would slow down frames.
 const LONGEST: usize = 20_000;
-const TAG: &str = "gladterm-permission";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Choice {
@@ -145,6 +148,8 @@ struct Card {
     reply: Sender<Choice>,
     focus: FocusHandle,
     keyboard: Option<Keyboard>,
+    /// The tag of the notification on the desktop.
+    system: Option<String>,
     /// Without the focus the selection is gone.
     _left: Subscription,
 }
@@ -187,6 +192,13 @@ impl Drop for Turn {
 }
 
 impl Questions {
+    /// Take back the notification on the desktop.
+    pub(in crate::tabs) fn withdraw(&mut self, cx: &mut gpui::App) {
+        if let Some(tag) = self.card.as_mut().and_then(|card| card.system.take()) {
+            notification::withdraw(&tag, cx);
+        }
+    }
+
     /// `None` if too many questions wait already.
     pub(super) fn turn(&self) -> Option<impl Future<Output = Turn> + use<>> {
         if Rc::strong_count(&self.tickets) > WAITING {
@@ -287,19 +299,20 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
         let (reply, answer) = async_channel::bounded(1);
+        let mut system = None;
         if !w.is_window_active() {
             let (title, body) = match &subject {
-                Subject::Permission(question) => {
-                    ("An agent asks for permission", kind(question.level).into())
-                }
-                Subject::Restart { detail, .. } => ("Restart service", detail.clone().into()),
+                Subject::Permission(question) => (
+                    "An agent asks for permission",
+                    kind(question.level).to_owned(),
+                ),
+                Subject::Restart { detail, .. } => ("Restart service", detail.clone()),
             };
-            cx.show_system_notification(SystemNotification {
-                tag: TAG.into(),
-                title: tr(title).into(),
-                body,
-                actions: vec![],
-            });
+            // Each window can have a question.
+            let window = w.window_handle().window_id().as_u64();
+            let tag = format!("gladterm-permission-{window}");
+            show_in_system(tag.clone(), tr(title).into(), body, cx);
+            system = Some(tag);
         }
         let focus = cx.focus_handle();
         let left = cx.on_focus_out(&focus, w, |tabs, _, w, _| {
@@ -324,6 +337,7 @@ impl Tabs {
             reply,
             focus,
             keyboard: None,
+            system,
             _left: left,
         });
         cx.notify();
@@ -341,8 +355,8 @@ impl Tabs {
             if self.leave_question(w, cx) {
                 self.questions.gone = Some(Instant::now());
             }
+            self.questions.withdraw(cx);
             self.questions.card = None;
-            cx.dismiss_system_notification(TAG).detach();
             cx.notify();
         }
     }
@@ -489,6 +503,7 @@ impl Tabs {
             return;
         }
         self.leave_question(w, cx);
+        self.questions.withdraw(cx);
         let Some(card) = self.questions.card.take() else {
             return;
         };
@@ -512,7 +527,6 @@ impl Tabs {
             }
         }
         let _ = card.reply.try_send(choice);
-        cx.dismiss_system_notification(TAG).detach();
         cx.notify();
     }
 

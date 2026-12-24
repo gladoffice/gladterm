@@ -15,6 +15,8 @@ pub mod local;
 pub mod log;
 #[cfg(target_os = "macos")]
 pub mod menu;
+#[cfg_attr(not(target_os = "linux"), path = "notification/gpui.rs")]
+pub mod notification;
 #[cfg(target_os = "macos")]
 mod oldest;
 #[cfg_attr(target_os = "macos", path = "portal/macos.rs")]

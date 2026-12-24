@@ -7,6 +7,7 @@ use super::{
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
+    platform::notification,
     theme::{Color, Theme, UiColors},
     wire,
 };
@@ -83,9 +84,17 @@ pub(super) struct Message {
     pub title: String,
     pub text: Option<String>,
     pub urgency: Urgency,
+    /// The desktop can still show it.
+    system: bool,
 }
 
 impl Message {
+    fn withdraw(&mut self, cx: &mut App) {
+        if std::mem::take(&mut self.system) {
+            notification::withdraw(&format!("{TAG}{}", self.number), cx);
+        }
+    }
+
     /// Who sent it. This line is always there, so that a program cannot pass its
     /// text off as a question of GladTerm.
     pub fn origin(&self) -> String {
@@ -385,6 +394,7 @@ impl Tabs {
         if !self.drawn {
             return;
         }
+        self.see_messages(cx);
         let watched = self.watched(cx);
         let visible = self.board_visible();
         if let (Some(b), Some((path, instance, _))) = (&mut self.board, &watched)
@@ -495,30 +505,68 @@ impl Tabs {
         if !self.focused {
             return;
         }
-        let seen = if self.tool_visible(&Item::Inbox) {
-            vec![]
+        let alerts = self.board.as_ref().map(|board| &board.feed);
+        let seen: Vec<_> = if self.tool_visible(&Item::Inbox) {
+            let messages = self.messages.list.iter().filter(|m| !m.read);
+            let alerts = alerts.into_iter().flat_map(|feed| &feed.alerts);
+            let alerts = alerts.filter(|a| !a.read).map(|a| a.number);
+            messages.map(|m| m.number).chain(alerts).collect()
         } else {
             let Some(board) = &self.board else { return };
-            let seen = board
+            board
                 .feed
-                .unread_of(&self.shown_sessions(&board.instance, cx));
-            if seen.is_empty() {
-                return;
-            }
-            seen
+                .unread_of(&self.shown_sessions(&board.instance, cx))
         };
-        if !self.mark_notifications_read(&seen, cx).is_empty() {
+        if !seen.is_empty() && !self.mark_notifications_read(&seen, cx).is_empty() {
             cx.notify();
         }
     }
 
+    /// The user turned to this window or to other panes in it. The desktop need
+    /// not point there any longer. What a program says about its own terminal is
+    /// now read. Another message can say something that is not on screen.
+    pub(super) fn see_messages(&mut self, cx: &mut Context<Self>) {
+        if !self.focused || self.messages.list.is_empty() {
+            return;
+        }
+        let inbox = self.tool_visible(&Item::Inbox);
+        let mut terminals = Vec::new();
+        let mut sessions = Vec::new();
+        for (key, page) in self.pages.iter().filter(|(key, _)| self.pane_visible(*key)) {
+            terminals.extend(self.local_terminal(*key, cx));
+            let page = page.read(cx);
+            sessions.push((page.route.path(), page.view.id));
+        }
+        let read = self.program_notices.messages_of(&sessions);
+        let seen = |message: &Message| match &message.terminal {
+            Some(terminal) => terminals.contains(terminal),
+            None => self.pane_visible(message.pane),
+        };
+        let seen: Vec<_> = self
+            .messages
+            .list
+            .iter()
+            .map(|message| inbox || seen(message))
+            .collect();
+        for (message, _) in self.messages.list.iter_mut().zip(seen).filter(|(_, s)| *s) {
+            message.withdraw(cx);
+        }
+        if !read.is_empty() && !self.mark_notifications_read(&read, cx).is_empty() {
+            cx.notify();
+        }
+    }
+
+    /// Whether the center of this window shows the pane.
+    fn pane_visible(&self, key: u64) -> bool {
+        self.groups
+            .get(self.group)
+            .is_some_and(|group| group.tree.visible(key))
+            && self.zoomed.is_none_or(|z| z == key)
+    }
+
     /// The sessions of a service that are on screen in this window.
     fn shown_sessions(&self, instance: &str, cx: &App) -> Vec<u64> {
-        let Some(group) = self.groups.get(self.group) else {
-            return vec![];
-        };
-        let shown = |key| group.tree.visible(key) && self.zoomed.is_none_or(|z| z == key);
-        let pages = self.pages.iter().filter(|(key, _)| shown(*key));
+        let pages = self.pages.iter().filter(|(key, _)| self.pane_visible(*key));
         let views = pages.map(|(_, page)| &page.read(cx).view);
         let own = views.filter(|view| view.instance == instance);
         own.map(|view| view.id).collect()
@@ -816,7 +864,7 @@ impl Tabs {
             sender.is_some_and(|terminal| self.messages.muted.contains(&terminal))
         });
         let number = next_number();
-        let message = Message {
+        let mut message = Message {
             number,
             time: events::now(),
             read: muted || self.tool_visible(&Item::Inbox),
@@ -826,6 +874,7 @@ impl Tabs {
             title,
             text,
             urgency,
+            system: false,
         };
         self.changed("notification.added", || {
             let text = match &message.text {
@@ -845,10 +894,17 @@ impl Tabs {
                 Urgency::Critical => true,
             };
         if system {
-            show_in_system(&message, cx);
+            message.system = true;
+            let title = format!("{} · {}", message.origin(), message.title);
+            let text = message.text.clone().unwrap_or_default();
+            show_in_system(format!("{TAG}{number}"), title, text, cx);
         }
         self.messages.list.push_front(message);
-        self.messages.list.truncate(KEPT);
+        if self.messages.list.len() > KEPT
+            && let Some(mut old) = self.messages.list.pop_back()
+        {
+            old.withdraw(cx);
+        }
         cx.notify();
         Ok((number, shown, system))
     }
@@ -884,7 +940,12 @@ impl Tabs {
         let mut changed = Vec::new();
         let wanted = |number| numbers.is_empty() || numbers.contains(&number);
         for message in &mut self.messages.list {
-            if !message.read && wanted(message.number) {
+            if !wanted(message.number) {
+                continue;
+            }
+            // One that arrived in a visible Inbox was read from the start.
+            message.withdraw(cx);
+            if !message.read {
                 message.read = true;
                 changed.push(message.number);
             }
@@ -904,6 +965,13 @@ impl Tabs {
             self.changed("notification.read", || json!({"ids":changed}));
         }
         changed
+    }
+
+    /// The window closes, and its messages with it.
+    pub(super) fn withdraw_messages(&mut self, cx: &mut App) {
+        for message in &mut self.messages.list {
+            message.withdraw(cx);
+        }
     }
 
     /// Without numbers: all of them. Returns those that existed.
@@ -1082,48 +1150,37 @@ impl Tabs {
 
 const TAG: &str = "gladterm-message-";
 
-fn show_in_system(message: &Message, cx: &App) {
-    // Installing it again replaces the same handler.
-    cx.on_system_notification_response(|response, cx| {
-        let Some(number) = response
-            .tag
-            .strip_prefix(TAG)
-            .and_then(|number| number.parse().ok())
-        else {
-            return;
-        };
-        for window in cx.windows() {
-            let Some(window) = window.downcast::<Tabs>() else {
-                continue;
-            };
-            let found = window.update(cx, |tabs, w, cx| {
-                let found = tabs.messages.list.iter().any(|m| m.number == number);
-                if found {
-                    w.activate_window();
-                    tabs.open_message(number, w, cx);
-                }
-                found
-            });
-            if matches!(found, Ok(true)) {
-                break;
-            }
-        }
-    });
-    let body = message.text.clone().unwrap_or_default();
-    cx.show_system_notification(SystemNotification {
-        tag: format!("{TAG}{}", message.number).into(),
-        title: format!("{} · {}", message.origin(), message.title).into(),
-        // Linux desktops read markup in the body, including links.
-        body: if cfg!(target_os = "linux") {
-            body.replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-        } else {
-            body
-        }
-        .into(),
+/// Show something on the desktop. A click opens the message with this tag.
+pub(super) fn show_in_system(tag: String, title: String, body: String, cx: &mut App) {
+    let notification = SystemNotification {
+        tag: tag.into(),
+        title: title.into(),
+        body: body.into(),
         actions: vec![],
-    });
+    };
+    notification::show(notification, open_from_system, cx);
+}
+
+fn open_from_system(tag: &str, cx: &mut App) {
+    let Some(number) = tag.strip_prefix(TAG).and_then(|n| n.parse().ok()) else {
+        return;
+    };
+    for window in cx.windows() {
+        let Some(window) = window.downcast::<Tabs>() else {
+            continue;
+        };
+        let found = window.update(cx, |tabs, w, cx| {
+            let found = tabs.messages.list.iter().any(|m| m.number == number);
+            if found {
+                w.activate_window();
+                tabs.open_message(number, w, cx);
+            }
+            found
+        });
+        if matches!(found, Ok(true)) {
+            break;
+        }
+    }
 }
 
 #[cfg(test)]

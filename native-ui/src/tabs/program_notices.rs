@@ -59,6 +59,12 @@ impl ProgramNotices {
         let i = self.shown.iter().position(own)?;
         Some(self.shown.swap_remove(i))
     }
+
+    /// The messages from these terminals, given as path and session.
+    pub(super) fn messages_of(&self, terminals: &[(&str, u64)]) -> Vec<u64> {
+        let from = |s: &&Shown| terminals.contains(&(s.path.as_str(), s.session));
+        self.shown.iter().filter(from).map(|s| s.message).collect()
+    }
 }
 
 impl Tabs {
@@ -279,5 +285,6 @@ mod tests {
         assert!(notices.take("a", 1, 2).is_none());
         assert_eq!(notices.take("a", 2, 1).unwrap().message, 12);
         assert_eq!(notices.shown.len(), 2);
+        assert_eq!(notices.messages_of(&[("b", 1), ("a", 2)]), [11]);
     }
 }

@@ -15,11 +15,13 @@ from tools import BUS
 
 DESKTOP = HOME / "desktop"
 SHOWN = Queue()
+WITHDRAWN = set()
 
 
 @contextmanager
 def desktop():
-    """Notifications of a desktop on a private bus. SHOWN gets each of them."""
+    """Notifications of a desktop on a private bus. SHOWN gets each of them,
+    WITHDRAWN the number of each that GladTerm takes back."""
     DESKTOP.mkdir()
     config = DESKTOP / "bus.conf"
     config.write_text(BUS.format(DESKTOP))
@@ -44,7 +46,11 @@ def desktop():
 
                     def read():
                         for line in service.stdout:
-                            SHOWN.put(json.loads(line))
+                            event = json.loads(line)
+                            if "withdrawn" in event:
+                                WITHDRAWN.add(event["withdrawn"])
+                            else:
+                                SHOWN.put(event)
 
                     Thread(target=read, daemon=True).start()
                     yield
@@ -59,6 +65,49 @@ def nothing_shown():
         raise AssertionError(SHOWN.get(timeout=1))
     except Empty:
         pass
+
+
+def withdrawals(cli, first, second):
+    """What the user has seen or removed leaves the desktop too."""
+
+    def show(title):
+        args = ("--pane", first, "--urgency", "critical")
+        entry = cli.json("notification", "show", title, *args)["id"]
+        return entry, SHOWN.get(timeout=10)["id"]
+
+    def gone(shown):
+        wait("withdrawn", lambda: shown in WITHDRAWN)
+
+    assert cli.active() == second
+    read, on_desktop = show("Read")
+    kept, also_on_desktop = show("Kept")
+    cli.text("notification", "mark-read", read)
+    gone(on_desktop)
+    assert also_on_desktop not in WITHDRAWN
+    cli.text("notification", "clear", kept)
+    gone(also_on_desktop)
+
+    # The terminal shows nothing of this message, so the Inbox keeps it unread.
+    unread, on_desktop = show("Look")
+    cli.text("cli", "activate-pane", "--pane-id", first)
+    gone(on_desktop)
+    entries = cli.json("notification", "list", "--unread")["notifications"]
+    assert unread in [entry["id"] for entry in entries]
+    cli.text("cli", "activate-pane", "--pane-id", second)
+    cli.text("notification", "clear")
+
+
+def permission(cli, agent):
+    """The question of a window in the background, until it has an answer."""
+    assert x("getwindowfocus") != cli.wid
+    base = agent.start("pane", "list", "--window", cli.window, "--json")
+    shown = SHOWN.get(timeout=10)
+    assert shown["title"] == "An agent asks for permission"
+    x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid, "sleep", 1)
+    assert shown["id"] not in WITHDRAWN
+    x("key", "ctrl+alt+g", "Return")
+    assert agent.finish(base)[0] == DENIED
+    wait("withdrawn", lambda: shown["id"] in WITHDRAWN)
 
 
 def inbox_of_another_window(cli):
@@ -175,8 +224,10 @@ def exercise(cli):
     (DESKTOP / "click").touch()
     cli.text("notification", "show", "Go", "--pane", first, "--urgency", "critical")
     wait("pane of the clicked notification", lambda: cli.active() == first)
+    assert SHOWN.get(timeout=10)["title"].endswith(" · Go")
     cli.text("cli", "activate-pane", "--pane-id", second)
     cli.text("notification", "clear")
+    withdrawals(cli, first, second)
 
     # A question of an agent arrives without an open Inbox. No window shows it.
     asking = cli.api.call(
@@ -210,6 +261,7 @@ def exercise(cli):
     click(90, 150)
     wait("pane of the message", lambda: cli.active() == first)
     inbox_of_another_window(cli)
+    permission(cli, agent)
 
 
 if __name__ == "__main__":

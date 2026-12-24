@@ -92,6 +92,12 @@ def exercise(cli):
     send("i=6:o=invisible;Now")
     wait("a tab in the background", lambda: texts() == [("Now", None)])
 
+    # Looking at the terminal is enough to read what its program said.
+    assert not inbox()[0]["read"]
+    cli.text("cli", "activate-pane", "--pane-id", pane)
+    wait("read in the terminal", lambda: inbox()[0]["read"])
+    cli.text("cli", "activate-pane", "--pane-id", first)
+
     # Nothing pops up for a muted terminal.
     cli.text("notification", "mute", "--pane", pane)
     send("i=7;Quiet")

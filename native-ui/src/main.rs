@@ -971,7 +971,9 @@ fn run() -> Result<()> {
     #[cfg(target_os = "linux")]
     if path == "--notify" {
         let message = args.next().context(usage)?;
-        return Ok(async_io::block_on(platform::portal::notify(&message))?);
+        return Ok(async_io::block_on(platform::notification::notify(
+            &message,
+        ))?);
     }
     if path == views::CHECK_SVG {
         return views::check_svg();

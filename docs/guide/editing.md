@@ -36,6 +36,6 @@ Folding works without a language server:
 
 Up and Down skip hidden lines. Selecting across a folded block includes its contents when you copy, replace or delete the selection.
 
-Find and Go to Line open a block when the caret moves inside it. Editing a header or a hidden line opens its block. Other folds stay when you type, undo, redo, save, load the file again or change it in another view. At a fold boundary, Delete or Backspace reveals the hidden line break before you can remove it. Several edits at once can open the blocks between them. Folding is local to this view, ends when you close the file and never changes the saved text.
+Find and Go to Line open a block when the caret moves inside it. Editing a header or a hidden line opens its block. Other folds stay when you type, undo, redo, save or edit in another view, and when the file changes on disk. **Discard** and loading the file again open all blocks. At a fold boundary, Delete or Backspace reveals the hidden line break before you can remove it. Several edits at once can open the blocks between them. Folding is local to this view, ends when you close the file and never changes the saved text.
 
 From the command line, use `gladterm editor fold` and `gladterm editor unfold` with a line number or `--all`, or `gladterm editor fold --level 2`.

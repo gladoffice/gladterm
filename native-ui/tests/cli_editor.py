@@ -92,9 +92,11 @@ def exercise(cli):
     cli.fails(FAILED, "editor", "unfold", 1, "--file", c)
     cli.fails(USAGE, "editor", "fold", 1, "--all", "--file", c)
     cli.fails(USAGE, "editor", "fold", "--level", 0, "--file", c)
-    # Reading the file again keeps the fold.
+    # The Editor checks a file that it shows again. A change on disk keeps the fold.
+    lines = document["lines"]
     c.write_text("new\n" + text)
-    cli.json("editor", "revert", c)
+    cli.json("editor", "show", a)
+    wait("new text", lambda: cli.json("editor", "show", c)["lines"] == lines + 1)
     assert cli.json("editor", "show", c)["folds"] == 1
     cli.text("editor", "close", c)
 

@@ -28,12 +28,10 @@ def exercise(api, wid):
         x("key", "ctrl+shift+t")
         title(wid, f"Session {sid}")
 
-    def sessions_beside_blank_workspace():
-        image = screen()
-        return (
-            image.crop((410, 95, 900, 815)).getcolors(1) is not None
-            and image.crop((15, 95, 350, 815)).getcolors(1) is None
-        )
+    def tools_beside_start_page():
+        # The logo of the start page moves right, beside the tools.
+        smile = count((255, 90, 95), (400, 340, 900, 440)) > 60
+        return smile and screen().crop((15, 95, 250, 815)).getcolors(1) is None
 
     def empty_workspace():
         welcome(wid)
@@ -129,8 +127,8 @@ def exercise(api, wid):
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     wait(
-        "Sessions on the left beside a blank workspace",
-        sessions_beside_blank_workspace,
+        "Sessions on the left beside the start page",
+        tools_beside_start_page,
     )
     attached()
     before = {s["pid"] for s in api.call("list")["sessions"]}
@@ -178,7 +176,7 @@ def exercise(api, wid):
     x("key", "ctrl+shift+w")
     empty_workspace()
     click(545, 469)  # Show sidebar
-    wait("sidebar hides the welcome screen", sessions_beside_blank_workspace)
+    wait("sidebar beside the start page", tools_beside_start_page)
     wait("Files selected first", lambda: screen().getpixel((24, 85))[2] > 220)
     x("key", "ctrl+l", "ctrl+c")
     wait("fixed root without a terminal", lambda: clipboard() == "/")
@@ -197,8 +195,8 @@ def exercise(api, wid):
         lambda: screen().crop((82, 56, 128, 86)).getcolors(1),
     )
     wait(
-        "one pinned tool still hides the welcome screen",
-        sessions_beside_blank_workspace,
+        "one pinned tool beside the start page",
+        tools_beside_start_page,
     )
     click(362, 68)
     empty_workspace()

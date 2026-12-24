@@ -57,7 +57,7 @@ class ViewPictures(ProjectDesktop):
             wait("history", lambda: text_at((10, 738, 215, 783)))
             click(96, 709)
             wait("patch", committed_row)
-            diff = self.save("git", "Down")
+            diff = self.save("git")
             self.assertGreater(diff.height, LINES * 12)
             click(380, 380)
 

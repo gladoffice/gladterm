@@ -12,7 +12,6 @@ import classic
 import flow
 from editor import clipboard
 from flow import (
-    CLI,
     RESULTS,
     Desktop,
     capture,
@@ -260,12 +259,6 @@ class Daily(Desktop):
             x("key", "Return")
             wait("only first PTY", lambda: "\n204\n" in self.raw())
             self.assertNotIn("51*4", str(other()))
-        config.write_text('{"font_size": 0}')
-        result = sp.run(
-            [*CLI, "attach", str(self.sid)], check=False, capture_output=True, timeout=5
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b"font_size", result.stderr)
 
 
 if __name__ == "__main__":

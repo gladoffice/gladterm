@@ -149,6 +149,10 @@ def exercise(api):
         config.write_text('{"font_size": 22}')
         wait("the corrected settings", lambda: frame(7)["cols"] < before)
         close(wid)
+    config.write_text('{"font_size": 0}')
+    with window() as wid:
+        wait("a window despite an impossible size", lambda: attached() == {7})
+        close(wid)
     config.write_text('{"font_size": 22, "future": 1}')
     with window() as wid:
         wait("a window with newer settings", lambda: attached() == {7})

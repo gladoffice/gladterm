@@ -1807,7 +1807,7 @@ mod tests {
                     // The user leaves Chat before the screen arrives.
                     drop(waiting);
                     if again {
-                        let (done, waiting) = async_channel::bounded(1);
+                        let (done, waiting) = async_channel::bounded::<Response>(1);
                         tx.try_send((prompt(), Some(done))).unwrap();
                         let mut busy = BufReader::new(service.accept().await.unwrap());
                         busy.read_line(&mut packet).await.unwrap();

@@ -146,7 +146,7 @@ impl SessionState {
 
     /// The search fields keep their placeholder, so a new language replaces it.
     pub fn translate(&self, cx: &mut gpui::App) {
-        for s in &self.view {
+        if let Some(s) = &self.view {
             s.picker.translate(cx);
             s.parked.values().for_each(|p| p.translate(cx));
         }

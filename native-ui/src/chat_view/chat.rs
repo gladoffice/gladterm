@@ -404,6 +404,7 @@ impl ChatView {
                 .flex()
                 .flex_wrap()
                 .items_center()
+                .content_center()
                 .when(align == Alignment::Center, |s| s.justify_center())
                 .when(align == Alignment::Right, |s| s.justify_end())
                 .px_3()
@@ -413,30 +414,42 @@ impl ChatView {
                 if range.is_empty() {
                     continue;
                 }
-                let selected = self
-                    .selection
-                    .as_ref()
-                    .map_or(0..0, |s| s.within(row, range.clone()));
-                let shaped = super::paint::fragment(
-                    &b.text,
-                    range.clone(),
-                    marks,
-                    selected,
-                    surface.is_light(),
-                    false,
-                    None,
-                );
-                spans.push((range.start, shaped.layout().clone()));
-                let item = div()
-                    .min_w_0()
-                    .max_w_full()
-                    .whitespace_normal()
-                    .child(shaped);
-                cell = if matches!(kind, super::Fragment::Link(_)) {
-                    self.link(row, cell, item, range, surface.is_light(), cx)
-                } else {
-                    cell.child(item)
-                };
+                let mut from = range.start;
+                for (n, line) in b.text[range].split('\n').enumerate() {
+                    let range = from..from + line.len();
+                    from = range.end + 1;
+                    if n > 0 {
+                        // Takes a whole row, so that the next text starts below it.
+                        cell = cell.child(div().w_full().h(px(0.)));
+                    }
+                    if range.is_empty() {
+                        continue;
+                    }
+                    let selected = self
+                        .selection
+                        .as_ref()
+                        .map_or(0..0, |s| s.within(row, range.clone()));
+                    let shaped = super::paint::fragment(
+                        &b.text,
+                        range.clone(),
+                        marks,
+                        selected,
+                        surface.is_light(),
+                        false,
+                        None,
+                    );
+                    spans.push((range.start, shaped.layout().clone()));
+                    let item = div()
+                        .min_w_0()
+                        .max_w_full()
+                        .whitespace_normal()
+                        .child(shaped);
+                    cell = if matches!(kind, super::Fragment::Link(_)) {
+                        self.link(row, cell, item, range, surface.is_light(), cx)
+                    } else {
+                        cell.child(item)
+                    };
+                }
             }
             cells = cells.child(cell);
             start = end + 1;

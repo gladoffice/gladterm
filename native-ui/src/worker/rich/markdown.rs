@@ -260,6 +260,15 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     })
 }
 
+fn line_break(tag: &str) -> bool {
+    tag.strip_prefix('<')
+        .and_then(|tag| tag.strip_suffix('>'))
+        .is_some_and(|tag| {
+            let name = tag.trim_end().trim_end_matches('/').trim_end();
+            name.eq_ignore_ascii_case("br")
+        })
+}
+
 // GFM tables span multiple source lines. Keep their source rows, including
 // the separator, so whole-message copy and selection have stable coordinates.
 pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
@@ -327,6 +336,10 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                         row.spans.push((offset..text.len(), Ink::Inline(ink)));
                     }
                 }
+                // A cell has no other way to start a new line. All other HTML
+                // stays visible as it was written.
+                Event::InlineHtml(s) if line_break(&s) => text.push('\n'),
+                Event::InlineHtml(s) => text.push_str(&s),
                 Event::Start(Tag::Link {
                     link_type: LinkType::Inline,
                     dest_url,
@@ -352,7 +365,9 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                     // Allocate more room to addresses than to short labels,
                     // while keeping one long value from squeezing every peer.
                     for (width, cell) in widths.iter_mut().zip(text.split('\t')) {
-                        let n = unicode_width::UnicodeWidthStr::width(cell);
+                        let lines = cell.split('\n');
+                        let lines = lines.map(unicode_width::UnicodeWidthStr::width);
+                        let n = lines.max().unwrap_or(0);
                         *width = (*width).max(n.min(32) as u8);
                     }
                     row.display = Some(Box::new(Block {

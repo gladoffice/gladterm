@@ -27,7 +27,7 @@ use gpui::{
     KeyDownEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
 };
-use std::{ops::Range, rc::Rc};
+use std::{borrow::Cow, ops::Range, rc::Rc};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 // Persian words and combined emoji need these between two characters.
@@ -299,7 +299,7 @@ impl Selection {
         }
         let start = self.anchor.0.min(self.head.0);
         let end = self.anchor.0.max(self.head.0);
-        let mut parts: Vec<(Option<usize>, Vec<&str>)> = Vec::new();
+        let mut parts: Vec<(Option<usize>, Vec<Cow<str>>)> = Vec::new();
         for row in start..=end {
             let Row::Text { section, .. } = layout.row(row) else {
                 continue;
@@ -311,7 +311,11 @@ impl Selection {
             if block.style == "separator" || outside {
                 continue;
             }
-            let line = &block.text[range];
+            let mut line = Cow::from(&block.text[range]);
+            // A row of a table stays one line, also with line breaks in a cell.
+            if block.style.starts_with("table") && line.contains('\n') {
+                line = line.replace('\n', " ").into();
+            }
             match parts.last_mut() {
                 Some((last, lines)) if *last == section => lines.push(line),
                 _ => parts.push((section, vec![line])),
@@ -1465,7 +1469,7 @@ mod tests {
         let lines = [
             ("名称\t状态", "table-head"),
             ("", "separator"),
-            ("PTY\t已连接", "table"),
+            ("PTY\nTTY\t已连接", "table"),
         ]
         .map(|(text, style)| Line {
             display: Some(Box::new(block(text, style))),
@@ -1478,7 +1482,7 @@ mod tests {
         };
         assert_eq!(
             selected.text(&blocks, &layout, None),
-            "名称\t状态\nPTY\t已连接\n\n备注"
+            "名称\t状态\nPTY TTY\t已连接\n\n备注"
         );
         assert_eq!(
             selected.text(&blocks, &Layout::default(), None),

@@ -18,7 +18,8 @@ use std::collections::HashSet;
 
 mod filter;
 
-pub(super) fn session_title(id: u64) -> String {
+/// The tab of a session says PTY and its number, so the name has both words.
+pub(in crate::tabs) fn session_title(id: u64) -> String {
     msg("Session {}", &[&format!("(PTY) {id}")])
 }
 

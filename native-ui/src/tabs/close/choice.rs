@@ -1,5 +1,5 @@
 //! Window close and tab close share the prompt but remember separate choices.
-use super::{HashSet, Mode, Panel, Tabs, background::Background, session_label, tr};
+use super::{HashSet, Mode, Panel, Tabs, background::Background, session_label, session_title, tr};
 use crate::{
     i18n::msg,
     tabs::picker,
@@ -51,6 +51,7 @@ pub(in crate::tabs) struct Choice {
     include_background: bool,
     remember: bool,
     automatic: bool,
+    quitting: bool,
     risks: Vec<String>,
     focus: Action,
 }
@@ -69,6 +70,7 @@ impl Choice {
             return "GladTerm · End session";
         }
         match self.scope {
+            Scope::Window if self.quitting => "Quit GladTerm",
             Scope::Window => "GladTerm · Close window",
             Scope::Tab => "GladTerm · Close tab",
             Scope::Tabs => "GladTerm · Close tabs",
@@ -128,6 +130,7 @@ impl Tabs {
             include_background: true,
             remember: false,
             automatic,
+            quitting: self.quitting,
             risks: Vec::new(),
             focus: if automatic {
                 Action::Cancel
@@ -351,6 +354,7 @@ impl Tabs {
             }
         } else {
             match choice.scope {
+                Scope::Window if choice.quitting => "Quit GladTerm",
                 Scope::Window => "Close window?",
                 Scope::Tab => "Close tab?",
                 Scope::Pane => "Close pane?",
@@ -378,7 +382,7 @@ impl Tabs {
                 };
                 msg(
                     "Session {} will continue running in the background. You can reconnect to it from the Sessions pane.",
-                    &[&id],
+                    &[&format_args!("(PTY) {id}")],
                 )
             } else {
                 msg(
@@ -415,7 +419,7 @@ impl Tabs {
             let ids = group
                 .ids
                 .iter()
-                .map(|id| msg("Session {}", &[id]))
+                .map(|id| session_title(*id))
                 .collect::<Vec<_>>()
                 .join(", ");
             content = content
@@ -455,7 +459,7 @@ impl Tabs {
                     let program = target
                         .as_ref()
                         .map_or(tr("Status unknown"), |t| t.program.as_str());
-                    div().child(format!("{} · {program}", msg("Session {}", &[id])))
+                    div().child(format!("{} · {program}", session_title(*id)))
                 }));
         }
         let control = |action, label| {

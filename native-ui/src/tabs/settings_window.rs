@@ -158,7 +158,7 @@ impl Tabs {
             for window in cx.windows() {
                 if let Some(main) = window.downcast::<Self>() {
                     let _ = main.update(cx, |tabs, w, cx| {
-                        if tabs.should_close(w, cx) {
+                        if tabs.should_quit(w, cx) {
                             w.remove_window();
                         } else {
                             // The Dock can ask while another application is active.

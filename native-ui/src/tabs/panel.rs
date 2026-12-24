@@ -12,6 +12,7 @@ use gpui::{
     Context, Div, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px, rgb,
 };
 use sessions::Picker;
+pub(super) use sessions::session_title;
 
 pub(super) enum Panel {
     ViewError(String),
@@ -258,6 +259,18 @@ impl Tabs {
     }
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.quitting = false;
+        self.check_close(window, cx)
+    }
+
+    /// The same for the command that quits, which the questions then name.
+    #[cfg(target_os = "macos")]
+    pub(super) fn should_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.quitting = true;
+        self.check_close(window, cx)
+    }
+
+    fn check_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.dialog.is_some()
             || matches!(
                 self.panel,
@@ -322,7 +335,7 @@ impl Tabs {
     ) {
         if matches!(self.panel, Some(Panel::Closing)) {
             self.panel = None;
-            if self.should_close(window, cx) {
+            if self.check_close(window, cx) {
                 window.remove_window();
             } else if self.panel.is_none() && self.dialog.is_none() {
                 self.show(window, cx);

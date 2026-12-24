@@ -146,6 +146,12 @@ struct Folder {
     file: Option<PathBuf>,
 }
 
+/// The path in an address field. Copied text often has spaces or a line break
+/// around it. A field that nobody changed keeps a name that ends in a space.
+fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
+    Path::new(if text == shown { text } else { text.trim() })
+}
+
 fn read_folder(path: PathBuf) -> Result<Folder, String> {
     let mut root = path
         .canonicalize()
@@ -215,15 +221,17 @@ impl Views {
 
     pub(super) fn restore_file_address(&mut self, cx: &mut Context<Self>) {
         self.nav.file_error = None;
-        self.nav.file_address.update(cx, |field, cx| {
-            field.set_text(
-                self.file
-                    .as_deref()
-                    .map(super::display_path)
-                    .unwrap_or_default(),
-                cx,
-            )
-        });
+        let text = self.shown_file();
+        self.nav
+            .file_address
+            .update(cx, |field, cx| field.set_text(text, cx));
+    }
+
+    fn shown_file(&self) -> String {
+        self.file
+            .as_deref()
+            .map(super::display_path)
+            .unwrap_or_default()
     }
 
     pub(crate) fn editor_composing(&self, cx: &App) -> bool {
@@ -271,10 +279,11 @@ impl Views {
                 }
                 "enter" if event.is_held => {}
                 "enter" => {
-                    if field.text().is_empty() {
+                    let path = typed(field.text(), &self.shown_file());
+                    if path.as_os_str().is_empty() {
                         self.nav.file_error = Some(tr("Enter a file path.").into());
                     } else {
-                        match resolve(&self.root, Path::new(field.text())) {
+                        match resolve(&self.root, path) {
                             Ok(path) => self.visit_folder(path, Visit::File, cx),
                             Err(error) => self.nav.file_error = Some(error),
                         }
@@ -670,7 +679,8 @@ impl Views {
             cx.emit(ReturnFocus);
         } else if k.modifiers == Modifiers::default() && key == "enter" {
             if !e.is_held {
-                match resolve(&self.root, Path::new(field.text())) {
+                let path = typed(field.text(), &self.root.to_string_lossy());
+                match resolve(&self.root, path) {
                     Ok(path) => self.navigate(path, cx),
                     Err(error) => {
                         self.notice = Some(error);
@@ -802,6 +812,13 @@ mod tests {
         );
         assert_eq!(resolve(root, Path::new("/tmp")).unwrap(), Path::new("/tmp"));
         assert!(resolve(root, Path::new("")).is_err());
+    }
+
+    #[test]
+    fn spaces_around_a_typed_path_are_ignored() {
+        assert_eq!(typed(" ~/my src\n", "/work"), Path::new("~/my src"));
+        assert_eq!(typed(" \t", "/work"), Path::new(""));
+        assert_eq!(typed("/work ", "/work "), Path::new("/work "));
     }
 
     #[test]

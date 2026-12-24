@@ -837,7 +837,7 @@ class FileEdit(ProjectDesktop):
             self.edit_code()
             paste("fn pending() {}")
             keys("ctrl+l")
-            paste("src/z.bin")
+            paste("  src/z.bin ")
             keys("Return")
             wait(
                 "binary opened without navigating the separate Files pane",

@@ -143,6 +143,14 @@ impl SessionState {
         self.view.as_ref()?.active
     }
 
+    /// The search fields keep their placeholder, so a new language replaces it.
+    pub fn translate(&self, cx: &mut gpui::App) {
+        for s in &self.view {
+            s.picker.translate(cx);
+            s.parked.values().for_each(|p| p.translate(cx));
+        }
+    }
+
     pub fn composing(&self, cx: &gpui::App) -> bool {
         self.view
             .as_ref()

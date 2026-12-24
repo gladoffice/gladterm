@@ -787,15 +787,40 @@ pub mod batch {
         if target.contains('%') {
             return None;
         }
-        let before = before.trim_end();
+        let before = before.trim();
         let runs_node = before.ends_with("\"%_prog%\"");
         if runs_node && !text.contains("SET \"_prog=node\"") {
             return None;
         }
         // Anything else before the target, such as an option of Node.js, needs
-        // the original launcher.
-        (runs_node || before.is_empty() || before.ends_with(['&', '@']))
-            .then_some((target, runs_node))
+        // the original launcher. Without Node.js, so does any other command.
+        // People write such files to set variables for a program.
+        let alone = || {
+            matches!(before, "" | "@") && text.lines().filter(|line| !is_frame(line)).count() == 1
+        };
+        (runs_node || alone()).then_some((target, runs_node))
+    }
+
+    /// Whether npm, pnpm or Yarn write this line around a program that needs no
+    /// Node.js. None of these lines changes what the program gets.
+    fn is_frame(line: &str) -> bool {
+        let line = line.trim();
+        let line = line.strip_prefix('@').unwrap_or(line);
+        [
+            "",
+            "echo off",
+            "goto start",
+            ":start",
+            "setlocal",
+            "endlocal",
+            "call :find_dp0",
+            ":find_dp0",
+            "set dp0=%~dp0",
+            "exit /b",
+            "exit /b %errorlevel%",
+        ]
+        .iter()
+        .any(|known| line.eq_ignore_ascii_case(known))
     }
 
     /// The command line for a batch file. The character that ends a quoted
@@ -1300,6 +1325,19 @@ mod tests {
             Some(("node_modules\\a\\a.exe", false))
         );
         assert_eq!(batch::parse("@echo %*\r\n"), None);
+        // cmd-shim 4 and later, 3, 2 with Yarn, and pnpm.
+        let target = "node_modules\\a\\a.exe";
+        for native in [
+            "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\n\
+             SETLOCAL\r\nCALL :find_dp0\r\n\"%dp0%\\node_modules\\a\\a.exe\"   %*\r\n",
+            "@ECHO off\r\nSETLOCAL\r\nCALL :find_dp0\r\n\
+             \"%dp0%\\node_modules\\a\\a.exe\"   %*\r\nENDLOCAL\r\nEXIT /b %errorlevel%\r\n\
+             :find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n",
+            "@\"%~dp0\\node_modules\\a\\a.exe\"   %*\r\n",
+            "@SETLOCAL\r\n@\"%~dp0\\node_modules\\a\\a.exe\"   %*\r\n",
+        ] {
+            assert_eq!(batch::parse(native), Some((target, false)), "{native}");
+        }
 
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path();
@@ -1316,6 +1354,23 @@ mod tests {
             command.get_args().collect::<Vec<_>>(),
             [bin.join("node_modules\\a\\bin\\a.js")]
         );
+    }
+
+    #[test]
+    fn a_batch_file_of_the_user_runs_all_its_lines() {
+        let start = "\"%~dp0\\claude-real.exe\" %*\r\n";
+        assert!(batch::parse(start).is_some());
+        for text in [
+            format!("@echo off\r\nset HTTPS_PROXY=http://localhost:8080\r\n{start}"),
+            format!("@set HTTPS_PROXY=http://localhost:8080& {start}"),
+            format!("@echo off\r\n{start}echo done\r\n"),
+            format!("@echo off\r\nif not defined CI {start}"),
+            format!("@if defined CI \"%~dp0\\other.exe\" %*\r\n@{start}"),
+            // Added to a launcher of npm.
+            format!("@ECHO off\r\nCALL :find_dp0\r\nSET A=1\r\n{start}"),
+        ] {
+            assert_eq!(batch::parse(&text), None, "{text}");
+        }
     }
 
     #[test]

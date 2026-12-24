@@ -1063,12 +1063,7 @@ impl Session {
             .map_err(unconfirmed)?;
         let response: Value = serde_json::from_slice(&reply)?;
         let id = response["id"].as_u64().ok_or_else(|| {
-            io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Cannot create shell")
-                    .to_owned(),
-            )
+            Failure::reply(&response).unwrap_or_else(|| io::Error::other("Cannot create shell"))
         })?;
         // The program runs, whatever happens now.
         Self::attach(path, id, control, Access::Control, instance)

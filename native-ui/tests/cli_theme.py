@@ -118,7 +118,7 @@ def files(cli):
         file = out / name
         source = ["--theme", "github", *options]
         assert cli.json("theme", "export", file, *source)["file"] == str(file)
-        cli.fails(USAGE, "theme", "export", file, *source)
+        cli.fails(FAILED, "theme", "export", file, *source)
         cli.text("theme", "export", file, *source, "--replace")
         new = cli.json("theme", "import", file, "--for", "terminal", "--name", "In")
         assert new["theme"] == "user:In" and new["used_by"] == ["terminal"]

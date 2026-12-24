@@ -5,7 +5,7 @@ use super::{
 };
 use crate::tabs::{
     Tabs,
-    palette::{Bindings, Change},
+    palette::{Bindings, Change, dashed},
     settings_window::SettingsWindow,
 };
 use anyhow::{Result, ensure};
@@ -45,7 +45,8 @@ fn matches(shortcut: &Shortcut, text: &str) -> bool {
     )
     .to_lowercase();
     let text = text.to_lowercase();
-    text.split_whitespace().all(|word| all.contains(word))
+    text.split_whitespace()
+        .all(|word| all.contains(word) || all.contains(&dashed(word)))
 }
 
 impl Tabs {

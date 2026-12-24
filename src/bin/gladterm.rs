@@ -105,8 +105,8 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
 fn call(socket: &Path, request: Value) -> Result<Value> {
     let stream = connect(socket).map_err(|e| no_connection(socket, &e))?;
     let response = converse(stream, &request)?;
-    if let Some(reason) = response["error"].as_str() {
-        return Err(Failure::from(io::Error::other(reason)).into());
+    if let Some(e) = Failure::reply(&response) {
+        return Err(Failure::from(e).into());
     }
     Ok(response)
 }

@@ -417,7 +417,8 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(entry["directory"], str(project))
         self.cli("close", sid)
         missing = self.cli("open", "--cd", "missing", "--detach", check=False)
-        self.assertIn("working directory", missing.stderr)
+        self.assertEqual(missing.returncode, 3)
+        self.assertIn("There is no folder", missing.stderr)
         self.assertEqual(self.cli("list").stdout, "")
 
     def test_workspace_overview_tracks_the_foreground_without_disclosing_terminal_data(self):
@@ -508,7 +509,8 @@ class LauncherTests(unittest.TestCase):
                 # create a session or leave a temporary event directory behind.
                 missing = self.cli(app, "--cd", "missing project", "--detach", check=False)
                 self.assertNotEqual(missing.returncode, 0)
-                self.assertIn("working directory", missing.stderr)
+                self.assertEqual(missing.returncode, 3)
+                self.assertIn("There is no folder", missing.stderr)
                 self.assertEqual(self.cli("list").stdout, "")
                 self.assertEqual(list(private.glob("events-*")), [])
                 sid = self.cli(app, "--cd", self.home, "--detach").stdout.strip()

@@ -30,7 +30,7 @@ mod startup;
 #[path = "../shared/terminal.rs"]
 mod terminal;
 
-use gladterm_control::SocketFile;
+use gladterm_control::{SocketFile, commands::Failure};
 use local_socket::{UnixListener, UnixStream, peer_pid};
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
@@ -303,7 +303,7 @@ impl Server {
         let agent = self.questions.starter(&argv);
         let program = startup::command(&argv)?.as_std().get_program().to_owned();
         let folder = cwd.clone();
-        aside(deadline, move || touch(&program, folder.as_deref())).await?;
+        aside(deadline, move || touch(&program, folder.as_deref())).await??;
         // Nothing may wait from here on. The program can ask about its session
         // at once, and a service that stops takes no new one.
         if self.stopping.get() {
@@ -814,8 +814,14 @@ impl Server {
                 Err(e) => Err(e.into()),
             };
             let stopping = stop && result.is_ok();
-            let mut reply =
-                result.unwrap_or_else(|e| json!({"error":e.to_string()}).to_string().into_bytes());
+            let mut reply = result.unwrap_or_else(|e| {
+                // A client can use the code. Older ones read only the text.
+                let failure = e.get_ref().and_then(|e| e.downcast_ref::<Failure>());
+                failure
+                    .map_or_else(|| json!({"error":e.to_string()}), |failure| json!(failure))
+                    .to_string()
+                    .into_bytes()
+            });
             reply.push(b'\n');
             let sent = send(&mut w, &reply).await;
             // The client gave up while this one started. Nobody knows of it.

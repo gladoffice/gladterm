@@ -413,6 +413,15 @@ impl Failure {
             .then(|| Self::missing("No session with this number. See terminal list."))
     }
 
+    /// The error in a reply of the service, if there is one. Most have no code.
+    pub fn reply(reply: &serde_json::Value) -> Option<std::io::Error> {
+        let reason = reply["error"].as_str()?;
+        Some(match Self::deserialize(reply) {
+            Ok(failure) => failure.into(),
+            Err(_) => std::io::Error::other(reason),
+        })
+    }
+
     /// An error before the command itself was sent or changed anything. Neither
     /// a time limit nor the target of the command is to blame.
     pub fn before(e: std::io::Error) -> Self {
@@ -425,6 +434,9 @@ impl Failure {
         })
     }
 }
+
+/// The text of an empty list of finds. The JSON is an empty list.
+const NO_MATCHES: &str = "No matches.";
 
 pub(crate) const NO_ANSWER: &str = "GladTerm did not answer in time.";
 

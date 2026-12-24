@@ -174,6 +174,8 @@ def fonts(cli):
     names = {font["name"] for font in mono}
     assert "JetBrains Mono" in names and "Inter" not in names
     assert cli.text("settings", "fonts", "jetbrains mono").strip() == "JetBrains Mono"
+    assert cli.text("settings", "fonts", "no such font").strip() == "No matches."
+    assert cli.json("settings", "fonts", "no such font") == {"fonts": []}
     fixed = cli.fails(FAILED, "settings", "set", "font_family=Inter")
     assert "fixed-width" in fixed
 
@@ -195,7 +197,9 @@ def agents(cli):
     logo = HOME / "logo.svg"
     logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"')
     cli.fails(FAILED, "settings", "set-agent", "mine", "--svg", logo)
-    cli.fails(FAILED, "settings", "set-agent", "Bad Name", "--", true)
+    for bad in ("Bad Name", "codex"):
+        message = cli.fails(USAGE, "settings", "set-agent", bad, "--", true)
+        assert bad in message and "letters" in message, message
     cli.fails(FAILED, "settings", "set-agent", "mine", "--", "no-such-program")
     cli.fails(FAILED, "settings", "check-agent", "mine")
     cli.text("settings", "remove-agent", "mine")

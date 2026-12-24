@@ -116,6 +116,8 @@ def reads_and_runs(cli):
         "text"
     ].splitlines()
     assert [len(row) for row in rows[:3]] == [80, 80, 40], rows
+    assert cli.text("terminal", "find", "not-there", *at).strip() == "No matches."
+    assert cli.json("terminal", "find", "not-there", *at)["matches"] == []
     found = cli.json("terminal", "find", "299", *at, "--limit", 2)
     assert found["more"] and found["matches"][0]["line"] == "299", found
     top = cli.json("terminal", "find", "^2500$", "--regex", *at)["matches"][0]["row"]

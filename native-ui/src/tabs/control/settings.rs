@@ -323,12 +323,17 @@ pub(super) fn export(content: Value, file: Option<FilePath>, replace: bool) -> R
     })
 }
 
+/// Name the file or folder if it is missing or cannot be read.
+pub(super) fn found(path: &str) -> Result<fs::Metadata, Failure> {
+    fs::metadata(path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => Failure::missing(format!("{path} does not exist.")),
+        _ => Failure::new(Code::Failed, format!("Cannot read {path} ({e}).")),
+    })
+}
+
 /// Read a file from another person or program.
 pub(super) fn import(FilePath(path): FilePath) -> Result<String> {
-    let info = fs::metadata(&path).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => Failure::missing(format!("{path} does not exist.")),
-        _ => Failure::from(e),
-    })?;
+    let info = found(&path)?;
     ensure!(
         info.is_file() && info.len() <= LIMIT,
         "{path} is not a file of up to 1 MiB."
@@ -545,6 +550,12 @@ impl Tabs {
                 if svg.is_some() && no_svg {
                     return Err(Failure::usage("Choose one of --svg and --no-svg.").into());
                 }
+                if !agents::valid_id(&id) {
+                    return Err(Failure::usage(format!(
+                        "{id:?} cannot be the ID of an agent. Use letters, digits, dots, hyphens and underscores, with a letter or digit first. The names codex and claude and the ending .lua are taken."
+                    ))
+                    .into());
+                }
                 agents_readable()?;
                 agent_unlocked(&id, cx)?;
                 let mut agent = acp::resolve(&id).unwrap_or_else(|| agents::Agent {
@@ -553,6 +564,11 @@ impl Tabs {
                     ..Default::default()
                 });
                 if let Some(name) = name {
+                    if name.trim().is_empty() || name.contains(char::is_control) {
+                        return Err(
+                            Failure::usage("The name of an agent is one line of text.").into()
+                        );
+                    }
                     agent.name = name;
                 }
                 if let Some((program, args)) = command.split_first() {

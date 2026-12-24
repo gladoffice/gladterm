@@ -54,10 +54,15 @@ def exercise(cli):
     assert state()["pane"] == pane and state()["tab"] == 1
     cli.fails(MISSING, "window", "new", "--agent", "nobody", "--window", cli.window)
     missing = HOME / "missing"
-    cli.fails(FAILED, "window", "new", "--window", cli.window, "--directory", missing)
+    where = "--window", cli.window, "--directory", missing
+    for command in ("window", "tab"):
+        message = cli.fails(MISSING, command, "new", *where)
+        assert str(missing) in message and "program" not in message, message
     assert set(windows()) == {cli.window, second}
     # Without a hint the commands cannot guess between several windows.
-    cli.fails(FAILED, "window", "get")
+    assert "window list" in cli.fails(USAGE, "window", "get")
+    unknown = cli.fails(MISSING, "window", "get", "--window", 99999)
+    assert "99999" in unknown and "window list" in unknown, unknown
 
     rules(input="deny", manage="deny")
     agent = Agent(cli.api)

@@ -1,5 +1,5 @@
 //! `gladterm terminal`
-use super::{Nothing, Reply, values::table};
+use super::{NO_MATCHES, Nothing, Reply, values::table};
 use std::fmt::Write;
 
 record! {
@@ -318,6 +318,8 @@ impl Reply for Matches {
                 "[More matches exist. Continue with --after {}.]",
                 self.position
             ));
+        } else if lines.is_empty() {
+            lines.push(NO_MATCHES.into());
         }
         lines.join("\n")
     }

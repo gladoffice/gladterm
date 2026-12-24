@@ -150,6 +150,8 @@ def indexes(cli):
     folder = HOME / "project"
     listing = cli.json("search", "indexes")
     assert listing["indexes"] == []
+    missing = cli.fails(MISSING, "search", "index", folder / "no")
+    assert str(folder / "no") in missing, missing
     (index,) = cli.json("search", "index", folder)["indexes"]
     assert index["directory"] == str(folder) and not index["contents"]
     assert cli.json("search", "exclude", folder / "src")["excluded"]

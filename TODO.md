@@ -38,7 +38,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Add [tab colors, duplicate tab and reopen closed tab](docs/guide/workspace.md#arrange-tabs-and-panes), each with a command.
 - [ ] Let `gladterm tab reopen` open an older local tab when the tab closed last belongs to another host. It refuses now.
 - [ ] Run the desktop test for hosts, `native-ui/tests/hosts.py`, in CI with a private SSH server as in `tests/ssh_tunnel.py`. It covers the SSH connection of a closed and reopened tab.
-- [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
+- [x] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji. Still open: ⚡ in Chat code blocks and the Nerd Font branch icon.
 - [x] Answer the [permission question](docs/cli.md#permissions-of-agents) of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
 - [ ] Name the focused launcher icon.
 - [ ] Check held Enter on Wayland and macOS. A repeat must never answer a permission question.

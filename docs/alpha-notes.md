@@ -20,6 +20,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Safer with hostile output and files.** A flood of terminal queries no longer ends a session, and scrolled-back output stays in place while a program scrolls part of the screen. Large icons in Files follow the same checks as small ones when you import an icon theme. Invisible characters that change the text direction show as small marks in Files, Editor and Git. Copying and saving keep the original text.
 - **Drop files to open them.** Drag a file from your file manager onto a window to [open it in Editor](guide/workspace.md#browse-local-folders). A folder opens in Files. Terminals receive nothing.
 - **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
+- **Unplug a monitor safely.** On GNOME with Wayland, a maximized window no longer returns to a monitor that is gone when you restore its size.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
 ### Agents and sessions

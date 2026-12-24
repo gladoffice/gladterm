@@ -55,6 +55,7 @@ impl Tabs {
                 return git_result(&tabs, &item, &pane, false, cx).await;
             }
             let start = pane.read_with(cx, |v, _| v.root().to_owned());
+            let named = folder.is_some();
             let (root, file, wanted) = cx
                 .background_spawn(async move {
                     let (root, file) =
@@ -68,7 +69,7 @@ impl Tabs {
                     Ok::<_, Failure>((root, file, wanted))
                 })
                 .await?;
-            go_to_repository(&pane, &root, cx).await?;
+            go_to_repository(&pane, &root, named, cx).await?;
             let (target, patch) = match wanted {
                 // A file alone means its history.
                 Wanted::Known(GitTarget::Current) if file.is_some() => (GitTarget::History, None),
@@ -212,7 +213,7 @@ impl Tabs {
                         })
                         .await?;
                     settle(&pane, |v, _| v.git_ready(), cx).await?;
-                    go_to_repository(&pane, &root, cx).await?;
+                    go_to_repository(&pane, &root, true, cx).await?;
                     git_result(&tabs, &item, &pane, false, cx).await
                 });
                 Answer::later(task, cx)
@@ -288,12 +289,17 @@ fn show(
 }
 
 /// The view stays in this repository afterwards, as after typing its folder.
+/// Without a named folder, a view that is there already keeps following.
 async fn go_to_repository(
     pane: &Entity<Views>,
     root: &std::path::Path,
+    named: bool,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
     if pane.read_with(cx, |v, _| v.root() == root) {
+        if named {
+            pane.update(cx, |v, cx| v.pin_directory(cx));
+        }
         return Ok(());
     }
     let target = root.to_owned();

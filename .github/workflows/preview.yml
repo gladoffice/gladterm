@@ -281,11 +281,13 @@ jobs:
             -f message="$message" \
             -f content="$(base64 -w0 "$RUNNER_TEMP/linux.json")"
 
-  # Last and on its own. The release is complete without it.
+  # Last and on its own. The release is complete without it, and the website
+  # deploys only after a run without a failure.
   homebrew:
     needs: publish
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    continue-on-error: true
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -314,3 +316,10 @@ jobs:
           gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known-hosts"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known-hosts"
           scripts/update-tap.sh "$version" git@github.com:gladoffice/homebrew-tap.git
+
+      - name: Report a failed update
+        if: failure()
+        run: |
+          message="The Homebrew tap still has the previous version. Rerun this job, or see Homebrew in docs/macos.md."
+          echo "::error::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"

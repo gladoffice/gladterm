@@ -44,7 +44,7 @@ cargo build --release --locked
 
 ### Install for your Linux account
 
-Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
+Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Files**, **Sessions**, **Git** and **Inbox** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
 
 See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu. It keeps its own command, binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing GladTerm](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
@@ -110,7 +110,7 @@ In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/
 
 In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Tool panes, Chat, Input, Status bar and Chat statusline. Editor controls both text and hex views. Compare scripts and operators such as `4!=9` in the preview. Terminal and Editor support 10–32 px. The other six roles support 10–24 px. **Reset** affects only the current page.
 
-The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language, Fonts & layout and Terminal share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
+The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
 
@@ -130,7 +130,7 @@ Select an entry in **Files** to see its permissions and, for files, its size. Th
 
 In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open it or **F2** to rename it. **Ctrl+Shift+C** copies the selected path in Files and adds the line number or range in the text editor. See [Files shortcuts](docs/guide/workspace.md#files-shortcuts).
 
-- Press **Ctrl+Shift+S** to save any part of your screens as a PNG through the system dialog. Point at the wrench beside the tabs to save all scrollback of an open terminal, pick a color or open the command palette. Pictures go to **Pictures/GladTerm** unless you choose another folder in Settings.
+- Press **Ctrl+Shift+S** to save any part of your screens as a PNG through the system dialog. Point at the wrench beside the tabs to save all scrollback of an open terminal or pick a color. Pictures go to **Pictures/GladTerm** unless you choose another folder in Settings.
 - Double-click a word or triple-click a line. To select across screens, click, scroll and **Shift+click**, or scroll while dragging. Copy with **Ctrl+Shift+C** and paste with **Ctrl+Shift+V**. Enable **Ctrl+C** for selections and **Ctrl+V** independently in **Settings → Terminal**. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
@@ -166,7 +166,7 @@ The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `-
 
 To search saved [ACP session titles and IDs](docs/agents.md#continuing-a-saved-acp-conversation) in this project, run `gladterm run agy --acp --list-sessions "release notes"`. Substitute any agent that supports session listing.
 
-Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Linux Bash or Zsh pane, type `claude` or `codex`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. For `opencode`, `agy`, `dsh` and other recognized ACP programs, **Chat** starts a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
+Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Bash or Zsh pane, type `claude` or `codex`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. For `opencode`, `agy`, `dsh` and other recognized ACP programs, **Chat** starts a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
 
 The left **Chat** button and right **Terminal** button switch views of the same running Claude Code or Codex process. The Bash and Zsh shortcuts isolate agent input from shell input at launch. Switching views creates no PTY. Without the shortcuts, Chat uses a verified local Claude transcript when available. Otherwise it shows the current TUI output and keeps the original input target.
 
@@ -219,7 +219,7 @@ See [extension points](docs/extensions/README.md) for Chat hooks, dock views and
 
 ### Run a script for each new terminal
 
-On the service host, save this as `~/.config/gladterm/startup.lua`. An absolute `XDG_CONFIG_HOME` replaces `~/.config`. The script runs once per new PTY. Switching views or tabs and reconnecting leave the program running. Without the file, the program starts directly.
+On the service host, save this as `~/.config/gladterm/startup.lua`. On Windows, use `%APPDATA%\gladterm\startup.lua`. An absolute `XDG_CONFIG_HOME` replaces the first folder. The script runs once per new PTY. Switching views or tabs and reconnecting leave the program running. Without the file, the program starts directly.
 
 ```lua
 env.EDITOR = "vim"

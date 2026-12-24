@@ -803,7 +803,17 @@ pub(super) fn check(text: &str, with_fonts: bool) -> Result<(), Failure> {
     let parts = [
         "pattern", "mask", "marker", "clipPath", "filter", "<!ENTITY", "href",
     ];
-    if !has(&parts) && !(text.len() > 64 * 1024 && has(&["style", "<text"])) {
+    // Style sheets can take much memory or time, whatever their length.
+    let styled = || {
+        let options = roxmltree::ParsingOptions {
+            allow_dtd: true,
+            ..Default::default()
+        };
+        has(&["style"])
+            && roxmltree::Document::parse_with_options(text, options)
+                .is_ok_and(|document| crate::svg::styles(&document).is_none())
+    };
+    if !has(&parts) && !(text.len() > 64 * 1024 && has(&["style", "<text"])) && !styled() {
         return Ok(());
     }
     let with_fonts = with_fonts && fonts_for(text).is_some();
@@ -1134,6 +1144,22 @@ mod tests {
     #[ignore = "reads its standard input"]
     fn svg_helper() {
         check_svg().unwrap();
+    }
+
+    #[test]
+    fn style_sheets_that_grow_end_in_the_helper() {
+        let drawing = |sheet: &str| {
+            let text = format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>\
+                 <style>{sheet}</style><rect class='a' width='8' height='8'/></svg>"
+            );
+            assert!(text.len() < 64 * 1024);
+            from_bytes(text.as_bytes()).0
+        };
+        assert!(drawing(".a{fill:red}").is_ok());
+        // This takes gigabytes, which the helper may not have.
+        let list = "a,".repeat(15_000) + "a{" + &"b:c;".repeat(8_000) + "}";
+        assert!(matches!(drawing(&list), Err(Failure::TooLarge)));
     }
 
     #[test]

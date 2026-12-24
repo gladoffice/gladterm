@@ -146,6 +146,8 @@ impl EventLog {
         let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
             "turn/completed" | "error" => over,
+            // A short first turn can end before the observer joins its thread.
+            "observer/ready" => r["status"] == "idle" && self.approvals.is_empty(),
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };

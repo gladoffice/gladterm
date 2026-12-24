@@ -126,6 +126,7 @@ impl Queue {
         let before = self.visible();
         match Claude::locate(group) {
             Some(claude) => {
+                let idle = claude.idle();
                 if self.log != claude.log {
                     *self = Self {
                         log: claude.log,
@@ -134,7 +135,7 @@ impl Queue {
                 }
                 // Another process may be writing the last line. Try it later.
                 let _ = self.read();
-                if claude.status == "idle" {
+                if idle {
                     self.items.clear();
                 }
             }
@@ -358,6 +359,12 @@ impl Claude {
         self.log == other.log
     }
 
+    /// "shell" means that the turn is over and a background command still runs.
+    /// The prompt is as free as without one.
+    fn idle(&self) -> bool {
+        matches!(self.status.as_str(), "idle" | "shell")
+    }
+
     pub fn can_queue(&self, offset: u64) -> bool {
         self.status == "busy" && self.revision.is_none_or(|r| r.bytes == offset)
     }
@@ -410,7 +417,7 @@ impl Claude {
             }
         }
         events.push(
-            if self.status == "idle" && self.revision.is_none_or(|r| r.bytes == *offset) {
+            if self.idle() && self.revision.is_none_or(|r| r.bytes == *offset) {
                 Event::Idle
             } else {
                 Event::Busy
@@ -654,6 +661,31 @@ mod tests {
             Event::Submitted { text: Some(after) },
             Event::Idle,
         ] if before == "before" && after == "after"));
+    }
+
+    #[test]
+    fn a_background_command_leaves_the_prompt_free() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        writeln!(file, "{{\"type\":\"user\"}}").unwrap();
+        let stamp = Revision::new(&file.metadata().unwrap());
+        for (status, free) in [
+            ("idle", true),
+            ("shell", true),
+            ("busy", false),
+            ("waiting", false),
+        ] {
+            let claude = Claude {
+                session: log.clone(),
+                stamp,
+                log: log.clone(),
+                revision: Some(stamp),
+                status: status.into(),
+            };
+            let (events, ..) = claude.events(&mut 0).unwrap();
+            assert_eq!(matches!(events[..], [Event::Idle]), free, "{status}");
+        }
     }
 
     #[test]

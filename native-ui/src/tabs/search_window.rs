@@ -10,7 +10,7 @@ use super::{
     toolbar,
 };
 use crate::{
-    chat_view::Draft,
+    chat_view::{Draft, TextEdit},
     i18n::tr,
     platform::window::{TitleDrag, with_own_title_bar},
     theme::{Preferences, Theme, ui_text},
@@ -138,9 +138,9 @@ impl Section {
         }
     }
 
-    fn count(&self) -> String {
+    fn count(&self, short: bool) -> String {
         match self {
-            Self::Find(f) => f.count(),
+            Self::Find(f) => f.count(short),
             Self::Project(p) => p.count(),
             Self::Commands(_) => String::new(),
         }
@@ -151,6 +151,15 @@ impl Section {
             Self::Find(f) => vec![&f.input],
             Self::Project(p) => p.fields().into(),
             Self::Commands(p) => vec![&p.input],
+        }
+    }
+
+    /// The field for text to find, as opposed to a command or a help topic.
+    fn searched(&self) -> Option<&Entity<Draft>> {
+        match self {
+            Self::Commands(_) => None,
+            Self::Project(p) if p.anchored() => None,
+            _ => self.fields().first().copied(),
         }
     }
 
@@ -171,6 +180,8 @@ pub(super) struct SearchWindow {
     /// last. Drawing this window must not read `Tabs` or its panes.
     pub(super) keys: Rc<Bindings>,
     pub(super) section: Section,
+    /// What was searched last, for the next section.
+    query: String,
     pub(super) focus: FocusHandle,
     pub(super) input_menu: Option<Box<InputMenu>>,
     drag: TitleDrag,
@@ -438,6 +449,7 @@ impl SearchWindow {
             keys,
             section: Section::new(request, main, cx),
             focus: cx.focus_handle(),
+            query: String::new(),
             input_menu: None,
             drag: TitleDrag::Idle,
             placing: None,
@@ -469,6 +481,9 @@ impl SearchWindow {
         if self.section.busy(cx) {
             return;
         }
+        if let Some(input) = self.section.searched() {
+            self.query = input.read(cx).text().to_owned();
+        }
         if let Request::Section(mode) = request {
             // The conversations about one file are not the whole section.
             let related = matches!(&self.section, Section::Project(p) if p.anchored());
@@ -479,7 +494,7 @@ impl SearchWindow {
                 && matches!(mode, Cmd::FileSearch | Cmd::HistorySearch)
             {
                 p.switch(mode, cx);
-                return self.present(w, cx);
+                return self.carry(w, cx);
             }
         }
         if matches!(request, Request::Terminal)
@@ -489,13 +504,32 @@ impl SearchWindow {
             return self.present(w, cx);
         }
         let current = matches!(request, Request::Conversation);
+        let related = matches!(request, Request::Related(_));
         if !current || !matches!(self.section, Section::Project(_)) {
             self.section = Section::new(Some(request), self.main, cx);
         }
         if current {
             self.search_current(cx);
         }
+        if current || related {
+            self.present(w, cx);
+        } else {
+            self.carry(w, cx);
+        }
+    }
+
+    /// Search for the same text here. Typing replaces it.
+    fn carry(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.present(w, cx);
+        if let Some(input) = self.section.searched().cloned() {
+            let query = self.query.clone();
+            input.update(cx, |input, cx| {
+                if input.text() != query {
+                    input.set_text(query, cx);
+                }
+                input.edit(TextEdit::SelectAll, w, cx);
+            });
+        }
     }
 
     fn present(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -682,6 +716,8 @@ impl SearchWindow {
                     .child(tr("File")),
             )
         };
+        // The names of the sections need most of a small window.
+        let short = w.viewport_size().width < crate::theme::ui_width(cx, 900.);
         let bar = bar.child(
             div()
                 .flex_1()
@@ -689,7 +725,7 @@ impl SearchWindow {
                 .truncate()
                 .text_right()
                 .text_color(rgb(ui.muted))
-                .child(self.section.count()),
+                .child(self.section.count(short)),
         );
         toolbar::window_buttons(bar, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)))
     }

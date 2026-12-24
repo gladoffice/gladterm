@@ -595,7 +595,7 @@ impl Find {
         }
     }
 
-    pub(super) fn count(&self) -> String {
+    pub(super) fn count(&self, short: bool) -> String {
         let busy = self.loading || self.searched < self.snapshots.len();
         let mut count = if self.len() == 0
             && (busy || self.none_checked() || !matches!(self.notice, Notice::Shortcuts))
@@ -603,7 +603,7 @@ impl Find {
             String::new()
         } else if self.len() == 0 {
             tr("No matches").to_owned()
-        } else if !self.titles.is_empty() {
+        } else if short || !self.titles.is_empty() {
             format!("{} / {}", self.selected + 1, self.len())
         } else {
             msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])

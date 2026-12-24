@@ -15,7 +15,7 @@ export const sections = [
       [
         'guide/README',
         'User guide',
-        'Install GladTerm on Linux, open your first shell, split panes and reconnect to running sessions after closing the desktop window.',
+        'Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.',
       ],
       [
         'linux-release',
@@ -28,9 +28,14 @@ export const sections = [
         'Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.',
       ],
       [
+        'windows',
+        'GladTerm on Windows',
+        'Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.',
+      ],
+      [
         'alpha-notes',
         'Preview notes',
-        'Check the current GladTerm Linux release, try the main terminal and Chat workflows and review known limitations before upgrading.',
+        'Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.',
       ],
       [
         'daily',

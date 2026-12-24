@@ -10,7 +10,7 @@ export const homes = Object.keys(languages).map((locale) => {
     headline,
     title: 'GladTerm · ' + headline.join(/^(zh|ja)/.test(locale) ? '' : ' '),
     description: t(
-      'Customize your Linux terminal with Lua, themes and fonts. Keep shells running across windows and switch between Terminal and Chat for Claude Code and Codex.',
+      'Customize your terminal on Linux, macOS and Windows with Lua, themes and fonts. Keep shells running across windows and switch between Terminal and Chat for Claude Code and Codex.',
     ),
     href: homePath(locale),
   };

@@ -6,7 +6,7 @@ import { translator } from '../lib/locales';
 interface Props {
   system: string;
   locale?: string;
-  columns: { name: string; href?: (type: string) => string }[];
+  columns: { name: string; href: (type: string) => string }[];
   packages: string[][];
 }
 
@@ -30,15 +30,9 @@ const t = translator(locale);
           const label = t('Download ({package})').replace('{package}', [system, type, name].join(' '));
           return (
             <td data-arch={name}>
-              {href ? (
-                <a href={href(type)} aria-label={label} title={label}>
-                  <Icon icon={Download} size={20} />
-                </a>
-              ) : (
-                <button disabled aria-label={label} title="Preview only">
-                  <Icon icon={Download} size={20} />
-                </button>
-              )}
+              <a href={href(type)} aria-label={label} title={label}>
+                <Icon icon={Download} size={20} />
+              </a>
             </td>
           );
         })}

@@ -73,7 +73,7 @@ export async function card(page) {
     ${docs ? line('Docs', title, 38, 372, 102, '#86bfff') : ''}
     ${heading}
     ${docs ? '' : `<rect x="${cursorX}" y="330" width="22" height="48" fill="#ff5a5f"/>`}
-    ${line(docs ? page.group : t('An open-source Linux terminal'), cjk ?? mono, 26, 79, 493, '#b3c9e6')}
+    ${line(docs ? page.group : t('An open-source terminal'), cjk ?? mono, 26, 79, 493, '#b3c9e6')}
     <path d="M80 560l10 10-10 10" fill="none" stroke="#ff6065" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
     ${line('gladterm.com', mono, 23, 105, 578, '#83c6ff')}
   </svg>`;

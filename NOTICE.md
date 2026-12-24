@@ -63,7 +63,7 @@ The window button labels follow the [Mozilla Firefox localization catalogs](http
 
 The website identifies Linux with [Tux](https://commons.wikimedia.org/wiki/File:Tux.png), created by Larry Ewing (lewing@isc.tamu.edu) using The GIMP. The [local copy](site/src/assets/tux.png) is used with attribution. The [monochrome Linux symbol](site/src/assets/linux.svg) comes from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/develop/icons/linux.svg). Its [CC0 dedication covers the collection](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md). Individual marks retain their own protections. Linux is a registered trademark of Linus Torvalds.
 
-The local download preview identifies planned platforms with Lucide's laptop and monitor symbols. macOS is a trademark of Apple Inc. Windows is a trademark of the Microsoft group of companies.
+The website identifies macOS and Windows with Lucide's laptop and monitor symbols. macOS is a trademark of Apple Inc. Windows is a trademark of the Microsoft group of companies.
 
 The [GladTerm logo](assets/gladterm.svg), its [horizontal lockup with outlined Geist Bold lettering](assets/gladterm-horizontal.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [new window](assets/new-window.svg), [search](assets/search.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork. The [brand kit](assets/brand/README.md) includes the Geist license with the outlined lettering.
 

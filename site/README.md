@@ -7,9 +7,9 @@ bun install --frozen-lockfile
 bun run dev --host 127.0.0.1 --port 4391
 ```
 
-The version and localized phase below the homepage download buttons and in the download section come from the root Cargo manifest. Use the [version command](../CONTRIBUTING.md#prepare-a-version) before publishing. The macOS table always links to both disk images. The browser only recommends an AppImage when it recognizes a supported Linux architecture and finds a matching download in the table.
+The version and localized phase below the homepage download buttons and in the download section come from the root Cargo manifest. Use the [version command](../CONTRIBUTING.md#prepare-a-version) before publishing. The macOS and Windows tables always link to their packages. The browser only recommends an AppImage when it recognizes a supported Linux architecture and finds a matching download in the table.
 
-On the development server, open [the download preview](http://127.0.0.1:4391/preview/downloads/) to compare Linux, macOS and Windows tables. Choose a system and architecture to see the highlight in either theme. The Windows links are not live yet. The production build omits the preview route.
+On the development server, open [the download preview](http://127.0.0.1:4391/preview/downloads/) to compare Linux, macOS and Windows tables. Choose a system and architecture to see the highlight in either theme. The production build omits the preview route.
 
 ## Export the logo kit
 

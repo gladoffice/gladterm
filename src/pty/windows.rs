@@ -1,6 +1,6 @@
 //! Pseudoconsoles of Windows. A console host translates between the program
 //! and two pipes, of which we hold the other ends.
-use crate::{process, screen::Size};
+use crate::{job::Job, process, screen::Size};
 use gladterm_control::{batch, find_program};
 use std::{
     collections::BTreeMap,
@@ -32,12 +32,6 @@ use windows_sys::{
         },
         System::{
             Console::{COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole},
-            JobObjects::{
-                CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-                JobObjectExtendedLimitInformation, QueryInformationJobObject,
-                SetInformationJobObject, TerminateJobObject,
-            },
             Pipes::{CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE},
             Threading::{
                 CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
@@ -333,7 +327,7 @@ impl fmt::Display for ExitStatus {
 pub struct Child {
     pid: u32,
     wait: ExitWait,
-    job: OwnedHandle,
+    job: Job,
 }
 
 impl Child {
@@ -354,67 +348,11 @@ impl Child {
         self.wait.exited().await;
         Ok(())
     }
-
-    /// The running programs of this terminal.
-    fn members(&self) -> Vec<u32> {
-        // The header has two 32-bit counters.
-        let mut list = vec![0usize; 1025];
-        // SAFETY: the system writes at most the given size.
-        let result = unsafe {
-            QueryInformationJobObject(
-                self.job.as_raw_handle(),
-                JobObjectBasicProcessIdList,
-                list.as_mut_ptr().cast(),
-                size_of_val(&list[..]) as u32,
-                null_mut(),
-            )
-        };
-        if result == 0 {
-            return Vec::new();
-        }
-        let count = (list[0] >> 32).min(list.len() - 1);
-        list[1..=count].iter().map(|pid| *pid as u32).collect()
-    }
 }
 
-/// End what a closed terminal leaves behind, such as a server without a
-/// console. Programs with a window of their own stay, because they can hold
-/// unsaved work.
+/// End what a closed terminal leaves behind.
 pub fn end_descendants(child: &Child) {
-    // A program can start another one in the meantime.
-    for _ in 0..3 {
-        let members = child.members();
-        if members.is_empty() {
-            return;
-        }
-        let keep = process::with_windows(&members);
-        if keep.is_empty() {
-            // SAFETY: the job handle stays open.
-            unsafe { TerminateJobObject(child.job.as_raw_handle(), 1) };
-            return;
-        }
-        for pid in members.iter().filter(|pid| !keep.contains(pid)) {
-            process::kill(*pid);
-        }
-    }
-}
-
-fn job() -> io::Result<OwnedHandle> {
-    // SAFETY: a job without a name belongs to this process.
-    let job = owned(unsafe { CreateJobObjectW(null(), null()) })?;
-    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-    // A service started here can outlive the terminal if it asks for that.
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
-    // SAFETY: the record has the size and type of this class.
-    check(unsafe {
-        SetInformationJobObject(
-            job.as_raw_handle(),
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            size_of_val(&limits) as u32,
-        )
-    })?;
-    Ok(job)
+    child.job.end();
 }
 
 /// Options for the start of a process that need memory of their own.
@@ -588,8 +526,8 @@ fn start(cmd: &std::process::Command, size: Size) -> io::Result<(Pty, Child)> {
         console: Mutex::new(Some(console)),
         leader: 0,
     };
-    let job = job()?;
-    let jobs = [job.as_raw_handle()];
+    let job = Job::new(0)?;
+    let jobs = [job.handle()];
     let mut attributes = Attributes::new(2)?;
     // SAFETY: a console is passed as the value itself. The array of jobs lives
     // until the process has started.

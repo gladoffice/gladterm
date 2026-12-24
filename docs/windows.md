@@ -134,7 +134,7 @@ Windows has no foreground process group. GladTerm takes the latest program that 
 
 ## End of a terminal
 
-A terminal collects all programs that run in it. When you close it, GladTerm ends them, also a server without a console. Programs that show a window and what they started stay open, because they can hold unsaved work. When the shell exits by itself, programs without its console keep running.
+A terminal collects all programs that run in it. When you close it, GladTerm ends them, also a server without a console. Programs that show a window and what they started stay open, because they can hold unsaved work. The same applies to what Codex or an ACP agent opened when you leave the agent. If its helper crashes or is killed, the program that the helper started ends at once. Other programs of the agent can run until you close the terminal. When the shell exits by itself, programs without its console keep running.
 
 `gladterm terminal signal` knows `interrupt`, `terminate` and `kill`. Windows has no counterpart of the others.
 
@@ -176,7 +176,7 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 
 - Chat inside the terminal of a running shell works for ACP agents only. Use `gladterm claude` or `gladterm codex` for a new tab.
 - Programs that a terminal opened as another user or with more rights do not end with it.
-- Command Prompt and Git Bash do not tell GladTerm that a built-in command or a batch file runs. Closing the terminal then gives no warning.
+- Command Prompt and Git Bash do not tell GladTerm whether a built-in command such as `copy` runs. GladTerm therefore asks before it closes them once you have typed something. The same applies to PowerShell without PSReadLine. PowerShell with it asks only while a command runs.
 - GladTerm cannot see that a program reads a password without showing it. A [screen reader](guide/terminal.md#use-a-screen-reader) then still gets the text of the terminal, though not the hidden characters.
 - The Ghostty engine is not built for Windows.
 - Files cannot list a tar archive with names outside the system code page of the computer, such as Chinese names on an English system. ZIP archives have no such limit.

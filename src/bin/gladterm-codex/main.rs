@@ -113,7 +113,9 @@ async fn main() -> std::process::ExitCode {
     if bound_child::guarded() {
         return std::process::ExitCode::SUCCESS;
     }
-    match run().await {
+    let result = run().await;
+    bound_child::end_rest();
+    match result {
         Ok(code) => code,
         Err(error) => {
             eprintln!("GladTerm: {error}\r\nUse gladterm open -- codex for the ordinary terminal.");

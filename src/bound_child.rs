@@ -6,6 +6,10 @@
 mod platform;
 pub use platform::*;
 
+/// Only Windows collects what an agent starts.
+#[cfg(unix)]
+pub fn end_rest() {}
+
 /// Set up job control before the TUI can read its tty.
 #[cfg(unix)]
 #[allow(dead_code)]

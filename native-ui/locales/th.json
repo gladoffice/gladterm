@@ -856,8 +856,6 @@
   "Open containing folder": "เปิดโฟลเดอร์ที่เก็บรายการนี้",
   "Open folder": "เปิดโฟลเดอร์",
   "Open in Editor": "เปิดในโปรแกรมแก้ไข",
-  "Open in Terminal": "เปิดในเทอร์มินัล",
-  "Open in Chat (ACP)": "เปิดในแชต (ACP)",
   "At most {} files and one folder open at once.": "เปิดได้สูงสุดครั้งละ {} ไฟล์และหนึ่งโฟลเดอร์",
   "Open multiple tabs?": "เปิดหลายแท็บหรือไม่",
   "Open new terminals with the same folders and layout next to this tab.": "เปิดเทอร์มินัลใหม่ที่มีโฟลเดอร์และเค้าโครงเดียวกันข้างแท็บนี้",

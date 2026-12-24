@@ -856,8 +856,6 @@
   "Open containing folder": "Übergeordneten Ordner öffnen",
   "Open folder": "Ordner öffnen",
   "Open in Editor": "Im Editor öffnen",
-  "Open in Terminal": "Im Terminal öffnen",
-  "Open in Chat (ACP)": "Im Chat öffnen (ACP)",
   "At most {} files and one folder open at once.": "Es werden höchstens {} Dateien und ein Ordner auf einmal geöffnet.",
   "Open multiple tabs?": "Mehrere Tabs öffnen?",
   "Open new terminals with the same folders and layout next to this tab.": "Neue Terminals mit denselben Ordnern und demselben Layout neben diesem Tab öffnen.",

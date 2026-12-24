@@ -856,8 +856,6 @@
   "Open containing folder": "פתיחת התיקייה המכילה",
   "Open folder": "פתיחת תיקייה",
   "Open in Editor": "פתיחה בעורך",
-  "Open in Terminal": "פתיחה במסוף",
-  "Open in Chat (ACP)": "פתיחה בצ׳אט (ACP)",
   "At most {} files and one folder open at once.": "נפתחים עד {} קבצים ותיקייה אחת בכל פעם.",
   "Open multiple tabs?": "לפתוח כמה לשוניות?",
   "Open new terminals with the same folders and layout next to this tab.": "פתיחת מסופים חדשים עם אותן תיקיות ואותה פריסה ליד הלשונית הזאת.",

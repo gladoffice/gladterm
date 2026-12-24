@@ -856,8 +856,6 @@
   "Open containing folder": "Map van dit item openen",
   "Open folder": "Map openen",
   "Open in Editor": "In editor openen",
-  "Open in Terminal": "In terminal openen",
-  "Open in Chat (ACP)": "In chat openen (ACP)",
   "At most {} files and one folder open at once.": "Er worden hoogstens {} bestanden en één map tegelijk geopend.",
   "Open multiple tabs?": "Meerdere tabbladen openen?",
   "Open new terminals with the same folders and layout next to this tab.": "Nieuwe terminals met dezelfde mappen en indeling naast dit tabblad openen.",

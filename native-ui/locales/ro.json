@@ -856,8 +856,6 @@
   "Open containing folder": "Deschide dosarul care conține elementul",
   "Open folder": "Deschide dosarul",
   "Open in Editor": "Deschide în editor",
-  "Open in Terminal": "Deschide în terminal",
-  "Open in Chat (ACP)": "Deschide în chat (ACP)",
   "At most {} files and one folder open at once.": "Se deschid cel mult {} de fișiere și un dosar odată.",
   "Open multiple tabs?": "Deschizi mai multe file?",
   "Open new terminals with the same folders and layout next to this tab.": "Deschide lângă această filă terminale noi cu aceleași dosare și același aspect.",

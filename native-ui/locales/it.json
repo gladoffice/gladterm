@@ -856,8 +856,6 @@
   "Open containing folder": "Apri la cartella che contiene l’elemento",
   "Open folder": "Apri cartella",
   "Open in Editor": "Apri nell’editor",
-  "Open in Terminal": "Apri nel terminale",
-  "Open in Chat (ACP)": "Apri nella chat (ACP)",
   "At most {} files and one folder open at once.": "Si aprono al massimo {} file e una cartella alla volta.",
   "Open multiple tabs?": "Aprire più schede?",
   "Open new terminals with the same folders and layout next to this tab.": "Apri nuovi terminali con le stesse cartelle e la stessa disposizione accanto a questa scheda.",

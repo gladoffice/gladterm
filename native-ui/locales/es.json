@@ -856,8 +856,6 @@
   "Open containing folder": "Abrir carpeta contenedora",
   "Open folder": "Abrir carpeta",
   "Open in Editor": "Abrir en el editor",
-  "Open in Terminal": "Abrir en la terminal",
-  "Open in Chat (ACP)": "Abrir en el chat (ACP)",
   "At most {} files and one folder open at once.": "Se abren como máximo {} archivos y una carpeta a la vez.",
   "Open multiple tabs?": "¿Abrir varias pestañas?",
   "Open new terminals with the same folders and layout next to this tab.": "Abrir terminales nuevas con las mismas carpetas y la misma disposición junto a esta pestaña.",

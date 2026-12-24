@@ -856,8 +856,6 @@
   "Open containing folder": "親フォルダーを開く",
   "Open folder": "フォルダーを開く",
   "Open in Editor": "エディターで開く",
-  "Open in Terminal": "端末で開く",
-  "Open in Chat (ACP)": "チャットで開く（ACP）",
   "At most {} files and one folder open at once.": "一度に開けるのは最大{}ファイルと1フォルダーです。",
   "Open multiple tabs?": "複数のタブを開きますか？",
   "Open new terminals with the same folders and layout next to this tab.": "このタブの隣に、同じフォルダーとレイアウトで新しい端末を開きます。",

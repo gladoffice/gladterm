@@ -856,8 +856,6 @@
   "Open containing folder": "Ava faili asukohakaust",
   "Open folder": "Ava kaust",
   "Open in Editor": "Ava redaktoris",
-  "Open in Terminal": "Ava terminalis",
-  "Open in Chat (ACP)": "Ava vestluses (ACP)",
   "At most {} files and one folder open at once.": "Korraga avatakse kuni {} faili ja üks kaust.",
   "Open multiple tabs?": "Kas avada mitu kaarti?",
   "Open new terminals with the same folders and layout next to this tab.": "Ava selle kaardi kõrval uued terminalid samade kaustade ja paigutusega.",

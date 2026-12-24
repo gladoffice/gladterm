@@ -856,8 +856,6 @@
   "Open containing folder": "فتح المجلد الذي يحتوي على العنصر",
   "Open folder": "فتح المجلد",
   "Open in Editor": "فتح في المحرر",
-  "Open in Terminal": "فتح في الطرفية",
-  "Open in Chat (ACP)": "فتح في الدردشة (ACP)",
   "At most {} files and one folder open at once.": "يُفتح {} ملفًا ومجلد واحد كحد أقصى في المرة الواحدة.",
   "Open multiple tabs?": "فتح عدة علامات تبويب؟",
   "Open new terminals with the same folders and layout next to this tab.": "فتح طرفيات جديدة بالمجلدات والتخطيط نفسيهما بجانب علامة التبويب هذه.",

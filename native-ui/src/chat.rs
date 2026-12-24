@@ -487,7 +487,7 @@ impl Chat {
                     other => other,
                 });
             Profile {
-                title: format!("{title} · ACP"),
+                title: crate::agents::acp_label(title),
                 program: "gladterm-acp".into(),
                 detector: Detector::Acp(name.into()),
             }

@@ -856,8 +856,6 @@
   "Open containing folder": "Otvoriť nadradený priečinok",
   "Open folder": "Otvoriť priečinok",
   "Open in Editor": "Otvoriť v editore",
-  "Open in Terminal": "Otvoriť v termináli",
-  "Open in Chat (ACP)": "Otvoriť v chate (ACP)",
   "At most {} files and one folder open at once.": "Naraz sa otvorí najviac {} súborov a jeden priečinok.",
   "Open multiple tabs?": "Otvoriť viac kariet?",
   "Open new terminals with the same folders and layout next to this tab.": "Otvoriť vedľa tejto karty nové terminály s rovnakými priečinkami a rozložením.",

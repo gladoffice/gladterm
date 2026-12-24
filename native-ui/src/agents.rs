@@ -23,13 +23,21 @@ pub struct Agent {
     pub icon: Option<Arc<Image>>,
 }
 
+/// Tells the ACP entry of an agent from its terminal program.
+pub fn acp_label(name: &str) -> String {
+    match name.ends_with(" ACP") {
+        true => name.into(),
+        false => format!("{name} ACP"),
+    }
+}
+
 impl Agent {
     pub fn hint(&self) -> String {
         let command = shlex::try_join(
             std::iter::once(self.program.as_str()).chain(self.args.iter().map(String::as_str)),
         )
         .unwrap_or_default();
-        format!("{} · ACP    {command}", self.name)
+        format!("{}    {command}", acp_label(&self.name))
     }
 
     pub fn validate(&mut self) -> Result<()> {

@@ -856,8 +856,6 @@
   "Open containing folder": "Öğenin bulunduğu klasörü aç",
   "Open folder": "Klasörü aç",
   "Open in Editor": "Düzenleyicide aç",
-  "Open in Terminal": "Terminalde aç",
-  "Open in Chat (ACP)": "Sohbette aç (ACP)",
   "At most {} files and one folder open at once.": "Aynı anda en fazla {} dosya ve bir klasör açılır.",
   "Open multiple tabs?": "Birden çok sekme açılsın mı?",
   "Open new terminals with the same folders and layout next to this tab.": "Bu sekmenin yanında aynı klasörler ve düzenle yeni terminaller açın.",

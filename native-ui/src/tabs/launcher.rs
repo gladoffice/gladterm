@@ -494,6 +494,7 @@ impl Tabs {
         let agent_tile = |agent: &terminal::Tile, row: isize| {
             let choices = agent.choices();
             let reader = choices[0].1.clone();
+            let logo = SharedString::from(agent.id().to_owned());
             tile(reader.clone().into(), agent.label().into(), row)
                 .tooltip(tip(agent.hint()))
                 .child(
@@ -508,7 +509,8 @@ impl Tabs {
                         let mut menu = context_menu::Actions::new(e.position, vec![]);
                         for (label, reader) in &choices {
                             let action = launch(Some(reader.clone()));
-                            menu.push(tr(label), "", Some(Handoff::Tab(action)));
+                            let item = menu.push(label.clone(), "", Some(Handoff::Tab(action)));
+                            item.logo = Some(logo.clone());
                         }
                         tabs.show_menu(menu, w, cx);
                     }),

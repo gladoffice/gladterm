@@ -856,8 +856,6 @@
   "Open containing folder": "Отвори фасциклу са ставком",
   "Open folder": "Отвори фасциклу",
   "Open in Editor": "Отвори у уређивачу",
-  "Open in Terminal": "Отвори у терминалу",
-  "Open in Chat (ACP)": "Отвори у ћаскању (ACP)",
   "At most {} files and one folder open at once.": "Одједном се отвара највише {} датотека и једна фасцикла.",
   "Open multiple tabs?": "Отворити више картица?",
   "Open new terminals with the same folders and layout next to this tab.": "Отвори нове терминале са истим фасциклама и распоредом поред ове картице.",

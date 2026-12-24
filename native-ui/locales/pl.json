@@ -856,8 +856,6 @@
   "Open containing folder": "Otwórz folder nadrzędny",
   "Open folder": "Otwórz folder",
   "Open in Editor": "Otwórz w edytorze",
-  "Open in Terminal": "Otwórz w terminalu",
-  "Open in Chat (ACP)": "Otwórz w czacie (ACP)",
   "At most {} files and one folder open at once.": "Jednocześnie otwiera się najwyżej {} plików i jeden folder.",
   "Open multiple tabs?": "Otworzyć kilka kart?",
   "Open new terminals with the same folders and layout next to this tab.": "Otwórz obok tej karty nowe terminale z tymi samymi folderami i układem.",

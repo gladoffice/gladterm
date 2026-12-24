@@ -856,8 +856,6 @@
   "Open containing folder": "Åbn filens mappe",
   "Open folder": "Åbn mappe",
   "Open in Editor": "Åbn i editor",
-  "Open in Terminal": "Åbn i terminalen",
-  "Open in Chat (ACP)": "Åbn i chatten (ACP)",
   "At most {} files and one folder open at once.": "Højst {} filer og én mappe åbnes ad gangen.",
   "Open multiple tabs?": "Åbn flere faner?",
   "Open new terminals with the same folders and layout next to this tab.": "Åbn nye terminaler med de samme mapper og det samme layout ved siden af denne fane.",

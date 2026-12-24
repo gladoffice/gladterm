@@ -856,8 +856,6 @@
   "Open containing folder": "Otvori mapu koja sadrži stavku",
   "Open folder": "Otvori mapu",
   "Open in Editor": "Otvori u uređivaču",
-  "Open in Terminal": "Otvori u terminalu",
-  "Open in Chat (ACP)": "Otvori u razgovoru (ACP)",
   "At most {} files and one folder open at once.": "Odjednom se otvara najviše {} datoteka i jedna mapa.",
   "Open multiple tabs?": "Otvoriti više kartica?",
   "Open new terminals with the same folders and layout next to this tab.": "Otvori nove terminale s istim mapama i rasporedom pokraj ove kartice.",

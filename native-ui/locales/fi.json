@@ -856,8 +856,6 @@
   "Open containing folder": "Avaa kohteen kansio",
   "Open folder": "Avaa kansio",
   "Open in Editor": "Avaa editorissa",
-  "Open in Terminal": "Avaa päätteessä",
-  "Open in Chat (ACP)": "Avaa keskustelussa (ACP)",
   "At most {} files and one folder open at once.": "Kerralla avataan enintään {} tiedostoa ja yksi kansio.",
   "Open multiple tabs?": "Avataanko useita välilehtiä?",
   "Open new terminals with the same folders and layout next to this tab.": "Avaa uudet päätteet samoilla kansioilla ja samalla asettelulla tämän välilehden viereen.",

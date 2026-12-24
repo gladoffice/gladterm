@@ -856,8 +856,6 @@
   "Open containing folder": "Ouvrir le dossier parent",
   "Open folder": "Ouvrir le dossier",
   "Open in Editor": "Ouvrir dans l’éditeur",
-  "Open in Terminal": "Ouvrir dans le terminal",
-  "Open in Chat (ACP)": "Ouvrir dans le chat (ACP)",
   "At most {} files and one folder open at once.": "{} fichiers et un dossier au maximum s’ouvrent à la fois.",
   "Open multiple tabs?": "Ouvrir plusieurs onglets ?",
   "Open new terminals with the same folders and layout next to this tab.": "Ouvrir de nouveaux terminaux avec les mêmes dossiers et la même disposition à côté de cet onglet.",

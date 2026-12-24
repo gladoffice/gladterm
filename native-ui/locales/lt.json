@@ -856,8 +856,6 @@
   "Open containing folder": "Atverti aplanką, kuriame yra šis elementas",
   "Open folder": "Atverti aplanką",
   "Open in Editor": "Atverti rengyklėje",
-  "Open in Terminal": "Atverti terminale",
-  "Open in Chat (ACP)": "Atverti pokalbyje (ACP)",
   "At most {} files and one folder open at once.": "Vienu metu atveriama ne daugiau kaip {} failų ir vienas aplankas.",
   "Open multiple tabs?": "Atverti kelias korteles?",
   "Open new terminals with the same folders and layout next to this tab.": "Šalia šios kortelės atverti naujus terminalus su tais pačiais aplankais ir išdėstymu.",

@@ -147,7 +147,7 @@ end
 
 ## Live ACP
 
-From a local tab, hover over **+**, right-click **OpenCode** and choose **Open in Chat (ACP)**. You can also find **New OpenCode** in the command palette or run `gladterm cli chat opencode`. Select the [status strip](../agents.md#reading-live-acp-status) for reported model, effort, context, usage and activity. Agent-supplied values are indicators. They cannot authorize a tool.
+From a local tab, hover over **+**, right-click **OpenCode** and choose **OpenCode ACP**. You can also find **New OpenCode** in the command palette or run `gladterm cli chat opencode`. Select the [status strip](../agents.md#reading-live-acp-status) for reported model, effort, context, usage and activity. Agent-supplied values are indicators. They cannot authorize a tool.
 
 A local ACP v1 stdio connection starts one new agent session. **F6** shows a read-only diagnostic terminal in this mode. The agent communicates over standard streams and has no interactive TUI in this session. Install and authenticate the chosen program separately. Each program determines supported accounts, models and billing.
 

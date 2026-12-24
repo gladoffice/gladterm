@@ -30,11 +30,11 @@ Each agent has one icon, even if its terminal program and its ACP adapter are se
 
 | Installed | Click | Right-click |
 |---|---|---|
-| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code and Codex also have Chat of the same session | **Open in Terminal** |
-| An [ACP command](acp-agents.md) of one of them as well | The same | **Open in Terminal** or **Open in Chat (ACP)** |
-| Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | **Open in Chat (ACP)** |
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code and Codex also have Chat of the same session | For example **Codex TUI** |
+| An [ACP command](acp-agents.md) of one of them as well | The same | For example **OpenCode TUI** or **OpenCode ACP** |
+| Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | For example **goose ACP** |
 
-The terminal program starts without arguments, and GladTerm does not change its settings. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode · Open in Terminal**. **New OpenCode** there still opens Chat over ACP.
+The terminal program starts without arguments, and GladTerm does not change its settings. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode TUI**. **New OpenCode** there still opens Chat over ACP.
 
 Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
 

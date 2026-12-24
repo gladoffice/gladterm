@@ -856,8 +856,6 @@
   "Open containing folder": "Отваряне на папката с този елемент",
   "Open folder": "Отваряне на папка",
   "Open in Editor": "Отваряне в редактора",
-  "Open in Terminal": "Отваряне в терминала",
-  "Open in Chat (ACP)": "Отваряне в чата (ACP)",
   "At most {} files and one folder open at once.": "Наведнъж се отварят най-много {} файла и една папка.",
   "Open multiple tabs?": "Отваряне на няколко раздела?",
   "Open new terminals with the same folders and layout next to this tab.": "Отваряне на нови терминали със същите папки и подредба до този раздел.",

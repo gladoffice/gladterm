@@ -856,8 +856,6 @@
   "Open containing folder": "打开所在文件夹",
   "Open folder": "打开文件夹",
   "Open in Editor": "在编辑器中打开",
-  "Open in Terminal": "在终端打开",
-  "Open in Chat (ACP)": "在对话中打开（ACP）",
   "At most {} files and one folder open at once.": "一次最多打开{}个文件和一个文件夹。",
   "Open multiple tabs?": "打开多个标签页？",
   "Open new terminals with the same folders and layout next to this tab.": "在此标签页旁按相同的文件夹和布局打开新终端。",
@@ -1683,5 +1681,6 @@
   "Return to Chat": "返回对话",
   "Start an agent with ACP in this terminal first": "请先在此终端中启动支持ACP的智能体",
   "Open a Chat over ACP first": "请先打开一个ACP对话",
+  "Right-click for more ways to open": "右键查看更多打开方式",
   "Right-click the tab and choose New ACP conversation to chat with this agent.": "右键点击标签页，选择“新建ACP对话”即可与此智能体对话。"
 }

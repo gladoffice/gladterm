@@ -856,8 +856,6 @@
   "Open containing folder": "Obre la carpeta que conté l’element",
   "Open folder": "Obre la carpeta",
   "Open in Editor": "Obre a l’editor",
-  "Open in Terminal": "Obre al terminal",
-  "Open in Chat (ACP)": "Obre al xat (ACP)",
   "At most {} files and one folder open at once.": "S’obren com a màxim {} fitxers i una carpeta alhora.",
   "Open multiple tabs?": "Vols obrir diverses pestanyes?",
   "Open new terminals with the same folders and layout next to this tab.": "Obre terminals nous amb les mateixes carpetes i la mateixa disposició al costat d’aquesta pestanya.",

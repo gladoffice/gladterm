@@ -856,8 +856,6 @@
   "Open containing folder": "Tartalmazó mappa megnyitása",
   "Open folder": "Mappa megnyitása",
   "Open in Editor": "Megnyitás a Szerkesztőben",
-  "Open in Terminal": "Megnyitás a terminálban",
-  "Open in Chat (ACP)": "Megnyitás a csevegésben (ACP)",
   "At most {} files and one folder open at once.": "Egyszerre legfeljebb {} fájl és egy mappa nyílik meg.",
   "Open multiple tabs?": "Megnyit több lapot?",
   "Open new terminals with the same folders and layout next to this tab.": "Új terminálok megnyitása ugyanazokkal a mappákkal és elrendezéssel e lap mellett.",

@@ -856,8 +856,6 @@
   "Open containing folder": "Відкрити теку з файлом",
   "Open folder": "Відкрити теку",
   "Open in Editor": "Відкрити в редакторі",
-  "Open in Terminal": "Відкрити в терміналі",
-  "Open in Chat (ACP)": "Відкрити в чаті (ACP)",
   "At most {} files and one folder open at once.": "За один раз відкривається не більше {} файлів і одна тека.",
   "Open multiple tabs?": "Відкрити кілька вкладок?",
   "Open new terminals with the same folders and layout next to this tab.": "Відкрити поруч із цією вкладкою нові термінали з тими самими теками й розкладкою.",

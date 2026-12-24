@@ -856,8 +856,6 @@
   "Open containing folder": "Buka folder yang memuat item",
   "Open folder": "Buka folder",
   "Open in Editor": "Buka di Editor",
-  "Open in Terminal": "Buka di Terminal",
-  "Open in Chat (ACP)": "Buka di Obrolan (ACP)",
   "At most {} files and one folder open at once.": "Paling banyak {} berkas dan satu folder dibuka sekaligus.",
   "Open multiple tabs?": "Buka beberapa tab?",
   "Open new terminals with the same folders and layout next to this tab.": "Buka terminal baru dengan folder dan tata letak yang sama di samping tab ini.",

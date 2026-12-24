@@ -856,8 +856,6 @@
   "Open containing folder": "باز کردن پوشهٔ حاوی مورد",
   "Open folder": "باز کردن پوشه",
   "Open in Editor": "باز کردن در ویرایشگر",
-  "Open in Terminal": "باز کردن در پایانه",
-  "Open in Chat (ACP)": "باز کردن در گفتگو (ACP)",
   "At most {} files and one folder open at once.": "هر بار حداکثر {} پرونده و یک پوشه باز می‌شود.",
   "Open multiple tabs?": "چند زبانه باز شود؟",
   "Open new terminals with the same folders and layout next to this tab.": "پایانه‌های جدید با همان پوشه‌ها و چیدمان را کنار این زبانه باز کنید.",

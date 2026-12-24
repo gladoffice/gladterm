@@ -136,6 +136,8 @@ pub(crate) struct Item<C> {
     pub danger: bool,
     /// The color of a dot before the label.
     pub dot: Option<gpui::Rgba>,
+    /// The agent whose logo stands before the label.
+    pub logo: Option<SharedString>,
 }
 
 /// Compare with a shortcut written in the code.
@@ -568,12 +570,18 @@ impl<C: Clone + 'static> Actions<C> {
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
                 wrap,
-                item.dot.map(|color| {
-                    div()
-                        .flex_none()
-                        .text_color(color)
-                        .child(crate::icon!("circle-fill", 11.))
-                }),
+                item.dot
+                    .map(|color| {
+                        div()
+                            .flex_none()
+                            .text_color(color)
+                            .child(crate::icon!("circle-fill", 11.))
+                    })
+                    .or_else(|| {
+                        let logo = item.logo.as_ref()?;
+                        let mark = crate::icons::agent_mark(logo, 18.);
+                        Some(mark.unwrap_or_else(|| crate::icon!("bot", 18.)))
+                    }),
                 cx,
             )
             .id(("menu-command", i))
@@ -665,6 +673,7 @@ impl<C> Item<C> {
             checked: false,
             danger: false,
             dot: None,
+            logo: None,
         }
     }
 }

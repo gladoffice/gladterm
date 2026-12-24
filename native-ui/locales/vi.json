@@ -856,8 +856,6 @@
   "Open containing folder": "Mở thư mục chứa mục này",
   "Open folder": "Mở thư mục",
   "Open in Editor": "Mở trong Trình soạn thảo",
-  "Open in Terminal": "Mở trong terminal",
-  "Open in Chat (ACP)": "Mở trong Trò chuyện (ACP)",
   "At most {} files and one folder open at once.": "Mỗi lần mở tối đa {} tệp và một thư mục.",
   "Open multiple tabs?": "Mở nhiều thẻ?",
   "Open new terminals with the same folders and layout next to this tab.": "Mở các terminal mới với cùng thư mục và bố cục bên cạnh thẻ này.",

@@ -856,8 +856,6 @@
   "Open containing folder": "Άνοιγμα φακέλου που το περιέχει",
   "Open folder": "Άνοιγμα φακέλου",
   "Open in Editor": "Άνοιγμα στον Επεξεργαστή",
-  "Open in Terminal": "Άνοιγμα στο τερματικό",
-  "Open in Chat (ACP)": "Άνοιγμα στη συνομιλία (ACP)",
   "At most {} files and one folder open at once.": "Ανοίγουν έως {} αρχεία και ένας φάκελος κάθε φορά.",
   "Open multiple tabs?": "Άνοιγμα πολλών καρτελών;",
   "Open new terminals with the same folders and layout next to this tab.": "Άνοιγμα νέων τερματικών με τους ίδιους φακέλους και την ίδια διάταξη δίπλα σε αυτήν την καρτέλα.",

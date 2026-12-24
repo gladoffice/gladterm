@@ -856,8 +856,6 @@
   "Open containing folder": "Otevřít nadřazenou složku",
   "Open folder": "Otevřít složku",
   "Open in Editor": "Otevřít v editoru",
-  "Open in Terminal": "Otevřít v terminálu",
-  "Open in Chat (ACP)": "Otevřít v chatu (ACP)",
   "At most {} files and one folder open at once.": "Najednou se otevře nejvýše {} souborů a jedna složka.",
   "Open multiple tabs?": "Otevřít více karet?",
   "Open new terminals with the same folders and layout next to this tab.": "Otevřít vedle této karty nové terminály se stejnými složkami a rozložením.",

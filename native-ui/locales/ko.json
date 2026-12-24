@@ -856,8 +856,6 @@
   "Open containing folder": "상위 폴더 열기",
   "Open folder": "폴더 열기",
   "Open in Editor": "편집기에서 열기",
-  "Open in Terminal": "터미널에서 열기",
-  "Open in Chat (ACP)": "채팅에서 열기(ACP)",
   "At most {} files and one folder open at once.": "한 번에 최대 {}개 파일과 폴더 하나가 열립니다.",
   "Open multiple tabs?": "여러 탭을 열까요?",
   "Open new terminals with the same folders and layout next to this tab.": "이 탭 옆에 같은 폴더와 레이아웃으로 새 터미널을 엽니다.",

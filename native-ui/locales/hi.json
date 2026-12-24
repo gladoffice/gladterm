@@ -856,8 +856,6 @@
   "Open containing folder": "फ़ाइल वाला फ़ोल्डर खोलें",
   "Open folder": "फ़ोल्डर खोलें",
   "Open in Editor": "संपादक में खोलें",
-  "Open in Terminal": "टर्मिनल में खोलें",
-  "Open in Chat (ACP)": "चैट में खोलें (ACP)",
   "At most {} files and one folder open at once.": "एक बार में अधिकतम {} फ़ाइलें और एक फ़ोल्डर खुलते हैं।",
   "Open multiple tabs?": "एक से अधिक टैब खोलें?",
   "Open new terminals with the same folders and layout next to this tab.": "इस टैब के बगल में उन्हीं फ़ोल्डरों और लेआउट के साथ नए टर्मिनल खोलें।",

@@ -856,8 +856,6 @@
   "Open containing folder": "Abrir a pasta que contém o item",
   "Open folder": "Abrir pasta",
   "Open in Editor": "Abrir no editor",
-  "Open in Terminal": "Abrir no terminal",
-  "Open in Chat (ACP)": "Abrir no chat (ACP)",
   "At most {} files and one folder open at once.": "No máximo {} arquivos e uma pasta são abertos por vez.",
   "Open multiple tabs?": "Abrir várias abas?",
   "Open new terminals with the same folders and layout next to this tab.": "Abrir novos terminais com as mesmas pastas e o mesmo layout ao lado desta aba.",

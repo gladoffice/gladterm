@@ -120,7 +120,7 @@ columns! {
         Artist "Artist" [Media] 130,
         Album "Album" [Media] 130,
         Genre "Genre" [Media] 100,
-        Track "Track" [Media] 70 right,
+        Track "Track number" [Media] 110 right,
         ReleaseYear "Release year" [Media] 100 right,
         Duration "Duration" [Media] 90 right,
         Bitrate "Bitrate" [Media] 90 right,

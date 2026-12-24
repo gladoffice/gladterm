@@ -279,7 +279,7 @@ impl Grid {
         active: bool,
         window: &mut Window,
         cx: &mut App,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<std::time::Duration>> {
         let prefs = cx.global::<Preferences>();
         let family = crate::fonts::Face::Terminal.font(prefs);
         let theme = prefs.terminal();
@@ -323,7 +323,8 @@ impl Grid {
                 }
                 Ok(())
             };
-        self.paint_pictures(frame, bounds, true, window)?;
+        let still = cx.reduce_motion();
+        let below = self.paint_pictures(frame, bounds, true, still, window)?;
         let marks = self.search.as_ref().map(|search| search.marks(frame));
         let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
         for row in visible.clone() {
@@ -354,7 +355,7 @@ impl Grid {
                 overlay(row, range, theme.selection.0, theme.selected_text.0, window)?;
             }
         }
-        self.paint_pictures(frame, bounds, false, window)?;
+        let above = self.paint_pictures(frame, bounds, false, still, window)?;
         for link in &frame.terminal.links {
             if link.row >= frame.rows || link.end > frame.cols || link.end <= link.start {
                 continue;
@@ -425,7 +426,7 @@ impl Grid {
             window.paint_quad(fill(area, rgb(theme.foreground.0)));
             layout::paint(&line, origin, area, rgb(theme.background.0), window)?;
         }
-        Ok(())
+        Ok([below, above].into_iter().flatten().min())
     }
 }
 
@@ -472,6 +473,20 @@ impl Client {
         }
     }
 
+    /// Repaint for the next frame of a picture. Only painting starts this, so
+    /// a hidden tab or window has no timer.
+    fn animate(&mut self, delay: std::time::Duration, w: &Window, cx: &mut Context<Self>) {
+        if w.visibility() == gpui::WindowVisibility::Hidden {
+            self.picture_timer = None;
+            return;
+        }
+        let delay = delay.max(std::time::Duration::from_millis(16));
+        self.picture_timer = Some(cx.spawn(async move |this, cx| {
+            async_io::Timer::after(delay).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        }));
+    }
+
     pub fn grid(&self, cx: &mut Context<Self>) -> Div {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
@@ -481,6 +496,7 @@ impl Client {
             .in_chat()
             .then(|| self.chat.as_ref().unwrap().original.origin.clone());
         let preview = self.in_chat() && !self.original_active();
+        let page = cx.weak_entity();
         let canvas = canvas(
             |_, _, _| (),
             move |mut bounds, (), window, cx| {
@@ -499,14 +515,18 @@ impl Client {
                 if let Some(entity) = input {
                     window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                 }
-                if let Err(e) = grid.paint(
+                match grid.paint(
                     &frame,
                     bounds,
                     !preview && focus.is_focused(window) && window.is_window_active(),
                     window,
                     cx,
                 ) {
-                    eprintln!("Cannot draw terminal text: {e}");
+                    Ok(None) => {}
+                    Ok(Some(delay)) => {
+                        let _ = page.update(cx, |page, cx| page.animate(delay, window, cx));
+                    }
+                    Err(e) => eprintln!("Cannot draw terminal text: {e}"),
                 }
             },
         )

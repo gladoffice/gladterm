@@ -18,6 +18,8 @@ mod resume;
 mod rules;
 mod screen;
 mod session;
+#[path = "../shared/sixel.rs"]
+mod sixel;
 mod startup;
 #[path = "../shared/terminal.rs"]
 mod terminal;

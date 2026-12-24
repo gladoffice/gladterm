@@ -1,7 +1,7 @@
 //! Numbered rows for the command line. A row keeps its number while it scrolls
 //! and when the history drops others. Marked commands come from OSC 133.
 //! Nothing here runs per cell or per scroll. Only a new width costs a walk.
-use super::{Alacritty, Column, Dimensions, F, Glyph, Line, M, glyph};
+use super::{Alacritty, Column, Dimensions, F, Glyph, Line, M, glyph, graphics::cells::is_picture};
 use alacritty_terminal::{
     grid::Row,
     vte::ansi::{Color, NamedColor},
@@ -452,12 +452,13 @@ impl Styled {
                         | F::INVERSE
                         | F::STRIKEOUT
                         | F::ALL_UNDERLINES);
-                let style = (cell.fg, cell.bg, flags);
                 let plain = (
                     Color::Named(NamedColor::Foreground),
                     Color::Named(NamedColor::Background),
                     F::empty(),
                 );
+                let fg = if is_picture(cell.c) { plain.0 } else { cell.fg };
+                let style = (fg, cell.bg, flags);
                 visible |= cell.bg != plain.1
                     || flags.intersects(F::INVERSE | F::STRIKEOUT | F::ALL_UNDERLINES);
                 if self.style.unwrap_or(plain) != style {

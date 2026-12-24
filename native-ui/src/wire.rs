@@ -85,7 +85,7 @@ impl Inline {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Frame<R = Row, I = Arc<gpui::RenderImage>> {
+pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     #[serde(default)]
     pub terminal: crate::terminal::Terminal,
     #[serde(default)]
@@ -188,7 +188,11 @@ fn fits(runs: &[Run], cols: usize) -> bool {
 }
 
 impl WireFrame {
-    fn apply(self, base: &[Row], pictures: &crate::grid::pictures::Pictures) -> io::Result<Frame> {
+    fn apply(
+        mut self,
+        base: &[Row],
+        pictures: &crate::grid::pictures::Pictures,
+    ) -> io::Result<Frame> {
         // Painting and selection index these cells. A faulty host must not
         // crash or stall local tabs. The service has the same size limits.
         let invalid = || io::Error::other("Invalid terminal frame");
@@ -220,11 +224,7 @@ impl WireFrame {
             lines.push(line);
         }
         Ok(Frame {
-            pictures: crate::grid::pictures::resolve(
-                &self.terminal.images,
-                &self.pictures,
-                pictures,
-            ),
+            pictures: crate::grid::pictures::resolve(&mut self.terminal, &self.pictures, pictures),
             terminal: self.terminal,
             lines,
             inline: self.inline,
@@ -1074,11 +1074,12 @@ impl Session {
         let (pacing, intervals) = async_channel::bounded(1);
         let (events, updates) = async_channel::bounded(1);
         let base = (frame.lines.clone(), frame.pictures.clone());
+        let decoder = executor.clone();
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
             let result = future::or(write_commands(&mut control, &queue, &events), async {
-                poll(frames, id, 0, base, intervals, &events)
+                poll(frames, id, 0, base, intervals, &events, &decoder)
                     .await
                     .map(|()| None)
             })
@@ -1442,6 +1443,7 @@ async fn poll(
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
     intervals: Receiver<Duration>,
     output: &Sender<Event>,
+    executor: &gpui::BackgroundExecutor,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
     loop {
@@ -1460,7 +1462,14 @@ async fn poll(
             .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
-            Ok(delta) => delta.apply(&base.0, &base.1)?,
+            Ok(delta) if delta.pictures.is_empty() => delta.apply(&base.0, &base.1)?,
+            // Decoding pictures can take a while. Input shares this task, so
+            // it must not wait for them.
+            Ok(delta) => {
+                let (lines, pictures) = std::mem::take(&mut base);
+                let frame = executor.spawn(async move { delta.apply(&lines, &pictures) });
+                frame.await?
+            }
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
                 if status == json!({"seq":seq}) {

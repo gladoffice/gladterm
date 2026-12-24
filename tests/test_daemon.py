@@ -454,7 +454,7 @@ result = b''
 while select.select([0], [], [], 0.5)[0]:
     result += os.read(0, 65536)
 size = len(result)
-whole = size > 0 and result == b'\x1b[?6c' * (size // 5)
+whole = size > 0 and result == b'\x1b[?62;4;22c' * (size // 11)
 os.write(1, b'\x1b[6n')
 print("whole" if whole else "cut", len(os.read(0, 100)) > 0)
 """)

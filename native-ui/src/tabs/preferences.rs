@@ -700,8 +700,10 @@ impl super::Tabs {
                     }
                     page.conversation.editor.update(cx, |_, cx| cx.notify());
                     // The worker translated the titles of the rows. Read them
-                    // again as F5 does, but never drop an answer on its way.
+                    // again as F5 does, but never drop an answer on its way or
+                    // take the keyboard from another view.
                     if language
+                        && (!page.can_focus_input(w, cx) || page.focus.contains_focused(w, cx))
                         && matches!(
                             page.mode,
                             crate::Mode::Chat(crate::Projection::Events { checking: None, .. })

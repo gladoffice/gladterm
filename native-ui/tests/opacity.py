@@ -45,7 +45,8 @@ def exercise(api, backdrop):
     shell(api)
     with window(1) as wid:
         title(wid, "Session 1")
-        send(r"printf '\e[41m     \e[48;2;0;0;0m     \e[0m\n'")
+        rgb = ";".join(map(str, default))
+        send(rf"printf '\e[41m     \e[48;2;{rgb}m     \e[0m\n'")
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()

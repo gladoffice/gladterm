@@ -55,11 +55,11 @@ def theme(config, key):
 
 
 def custom(config, ui, editor):
-    palettes = dict(json.loads(BUILTINS.read_bytes()))
-    pair = palettes["gladterm"]
+    builtins = json.loads(BUILTINS.read_bytes())
+    pair = dict(builtins)["gladterm"]
     pair["name"] = "Example"
     for mode in ("light", "dark"):
-        pair[mode]["ui"] = palettes["classic"][mode]["ui"]
+        pair[mode]["ui"] = builtins[0][1][mode]["ui"]
     pair["dark"]["ui"].update(ui)
     pair["dark"]["editor"]["background"] = editor
     pair["dark"]["terminal"]["background"] = ui["background"]

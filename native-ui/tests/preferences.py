@@ -70,11 +70,10 @@ def keyboard_only(wid):
     assert before["language"] == "en" and before["appearance"] == "dark"
     assert not before["ctrl_v_paste"] and not before["ctrl_c_copy"]
 
-    settings(wid)
+    accent = (102, 204, 255)  # The caller has selected Classic Black.
+    settings(wid, accent)
     x("key", "Tab", "ctrl+c")
-    wait(
-        "Tab enters at Hex", lambda: clipboard() == classic.hexadecimal(classic.ACCENT)
-    )
+    wait("Tab enters at Hex", lambda: clipboard() == classic.hexadecimal(accent))
     x("key", "ctrl+Tab", "Return", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
     x("key", "Tab", "space")  # Chinese punctuation

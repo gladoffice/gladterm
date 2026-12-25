@@ -25,12 +25,7 @@ impl Tabs {
     ) {
         self.close_launcher(w, cx);
         let dest = target.and_then(|_| self.groups.get(self.group).map(|g| g.selected));
-        // There is one Inbox in a window. Choosing it again moves it.
-        let source = match self.tool_id(&item) {
-            Some(key) => Source::View(key),
-            None => Source::Pinned(item),
-        };
-        self.place_view(source, dest, target, w, cx);
+        self.place_view(Source::Pinned(item), dest, target, w, cx);
     }
 
     /// Add a tab for a command. Only `focus` selects it and raises the window,

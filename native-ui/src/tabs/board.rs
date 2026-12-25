@@ -1,17 +1,15 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
 use super::{
-    Access, Action, Placement, Route, Tabs, control::ask::agent_title, docks::Item,
+    Access, Action, LaunchOrigin, Placement, Route, Tabs,
+    control::{Launch, ask::agent_title},
     launcher::terminal,
 };
 use crate::{
-    button::{button, first_stop, step, stop},
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
     platform::notification,
-    speech::Spoken,
-    theme::{Color, Theme, UiColors},
-    views::show_time,
+    theme::{Color, UiColors},
     wire,
 };
 use gladterm_control::{
@@ -21,29 +19,21 @@ use gladterm_control::{
     },
     permission::Caller,
 };
-use gpui::{
-    App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, Stateful,
-    SystemNotification, Task, Window, div, prelude::*, px, rgb,
-};
+use gpui::{App, Context, SystemNotification, Task, Window, prelude::*};
 use serde_json::json;
 use std::{
-    cell::OnceCell,
     collections::{HashSet, VecDeque},
     sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
 /// The Inbox keeps this many alerts and as many messages.
 const KEPT: usize = 64;
 
-/// The time between two looks at a host while Sessions or Inbox shows it, and
+/// The time between two looks at a host while Sessions or the Inbox shows it, and
 /// while it is only watched for alerts.
 const WATCHING: Duration = Duration::from_secs(2);
 const WAITING: Duration = Duration::from_secs(5);
-
-/// The window whose Inbox the user saw last.
-struct LastInbox(gpui::WindowId);
-impl gpui::Global for LastInbox {}
 
 /// Alerts that the user has read in any window of this process, oldest first.
 /// Each window numbers its own, so they go by service, session and event.
@@ -93,7 +83,6 @@ pub(super) struct Message {
     pub urgency: Urgency,
     /// The desktop can still show it.
     system: bool,
-    focus: RowFocus,
 }
 
 impl Message {
@@ -166,125 +155,42 @@ struct Alert {
     title: String,
     state: State,
     read: bool,
-    focus: RowFocus,
 }
 
-/// The keyboard focus of a row, made when the row is first drawn.
-type RowFocus = OnceCell<FocusHandle>;
-
-/// The numbers of the entries that are read, or of those that are not.
-fn numbers(messages: &Messages, alerts: &VecDeque<Alert>, read: bool) -> Vec<u64> {
-    let messages = messages.list.iter().map(|m| (m.number, m.read));
-    let alerts = alerts.iter().map(|a| (a.number, a.read));
-    let all = messages.chain(alerts);
-    all.filter_map(|(number, is)| (is == read).then_some(number))
-        .collect()
+/// What the Inbox window shows, the newest first.
+#[derive(Default, PartialEq)]
+pub(super) struct Notes {
+    pub host: String,
+    /// Why nothing or too little is in the list.
+    pub notice: Option<String>,
+    pub list: Vec<Note>,
 }
 
-/// The time of an entry of today, otherwise its date.
-fn clock(time: f64, now: SystemTime) -> String {
-    let time = show_time(SystemTime::UNIX_EPOCH + Duration::from_secs_f64(time));
-    let now = show_time(now);
-    match (time.split_once(' '), now.split_once(' ')) {
-        (Some((day, clock)), Some((today, _))) => if day == today { clock } else { day }.into(),
-        _ => time,
-    }
+#[derive(PartialEq)]
+pub(super) struct Note {
+    pub number: u64,
+    pub time: f64,
+    pub read: bool,
+    pub source: Source,
+    pub title: String,
+    pub text: Text,
 }
 
-/// An alert or a message in the Inbox.
-struct Row {
-    number: u64,
-    time: f64,
-    read: bool,
-    focus: FocusHandle,
-    /// What a screen reader calls it, and what it adds after the time.
-    label: String,
-    details: String,
-    /// The first line, and those below it.
-    head: Div,
-    lines: Vec<Div>,
+/// A session has only one alert, and a newer one takes its place.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub(super) enum Source {
+    Session(u64),
+    Message(u64),
 }
 
-impl Row {
-    fn render(self, w: &Window, cx: &Context<Tabs>) -> Stateful<Div> {
-        const GROUP: &str = "notification";
-        let ui = Theme::get(cx).ui();
-        let number = self.number;
-        let small = crate::theme::pane_text(cx);
-        let time = clock(self.time, SystemTime::now());
-        let unread = (!self.read).then(|| tr("Unread"));
-        let details = unread.into_iter().chain([time.as_str(), &self.details]);
-        let details = details.collect::<Vec<_>>().join(" · ");
-        let focused = self.focus.is_focused(w);
-        // The mark of the title bar. The yellow alone would fade on a light row.
-        let edge = match Color(ui.panel).is_light() {
-            true => 0x8a5300,
-            false => 0xffbb65,
-        };
-        let dot = div().size(px(8.)).flex_none().when(!self.read, |s| {
-            s.rounded_full()
-                .bg(rgb(0xffbb65))
-                .border_1()
-                .border_color(rgb(edge))
-        });
-        let open = button(("open-notification", number), self.label.clone());
-        let open = first_stop(open, &self.focus, cx)
-            .aria_description(details)
-            .flex_1()
-            .min_w_0()
-            .rounded_md()
-            .py_2()
-            .pl_2()
-            .when(self.read, |s| s.text_color(rgb(ui.muted)))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(dot)
-                    .child(self.head.flex_1().min_w_0().truncate())
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(small)
-                            .text_color(rgb(ui.muted))
-                            .child(time),
-                    ),
-            )
-            .children(self.lines.into_iter().map(|line| line.pl_4()))
-            .on_click(cx.listener(move |t, _, w, cx| t.open_entry(number, w, cx)));
-        let remove = button(
-            ("remove-notification", number),
-            msg("Remove {}", &[&self.label]),
-        )
-        .flex_none()
-        .size(px(24.))
-        .mt_1()
-        .mr_1()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .text_color(rgb(ui.muted))
-        .hover(|s| s.text_color(rgb(ui.text)))
-        .opacity(if focused { 1. } else { 0. })
-        .group_hover(GROUP, |s| s.opacity(1.))
-        .tooltip(super::tip(format!("{}    Delete", tr("Remove"))))
-        .child(crate::icon!("x", 14.))
-        .on_click(cx.listener(move |t, _, w, cx| t.remove_entry(number, w, cx)));
-        div()
-            .id(("notification", number))
-            .group(GROUP)
-            .mb_1()
-            .flex()
-            .items_start()
-            .gap_1()
-            .rounded_md()
-            .bg(rgb(ui.panel))
-            .hover(move |s| s.bg(rgb(ui.hover)))
-            .child(open)
-            .child(remove)
-    }
+#[derive(PartialEq)]
+pub(super) enum Text {
+    State(State),
+    Message {
+        origin: String,
+        text: Option<String>,
+        urgent: bool,
+    },
 }
 
 /// The last alert of each session of one service, newest first. They outlive a
@@ -344,10 +250,7 @@ impl Activity {
             } else {
                 continue;
             };
-            // The keyboard stays on the row of this session.
-            let old = self.alerts.iter().position(|a| a.id == entry.id);
-            let old = old.and_then(|i| self.alerts.remove(i));
-            let focus = old.map(|a| a.focus).unwrap_or_default();
+            self.alerts.retain(|a| a.id != entry.id);
             self.alerts.push_front(Alert {
                 number: next_number(),
                 time: events::now(),
@@ -356,7 +259,6 @@ impl Activity {
                 title: label(entry).to_owned(),
                 state: event.map_or(State::Exited, |(_, state)| state),
                 read: false,
-                focus,
             });
             self.alerts.truncate(KEPT);
         }
@@ -379,7 +281,7 @@ pub(super) struct Board {
     local: bool,
     feed: Activity,
     error: Option<String>,
-    /// Whether Sessions or Inbox is on screen.
+    /// Whether Sessions is on screen or the Inbox window open.
     visible: bool,
     _job: Task<()>,
 }
@@ -462,13 +364,9 @@ fn list_changed(list: &wire::SessionList, overview: &Overview) -> bool {
 }
 
 impl Tabs {
-    pub(super) fn has_inbox(&self) -> bool {
-        self.tool_id(&Item::Inbox).is_some() || self.docks.edge(&Item::Inbox).is_some()
-    }
-
-    // Selecting Inbox clears the active PTY. Keep monitoring its host while
-    // a tab still owns the route, without extending the life of an SSH tunnel.
-    pub(super) fn inbox_route(&self, cx: &gpui::App) -> Option<Route> {
+    /// The route of the watched service, if a tab uses it. Selecting a tool leaves
+    /// no active PTY. This does not extend the life of an SSH tunnel.
+    pub(super) fn board_route(&self, cx: &App) -> Option<Route> {
         let board = self.board.as_ref()?;
         self.pages.iter().find_map(|(_, page)| {
             let page = page.read(cx);
@@ -477,40 +375,39 @@ impl Tabs {
         })
     }
 
-    pub(super) fn toggle_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.tool_visible(&Item::Inbox)
-            && let Some(side) = self.docks.edge(&Item::Inbox)
-        {
-            self.docks.slots[side as usize].remove(&Item::Inbox);
-            self.dock_changed(side);
-            self.show(w, cx);
-        } else {
-            self.open_tool(Item::Inbox, w, cx);
-        }
-    }
-
-    // Browsing another host changes both the source of alerts and where
-    // opening an alert should attach, even while the current tab stays local.
-    fn board_target<'a>(&'a self, cx: &'a gpui::App) -> Option<(&'a Route, &'a str, Placement)> {
-        if let Some(s) = &self.sessions.view {
-            Some((&s.route, &s.list.instance, Placement::FromSessions))
-        } else {
-            let page = self.active_page()?.1.read(cx);
-            Some((&page.route, &page.view.instance, Placement::Tab))
-        }
+    /// The same for a service that only Sessions shows or that has no tab yet.
+    fn board_source(&self, cx: &App) -> Option<Route> {
+        let board = self.board.as_ref()?;
+        let listed = self.sessions.view.as_ref();
+        let listed = listed.map(|s| (&s.route, s.list.instance.as_str()));
+        let primary = self.primary_instance.as_deref();
+        let primary = primary.map(|instance| (&self.primary, instance));
+        listed
+            .into_iter()
+            .chain(primary)
+            .find(|(route, instance)| route.path() == board.path && *instance == board.instance)
+            .map(|(route, _)| route.clone())
+            .or_else(|| self.board_route(cx))
     }
 
     /// The service to watch, as path and instance, and whether it is on this
     /// computer.
     fn watched(&self, cx: &App) -> Option<(String, String, bool)> {
-        if let Some((route, instance, _)) = self.board_target(cx) {
+        // Browsing another host in Sessions changes the source of the alerts.
+        let listed = self.sessions.view.as_ref();
+        let listed = listed.map(|s| (&s.route, &s.list.instance));
+        let target = listed.or_else(|| {
+            let page = self.active_page()?.1.read(cx);
+            Some((&page.route, &page.view.instance))
+        });
+        if let Some((route, instance)) = target {
             let local = route.host().is_none();
-            return Some((route.path().into(), instance.into(), local));
+            return Some((route.path().into(), instance.clone(), local));
         }
         // A selected tool has no host. Go on with the last one while a tab still
         // uses it or its list is loading, otherwise watch this computer.
         if let Some(b) = &self.board
-            && (self.sessions.load.is_some() || self.inbox_route(cx).is_some())
+            && (self.sessions.load.is_some() || self.board_route(cx).is_some())
         {
             return Some((b.path.clone(), b.instance.clone(), b.local));
         }
@@ -520,7 +417,7 @@ impl Tabs {
     }
 
     fn board_visible(&self) -> bool {
-        self.tool_visible(&Item::Inbox) || self.sessions_visible()
+        self.inbox.window().is_some() || self.sessions_visible()
     }
 
     /// Watch the host of the current tab as long as the window is open.
@@ -709,44 +606,6 @@ impl Tabs {
         }
     }
 
-    /// Show the Inbox that was in front last, in this window or another one of
-    /// this process. Without one, add it to the left dock of this window.
-    pub(super) fn open_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let here = w.window_handle().window_id();
-        let last = cx.try_global::<LastInbox>().map(|last| last.0);
-        if self.tool_visible(&Item::Inbox) || last == Some(here) && self.has_inbox() {
-            return self.open_tool(Item::Inbox, w, cx);
-        }
-        let mut others: Vec<_> = cx.windows();
-        others.retain(|other| other.window_id() != here);
-        // The last one first, and this window before the rest.
-        others.sort_by_key(|other| Some(other.window_id()) != last);
-        for other in others.iter().filter_map(|other| other.downcast::<Tabs>()) {
-            if Some(other.window_id()) != last && self.has_inbox() {
-                break;
-            }
-            let found = other.update(cx, |tabs, w, cx| {
-                let found = tabs.has_inbox();
-                if found {
-                    w.activate_window();
-                    tabs.open_tool(Item::Inbox, w, cx);
-                }
-                found
-            });
-            if matches!(found, Ok(true)) {
-                return;
-            }
-        }
-        self.open_tool(Item::Inbox, w, cx);
-    }
-
-    /// Remember the window whose Inbox the user saw last.
-    pub(super) fn note_inbox(&mut self, w: &Window, cx: &mut Context<Self>) {
-        if w.is_window_active() && self.tool_visible(&Item::Inbox) {
-            cx.set_global(LastInbox(w.window_handle().window_id()));
-        }
-    }
-
     pub(super) fn visit(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
         let Some(board) = &self.board else { return };
         let Some(entry) = board
@@ -768,264 +627,68 @@ impl Tabs {
             } else {
                 Access::Control
             };
-            let Some((route, instance, placement)) = self.board_target(cx) else {
+            let Some(route) = self.board_source(cx) else {
                 return;
             };
-            if route.path() != board.path || instance != board.instance {
-                return;
-            }
-            self.connect(Some((id, access)), placement, w, cx);
+            let origin = LaunchOrigin {
+                route,
+                instance: Some(board.instance.clone()),
+                parent: None,
+            };
+            let launch = Launch {
+                origin: Some(origin),
+                ..Default::default()
+            };
+            self.connect_with(Some((id, access)), Placement::Tab, Some(launch), w, cx);
         }
     }
 
-    pub(super) fn render_inbox(&self, w: &Window, cx: &Context<Self>) -> Div {
-        let ui = Theme::get(cx).ui();
-        let small = crate::theme::pane_text(cx);
-        let target = self.board_target(cx);
-        let host = target.map(|(route, _, _)| match route.host() {
-            Some(host) => host.target.clone(),
-            None => tr("This host").to_owned(),
+    /// What the Inbox window shows. It must not ask for this while it draws.
+    pub(super) fn notes(&self, cx: &App) -> Notes {
+        let host = self
+            .board_source(cx)
+            .map_or_else(String::new, |route| match route.host() {
+                Some(host) => host.target.clone(),
+                None => tr("This host").to_owned(),
+            });
+        let messages = self.messages.list.iter().map(|m| Note {
+            number: m.number,
+            time: m.time,
+            read: m.read,
+            source: Source::Message(m.number),
+            title: m.title.clone(),
+            text: Text::Message {
+                origin: m.origin(),
+                text: m.text.clone(),
+                urgent: m.urgency == Urgency::Critical,
+            },
         });
-        let loading = || Some(tr("Loading sessions…").to_owned());
+        let alerts = self.board.iter().flat_map(|board| {
+            board.feed.alerts.iter().map(|a| {
+                let session = self.known_session(&board.instance, a.id, cx);
+                Note {
+                    number: a.number,
+                    time: a.time,
+                    read: a.read,
+                    source: Source::Session(a.id),
+                    title: format!("{}  ·  {session}", a.title),
+                    text: Text::State(a.state),
+                }
+            })
+        });
+        let mut list: Vec<_> = messages.chain(alerts).collect();
+        list.sort_by_key(|note| std::cmp::Reverse(note.number));
         let notice = match &self.board {
-            _ if host.is_none() => self.sessions.error.clone().or_else(loading),
-            None => loading(),
             Some(board) if board.error.is_some() => board.error.clone(),
-            Some(board) if board.feed.snapshot.is_none() => loading(),
-            Some(board) if board.feed.alerts.is_empty() && self.messages.list.is_empty() => {
-                Some(tr("No new alerts.").to_owned())
+            Some(board) if board.feed.snapshot.is_some() => {
+                list.is_empty().then(|| tr("No new alerts.").to_owned())
             }
-            Some(_) => None,
+            _ => Some(tr("Loading sessions…").to_owned()),
         };
-        // Icons leave the host readable in the narrowest dock.
-        type Change = fn(&mut Tabs, &[u64], &mut Context<Tabs>) -> Vec<u64>;
-        let action = |label: &'static str, icon: Div, entries: Vec<u64>, change: Change| {
-            stop(button(label, tr(label)), cx)
-                .tab_stop(!entries.is_empty())
-                .flex_none()
-                .size(px(26.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .tooltip(super::tip(tr(label)))
-                .child(icon)
-                .map(|s| {
-                    // It keeps the keyboard when a press leaves nothing to do.
-                    if entries.is_empty() {
-                        return s.opacity(0.4).cursor_default();
-                    }
-                    s.text_color(rgb(ui.link))
-                        .hover(|s| s.bg(rgb(ui.hover)))
-                        .on_click(cx.listener(move |t, _, _, cx| {
-                            change(t, &entries, cx);
-                            cx.notify();
-                        }))
-                })
-        };
-        let header = div()
-            .px_1()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_1()
-            .text_color(rgb(ui.muted))
-            .text_size(small)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(host.unwrap_or_default()),
-            )
-            .child(action(
-                "Mark all read",
-                crate::icon!("check-check", 16.),
-                self.entries(false),
-                Self::mark_notifications_read,
-            ))
-            .child(action(
-                "Clear read",
-                crate::icon!("trash", 16.),
-                self.entries(true),
-                Self::clear_notifications,
-            ));
-        let mut rows: Vec<_> = self
-            .messages
-            .list
-            .iter()
-            .map(|m| message_row(m, cx))
-            .collect();
-        if let Some(board) = &self.board {
-            let alerts = board.feed.alerts.iter();
-            rows.extend(alerts.map(|a| self.alert_row(&board.instance, a, cx)));
-        }
-        rows.sort_by_key(|row| std::cmp::Reverse(row.number));
-        let rows = rows.into_iter().map(|row| row.render(w, cx));
-        let list = div()
-            .id("alerts")
-            .track_scroll(&self.inbox_scroll)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .children(notice.map(|text| {
-                div()
-                    .id("inbox-notice")
-                    .spoken(text.clone())
-                    .p_2()
-                    .text_size(small)
-                    .text_color(rgb(ui.muted))
-                    .child(text)
-            }))
-            .children(rows);
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .p_2()
-            .gap_2()
-            .child(header)
-            .child(crate::scrollbar::Panel(list))
+        Notes { host, notice, list }
     }
 
-    fn alert_row(&self, instance: &str, alert: &Alert, cx: &Context<Self>) -> Row {
-        let (text, color) = status(alert.state, Theme::get(cx).ui());
-        let text = match alert.state {
-            State::Unknown => tr("Message"),
-            State::Approval => tr("Approval requested"),
-            _ => text,
-        };
-        let session = self.known_session(instance, alert.id, cx);
-        let title = format!("{}  ·  {session}", alert.title);
-        Row {
-            number: alert.number,
-            time: alert.time,
-            read: alert.read,
-            focus: row_focus(&alert.focus, cx),
-            label: title.clone(),
-            details: text.into(),
-            head: weight(div(), alert.read).child(title),
-            lines: vec![
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(crate::theme::pane_text(cx))
-                    .text_color(rgb(color))
-                    .child(crate::icon!("circle-fill", 7.))
-                    .child(text),
-            ],
-        }
-    }
-
-    /// Move between the rows of the Inbox. GPUI presses the focused one.
-    pub(super) fn inbox_key(
-        &mut self,
-        e: &KeyDownEvent,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let modifiers = e.keystroke.modifiers;
-        let plain = modifiers == Modifiers::default();
-        let back = match e.keystroke.key.as_str() {
-            "escape" if !cx.has_active_drag() => {
-                self.show(w, cx);
-                self.swallow_held = true;
-                return true;
-            }
-            // The keyboard of a Mac has only Backspace. Each press removes one
-            // entry, because nothing brings it back.
-            key if plain
-                && (key == "delete" || key == "backspace" && cfg!(target_os = "macos")) =>
-            {
-                return e.is_held || self.remove_focused(w, cx);
-            }
-            "home" | "end" if plain && !self.row_order().is_empty() => false,
-            "up" if plain => true,
-            "down" if plain => false,
-            "tab" if plain || modifiers == Modifiers::shift() => modifiers.shift,
-            _ => return false,
-        };
-        let rows = self.row_order();
-        let focused = |w: &Window| {
-            let mut rows = rows.iter();
-            rows.position(|(_, row)| row.get().is_some_and(|row| row.is_focused(w)))
-        };
-        let row = match e.keystroke.key.as_str() {
-            "home" => rows.first(),
-            "end" => rows.last(),
-            "down" if focused(w).is_none() => rows.first(),
-            _ => None,
-        };
-        match row.and_then(|(_, row)| row.get()) {
-            Some(row) => w.focus(row, cx),
-            None => step(back, w, cx),
-        }
-        if let Some(i) = focused(w) {
-            // A notice can stand above the rows.
-            let above = self
-                .inbox_scroll
-                .children_count()
-                .saturating_sub(rows.len());
-            self.inbox_scroll.scroll_to_item(above + i);
-        }
-        // Past the last row the keyboard waits at the top of the list.
-        if !self.inbox_focus.contains_focused(w, cx) {
-            w.focus(&self.inbox_focus, cx);
-        }
-        cx.notify();
-        true
-    }
-
-    fn entries(&self, read: bool) -> Vec<u64> {
-        let none = VecDeque::new();
-        let board = self.board.as_ref();
-        numbers(
-            &self.messages,
-            board.map_or(&none, |b| &b.feed.alerts),
-            read,
-        )
-    }
-
-    /// The rows from top to bottom, the newest first.
-    fn row_order(&self) -> Vec<(u64, &RowFocus)> {
-        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
-        let messages = self.messages.list.iter().map(|m| (m.number, &m.focus));
-        let mut rows: Vec<_> = messages
-            .chain(alerts.map(|a| (a.number, &a.focus)))
-            .collect();
-        rows.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
-        rows
-    }
-
-    fn remove_focused(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        let focused = |focus: &RowFocus| focus.get().is_some_and(|f| f.is_focused(w));
-        let rows = self.row_order();
-        let Some((number, _)) = rows.into_iter().find(|(_, f)| focused(f)) else {
-            return false;
-        };
-        self.remove_entry(number, w, cx);
-        true
-    }
-
-    /// Remove one entry without opening it. The keyboard goes on with the next.
-    fn remove_entry(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
-        let rows = self.row_order();
-        let Some(i) = rows.iter().position(|(n, _)| *n == number) else {
-            return;
-        };
-        let focused = rows[i].1.get().is_some_and(|f| f.is_focused(w));
-        let next = rows.get(i + 1).or(i.checked_sub(1).map(|i| &rows[i]));
-        let next = next.and_then(|(_, focus)| focus.get().cloned());
-        self.take_back_notification(number, cx);
-        self.clear_notifications(&[number], cx);
-        if focused {
-            w.focus(next.as_ref().unwrap_or(&self.inbox_focus), cx);
-        }
-        cx.notify();
-    }
-
-    fn open_entry(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_entry(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
         let mut alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
         if let Some(id) = alerts.find(|a| a.number == number).map(|a| a.id) {
             self.mark_notifications_read(&[number], cx);
@@ -1038,7 +701,9 @@ impl Tabs {
 
     /// The number of unread messages, and of unread alerts of the watched host.
     pub(super) fn unread_notifications(&self) -> usize {
-        self.entries(false).len()
+        let messages = self.messages.list.iter().filter(|m| !m.read).count();
+        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
+        messages + alerts.filter(|a| !a.read).count()
     }
 
     /// Tell listeners about alerts that are newer than `last`. Those of muted
@@ -1106,7 +771,6 @@ impl Tabs {
             text,
             urgency,
             system: false,
-            focus: RowFocus::new(),
         };
         self.changed("notification.added", || {
             let text = match &message.text {
@@ -1378,50 +1042,6 @@ impl Tabs {
     }
 }
 
-fn row_focus(focus: &RowFocus, cx: &App) -> FocusHandle {
-    let new = || cx.focus_handle().tab_index(0).tab_stop(true);
-    focus.get_or_init(new).clone()
-}
-
-fn weight(title: Div, read: bool) -> Div {
-    title.when(!read, |s| s.font_weight(FontWeight::SEMIBOLD))
-}
-
-fn message_row(message: &Message, cx: &App) -> Row {
-    let ui = Theme::get(cx).ui();
-    let small = crate::theme::pane_text(cx);
-    // The color of the origin marks an urgent message.
-    let urgent = message.urgency == Urgency::Critical;
-    let color = if urgent { ui.warning } else { ui.muted };
-    let details = urgent.then(|| tr("Warning").to_owned()).into_iter();
-    let details = details
-        .chain([message.origin()])
-        .chain(message.text.clone());
-    let title = weight(div(), message.read)
-        .whitespace_normal()
-        .child(message.title.clone());
-    let text = message.text.clone().map(|text| {
-        div()
-            .whitespace_normal()
-            .text_size(small)
-            .text_color(rgb(ui.muted))
-            .child(text)
-    });
-    Row {
-        number: message.number,
-        time: message.time,
-        read: message.read,
-        focus: row_focus(&message.focus, cx),
-        label: message.title.clone(),
-        details: details.collect::<Vec<_>>().join(" · "),
-        head: div()
-            .text_size(small)
-            .text_color(rgb(color))
-            .child(message.origin()),
-        lines: [title].into_iter().chain(text).collect(),
-    }
-}
-
 const TAG: &str = "gladterm-message-";
 
 /// Show something on the desktop. A click opens the message with this tag.
@@ -1514,45 +1134,6 @@ mod tests {
         data.sessions.clear();
         feed.accept(data);
         assert!(feed.alerts.is_empty());
-    }
-
-    #[test]
-    fn only_read_entries_are_cleared_and_only_unread_ones_marked() {
-        let mut feed = Activity::default();
-        feed.accept(one(1, State::Working, None));
-        feed.accept(one(1, State::Failed, Some((3, State::Failed))));
-        let message = |number, read| Message {
-            number,
-            time: 0.,
-            read,
-            from: Caller::default(),
-            pane: 1,
-            terminal: None,
-            title: "Done".into(),
-            text: None,
-            urgency: Urgency::Normal,
-            system: false,
-            focus: RowFocus::new(),
-        };
-        let messages = Messages {
-            list: [message(900, false), message(800, true)].into(),
-            ..Messages::default()
-        };
-        let alert = feed.alerts[0].number;
-        assert_eq!(numbers(&messages, &feed.alerts, true), [800]);
-        assert_eq!(numbers(&messages, &feed.alerts, false), [900, alert]);
-        feed.alerts[0].read = true;
-        assert_eq!(numbers(&messages, &feed.alerts, true), [800, alert]);
-    }
-
-    #[test]
-    fn a_row_shows_the_time_today_and_the_date_before() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-        let shown = show_time(now);
-        let (_, time) = shown.split_once(' ').unwrap();
-        assert_eq!(clock(1_700_000_000., now), time);
-        let before = clock(1_700_000_000. - 3. * 86_400., now);
-        assert_eq!((before.len(), before.contains(':')), (10, false));
     }
 
     fn one(id: u64, state: State, notice: Event) -> Overview {

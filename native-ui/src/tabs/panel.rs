@@ -221,15 +221,7 @@ impl SessionState {
 
     fn sync_pickers(&mut self, ids: &[u64], preferred: Option<u64>, cx: &mut Context<Tabs>) {
         let Some(s) = &mut self.view else { return };
-        let Some(&first) = ids.first() else {
-            // Inbox can keep the shared snapshot alive after the last pane closes.
-            if s.active.take().is_some() {
-                s.parked.clear();
-                s.picker = s.new_picker(cx);
-                self.focus = s.picker.focus.clone();
-            }
-            return;
-        };
+        let Some(&first) = ids.first() else { return };
         if s.active.is_none_or(|id| !ids.contains(&id)) {
             let id = preferred.filter(|id| ids.contains(id)).unwrap_or(first);
             self.activate(id, cx);
@@ -433,7 +425,7 @@ impl Tabs {
     pub(super) fn session_route(&self, cx: &gpui::App) -> Route {
         self.active_page()
             .map(|(_, page)| page.read(cx).route.clone())
-            .or_else(|| self.inbox_route(cx))
+            .or_else(|| self.board_route(cx))
             .unwrap_or_else(|| self.primary.clone())
     }
 
@@ -481,16 +473,14 @@ impl Tabs {
     }
 
     pub(super) fn sync_sessions(&mut self, cx: &mut Context<Self>) {
-        // A selected tool has no PTY to supply the daemon instance for Inbox.
-        let inbox = self.active_page().is_none() && self.has_inbox();
         let ids: Vec<_> = self.session_ids().collect();
-        if ids.is_empty() && !inbox {
+        if ids.is_empty() {
             self.sessions.release();
         } else if self.sessions.view.is_some() {
             let preferred = self.session_pane();
             self.sessions.sync_pickers(&ids, preferred, cx);
             self.place_sessions(cx);
-        } else if inbox || self.sessions_visible() {
+        } else if self.sessions_visible() {
             self.update_sessions(false, cx);
         }
     }

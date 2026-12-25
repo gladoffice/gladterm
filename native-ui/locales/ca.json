@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "S’aturarà el programa i s’eliminarà per a tothom el seu historial del terminal. Es podria perdre la feina no desada.",
   "This type of diagram is not supported.": "Aquest tipus de diagrama no és compatible.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Aquesta versió no utilitza aquestes entrades de settings.json: {}. Es conserven al fitxer.",
-  "This view can be open only once.": "Aquesta vista només es pot obrir una vegada.",
   "This view has nothing to save.": "Aquesta vista no té res per desar.",
   "Tip": "Consell",
   "Title": "Títol",

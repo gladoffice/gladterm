@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "הפעולה תעצור את התוכנית ותמחק לכולם את היסטוריית המסוף שלה. עבודה שלא נשמרה עלולה ללכת לאיבוד.",
   "This type of diagram is not supported.": "סוג התרשים הזה אינו נתמך.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "גרסה זו אינה משתמשת ברשומות האלה ב־settings.json:‏ {}. הן נשארות בקובץ.",
-  "This view can be open only once.": "אפשר לפתוח את התצוגה הזאת פעם אחת בלבד.",
   "This view has nothing to save.": "בתצוגה זו אין מה לשמור.",
   "Tip": "טיפ",
   "Title": "כותרת",

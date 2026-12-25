@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Spowoduje to zatrzymanie programu i usunięcie jego historii terminala dla wszystkich. Niezapisane zmiany mogą przepaść.",
   "This type of diagram is not supported.": "Ten typ diagramu nie jest obsługiwany.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Ta wersja nie używa tych wpisów w settings.json: {}. Pozostają one w pliku.",
-  "This view can be open only once.": "Ten widok może być otwarty tylko raz.",
   "This view has nothing to save.": "W tym widoku nie ma nic do zapisania.",
   "Tip": "Wskazówka",
   "Title": "Tytuł",

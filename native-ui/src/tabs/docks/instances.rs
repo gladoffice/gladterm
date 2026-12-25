@@ -634,7 +634,6 @@ impl Tabs {
     }
 
     pub(in crate::tabs) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.note_inbox(w, cx);
         self.sync_board(cx);
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
         if tools

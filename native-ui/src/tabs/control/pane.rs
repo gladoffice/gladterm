@@ -17,7 +17,6 @@ use crate::tabs::{
     pane_drag::Source,
     windows::Open,
 };
-use crate::views::Kind;
 use anyhow::{Result, anyhow, ensure};
 use gladterm_control::{
     Direction,
@@ -336,17 +335,7 @@ impl Tabs {
                 panes.push(Pane {
                     pane: key,
                     tab: index + 1,
-                    kind: match self.tools.get(&key) {
-                        None => "terminal",
-                        Some(Item::Builtin(Kind::Files, _)) => "files",
-                        Some(Item::Builtin(Kind::Editor, _)) => "editor",
-                        Some(Item::Builtin(Kind::Git, _)) => "git",
-                        Some(Item::Sessions(_)) => "sessions",
-                        Some(Item::Inbox) => "inbox",
-                        Some(Item::Plugin(_)) => "plugin",
-                        Some(Item::Agent(..)) => "agent",
-                    }
-                    .into(),
+                    kind: self.tools.get(&key).map_or("terminal", Item::kind).into(),
                     session: page.map(|page| page.view.id),
                     instance: page.map(|page| page.view.instance.clone()),
                     host: page.and_then(|page| Some(page.route.host()?.target.to_string())),

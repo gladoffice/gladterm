@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Det här stoppar programmet och raderar dess terminalhistorik för alla användare. Osparat arbete kan gå förlorat.",
   "This type of diagram is not supported.": "Den här typen av diagram stöds inte.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Den här versionen använder inte dessa poster i settings.json: {}. De finns kvar i filen.",
-  "This view can be open only once.": "Den här vyn kan bara vara öppen en gång.",
   "This view has nothing to save.": "Den här vyn har inget att spara.",
   "Tip": "Tips",
   "Title": "Titel",

@@ -65,7 +65,7 @@ pub(crate) struct Workspace {
     instance: String,
     active: Option<u64>,
     tabs: Vec<Tab>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "docks::stored_tools")]
     tools: Vec<(u64, docks::Item)>,
     groups: Vec<Group>,
     docks: docks::Snapshot,
@@ -173,7 +173,11 @@ impl Workspace {
             }
             seen.insert(tab.id)
         });
-        had_sessions && self.tabs.is_empty() && self.tools.is_empty() && self.sleeping.is_empty()
+        had_sessions && self.is_empty()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.tabs.is_empty() && self.tools.is_empty() && self.sleeping.is_empty()
     }
 
     async fn connect(&self, path: &str) -> io::Result<Vec<wire::Session>> {
@@ -523,8 +527,8 @@ impl Tabs {
                 let sessions = layout.connect(&path).await?;
                 // Do not open an empty window for a shell the user has ended.
                 windows.retain_mut(|extra| {
-                    !extra.retain_sessions(&list.instance, &list.entries, resume)
-                        || extra.docks.has_tools()
+                    extra.retain_sessions(&list.instance, &list.entries, resume);
+                    !extra.is_empty() || extra.docks.has_tools()
                 });
                 Some((layout, sessions, needs_shell, windows))
             } else {
@@ -658,6 +662,38 @@ mod tests {
     }
 
     #[test]
+    fn an_old_layout_opens_without_its_inbox_panes() {
+        let empty = serde_json::json!({"size":252,"items":[],"selected":null});
+        let saved = |tools, dock| {
+            serde_json::from_value::<Workspace>(serde_json::json!({
+                "instance":"demo","tabs":[],"groups":[],"active":null,"tools":tools,
+                "docks":{"root":"/","slots":[dock, empty, empty]}
+            }))
+            .unwrap()
+        };
+        let tree = serde_json::json!({"Split":{"axis":"Down","fraction":0.5,"panes":[
+            {"Stack":{"tabs":[0,1],"selected":0}},{"Stack":{"tabs":[2,3],"selected":3}}]}});
+        let layout = saved(
+            serde_json::json!([[0,"Inbox"],[1,{"Tool":["Files",7]}]]),
+            serde_json::json!({"size":304,"selected":"Inbox","tree":tree,
+                "items":["Inbox",{"Tool":["Files",5]},{"Tool":["Git",6]},{"SessionPane":9}]}),
+        );
+        assert_eq!(layout.tools, [(1, docks::Item::Builtin(Kind::Files, 7))]);
+        let dock = &serde_json::to_value(&layout.docks).unwrap()["slots"][0];
+        assert_eq!(
+            *dock,
+            serde_json::json!({"size":304.0,"selected":null,
+                "items":[{"Tool":["Files",5]},{"Tool":["Git",6]},{"SessionPane":9}],
+                "tree":{"Split":{"axis":"Down","fraction":0.5,"panes":[
+                    {"Pane":0},{"Stack":{"tabs":[1,2],"selected":2}}]}}})
+        );
+        let alone = serde_json::json!({"size":304,"items":["Inbox"],"selected":"Inbox",
+            "tree":{"Pane":0}});
+        let layout = saved(serde_json::json!([]), alone);
+        assert!(layout.is_empty() && !layout.docks.has_tools());
+    }
+
+    #[test]
     fn only_agents_of_a_lost_service_wait_to_continue() {
         let agent = serde_json::json!({"agent":"claude","directory":"/tmp","launcher":true,
             "id":"0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01"});
@@ -711,7 +747,7 @@ mod tests {
     #[test]
     fn reopening_after_the_last_shell_exits_keeps_the_focused_tool_group() {
         let tools = HashMap::from([
-            (1, docks::Item::Inbox),
+            (1, docks::Item::Builtin(Kind::Files, 8)),
             (2, docks::Item::Builtin(Kind::Editor, 9)),
             (3, docks::Item::Plugin("custom".into())),
         ]);

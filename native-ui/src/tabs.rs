@@ -4,6 +4,7 @@ mod bars;
 mod board;
 mod child_window;
 pub(crate) mod dialog;
+mod inbox_window;
 pub(crate) mod input_menu;
 pub(crate) use board::status as activity_badge;
 mod close;
@@ -73,7 +74,6 @@ pub enum Action {
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
-    OpenInbox,
     ZoomPane,
     Capture(gpui::EntityId),
     Open,
@@ -229,6 +229,7 @@ pub struct Tabs {
     /// The alerts of the other hosts that this window watched before.
     feeds: std::collections::HashMap<String, board::Activity>,
     messages: board::Messages,
+    inbox: inbox_window::Link,
     program_notices: program_notices::ProgramNotices,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
@@ -246,8 +247,6 @@ pub struct Tabs {
     panel_motion: dialog::Motion,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
-    inbox_focus: gpui::FocusHandle,
-    inbox_scroll: gpui::ScrollHandle,
     /// Takes no text. The keyboard waits here after the tab of an open dialog or
     /// menu closed, so that the rest of the typing reaches no program.
     nowhere: gpui::FocusHandle,
@@ -337,6 +336,7 @@ impl Tabs {
             board: None,
             feeds: Default::default(),
             messages: Default::default(),
+            inbox: Default::default(),
             program_notices: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
@@ -353,8 +353,6 @@ impl Tabs {
             panel_motion: Default::default(),
             dialog: None,
             panel_focus: cx.focus_handle(),
-            inbox_focus: cx.focus_handle(),
-            inbox_scroll: Default::default(),
             nowhere: cx.focus_handle(),
             panel_first: cx.focus_handle().tab_stop(true),
             panel_return: None,
@@ -363,19 +361,6 @@ impl Tabs {
             resume: Default::default(),
         };
         tabs.resume.keep_saving(window, cx);
-        // An entry can leave the Inbox by itself, also while another window is
-        // active. Its focus handle goes with it. Nothing else may be interrupted.
-        cx.on_focus_lost(window, |tabs, w, cx| {
-            let target = w.focus_lost_restore_target(cx);
-            if w.focused(cx).is_none()
-                && target.is_some_and(|target| target == tabs.inbox_focus)
-                && !crate::button::walking(w, cx)
-            {
-                w.focus(&tabs.inbox_focus, cx);
-                cx.notify();
-            }
-        })
-        .detach();
         cx.observe_self(|tabs, cx| tabs.close_program_notices(cx))
             .detach();
         cx.on_release(|tabs, cx| {
@@ -408,7 +393,6 @@ impl Tabs {
                 // Without it, files from a file manager open in another window.
                 let _ = gladterm_control::note_active(number);
             }
-            tabs.note_inbox(w, cx);
             tabs.see_messages(cx);
             tabs.read_visible(cx);
             tabs.changed(
@@ -741,7 +725,6 @@ impl Tabs {
             }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
-            Action::OpenInbox => self.open_inbox(window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),

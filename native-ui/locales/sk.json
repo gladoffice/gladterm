@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Zastavíte program a vymažete jeho históriu terminálu pre všetkých. Neuložená práca sa môže stratiť.",
   "This type of diagram is not supported.": "Tento typ diagramu nie je podporovaný.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Táto verzia nepoužíva tieto položky v settings.json: {}. V súbore zostanú.",
-  "This view can be open only once.": "Toto zobrazenie môže byť otvorené iba raz.",
   "This view has nothing to save.": "V tomto zobrazení nie je nič na uloženie.",
   "Tip": "Tip",
   "Title": "Názov diela",

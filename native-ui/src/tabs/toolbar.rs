@@ -795,7 +795,9 @@ impl Tabs {
                     self.command_hint(Cmd::Inbox)
                 }))
             })
-            .on_click(cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::OpenInbox, w, cx)))
+            .on_click(
+                cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::Run(Cmd::Inbox), w, cx)),
+            )
             .child(crate::icon!("inbox", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
             .when(unread > 0, |s| {
                 s.child(

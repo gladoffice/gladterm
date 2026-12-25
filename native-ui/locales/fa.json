@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "برنامه متوقف و تاریخچهٔ پایانهٔ آن برای همه حذف می‌شود. کار ذخیره‌نشده ممکن است از بین برود.",
   "This type of diagram is not supported.": "این نوع نمودار پشتیبانی نمی‌شود.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "این نسخه از این ورودی‌های settings.json استفاده نمی‌کند: {}. آن‌ها در پرونده می‌مانند.",
-  "This view can be open only once.": "این نما فقط یک بار می‌تواند باز باشد.",
   "This view has nothing to save.": "این نما چیزی برای ذخیره ندارد.",
   "Tip": "نکته",
   "Title": "عنوان",

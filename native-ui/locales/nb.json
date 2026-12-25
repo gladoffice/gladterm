@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Dette stopper programmet og sletter terminalhistorikken for alle. Ulagret arbeid kan gå tapt.",
   "This type of diagram is not supported.": "Denne diagramtypen støttes ikke.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Denne versjonen bruker ikke disse oppføringene i settings.json: {}. De blir værende i filen.",
-  "This view can be open only once.": "Denne visningen kan bare være åpen én gang.",
   "This view has nothing to save.": "Denne visningen har ingenting å lagre.",
   "Tip": "Tips",
   "Title": "Tittel",

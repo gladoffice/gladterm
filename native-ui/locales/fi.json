@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Toiminto pysäyttää ohjelman ja poistaa sen päätehistorian kaikilta käyttäjiltä. Tallentamaton työ voi hävitä.",
   "This type of diagram is not supported.": "Tätä kaaviotyyppiä ei tueta.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Tämä versio ei käytä näitä tiedoston settings.json kohtia: {}. Ne säilyvät tiedostossa.",
-  "This view can be open only once.": "Tämä näkymä voi olla auki vain kerran.",
   "This view has nothing to save.": "Tässä näkymässä ei ole mitään tallennettavaa.",
   "Tip": "Vinkki",
   "Title": "Otsikko",

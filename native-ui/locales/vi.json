@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Thao tác này dừng chương trình và xóa lịch sử terminal của nó đối với mọi người. Công việc chưa lưu có thể bị mất.",
   "This type of diagram is not supported.": "Loại sơ đồ này không được hỗ trợ.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Phiên bản này không dùng các mục sau trong settings.json: {}. Các mục đó vẫn nằm trong tệp.",
-  "This view can be open only once.": "Chế độ xem này chỉ có thể mở một lần.",
   "This view has nothing to save.": "Chế độ xem này không có gì để lưu.",
   "Tip": "Mẹo",
   "Title": "Tiêu đề",

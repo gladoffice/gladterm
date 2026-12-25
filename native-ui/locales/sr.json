@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Програм ће бити заустављен, а његова историја терминала обрисана за све. Несачувани рад може бити изгубљен.",
   "This type of diagram is not supported.": "Ова врста дијаграма није подржана.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Ова верзија не користи ове ставке у settings.json: {}. Оне остају у датотеци.",
-  "This view can be open only once.": "Овај приказ може бити отворен само једном.",
   "This view has nothing to save.": "У овом приказу нема шта да се сачува.",
   "Tip": "Савет",
   "Title": "Наслов",

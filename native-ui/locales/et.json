@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "See peatab programmi ja kustutab kõigi kasutajate jaoks selle terminaliajaloo. Salvestamata töö võib kaduma minna.",
   "This type of diagram is not supported.": "Seda tüüpi diagrammi ei toetata.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "See versioon ei kasuta neid faili settings.json kirjeid: {}. Need jäävad faili alles.",
-  "This view can be open only once.": "See vaade saab olla avatud ainult üks kord.",
   "This view has nothing to save.": "Selles vaates pole midagi salvestada.",
   "Tip": "Vihje",
   "Title": "Pealkiri",

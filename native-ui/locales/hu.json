@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Leállítja a programot, és mindenki számára törli a terminálelőzményeit. A nem mentett munka elveszhet.",
   "This type of diagram is not supported.": "Ez a diagramtípus nem támogatott.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Ez a verzió nem használja a settings.json következő bejegyzéseit: {}. Ezek a fájlban maradnak.",
-  "This view can be open only once.": "Ez a nézet csak egyszer lehet nyitva.",
   "This view has nothing to save.": "Ebben a nézetben nincs mit menteni.",
   "Tip": "Tipp",
   "Title": "Cím",

@@ -119,7 +119,7 @@ record! {
         pub window: Option<u64>,
         /// The terminals: action, session, directory, agent, note
         pub panes: Vec<RestoredPane>,
-        /// Number of Files, Editor, Git, Sessions and Inbox views to open
+        /// Number of Files, Editor, Git and Sessions views to open
         pub views: usize,
         /// Existing panes that leave the window because of --replace
         pub closes: usize,
@@ -357,14 +357,14 @@ mod tests {
             "groups":[{"name":"Work","selected":1,"tree":{"Split":{"axis":"Across","fraction":0.25,
                 "panes":[{"Pane":1},{"Stack":{"tabs":[2,0],"selected":2}}]}}}],
             "docks":{"root":"/","slots":[
-                {"size":252.0,"items":["Inbox",{"SessionPane":3}],"selected":"Inbox"}, empty, empty]},
+                {"size":252.0,"items":[{"Tool":["Git",4]},{"SessionPane":3}],"selected":{"SessionPane":3}}, empty, empty]},
         });
         let text = LayoutContent { layout }.text();
         assert_eq!(
             text,
             "Window 1\n  Tab 1 Work\n    Split side by side, first 25%\n      \
              terminal  /a\\u{1b}b\n      Stack\n        claude\n        files\n  \
-             Left dock, 252 pixels\n    inbox\n    sessions"
+             Left dock, 252 pixels\n    git\n    sessions"
         );
     }
 

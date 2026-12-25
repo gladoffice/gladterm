@@ -1300,7 +1300,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "سيتوقف البرنامج ويُحذف سجل طرفيته لدى الجميع. قد يُفقد العمل غير المحفوظ.",
   "This type of diagram is not supported.": "هذا النوع من المخططات غير مدعوم.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "لا يستخدم هذا الإصدار هذه الإدخالات في settings.json: {}. وتبقى في الملف.",
-  "This view can be open only once.": "لا يمكن فتح طريقة العرض هذه إلا مرة واحدة.",
   "This view has nothing to save.": "لا يوجد في هذا العرض ما يمكن حفظه.",
   "Tip": "نصيحة",
   "Title": "العنوان",

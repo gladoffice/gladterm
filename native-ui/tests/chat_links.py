@@ -90,6 +90,9 @@ def exercise():
             "directory resolved from the agent",
             lambda: clipboard() == str(source.parent),
         )
+        if os.getenv("GLADTERM_CAPTURE"):
+            screen().save(ROOT / "native-ui/target/chat-links-folder.png")
+        keys("Escape")  # The folder menu of the path covers the links.
         click(320, 289)
         wait(
             "editor on line two",

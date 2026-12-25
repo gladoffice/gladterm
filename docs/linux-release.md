@@ -6,7 +6,7 @@ These instructions target **v1.0.0-alpha.0.dev.8** on x64 and ARM64 Linux. Check
 
 - Run `gladterm`, start a build and close the window. Choose **Keep running** and run `gladterm` again to return to the same shell.
 - Hover over **+** for programs or **New pane** for tools to [open a tab or split](guide/workspace.md#launch-a-tab-or-split). Search tabs and terminal history from the title bar.
-- Press **F6** to switch between the original terminal and Chat. The original CLI still handles sign-in and approvals.
+- Press **F6** to switch between the original terminal and Chat. Chat can answer many [questions and permission requests](agents.md#answer-questions-and-permission-requests-in-chat). Sign in through the original CLI.
 - Use [SSH](remote.md) to watch or control a session from a second Linux desktop.
 
 ## Choose a package

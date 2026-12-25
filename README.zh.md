@@ -75,7 +75,7 @@ cargo build --release --locked
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。没有打开文件时，编辑器会显示一份可直接输入的空文档。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
-| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
+| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按项目、文件夹或工作区查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Alt+F | 按文件名和内容[搜索文件](docs/guide/workspace.md#search-a-project)。按**Alt+1**可只搜文件名。可按需[为文件夹建立索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
 | Ctrl+Alt+A | 搜索所选文件夹中[已保存的AI对话](docs/agents.md#search-saved-conversations)。按**Alt+A**可搜索本机所有项目。 |
 | Ctrl+Shift+F | 在当前终端中搜索，并在终端里高亮所有匹配。按↑或↓选择，用**Ctrl+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索当前对话。 |
@@ -190,14 +190,14 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
 
-Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。从**+**启动时，识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
+Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。从**+**启动时，识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令或查看完整状态。大多数提问和权限请求会以[表单](docs/agents.md#answer-questions-and-permission-requests-in-chat)形式显示在对话中。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
 - 对话输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
 - **在对话中查找**（**Ctrl+Shift+F**）可搜索当前对话中[你的消息和回复](docs/agents.md#long-conversations-and-search)。按**Ctrl+Alt+P**可搜索各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
-- Claude Code、Codex和OpenCode的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
-- 服务或电脑重启后，打开Claude Code、Codex和受支持的ACP智能体的标签页，即可[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
+- Claude Code、Codex、OpenCode和Antigravity的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
+- 服务或电脑重启后，打开Claude Code、Codex、带对话的OpenCode和受支持的ACP智能体的标签页，即可[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 - 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
 - 按**Ctrl+Alt+A**查找[已保存的对话](docs/agents.md#search-saved-conversations)，按**Enter**从该消息处打开整个会话。复制多条消息中的文字时，会标明每条的发言者。
@@ -240,7 +240,7 @@ print("Starting " .. argv[1])
 
 在关闭提示里点**显示会话**可以取消关闭并查看列表。关闭最后一个本地窗口时，还会列出没有标签页的运行中会话。取消勾选**同时结束没有标签页的会话**，就能只结束窗口中的会话。
 
-要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。服务或电脑重启后，Claude Code、Codex和受支持的ACP智能体会在显示其标签页时[继续原来的对话](docs/agents.md#continuing-after-a-restart)。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
+要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。服务或电脑重启后，Claude Code、Codex、带对话的OpenCode和受支持的ACP智能体会在显示其标签页时[继续原来的对话](docs/agents.md#continuing-after-a-restart)。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
 
 在脚本中可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
 

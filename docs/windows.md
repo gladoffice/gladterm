@@ -176,7 +176,7 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 
 ## Limitations
 
-- Chat inside the terminal of a running shell works for ACP agents only. Use `gladterm claude` or `gladterm codex` for a new tab.
+- Chat inside the terminal of a running shell works for ACP agents only. For a new tab with Chat, use `gladterm claude` or `gladterm codex`, or click **OpenCode** in the **+** menu.
 - Programs that a terminal opened as another user or with more rights do not end with it.
 - Command Prompt and Git Bash do not tell GladTerm whether a built-in command such as `copy` runs. GladTerm therefore asks before it closes them once you have typed something. The same applies to PowerShell without PSReadLine. PowerShell with it asks only while a command runs.
 - GladTerm cannot see that a program reads a password without showing it. A [screen reader](guide/terminal.md#use-a-screen-reader) then still gets the text of the terminal, though not the hidden characters.

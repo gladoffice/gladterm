@@ -172,7 +172,7 @@ gladterm agent interrupt --session 4
 - **Exit code 4** means that the message may have arrived. Read the terminal and do not send it again. If `--wait` reaches its time limit, the message stays sent. If the first message of `agent start` fails, the agent keeps running and the error names its session.
 - **A state is not a result.** `certain` in the JSON is true only if the agent reported the state itself. A state from the screen has a question mark in `agent list`, and its `ready` does not prove that a turn ended. See [how GladTerm finds the status](agents.md#status-of-agents-without-events) and [exit codes of waiting](#wait-for-a-status).
 
-Saved conversations of Claude Code and Codex:
+Saved conversations of Claude Code, Codex, OpenCode and Antigravity:
 
 ```sh
 gladterm agent conversations --directory ~/project
@@ -545,7 +545,7 @@ The command asks the service twice a second and costs nothing while nobody waits
 | `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. Pass interactive options after `--`, for example `gladterm inline codex -- --sandbox read-only`. |
 | `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
 | `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
-| `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |
+| `gladterm run NAME --native [-- ARG ...]` | Choose the built-in integration for `claude`, `codex` or [`opencode`](agents.md#opencode-in-chat). Other names use installed Lua adapters. The built-ins for Claude Code and Codex take no extra arguments. |
 | `gladterm run NAME --acp [-- ARG ...]` | Run local `opencode acp`, `claude-agent-acp`, `codex-acp` or another named stdio agent found in an absolute directory on PATH. |
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | List saved conversations in a directory without a PTY. Optional text filters displayed titles and IDs, ignoring case. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |

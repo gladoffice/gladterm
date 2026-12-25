@@ -689,8 +689,9 @@ impl Palette {
                 .filter(|s| {
                     let (title, group) = self.labels(s);
                     hits(format!(
-                        "{title} {group} {} {}",
+                        "{title} {group} {} {} {}",
                         s.action.id(),
+                        other_words(s.action),
                         keys.search_text(s.action, usize::MAX)
                     ))
                 })
@@ -719,6 +720,14 @@ impl Palette {
         self.selected = 0;
         self.keyboard_cursor = false;
         self.scroll.scroll_to_item(0);
+    }
+}
+
+/// What people may type for an action beside its name.
+fn other_words(cmd: Cmd) -> String {
+    match cmd {
+        Cmd::ChooseProject => format!("open folder {}", tr("Open folder")),
+        _ => String::new(),
     }
 }
 

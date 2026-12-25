@@ -264,10 +264,10 @@ impl Tabs {
         }
         match cmd {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
-            | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git | Palette
-            | Keys | Help | Settings | NewWindow | Minimize | Maximize | Fullscreen | Tools
-            | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates
-            | TabMenu | PaneMenu => {
+            | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git
+            | ChooseProject | Palette | Keys | Help | Settings | NewWindow | Minimize
+            | Maximize | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
+            | PickColor | CheckUpdates | TabMenu | PaneMenu => {
                 return None;
             }
             // A terminal keeps these keys for its program.
@@ -504,6 +504,7 @@ impl Tabs {
                 };
                 self.open_tool(self.builtin(kind), w, cx);
             }
+            ChooseProject => self.show_projects(w, cx),
             Find => self.find(w, cx),
             Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => {
                 if let Some((item, view)) = self.text_editor(cx) {

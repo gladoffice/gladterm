@@ -425,14 +425,16 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Change the project of Files and Git
 
-The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git.
+The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git. For a linked worktree the tooltip adds, for example, **worktree of shop**, and for a submodule or another repository inside one **inside shop**.
 
-Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. Use the arrow keys and **Enter**, or **Esc** to change nothing.
+Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. From anywhere else, run **Choose project…** in the command palette (**Ctrl+Shift+P**). It opens Files if the window has neither pane. Use the arrow keys and **Enter**, or **Esc** to change nothing.
 
 - **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
 - **Choose folder…** opens the folder dialog of your desktop.
 - **Recent projects** lists the last eight projects. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
 - **Open terminals** lists the current folders of the sessions on this computer, read when you open the list.
+
+Both lists name what a worktree or an inner repository belongs to. GladTerm reads this from the `.git` file and the parent folders without starting Git. It leaves the note out on network and other slow mounts.
 
 The Files pane you used last leads, even from a tab behind Git. Git in **Auto** mode goes with it. Without a Files pane, the choice applies to Git alone.
 

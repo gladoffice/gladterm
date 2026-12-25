@@ -6,7 +6,19 @@ import classic
 from builtin_views import text_at
 from cli import HOME, main
 from editor import clipboard, keys
-from flow import at_rest, capture, click, count, screen, terminal_active, wait, x
+from flow import (
+    at_rest,
+    capture,
+    click,
+    count,
+    focused,
+    screen,
+    search_window,
+    terminal_active,
+    title,
+    wait,
+    x,
+)
 from navigation_scope import git, repository, staged
 from workspace import send
 
@@ -149,6 +161,30 @@ def exercise(cli):
     choose(None, "Home", "Down", "Down", "Down", "Return")
     wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
     assert view("git")["folder"] == str(shop)
+
+    # Without either pane the command opens Files and then the list. The words
+    # are not all in its name. The deleted project has left the list.
+    cli.text("dock", "hide", "git")
+    main_window = focused()
+    keys("ctrl+shift+p")
+    title(main_window, "Command palette")
+    x("type", "open project folder")
+    keys("Return")
+    wait("palette closed", lambda: not search_window(main_window))
+    x("windowfocus", "--sync", main_window)
+    wait("Files for the list", lambda: cli.json("file", "views")["views"])
+    x("sleep", 1)
+    keys("Home", "Down", "Down", "Return")
+    shows("file", shop, "fixed")
+
+    # The list names the repository of a worktree.
+    returns = WORK / "returns"
+    git(shop, "worktree", "add", "-q", str(returns))
+    cli.text("file", "folder", returns)
+    choose(None, "Home")
+    capture("project-worktree")
+    keys("Escape")
+    shows("file", returns, "fixed")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 GladTerm for macOS is an early preview without an Apple signature. [Releases](https://github.com/gladoffice/gladterm/releases) after 1.0.0-alpha.0.dev.8 include a disk image for each CPU.
 
-GladTerm needs macOS 11 or later on Intel or Apple silicon. Automated tests run only on GitHub's Intel Macs with macOS 15. They use stand-ins for Codex, Claude Code and ACP agents, not the real programs. One person opened GladTerm on an Intel MacBook Pro with macOS 11, and it worked. macOS 12 to 14 are untested. The Apple silicon version is built and checked for its architecture only. It has never been started on a Mac.
+GladTerm needs macOS 11 or later on Intel or Apple silicon. Automated tests run only on GitHub's Macs with macOS 15. The package is tested on both CPUs, the source code on Intel. They use stand-ins for Codex, Claude Code and ACP agents, not the real programs. One person opened GladTerm on an Intel MacBook Pro with macOS 11, and it worked. macOS 12 to 14 are untested. The Apple silicon version is built and checked for its architecture only. It has never been started on a Mac.
 
 ## Install
 

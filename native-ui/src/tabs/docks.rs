@@ -1072,7 +1072,7 @@ impl Tabs {
                     .gap_1()
                     .max_w(px(152.))
                     .text_color(rgb(if items.len() == 1 { ui.text } else { ui.muted }))
-                    .cursor_grab()
+                    .cursor_pointer()
                     .tooltip(tip(super::pane_drag::drag_hint(&title)))
                     .child(v.icon(18.))
                     .children(v.tab_text(cx).map(|t| div().min_w_0().truncate().child(t)))

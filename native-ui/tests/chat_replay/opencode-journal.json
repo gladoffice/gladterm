@@ -69,10 +69,11 @@
   [{"data":"end_turn","event":"finished"}]
  ],
  "a conversation that was there before, in the middle of a turn": [
-  [{"data":{"session":"ses_a","view":1},"event":"view"},{"data":"one","event":"said"},{"data":{"id":"c1","line":"a.txt","name":"read","status":"completed"},"event":"tool"},{"data":{"id":"msg_2/1","text":"First."},"event":"reply"},{"data":"two","event":"said"},{"data":{"id":"msg_4/1","text":"Half a"},"event":"text"},{"data":{"children":null,"cost":null,"effort":null,"input":null,"mode":"build","model":"fake","output":null,"plan":null,"running_children":null,"size":null,"tools":null,"total":null,"used":null},"event":"status"},{"event":"working"}],
+  [{"data":{"session":"ses_a","view":1},"event":"view"},{"data":"one","event":"said"},{"data":{"id":"c1","line":"a.txt","name":"read","status":"completed"},"event":"tool"},{"data":{"id":"msg_2:0","text":"First."},"event":"reply"},{"data":"two","event":"said"},{"data":{"id":"msg_4:0","text":"Half a"},"event":"text"},{"data":{"children":null,"cost":null,"effort":null,"input":null,"mode":"build","model":"fake","output":null,"plan":null,"running_children":null,"size":null,"tools":null,"total":null,"used":null},"event":"status"},{"event":"working"}],
   [],
-  [{"data":{"id":"msg_4/1","text":" reply"},"event":"text"}],
-  [{"data":{"id":"msg_4/1","text":"Half a reply."},"event":"reply"}],
+  [],
+  [{"data":{"id":"msg_4:0","text":" reply"},"event":"text"}],
+  [{"data":{"id":"msg_4:0","text":"Half a reply."},"event":"reply"}],
   [{"data":"end_turn","event":"finished"}]
  ]
 }

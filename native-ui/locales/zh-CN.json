@@ -1688,6 +1688,8 @@
   "Answer in Terminal": "请在终端回答",
   "Chat cannot reach the OpenCode service. Terminal keeps working.": "对话无法连接OpenCode服务。终端可照常使用。",
   "Chat cannot read the plugin list of your OpenCode settings. Terminal keeps working.": "对话无法读取OpenCode设置中的插件列表。终端可照常使用。",
+  "Chat cannot write its files. Terminal keeps working.": "对话无法写入所需文件。终端可照常使用。",
+  "OpenCode is busy. Nothing was sent. Try again.": "OpenCode正忙，未发送任何内容。请重试。",
   "Chat does not know this version of OpenCode. Terminal keeps working.": "对话不支持这个版本的OpenCode。终端可照常使用。",
   "Earlier messages are in Terminal": "更早的消息请在终端查看",
   "F6: answer this question in Terminal.": "按F6在终端回答这个问题。",

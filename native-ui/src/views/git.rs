@@ -528,8 +528,14 @@ impl Views {
         // Anchor the new layout to the first visible original patch line.
         let current = {
             let scroll = page.scroll.0.borrow();
+            let rows = if self.git_panel.split {
+                patch.split.len()
+            } else {
+                page.doc.rows.len()
+            };
             scroll.last_item_size.map_or(0, |sz| {
-                (-scroll.base_handle.offset().y / sz.item.height) as usize
+                let row = sz.contents.height / rows.max(1) as f32;
+                (-scroll.base_handle.offset().y / row).round() as usize
             })
         };
         let target = if self.git_panel.split {

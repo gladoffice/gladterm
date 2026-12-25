@@ -423,6 +423,10 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('[data-side]')).toHaveCount(3);
   await demo.locator('[data-side=git]').click();
   await expect(demo.locator('.commits li').first()).toContainText('HEAD · main');
+  await demo.locator('[data-side=sessions]').click();
+  const rows = demo.locator('.sessions .two-lines > span');
+  await expect(rows).toHaveText([/^1\s*~\/atlas$/, /Ready\s*PID 4127/, /^2\s*~/, /Running\s*PID/]);
+  await demo.locator('[data-side=git]').click();
   await demo.getByRole('button', { name: 'Worktree' }).click();
   await expect(demo.locator('.worktree')).toHaveText('Working tree clean');
   await demo.getByLabel('Demo editor').fill('fn main() {}');
@@ -432,6 +436,8 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('.worktree button')).toContainText('main.rs');
   await demo.getByRole('button', { name: 'Unread alerts' }).click();
   await expect(demo.locator('#demo-inbox')).toHaveAttribute('data-unread', '1');
+  await expect(demo.locator('.matches button')).toHaveText(/1\s*09:41\s*Completed\s*~\/atlas/);
+  await expect(demo.locator('.matches button')).toHaveClass('unread');
   await demo.locator('.matches button').click();
   await expect(demo.locator('#demo-inbox')).not.toHaveAttribute('data-unread');
   await demo.getByRole('button', { name: 'Inbox', exact: true }).click();

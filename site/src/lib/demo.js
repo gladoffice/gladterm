@@ -67,9 +67,13 @@ function choose(prompt, options, submit, title) {
     const items = submit
       ? submit(text)
       : options.filter(([name]) => name.toLowerCase().includes(text.toLowerCase()));
-    for (const [name, action] of items) {
+    for (const [name, action, content] of items) {
       const row = document.createElement('button');
-      row.textContent = name;
+      if (content) {
+        row.append(content.cloneNode(true));
+        label(row, name);
+        row.classList.toggle('unread', 'unread' in inbox.dataset);
+      } else row.textContent = name;
       row.disabled = !action;
       row.onclick = () => {
         dismiss();
@@ -145,7 +149,11 @@ function sidebar(side) {
 for (const b of all('[data-side]')) b.onclick = () => sidebar(b.dataset.side);
 click('pty', () => sidebar('sessions'));
 let alerts = [
-  [`Claude Code · ${messages.session} 1 · ${messages.completed}`, () => session('agent')],
+  [
+    `Claude Code · ${messages.session} 1 · ${messages.completed} · ~/atlas`,
+    () => session('agent'),
+    $('#demo-alert').content,
+  ],
 ];
 // Opening the Inbox marks nothing read. Showing the alert's session does.
 function markRead() {

@@ -1,0 +1,22 @@
+---
+// The logo and the two lines that Sessions and the Inbox show of a session.
+import { Terminal } from 'lucide';
+import Claude from './Claude.astro';
+import Icon from './Icon.astro';
+
+const { program, number, status, first, second } = Astro.props;
+---
+
+<span title={program}>
+  {program === 'Claude Code' ? <Claude /> : <Icon icon={Terminal} />}
+</span>
+<span class="two-lines">
+  <span>
+    <b>{number}</b>
+    <small>{first}</small>
+  </span>
+  <span>
+    <em>{status}</em>
+    <small>{second}</small>
+  </span>
+</span>

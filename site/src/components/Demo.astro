@@ -40,6 +40,7 @@ import {
 import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
 import Files from './DemoFiles.astro';
+import DemoSession from './DemoSession.astro';
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
 import { url } from '../lib/links';
@@ -280,25 +281,22 @@ const previews = [
           </div>
           <div class="sessions" hidden>
             <button data-session="agent">
-              <span title="Claude Code">
-                <Claude />
-              </span>
-              <span>
-                <b>1</b>
-                <small>{t('Ready')}</small>
-                <span>
-                  <Icon icon={Folder} size={14} /> atlas · PID 4127
-                </span>
-              </span>
+              <DemoSession
+                program="Claude Code"
+                number="1"
+                status={t('Ready')}
+                first="~/atlas"
+                second="PID 4127"
+              />
             </button>
             <button data-session="bash">
-              <span>
-                <b>2</b> bash
-                <small>{t('Open')}</small>
-                <span>
-                  <Icon icon={Folder} size={14} /> atlas · PID 4163
-                </span>
-              </span>
+              <DemoSession
+                program="bash"
+                number="2"
+                status={t('Running')}
+                first="~/atlas"
+                second="PID 4163"
+              />
             </button>
           </div>
           <div class="git" hidden>
@@ -531,6 +529,16 @@ const previews = [
           <Button label={t('Dismiss')} icon={X} id="dismiss" />
         </div>
         <div class="matches"></div>
+        <template id="demo-alert">
+          <i></i>
+          <DemoSession
+            program="Claude Code"
+            number="1"
+            status={messages.completed}
+            first="09:41"
+            second="~/atlas"
+          />
+        </template>
       </div>
     </div>
     <div class="restore" hidden>

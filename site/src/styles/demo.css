@@ -389,34 +389,41 @@
     height: auto;
     text-align: left;
   }
-  .sessions button > span:last-child {
+  .two-lines {
     flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 0.5em;
+    min-width: 0;
 
-    span {
-      flex: 0 0 100%;
+    > span {
       display: flex;
       align-items: center;
-      gap: 0.35em;
+      gap: 0.5em;
+    }
+    small {
+      margin-left: auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       color: var(--muted);
     }
-  }
-  .sessions button small {
-    display: flex;
-    align-items: center;
-    gap: 0.4em;
-    margin-left: auto;
-    color: var(--accent);
+    em {
+      display: flex;
+      align-items: center;
+      gap: 0.4em;
+      font-style: normal;
+      white-space: nowrap;
+      color: var(--accent);
 
-    &::before {
-      content: '';
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: currentColor;
+      &::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
     }
+  }
+  .sessions [data-session='bash'] em {
+    color: var(--muted);
   }
   .tree button[aria-current='true'],
   &[data-session='agent'] .sessions [data-session='agent'],
@@ -425,8 +432,8 @@
     color: var(--accent);
     box-shadow: inset 2px 0 var(--accent);
   }
-  &[data-session='agent'] .sessions [data-session='agent'] span span,
-  &[data-session='bash'] .sessions [data-session='bash'] span span {
+  &[data-session='agent'] .sessions [data-session='agent'] small,
+  &[data-session='bash'] .sessions [data-session='bash'] small {
     color: var(--text);
   }
   #demo-inbox {
@@ -861,6 +868,25 @@
     white-space: normal;
     text-align: left;
     overflow-wrap: anywhere;
+  }
+  .matches button:has(.two-lines) {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+
+    > i {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    &:not(.unread) b {
+      font-weight: normal;
+    }
+    &.unread > i {
+      background: #ffbb65;
+      box-shadow: 0 0 0 1px light-dark(#8a5300, #ffbb65);
+    }
   }
   .matches button:first-child {
     background: var(--chosen);

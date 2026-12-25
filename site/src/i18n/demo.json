@@ -222,7 +222,7 @@
     "왼쪽 창 영역 닫기"
   ],
   "Ready": ["Prêt", "Listo", "就绪", "準備完了", "준비됨"],
-  "Open": ["Ouverte", "Abierta", "已打开", "開いています", "열림"],
+  "Running": ["En exécution", "En ejecución", "运行中", "実行中", "실행 중"],
   "Copy file tree": [
     "Copier l’arborescence des fichiers",
     "Copiar árbol de archivos",

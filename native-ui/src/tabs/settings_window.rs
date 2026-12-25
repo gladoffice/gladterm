@@ -15,6 +15,7 @@ use super::{
     toolbar,
 };
 use crate::{
+    button::{ring_color, set_reach, step},
     context_menu::matches_shortcut,
     i18n::{shortcut, tr},
     platform::{shortcuts as keys, window::TitleDrag},
@@ -476,6 +477,7 @@ impl SettingsWindow {
         match self.page {
             Page::Keys => self.shortcut_key(e, w, cx),
             Page::Hosts => self.host_key(e, w, cx),
+            Page::Search | Page::Plugins if self.stop_key(e, w, cx) => {}
             Page::Search => self.index_key(e, w, cx),
             Page::Plugins => {
                 if k.modifiers == Modifiers::default() {
@@ -489,6 +491,32 @@ impl SettingsWindow {
             }
             _ => self.preference_key(e, w, cx),
         }
+    }
+
+    /// Tab moves between the buttons of a page that does not number its controls.
+    /// GPUI presses the focused one. Returns whether the page must ignore the key.
+    pub(super) fn stop_key(
+        &self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let k = &e.keystroke;
+        let plain = k.modifiers == Modifiers::default();
+        match k.key.as_str() {
+            "tab" if plain || k.modifiers == Modifiers::shift() => step(k.modifiers.shift, w, cx),
+            "enter" | "space"
+                if plain && !self.focus.is_focused(w) && !self.editor.in_agent_field(w, cx) =>
+            {
+                // A press that began before does not count.
+                if !e.is_held {
+                    return true;
+                }
+            }
+            _ => return false,
+        }
+        cx.stop_propagation();
+        true
     }
 }
 
@@ -519,6 +547,10 @@ impl Render for SettingsWindow {
             .track_focus(&self.focus);
         let root = self
             .with_input_menu(root, cx)
+            // A reader hears the marked control only below a node with the focus.
+            .id("settings")
+            .role(Role::Group)
+            .aria_label(tr("Settings"))
             .capture_key_down(cx.listener(Self::key))
             .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))
             .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
@@ -677,6 +709,10 @@ impl Render for SettingsWindow {
             .flex_col()
             .p_5()
             .gap_3();
+        let stops = !filtering
+            && self.editor.source.is_none()
+            && matches!(self.page, Page::Acp | Page::Search | Page::Plugins);
+        set_reach(stops.then(|| ring_color(cx)));
         let content = if self.editor.source.is_some() {
             self.editor.source_card(self.page, card, cx)
         } else if filtering {
@@ -704,6 +740,7 @@ impl Render for SettingsWindow {
                 _ => self.editor.render(card, self.page, self.help, header, cx),
             }
         };
+        set_reach(None);
         root.child(title)
             .child(
                 div()

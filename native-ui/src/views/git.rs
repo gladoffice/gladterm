@@ -509,13 +509,15 @@ impl Views {
         )
     }
 
-    pub(super) fn diff_toggle(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+    pub(super) fn diff_toggle(&self, ui: UiColors, cx: &Context<Self>) -> impl IntoElement + use<> {
         let toggle = if self.git_panel.split {
             browser::tool("Unified diff", crate::icon!("rows-2", 16.), ui)
         } else {
             browser::tool("Side-by-side diff", crate::icon!("columns-2", 16.), ui)
         };
         toggle
+            // The same button under both names, so that it keeps the keyboard.
+            .id("diff-layout")
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|views, _, _, cx| views.toggle_split(cx)))
     }

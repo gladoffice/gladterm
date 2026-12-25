@@ -212,7 +212,8 @@ impl Editor {
         let name = format!("{} · {}", tr("Edit colors"), tr(c.name()));
         row()
             .gap_1()
-            .min_w_0()
+            // Below this the names are cut. The line then wraps.
+            .min_w(crate::theme::ui_width(cx, 210.))
             .flex_1()
             .items_end()
             .child(self.dropdown(Menu::Theme(layer), cx))
@@ -253,9 +254,13 @@ impl Editor {
             .h(px(40.))
             .child(crate::icon!("chevron-down", 14.));
         row()
+            .flex_wrap()
             .items_end()
             .mb_3()
-            .child(self.dropdown(Menu::Color, cx))
+            .child(
+                self.dropdown(Menu::Color, cx)
+                    .min_w(crate::theme::ui_width(cx, 150.)),
+            )
             .child(self.color_field(cx))
             .child(
                 crate::button::button("restore-color", tr("Restore color"))

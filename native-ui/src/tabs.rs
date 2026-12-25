@@ -246,6 +246,7 @@ pub struct Tabs {
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     inbox_focus: gpui::FocusHandle,
+    inbox_scroll: gpui::ScrollHandle,
     /// Takes no text. The keyboard waits here after the tab of an open dialog or
     /// menu closed, so that the rest of the typing reaches no program.
     nowhere: gpui::FocusHandle,
@@ -352,6 +353,7 @@ impl Tabs {
             dialog: None,
             panel_focus: cx.focus_handle(),
             inbox_focus: cx.focus_handle(),
+            inbox_scroll: Default::default(),
             nowhere: cx.focus_handle(),
             panel_first: cx.focus_handle().tab_stop(true),
             panel_return: None,
@@ -1397,6 +1399,7 @@ impl Client {
             view,
             viewport: Some((frame.cols, frame.rows)),
             size_hint: None,
+            refusal: None,
             cursor_timer: None,
             picture_timer: None,
             frame: frame.into(),

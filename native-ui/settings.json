@@ -5,7 +5,7 @@
       "id": "appearance", "title": "Appearance", "icon": "palette",
       "rows": [
         { "items": ["mode", "use_scheme_background"], "wrap": true, "spread": true },
-        { "items": ["scheme", "terminal_theme", "editor_theme"], "top": 8 },
+        { "items": ["scheme", "terminal_theme", "editor_theme"], "wrap": true, "top": 8 },
         { "preview": true, "top": 8 },
         { "divider": true, "top": 14 },
         { "heading": "Pane backgrounds", "items": ["blur", "opacity"], "wrap": true, "top": 8 },

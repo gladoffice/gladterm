@@ -162,7 +162,13 @@ impl Style {
                 let end = start + *cells as u32 * cw;
                 let bg = self.theme.resolve(*bg, slots[1]);
                 let fg = self.theme.resolve(*fg, slots[0]);
-                let (fg, faint) = contrast.ink(chars, fg, bg, flags & 16 != 0);
+                let faint = flags & 16 != 0;
+                let (fg, faint) =
+                    if slots[1] == Some(17) && super::pictures::behind(frame, number, *x, *cells) {
+                        (fg, faint)
+                    } else {
+                        contrast.ink(chars, fg, bg, faint)
+                    };
                 let (mut ink, bg) = (color(fg), color(bg));
                 if faint {
                     blend(&mut ink, bg, FAINT);
@@ -311,5 +317,32 @@ mod tests {
                 assert_eq!(*pixel, expected, "{factor}: {x}, {y}");
             }
         }
+
+        // An underline that is hard to see on the theme. A picture below the
+        // second row replaces the background of the theme there.
+        let style = Style {
+            contrast: Some(4.5),
+            ..style
+        };
+        let gray = 0x303030;
+        let row = Run(0, "      ".into(), gray, back, 4, 6, [None, Some(17)]);
+        frame.lines = vec![vec![row].into(); 3];
+        frame.terminal.images = vec![crate::terminal::Placement {
+            key: 1,
+            x: 2,
+            y: 1,
+            cols: 2,
+            rows: 1,
+            z: -1,
+            format: 32,
+            width: 1,
+            height: 1,
+            view: None,
+        }];
+        let mut bytes = vec![];
+        style.render(&frame, Scale::new(1.), &mut bytes).unwrap();
+        let picture = RgbImage::from_raw(48, 54, bytes).unwrap();
+        let kept = [0, 1, 2].map(|row| *picture.get_pixel(0, row * 18 + 16) == color(gray));
+        assert_eq!(kept, [false, true, false]);
     }
 }

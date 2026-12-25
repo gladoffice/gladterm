@@ -476,6 +476,60 @@ def git_list():
     wait("terminal", lambda: focused(terminal()))
 
 
+def files():
+    """The reader follows the selected file, and the menu above a text field."""
+    folder = Path.home() / "files"
+    folder.mkdir()
+    for name in ("one.txt", "two.txt"):
+        (folder / name).write_text(name)
+    x("key", "ctrl+shift+b", "ctrl+l")
+    x("type", str(folder))
+    x("key", "Return", "ctrl+shift+b")
+    wait("files", lambda: find(Atspi.Role.TREE_ITEM, "two.txt"))
+    x("key", "Home")
+    for key, name in (("Down", "two.txt"), ("Up", "one.txt")):
+        x("key", key)
+        wait(name, lambda name=name: focused(find(Atspi.Role.TREE_ITEM, name)))
+    # The path keeps the keyboard while Down moves through the menu below it.
+    x("key", "ctrl+l")
+    wait("menu of folders", lambda: find(Atspi.Role.MENU_ITEM))
+    settled()
+    with recording("object:announcement") as events:
+        x("key", "Down")
+        wait("a row of the menu", lambda: drain() or events)
+        assert find(Atspi.Role.MENU_ITEM, events[-1][1]), events
+    # Out of the menu, the path and Files.
+    x("key", "Escape", "Escape", "Escape")
+    wait("terminal", lambda: focused(terminal()))
+
+
+def sessions(api):
+    """Enter and Space press the buttons above the list, not its current row."""
+
+    def walk(name):
+        x("key", "ctrl+alt+j", "sleep", 0.3, "key", "ctrl+alt+j")
+        for _ in range(40):
+            sleep(0.25)
+            if pressed_by_enter() == name:
+                return
+            x("key", "Tab")
+        raise AssertionError(f"{name} is out of reach")
+
+    x("key", "ctrl+shift+o")
+    wait("Sessions", lambda: find(Atspi.Role.BUTTON, "New shell"))
+    settled()
+    walk("All types")
+    x("key", "space")
+    options = wait("types", lambda: find(Atspi.Role.LIST_BOX, "All types"))
+    wait("focus on a type", lambda: any(focused(n) for n in descendants(options)))
+    x("key", "Escape")
+    wait("types closed", lambda: find(Atspi.Role.LIST_BOX, "All types") is None)
+    before = len(api.call("list")["sessions"])
+    walk("New shell")
+    x("key", "Return")
+    wait("a new shell", lambda: len(api.call("list")["sessions"]) == before + 1)
+
+
 def chat():
     entry = wait("composer", lambda: find(Atspi.Role.ENTRY), timeout=50)
     wait("Chat ready", lambda: find(Atspi.Role.BUTTON, "Send"), timeout=50)
@@ -560,6 +614,8 @@ if __name__ == "__main__":
                     saved()
                 with window(1):
                     git_list()
+                    files()
+                    sessions(api)
                 # Only a window of the local service takes commands.
                 with local_service(), window(cli=CLI[:1]):
                     unsaved()

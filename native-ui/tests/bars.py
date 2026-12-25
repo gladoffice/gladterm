@@ -65,13 +65,13 @@ def hold(key):
     x("keydown", key, "sleep", 1.5, "keyup", key)
 
 
-def button(name):
+def button(name, roles=STOPS):
     """Whether a button with this name is in the window."""
     while GLib.MainContext.default().iteration(False):
         pass
     try:
         nodes = descendants(Atspi.get_desktop(0))
-        return any(n.get_name() == name and n.get_role() in STOPS for n in nodes)
+        return any(n.get_name() == name and n.get_role() in roles for n in nodes)
     except GLib.Error as error:
         if error.domain != "atspi_error":
             raise
@@ -264,6 +264,8 @@ def git(answers, text):
     x("type", str(HOME))
     x("key", "Return", "ctrl+shift+g")
     wait("Git", lambda: button("Source Control"))
+    # The keys select a commit only once the history is there.
+    wait("history", lambda: button("One", (Atspi.Role.LIST_ITEM,)))
     # A button that changes its name keeps the ring.
     x("key", "Down", "Return")
     wait("patch", lambda: button("Side-by-side diff"))

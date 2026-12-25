@@ -19,12 +19,16 @@ use symphonia::core::{
 const LARGEST: u64 = 20 << 20;
 const SECONDS: usize = 10;
 
+fn place(sound: &Path, folder: &Path) -> PathBuf {
+    let mut name = DefaultHasher::new();
+    sound.hash(&mut name);
+    folder.join(format!("{:016x}.wav", name.finish()))
+}
+
 /// The copy of a sound in this folder, made again after a change. It also serves
 /// when the original is gone.
 pub fn of(sound: &Path, folder: &Path) -> Result<PathBuf> {
-    let mut name = DefaultHasher::new();
-    sound.hash(&mut name);
-    let copy = folder.join(format!("{:016x}.wav", name.finish()));
+    let copy = place(sound, folder);
     let made = copy.metadata().and_then(|copy| copy.modified());
     let Ok(original) = sound.metadata() else {
         made.context("No such file")?;
@@ -47,16 +51,12 @@ pub fn of(sound: &Path, folder: &Path) -> Result<PathBuf> {
     Ok(copy)
 }
 
-/// Remove the copies of sounds that the user only tried.
-pub fn keep_only(copy: &Path) {
-    let folder = copy.parent().and_then(|folder| fs::read_dir(folder).ok());
-    for old in folder
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-    {
-        if old != copy && old.extension().is_some_and(|end| end == "wav") {
+/// Remove the copies of all other sounds.
+pub fn keep_only(sounds: &[PathBuf], folder: &Path) {
+    let kept: Vec<_> = sounds.iter().map(|sound| place(sound, folder)).collect();
+    let copies = fs::read_dir(folder).into_iter().flatten().flatten();
+    for old in copies.map(|entry| entry.path()) {
+        if !kept.contains(&old) && old.extension().is_some_and(|end| end == "wav") {
             let _ = fs::remove_file(old);
         }
     }
@@ -184,11 +184,15 @@ fn sounds_become_short_wav_files() {
     fs::remove_file(&sound).unwrap();
     assert_eq!(fs::read(of(&sound, &folder).unwrap()).unwrap(), long);
 
-    // Trying another sound keeps this copy until that one is in use.
+    // Trying another sound keeps this copy until that one is saved.
     let other = home.path().join("other");
     fs::write(&other, mp3).unwrap();
-    let other = of(&other, &folder).unwrap();
+    let copy = of(&other, &folder).unwrap();
+    keep_only(&[sound, other.clone()], &folder);
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
-    keep_only(&other);
-    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    keep_only(&[other], &folder);
+    let left = fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path());
+    assert_eq!(left.collect::<Vec<_>>(), [copy]);
+    keep_only(&[], &folder);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
 }

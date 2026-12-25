@@ -39,20 +39,13 @@ impl Source {
         path.is_absolute().then_some(Self::File(path))
     }
 
-    /// What the players of all systems can play. It reads and writes files. The
-    /// copies of other sounds stay until a notification uses the `saved` one.
-    fn ready(self, saved: bool) -> Result<Self> {
+    /// What the players of all systems can play. It reads and writes files.
+    fn ready(self) -> Result<Self> {
         let Self::File(path) = &self else {
             return Ok(self);
         };
-        let copy = plugin_paths::config_dir()
-            .map_err(Error::from)
-            .and_then(|dir| copy::of(path, &dir.join("sounds")));
-        let copy = copy.map_err(|_| self.broken())?;
-        if saved {
-            copy::keep_only(&copy);
-        }
-        Ok(Self::File(copy))
+        let copy = copies().and_then(|folder| copy::of(path, &folder));
+        copy.map(Self::File).map_err(|_| self.broken())
     }
 
     pub fn broken(&self) -> Error {
@@ -67,6 +60,33 @@ impl Source {
     }
 }
 
+fn copies() -> Result<PathBuf> {
+    Ok(plugin_paths::config_dir()?.join("sounds"))
+}
+
+/// The user saved a sound, or tries one while another is saved. The saved one
+/// gets its copy now, so it plays even if its file soon moves. Copies of sounds
+/// from before go.
+pub fn keep(saved: &str, tried: Option<&str>, cx: &App) {
+    let file = |setting: &str| match Source::named(setting) {
+        Some(Source::File(path)) => Some(path),
+        _ => None,
+    };
+    let saved = file(saved);
+    let sounds: Vec<_> = saved.iter().cloned().chain(tried.and_then(file)).collect();
+    cx.background_spawn(async move {
+        let Ok(folder) = copies() else {
+            return;
+        };
+        if let Some(saved) = saved {
+            // Settings and the player report a broken file.
+            let _ = copy::of(&saved, &folder);
+        }
+        copy::keep_only(&sounds, &folder);
+    })
+    .detach();
+}
+
 /// The names in settings.json that need no file.
 pub fn names() -> impl Iterator<Item = &'static str> {
     [OFF]
@@ -75,8 +95,8 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 }
 
 /// The sound stops when the task is dropped.
-pub fn play(source: Source, saved: bool, cx: &App) -> Task<Result<()>> {
-    let ready = cx.background_spawn(async move { source.ready(saved) });
+pub fn play(source: Source, cx: &App) -> Task<Result<()>> {
+    let ready = cx.background_spawn(async move { source.ready() });
     cx.spawn(async move |cx| {
         let source = ready.await?;
         cx.update(|cx| platform::sound::play(source, cx)).await
@@ -107,7 +127,7 @@ pub fn ring(cx: &mut App) {
     {
         return;
     }
-    let sound = play(source, true, cx);
+    let sound = play(source, cx);
     let _playing = cx.background_spawn(async move {
         let _ = sound.await;
     });

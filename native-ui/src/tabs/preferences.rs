@@ -723,6 +723,9 @@ impl super::Tabs {
         }
         crate::wire::set_colors(&options.terminal());
         crate::wire::set_engine(options.terminal_engine);
+        if old.notification_sound != options.notification_sound {
+            sound::keep(&options.notification_sound, None, cx);
+        }
         cx.set_global(options);
         if icons {
             Icons::install(cx);
@@ -1838,9 +1841,12 @@ impl Editor {
 
     fn play_sound(&mut self, cx: &mut Context<SettingsWindow>) {
         self.error = None;
-        let source = sound::Source::named(&self.options.notification_sound);
+        let tried = &self.options.notification_sound;
+        let saved = &cx.global::<Preferences>().notification_sound;
+        sound::keep(saved, Some(tried), cx);
+        let source = sound::Source::named(tried);
         self.playing = source.map(|source| {
-            let playing = sound::play(source, false, cx);
+            let playing = sound::play(source, cx);
             cx.spawn(async move |this, cx| {
                 if let Err(e) = playing.await {
                     let _ = this.update(cx, |settings, cx| {

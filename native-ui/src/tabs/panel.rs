@@ -12,7 +12,7 @@ use gpui::{
     Context, Div, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px, rgb,
 };
 use sessions::Picker;
-pub(super) use sessions::session_title;
+pub(crate) use sessions::entry_name;
 use std::collections::{HashMap, HashSet};
 
 pub(super) enum Panel {
@@ -550,6 +550,7 @@ impl Tabs {
         if self.sessions.view.as_ref().is_none_or(|s| s.route != route) {
             return self.new_sessions(route, list, None, cx);
         }
+        self.note_sessions(&route, &list, cx);
         self.resolve_states(&mut list, cx);
         let s = self.sessions.view.as_mut().unwrap();
         if list.instance != s.list.instance {
@@ -697,6 +698,7 @@ impl Tabs {
         error: Option<String>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
+        self.note_sessions(&route, &list, cx);
         if self.pages.iter().any(|(_, page)| {
             let page = page.read(cx);
             page.route == route && page.view.instance != list.instance
@@ -759,6 +761,81 @@ impl Tabs {
             self.sync_board(cx);
         }
         Ok(())
+    }
+
+    /// Tabs keep the names and folders of their sessions for questions and
+    /// tooltips.
+    pub(super) fn note_sessions(
+        &self,
+        route: &Route,
+        list: &wire::SessionList,
+        cx: &mut Context<Self>,
+    ) {
+        for (_, page) in &self.pages {
+            let view = &page.read(cx).view;
+            if page.read(cx).route != *route || view.instance != list.instance {
+                continue;
+            }
+            let Some(entry) = list.index_of(view.id).map(|i| &list.entries[i]) else {
+                continue;
+            };
+            if entry.current.is_some() {
+                view.folder.lock().unwrap().clone_from(&entry.current);
+            }
+            page.update(cx, |page, _| page.named.clone_from(&entry.name));
+        }
+    }
+
+    /// Ask the services of these panes once for names and current folders.
+    pub(super) fn list_sessions(
+        &self,
+        keys: &HashSet<u64>,
+        cx: &Context<Self>,
+    ) -> Vec<gpui::Task<(Route, std::io::Result<wire::SessionList>)>> {
+        let mut routes: Vec<Route> = Vec::new();
+        for (_, page) in self.pages.iter().filter(|(key, _)| keys.contains(key)) {
+            let page = page.read(cx);
+            if !matches!(page.mode, crate::Mode::Disconnected) && !routes.contains(&page.route) {
+                routes.push(page.route.clone());
+            }
+        }
+        let ask = |route: Route| {
+            cx.background_spawn(async move {
+                let list = wire::SessionList::named(route.path()).await;
+                (route, list)
+            })
+        };
+        routes.into_iter().map(ask).collect()
+    }
+
+    /// The same for something that is already on screen.
+    pub(super) fn learn_sessions(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
+        for job in self.list_sessions(keys, cx) {
+            cx.spawn(async move |this, cx| {
+                if let (route, Ok(list)) = job.await {
+                    let _ = this.update(cx, |tabs, cx| {
+                        tabs.note_sessions(&route, &list, cx);
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// A session of a service by what a tab or the list knows about it.
+    pub(super) fn known_session(&self, instance: &str, id: u64, cx: &gpui::App) -> String {
+        let page = self.pages.iter().map(|(_, page)| page.read(cx));
+        if let Some(page) = page
+            .into_iter()
+            .find(|page| page.view.id == id && page.view.instance == instance)
+        {
+            return page.session_name();
+        }
+        let list = self.sessions.view.as_ref().map(|s| &s.list);
+        list.filter(|list| list.instance == instance)
+            .and_then(|list| Some(entry_name(&list.entries[list.index_of(id)?])))
+            .unwrap_or_else(|| super::session_title(id))
     }
 
     // A replaced service reuses session numbers at the same path.
@@ -1378,7 +1455,8 @@ impl Tabs {
                                     || crate::icon!("eye", 15.),
                                 )
                             };
-                            let title = format!("{} · {}    A", tr(action), sessions::session_title(id));
+                            let entry = &list.entries[list.index_of(id).unwrap()];
+                            let title = format!("{} · {}    A", tr(action), entry_name(entry));
                             row.child(
                                 button(action, icon)
                                     .whitespace_nowrap()

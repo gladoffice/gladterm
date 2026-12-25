@@ -37,8 +37,10 @@ use super::chat::Harness;
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
+pub(crate) use panel::entry_name;
 use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
+pub(crate) use titles::{session_name, session_title};
 pub(crate) use toolbar::tip;
 mod find;
 mod panel;
@@ -1363,6 +1365,7 @@ impl Client {
             acp_offer: None,
             launched,
             recognized: None,
+            named: None,
             menu: None,
             feed: None,
             mode: if restore_chat {

@@ -130,7 +130,7 @@ impl Tabs {
                     for (id, result) in results {
                         match result {
                             Ok(()) => tabs.forget_draft(&instance, id),
-                            Err(e) => failed.push(super::msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&id,&tr(&e.to_string())])),
+                            Err(e) => failed.push(super::msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&format_args!("(PTY) {id}"),&tr(&e.to_string())])),
                         }
                     }
                 }

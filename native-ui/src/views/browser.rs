@@ -156,7 +156,7 @@ impl Views {
             Follow::Files(_) => tr("Files").into(),
             Follow::Fixed => tr("Fixed folder").into(),
             Follow::Active => tr("Active terminal in this window").into(),
-            Follow::Session { id, .. } => msg("Session {}", &[id]),
+            Follow::Session { id, .. } => crate::tabs::session_title(*id),
             Follow::Closed => tr("Session closed").into(),
         }
     }
@@ -192,7 +192,7 @@ impl Views {
         let mounts =
             (!git).then(|| cx.background_spawn(async { crate::platform::ssh::mounts::folders() }));
         let sessions = self.local_service.clone().map(|socket| {
-            cx.background_spawn(async move { crate::wire::SessionList::brief(&socket).await })
+            cx.background_spawn(async move { crate::wire::SessionList::named(&socket).await })
         });
         let loading = cx.spawn(async move |this, cx| {
             if let Some(sessions) = sessions {
@@ -207,11 +207,7 @@ impl Views {
                                     instance: instance.clone(),
                                     id: entry.id,
                                 };
-                                let mut label = Self::mode_label(&mode);
-                                if let Some(name) = entry.name {
-                                    label.push_str(" · ");
-                                    label.push_str(&name);
-                                }
+                                let label = crate::tabs::entry_name(&entry);
                                 let checked = v.follow == mode;
                                 menu.actions
                                     .push(label, "", Some(Action::Follow(mode)))

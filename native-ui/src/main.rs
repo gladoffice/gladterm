@@ -152,6 +152,8 @@ struct Client {
     launched: Option<&'static str>,
     /// The agent that the service sees in this terminal right now.
     recognized: Option<&'static str>,
+    /// The name of the session, once a list of its service had it.
+    named: Option<String>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,

@@ -769,11 +769,13 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
         gladterm_control::Client::windows()?.len() <= count,
         tr("Close the other GladTerm windows first.")
     );
-    let mut list = wire::SessionList::brief(socket).await?;
+    let mut list = wire::SessionList::named(socket).await?;
     let (mut lines, mut hidden, mut busy) = (Vec::new(), Vec::new(), HashSet::new());
     let sessions: Vec<_> = list.entries.iter().map(|entry| entry.id).collect();
     for (i, id) in sessions.iter().enumerate() {
-        let mut line = msg("Session {}", &[id]);
+        // The whole folder comes at the end.
+        let name = list.entries[i].name.as_deref();
+        let mut line = super::session_name(*id, name, None);
         if list.entries[i].exit.is_some() {
             line += &format!(" · {}", tr("Exited"));
         } else {
@@ -788,7 +790,7 @@ async fn find(socket: &str, open: &HashSet<u64>, count: usize) -> Result<Found> 
                 line += &format!(" · {program}");
             }
         }
-        if let Some(folder) = &list.entries[i].directory {
+        if let Some(folder) = list.entries[i].folder() {
             line += &format!(" · {folder}");
         }
         if open.contains(id) {

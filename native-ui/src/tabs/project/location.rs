@@ -255,7 +255,7 @@ impl SearchWindow {
             item.divider = history && source == Follow::Fixed;
         }
         let load = socket.map(|socket| {
-            let list = cx.background_spawn(async move { SessionList::brief(&socket).await });
+            let list = cx.background_spawn(async move { SessionList::named(&socket).await });
             cx.spawn(async move |this, cx| {
                 let result = list.await;
                 let _ = this.update(cx, |search, cx| {
@@ -273,11 +273,7 @@ impl SearchWindow {
                                     instance: instance.clone(),
                                     id: e.id,
                                 };
-                                let mut label = Views::mode_label(&mode);
-                                if let Some(name) = e.name {
-                                    label.push_str(" · ");
-                                    label.push_str(&name);
-                                }
+                                let label = crate::tabs::entry_name(&e);
                                 let checked = p.location.source == mode;
                                 menu.actions
                                     .push(label, "", Some(Place::Folder(mode)))

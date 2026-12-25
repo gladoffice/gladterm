@@ -531,18 +531,16 @@ impl Tabs {
     }
 
     fn session_name(&self, session: u64, cx: &gpui::App) -> String {
-        self.pane_with(session, cx)
-            .and_then(|pane| self.tab_with(pane))
-            .map_or_else(
-                || msg("Session {}", &[&session]),
-                |tab| {
-                    format!(
-                        "{} · {}",
-                        msg("Session {}", &[&session]),
-                        self.tab_title(tab, cx)
-                    )
-                },
-            )
+        let pane = self.pane_with(session, cx);
+        let page = pane.and_then(|pane| self.pages.iter().find(|(key, _)| *key == pane));
+        let name = page.map_or_else(
+            || crate::tabs::session_title(session),
+            |(_, page)| page.read(cx).session_name(),
+        );
+        match pane.and_then(|pane| self.tab_with(pane)) {
+            Some(tab) => format!("{name} · {}", self.tab_title(tab, cx)),
+            None => name,
+        }
     }
 
     pub(in crate::tabs) fn render_question(

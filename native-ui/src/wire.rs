@@ -870,6 +870,11 @@ impl SessionList {
         Self::fetch(path, true, folders).await
     }
 
+    /// Names and current folders, without looking for agents.
+    pub async fn named(path: &str) -> io::Result<Self> {
+        Self::fetch(path, false, true).await
+    }
+
     pub(crate) async fn brief(path: &str) -> io::Result<Self> {
         Self::fetch(path, false, false).await
     }

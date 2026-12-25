@@ -5,7 +5,9 @@ use crate::{
     tabs::picker,
     theme::{ClosePolicy, Preferences, Theme},
 };
+use futures_lite::future;
 use gpui::{Context, Div, FontWeight, KeyDownEvent, Role, Window, div, prelude::*, rgb};
+use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::tabs) enum Scope {
@@ -166,14 +168,25 @@ impl Tabs {
         let checks: Vec<_> = self
             .closing_sessions(&choice.live)
             .map(|(key, page)| {
-                let page = page.read(cx);
-                let agent = page.chat.as_ref().map(|chat| chat.harness.title.clone());
-                (*key, session_label(page), agent, page.view.check_idle())
+                let agent = page.read(cx).chat.as_ref();
+                let agent = agent.map(|chat| chat.harness.title.clone());
+                (*key, page.clone(), agent, page.read(cx).view.check_idle())
             })
             .collect();
+        let lists = self.list_sessions(&choice.live, cx);
         let confirm = cx.global::<Preferences>().confirm_running;
         let task = cx.spawn_in(w, async move |this, cx| {
-            for (key, label, agent, check) in checks {
+            // The question names what ends, but does not wait long for that.
+            let late = cx.background_executor().timer(Duration::from_secs(1));
+            let names = async {
+                for job in lists {
+                    if let (route, Ok(list)) = job.await {
+                        let _ = this.update(cx, |tabs, cx| tabs.note_sessions(&route, &list, cx));
+                    }
+                }
+            };
+            future::or(names, late).await;
+            for (key, page, agent, check) in checks {
                 let reply = match check {
                     Ok(rx) => rx.recv().await.ok().and_then(Result::ok),
                     Err(_) => None,
@@ -193,6 +206,7 @@ impl Tabs {
                     Some(t) => crate::chat::Harness::lookup(&t.program)
                         .map_or(t.program.as_str(), |h| h.title()),
                 };
+                let label = page.read_with(cx, |page, _| session_label(page));
                 choice.risks.push(format!("{label} · {program}"));
             }
             if let Some(scan) = scan
@@ -367,19 +381,17 @@ impl Tabs {
             .overflow_y_scroll()
             .pr_3();
         if !choice.automatic {
+            let mut name = None;
             let text = if single {
-                let id = match &choice.background {
-                    Some(group) => group.ids[0],
+                let (id, label) = match &choice.background {
+                    Some(group) => (group.ids[0], group.labels[0].clone()),
                     None => {
-                        self.closing_sessions(&choice.live)
-                            .next()
-                            .unwrap()
-                            .1
-                            .read(cx)
-                            .view
-                            .id
+                        let mut pages = self.closing_sessions(&choice.live);
+                        let page = pages.next().unwrap().1.read(cx);
+                        (page.view.id, session_label(page))
                     }
                 };
+                name = (label != session_title(id)).then_some(label);
                 msg(
                     "Session {} will continue running in the background. You can reconnect to it from the Sessions pane.",
                     &[&format_args!("(PTY) {id}")],
@@ -391,11 +403,14 @@ impl Tabs {
                 )
             };
             let shortcut = self.keys.label(gladterm_control::Action::Sessions);
-            content = content.child(div().mb_2().child(if shortcut.is_empty() {
-                text
-            } else {
-                format!("{text} ({shortcut})")
-            }));
+            let name = name.map(|name| div().text_color(rgb(ui.link)).child(name));
+            content = content
+                .children(name)
+                .child(div().mb_2().child(if shortcut.is_empty() {
+                    text
+                } else {
+                    format!("{text} ({shortcut})")
+                }));
         }
         content = content.child(div().text_color(rgb(ui.muted)).child(tr(
             "Ending a session deletes its terminal history for everyone.",
@@ -416,12 +431,7 @@ impl Tabs {
                     )
                     .child(div().child(labels));
             }
-            let ids = group
-                .ids
-                .iter()
-                .map(|id| session_title(*id))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let labels = group.labels.join(", ");
             content = content
                 .child(
                     div()
@@ -429,7 +439,7 @@ impl Tabs {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{} ({})", tr("Sessions without tabs"), detached)),
                 )
-                .child(div().child(ids));
+                .child(div().child(labels));
         }
         let busy = choice
             .background
@@ -455,11 +465,11 @@ impl Tabs {
                         .child(warning),
                 )
                 .children(choice.risks.iter().map(|label| div().child(label.clone())))
-                .children(busy.iter().map(|(id, target)| {
+                .children(busy.iter().map(|(label, target)| {
                     let program = target
                         .as_ref()
                         .map_or(tr("Status unknown"), |t| t.program.as_str());
-                    div().child(format!("{} · {program}", session_title(*id)))
+                    div().child(format!("{label} · {program}"))
                 }));
         }
         let control = |action, label| {

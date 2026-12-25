@@ -4,6 +4,7 @@ mod picker;
 use super::{
     Client, Mode, Tabs,
     search_window::{Request, SearchWindow, Section, memory, search_field},
+    session_name,
     wire::{Entry, Frame, Response, SessionList, Transcript},
 };
 use crate::{
@@ -149,8 +150,8 @@ pub(super) struct Source {
 }
 
 impl Source {
-    fn label(id: u64, name: &str, host: Option<&str>) -> String {
-        let mut label = format!("{id} · {name}");
+    fn label(id: u64, name: &str, folder: Option<&str>, host: Option<&str>) -> String {
+        let mut label = session_name(id, Some(name), folder);
         if let Some(host) = host {
             label.push_str(&format!(" · {host}"));
         }
@@ -169,7 +170,7 @@ impl Source {
         Self {
             id: (page.view.instance.clone(), page.view.id),
             key: Some(key),
-            label: Self::label(page.view.id, name, host.as_deref()),
+            label: Self::label(page.view.id, name, None, host.as_deref()),
             metadata: String::new(),
             host,
             path: page.route.path().to_owned(),
@@ -474,7 +475,7 @@ impl Find {
             .into_iter()
             .map(|(instance, path)| {
                 cx.background_spawn(async move {
-                    let list = SessionList::load(&path).await.ok();
+                    let list = SessionList::shown(&path, true).await.ok();
                     // Another instance at this address replaced the sessions.
                     let entries = list.map(|list| match list.instance == instance {
                         true => list.entries,
@@ -525,7 +526,8 @@ impl Find {
             source.describe(entry);
             if source.key.is_none() {
                 let name = entry.name.as_deref().unwrap_or(tr("Terminal"));
-                source.label = Source::label(entry.id, name, source.host.as_deref());
+                let folder = entry.folder().map(String::as_str);
+                source.label = Source::label(entry.id, name, folder, source.host.as_deref());
             }
         }
         self.recheck(&before, cx);

@@ -3,7 +3,7 @@ use super::wire::{Entry, SessionList};
 use crate::{
     i18n::{msg, tr},
     overview::State,
-    tabs::{board::status_label, launcher::acp},
+    tabs::{board::status_label, launcher::acp, titles::last_part},
 };
 use std::{borrow::Cow, collections::BTreeSet};
 
@@ -130,19 +130,12 @@ pub(super) fn directory(entry: &Entry) -> String {
     }
 }
 
-/// The last part of the current folder. The host can run another system.
+/// The last part of the current folder.
 pub(super) fn folder(entry: &Entry) -> &str {
     let Some(path) = entry.folder() else {
         return tr("Directory unknown");
     };
-    let separators: &[char] = if path.starts_with('/') {
-        &['/']
-    } else {
-        &['/', '\\']
-    };
-    path.rsplit(separators)
-        .find(|part| !part.is_empty())
-        .unwrap_or(path)
+    last_part(path)
 }
 
 fn kind(agent: bool) -> &'static str {

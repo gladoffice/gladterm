@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     chat_view::{Draft, TextEdit},
-    i18n::tr,
+    i18n::{msg, tr},
     theme::{Theme, ui_text},
     worker::profile::Detector,
 };
@@ -28,6 +28,31 @@ impl Titles {
         let name = self.input.read(cx).text().trim();
         name.is_empty() || crate::worker::caption(name, 80)
     }
+}
+
+/// The tab of a session says PTY and its number, so the name has both words.
+pub(crate) fn session_title(id: u64) -> String {
+    msg("Session {}", &[&format!("(PTY) {id}")])
+}
+
+/// The last part of a folder. The host can run another system.
+pub(super) fn last_part(path: &str) -> &str {
+    let separators: &[char] = if path.starts_with('/') {
+        &['/']
+    } else {
+        &['/', '\\']
+    };
+    path.rsplit(separators)
+        .find(|part| !part.is_empty())
+        .unwrap_or(path)
+}
+
+/// A session outside its own tab and the rows of Sessions: its name, its number
+/// and the last part of its folder, as far as they are known.
+pub(crate) fn session_name(id: u64, name: Option<&str>, folder: Option<&str>) -> String {
+    let title = session_title(id);
+    let parts = [name, Some(title.as_str()), folder.map(last_part)];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 pub(super) enum Header<'a> {
@@ -61,6 +86,11 @@ impl Client {
     /// The agent that runs here without Chat.
     fn terminal_agent(&self) -> Option<&'static str> {
         self.launched.or(self.recognized)
+    }
+
+    pub(super) fn session_name(&self) -> String {
+        let folder = self.view.folder.lock().unwrap().clone();
+        session_name(self.view.id, self.named.as_deref(), folder.as_deref())
     }
 }
 
@@ -253,4 +283,15 @@ impl Tabs {
                 ),
         )
     }
+}
+
+#[test]
+fn a_session_has_one_name_everywhere() {
+    assert_eq!(session_title(129), "Session (PTY) 129");
+    let folder = Some("/home/sam/work/shop/");
+    assert_eq!(
+        session_name(3, Some("dev server"), folder),
+        "dev server · Session (PTY) 3 · shop"
+    );
+    assert_eq!(session_name(3, None, None), "Session (PTY) 3");
 }

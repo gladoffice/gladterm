@@ -7,7 +7,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, tr},
-    tabs::{search_window::memory, tip},
+    tabs::{search_window::memory, session_name, session_title, tip},
     theme::Theme,
 };
 use gpui::{
@@ -18,9 +18,9 @@ use std::collections::HashSet;
 
 mod filter;
 
-/// The tab of a session says PTY and its number, so the name has both words.
-pub(in crate::tabs) fn session_title(id: u64) -> String {
-    msg("Session {}", &[&format!("(PTY) {id}")])
+pub(crate) fn entry_name(entry: &wire::Entry) -> String {
+    let folder = entry.folder().map(String::as_str);
+    session_name(entry.id, entry.name.as_deref(), folder)
 }
 
 /// What ends: the name in the list, the number, the folder and the process.
@@ -30,13 +30,7 @@ pub(super) fn summary(entry: &wire::Entry) -> String {
     } else {
         format!("PID  {}", entry.pid)
     };
-    let session = session_title(entry.id);
-    let parts = [&session, filter::folder(entry), &state];
-    let name = entry.name.as_deref();
-    name.into_iter()
-        .chain(parts)
-        .collect::<Vec<_>>()
-        .join("    ·    ")
+    format!("{}    ·    {state}", entry_name(entry))
 }
 
 use filter::{Field, Filters};
@@ -1254,7 +1248,7 @@ impl Tabs {
             tr("Rename session"),
             format!(
                 "{}   ·   {}",
-                session_title(id),
+                entry_name(entry),
                 tr("Leave blank to restore the default name.")
             ),
             Prompt::Input {
@@ -1328,6 +1322,8 @@ impl Tabs {
                     sessions.list.entries[index].name = updated;
                     sessions.rebuild_pickers();
                     sessions.picker.select(index);
+                    let sessions = tabs.sessions.view.as_ref().unwrap();
+                    tabs.note_sessions(&sessions.route, &sessions.list, cx);
                 }
                 Dialog::finish(dialog, result, cx);
                 cx.notify();
@@ -1335,11 +1331,6 @@ impl Tabs {
         })
         .detach();
     }
-}
-
-#[test]
-fn the_picker_identifies_the_pty_number() {
-    assert_eq!(session_title(129), "Session (PTY) 129");
 }
 
 #[test]
@@ -1358,17 +1349,11 @@ fn the_end_question_names_the_session_and_its_folder() {
         exit: None,
         controlled: false,
     };
-    let parts = |entry: &wire::Entry| {
-        summary(entry)
-            .split("    ·    ")
-            .map(String::from)
-            .collect::<Vec<_>>()
-    };
     assert_eq!(
-        parts(&entry),
-        ["dev server", "Session (PTY) 2", "shop", "PID  96"]
+        summary(&entry),
+        "dev server · Session (PTY) 2 · shop    ·    PID  96"
     );
     entry.name = None;
     entry.exit = Some("0".into());
-    assert_eq!(parts(&entry), ["Session (PTY) 2", "shop", tr("Finished")]);
+    assert_eq!(summary(&entry), "Session (PTY) 2 · shop    ·    Finished");
 }

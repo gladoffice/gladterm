@@ -6,6 +6,7 @@ use super::{Access, Close, Route, Tabs, docks::Item, wire};
 use crate::{
     button::{first_stop, step, stop},
     i18n::{msg, tr},
+    speech::Spoken,
 };
 use batch::{Batch, Confirm};
 use gpui::{
@@ -1343,6 +1344,7 @@ impl Tabs {
                 .child(
                     div()
                         .id("other-computer")
+                        .spoken(line.clone())
                         .flex_auto()
                         .min_w_0()
                         .truncate()

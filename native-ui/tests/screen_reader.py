@@ -345,6 +345,12 @@ def saved():
         row = wait(name, lambda name=name: find(Atspi.Role.LIST_ITEM, name))
         wait(f"focus on message {n}", lambda row=row: focused(row))
         assert "2026-01-03" in row.get_description(), row.get_description()
+        if key == "Up":
+            x("key", "Tab")
+            copy = "Copy · Session ID"
+            wait("focus on Copy", lambda: pressed_by_enter() == copy)
+            x("key", "Tab")
+            wait("focus on the message again", lambda row=row: focused(row))
         x("key", key)
 
 
@@ -377,8 +383,14 @@ def chat():
         assert not any("word1 " in value for value in said[:-1]), said
         # The document stayed the same object for all these updates.
         assert find(Atspi.Role.HEADING, "You") == own
-        reject = next(n for n in descendants(card) if n.get_name() == "Reject")
-        reject.do_action(0)
+        # Nothing moves the keyboard to the card but the command.
+        assert pressed_by_enter() is None
+        x("key", "ctrl+alt+g")
+        wait("focus on Reject", lambda: pressed_by_enter() == "Reject")
+        for key, name in (("Right", "Allow once"), ("Tab", "Reject")):
+            x("key", key)
+            wait(f"focus on {name}", lambda name=name: pressed_by_enter() == name)
+        x("key", "Return")
         wait(
             "finished",
             lambda: drain() or any("word39" in value for _, value in events),

@@ -1246,10 +1246,21 @@ impl SearchWindow {
             w.focus(&p.folder.read(cx).focus.clone(), cx);
             p.folder
                 .update(cx, |d, cx| d.edit(TextEdit::SelectAll, w, cx));
+        } else if key == "tab"
+            && (m == Modifiers::default() || m == Modifiers::shift())
+            && p.detail.is_some()
+        {
+            // The window has the keyboard for the messages.
+            if self.focus.is_focused(w) {
+                crate::button::step(m.shift, w, cx);
+            } else {
+                w.focus(&self.focus, cx);
+            }
         } else if (m == Modifiers::default() || m == Modifiers::shift())
             && let Some(page) = &mut p.detail
             && page.key(key, m.shift, w, cx)
         {
+            w.focus(&self.focus, cx);
         } else if m == Modifiers::default() {
             match key {
                 "escape" if p.detail.is_some() || p.reading.is_some() => p.back(w, cx),

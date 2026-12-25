@@ -124,6 +124,11 @@ impl Draft {
         matches!(self.suggestions.items.first(), Some(Choice::Command(..)))
     }
 
+    /// Whether Tab would accept something here.
+    pub(crate) fn completing(&self) -> bool {
+        self.searching() || !self.suggestions.items.is_empty()
+    }
+
     pub(crate) fn can_complete_at_end(&self) -> bool {
         (self.suggestions.items.is_empty() || self.choosing_command())
             && !self.searching()

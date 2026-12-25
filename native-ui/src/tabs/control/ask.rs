@@ -379,6 +379,11 @@ impl Tabs {
         self.close_launcher(w, cx);
         self.dismiss_menu(w, cx);
         let Some(card) = &mut self.questions.card else {
+            // An agent asks in Chat itself.
+            if let Some((_, page)) = self.active_page() {
+                page.clone()
+                    .update(cx, |page, cx| page.focus_permission(w, cx));
+            }
             return;
         };
         card.keyboard = Some(Keyboard {

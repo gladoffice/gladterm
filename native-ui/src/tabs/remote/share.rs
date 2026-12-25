@@ -29,8 +29,11 @@ impl Share {
         Self {
             network: (!addresses.is_empty()).then_some(0),
             addresses,
-            tunnel: cx
-                .new(|cx| Draft::terminal_field("Cloudflare", "https://term.example.com", cx)),
+            tunnel: cx.new(|cx| {
+                let mut field = Draft::terminal_field("Cloudflare", "https://term.example.com", cx);
+                field.focus = field.focus.tab_stop(true);
+                field
+            }),
             control: false,
             state: State::Setup,
             task: None,
@@ -116,7 +119,7 @@ impl Render for Share {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
         let button = |label: &'static str, active: bool| {
-            crate::button::button(label, tr(label))
+            crate::button::stop(crate::button::button(label, tr(label)), cx)
                 .px_3()
                 .py_1()
                 .rounded_md()

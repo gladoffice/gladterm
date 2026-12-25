@@ -610,6 +610,8 @@ pub(crate) struct Chat {
     pub state: Conversation,
     pub live: Option<Live>,
     pub review: Option<acp::Review>,
+    /// The keyboard was moved to this request.
+    pub keys: Option<chat_view::PermissionKeys>,
     pub question: Option<acp::Question>,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
@@ -666,6 +668,7 @@ impl Chat {
             state: Conversation::default(),
             live: None,
             review: None,
+            keys: None,
             question: None,
             details_open: false,
             original: Default::default(),

@@ -94,6 +94,7 @@ pub(super) enum Control {
     DefaultSidebar,
     ResetLayout,
     ScreenshotFolder,
+    ScreenshotReset,
     RightClickCopyPaste,
     CtrlVPaste,
     CtrlCCopy,
@@ -255,6 +256,8 @@ pub(super) struct Editor {
     // The keyboard position. A pointer press clears it until the next Tab.
     // On a text field that field has focus, otherwise the panel does.
     cursor: Option<Control>,
+    /// The saved permission that the keyboard would remove.
+    permission: usize,
     preview: Preview,
     menu: Option<(Menu, usize)>,
     spectrum: Option<colors::Spectrum>,
@@ -462,7 +465,11 @@ impl Editor {
             _ => Control::Language,
         };
         let mut order = page.section().tab_order();
-        order.retain(|(id, _)| id.visible(self.face));
+        order.retain(|(id, _)| match id {
+            Control::AgentPermissions => !self.options.agent_permissions.is_empty(),
+            Control::ScreenshotReset => !self.options.screenshot_folder.is_empty(),
+            _ => id.visible(self.face),
+        });
         let at = |control: Control| order.iter().position(|&(c, _)| c == control);
         let n = order.len();
         order[match self.cursor.and_then(at) {
@@ -812,6 +819,7 @@ impl SettingsWindow {
         Editor {
             service_note: None,
             cursor: None,
+            permission: 0,
             face: None,
             spectrum: None,
             picker: fonts::Picker::default(),
@@ -1008,6 +1016,12 @@ impl SettingsWindow {
                 self.ask_reset_layout(self.editor.options.default_sidebar, w, cx)
             }
             Control::ScreenshotFolder => self.choose_screenshot_folder(w, cx),
+            Control::ScreenshotReset => {
+                self.editor.options.screenshot_folder.clear();
+                self.editor.chosen(Control::ScreenshotFolder);
+                cx.notify();
+            }
+            Control::AgentPermissions => self.editor.remove_permission(self.editor.permission),
             Control::CheckNow if !cx.global::<Updates>().checking() => {
                 crate::update::check(cx).detach()
             }
@@ -1091,6 +1105,12 @@ impl SettingsWindow {
             // A choice can move focus to a field. Stay in the group.
             p.cursor = Some(control);
             w.focus(&self.focus, cx);
+        } else if control == Control::AgentPermissions && arrow {
+            let last = p.options.agent_permissions.len().saturating_sub(1);
+            p.permission = match key {
+                "up" | "left" => p.permission.saturating_sub(1),
+                _ => (p.permission + 1).min(last),
+            };
         } else if control.level(&mut p.options).is_some() {
             if !arrow {
                 return false;
@@ -1875,6 +1895,14 @@ impl Editor {
         field
     }
 
+    fn remove_permission(&mut self, i: usize) {
+        let saved = &mut self.options.agent_permissions;
+        if i < saved.len() {
+            saved.remove(i);
+        }
+        self.permission = self.permission.min(saved.len().saturating_sub(1));
+    }
+
     fn saved_permissions(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let saved = &self.options.agent_permissions;
@@ -1895,16 +1923,22 @@ impl Editor {
                     kind(permission.level)
                 );
                 row()
+                    .id(("permission", i))
                     .child(div().min_w_0().truncate().child(text.clone()))
-                    .child(
-                        button(cx, ui, tr("Remove"))
-                            .id(("remove-permission", i))
+                    .child({
+                        let remove = button(cx, ui, tr("Remove"))
                             .aria_label(format!("{} · {text}", tr("Remove")))
                             .on_click(cx.listener(move |settings, _, _, cx| {
-                                settings.editor.options.agent_permissions.remove(i);
+                                settings.editor.remove_permission(i);
                                 cx.notify();
-                            })),
-                    )
+                            }));
+                        // The list is one stop. The arrow keys choose in it.
+                        if i == self.permission {
+                            self.mark(Control::AgentPermissions, remove)
+                        } else {
+                            remove
+                        }
+                    })
             }))
             .child(help_text(cx, ui).whitespace_normal().child(tr(
                 "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.",
@@ -1969,13 +2003,8 @@ impl Editor {
                     ))
                     .child(self.command(c, button(cx, ui, choose), cx))
                     .when(!folder.is_empty(), |s| {
-                        s.child(button(cx, ui, tr("Reset")).on_click(cx.listener(
-                            |settings, _, _, cx| {
-                                settings.editor.options.screenshot_folder.clear();
-                                settings.editor.chosen(Control::ScreenshotFolder);
-                                cx.notify();
-                            },
-                        )))
+                        let reset = button(cx, ui, tr("Reset"));
+                        s.child(self.command(Control::ScreenshotReset, reset, cx))
                     })
             }
             Widget::Button if c == Control::CheckNow => {

@@ -1702,6 +1702,8 @@
   "F6: check the prompt in Terminal.": "按F6查看终端中的输入框。",
   "Invalid OpenCode event. {}": "无效的OpenCode事件。{}",
   "Answered": "已回答",
+  "Check your Lua file, then click Reload.": "请检查Lua文件，然后点击“重新加载”。",
+  "Local Lua view": "本地Lua视图",
   "Not answered": "未回答",
   "Open the main conversation in Terminal to send a message.": "要发送消息，请先在终端打开主对话。",
   "OpenCode refused this. Check Terminal.": "OpenCode拒绝了此操作。请查看终端。",

@@ -10,6 +10,7 @@ import classic
 from automation import APP, BASH
 from chat_recovery import ordinary_service
 from crash import window
+from editor import clipboard
 from flow import (
     CHAT_X,
     at_rest,
@@ -359,6 +360,14 @@ def exercise(api):
         x("key", "Return")
         done(["Rice"])
         assert notes("key") == ["\x1b[B", "\r"]
+
+        # Tab also leaves a draft for the form, and the draft stays.
+        x("type", "keep this")
+        ask("one")
+        x("key", "2", "Tab", "ctrl+a", "ctrl+c")
+        wait("draft kept", lambda: clipboard() == "keep this")
+        x("key", "BackSpace", "Tab", "Return")
+        done(["Rice"])
 
         # A choice waits while Terminal shows the same dialog.
         ask("one")

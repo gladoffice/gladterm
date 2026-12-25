@@ -748,13 +748,14 @@ impl Client {
                     return self.terminal_key(e, window, cx);
                 }
             }
-            // Tab goes from an empty composer to the form above it and back.
+            // Tab goes from the composer to the form above it and back. The draft
+            // stays. A completion or a history search uses the key first.
             "tab"
                 if k.modifiers == gpui::Modifiers::default()
                     && self.form_visible()
                     && self.conversation.editing(window, cx)
                     && !self.composing(cx)
-                    && !self.conversation.has_draft(cx) =>
+                    && !self.conversation.editor.read(cx).completing() =>
             {
                 self.focus_form(window, cx)
             }

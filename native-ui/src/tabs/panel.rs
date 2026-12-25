@@ -106,6 +106,18 @@ fn hold_places(old: &[wire::Entry], new: &mut [wire::Entry], moved: &mut HashMap
     }
 }
 
+/// A session without an answer, such as a finished one, keeps the last place.
+fn keep_places(old: &[wire::Entry], new: &mut [wire::Entry], moved: &mut HashMap<u64, Place>) {
+    let mut moved = std::mem::take(moved);
+    for entry in new.iter_mut().filter(|entry| entry.current.is_none()) {
+        let shown = old.binary_search_by_key(&entry.id, |e| e.id).ok();
+        let shown = shown.map(|i| (old[i].current.clone(), old[i].project.clone()));
+        if let Some(place) = moved.remove(&entry.id).or(shown) {
+            (entry.current, entry.project) = place;
+        }
+    }
+}
+
 impl Sessions {
     fn picker_for(&self, id: u64) -> Option<&Picker> {
         if self.active == Some(id) {
@@ -578,7 +590,7 @@ impl Tabs {
             hold_places(&s.list.entries, &mut list.entries, &mut s.moved);
             s.unplaced = !placed;
         } else {
-            s.moved.clear();
+            keep_places(&s.list.entries, &mut list.entries, &mut s.moved);
             s.unplaced = false;
         }
         s.picker.refresh(&s.list, &list);
@@ -740,6 +752,12 @@ impl Tabs {
             })
             .unwrap_or(0);
         self.resolve_states(&mut list, cx);
+        if let Some(s) = &mut self.sessions.view
+            && s.route == route
+            && s.list.instance == list.instance
+        {
+            keep_places(&s.list.entries, &mut list.entries, &mut s.moved);
+        }
         // An explicit browse or finished batch starts a fresh selection only
         // in the invoking pane. Other panes keep their searches and marks.
         let picker = Box::new(Picker::new(
@@ -756,7 +774,6 @@ impl Tabs {
                 other.refresh(&s.list, &list);
             }
             s.list = list;
-            s.moved.clear();
             s.unplaced = false;
             s.error = error;
             s.picker = picker;
@@ -1639,6 +1656,15 @@ fn rows_in_use_keep_their_place_until_nobody_is_in_the_list() {
     // A list without places does not forget where the session went.
     refresh(list(None), &mut moved);
     assert_eq!(moved.len(), 2);
+    // An explicit refresh moves the rows. The programs have ended since.
+    let mut ended = list(None);
+    keep_places(&list(shop), &mut ended, &mut moved.clone());
+    assert_eq!(ended[0].project().unwrap(), "/web");
+    keep_places(&list(shop), &mut ended, &mut HashMap::new());
+    assert_eq!(ended[0].project().unwrap(), "/web");
+    let mut ended = list(None);
+    keep_places(&list(shop), &mut ended, &mut HashMap::new());
+    assert_eq!(ended[0].folder().unwrap(), "/shop/src");
     // It went back.
     refresh(list(shop), &mut moved);
     assert!(moved.is_empty());

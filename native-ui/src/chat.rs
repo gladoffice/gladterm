@@ -119,7 +119,7 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
     let divider = |row: usize, upper: bool| {
         let mut col = 0;
         let mut text = String::new();
-        for run in &f.lines[row] {
+        for run in f.lines[row].iter() {
             if run.0 != col {
                 return false;
             }

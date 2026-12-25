@@ -71,6 +71,8 @@ def unpack(name, checksum):
 
 def patch(file, old, new):
     text = file.read_text("utf-8")
+    if new and new in text:
+        return
     if text.count(old) != 1:
         raise SystemExit(f"{file} has changed. Review its patch in {__file__}.")
     file.write_text(text.replace(old, new), "utf-8", newline="\n")
@@ -91,14 +93,14 @@ def zig():
             (sys.executable, "-m", "pip", *command.split(), folder, "-r", wanted),
             check=True,
         )
-        # Zig 0.17.1 cannot compile its stack traces for a static ReleaseSafe
-        # library on Windows ARM64, where functions have an alignment.
-        load = "try si.loadNtdllProc(@tagName(proc))"
-        patch(
-            folder / "ziglang/lib/std/debug/SelfInfo/Windows.zig",
-            f"@ptrCast({load})",
-            f"@ptrCast(@alignCast({load}))",
-        )
+    # Zig 0.17.1 cannot compile its stack traces for a static ReleaseSafe
+    # library on Windows ARM64, where functions have an alignment.
+    load = "try si.loadNtdllProc(@tagName(proc))"
+    patch(
+        folder / "ziglang/lib/std/debug/SelfInfo/Windows.zig",
+        f"@ptrCast({load})",
+        f"@ptrCast(@alignCast({load}))",
+    )
     return path
 
 

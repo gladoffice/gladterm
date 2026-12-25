@@ -44,12 +44,22 @@ pub fn of(sound: &Path, folder: &Path) -> Result<PathBuf> {
     new.write_all(&wav)?;
     new.as_file().set_modified(changed)?;
     new.persist(&copy)?;
-    for old in fs::read_dir(folder)?.flatten().map(|entry| entry.path()) {
+    Ok(copy)
+}
+
+/// Remove the copies of sounds that the user only tried.
+pub fn keep_only(copy: &Path) {
+    let folder = copy.parent().and_then(|folder| fs::read_dir(folder).ok());
+    for old in folder
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+    {
         if old != copy && old.extension().is_some_and(|end| end == "wav") {
             let _ = fs::remove_file(old);
         }
     }
-    Ok(copy)
 }
 
 fn decode(file: File) -> Result<Vec<u8>> {
@@ -173,5 +183,12 @@ fn sounds_become_short_wav_files() {
     assert!(copied(b"no sound at all").is_err());
     fs::remove_file(&sound).unwrap();
     assert_eq!(fs::read(of(&sound, &folder).unwrap()).unwrap(), long);
+
+    // Trying another sound keeps this copy until that one is in use.
+    let other = home.path().join("other");
+    fs::write(&other, mp3).unwrap();
+    let other = of(&other, &folder).unwrap();
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+    keep_only(&other);
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
 }

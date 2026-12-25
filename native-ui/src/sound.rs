@@ -39,15 +39,20 @@ impl Source {
         path.is_absolute().then_some(Self::File(path))
     }
 
-    /// What the players of all systems can play. It reads and writes files.
-    fn ready(self) -> Result<Self> {
+    /// What the players of all systems can play. It reads and writes files. The
+    /// copies of other sounds stay until a notification uses the `saved` one.
+    fn ready(self, saved: bool) -> Result<Self> {
         let Self::File(path) = &self else {
             return Ok(self);
         };
         let copy = plugin_paths::config_dir()
             .map_err(Error::from)
             .and_then(|dir| copy::of(path, &dir.join("sounds")));
-        copy.map(Self::File).map_err(|_| self.broken())
+        let copy = copy.map_err(|_| self.broken())?;
+        if saved {
+            copy::keep_only(&copy);
+        }
+        Ok(Self::File(copy))
     }
 
     pub fn broken(&self) -> Error {
@@ -70,8 +75,8 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 }
 
 /// The sound stops when the task is dropped.
-pub fn play(source: Source, cx: &App) -> Task<Result<()>> {
-    let ready = cx.background_spawn(async move { source.ready() });
+pub fn play(source: Source, saved: bool, cx: &App) -> Task<Result<()>> {
+    let ready = cx.background_spawn(async move { source.ready(saved) });
     cx.spawn(async move |cx| {
         let source = ready.await?;
         cx.update(|cx| platform::sound::play(source, cx)).await
@@ -102,7 +107,7 @@ pub fn ring(cx: &mut App) {
     {
         return;
     }
-    let sound = play(source, cx);
+    let sound = play(source, true, cx);
     let _playing = cx.background_spawn(async move {
         let _ = sound.await;
     });

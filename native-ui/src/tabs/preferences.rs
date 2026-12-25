@@ -1840,7 +1840,7 @@ impl Editor {
         self.error = None;
         let source = sound::Source::named(&self.options.notification_sound);
         self.playing = source.map(|source| {
-            let playing = sound::play(source, cx);
+            let playing = sound::play(source, false, cx);
             cx.spawn(async move |this, cx| {
                 if let Err(e) = playing.await {
                     let _ = this.update(cx, |settings, cx| {

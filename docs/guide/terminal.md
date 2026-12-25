@@ -8,6 +8,8 @@ In the native window, programs can request a steady or blinking block, underline
 
 The grid draws single, double, wavy, dotted and dashed underlines for programs that use them to distinguish diagnostics. A syllable or emoji can occupy more than one cell. When the cells share the same style, the grid keeps the grapheme together for rendering, selection and the block cursor, while preserving the program's column positions.
 
+The grid draws lines, frames, blocks, shades, Braille patterns, prompt segments and Git branch symbols itself, so they join without gaps at every font size and scale. This covers Box Drawing, Block Elements, Braille Patterns, Powerline symbols and most of Symbols for Legacy Computing with its supplement. Shades such as `░▒▓` are an even tint of the text color. Large type pieces, segmented digits and pictures in these blocks still come from a font.
+
 The service keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
 
 ## Find a command

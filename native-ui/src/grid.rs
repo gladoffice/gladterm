@@ -314,20 +314,24 @@ impl Grid {
         let first = (f32::from(mask.top() - bounds.top()) / m.ch).floor() as usize;
         let end = (f32::from(mask.bottom() - bounds.top()) / m.ch).ceil() as usize;
         let visible = first.min(end).min(frame.rows)..end.min(frame.rows);
+        let cx = &*cx;
+        let scale = window.scale_factor();
         let mut layouts = self.layouts.borrow_mut();
         layouts.prepare(&frame.lines[visible.clone()], &family, m, window);
+        let layouts = &*layouts;
         // Repaint only the glyphs touched by the selection or a block cursor.
         let overlay =
             |row: usize, range: Range<usize>, bg, fg, window: &mut Window| -> anyhow::Result<()> {
                 let area = rect(range.start, row, range.len());
-                window.paint_quad(fill(area, rgb(bg)));
+                window.paint_quad(fill(layout::snap(area, scale), rgb(bg)));
                 let runs = &frame.lines[row];
                 for (Run(x, _, _, _, flags, width, _), line) in runs.iter().zip(layouts.row(runs)) {
                     let left = range.start.max(*x);
                     let right = range.end.min(x + width);
                     if right > left {
                         let clip = rect(left, row, right - left);
-                        line.paint(rect(*x, row, *width).origin, clip, rgb(fg), window)?;
+                        let origin = rect(*x, row, *width).origin;
+                        layouts.paint(line, origin, clip, rgb(fg), window, cx)?;
                         if flags & 12 != 0 {
                             decoration::paint(
                                 clip,
@@ -353,7 +357,7 @@ impl Grid {
                 let area = rect(*x, row, *width);
                 let bg = theme.resolve(*bg, slots[1]);
                 if slots[1] != Some(17) {
-                    window.paint_quad(fill(area, rgb(bg)));
+                    window.paint_quad(fill(layout::snap(area, scale), rgb(bg)));
                 }
                 let fg = theme.resolve(*fg, slots[0]);
                 let faint = flags & 16 != 0;
@@ -367,7 +371,7 @@ impl Grid {
                 if faint {
                     fg.a = 1. - f32::from(contrast::FAINT) / 255.;
                 }
-                line.paint(area.origin, area, fg, window)?;
+                layouts.paint(line, area.origin, area, fg, window, cx)?;
                 if flags & 12 != 0 {
                     decoration::paint(area, area.left() - bounds.left(), *flags, fg, window);
                 }

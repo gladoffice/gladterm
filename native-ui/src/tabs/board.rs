@@ -1,7 +1,7 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
 use super::{
-    Access, Action, Client, LaunchOrigin, Placement, Route, Tabs,
+    Access, Action, LaunchOrigin, Placement, Route, Tabs,
     control::{Launch, ask::agent_title},
     launcher::terminal,
     session_line::About,
@@ -779,19 +779,17 @@ impl Tabs {
 
     /// The session that sent a message, or the one in the pane it leads to.
     fn message_about(&self, from: &Caller, pane: u64, cx: &App) -> Option<About> {
-        let local = |page: &Client| page.route.host().is_none();
-        let pages = self.pages.iter().map(|(key, page)| (*key, page.read(cx)));
-        let page = pages
-            .filter(|(key, page)| match from.session {
-                Some(id) => local(page) && page.view.id == id,
-                None => *key == pane,
-            })
-            .min_by_key(|(key, _)| *key != pane)
-            .map(|(_, page)| page);
-        let number = page.map(|page| page.view.id).or(from.session)?;
+        let pane = match from.session {
+            Some(session) => self.pane_with(session, cx),
+            None => Some(pane),
+        };
+        let page = pane
+            .and_then(|pane| self.terminal_in(pane))
+            .map(|page| page.read(cx));
+        let number = from.session.or(page.map(|page| page.view.id))?;
         let instance = page
             .map(|page| page.view.instance.as_str())
-            .or(self.primary_instance.as_deref())
+            .or(self.local_instance())
             .unwrap_or_default();
         let agent = from.agent.as_deref();
         let mut about = self
@@ -805,7 +803,7 @@ impl Tabs {
                 program: agent.map_or_else(|| tr("Terminal"), agent_title).into(),
                 mark: Mark::of(agent, None),
             });
-        about.local = page.is_none_or(local);
+        about.local = page.is_none_or(|page| page.route.host().is_none());
         self.describe(instance, &mut about, cx);
         Some(about)
     }

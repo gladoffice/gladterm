@@ -6,7 +6,7 @@
       "name": "Graphite Gray",
       "light": {
         "ui": {
-          "accent": "#405773",
+          "accent": "#0e6bac",
           "toolbar": "#e9ecef",
           "tab": "#dce0e5",
           "status": "#f3f4f6",
@@ -20,7 +20,7 @@
       },
       "dark": {
         "ui": {
-          "accent": "#a6c9f5",
+          "accent": "#91daff",
           "toolbar": "#303030",
           "tab": "#3d3d3d",
           "status": "#252526",

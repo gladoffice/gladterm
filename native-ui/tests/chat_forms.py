@@ -229,6 +229,7 @@ def closed(*_):
     global dialog
     dialog = None
     draw()
+    note(closed=True)
 
 
 def main():
@@ -309,6 +310,14 @@ def exercise(api):
         report("waiting", waiting)
         wait(f"form of {name}", form)
         x("key", "Tab")
+
+    def close():
+        """End a dialog without an answer. Python can run the handlers of two
+        signals in another order, so the next dialog waits for this one."""
+        before = len(notes("closed"))
+        os.kill(pid, 12)
+        wait("closed dialog", lambda: len(notes("closed")) > before)
+        report("idle")
 
     def step(key, *presses):
         """Go to another page and wait until the form shows it."""
@@ -453,8 +462,7 @@ def exercise(api):
         report("waiting", "permission prompt")
         x("sleep", "1.5")
         assert not form()
-        os.kill(pid, 12)
-        report("idle")
+        close()
 
         # One key without its effect ends the attempt.
         ask("stuck")
@@ -462,8 +470,7 @@ def exercise(api):
         x("key", "2", "Return")
         wait("original prompt instead", lambda: not form())
         assert notes("key")[before:] == ["\x1b[B"]
-        os.kill(pid, 12)
-        report("idle")
+        close()
 
         # Text from before the form could be another choice.
         (work / "dialog").write_text("typed")
@@ -471,8 +478,7 @@ def exercise(api):
         report("waiting", "input needed")
         x("sleep", "1.5")
         assert not form()
-        os.kill(pid, 12)
-        report("idle")
+        close()
 
         # Without its file a plan stays in the original prompt.
         plan.unlink()

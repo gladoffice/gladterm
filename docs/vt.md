@@ -8,7 +8,7 @@ libghostty needs Zig, which a script downloads, so it is the Cargo feature `ghos
 
 ## Reproducing the results
 
-Run from the repository root on Linux with [Rust](../rust-toolchain.toml), a C compiler, curl, Python 3.12 or later, and pip. The first build downloads pinned upstream sources, dependencies, and Zig 0.17.1 into `target/vt`. If you already have the matching Zig version, set `ZIG` to the absolute path of its executable. See the [README](../README.md) for GTK and Xvfb dependencies.
+Run from the repository root on Linux with [Rust](../rust-toolchain.toml), a C compiler, curl, Python 3.12 or later, and pip. The first build downloads pinned upstream sources, dependencies, and Zig 0.17.1 into `target/vt`. If you already have the matching Zig version, set `ZIG` to the absolute path of its executable. The script corrects one line of the Zig that it downloads. Windows ARM64 needs that correction, so leave `ZIG` unset there. See the [README](../README.md) for GTK and Xvfb dependencies.
 
 ```sh
 scripts/build_ghostty.py

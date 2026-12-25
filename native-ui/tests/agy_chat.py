@@ -295,7 +295,10 @@ def exercise(api):
         send("second")
         log = home / "agy-data/brain" / SECOND
         log = log / ".system_generated/logs/transcript_full.jsonl"
-        wait("message in the new conversation", lambda: "second" in log.read_text())
+        wait(
+            "message in the new conversation",
+            lambda: log.exists() and "second" in log.read_text(),
+        )
 
         # A draft in the original prompt blocks sending.
         x("key", "F6")

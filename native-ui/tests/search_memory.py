@@ -37,6 +37,8 @@ def exercise():
     def selected(text):
         """The field shows this text, and typing would replace it."""
 
+        copy("-")
+
         def copied():
             keys("ctrl+c")
             return clipboard() == text

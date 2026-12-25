@@ -147,7 +147,7 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | Replies, calls and failed calls in the order of the program | Yes, even when hooks finish out of order | Yes |
 | Messages typed during a turn | Yes | Yes |
 | **Esc** during a call or a reply | Yes | Yes. Chat can send again at once. A command that ends during the next turn keeps its place. |
-| Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending, but Chat does not show its text. |
+| Approval, rejection, questions | Yes, with the question and answer | Yes. A question blocks sending. Chat shows it only as a [form](agents.md#answer-questions-and-permission-requests-in-chat) while it is open. |
 | Plans | Full plan below the call | Checklist and proposed plan |
 | Failed requests | Error of the program | Error of the program. Retries stay **Working**. |
 | Compaction | Yes | Yes |

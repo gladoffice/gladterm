@@ -190,7 +190,7 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
 
-Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。从**+**启动时，识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
+Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。从**+**启动时，识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令或查看完整状态。大多数提问和权限请求会以[表单](docs/agents.md#answer-questions-and-permission-requests-in-chat)形式显示在对话中。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
 - 对话输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
 - **在对话中查找**（**Ctrl+Shift+F**）可搜索当前对话中[你的消息和回复](docs/agents.md#long-conversations-and-search)。按**Ctrl+Alt+P**可搜索各终端的原始屏幕和保留的回滚内容。

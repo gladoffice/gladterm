@@ -155,6 +155,7 @@ When Claude Code or Codex asks a question, wants a plan approved or requests a p
 | PageUp, PageDown | Scroll the plan or the request |
 | Ctrl+Enter | Approve the plan with the text you typed, if the program offers it |
 | Esc | Leave the text field, or cancel the dialog |
+| Tab | Return to your draft |
 
 Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer. Codex has no page with all answers. **Submit** on its last question sends them.
 
@@ -266,7 +267,7 @@ The window layout stores the reported arguments and folder. The same rules apply
 ./gladterm codex --cd ~/project   # Specify a project directory
 ```
 
-1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Press **F6** for approvals or cancellation.
+1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Answer approvals and questions in the [form](#answer-questions-and-permission-requests-in-chat). Press **F6** for a dialog without a form and for cancellation.
 2. When closing the window, choose **Keep running**. Run `./gladterm attach ID` to reopen this session. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
 3. To delete the session's event log, save your work in the program, find the ID with `./gladterm list`, and run `./gladterm close ID`. This ends the entire session. To leave only the reading view, press F6.
 
@@ -306,7 +307,7 @@ sid=$(./gladterm claude --cd ~/project --detach)
 ```
 
 1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `command claude` directly skips these hooks.
-2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. While it is collapsed, typed text goes nowhere, and the status bar says how to open it. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Return to the original screen for approvals and cancellation.
+2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. While it is collapsed, typed text goes nowhere, and the status bar says how to open it. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Answer approvals and questions in the [form](#answer-questions-and-permission-requests-in-chat). Return to the original screen for a dialog without a form and for cancellation.
 3. Choose **Keep running** when closing the window, then reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
 ### Native commands in Chat

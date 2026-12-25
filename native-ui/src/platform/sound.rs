@@ -1,7 +1,7 @@
 //! Sounds of Linux desktops, played by a program of the sound system.
 use super::process;
 use crate::{i18n::tr, sound::Source};
-use anyhow::{Context as _, Result, anyhow, ensure};
+use anyhow::{Context as _, Result, anyhow};
 use gpui::{App, AppContext as _, Task};
 use std::{
     fs::File,
@@ -23,7 +23,7 @@ impl Drop for Player {
     }
 }
 
-/// The sound stops when the task is dropped.
+/// The player ends when the task is dropped.
 pub fn play(source: Source, cx: &App) -> Task<Result<()>> {
     cx.background_spawn(async move {
         let mut found = false;
@@ -67,10 +67,6 @@ fn open(source: &Source) -> Result<File> {
             file.write_all(bytes)?;
             Ok(file)
         }
-        Source::File(path) => {
-            // Opening a pipe would wait for its other end.
-            ensure!(path.is_file(), source.broken());
-            File::open(path).with_context(|| source.broken())
-        }
+        Source::File(path) => File::open(path).with_context(|| source.broken()),
     }
 }

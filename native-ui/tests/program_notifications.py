@@ -297,10 +297,16 @@ def sounds(cli, send, first, pane):
 
     # A file of the user, and an agent whose terminal is not in view.
     own = HOME / "own sound.wav"
-    own.write_bytes(b"RIFF" + bytes(96))
+    own.write_bytes(b"RIFF" + bytes(4) + b"WAVE" + bytes(88))
     cli.text("settings", "set", f"notification_sound={own}")
     Agent(cli).ask()
     wait("the own sound", lambda: played() == [size("chime"), "100"], timeout=20)
+    # aplay would take any file for raw sound.
+    own.write_bytes(bytes(4096))
+    x("sleep", 1.5)
+    Agent(cli).ask()
+    x("sleep", 6)
+    assert played() == [size("chime"), "100"]
     cli.text("settings", "reset", "notification_sound", "popup_notifications")
     PLAYED.unlink()
 

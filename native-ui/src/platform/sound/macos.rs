@@ -1,4 +1,4 @@
-//! Sounds of macOS. It reads all formats of the system.
+//! Sounds of macOS.
 use crate::sound::Source;
 use anyhow::Result;
 use gpui::{App, Task};

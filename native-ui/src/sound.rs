@@ -1,7 +1,10 @@
 //! The sound of notifications. Nothing is loaded or started while it is off.
 use crate::{i18n::msg, platform, theme::Preferences};
+use anyhow::{Error, Result, anyhow};
 use gpui::{App, AppContext as _, Global, Task};
 use std::{
+    fs::File,
+    io::Read as _,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -36,12 +39,29 @@ impl Source {
         path.is_absolute().then_some(Self::File(path))
     }
 
-    pub fn broken(&self) -> anyhow::Error {
+    /// Players such as aplay take any file for raw sound.
+    fn check(&self) -> Result<()> {
+        const LIMIT: u64 = 10 << 20;
+        let Self::File(path) = self else {
+            return Ok(());
+        };
+        let sound = || {
+            // Opening a pipe would wait for its other end.
+            let about = path.metadata().ok()?;
+            let mut head = [0; 12];
+            (about.is_file() && about.len() <= LIMIT).then_some(())?;
+            File::open(path).ok()?.read_exact(&mut head).ok()?;
+            (head.starts_with(b"RIFF") && head.ends_with(b"WAVE")).then_some(())
+        };
+        sound().ok_or_else(|| self.broken())
+    }
+
+    pub fn broken(&self) -> Error {
         let name = match self {
             Self::Builtin(_) => "WAV".into(),
             Self::File(path) => path.display().to_string(),
         };
-        anyhow::anyhow!(msg("Cannot play {}. Choose another sound file.", &[&name]))
+        anyhow!(msg("Cannot play {}. Choose another sound file.", &[&name]))
     }
 }
 
@@ -50,6 +70,15 @@ pub fn names() -> impl Iterator<Item = &'static str> {
     [OFF]
         .into_iter()
         .chain(BUILTIN.iter().map(|(name, _)| *name))
+}
+
+/// The sound stops when the task is dropped.
+pub fn play(source: Source, cx: &App) -> Task<Result<()>> {
+    let checked = cx.background_spawn(async move { source.check().map(|()| source) });
+    cx.spawn(async move |cx| {
+        let source = checked.await?;
+        cx.update(|cx| platform::sound::play(source, cx)).await
+    })
 }
 
 struct Ring {
@@ -76,7 +105,7 @@ pub fn ring(cx: &mut App) {
     {
         return;
     }
-    let sound = platform::sound::play(source, cx);
+    let sound = play(source, cx);
     let _playing = cx.background_spawn(async move {
         let _ = sound.await;
     });

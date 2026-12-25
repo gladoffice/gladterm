@@ -89,22 +89,28 @@ fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
     recent.truncate(RECENT);
 }
 
+/// A path that starts at the home folder of the user, if it is below that.
+pub(crate) fn short_path(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Some(rest) => display_path(&Path::new("~").join(rest)),
+        None => display_path(path),
+    }
+}
+
 fn label(path: &Path, home: Option<&Path>) -> String {
-    format!("{}  ·  {}", filename(path), place(path, home))
+    format!("{}  ·  {}", filename(path), short_path(path, home))
 }
 
 /// The label of a project in the list. The path comes last, as it can be cut.
 fn row(path: &Path, home: Option<&Path>, cx: &gpui::App) -> String {
     match origin::text(path, cx) {
-        Some(origin) => format!("{}  ·  {origin}  ·  {}", filename(path), place(path, home)),
+        Some(origin) => format!(
+            "{}  ·  {origin}  ·  {}",
+            filename(path),
+            short_path(path, home)
+        ),
         None => label(path, home),
-    }
-}
-
-fn place(path: &Path, home: Option<&Path>) -> String {
-    match home.and_then(|home| path.strip_prefix(home).ok()) {
-        Some(rest) => display_path(&Path::new("~").join(rest)),
-        None => display_path(path),
     }
 }
 
@@ -539,4 +545,5 @@ fn a_project_is_listed_by_name_and_folder() {
         "shop  ·  ~/a/shop"
     );
     assert_eq!(label(Path::new("/srv/shop"), home), "shop  ·  /srv/shop");
+    assert_eq!(short_path(Path::new("/home/me"), home), "~");
 }

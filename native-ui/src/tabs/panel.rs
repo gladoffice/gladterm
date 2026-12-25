@@ -12,7 +12,8 @@ use gpui::{
     Context, Div, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px, rgb,
 };
 use sessions::Picker;
-pub(super) use sessions::session_title;
+pub(crate) use sessions::entry_name;
+use std::collections::{HashMap, HashSet};
 
 pub(super) enum Panel {
     ViewError(String),
@@ -26,7 +27,7 @@ pub(super) enum Panel {
     Unsaved(edits::Unsaved),
     DiscardWindow(usize),
     Detach(super::close::Detach),
-    EndTab(std::collections::HashSet<u64>),
+    EndTab(HashSet<u64>),
     Error(String),
 }
 
@@ -73,8 +74,36 @@ pub(super) struct Sessions {
     // search field, focus handle, selection and scroll position.
     active: Option<u64>,
     picker: Box<Picker>,
-    parked: std::collections::HashMap<u64, Box<Picker>>,
+    parked: HashMap<u64, Box<Picker>>,
     error: Option<String>,
+    /// Sessions that changed their folder while the list was in use. The folder
+    /// and the project by session number, for when nobody is in the list.
+    moved: HashMap<u64, Place>,
+    /// The last refresh ran out of sight and did not ask for current folders.
+    unplaced: bool,
+}
+
+type Place = (Option<String>, Option<String>);
+
+/// Show each session in the place it had, and note where it is now. The new list
+/// has no places if it was read out of sight or comes from an older service.
+fn hold_places(old: &[wire::Entry], new: &mut [wire::Entry], moved: &mut HashMap<u64, Place>) {
+    let mut before = std::mem::take(moved);
+    for entry in new {
+        let Ok(i) = old.binary_search_by_key(&entry.id, |e| e.id) else {
+            continue;
+        };
+        let shown = (old[i].current.clone(), old[i].project.clone());
+        let now = (entry.current.take(), entry.project.take());
+        // A finished program has no folder. It stays where it was last seen.
+        let now = now.0.is_some().then_some(now);
+        if let Some(place) = now.or_else(|| before.remove(&entry.id))
+            && place != shown
+        {
+            moved.insert(entry.id, place);
+        }
+        (entry.current, entry.project) = shown;
+    }
 }
 
 impl Sessions {
@@ -395,7 +424,13 @@ impl Tabs {
     }
 
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tool_id(&self.session_item()).is_some() && self.sessions.view.is_some() {
+        // Keep the list in a tab unless the terminal in front is on another computer.
+        if self.tool_id(&self.session_item()).is_some()
+            && let Some(sessions) = &self.sessions.view
+            && self
+                .active_page()
+                .is_none_or(|(_, page)| page.read(cx).route == sessions.route)
+        {
             return self.open_tool(self.session_item(), window, cx);
         }
         self.refresh_sessions(
@@ -440,6 +475,12 @@ impl Tabs {
         } else if self.sessions.view.is_some() {
             let preferred = self.session_pane();
             self.sessions.sync_pickers(&ids, preferred, cx);
+            let visible = self.sessions_visible();
+            let view = self.sessions.view.as_mut().filter(|_| visible);
+            // Ask once. A service that fails is asked again by the usual refresh.
+            if view.is_some_and(|s| std::mem::take(&mut s.unplaced)) {
+                self.update_sessions(false, cx);
+            }
         } else if inbox || self.sessions_visible() {
             self.update_sessions(false, cx);
         }
@@ -464,11 +505,12 @@ impl Tabs {
             .map_or_else(|| self.session_route(cx), |s| s.route.clone());
         self.sessions.error = None;
         let target = route.clone();
+        let folders = self.sessions_visible();
         let job = cx.background_spawn(async move {
             if manual {
                 target.ensure().await?;
             }
-            wire::SessionList::load(target.path()).await
+            wire::SessionList::shown(target.path(), folders).await
         });
         self.sessions.load = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
@@ -481,7 +523,9 @@ impl Tabs {
                     if manual {
                         tabs.prune_drafts(&route, &list);
                     }
-                    tabs.accept_session_list(route, list, cx)?;
+                    // Who asks for the list wants to see where everything is.
+                    let hold = (!manual || !folders).then_some(folders);
+                    tabs.accept_session_list(route, list, hold, cx)?;
                     if manual && let Some(s) = &mut tabs.sessions.view {
                         s.error = None;
                     }
@@ -499,11 +543,14 @@ impl Tabs {
         &mut self,
         route: Route,
         mut list: wire::SessionList,
+        // Whether the list has current folders, if rows must stay in place.
+        hold: Option<bool>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         if self.sessions.view.as_ref().is_none_or(|s| s.route != route) {
             return self.new_sessions(route, list, None, cx);
         }
+        self.note_sessions(&route, &list, cx);
         self.resolve_states(&mut list, cx);
         let s = self.sessions.view.as_mut().unwrap();
         if list.instance != s.list.instance {
@@ -511,12 +558,43 @@ impl Tabs {
                 tr("Session service changed. Detach the old tabs or open a new window.").to_owned(),
             );
         }
+        if let Some(placed) = hold {
+            hold_places(&s.list.entries, &mut list.entries, &mut s.moved);
+            s.unplaced = !placed;
+        } else {
+            s.moved.clear();
+            s.unplaced = false;
+        }
         s.picker.refresh(&s.list, &list);
         for picker in s.parked.values_mut() {
             picker.refresh(&s.list, &list);
         }
         s.list = list;
         Ok(())
+    }
+
+    /// Let sessions change their group once nobody is in the list. A question
+    /// about the list keeps it as it was.
+    pub(super) fn settle_sessions(&mut self, w: &Window, cx: &Context<Self>) {
+        let waiting = |s: &Sessions| !s.moved.is_empty();
+        if !self.sessions.view.as_ref().is_some_and(waiting) || !self.session_refresh_allowed(cx) {
+            return;
+        }
+        let visible = self.visible_sessions();
+        let s = self.sessions.view.as_mut().unwrap();
+        let in_use = |id| s.picker_for(id).is_some_and(|picker| picker.in_use(w, cx));
+        if visible.into_iter().any(in_use) {
+            return;
+        }
+        for entry in &mut s.list.entries {
+            if let Some(place) = s.moved.remove(&entry.id) {
+                (entry.current, entry.project) = place;
+            }
+        }
+        s.moved.clear();
+        for picker in std::iter::once(&mut s.picker).chain(s.parked.values_mut()) {
+            picker.moved(&s.list);
+        }
     }
 
     pub(super) fn browse_route(
@@ -545,7 +623,7 @@ impl Tabs {
         let target = route.clone();
         let job = cx.background_spawn(async move {
             target.ensure().await?;
-            wire::SessionList::load(target.path()).await
+            wire::SessionList::shown(target.path(), true).await
         });
         let requester = self.sessions.active();
         // Nobody has seen the result of the last action yet.
@@ -569,7 +647,7 @@ impl Tabs {
                         this.prune_drafts(&route, &list);
                         if in_view && this.sessions.active() != requester {
                             // A different pane gained focus while the daemon was loading.
-                            this.accept_session_list(route, list, cx)
+                            this.accept_session_list(route, list, None, cx)
                         } else {
                             this.new_sessions(route, list, error, cx)
                         }
@@ -620,6 +698,7 @@ impl Tabs {
         error: Option<String>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
+        self.note_sessions(&route, &list, cx);
         if self.pages.iter().any(|(_, page)| {
             let page = page.read(cx);
             page.route == route && page.view.instance != list.instance
@@ -661,6 +740,8 @@ impl Tabs {
                 other.refresh(&s.list, &list);
             }
             s.list = list;
+            s.moved.clear();
+            s.unplaced = false;
             s.error = error;
             s.picker = picker;
         } else {
@@ -671,6 +752,8 @@ impl Tabs {
                 route,
                 list,
                 error,
+                moved: Default::default(),
+                unplaced: false,
             });
             let ids: Vec<_> = self.session_ids().collect();
             let preferred = self.session_pane();
@@ -678,6 +761,81 @@ impl Tabs {
             self.sync_board(cx);
         }
         Ok(())
+    }
+
+    /// Tabs keep the names and folders of their sessions for questions and
+    /// tooltips.
+    pub(super) fn note_sessions(
+        &self,
+        route: &Route,
+        list: &wire::SessionList,
+        cx: &mut Context<Self>,
+    ) {
+        for (_, page) in &self.pages {
+            let view = &page.read(cx).view;
+            if page.read(cx).route != *route || view.instance != list.instance {
+                continue;
+            }
+            let Some(entry) = list.index_of(view.id).map(|i| &list.entries[i]) else {
+                continue;
+            };
+            if entry.current.is_some() {
+                view.folder.lock().unwrap().clone_from(&entry.current);
+            }
+            page.update(cx, |page, _| page.named.clone_from(&entry.name));
+        }
+    }
+
+    /// Ask the services of these panes once for names and current folders.
+    pub(super) fn list_sessions(
+        &self,
+        keys: &HashSet<u64>,
+        cx: &Context<Self>,
+    ) -> Vec<gpui::Task<(Route, std::io::Result<wire::SessionList>)>> {
+        let mut routes: Vec<Route> = Vec::new();
+        for (_, page) in self.pages.iter().filter(|(key, _)| keys.contains(key)) {
+            let page = page.read(cx);
+            if !matches!(page.mode, crate::Mode::Disconnected) && !routes.contains(&page.route) {
+                routes.push(page.route.clone());
+            }
+        }
+        let ask = |route: Route| {
+            cx.background_spawn(async move {
+                let list = wire::SessionList::named(route.path()).await;
+                (route, list)
+            })
+        };
+        routes.into_iter().map(ask).collect()
+    }
+
+    /// The same for something that is already on screen.
+    pub(super) fn learn_sessions(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
+        for job in self.list_sessions(keys, cx) {
+            cx.spawn(async move |this, cx| {
+                if let (route, Ok(list)) = job.await {
+                    let _ = this.update(cx, |tabs, cx| {
+                        tabs.note_sessions(&route, &list, cx);
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// A session of a service by what a tab or the list knows about it.
+    pub(super) fn known_session(&self, instance: &str, id: u64, cx: &gpui::App) -> String {
+        let page = self.pages.iter().map(|(_, page)| page.read(cx));
+        if let Some(page) = page
+            .into_iter()
+            .find(|page| page.view.id == id && page.view.instance == instance)
+        {
+            return page.session_name();
+        }
+        let list = self.sessions.view.as_ref().map(|s| &s.list);
+        list.filter(|list| list.instance == instance)
+            .and_then(|list| Some(entry_name(&list.entries[list.index_of(id)?])))
+            .unwrap_or_else(|| super::session_title(id))
     }
 
     // A replaced service reuses session numbers at the same path.
@@ -984,26 +1142,23 @@ impl Tabs {
                                 .is_some_and(|t| {
                                     self.pages[t].1.read(cx).conversation.has_draft(cx)
                                 });
-                        let (prompt, detail, message, action) = if entry.exit.is_some() {
+                        let (prompt, message, action) = if entry.exit.is_some() {
                             (
                                 "Remove finished session?",
-                                tr("Finished").to_owned(),
                                 "This deletes the finished session and its terminal history for everyone.",
                                 "Remove session",
                             )
                         } else {
                             (
                                 "End session?",
-                                format!("PID  {}", entry.pid),
                                 "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.",
                                 "End session",
                             )
                         };
-                        let session = sessions::session_title(entry.id);
                         (
                             prompt,
                             action,
-                            format!("{session}    ·    {detail}"),
+                            sessions::summary(entry),
                             tr(message),
                             draft.then(|| tr("The local draft will also be lost.").to_owned()),
                         )
@@ -1042,15 +1197,17 @@ impl Tabs {
                     .child(
                         div()
                             .flex()
+                            // A long name moves the computer to the next line.
+                            .flex_wrap()
                             .flex_none()
                             .items_center()
                             .gap_2()
                             .text_color(rgb(ui.link))
-                            .child(summary)
+                            .child(div().min_w_0().child(summary))
                             .child(
                                 div()
                                     .id("session-host")
-                                    .min_w_0()
+                                    .min_w(crate::theme::ui_text(cx) * 8.)
                                     .flex_1()
                                     .truncate()
                                     .tooltip(super::toolbar::tip(host.clone()))
@@ -1124,6 +1281,50 @@ impl Tabs {
             None if self.launchers.is_some() => tr("This computer").to_owned(),
             None => route.path().to_owned(),
         }
+    }
+
+    /// Say so when the list belongs to another computer than the terminal in
+    /// front. Both can have a session of the same number.
+    fn other_computer(&self, route: &Route, cx: &Context<Self>) -> Option<Div> {
+        let (_, page) = self.active_page()?;
+        let front = &page.read(cx).route;
+        if front == route {
+            return None;
+        }
+        let ui = crate::theme::Theme::get(cx).ui();
+        let name = |route: &Route| match route.host() {
+            Some(host) => host.target.clone(),
+            None => self.host_label(route),
+        };
+        let show = msg("Show {}", &[&name(front)]);
+        let line = msg("Sessions on {}", &[&name(route)]);
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .id("other-computer")
+                        .flex_auto()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(ui.warning))
+                        .tooltip(super::toolbar::tip(line.clone()))
+                        .child(line),
+                )
+                .child(
+                    super::picker::control(ui, "show-front-sessions", show.clone())
+                        .min_w_0()
+                        .px_2()
+                        .text_color(rgb(ui.link))
+                        .tooltip(super::toolbar::tip(show.clone()))
+                        .child(div().truncate().child(show))
+                        .on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
+                ),
+        )
     }
 
     pub(super) fn render_sessions(
@@ -1210,7 +1411,9 @@ impl Tabs {
         // Keep search and the session list reachable when the dock is split
         // vertically. The chevron reveals the other controls on demand.
         if short {
-            card = card.child(picker.search_row(true, cx));
+            card = card
+                .children(self.other_computer(route, cx))
+                .child(picker.search_row(true, cx));
             if let Some(options) = picker.options(list, cx) {
                 return card.child(options);
             }
@@ -1268,7 +1471,12 @@ impl Tabs {
                             .on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
                         .child(div().flex_1().min_w_0().flex().when(route.host().is_none(), |row| {
                             let host = self.host_label(route);
-                            row.when(!narrow, |row| row.min_w(px(6. * text))).child(
+                            // Show a name whole. The path of a socket can be cut.
+                            row.when(!narrow, |row| if self.launchers.is_some() {
+                                row.flex_auto()
+                            } else {
+                                row.min_w(px(6. * text))
+                            }).child(
                                 super::picker::control(ui, "session-computer", host.clone())
                                     .min_w_0()
                                     .px_2()
@@ -1293,7 +1501,8 @@ impl Tabs {
                                     || crate::icon!("eye", 15.),
                                 )
                             };
-                            let title = format!("{} · {}    A", tr(action), sessions::session_title(id));
+                            let entry = &list.entries[list.index_of(id).unwrap()];
+                            let title = format!("{} · {}    A", tr(action), entry_name(entry));
                             row.child(
                                 button(action, icon)
                                     .whitespace_nowrap()
@@ -1309,7 +1518,7 @@ impl Tabs {
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),
                         ),
                 )
-                .when(narrow && route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
+                .children((!short).then(|| self.other_computer(route, cx)).flatten())
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
@@ -1377,4 +1586,42 @@ impl Tabs {
             card.child(controls)
         }
     }
+}
+
+#[test]
+fn rows_in_use_keep_their_place_until_nobody_is_in_the_list() {
+    let list = |place: Option<(&str, &str)>| {
+        let row = |id: u64| wire::Entry {
+            state: crate::overview::State::Running,
+            id,
+            name: None,
+            workspace: None,
+            directory: Some("/start".into()),
+            current: place.map(|(folder, _)| folder.into()),
+            project: place.map(|(_, project)| project.into()),
+            program: None,
+            agent: None,
+            pid: 1,
+            exit: None,
+            controlled: false,
+        };
+        vec![row(1), row(2)]
+    };
+    let (shop, web) = (Some(("/shop/src", "/shop")), Some(("/web", "/web")));
+    let mut moved = HashMap::new();
+    let mut shown = list(shop);
+    let mut refresh = |new: Vec<wire::Entry>, moved: &mut _| {
+        let mut new = new;
+        hold_places(&shown, &mut new, moved);
+        shown = new;
+        assert_eq!(shown[0].project().unwrap(), "/shop");
+    };
+    refresh(list(web), &mut moved);
+    assert_eq!(moved[&1].1.as_deref(), Some("/web"));
+    // A list without places does not forget where the session went.
+    refresh(list(None), &mut moved);
+    assert_eq!(moved.len(), 2);
+    // It went back.
+    refresh(list(shop), &mut moved);
+    assert!(moved.is_empty());
 }

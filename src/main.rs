@@ -19,6 +19,7 @@ mod local_socket;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
+mod projects;
 mod pty;
 mod resume;
 mod rules;
@@ -38,9 +39,9 @@ use serde_json::json;
 use session::{Session, aside, soon, touch};
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -71,6 +72,9 @@ enum Request {
     List {
         #[serde(default)]
         agents: bool,
+        /// Add the current folder of each program and its repository.
+        #[serde(default)]
+        folders: bool,
     },
     Rename {
         instance: String,
@@ -213,6 +217,7 @@ struct Server {
     sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
     questions: commands::Questions,
+    projects: projects::Projects,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
     notices: Rc<commands::events::Windows>,
@@ -257,6 +262,29 @@ impl Server {
         if let Some(trim) = self.idle_trim.take() {
             trim.abort();
         }
+    }
+
+    /// Where the running programs are now, with the repository of each folder.
+    /// Reading a name touches no disk, but Windows walks its process table.
+    async fn places(&self) -> HashMap<u64, (PathBuf, Option<PathBuf>)> {
+        let running: Vec<_> = {
+            let sessions = self.sessions.borrow();
+            let running = sessions.iter().filter(|(_, s)| s.exit.borrow().is_none());
+            running.map(|(id, s)| (*id, s.pid)).collect()
+        };
+        let read = tokio::task::spawn_blocking(move || {
+            let place = |(id, pid)| Some((id, session::directory(pid)?));
+            running.into_iter().filter_map(place).collect::<Vec<_>>()
+        });
+        let now = read.await.unwrap_or_default();
+        let folders = now.iter().map(|(_, folder)| folder.clone()).collect();
+        let roots = self.projects.find(folders).await;
+        now.into_iter()
+            .map(|(id, folder)| {
+                let root = roots.get(&folder).cloned();
+                (id, (folder, root))
+            })
+            .collect()
     }
 
     fn check_instance(&self, expected: Option<String>) -> io::Result<()> {
@@ -530,7 +558,12 @@ impl Server {
                     &json!({"instance":self.instance,"programs":programs}),
                 )?);
             }
-            Request::List { agents } => {
+            Request::List { agents, folders } => {
+                let mut places = if folders {
+                    self.places().await
+                } else {
+                    HashMap::new()
+                };
                 let items: Vec<_> = self
                     .sessions
                     .borrow()
@@ -551,6 +584,11 @@ impl Server {
                             row["program"] = summary.program.into();
                             row["directory"] = summary.directory.into();
                             row["workspace"] = summary.workspace.into();
+                        }
+                        // Older windows ignore both, and newer ones do without.
+                        if let Some((folder, root)) = places.remove(id) {
+                            row["current_directory"] = folder.to_str().into();
+                            row["project"] = root.as_deref().and_then(Path::to_str).into();
                         }
                         row
                     })

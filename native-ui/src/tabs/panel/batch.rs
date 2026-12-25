@@ -265,7 +265,7 @@ impl Tabs {
                         }
                         Err(reason) => {
                             failed.push(id);
-                            error = Some(msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&id, &tr(&reason)]));
+                            error = Some(msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&format_args!("(PTY) {id}"), &tr(&reason)]));
                         }
                     }
                 }

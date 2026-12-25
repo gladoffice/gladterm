@@ -3,7 +3,7 @@ mod background;
 mod choice;
 mod end;
 use super::{
-    Client, Close, Drag, Mode, Panel, Route, Tabs, docks::Item, panel::session_title,
+    Client, Close, Drag, Mode, Panel, Route, Tabs, docks::Item, panel::entry_name, session_title,
     toolbar::Content, wire,
 };
 use crate::{
@@ -34,7 +34,7 @@ pub(super) struct Detach {
 }
 
 fn session_label(page: &Client) -> String {
-    let mut label = session_title(page.view.id);
+    let mut label = page.session_name();
     if let Some(host) = page.route.host() {
         label.push_str(" · ");
         label.push_str(&host.target);
@@ -317,6 +317,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         if matches!(target, Close::EndTab(_)) {
+            self.learn_sessions(&keys, cx);
             return self.present(Panel::EndTab(keys), w, cx);
         }
         let drafts = self

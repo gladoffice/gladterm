@@ -77,7 +77,7 @@ impl SearchWindow {
         let page = self.main.read(cx).ok()?.active_chat(cx)?;
         let client = page.read(cx);
         let title = &client.chat.as_ref()?.harness.title;
-        let mut label = format!("{} · {title}", client.view.id);
+        let mut label = crate::tabs::session_name(client.view.id, Some(title), None);
         if let Some(host) = client.route.host() {
             label.push_str(&format!(" · {}", host.target));
         }

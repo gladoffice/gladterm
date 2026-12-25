@@ -466,7 +466,7 @@ impl Tabs {
 fn load(route: Route, cx: &App) -> gpui::Task<std::io::Result<SessionList>> {
     cx.background_executor().spawn(async move {
         route.ensure().await?;
-        SessionList::load(route.path()).await
+        SessionList::shown(route.path(), true).await
     })
 }
 

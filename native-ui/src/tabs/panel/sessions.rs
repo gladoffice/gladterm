@@ -7,7 +7,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, tr},
-    tabs::tip,
+    tabs::{search_window::memory, session_name, session_title, tip},
     theme::Theme,
 };
 use gpui::{
@@ -18,9 +18,19 @@ use std::collections::HashSet;
 
 mod filter;
 
-/// The tab of a session says PTY and its number, so the name has both words.
-pub(in crate::tabs) fn session_title(id: u64) -> String {
-    msg("Session {}", &[&format!("(PTY) {id}")])
+pub(crate) fn entry_name(entry: &wire::Entry) -> String {
+    let folder = entry.folder().map(String::as_str);
+    session_name(entry.id, entry.name.as_deref(), folder)
+}
+
+/// What ends: the name in the list, the number, the folder and the process.
+pub(super) fn summary(entry: &wire::Entry) -> String {
+    let state = if entry.exit.is_some() {
+        tr("Finished").to_owned()
+    } else {
+        format!("PID  {}", entry.pid)
+    };
+    format!("{}    ·    {state}", entry_name(entry))
 }
 
 use filter::{Field, Filters};
@@ -97,7 +107,7 @@ impl Picker {
             search,
             query: String::new(),
             _subscription: subscription,
-            filters: Filters::default(),
+            filters: Filters::grouped(&memory::grouping(cx)),
             menu: None,
             expanded: false,
             folded: HashSet::new(),
@@ -212,16 +222,33 @@ impl Picker {
         }
     }
 
-    pub(super) fn refresh(&mut self, old: &wire::SessionList, new: &wire::SessionList) {
-        let selected = self.rows.get(self.cursor).map(|&i| old.entries[i].id);
+    /// A folded group that is gone must not count as a filter.
+    fn unfold_missing(&mut self, list: &wire::SessionList) {
         if !self.folded.is_empty() {
-            let projects: HashSet<_> = new
+            let groups: HashSet<_> = list
                 .entries
                 .iter()
                 .filter_map(|e| self.filters.group(e))
                 .collect();
-            self.folded.retain(|p| projects.contains(p));
+            self.folded.retain(|title| groups.contains(title));
         }
+    }
+
+    /// Sessions are somewhere else now. The rows keep their numbers.
+    pub(super) fn moved(&mut self, list: &wire::SessionList) {
+        self.unfold_missing(list);
+        self.rebuild(list);
+    }
+
+    /// Whether the pointer is over the rows or the keyboard is in the pane.
+    pub(super) fn in_use(&self, w: &Window, cx: &App) -> bool {
+        (w.is_window_active() && self.focus.contains_focused(w, cx))
+            || (w.is_window_hovered() && self.scroll.bounds().contains(&w.mouse_position()))
+    }
+
+    pub(super) fn refresh(&mut self, old: &wire::SessionList, new: &wire::SessionList) {
+        let selected = self.rows.get(self.cursor).map(|&i| old.entries[i].id);
+        self.unfold_missing(new);
         if let Some(marked) = &mut self.marked {
             let ids: HashSet<_> = marked.drain().map(|i| old.entries[i].id).collect();
             for (i, entry) in new.entries.iter().enumerate() {
@@ -532,6 +559,9 @@ impl Tabs {
             if close || matches!(field, Field::Group | Field::Sort) {
                 picker.menu = None;
             }
+            if field == Field::Group {
+                memory::remember_grouping(picker.filters.grouping(), cx);
+            }
             if field == Field::Sort {
                 picker.rebuild(list);
                 picker.reveal();
@@ -752,7 +782,17 @@ impl Tabs {
             .aria_label(tr("Sessions"))
             .flex_1()
             .min_h_0()
+            // The scrollbar runs in the margin of the pane, beside the buttons.
+            .mr(px(-8.))
+            .pr(px(12.))
             .overflow_y_scroll()
+            // Rows that wait for the pointer to leave can move now.
+            .on_hover(cx.listener(|tabs, inside: &bool, _, cx| {
+                let view = tabs.sessions.view.as_ref();
+                if !inside && view.is_some_and(|s| !s.moved.is_empty()) {
+                    cx.notify();
+                }
+            }))
             .track_scroll(&picker.scroll);
         if picker.items.is_empty() {
             let ui = Theme::get(cx).ui();
@@ -767,7 +807,8 @@ impl Tabs {
                     .render(narrow, cx),
                 Item::Heading { title, count } => {
                     let folded = picker.folded.contains(title);
-                    session_heading(index, title.clone(), *count, folded, cx)
+                    let path = picker.filters.by_path();
+                    session_heading(index, title.clone(), *count, folded, path, cx)
                 }
             }
         }))
@@ -872,6 +913,7 @@ fn session_heading(
     title: String,
     count: usize,
     folded: bool,
+    path: bool,
     cx: &Context<Tabs>,
 ) -> gpui::Stateful<Div> {
     let ui = Theme::get(cx).ui();
@@ -893,7 +935,11 @@ fn session_heading(
         } else {
             crate::icon!("chevron-down", 14.)
         })
-        .child(div().min_w_0().truncate().child(title.clone()))
+        .child(if path {
+            crate::tabs::toolbar::path_end(title.clone())
+        } else {
+            div().min_w_0().truncate().child(title.clone())
+        })
         .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
         .on_click(cx.listener(move |tabs, _, w, cx| {
             if let Some(Sessions { picker, list, .. }) = &mut tabs.sessions.view {
@@ -1035,40 +1081,57 @@ impl SessionRow {
                                     .min_w_0()
                                     .truncate()
                                     .when(!named, |s| s.flex_none())
+                                    // The name keeps its room before the state.
+                                    .when(named && narrow, |s| {
+                                        s.flex_1().min_w(crate::theme::pane_text(cx) * 5.)
+                                    })
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .child(label),
                             )
+                            .when(!(named && narrow), |s| {
+                                s.child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .truncate()
+                                        .text_color(rgb(ui.muted))
+                                        .when(!narrow, |s| s.child(note)),
+                                )
+                            })
+                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
                             .child(
                                 div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .text_color(rgb(ui.muted))
-                                    .when(!narrow, |s| s.child(note)),
-                            )
-                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
-                            .child(div().flex_none().text_color(rgb(color)).child(status)),
+                                    .text_color(rgb(color))
+                                    .map(|s| {
+                                        if narrow {
+                                            s.min_w_0().truncate()
+                                        } else {
+                                            s.flex_none()
+                                        }
+                                    })
+                                    .child(status),
+                            ),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap_1()
-                            .text_color(rgb(if !narrow {
-                                ui.muted
-                            } else if draft || warning {
+                            .text_color(rgb(if narrow && warning {
                                 ui.warning
                             } else {
-                                ui.link
+                                ui.muted
                             }))
-                            .when(!narrow, |s| s.child(crate::icon!("folder", 14.)))
-                            .child(div().min_w_0().truncate().child(if !narrow {
-                                subtitle
-                            } else if draft {
-                                format!("{} · {}", tr(action), tr("Draft"))
-                            } else {
-                                tr(action).to_owned()
-                            })),
+                            .child(crate::icon!("folder", 14.))
+                            .child(div().min_w_0().truncate().child(subtitle))
+                            .when(narrow && draft, |s| {
+                                s.child(
+                                    div()
+                                        .flex_none()
+                                        .text_color(rgb(ui.warning))
+                                        .child(tr("Draft")),
+                                )
+                            }),
                     ),
             )
             .when(!narrow, |row| {
@@ -1185,7 +1248,7 @@ impl Tabs {
             tr("Rename session"),
             format!(
                 "{}   ·   {}",
-                session_title(id),
+                entry_name(entry),
                 tr("Leave blank to restore the default name.")
             ),
             Prompt::Input {
@@ -1259,6 +1322,8 @@ impl Tabs {
                     sessions.list.entries[index].name = updated;
                     sessions.rebuild_pickers();
                     sessions.picker.select(index);
+                    let sessions = tabs.sessions.view.as_ref().unwrap();
+                    tabs.note_sessions(&sessions.route, &sessions.list, cx);
                 }
                 Dialog::finish(dialog, result, cx);
                 cx.notify();
@@ -1269,6 +1334,26 @@ impl Tabs {
 }
 
 #[test]
-fn the_picker_identifies_the_pty_number() {
-    assert_eq!(session_title(129), "Session (PTY) 129");
+fn the_end_question_names_the_session_and_its_folder() {
+    let mut entry = wire::Entry {
+        state: crate::overview::State::Running,
+        id: 2,
+        name: Some("dev server".into()),
+        workspace: None,
+        directory: Some("/home/sam/work/shop".into()),
+        current: None,
+        project: None,
+        program: None,
+        agent: None,
+        pid: 96,
+        exit: None,
+        controlled: false,
+    };
+    assert_eq!(
+        summary(&entry),
+        "dev server · Session (PTY) 2 · shop    ·    PID  96"
+    );
+    entry.name = None;
+    entry.exit = Some("0".into());
+    assert_eq!(summary(&entry), "Session (PTY) 2 · shop    ·    Finished");
 }

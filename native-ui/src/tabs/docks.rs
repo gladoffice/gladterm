@@ -762,12 +762,19 @@ impl Tabs {
         self.docks.display(self.session_item());
     }
     pub(super) fn sessions_visible(&self) -> bool {
+        !self.visible_sessions().is_empty()
+    }
+    pub(super) fn visible_sessions(&self) -> Vec<u64> {
         self.docks
             .slots
             .iter()
             .flat_map(Dock::visible)
             .chain(self.local_visible())
-            .any(|i| matches!(i, Item::Sessions(_)))
+            .filter_map(|item| match item {
+                Item::Sessions(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
     }
     pub(super) fn remove_sessions_view(&mut self) {
         let item = self.session_item();

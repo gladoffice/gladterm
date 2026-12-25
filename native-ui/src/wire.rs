@@ -611,12 +611,28 @@ pub struct Entry {
     pub id: u64,
     pub name: Option<String>,
     pub workspace: Option<String>,
+    /// Where the session started.
     pub directory: Option<String>,
+    /// Missing unless asked for, after the end and in answers of older services.
+    #[serde(rename = "current_directory")]
+    pub current: Option<String>,
+    /// The repository of the current folder.
+    pub project: Option<String>,
     pub program: Option<String>,
     pub agent: Option<String>,
     pub pid: u32,
     pub exit: Option<String>,
     pub controlled: bool,
+}
+
+impl Entry {
+    pub fn folder(&self) -> Option<&String> {
+        self.current.as_ref().or(self.directory.as_ref())
+    }
+
+    pub fn project(&self) -> Option<&String> {
+        self.project.as_ref().or(self.folder())
+    }
 }
 
 /// Shared, because the answer can arrive after the pane is gone.
@@ -846,18 +862,28 @@ impl SessionList {
     }
 
     pub async fn load(path: &str) -> io::Result<Self> {
-        Self::fetch(path, true).await
+        Self::fetch(path, true, false).await
+    }
+
+    /// For Sessions. The current folders cost the service a little more.
+    pub async fn shown(path: &str, folders: bool) -> io::Result<Self> {
+        Self::fetch(path, true, folders).await
+    }
+
+    /// Names and current folders, without looking for agents.
+    pub async fn named(path: &str) -> io::Result<Self> {
+        Self::fetch(path, false, true).await
     }
 
     pub(crate) async fn brief(path: &str) -> io::Result<Self> {
-        Self::fetch(path, false).await
+        Self::fetch(path, false, false).await
     }
 
-    async fn fetch(path: &str, agents: bool) -> io::Result<Self> {
+    async fn fetch(path: &str, agents: bool, folders: bool) -> io::Result<Self> {
         let mut control = Connection::open(path).await?;
         let reply: ListReply = decode_reply(
             &control
-                .call(&json!({"op":"list", "agents": agents}))
+                .call(&json!({"op":"list", "agents": agents, "folders": folders}))
                 .await?,
         )?;
         let mut entries = reply.sessions;

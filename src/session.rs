@@ -31,6 +31,11 @@ pub fn soon() -> Instant {
     Instant::now() + Duration::from_secs(3)
 }
 
+/// Where the shell of a terminal is now. This only reads the name.
+pub fn directory(pid: u32) -> Option<PathBuf> {
+    crate::process::directory(crate::process::shell(pid)).filter(|dir| dir.is_absolute())
+}
+
 /// Run what can wait for a dead network folder away from the thread that serves
 /// every PTY.
 pub async fn aside<T: Send + 'static>(
@@ -764,8 +769,7 @@ impl Session {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.
         let live = if self.exit.borrow().is_none() {
-            crate::process::directory(crate::process::shell(self.pid))
-                .filter(|dir| dir.is_absolute())
+            directory(self.pid)
         } else {
             None
         };

@@ -101,7 +101,10 @@ impl Message {
         match (&self.from.session, &self.from.agent) {
             (Some(session), agent) => {
                 let name = agent.as_deref().map_or_else(|| tr("Terminal"), agent_title);
-                msg("{}  ·  Session {}", &[&name, session])
+                msg(
+                    "{}  ·  Session {}",
+                    &[&name, &format_args!("(PTY) {session}")],
+                )
             }
             (None, _) => tr("Message").into(),
         }
@@ -739,11 +742,11 @@ impl Tabs {
                     .bg(rgb(ui.panel))
                     .cursor_pointer()
                     .hover(move |s| s.bg(rgb(ui.hover)))
-                    .child(
-                        div()
-                            .truncate()
-                            .child(msg("{}  ·  Session {}", &[&a.title, &id])),
-                    )
+                    .child(div().truncate().child(format!(
+                        "{}  ·  {}",
+                        a.title,
+                        self.known_session(&board.instance, id, cx)
+                    )))
                     .child(
                         div()
                             .flex()

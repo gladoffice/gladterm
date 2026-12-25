@@ -117,8 +117,8 @@ def exercise(api):
             title(wid, "Sessions")
             x("key", "t", "Down", "Return")
             wait(
-                "Agents puts Claude first",
-                lambda: count(READY, (0, FIRST_ROW, 375, FIRST_ROW + 48)) > 15,
+                "Claude below the heading of the last grouping",
+                lambda: count(READY, (0, FIRST_ROW + 32, 375, FIRST_ROW + 80)) > 15,
             )
             event(event="submitted")
             event(event="tool", phase="PermissionRequest", name="Read")

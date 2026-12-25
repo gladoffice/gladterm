@@ -2,7 +2,7 @@
 use super::Helper;
 use crate::{
     chat_view::Draft,
-    i18n::{msg, tr},
+    i18n::tr,
     platform::process::{Pipe, pipe},
     theme::Theme,
 };
@@ -291,7 +291,7 @@ impl Render for Device {
                 }
                 for entry in entries {
                     let id = entry.id;
-                    let title = msg("Session {}", &[&id]);
+                    let title = crate::tabs::session_title(id);
                     body = body.child(
                         div()
                             .flex()
@@ -306,7 +306,7 @@ impl Render for Device {
                             )
                             .child(
                                 action("Watch", json!({"op":"watch","id":id}))
-                                    .aria_description(msg("Session {}", &[&id])),
+                                    .aria_description(crate::tabs::session_title(id)),
                             ),
                     );
                 }

@@ -30,21 +30,26 @@ use tokio::{process::Command, time::timeout};
 
 const PLUGIN: &str = include_str!("plugin.js");
 /// A service that starts for the first time has to unpack itself.
-const START: Duration = Duration::from_secs(20);
+/// The terminal stays empty until then, so OpenCode does not wait any longer.
+const START: Duration = Duration::from_secs(6);
 /// The interface that we know. Only a new major version may change it.
 const MAJOR: &str = "2.";
 
 const NO_SERVICE: &str = "Chat cannot reach the OpenCode service. Terminal keeps working.";
+const NO_FILES: &str = "Chat cannot write its files. Terminal keeps working.";
 const NO_PLUGINS: &str =
     "Chat cannot read the plugin list of your OpenCode settings. Terminal keeps working.";
 
 struct Log(Journal);
 
 impl Log {
-    fn append(&mut self, event: event::Event) -> Result<()> {
-        // A log can start again at a new view or message.
+    fn append(&mut self, mut event: event::Event) -> Result<()> {
+        text::fit(&mut event);
         let kind = match event {
+            // A log can start again at a new view or message.
             event::Event::View { .. } | event::Event::Submitted { .. } => Kind::Submit,
+            // A full log still has room for the reason.
+            event::Event::Issue(_) => Kind::Failure,
             _ => Kind::Record,
         };
         Ok(self.0.append(&event, kind)?)
@@ -117,7 +122,7 @@ async fn start_service(program: &Path) -> Result<()> {
         cmd
     };
     // To version 1 "service" would be the name of a folder.
-    let version = timeout(START, quiet(&["--version"]).output()).await??;
+    let version = quiet(&["--version"]).output().await?;
     let version = String::from_utf8_lossy(&version.stdout);
     let number = version.trim().trim_start_matches("opencode").trim_start();
     if !number.trim_start_matches('v').starts_with(MAJOR) {
@@ -125,7 +130,7 @@ async fn start_service(program: &Path) -> Result<()> {
     }
     let mut start = quiet(&["service", "start"]);
     // The service can keep these open, so nobody may wait for their end.
-    let status = timeout(START, start.stdout(Stdio::null()).status()).await??;
+    let status = start.stdout(Stdio::null()).status().await?;
     if !status.success() {
         return Err(NO_SERVICE.into());
     }
@@ -141,8 +146,19 @@ fn readable(error: Box<dyn std::error::Error>) -> Box<dyn std::error::Error> {
     }
 }
 
-/// The plugin in a folder of this session, and the variable that loads it.
-async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Folders, Route, String)> {
+/// An observer, and the variable that loads the plugin in a folder of this
+/// session.
+async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Observer, String)> {
+    // The desktop looks here before it continues a conversation a second time.
+    let resumed = match args {
+        [option, id] if option == "--session" => Some(id.clone()),
+        _ => None,
+    };
+    let note = Note {
+        id: resumed,
+        directory: env::current_dir()?,
+    };
+    note.write(dir).map_err(|_| NO_FILES)?;
     if !config::observable(args) {
         return Err("OpenCode runs without its service here. Chat needs it.".into());
     }
@@ -156,15 +172,27 @@ async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Folders
         connect(&folders).await.map_err(readable)?;
     }
     let plugin = dir.join("opencode");
-    fs::create_dir(&plugin)?;
-    fs::write(plugin.join("tui.js"), PLUGIN)?;
-    let route = Route::listen(&plugin)?;
+    let files = fs::create_dir(&plugin).and_then(|()| fs::write(plugin.join("tui.js"), PLUGIN));
+    files.map_err(|_| NO_FILES)?;
+    let route = Route::listen(&plugin).map_err(|_| NO_FILES)?;
     let options = json!({"report": route.address, "own": own});
     // The first start of the service can have written the configuration.
     let content = folders
         .merged(own.as_deref(), &plugin, options)
         .ok_or(NO_PLUGINS)?;
-    Ok((folders, route, content))
+    let observer = Observer::new(dir, folders, route, note).map_err(|_| NO_FILES)?;
+    Ok((observer, content))
+}
+
+/// Follow the TUI for as long as that works. Nothing here ends the program.
+async fn follow(observer: Option<Observer>, log: &mut Option<Log>) {
+    if let (Some(mut observer), Some(log)) = (observer, log)
+        && let Err(error) = observer.run(log).await
+    {
+        // From here on nobody takes a command that Chat could not show.
+        drop(observer);
+        let _ = log.append(event::Event::Issue(text::shown(&error.to_string())));
+    }
 }
 
 /// `gladterm-acp --opencode DIR PROGRAM [ARG ...]`
@@ -178,39 +206,30 @@ pub async fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<E
         .map(|arg| arg.into_string().map_err(|_| "Use UTF-8 arguments."))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut hangup = ending::hangup()?;
-    let mut log = Log(Journal::open(&dir.join("events.jsonl"))?);
-    // The desktop looks here before it continues a conversation a second time.
-    let resumed = match args.as_slice() {
-        [option, id] if option == "--session" => Some(id.clone()),
-        _ => None,
-    };
-    let note = Note {
-        id: resumed,
-        directory: env::current_dir()?,
-    };
-    note.write(&dir)?;
+    let mut log = Journal::open(&dir.join("events.jsonl")).map(Log).ok();
     let mut tui = opencode(&program);
     tui.args(&args).kill_on_drop(true);
     bound_child::in_group(&mut tui, true);
-    let mut observer = match prepare(&dir, &program, &args).await {
-        Ok((folders, route, content)) => {
-            tui.env(config::VARIABLE, content);
-            Some(Observer::new(&dir, folders, route, note)?)
+    let mut observer = None;
+    if let Some(log) = &mut log {
+        let prepared = tokio::select! {
+            prepared = timeout(START, prepare(&dir, &program, &args)) => prepared,
+            _ = hangup.recv() => return Ok(ExitCode::FAILURE),
+        };
+        match prepared.unwrap_or_else(|_| Err(NO_SERVICE.into())) {
+            Ok((ready, content)) => {
+                tui.env(config::VARIABLE, content);
+                observer = Some(ready);
+            }
+            Err(reason) => {
+                let _ = log.append(event::Event::Issue(text::shown(&reason.to_string())));
+            }
         }
-        Err(reason) => {
-            log.append(event::Event::Issue(text::shown(&reason.to_string())))?;
-            None
-        }
-    };
+    }
     let mut tui = bound_child::spawn(&mut tui)
         .map_err(|e| format!("Cannot start OpenCode. Check the service's PATH. {e}"))?;
     let watch = async {
-        if let Some(observer) = &mut observer
-            && let Err(error) = observer.run(&mut log).await
-        {
-            // A full or closed log ends Chat, never the program.
-            let _ = log.append(event::Event::Issue(text::shown(&error.to_string())));
-        }
+        follow(observer, &mut log).await;
         std::future::pending::<()>().await
     };
     let status = tokio::select! {

@@ -11,8 +11,8 @@ use crate::{
     theme::Theme,
 };
 use gpui::{
-    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, Subscription, Window,
-    div, prelude::*, px, rgb,
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, SharedString,
+    Subscription, Window, div, prelude::*, px, rgb,
 };
 use std::collections::HashSet;
 
@@ -777,7 +777,9 @@ impl Tabs {
         cx: &Context<Self>,
     ) -> gpui::Stateful<Div> {
         let rows = div()
-            .id("session-list")
+            // Another computer has sessions with the same numbers. A press on
+            // one must not end as a click on the other.
+            .id(format!("session-list-{}", list.instance))
             .role(Role::List)
             .aria_label(tr("Sessions"))
             .flex_1()
@@ -886,6 +888,7 @@ impl Tabs {
             .as_ref()
             .is_some_and(|marked| marked.contains(&i));
         SessionRow {
+            instance: list.instance.clone().into(),
             id: entry.id,
             title: title.to_owned(),
             label,
@@ -955,6 +958,7 @@ fn session_heading(
 
 // One list entry, resolved against this window's tabs and drafts.
 struct SessionRow {
+    instance: SharedString,
     id: u64,
     title: String,
     label: String,
@@ -976,9 +980,11 @@ struct SessionRow {
     menu_open: bool,
 }
 
-// Rows hold the session ID. The list can change before a click arrives.
-fn row_index(tabs: &Tabs, id: u64) -> Option<usize> {
-    tabs.sessions.view.as_ref()?.list.index_of(id)
+// Rows hold the service and the session ID. The list can change, also to that of
+// another computer, before a click arrives.
+fn row_index(tabs: &Tabs, instance: &str, id: u64) -> Option<usize> {
+    let list = &tabs.sessions.view.as_ref()?.list;
+    (list.instance == instance).then(|| list.index_of(id))?
 }
 
 impl SessionRow {
@@ -986,6 +992,7 @@ impl SessionRow {
         let ui = Theme::get(cx).ui();
         let end = self.can_end.then(|| self.end_actions(narrow, cx));
         let Self {
+            instance,
             id,
             title,
             label,
@@ -1004,6 +1011,7 @@ impl SessionRow {
             menu_open,
             ..
         } = self;
+        let open = instance.clone();
         let detail = if narrow {
             format!("{} · {status} · {description}", tr(action))
         } else {
@@ -1027,8 +1035,8 @@ impl SessionRow {
             .cursor_pointer()
             .hover(|s| s.bg(rgb(ui.hover)))
             .on_click(cx.listener(move |tabs, _, w, cx| {
-                if let Some(s) = &mut tabs.sessions.view
-                    && let Some(i) = s.list.index_of(id)
+                if let Some(i) = row_index(tabs, &open, id)
+                    && let Some(s) = &mut tabs.sessions.view
                 {
                     s.picker.select(i);
                     tabs.choose(i, false, w, cx)
@@ -1051,7 +1059,7 @@ impl SessionRow {
                     .tooltip(tip(tr("Toggle selection    Space")))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         cx.stop_propagation();
-                        if let Some(i) = row_index(tabs, id) {
+                        if let Some(i) = row_index(tabs, &instance, id) {
                             tabs.toggle_sessions(Some(i), w, cx);
                         }
                     })),
@@ -1155,6 +1163,8 @@ impl SessionRow {
     fn end_actions(&self, narrow: bool, cx: &Context<Tabs>) -> [gpui::Stateful<Div>; 2] {
         let ui = Theme::get(cx).ui();
         let id = self.id;
+        let instance = self.instance.clone();
+        let rename = instance.clone();
         let finished = self.finished;
         let end_label = if finished {
             "Remove session"
@@ -1179,7 +1189,7 @@ impl SessionRow {
                 .child(crate::icon!("pencil", 14.))
                 .on_click(cx.listener(move |tabs, _, w, cx| {
                     cx.stop_propagation();
-                    if let Some(i) = row_index(tabs, id) {
+                    if let Some(i) = row_index(tabs, &rename, id) {
                         tabs.rename_session(i, w, cx);
                     }
                 })),
@@ -1207,7 +1217,7 @@ impl SessionRow {
                 })
                 .on_click(cx.listener(move |tabs, _, w, cx| {
                     cx.stop_propagation();
-                    if let Some(i) = row_index(tabs, id) {
+                    if let Some(i) = row_index(tabs, &instance, id) {
                         tabs.confirm_end(i, w, cx);
                     }
                 })),
@@ -1294,6 +1304,7 @@ impl Tabs {
             .session_index(route, &instance, id, cx)
             .map(|i| self.pages[i].1.read(cx).view.rename(&name));
         let updated = (!name.is_empty()).then(|| name.clone());
+        let service = instance.clone();
         let job = cx.background_spawn(async move {
             if let Some(done) = attached {
                 done?
@@ -1316,8 +1327,8 @@ impl Tabs {
             });
             let _ = this.update(cx, |tabs, cx| {
                 if result.is_ok()
+                    && let Some(index) = row_index(tabs, &service, id)
                     && let Some(sessions) = &mut tabs.sessions.view
-                    && let Some(index) = sessions.list.index_of(id)
                 {
                     sessions.list.entries[index].name = updated;
                     sessions.rebuild_pickers();

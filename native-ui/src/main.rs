@@ -157,6 +157,9 @@ struct Client {
     recognized: Option<&'static str>,
     /// The name of the session, once a list of its service had it.
     named: Option<String>,
+    /// Its current folder in that list, only to show it. A tab that opens again
+    /// must not start in it: the host can have removed it since.
+    place: Option<String>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,
@@ -760,6 +763,16 @@ impl Client {
                 && self.conversation.scroll_key(&k.key, window, cx) =>
             {
                 cx.notify()
+            }
+            // Nothing takes this text while the user has hidden the composer.
+            _ if self.in_chat()
+                && self.event_draft() == Some(false)
+                && self.conversation.focus().is_focused(window)
+                && !(k.modifiers.control || k.modifiers.alt || k.modifiers.platform)
+                && (k.key_char.as_ref())
+                    .is_some_and(|text| !text.is_empty() && !text.contains(char::is_control)) =>
+            {
+                self.status(chat::OPEN_COMPOSER, cx)
             }
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {

@@ -8,6 +8,7 @@ import pty
 import re
 import resource
 import select
+import shutil
 import socket
 import subprocess as sp
 import sys
@@ -98,6 +99,15 @@ command = hooks["SessionStart"][0]["hooks"][0]["command"]
 event = {"hook_event_name": "SessionStart", "session_id": "test", "source": "startup"}
 subprocess.run(command, shell=True, check=True, text=True, input=json.dumps(event))
 print("Read", input("Text>"), flush=True)
+"""
+# OpenCode 2 whose service command does nothing. It prints its arguments.
+OPENCODE = """
+import sys
+if sys.argv[1:] == ["--version"]:
+    print("2.0.0")
+elif sys.argv[1:] != ["service", "start"]:
+    print("ARGS", sys.argv[1:], flush=True)
+    input()
 """
 
 
@@ -580,6 +590,53 @@ class LauncherTests(unittest.TestCase):
     def test_claude_reports_hooks_and_reads_the_terminal(self):
         self.fake_agent("claude", CLAUDE)
         self.check_agent_terminal("claude", '"event":"ready"', '"session_id":"test"')
+
+    def start_opencode(self, control, *args):
+        """Its service does not work, so only the program itself runs."""
+        self.fake_agent("opencode", OPENCODE)
+        sid = self.cli("run", "opencode", "--native", "--detach", *args).stdout.strip()
+        entry = control.call("claim", id=int(sid))
+        return sid, self.socket.parent / entry["events"] / "events.jsonl"
+
+    def test_opencode_gets_its_arguments_once_and_runs_without_chat(self):
+        with closing(Connection(str(self.socket))) as control:
+            sid, log = self.start_opencode(control, "--", "--model", "a b")
+            self.wait_for_screen(control, sid, "ARGS ['--model', 'a b']")
+            self.assertIn('"event":"issue"', log.read_text())
+
+    def test_a_silent_service_delays_opencode_only_a_little(self):
+        with socket.create_server(("127.0.0.1", 0)) as service:
+            service.settimeout(15)
+            state = self.home / ".local/state/opencode/service.json"
+            state.parent.mkdir(parents=True)
+            url = f"http://127.0.0.1:{service.getsockname()[1]}"
+            state.write_text(json.dumps({"version": "2.0.0", "url": url, "password": "x"}))
+            state.chmod(0o600)
+            with closing(Connection(str(self.socket))) as control:
+                # Closing the tab does not wait for the service.
+                sid, _ = self.start_opencode(control)
+                with service.accept()[0] as client:
+                    client.settimeout(3)
+                    client.recv(4096)
+                    self.cli("close", sid)
+                    self.assertEqual(client.recv(4096), b"")
+
+                sid, log = self.start_opencode(control)
+                self.wait_for_screen(control, sid, "ARGS []")
+                self.assertIn("cannot reach", log.read_text())
+
+    def test_inline_opencode_runs_without_its_helper(self):
+        self.fake_agent("opencode", OPENCODE)
+        alone = self.home / "alone/gladterm"
+        alone.parent.mkdir()
+        shutil.copy(ROOT / "target/release/gladterm", alone)
+        shell = f'"{alone}" inline opencode -- --model x; echo "ended $?"; read line'
+        sid = self.cli("open", "--detach", "--", "/bin/sh", "-c", shell).stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            control.call("claim", id=int(sid))
+            self.wait_for_screen(control, sid, "ARGS ['--model', 'x']")
+            control.call("input", id=int(sid), data=[13])
+            self.wait_for_screen(control, sid, "ended 0")
 
     @needs_desktop
     def test_chat_replay_never_starts_a_program_and_reports_bad_input(self):

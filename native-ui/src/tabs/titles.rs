@@ -90,9 +90,15 @@ impl Client {
         self.launched.or(self.recognized)
     }
 
+    /// The current folder, or where the session started if nobody told.
+    fn shown_folder(&self) -> Option<String> {
+        let known = self.place.clone();
+        known.or_else(|| self.view.folder.lock().unwrap().clone())
+    }
+
     /// What the tooltip of its tab starts with.
     pub(super) fn place_title(&self, title: &str) -> String {
-        let folder = self.view.folder.lock().unwrap().clone();
+        let folder = self.shown_folder();
         let home = std::env::home_dir().filter(|_| self.route.host().is_none());
         let folder = folder.map(|path| short_path(Path::new(&path), home.as_deref()));
         let name = self.named.clone().filter(|name| name != title);
@@ -101,7 +107,7 @@ impl Client {
     }
 
     pub(super) fn session_name(&self) -> String {
-        let folder = self.view.folder.lock().unwrap().clone();
+        let folder = self.shown_folder();
         session_name(self.view.id, self.named.as_deref(), folder.as_deref())
     }
 }

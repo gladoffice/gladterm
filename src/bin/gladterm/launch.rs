@@ -280,10 +280,9 @@ impl<'a> Launch<'a> {
             return Ok(("acp", format!("acp:{name}"), extra));
         }
         if self.mode == Some(Mode::Native) && name == "opencode" {
+            // `request` adds the arguments of the program.
             let program = serde_json::to_value(acp_program(name)?)?;
-            let args = self.args.iter().cloned().map(Value::String);
-            let extra = std::iter::once(program).chain(args).collect();
-            return Ok(("acp", name.to_owned(), extra));
+            return Ok(("acp", name.to_owned(), vec![program]));
         }
         let built_in = self.action != "run"
             || self.mode == Some(Mode::Native) && matches!(name, "claude" | "codex");

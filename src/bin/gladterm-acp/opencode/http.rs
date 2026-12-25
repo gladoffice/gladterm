@@ -12,7 +12,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpStream,
-    time::timeout,
+    time::{Instant, timeout, timeout_at},
 };
 
 /// Messages can contain whole pictures, which are skipped while reading.
@@ -105,8 +105,14 @@ impl Service {
 
     /// Every change is sent once. An error other than `Status` leaves open
     /// whether it arrived.
-    pub async fn change(&self, method: &str, path: &str, body: Option<&Value>) -> Result<()> {
-        timeout(PATIENCE, self.send(method, path, body))
+    pub async fn change(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        until: Instant,
+    ) -> Result<()> {
+        timeout_at(until, self.send(method, path, body))
             .await
             .map_err(|_| "OpenCode did not answer in time.")??;
         Ok(())

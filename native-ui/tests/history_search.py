@@ -54,10 +54,11 @@ def said(author, text, timestamp=None):
 
 
 def copied_result(text, key="ctrl+shift+c"):
-    # The worker streams matches after typing stops.
+    # The worker streams matches after typing stops. Give each copy time to
+    # arrive, because a late one would replace what the test pastes next.
     def matches():
         keys(key)
-        return clipboard() == text
+        return any(clipboard() == text or sleep(0.05) for _ in range(20))
 
     wait("copy selected AI message", matches)
 

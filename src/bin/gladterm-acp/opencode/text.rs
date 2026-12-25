@@ -1,12 +1,49 @@
 //! Texts from the service in the form that Chat shows.
 use super::{
     acp::{Choice, Field, Review},
-    event::Tool,
+    event::{Event, Tool},
+    journal::LINE as LINE_OF_LOG,
     permission,
 };
 use crate::activity::{LINE, clip, short};
 use serde::Deserialize;
 use serde_json::Value;
+
+/// The log takes one line of 1 MiB for an event. This leaves room for the rest.
+const ROOM: usize = LINE_OF_LOG / 2;
+
+/// Cut the texts of the conversation that the log cannot take, and show it.
+pub fn fit(event: &mut Event) {
+    match event {
+        Event::Said(text)
+        | Event::Note(text)
+        | Event::Submitted { text, .. }
+        | Event::Text { text, .. }
+        | Event::Reply { text, .. } => cut(text, ROOM),
+        Event::Queue(texts) => {
+            let room = ROOM / texts.len().max(1);
+            texts.iter_mut().for_each(|text| cut(text, room));
+        }
+        _ => {}
+    }
+}
+
+fn cut(text: &mut String, room: usize) {
+    let mut size = 0;
+    let end = text.char_indices().find(|(_, c)| {
+        size += match c {
+            // JSON writes these with an escape.
+            '\0'..' ' => 6,
+            '"' | '\\' => 2,
+            _ => c.len_utf8(),
+        };
+        size > room
+    });
+    if let Some((end, _)) = end {
+        text.truncate(end);
+        text.push_str("\n…");
+    }
+}
 
 /// A reason in one line.
 pub fn shown(reason: &str) -> String {
@@ -305,6 +342,29 @@ mod tests {
         assert_eq!(overlap("one two", "two"), 3);
         assert_eq!(overlap("one", " two"), 0);
         assert_eq!(overlap("a好", "好b"), "好".len());
+    }
+
+    #[test]
+    fn the_log_takes_every_text() {
+        let long = |c: &str| c.repeat(2 * LINE_OF_LOG);
+        for text in [long("\u{1}"), long("\""), long("长")] {
+            for mut event in [
+                Event::Said(text.clone()),
+                Event::Queue(vec![text.clone(); 3]),
+            ] {
+                fit(&mut event);
+                assert!(serde_json::to_vec(&event).unwrap().len() < LINE_OF_LOG);
+                let texts = match event {
+                    Event::Queue(texts) => texts,
+                    Event::Said(text) => vec![text],
+                    _ => panic!(),
+                };
+                assert!(texts.iter().all(|text| text.ends_with("\n…")));
+            }
+        }
+        let mut event = Event::Said("a\nb".into());
+        fit(&mut event);
+        assert_eq!(event, Event::Said("a\nb".into()));
     }
 
     #[test]

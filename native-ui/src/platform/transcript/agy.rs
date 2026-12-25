@@ -6,9 +6,6 @@ use crate::platform::process;
 use serde_json::Value;
 use std::collections::VecDeque;
 
-/// A larger file cannot stand in a dialog that Chat can check.
-const CONTENT: usize = 64 * 1024;
-
 /// What the program reports about itself with OSC 7501. Its screen decides
 /// whether a request is a dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,21 +28,6 @@ pub struct Agy {
     /// None before the first message.
     revision: Option<Revision>,
     phase: Phase,
-}
-
-/// What a dialog can ask about, from the call in the transcript.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Request {
-    Command(String),
-    Create { path: String, content: String },
-    Ask(Vec<Question>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Question {
-    pub text: String,
-    pub options: Vec<String>,
-    pub several: bool,
 }
 
 /// `DATA/presence/ID.lock` leads to the transcript of the conversation.
@@ -127,6 +109,16 @@ impl Agy {
         }
     }
 
+    fn open_calls(&self) -> Option<Vec<Call>> {
+        let mut reader = Reader::default();
+        self.events(&mut reader).ok()?;
+        let calls = reader.calls.0.into_iter().map(|mut call| {
+            call.id = format!("{}/{}", self.id(), call.id);
+            call
+        });
+        Some(calls.collect())
+    }
+
     pub fn events(&self, reader: &mut Reader) -> Result<Batch> {
         let mut batch = Batch::default();
         if let Some(revision) = self.revision {
@@ -151,10 +143,11 @@ impl Agy {
     }
 }
 
-struct Call {
-    id: String,
-    name: String,
-    input: Value,
+/// The calls of this process that have no result yet. A position in the file is
+/// an ID only together with the conversation.
+pub(crate) fn pending(group: u32) -> Vec<Call> {
+    let read = || Agy::locate(group, Phase::Unknown)?.open_calls();
+    read().unwrap_or_default()
 }
 
 /// The calls without a result. A result names no call and follows their order.
@@ -162,10 +155,6 @@ struct Call {
 pub(super) struct Calls(VecDeque<Call>);
 
 impl Calls {
-    pub fn requests(&self) -> Vec<Request> {
-        self.0.iter().filter_map(Call::request).collect()
-    }
-
     fn read(&mut self, row: &Value, offset: u64, folder: &str, batch: &mut Batch) {
         let content = row["content"].as_str().unwrap_or_default();
         let failed = row["status"] == "ERROR";
@@ -201,6 +190,7 @@ impl Calls {
                         id: format!("{offset}-{i}"),
                         name: name.into(),
                         input: call["args"].clone(),
+                        folder: folder.into(),
                     };
                     let detail = calls::agy(name, &call.input, folder);
                     call.event("PreToolUse", detail, batch);
@@ -261,35 +251,6 @@ impl Call {
             self.event("PostToolUse", detail, batch);
         } else {
             self.event("PostToolUse", calls::Detail::default(), batch);
-        }
-    }
-
-    fn request(&self) -> Option<Request> {
-        let text = |key: &str| {
-            let text = self.input[key].as_str()?;
-            (text.len() <= CONTENT).then(|| text.to_owned())
-        };
-        match self.name.as_str() {
-            "run_command" => text("CommandLine").map(Request::Command),
-            "write_file" => Some(Request::Create {
-                path: text("Path")?,
-                content: text("Content")?,
-            }),
-            "ask_question" => {
-                let questions = self.input["questions"].as_array()?.iter();
-                let questions = questions.map(|question| {
-                    let options = question["options"].as_array()?.iter();
-                    Some(Question {
-                        text: question["question"].as_str()?.to_owned(),
-                        options: options
-                            .map(|option| option.as_str().map(str::to_owned))
-                            .collect::<Option<_>>()?,
-                        several: question["is_multi_select"] == true,
-                    })
-                });
-                questions.collect::<Option<_>>().map(Request::Ask)
-            }
-            _ => None,
         }
     }
 }
@@ -520,25 +481,23 @@ pub(crate) mod tests {
         let waiting = data.open(Phase::Asks(Dialog::Question)).unwrap();
         assert_eq!(waiting.dialog(), Some(Dialog::Question));
         waiting.events(&mut reader).unwrap();
-        let question = Question {
-            text: "Which?".into(),
-            options: vec!["A".into(), "B".into()],
-            several: true,
+        let names = |agy: &Agy| -> Vec<_> {
+            let calls = agy.open_calls().unwrap();
+            assert!(calls.iter().all(|call| call.id.starts_with(ID)));
+            assert!(calls.iter().all(|call| call.folder == "/work"));
+            calls.into_iter().map(|call| (call.id, call.name)).collect()
         };
-        let create = Request::Create {
-            path: "/work/a".into(),
-            content: "x\n".into(),
-        };
-        assert_eq!(
-            reader.requests(),
-            [create, Request::Ask(vec![question.clone()])]
-        );
+        let all = names(&waiting);
+        let shown: Vec<_> = all.iter().map(|(_, name)| name.as_str()).collect();
+        assert_eq!(shown, ["write_file", "ask_question", "other"]);
         text += &format!("{}\n", result("Created file."));
         data.write(&text);
         assert!(!waiting.current());
         let next = data.open(Phase::Working).unwrap();
         next.events(&mut reader).unwrap();
-        assert_eq!(reader.requests(), [Request::Ask(vec![question])]);
+        assert_eq!(reader.calls.0.len(), 2);
+        // A call keeps its ID when the file is read again.
+        assert_eq!(names(&next), all[1..]);
     }
 
     #[test]
@@ -569,13 +528,13 @@ pub(crate) mod tests {
         data.write(&text);
         let agy = data.open(Phase::Working).unwrap();
         agy.events(&mut reader).unwrap();
-        assert_eq!(reader.requests().len(), 1);
+        assert_eq!(reader.calls.0.len(), 1);
         text += &format!("{}\n", result(&"x".repeat(5 * 1024 * 1024)));
         text += &format!("{}\n", answer("After", json!(null)));
         data.write(&text);
         let agy = data.open(Phase::Free).unwrap();
         let (events, ..) = agy.events(&mut reader).unwrap();
-        assert!(reader.requests().is_empty());
+        assert!(reader.calls.0.is_empty());
         let texts = events.iter().filter_map(|event| match event {
             Event::Message { text, .. } => Some(text.as_str()),
             _ => None,

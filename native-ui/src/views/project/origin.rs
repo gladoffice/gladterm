@@ -134,9 +134,10 @@ fn main_repository(data: &Path) -> Option<String> {
     if repository.ends_with(".git/modules") {
         return None;
     }
-    // The folder around .git or .bare has the name that people know.
-    let hidden = repository.file_name()?.as_encoded_bytes().starts_with(b".");
-    let main = if hidden {
+    // The folder around .git or .bare has the name that people know. Another
+    // hidden folder, such as ~/.dotfiles, is a bare repository of its own.
+    let name = repository.file_name()?;
+    let main = if name == ".git" || name == ".bare" {
         repository.parent()?
     } else {
         repository
@@ -192,6 +193,11 @@ mod tests {
             ("shop/wt", "../.git/worktrees/wt", worktree("shop")),
             ("bare", "/srv/shop.git/worktrees/a", worktree("shop.git")),
             ("hidden", "/srv/shop/.bare/worktrees/a", worktree("shop")),
+            (
+                "dots",
+                "/home/sam/.dotfiles/worktrees/a",
+                worktree(".dotfiles"),
+            ),
             ("tree", "/a/.git/modules/lib/worktrees/b", worktree("lib")),
             ("shop/lib", "../.git/modules/lib", inside("shop")),
             ("shop/odd", "../.git/modules/worktrees/x", inside("shop")),

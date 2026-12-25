@@ -34,7 +34,7 @@ impl Found {
             }
             at
         };
-        for row in text.line_of_byte(block.start)..=text.line_of_byte(block.end - 1) {
+        for row in text.line_of_byte(block.start)..=text.line_of_byte(floor(block.end - 1)) {
             let start = text.byte_of_line(row);
             let line = start..start + text.line(row).byte_len();
             let from = floor(block.start.saturating_sub(NEAR)).max(line.start);
@@ -91,6 +91,7 @@ mod tests {
         assert_eq!(find("foo\n"), [(1..2, false), (2..3, false)]);
         assert_eq!(find("\r\nfoo\r\n\r\n"), [(3..4, false), (4..5, false)]);
         assert_eq!(find("no"), [(1..2, false)]);
+        assert_eq!(find("o猫"), [(0..1, false)]);
         assert!(find("").is_empty());
         let text = "foo\n";
         let end = found("o", None).within(&Rope::from(text), 4..5, &(0..0));

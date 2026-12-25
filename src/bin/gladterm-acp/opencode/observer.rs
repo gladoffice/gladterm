@@ -5,7 +5,7 @@ use super::{
     connect,
     event::{Event, Tool},
     http::{Status as Refused, Strange},
-    local_socket::UnixListener,
+    local_socket::{UnixListener, UnixStream},
     text,
 };
 use serde::Deserialize;
@@ -15,7 +15,12 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tokio::{sync::mpsc, task::JoinHandle, time::sleep};
+use tokio::{
+    io::AsyncReadExt,
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+    time::{Instant, sleep, sleep_until, timeout},
+};
 
 /// Chat shows this many messages of a conversation that was there before.
 const HISTORY: usize = 100;
@@ -24,9 +29,20 @@ const KEPT: usize = 512 * 1024;
 const CHANGED: &str = "Conversation changed. Check the latest message before sending.";
 const CHILD: &str = "Open the main conversation in Terminal to send a message.";
 const UNKNOWN: &str = "Delivery unknown. Check the terminal before continuing.";
+const BUSY: &str = "OpenCode is busy. Nothing was sent. Try again.";
 const SETTLED: &str = "Request changed. Check Chat before trying again.";
 const LOST: &str = "Waiting for the OpenCode service…";
 pub const STRANGE: &str = "Chat does not know this version of OpenCode. Terminal keeps working.";
+
+/// The desktop waits 4 seconds for the result of a command. Later it cannot
+/// know what happened, and the user would do it again.
+const ANSWER: Duration = Duration::from_millis(3500);
+/// The service has to answer until then,
+const SETTLE: Duration = Duration::from_secs(3);
+/// and gets at least this long.
+const LEAST: Duration = Duration::from_secs(1);
+/// All questions about the family of one conversation.
+const FAMILY: Duration = Duration::from_secs(2);
 
 /// Everything that the observer reads. The service sends events of all its
 /// conversations, but not the many that no window needs.
@@ -40,7 +56,6 @@ const EVENTS: &[&str] = &[
     "session.execution.failed",
     "session.step.started",
     "session.step.ended",
-    "session.text.started",
     "session.text.delta",
     "session.text.ended",
     "session.tool.input.started",
@@ -181,9 +196,8 @@ struct Cache {
 /// A piece of a reply that can still grow.
 struct Piece {
     message: String,
-    /// Unknown for a piece that was there before the first event.
-    ordinal: Option<u64>,
-    id: String,
+    /// The service counts the texts of a message, without the parts between.
+    ordinal: u64,
     text: String,
     done: bool,
     /// The first events after joining can repeat the end of the text.
@@ -246,10 +260,58 @@ enum Update {
     End,
 }
 
-/// The task that reads the events. It ends with this.
-struct Reader(JoinHandle<()>);
+/// What one tab wants, and who waits for the result.
+struct Request {
+    command: Command,
+    since: Instant,
+    reply: oneshot::Sender<Reply>,
+}
 
-impl Drop for Reader {
+/// Accept commands at any time, so that nobody waits without an answer while
+/// the observer reads.
+async fn accept(listener: UnixListener, requests: mpsc::Sender<Request>) {
+    loop {
+        match listener.accept().await {
+            Ok((stream, _)) => drop(tokio::spawn(serve(stream, requests.clone()))),
+            Err(_) => sleep(Duration::from_secs(1)).await,
+        }
+    }
+}
+
+async fn serve(mut stream: UnixStream, requests: mpsc::Sender<Request>) {
+    let since = Instant::now();
+    let reply = if let Some(command) = crate::receive(&mut stream).await {
+        let (reply, answer) = oneshot::channel();
+        let request = Request {
+            command,
+            since,
+            reply,
+        };
+        let done = async {
+            requests.send(request).await.ok()?;
+            answer.await.ok()
+        };
+        let mut rest = [0];
+        tokio::select! {
+            reply = done => match reply {
+                Some(reply) => reply,
+                None => return,
+            },
+            // The tab has gone, and the command with it.
+            _ = stream.read(&mut rest) => return,
+            // A command that started has its result earlier. See `SETTLE`.
+            () = sleep_until(since + ANSWER) => Reply::Rejected(BUSY.into()),
+        }
+    } else {
+        Reply::Rejected("Invalid command. Reopen this tab.".into())
+    };
+    let _ = crate::answer(&mut stream, &reply).await;
+}
+
+/// A task that ends with this.
+struct Task(JoinHandle<()>);
+
+impl Drop for Task {
     fn drop(&mut self) {
         self.0.abort();
     }
@@ -261,7 +323,7 @@ struct Loaded {
     /// Open requests, and whether each one is a form.
     requests: Vec<(bool, Value)>,
     updates: mpsc::Receiver<Update>,
-    reader: Reader,
+    reader: Task,
 }
 
 pub struct Observer {
@@ -269,14 +331,15 @@ pub struct Observer {
     folders: Folders,
     route: Route,
     note: Note,
-    listener: UnixListener,
+    commands: mpsc::Receiver<Request>,
+    _accept: Task,
     /// The conversation on screen as the TUI last reported it.
     shown: Option<String>,
     views: usize,
     view: Option<View>,
     service: Option<Service>,
     updates: mpsc::Receiver<Update>,
-    reader: Option<Reader>,
+    reader: Option<Task>,
     /// Requests by the number that Chat uses.
     pending: BTreeMap<u64, Pending>,
     /// Whether another conversation is a subagent of this one.
@@ -302,12 +365,15 @@ fn missing(error: &(dyn std::error::Error + 'static)) -> bool {
 
 impl Observer {
     pub fn new(dir: &Path, folders: Folders, route: Route, note: Note) -> Result<Self> {
+        let listener = UnixListener::bind(dir.join("acp.sock"))?;
+        let (requests, commands) = mpsc::channel(8);
         Ok(Self {
             dir: dir.to_owned(),
             folders,
             route,
             note,
-            listener: UnixListener::bind(dir.join("acp.sock"))?,
+            commands,
+            _accept: Task(tokio::spawn(accept(listener, requests))),
             shown: None,
             views: 0,
             view: None,
@@ -348,14 +414,7 @@ impl Observer {
                     }
                 },
                 () = sleep(pause), if waiting => self.load(log).await?,
-                client = self.listener.accept() => {
-                    let mut stream = client?.0;
-                    let reply = match crate::receive(&mut stream).await {
-                        Some(command) => self.command(command, log).await?,
-                        None => Reply::Rejected("Invalid command. Reopen this tab.".into()),
-                    };
-                    crate::answer(&mut stream, &reply).await?;
-                }
+                Some(request) = self.commands.recv() => self.serve(request, log).await?,
                 // The TUI runs, but without our plugin.
                 () = &mut patience, if !reported => return Err(STRANGE.into()),
             }
@@ -479,7 +538,7 @@ impl Observer {
             return Err(Strange.into());
         }
         let (send, updates) = mpsc::channel(64);
-        let reader = Reader(tokio::spawn(async move {
+        let reader = Task(tokio::spawn(async move {
             loop {
                 let update = match events.next().await {
                     Ok(Some(event)) => Update::Event(event),
@@ -553,24 +612,22 @@ impl Observer {
             return false;
         };
         let mut current = other.to_owned();
-        let mut found = false;
-        // Subagents can start others, but not without an end.
-        for _ in 0..8 {
-            let Ok(id) = plain(&current) else { break };
-            let path = format!("/api/session/{id}");
-            let Ok(info) = service.get::<Data<Session>>(&path).await else {
-                // Ask again next time.
-                return false;
-            };
-            match info.data.parent {
-                Some(parent) if parent == session => {
-                    found = true;
-                    break;
+        let search = async {
+            // Subagents can start others, but not without an end.
+            for _ in 0..8 {
+                let path = format!("/api/session/{}", plain(&current)?);
+                match service.get::<Data<Session>>(&path).await?.data.parent {
+                    Some(parent) if parent == session => return Ok(true),
+                    Some(parent) => current = parent,
+                    None => break,
                 }
-                Some(parent) => current = parent,
-                None => break,
             }
-        }
+            Result::Ok(false)
+        };
+        let Ok(Ok(found)) = timeout(FAMILY, search).await else {
+            // Ask again next time.
+            return false;
+        };
         self.family.insert(other.to_owned(), found);
         found
     }
@@ -744,7 +801,6 @@ impl Observer {
                 log.append(command(word("id"), word("command"), word("status")))?;
             }
             _ if view.known.contains(word("assistantMessageID")) => {}
-            "session.text.started" => view.piece_done(word("assistantMessageID")),
             "session.text.delta" | "session.text.ended" => {
                 let whole = kind == "session.text.ended";
                 let text = word(if whole { "text" } else { "delta" });
@@ -759,7 +815,6 @@ impl Observer {
             | "session.tool.called"
             | "session.tool.success"
             | "session.tool.failed" => {
-                view.piece_done(word("assistantMessageID"));
                 let id = word("id");
                 let (tool, input) = view.tools.entry(id.to_owned()).or_default();
                 id.clone_into(&mut tool.id);
@@ -793,7 +848,18 @@ impl Observer {
         Ok(())
     }
 
-    async fn command(&mut self, command: Command, log: &mut Log) -> Result<Reply> {
+    async fn serve(&mut self, request: Request, log: &mut Log) -> Result<()> {
+        // Nobody would see the result, and the user may do it again.
+        if !request.reply.is_closed() {
+            let until = request.since + SETTLE;
+            let reply = self.command(request.command, until, log).await?;
+            let _ = request.reply.send(reply);
+        }
+        Ok(())
+    }
+
+    /// The service has the result at `until`, or never gets the command.
+    async fn command(&mut self, command: Command, until: Instant, log: &mut Log) -> Result<Reply> {
         let rejected = |text: &str| Ok(Reply::Rejected(text.into()));
         let (service, method, path, body) = match command {
             Command::Send { view, text } => {
@@ -868,8 +934,12 @@ impl Observer {
             },
             _ => return rejected(SETTLED),
         };
+        if Instant::now() + LEAST > until {
+            return rejected(BUSY);
+        }
         // Once only. The events say what happened with it.
-        let error = match service.change(method, &path, body.as_ref()).await {
+        let change = service.change(method, &path, body.as_ref(), until);
+        let error = match change.await {
             Ok(()) => return Ok(Reply::Accepted),
             Err(error) => error,
         };
@@ -943,28 +1013,15 @@ impl View {
         Ok(())
     }
 
-    /// Another part of this message starts, so the one from the history that
-    /// has no number is complete.
-    fn piece_done(&mut self, message: &str) {
-        for piece in &mut self.pieces {
-            piece.done |= piece.message == message && piece.ordinal.is_none();
-        }
-    }
-
     /// Add text to a part of a reply. `whole` replaces what Chat has.
     fn piece(&mut self, message: &str, ordinal: u64, text: &str, whole: bool) -> Option<Event> {
-        let own = |piece: &Piece| piece.message == message && piece.ordinal == Some(ordinal);
-        let open =
-            |piece: &Piece| piece.message == message && piece.ordinal.is_none() && !piece.done;
-        let at = self.pieces.iter().position(own);
-        let at = at.or_else(|| self.pieces.iter().position(open));
-        let piece = match at {
+        let own = |piece: &Piece| piece.message == message && piece.ordinal == ordinal;
+        let piece = match self.pieces.iter().position(own) {
             Some(at) => &mut self.pieces[at],
             None => {
                 self.pieces.push(Piece {
                     message: message.into(),
-                    ordinal: None,
-                    id: format!("{message}:{ordinal}"),
+                    ordinal,
                     text: String::new(),
                     done: false,
                     joining: None,
@@ -972,7 +1029,7 @@ impl View {
                 self.pieces.last_mut()?
             }
         };
-        piece.ordinal = Some(ordinal);
+        let id = piece_id(message, ordinal);
         if piece.done {
             return None;
         }
@@ -980,7 +1037,7 @@ impl View {
             piece.done = true;
             let known = std::mem::take(&mut piece.text) == text;
             return (!known || text.is_empty()).then(|| Event::Reply {
-                id: piece.id.clone(),
+                id,
                 text: text.into(),
             });
         }
@@ -997,10 +1054,14 @@ impl View {
         }
         piece.text.push_str(text);
         Some(Event::Text {
-            id: piece.id.clone(),
+            id,
             text: text.into(),
         })
     }
+}
+
+fn piece_id(message: &str, ordinal: u64) -> String {
+    format!("{message}:{ordinal}")
 }
 
 /// What Chat shows of the messages so far.
@@ -1068,26 +1129,29 @@ impl View {
                     self.status.used = Some(used);
                 }
                 let last = message.content.len();
+                let mut texts = 0;
                 for (i, part) in message.content.into_iter().enumerate() {
                     if part.kind == "text" {
-                        let id = format!("{}/{i}", message.id);
-                        if !open || i + 1 < last {
-                            let text = part.text;
-                            records.push(Event::Reply { id, text });
-                            continue;
+                        let ordinal = texts;
+                        texts += 1;
+                        let id = piece_id(&message.id, ordinal);
+                        // Only the last part can still grow.
+                        let done = !open || i + 1 < last;
+                        let text = part.text.clone();
+                        records.push(if done {
+                            Event::Reply { id, text }
+                        } else {
+                            Event::Text { id, text }
+                        });
+                        if open {
+                            self.pieces.push(Piece {
+                                message: message.id.clone(),
+                                ordinal,
+                                text: part.text,
+                                done,
+                                joining: Some(String::new()),
+                            });
                         }
-                        records.push(Event::Text {
-                            id: id.clone(),
-                            text: part.text.clone(),
-                        });
-                        self.pieces.push(Piece {
-                            message: message.id.clone(),
-                            ordinal: None,
-                            id,
-                            text: part.text,
-                            done: false,
-                            joining: Some(String::new()),
-                        });
                     } else if part.kind == "tool" {
                         let tool = self.call(part);
                         records.push(Event::Tool(tool));
@@ -1199,7 +1263,7 @@ mod tests {
                 view,
                 requests: Vec::new(),
                 updates: mpsc::channel(1).1,
-                reader: Reader(runtime.spawn(async {})),
+                reader: Task(runtime.spawn(async {})),
             };
             observer.show("ses_a".into(), loaded, &mut log).unwrap();
         });
@@ -1237,7 +1301,8 @@ mod tests {
         let mut send = async |observer: &mut Observer, view| {
             let text = "hello".into();
             let command = Command::Send { view, text };
-            match observer.command(command, &mut log).await.unwrap() {
+            let until = Instant::now() + SETTLE;
+            match observer.command(command, until, &mut log).await.unwrap() {
                 Reply::Rejected(text) => text,
                 _ => panic!(),
             }
@@ -1255,6 +1320,97 @@ mod tests {
         std::io::Write::write_all(&mut route.unwrap(), format!("{row}\n").as_bytes()).unwrap();
         assert_eq!(send(&mut observer, 2).await, CHANGED);
         assert_eq!(names(&path), ["view", "ready"]);
+    }
+
+    /// A service that takes a request and never answers.
+    async fn silent() -> (Service, tokio::net::TcpListener) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        (Service::new(&url, "x").unwrap(), listener)
+    }
+
+    fn send() -> Command {
+        let text = "hello".into();
+        Command::Send { view: 1, text }
+    }
+
+    #[tokio::test]
+    async fn a_command_ends_before_the_desktop_gives_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        let (service, calls) = silent().await;
+        observer.service = Some(service);
+        observer.view = Some(view("ses_a"));
+        // Too late to learn the result, so it must not go out.
+        let until = Instant::now() + LEAST / 2;
+        let reply = observer.command(send(), until, &mut log).await.unwrap();
+        assert!(matches!(reply, Reply::Rejected(text) if text == BUSY));
+        let accept = timeout(Duration::from_millis(50), calls.accept());
+        assert!(accept.await.is_err());
+
+        let until = Instant::now() + LEAST + Duration::from_millis(200);
+        let reply = observer.command(send(), until, &mut log).await.unwrap();
+        assert!(matches!(reply, Reply::Rejected(text) if text == UNKNOWN));
+        assert!(Instant::now() < until + LEAST);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_command_of_a_closed_tab_is_skipped() {
+        use tokio::io::AsyncWriteExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        let (service, calls) = silent().await;
+        observer.service = Some(service);
+        observer.view = Some(view("ses_a"));
+        let socket = dir.path().join("acp.sock");
+        let mut tab = UnixStream::connect(socket).await.unwrap();
+        let line = serde_json::to_string(&send()).unwrap() + "\n";
+        tab.write_all(line.as_bytes()).await.unwrap();
+        let mut request = observer.commands.recv().await.unwrap();
+        assert!(!request.reply.is_closed());
+        drop(tab);
+        request.reply.closed().await;
+        observer.serve(request, &mut log).await.unwrap();
+        let accept = timeout(Duration::from_millis(50), calls.accept());
+        assert!(accept.await.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_full_log_ends_chat_with_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        // An open request keeps the log from starting again.
+        let mut text = String::from("{\"event\":\"permission\",\"data\":1}\n");
+        let filler = format!("{{\"event\":\"note\",\"data\":\"{}\"}}\n", "x".repeat(4000));
+        let most = super::super::journal::LIMIT - super::super::journal::RESERVE;
+        while text.len() + filler.len() <= most {
+            text += &filler;
+        }
+        text += &format!(
+            "{{\"event\":\"note\",\"data\":\"{}\"}}\n",
+            "x".repeat(most - text.len() - 30)
+        );
+        std::fs::write(&path, &text).unwrap();
+        let observer = observer(dir.path(), "ses_a");
+        let route = std::fs::File::options()
+            .write(true)
+            .open(&observer.route.address);
+        let row = json!({"pid": 1, "version": "2.6.6", "type": "home"});
+        std::io::Write::write_all(&mut route.unwrap(), format!("{row}\n").as_bytes()).unwrap();
+        let mut log = Some(log(&path));
+        super::super::follow(Some(observer), &mut log).await;
+        assert_eq!(names(&path).last().unwrap(), "issue");
+        tokio::task::yield_now().await;
+        let socket = dir.path().join("acp.sock");
+        assert!(UnixStream::connect(socket).await.is_err());
     }
 
     #[tokio::test]

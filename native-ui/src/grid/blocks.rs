@@ -3,6 +3,8 @@
 //! Neighbors meet at the cell edge without a gap or an overlap.
 //! Straight shapes are areas. A test for single points defines all others.
 
+use std::{collections::HashMap, sync::LazyLock};
+
 /// Left, top, right and bottom from the corner of the cell.
 pub(super) type Area = [i32; 4];
 
@@ -11,6 +13,9 @@ pub(super) struct Symbol {
     pub ch: char,
     /// Many parts, or soft edges. A window keeps a picture of those.
     pub detailed: bool,
+    /// How much of the color to use, out of 255. A picture has the full
+    /// strength, because text rendering changes its softer pixels.
+    pub opacity: u8,
     shape: Shape,
 }
 
@@ -191,17 +196,37 @@ const QUARTER: u8 = 64;
 const HALF: u8 = 128;
 const FULL: u8 = 255;
 
-/// The width of a light line in a cell of this height.
-pub(super) fn stroke(height: f32) -> i32 {
-    (height / 20.).round().max(1.) as i32
+/// The measures that are the same in every cell of a terminal. At a fractional
+/// scale, neighboring cells differ by a pixel.
+#[derive(Clone, Copy)]
+pub(super) struct Pen {
+    /// The width of a light line.
+    stroke: i32,
+    /// The size of a cell before rounding.
+    pub cell: [f32; 2],
 }
+
+impl Pen {
+    pub(super) fn new(cell: [f32; 2]) -> Self {
+        let stroke = (cell[1] / 20.).round().max(1.) as i32;
+        Self { stroke, cell }
+    }
+}
+
+/// Every symbol, made once.
+static SYMBOLS: LazyLock<HashMap<char, Symbol>> = LazyLock::new(|| {
+    ('\u{2500}'..='\u{1fbff}')
+        .filter(|ch| is_drawing(*ch))
+        .filter_map(|ch| Some((ch, Symbol::new(ch)?)))
+        .collect()
+});
 
 /// Characters that are pictures instead of text. They join their neighbors
 /// and backgrounds. The font still draws a few of them.
 pub(super) fn is_drawing(ch: char) -> bool {
     matches!(ch, '\u{2500}'..='\u{259f}' | '\u{25e2}'..='\u{25e5}' | '\u{25f8}'..='\u{25fa}'
         | '\u{25ff}' | '\u{2800}'..='\u{28ff}' | '\u{e0a0}'..='\u{e0d7}'
-        | '\u{ee00}'..='\u{ee0b}' | '\u{f5d0}'..='\u{f60d}'
+        | '\u{ee00}'..='\u{ee05}' | '\u{f5d0}'..='\u{f60d}'
         | '\u{1cc00}'..='\u{1cebf}' | '\u{1fb00}'..='\u{1fbff}')
 }
 
@@ -213,27 +238,48 @@ impl Symbol {
         if width != 1 || chars.next().is_some() {
             return None;
         }
+        SYMBOLS.get(&ch).copied()
+    }
+
+    fn new(ch: char) -> Option<Self> {
+        let shape = Shape::parse(ch as u32)?;
         let mut symbol = Self {
             ch,
-            detailed: true,
-            shape: Shape::parse(ch as u32)?,
+            detailed: matches!(shape, Shape::Picture(_)),
+            opacity: match shape {
+                Shape::Picture(Picture::Path(_, Style::Shaded)) => HALF,
+                _ => FULL,
+            },
+            shape,
         };
-        if !matches!(symbol.shape, Shape::Picture(_)) {
+        // Each part of a fading line needs its exact strength.
+        if !matches!(shape, Shape::Picture(_) | Shape::Fade { .. }) {
             let mut parts = 0;
-            symbol.areas([16, 32], 2, |_, _| parts += 1);
+            symbol.areas([16, 32], Pen::new([16., 32.]), |_, _| parts += 1);
             symbol.detailed = parts > 3;
         }
         Some(symbol)
     }
 
     /// Emit disjoint areas of a cell with the strength of their color.
-    pub(super) fn areas(&self, [w, h]: [i32; 2], stroke: i32, mut emit: impl FnMut(Area, u8)) {
+    pub(super) fn areas(&self, [w, h]: [i32; 2], pen: Pen, mut emit: impl FnMut(Area, u8)) {
+        let Pen { stroke, cell } = pen;
         match self.shape {
             Shape::Grid { rows, cols, count } => {
                 let cuts = |parts: u8, size| -> [i32; 9] {
                     std::array::from_fn(|i| split(i as i32, parts.into(), size))
                 };
-                grid(rows, count, &cuts(cols, w), &cuts(count, h), emit);
+                grid(
+                    rows,
+                    count,
+                    &cuts(cols, w),
+                    &cuts(count, h),
+                    |[l, t, r, b]| {
+                        // In a small cell, a part can be narrower than a pixel.
+                        let (l, t) = (l.min(w - 1), t.min(h - 1));
+                        emit([l, t, r.max(l + 1), b.max(t + 1)], FULL);
+                    },
+                );
             }
             Shape::Lines { rows, double } => {
                 let cuts = |size| {
@@ -242,7 +288,11 @@ impl Symbol {
                     let cuts = [0, first, middle, middle + stroke, first + outer, size];
                     cuts.map(|cut| cut.clamp(0, size))
                 };
-                grid(rows, 5, &cuts(w), &cuts(h), emit);
+                grid(rows, 5, &cuts(w), &cuts(h), |area| {
+                    if area[0] < area[2] && area[1] < area[3] {
+                        emit(area, FULL);
+                    }
+                });
             }
             Shape::Dashes {
                 count,
@@ -252,7 +302,7 @@ impl Symbol {
                 let (length, across) = if vertical { (h, w) } else { (w, h) };
                 let thick = stroke * if heavy { 2 } else { 1 };
                 let side = (across - thick) / 2;
-                let gap = (length / count / 3).max(1);
+                let gap = (cell[usize::from(vertical)] as i32 / count / 3).max(1);
                 for i in 0..count {
                     let (from, to) = (split(i, count, length), split(i + 1, count, length) - gap);
                     let to = to.max(from + 1);
@@ -283,9 +333,9 @@ impl Symbol {
                 }
             }
             Shape::Apart { rows, bits, dots } => {
-                let gap = (w / 12).max(1);
+                let gap = (cell[0] as i32 / 12).max(1);
                 // Dots are square, with the same space to their neighbors.
-                let side = (w / 4).min(h / 8).max(1);
+                let side = ((cell[0] / 4.).min(cell[1] / 8.) as i32).max(1);
                 let place = |part, parts, size| {
                     let (from, to) = (split(part, parts, size), split(part + 1, parts, size));
                     if dots {
@@ -335,7 +385,7 @@ impl Symbol {
                     emit([left, top + stroke, right, bottom - stroke], FULL);
                 }
             }
-            Shape::Picture(picture) => picture.areas([w, h], stroke, emit),
+            Shape::Picture(picture) => picture.areas([w, h], pen, emit),
         }
     }
 }
@@ -592,7 +642,7 @@ fn split(part: i32, parts: i32, size: i32) -> i32 {
 }
 
 /// Emit the marked parts of a grid, equal rows and neighbors as one.
-fn grid(rows: u64, count: u8, xs: &[i32], ys: &[i32], mut emit: impl FnMut(Area, u8)) {
+fn grid(rows: u64, count: u8, xs: &[i32], ys: &[i32], mut emit: impl FnMut(Area)) {
     let row = |y: usize| (rows >> (y * 8)) as u8;
     let count = usize::from(count);
     let mut top = 0;
@@ -605,10 +655,7 @@ fn grid(rows: u64, count: u8, xs: &[i32], ys: &[i32], mut emit: impl FnMut(Area,
         while bits != 0 {
             let left = bits.trailing_zeros();
             let right = left + (bits >> left).trailing_ones();
-            let area = [xs[left as usize], ys[top], xs[right as usize], ys[bottom]];
-            if area[0] < area[2] && area[1] < area[3] {
-                emit(area, FULL);
-            }
+            emit([xs[left as usize], ys[top], xs[right as usize], ys[bottom]]);
             bits = (u32::from(bits) >> right << right) as u8;
         }
         top = bottom;
@@ -657,14 +704,9 @@ fn point(letter: u8, [w, h]: [f32; 2], stroke: f32, style: Style) -> [f32; 2] {
 }
 
 impl Picture {
-    fn areas(self, [w, h]: [i32; 2], stroke: i32, mut emit: impl FnMut(Area, u8)) {
+    fn areas(self, [w, h]: [i32; 2], pen: Pen, mut emit: impl FnMut(Area, u8)) {
         const SAMPLES: i32 = 8;
-        let covers = self.covers([w as f32, h as f32], stroke as f32);
-        let full = if matches!(self, Self::Path(_, Style::Shaded)) {
-            HALF
-        } else {
-            FULL
-        };
+        let covers = self.covers([w as f32, h as f32], pen);
         let at = |pixel: i32, sample| pixel as f32 + (sample as f32 + 0.5) / SAMPLES as f32;
         for y in 0..h {
             let strength = |x: i32| {
@@ -674,10 +716,10 @@ impl Picture {
                 let some = [last, last * SAMPLES, SAMPLES * SAMPLES - 1, middle];
                 let first = covers(0);
                 if some.into_iter().all(|i| covers(i) == first) {
-                    return if first { full } else { 0 };
+                    return if first { FULL } else { 0 };
                 }
                 let covered = (0..SAMPLES * SAMPLES).filter(|i| covers(*i)).count();
-                (covered * usize::from(full) / (SAMPLES * SAMPLES) as usize) as u8
+                (covered * usize::from(FULL) / (SAMPLES * SAMPLES) as usize) as u8
             };
             let (mut from, mut last) = (0, strength(0));
             for x in 1..=w {
@@ -693,7 +735,8 @@ impl Picture {
     }
 
     /// Whether a point of the cell belongs to the picture.
-    fn covers(self, size: [f32; 2], stroke: f32) -> Box<dyn Fn([f32; 2]) -> bool> {
+    fn covers(self, size: [f32; 2], pen: Pen) -> Box<dyn Fn([f32; 2]) -> bool> {
+        let stroke = pen.stroke as f32;
         let [w, h] = size;
         let center = [middle(w, stroke), middle(h, stroke)];
         match self {
@@ -732,7 +775,7 @@ impl Picture {
             } => {
                 let half = [w / 2., h / 2.];
                 let [rx, ry] = if radii == [0, 0] {
-                    [half[0].min(half[1]); 2]
+                    [pen.cell[0].min(pen.cell[1]) / 2.; 2]
                 } else {
                     [radii[0] as f32 * half[0], radii[1] as f32 * half[1]]
                 };
@@ -788,7 +831,7 @@ impl Picture {
             }
             Self::Hatch { rising } => {
                 // Whole numbers of lines continue in every neighbor.
-                let count = (w / stroke / 3.).floor().max(1.);
+                let count = (pen.cell[0] / stroke / 3.).floor().max(1.);
                 let width = w * h / w.hypot(h) / count;
                 Box::new(move |[x, y]| {
                     let across = if rising { x / w + y / h } else { x / w - y / h } * count;
@@ -837,14 +880,20 @@ mod tests {
 
     /// The strength of every pixel, drawn at most once.
     fn pixels(ch: char, size: [i32; 2], stroke: i32) -> Vec<Vec<u8>> {
+        let cell = size.map(|side| side as f32);
+        pixels_with(ch, size, Pen { stroke, cell })
+    }
+
+    fn pixels_with(ch: char, size: [i32; 2], pen: Pen) -> Vec<Vec<u8>> {
         let [w, h] = size;
+        let symbol = parse(ch);
         let mut out = vec![vec![0; w as usize]; h as usize];
-        parse(ch).areas(size, stroke, |[l, t, r, b], strength| {
+        symbol.areas(size, pen, |[l, t, r, b], strength| {
             assert!(0 <= l && l < r && r <= w && 0 <= t && t < b && b <= h && strength > 0);
             for row in &mut out[t as usize..b as usize] {
                 for pixel in &mut row[l as usize..r as usize] {
                     assert_eq!(*pixel, 0, "{ch} draws a pixel twice");
-                    *pixel = strength;
+                    *pixel = (u16::from(strength) * u16::from(symbol.opacity) / 255) as u8;
                 }
             }
         });
@@ -1006,6 +1055,51 @@ mod tests {
         let rows = pixels('⡡', [8, 16], 1);
         let lit = |x: usize, y: usize| rows[y][x] > 0;
         assert!(lit(1, 1) && lit(5, 9) && lit(1, 13) && !lit(5, 1) && !lit(1, 9));
+    }
+
+    #[test]
+    fn cells_of_one_terminal_look_the_same() {
+        // Font sizes of 10 to 32 at common scales, with cells as in a window.
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            for font in 10..=32 {
+                let font = font as f32;
+                let cell = [(font * 0.6).round() * scale, (font * 1.25).ceil() * scale];
+                let pen = Pen::new(cell);
+                let [w, h] = cell.map(|side| [side.floor() as i32, side.ceil() as i32]);
+                let lit = |ch, size| {
+                    let pixels = pixels_with(ch, size, pen).concat();
+                    pixels.iter().filter(|p| **p > 0).count()
+                };
+                // The ink of a hatch for its diagonal, which grows with each line.
+                let ink = |ch, [w, h]: [i32; 2]| {
+                    let pixels = pixels_with(ch, [w, h], pen).concat();
+                    let ink: f32 = pixels.into_iter().map(f32::from).sum();
+                    ink / (w as f32).hypot(h as f32)
+                };
+                for size in [[w[0], h[1]], [w[1], h[0]], [w[1], h[1]]] {
+                    let first = [w[0], h[0]];
+                    assert_eq!(lit('⣿', first), lit('⣿', size), "{font} {scale}");
+                    for ch in ['\u{1fb98}', '\u{1fb99}'] {
+                        let part = ink(ch, first) / ink(ch, size);
+                        assert!((0.9..1.1).contains(&part), "{ch} {font} {scale}: {part}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_symbol_shows_in_the_smallest_cells() {
+        for size in [[6, 13], [7, 15], [8, 18]] {
+            for ch in SYMBOLS.keys().filter(|ch| **ch != '⠀') {
+                assert!(
+                    pixels(*ch, size, 1).concat().iter().any(|p| *p > 0),
+                    "{ch:?}"
+                );
+            }
+        }
+        assert_eq!(parse('\u{1fb9c}').opacity, HALF);
+        assert!(!is_drawing('\u{ee06}'));
     }
 
     #[test]

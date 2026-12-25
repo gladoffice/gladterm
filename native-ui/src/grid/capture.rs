@@ -2,7 +2,7 @@
 //! or allocate a texture as tall as the scrollback.
 use super::{
     Client, Frame, Metrics, Preferences, Run,
-    blocks::{self, Symbol},
+    blocks::{Pen, Symbol},
     contrast::{Contrast, FAINT},
     layout,
 };
@@ -146,6 +146,7 @@ impl Style {
         let factor = scale.factor();
         let stroke = scale.pixels(1.);
         let mut contrast = Contrast::new(self.contrast);
+        let pen = Pen::new([self.metrics.cw * factor, self.metrics.ch * factor]);
         let mut drawings = HashMap::new();
         let mut row = RgbImage::new(frame.cols as u32 * cw, ch);
         for (number, runs) in frame.lines.iter().enumerate() {
@@ -181,11 +182,13 @@ impl Style {
                     }
                 }
                 if let Some(symbol) = Symbol::parse(chars, *cells) {
-                    let line = blocks::stroke(self.metrics.ch * factor);
                     let size = [cw as i32, ch as i32];
                     let areas = drawings.entry(symbol.ch).or_insert_with(|| {
                         let mut areas = vec![];
-                        symbol.areas(size, line, |area, strength| areas.push((area, strength)));
+                        symbol.areas(size, pen, |area, strength| {
+                            let strength = u16::from(strength) * u16::from(symbol.opacity) / 255;
+                            areas.push((area, strength as u8));
+                        });
                         areas
                     });
                     for &([left, top, right, bottom], strength) in areas.iter() {

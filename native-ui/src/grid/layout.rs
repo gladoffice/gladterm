@@ -2,7 +2,7 @@
 //! Rows remain immutable as the frame reader moves them through scrollback.
 use super::{
     Metrics, Run,
-    blocks::{self, Symbol},
+    blocks::{Pen, Symbol},
 };
 use gpui::{
     App, Bounds, ContentMask, Font, FontStyle, FontWeight, LineLayout, Pixels, Point, Rgba,
@@ -33,25 +33,25 @@ pub(super) fn snap(area: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     from_pixels(pixels(area, scale), scale)
 }
 
-/// Pictures of the symbols with many parts, by character, size and stroke in
-/// device pixels. The atlas of the window keeps the rasterized ones, like
+/// Pictures of the symbols with many parts, by character, size in device
+/// pixels and size of a cell before rounding. The atlas of the window keeps the rasterized ones, like
 /// glyphs, and asks for the source when it has none.
 #[derive(Default)]
 struct Pictures(RefCell<HashMap<PictureKey, Picture>>);
-type PictureKey = (char, [i32; 2], i32);
+type PictureKey = (char, [i32; 2], [u32; 2]);
 type Picture = (SharedString, Arc<[u8]>);
 
 impl Pictures {
-    fn get(&self, symbol: &Symbol, size: [i32; 2], stroke: i32) -> Picture {
+    fn get(&self, symbol: &Symbol, size: [i32; 2], pen: Pen) -> Picture {
         self.0
             .borrow_mut()
-            .entry((symbol.ch, size, stroke))
+            .entry((symbol.ch, size, pen.cell.map(f32::to_bits)))
             .or_insert_with(|| {
                 let [w, h] = size;
                 let mut svg = format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">"#
                 );
-                symbol.areas(size, stroke, |[l, t, r, b], strength| {
+                symbol.areas(size, pen, |[l, t, r, b], strength| {
                     let opacity = f32::from(strength) / 255.;
                     let _ = write!(
                         svg,
@@ -60,7 +60,7 @@ impl Pictures {
                 });
                 svg.push_str("</svg>");
                 (
-                    format!("cell/{stroke}/{}", symbol.ch).into(),
+                    format!("cell/{:?}/{}", pen.cell, symbol.ch).into(),
                     svg.into_bytes().into(),
                 )
             })
@@ -156,24 +156,25 @@ impl Layouts {
         let scale = window.scale_factor();
         let cell @ [left, top, right, bottom] = pixels(bounds, scale);
         let size = [(right - left) as i32, (bottom - top) as i32];
-        let stroke = blocks::stroke(self.metrics.ch * scale);
+        let pen = Pen::new([self.metrics.cw * scale, self.metrics.ch * scale]);
+        let tint = |strength: u8| Rgba {
+            a: fg.a * f32::from(strength) / 255.,
+            ..fg
+        };
         if symbol.detailed {
-            let (path, svg) = self.pictures.get(symbol, size, stroke);
+            let (path, svg) = self.pictures.get(symbol, size, pen);
             let area = from_pixels(cell, scale);
-            return window.paint_svg(area, path, Some(&svg), Default::default(), fg.into(), cx);
+            let color = tint(symbol.opacity).into();
+            return window.paint_svg(area, path, Some(&svg), Default::default(), color, cx);
         }
-        symbol.areas(size, stroke, |[l, t, r, b], strength| {
+        symbol.areas(size, pen, |[l, t, r, b], strength| {
             let area = [
                 left + l as f32,
                 top + t as f32,
                 left + r as f32,
                 top + b as f32,
             ];
-            let color = Rgba {
-                a: fg.a * f32::from(strength) / 255.,
-                ..fg
-            };
-            window.paint_quad(fill(from_pixels(area, scale), color));
+            window.paint_quad(fill(from_pixels(area, scale), tint(strength)));
         });
         Ok(())
     }

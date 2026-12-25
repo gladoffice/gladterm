@@ -344,7 +344,10 @@ impl Activity {
             } else {
                 continue;
             };
-            self.alerts.retain(|a| a.id != entry.id);
+            // The keyboard stays on the row of this session.
+            let old = self.alerts.iter().position(|a| a.id == entry.id);
+            let old = old.and_then(|i| self.alerts.remove(i));
+            let focus = old.map(|a| a.focus).unwrap_or_default();
             self.alerts.push_front(Alert {
                 number: next_number(),
                 time: events::now(),
@@ -353,7 +356,7 @@ impl Activity {
                 title: label(entry).to_owned(),
                 state: event.map_or(State::Exited, |(_, state)| state),
                 read: false,
-                focus: RowFocus::new(),
+                focus,
             });
             self.alerts.truncate(KEPT);
         }
@@ -927,9 +930,13 @@ impl Tabs {
                 self.show(w, cx);
                 return true;
             }
-            // The keyboard of a Mac has only this one.
-            "backspace" if plain && cfg!(target_os = "macos") => return self.remove_focused(w, cx),
-            "delete" if plain => return self.remove_focused(w, cx),
+            // The keyboard of a Mac has only Backspace. Each press removes one
+            // entry, because nothing brings it back.
+            key if plain
+                && (key == "delete" || key == "backspace" && cfg!(target_os = "macos")) =>
+            {
+                return e.is_held || self.remove_focused(w, cx);
+            }
             "up" if plain => true,
             "down" if plain => false,
             "tab" if plain || modifiers == Modifiers::shift() => modifiers.shift,

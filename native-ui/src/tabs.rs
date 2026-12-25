@@ -360,6 +360,19 @@ impl Tabs {
             resume: Default::default(),
         };
         tabs.resume.keep_saving(window, cx);
+        // An entry can leave the Inbox by itself, also while another window is
+        // active. Its focus handle goes with it. Nothing else may be interrupted.
+        cx.on_focus_lost(window, |tabs, w, cx| {
+            let target = w.focus_lost_restore_target(cx);
+            if w.focused(cx).is_none()
+                && target.is_some_and(|target| target == tabs.inbox_focus)
+                && !crate::button::walking(w, cx)
+            {
+                w.focus(&tabs.inbox_focus, cx);
+                cx.notify();
+            }
+        })
+        .detach();
         cx.observe_self(|tabs, cx| tabs.close_program_notices(cx))
             .detach();
         cx.on_release(|tabs, cx| {

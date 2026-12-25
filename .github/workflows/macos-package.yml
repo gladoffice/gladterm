@@ -27,7 +27,7 @@ jobs:
           - arch: aarch64
             runner: macos-15
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     outputs:
       notarized: ${{ steps.identity.outputs.notarized }}
     env:

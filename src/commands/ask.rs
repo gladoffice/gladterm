@@ -177,7 +177,6 @@ impl Questions {
 /// Another program can still pretend, see `permission`.
 pub fn from_window(peer: &UnixStream) -> bool {
     let program = peer_pid(peer).ok().and_then(crate::process::executable);
-    // After an update the kernel appends " (deleted)".
     program
         .as_deref()
         .and_then(|path| path.file_name()?.to_str())

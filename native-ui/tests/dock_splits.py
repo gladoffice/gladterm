@@ -149,7 +149,7 @@ def exercise(api):
         drag(21, 471, 95, 254)
         wait(
             "Sessions stacked over Files",
-            lambda: not narrow_src_folder() and text_at((44, 59, 66, 78)),
+            lambda: not (src_folder() or narrow_src_folder()) and text_at((44, 59, 66, 78)),
         )
         click(28, 68)
         wait("Files comes back to the front", narrow_src_folder)

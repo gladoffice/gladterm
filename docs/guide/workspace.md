@@ -479,7 +479,7 @@ Use trusted projects. History and Worktree need local Git and an initial commit.
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Click the monitor icon (**Hosts**) to list the sessions of another machine. For the local service, its tooltip names the computer. For another host, the SSH destination stands beside it. If the terminal in front is on another computer than the list, a line says so, and **Show** switches to its sessions. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens the [Inbox window](#read-notifications).
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Click the monitor icon (**Hosts**) to list the sessions of another machine. For the local service, its tooltip says **This computer**. For another host, the SSH destination stands beside it. If the terminal in front is on another computer than the list, a line says so, and **Show** switches to its sessions. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens the [Inbox window](#read-notifications).
 
 ### Filter and sort
 

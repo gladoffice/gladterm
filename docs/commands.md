@@ -5400,14 +5400,15 @@ Change single colors of the interface, the terminal or the editor.
 
 Example: theme set --for terminal ansi_1=#ff5f5f cursor=#38bdf8
 
-As in Settings, this saves the colors in use as a new theme and uses
-it. The old theme stays. So change several colors in one command. See
-theme show for the names.
+As in Settings, this saves the colors as the custom theme of this part
+and uses it. It replaces the custom theme that was saved before. Other
+themes stay. --name saves a new theme instead. See theme show for the
+names of the colors.
 
 Arguments
   --for PART               interface, terminal or editor. One of interface, terminal, editor.
   --mode MODE              Change light or dark mode. The default is the current mode. One of light, dark.
-  --name NAME              Name of the new theme. The default adds a number to the old one.
+  --name NAME              Save a new theme with this name and keep the custom one.
   COLOR=#RRGGBB ...        Names and new colors as #RRGGBB.
 
 Options

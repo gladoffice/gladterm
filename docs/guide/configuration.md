@@ -7,7 +7,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 | Settings page | Local storage |
 | --- | --- |
 | Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions, About | `settings.json` |
-| Custom color palettes | `themes/*.gladtheme.json` |
+| Custom color palettes | `themes/*.gladtheme.json`, `themes/custom-*.json` |
 | Imported file icon themes | `icons/*.gladicons` |
 | Keyboard shortcuts | `keys.json` |
 | Hosts | `hosts.json` |

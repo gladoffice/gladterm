@@ -5,7 +5,7 @@ use crate::{
     theme::{
         Appearance, Color, Preferences,
         exchange::{self, Format as FileFormat, Import},
-        library::{BUILTINS, FOLLOW, Family, Layer, Library, Parts},
+        library::{BUILTINS, FOLLOW, Family, Layer, Library, Parts, fits, is_own},
     },
 };
 use anyhow::Result;
@@ -40,8 +40,8 @@ fn chosen(parts: &[Part], part: Part) -> bool {
     parts.is_empty() || parts.contains(&part)
 }
 
-fn parts_of(family: &Family) -> Vec<Part> {
-    let has = |part: &Part| family.has(layer(*part));
+fn parts_of(id: &str, family: &Family) -> Vec<Part> {
+    let has = |part: &Part| fits(id, family, layer(*part));
     Part::ALL.into_iter().filter(has).collect()
 }
 
@@ -70,8 +70,9 @@ fn find<'a>(library: &'a Library, theme: &str) -> Result<&'a (String, Family), F
 }
 
 /// Refuse a part without colors before anything changes.
-fn require(family: &Family, parts: &[Part]) -> Result<(), Failure> {
-    match parts.iter().find(|part| !family.has(layer(**part))) {
+fn require(id: &str, family: &Family, parts: &[Part]) -> Result<(), Failure> {
+    let missing = |part: &&Part| !fits(id, family, layer(**part));
+    match parts.iter().find(missing) {
         Some(part) => Err(Failure::usage(format!(
             "The theme {:?} has no colors for the {}.",
             family.name,
@@ -83,7 +84,7 @@ fn require(family: &Family, parts: &[Part]) -> Result<(), Failure> {
 
 /// The ID of a theme that belongs to the user. Built-in themes cannot change.
 pub(super) fn own(id: &str) -> Result<String, Failure> {
-    if id.starts_with("user:") {
+    if is_own(id) {
         Ok(id.to_owned())
     } else {
         Err(Failure::usage(format!("{id:?} is a built-in theme.")))
@@ -155,12 +156,12 @@ fn list(options: &Preferences, library: &Library, part: Option<Part>) -> ThemeLi
         .map(|(id, family)| ThemeInfo {
             theme: id.clone(),
             name: family.name.clone(),
-            source: if id.starts_with("user:") {
+            source: if is_own(id) {
                 Source::User
             } else {
                 Source::Builtin
             },
-            parts: parts_of(family),
+            parts: parts_of(id, family),
             used_by: used_by(options, id),
         })
         .collect();
@@ -217,10 +218,10 @@ fn select(saved: &mut Saved, theme: &str, parts: &[Part]) -> Result<ThemeState> 
         return Ok(state(saved, FOLLOW));
     }
     let (id, family) = find(&saved.library, theme)?.clone();
-    require(&family, parts)?;
+    require(&id, &family, parts)?;
     let options = &mut saved.options;
     let follows = parts.is_empty() && options.id(Layer::Editor) == FOLLOW;
-    for part in parts_of(&family) {
+    for part in parts_of(&id, &family) {
         let keep = part == Part::Editor && follows && family.has(Layer::Terminal);
         if chosen(parts, part) && !keep {
             options.select_family(layer(part), &id, &saved.library)?;
@@ -253,7 +254,7 @@ fn set(
     } = saved;
     match name {
         Some(name) => library.save_copy(options, layer, name)?,
-        None => library.stage(options)?,
+        None => library.stage(options),
     }
     let id = options.id(layer).to_owned();
     Ok(state(saved, &id))
@@ -268,7 +269,7 @@ fn import(
     let only_light = theme.only_light();
     let name = name.unwrap_or_else(|| saved.library.unique(&theme.name));
     let family = Family::complete(name, theme.modes, &saved.options.paint);
-    require(&family, parts)?;
+    require("", &family, parts)?;
     let included = Part::ALL.map(|part| family.has(layer(part)) && chosen(parts, part));
     let id = saved
         .library
@@ -332,8 +333,8 @@ fn export(options: &Preferences, library: &Library, order: Export) -> Result<Exp
     let family = match &order.theme {
         None => options.export(name.to_owned(), part.map(layer)),
         Some(theme) => {
-            let mut family = find(library, theme)?.1.clone();
-            require(&family, part.as_slice())?;
+            let (id, mut family) = find(library, theme)?.clone();
+            require(&id, &family, part.as_slice())?;
             for other in Part::ALL
                 .into_iter()
                 .filter(|p| part.is_some_and(|o| o != *p))
@@ -385,7 +386,7 @@ impl Tabs {
                             Some(theme) => {
                                 let library = Library::load()?;
                                 let (id, family) = find(&library, &theme)?;
-                                require(family, &parts)?;
+                                require(id, family, &parts)?;
                                 (Some(id.clone()), [family.dark, family.light])
                             }
                         };
@@ -557,12 +558,12 @@ mod tests {
     }
 
     #[test]
-    fn single_colors_become_a_theme_of_the_user() {
+    fn single_colors_become_the_custom_theme() {
         let mut s = saved();
         let colors = ["ansi_1=#010203".to_owned(), "cursor=#040506".to_owned()];
         let light = Some(Mode::Light);
         let new = set(&mut s, Part::Terminal, light, None, &colors).unwrap();
-        assert!(new.theme.starts_with("user:"));
+        assert_eq!(new.theme, "custom:terminal");
         assert_eq!(new.used_by, [Part::Terminal]);
         let family = s.library.get(&new.theme).unwrap().clone();
         let [dark, light] = [family.dark, family.light].map(|parts| parts.terminal.unwrap());
@@ -574,6 +575,17 @@ mod tests {
         // The same colors again change nothing.
         let same = set(&mut s, Part::Terminal, Some(Mode::Light), None, &colors).unwrap();
         assert_eq!((same.theme, s.library.users.len()), (new.theme.clone(), 1));
+        let again = ["ansi_1=#010204".to_owned()];
+        let again = set(&mut s, Part::Terminal, None, None, &again).unwrap();
+        assert_eq!((again.theme, s.library.users.len()), (new.theme.clone(), 1));
+        // Its editor colors are only for an editor that follows it.
+        assert!(select(&mut s, &new.theme, &[Part::Editor]).is_err());
+        assert_eq!(
+            list(&s.options, &s.library, Some(Part::Editor))
+                .themes
+                .len(),
+            Library::default().list(Layer::Editor).count()
+        );
         let bad = ["ansi_1=red".to_owned()];
         assert!(set(&mut s, Part::Terminal, None, None, &bad).is_err());
 

@@ -1043,6 +1043,7 @@
   "Save or clear drafts in other tabs before resetting the layout.": "レイアウトをリセットする前に、他のタブの下書きを保存するか消去してください。",
   "Save or clear your draft before leaving Chat.": "チャットを離れる前に下書きを保存または消去してください。",
   "Save or discard your edits first.": "先に編集内容を保存または破棄してください。",
+  "Save replaces the colors saved as Custom.": "保存すると、「カスタム」として保存した色が置き換えられます。",
   "Save to keep the imported colors.": "インポートした色を保持するには保存してください。",
   "Save with Encoding": "文字エンコーディングを指定して保存",
   "Saved  ·  {}": "保存済み · {}",

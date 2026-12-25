@@ -119,6 +119,63 @@ def exercise(api):
         assert json.loads(config.read_bytes())["appearance"] == "dark"
 
 
+def one_custom_theme():
+    """Editing again replaces the custom theme. A named theme stays."""
+    config = Path.home() / ".config/gladterm/settings.json"
+    config.write_text('{"language":"en"}')
+    themes = config.parent / "themes"
+    known = {file.name for file in themes.iterdir()}
+    names = known | {"custom-interface.json"}
+
+    def edit(color):
+        click(714, 329)
+        x("key", "ctrl+a")
+        paste(color)
+
+    def accent():
+        assert json.loads(config.read_bytes())["color_scheme"] == "custom:interface"
+        return classic.theme(config, "color_scheme")["dark"]["ui"]["accent"]
+
+    def rgb(color):
+        return tuple(bytes.fromhex(color[1:]))
+
+    def shown(color):
+        wait(color, lambda: count(rgb(color), (588, 314, 626, 352)) > 650)
+
+    with window(1) as wid:
+        title(wid, "Session 1")
+        accents = (classic.ACCENT, rgb("#762f9c"))
+        for old, color in zip(accents, ("#762f9c", "#2f9c76")):
+            settings(wid, old)
+            edit(color)
+            shown(color)
+            x("key", "ctrl+s")
+            title(wid, "Session 1")
+            assert accent() == color
+            assert {file.name for file in themes.iterdir()} == names
+        # The list ends with Custom.
+        settings(wid, rgb("#2f9c76"))
+        x("key", "alt+1", "Home", "Return", "alt+1", "End")
+        screen().save(ROOT / "native-ui/target/custom-in-list.png")
+        x("key", "Return")
+        shown("#2f9c76")
+        # An edit of another theme shows that Save replaces it.
+        x("key", "alt+1", "Home", "Return")
+        edit("#9c2f55")
+        shown("#9c2f55")
+        screen().save(ROOT / "native-ui/target/custom-replaced.png")
+        x("key", "Escape")
+        title(wid, "Session 1")
+        assert accent() == "#2f9c76"
+        # Cancel brings a deleted Custom back. Save removes its file.
+        for key in ("Escape", "ctrl+s"):
+            settings(wid, rgb("#2f9c76"))
+            keys("alt+1", "Escape", "alt+8", "Up", "Return", "Return", key)
+            title(wid, "Session 1")
+            assert (themes / "custom-interface.json").exists() == (key == "Escape")
+        assert json.loads(config.read_bytes())["color_scheme"] == "graphite-gray"
+
+
 def switch_presets():
     config = Path.home() / ".config/gladterm/settings.json"
     config.write_text('{"language":"en"}')
@@ -310,6 +367,7 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with serve() as (_, api):
         exercise(api)
+        one_custom_theme()
         switch_presets()
         transfer_themes()
         other_apps()

@@ -162,7 +162,6 @@ impl Client {
         let Some(path) = self.pid.and_then(crate::process::executable) else {
             return false;
         };
-        // After an update Linux adds " (deleted)" to the name.
         path.file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("gladterm-ui"))

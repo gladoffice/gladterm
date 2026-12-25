@@ -68,3 +68,19 @@ pub fn waits_alone(pid: u32) -> bool {
             .is_some_and(|(_, fields)| fields.starts_with("S "))
     }) && fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_replaced_program_keeps_its_name() {
+        for (link, path) in [
+            ("/usr/bin/ssh (deleted)", "/usr/bin/ssh"),
+            ("/usr/bin/ssh", "/usr/bin/ssh"),
+            ("/tmp/a (deleted) b", "/tmp/a (deleted) b"),
+        ] {
+            assert_eq!(replaced(link.into()), PathBuf::from(path));
+        }
+    }
+}

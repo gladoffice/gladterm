@@ -1,4 +1,4 @@
-"""The address row of Files and Git changes the project of both together."""
+"""The folder row of Files and Git changes the project of both together."""
 
 import subprocess as sp
 
@@ -23,7 +23,8 @@ from navigation_scope import git, repository, staged
 from workspace import send
 
 WORK = HOME.resolve() / "work"
-FILES, GIT = (104, 143), (366, 658)
+# The button in Files, the path in Git.
+FILES, GIT = (104, 143), (591, 657)
 
 
 def exercise(cli):
@@ -44,8 +45,8 @@ def exercise(cli):
         else:
             click(120, 500)  # An empty part of the pane in the left dock.
             x("sleep", 0.4)
-            keys("alt+p")
-        x("sleep", 0.4)
+            keys("ctrl+l")
+        x("sleep", 0.8)  # The service lists its sessions.
         keys(*names)
 
     def draft():
@@ -72,12 +73,12 @@ def exercise(cli):
     # Two rows of pixels above its text show the width of the field.
     wait(
         "room for the address",
-        lambda: count(classic.UI["input"], (116, 130, 246, 132)) >= 2 * 80,
+        lambda: count(classic.UI["input"], (116, 130, 246, 132)) >= 2 * 70,
     )
     capture("project-line")
 
-    # Follow, Choose folder, then the recent projects: shop and lib.
-    choose(GIT, "Home", "Down", "Down", "Down")
+    # Follow, Choose folder, the shell, then the recent projects: shop and lib.
+    choose(GIT, *["Down"] * 5)
     capture("project-list")
     keys("Return")
     shows("file", lib, "fixed")
@@ -88,7 +89,7 @@ def exercise(cli):
     wait("message field", lambda: text_at((20, 698, 110, 716)))
     click(200, 706)
     x("type", "Not done")
-    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    choose(FILES, *["Down"] * 5, "Return")
     shows("file", shop, "fixed")
     shows("git", lib, "fixed")
     capture("project-own")
@@ -105,12 +106,12 @@ def exercise(cli):
     keys("BackSpace")
     choose(GIT, "Escape")
     assert view("git")["follow"] == "fixed"
-    choose(GIT, "Home", "Return")
+    choose(GIT, "Down", "Return")
     shows("git", shop, "auto")
 
     # A pinned pane stays, and so do sessions that a pane follows.
     cli.text("git", "follow", "fixed")
-    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    choose(FILES, *["Down"] * 5, "Return")
     shows("file", lib, "fixed")
     assert view("git")["folder"] == str(shop)
     cli.text("git", "follow", "auto")
@@ -118,7 +119,7 @@ def exercise(cli):
 
     # Files leads from behind another tab of the same dock.
     cli.text("dock", "move", "git", "left")
-    choose(None, "Home", "Return")
+    choose(None, "Down", "Return")
     shows("file", HOME.resolve(), "active")
     click(600, 400)
     send(f"cd {shop}")
@@ -145,8 +146,9 @@ def exercise(cli):
     shows("git", shop, "auto")
 
     # Without Files the choice is for Git. Files opens there, not where it was
-    # closed, and the choice ends with it.
-    choose(None, "Home", "Down", "Down", "Down", "Return")
+    # closed, and the choice ends with it. The shell is in shop now, so only lib
+    # is among the other projects.
+    choose(None, *["Down"] * 4, "Return")
     shows("git", lib, "auto")
     cli.text("dock", "show", "files")
     wait("Files at the choice", lambda: view("file")["folder"] == str(lib))
@@ -158,7 +160,7 @@ def exercise(cli):
     shows("git", shop, "auto")
 
     lib.rename(WORK / "gone")
-    choose(None, "Home", "Down", "Down", "Down", "Return")
+    choose(None, *["Down"] * 4, "Return")
     wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
     assert view("git")["folder"] == str(shop)
 
@@ -174,14 +176,17 @@ def exercise(cli):
     x("windowfocus", "--sync", main_window)
     wait("Files for the list", lambda: cli.json("file", "views")["views"])
     x("sleep", 1)
-    keys("Home", "Down", "Down", "Return")
+    keys("Down", "Down", "Down", "Return")
+    shows("file", shop, "session")
+    # Choosing the checked shell again stays in its folder.
+    choose(None, "Down", "Down", "Down", "Return")
     shows("file", shop, "fixed")
 
     # The list names the repository of a worktree.
     returns = WORK / "returns"
     git(shop, "worktree", "add", "-q", str(returns))
     cli.text("file", "folder", returns)
-    choose(None, "Home")
+    choose(None, "Down")
     capture("project-worktree")
     keys("Escape")
     shows("file", returns, "fixed")

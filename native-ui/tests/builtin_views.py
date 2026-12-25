@@ -55,10 +55,7 @@ def src_folder(offset=0):
 
 
 def collapse_folders():
-    click(231, 103)  # Files menu
-    # The menu stays below its button, inside the pane.
-    wait("Files menu", lambda: screen().getpixel((241, 150)) == classic.TOOLBAR)
-    click(150, 172)
+    click(231, 103)
 
 
 def hex_address():

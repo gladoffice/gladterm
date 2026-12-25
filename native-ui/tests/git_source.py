@@ -15,6 +15,7 @@ from builtin_views import (
     open_row,
     text_at,
 )
+from cli import Cli
 from crash import window
 from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
@@ -31,7 +32,7 @@ def git(*args):
 def selected_path():
     # The clipboard must not still hold the path that was copied before.
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"-", check=True)
-    keys("ctrl+l", "ctrl+c")
+    keys("ctrl+l", "ctrl+c", "Escape")
     for _ in range(20):
         if (path := clipboard()) != "-":
             break
@@ -99,8 +100,9 @@ class SourceControl(ProjectDesktop):
                 "Git follows the selected tab",
                 lambda: repository_path() == str(Path.cwd()),
             )
-            click(832, 658)
-            keys("Home", "Down", "Down", "Down", "Return")
+            click(591, 657)
+            x("sleep", 0.6)  # The service lists its sessions.
+            keys("Down", "Down", "Down", "Return")
             wait(
                 "Git follows Session 1 in the background",
                 lambda: repository_path() == str(other),
@@ -126,8 +128,8 @@ class SourceControl(ProjectDesktop):
             x("windowraise", wid, "windowfocus", wid)
             click(591, 657)
             wait("first repository", lambda: selected_path() == str(Path.cwd()))
-            click(837, 658)
-            keys("End", "Return")
+            # Only a command follows a certain Files pane.
+            Cli(None, wid).text("git", "follow", "files", "--files", "2")
             click(591, 657)
             wait(
                 "Git follows Files 2 across windows",

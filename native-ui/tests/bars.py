@@ -89,7 +89,7 @@ def to_pane():
 def in_files():
     """Whether the keys go to Files, whose Ctrl+L selects the address."""
     sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
-    x("key", "ctrl+l", "ctrl+a", "ctrl+c")
+    x("key", "ctrl+l", "ctrl+a", "ctrl+c", "Escape")
     return clipboard().startswith("/")
 
 
@@ -233,6 +233,15 @@ def files(answers):
     sleep(0.4)
     x("key", "Escape")
     wait("Files after its menu", in_files)
+
+    # So does the menu of folders, which leaves the keyboard in the path.
+    to_pane()
+    walk("Fixed folder. Choose the project for Files and Git    Ctrl+L")
+    x("key", "Return")
+    wait("the path has the keyboard", lambda: focused() is None)
+    sleep(0.4)
+    x("key", "Down", "Escape")
+    wait("Files after the menu of folders", in_files)
 
     # A button that stays keeps the ring.
     to_pane()

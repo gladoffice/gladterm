@@ -3,12 +3,11 @@
 import os
 import subprocess as sp
 
-import classic
 from cli import BASH, HOME, main
 from cli_host import SSH
 from crash import serve
 from editor import keys
-from flow import SOCKET, at_rest, capture, click, screen, wait, x
+from flow import SOCKET, at_rest, capture, click, wait, x
 
 WORK = HOME.resolve() / "work"
 MISSING = "This folder is not in a Git repository"
@@ -136,14 +135,14 @@ def exercise(cli):
         x("sleep", 0.6)
         click(120, 500)
         x("sleep", 0.4)
-        keys("alt+p")
-        wait("project list", lambda: screen().getpixel((345, 195)) == classic.TOOLBAR)
+        keys("ctrl+l", "sleep", 1)
         # On one processor the folder is read after Files started to wait.
         cpus = os.sched_getaffinity(0)
         for thread in os.listdir(f"/proc/{cli.window}/task"):
             os.sched_setaffinity(int(thread), {min(cpus)})
-        # Rejoin, Active terminal, Choose folder, then this project and the last.
-        keys("Home", "Down", "Down", "Down", "Down", "Return")
+        # Rejoin, Active terminal, Choose folder, the local session, then this
+        # project and the last.
+        keys(*["Down"] * 6, "Return")
         try:
             wait("Git at the choice", lambda: view()["folder"] == str(parts))
         except TimeoutError:

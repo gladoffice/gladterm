@@ -7,7 +7,7 @@ use crate::{
     theme::{Color, Theme},
 };
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle, Global,
+    Anchor, App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle, Global,
     KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString,
     Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point, prelude::*,
     px, rgb,
@@ -234,6 +234,28 @@ impl RenderOnce for Flyout {
     }
 }
 
+/// Place a menu below its control, or above it where more room is. It never
+/// covers the control, which stays in use.
+#[derive(IntoElement)]
+struct Beside {
+    panel: Panel,
+    control: Bounds<Pixels>,
+}
+
+impl RenderOnce for Beside {
+    fn render(self, w: &mut Window, _: &mut App) -> impl IntoElement {
+        let gap = px(4.);
+        let below = w.viewport_size().height - self.control.bottom();
+        let room = below.max(self.control.top()) - gap - MENU_MARGIN;
+        anchored()
+            .attach(self.control, Anchor::BottomLeft)
+            .anchor(Anchor::TopLeft)
+            .offset(point(px(0.), gap))
+            .snap_to_window_with_margin(MENU_MARGIN)
+            .child(div().flex().flex_col().max_h(room).child(self.panel))
+    }
+}
+
 /// Is the pointer on its way to a submenu? It may cross other rows diagonally.
 pub(crate) fn heading_to(menu: Bounds<Pixels>, from: Point<Pixels>, to: Point<Pixels>) -> bool {
     let edge = if from.x < menu.left() {
@@ -388,6 +410,22 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.last_mut().unwrap()
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Draw a line above the last row.
+    pub(crate) fn divide(&mut self) {
+        if let Some(item) = self.items.last_mut() {
+            item.divider = true;
+        }
+    }
+
+    /// Whether the arrow keys are in the list.
+    pub(crate) fn entered(&self) -> bool {
+        self.cursor.is_some()
+    }
+
     /// Submenus open one level deep.
     pub(crate) fn submenu(
         &mut self,
@@ -536,6 +574,32 @@ impl<C: Clone + 'static> Actions<C> {
             )
             .priority(4),
         )
+    }
+
+    /// A menu of a control that keeps the keyboard, such as a text field. A
+    /// click into the control does not close it.
+    pub(crate) fn render_beside<T: 'static>(
+        &self,
+        control: Bounds<Pixels>,
+        cx: &Context<T>,
+        apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
+    ) -> impl IntoElement + use<T, C> {
+        let panel = self
+            .panel("edit-menu", false, None, cx, apply)
+            .on_mouse_down_out(cx.listener(move |v, e: &MouseDownEvent, w, cx| {
+                if e.button != MouseButton::Left || !control.contains(&e.position) {
+                    apply(v, None, w, cx);
+                }
+            }));
+        deferred(Beside {
+            panel: Panel {
+                panel,
+                width: px(self.width),
+                scroll: self.scroll.clone(),
+            },
+            control,
+        })
+        .with_priority(4)
     }
 
     /// The rows alone, for a menu that belongs to a button. Long labels wrap,

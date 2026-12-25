@@ -17,12 +17,12 @@ def exercise(desktop, folder, backing):
     original.write_text("fn main() {}\n// remote_target\n")
     desktop.source.write_text("// remote_target\n")
     with desktop.project_window() as wid:
-        click(37, 103)
+        click(104, 143)
         wait(
             "mounted folder row",
-            lambda: screen().getpixel((43, 232)) == classic.TOOLBAR,
+            lambda: screen().getpixel((98, 285)) == classic.TOOLBAR,
         )
-        keys("End", "Return")
+        keys("Down", "End", "Return")
         # The host has a row of its own above the address.
         wait(
             "mounted project",

@@ -125,10 +125,13 @@ impl Navigation {
         let file_address = field("File path", String::new());
         // An automatic directory change must not overwrite an unfinished address.
         let typing = cx.observe(&address, |views, field, cx| {
-            if views.follow != Follow::Fixed
-                && !field.read(cx).composing()
-                && field.read(cx).text() != views.root.to_string_lossy()
-            {
+            let field = field.read(cx);
+            let (text, composing) = (field.text().to_owned(), field.composing());
+            if text == views.root.to_string_lossy() {
+                return;
+            }
+            views.path_typed(&text, cx);
+            if views.follow != Follow::Fixed && !composing {
                 views.cancel_navigation();
                 views.pin_directory(cx);
             }
@@ -208,12 +211,16 @@ impl Views {
         self.nav.address.read(cx).focus.is_focused(w)
     }
 
+    pub(super) fn address_focus(&self, cx: &App) -> gpui::FocusHandle {
+        self.nav.address.read(cx).focus.clone()
+    }
+
     pub(super) fn address_text<'a>(&self, cx: &'a App) -> &'a str {
         self.nav.address.read(cx).text()
     }
 
-    pub(crate) fn focus_address(&self, w: &mut Window, cx: &mut Context<Self>) {
-        w.focus(&self.nav.address.read(cx).focus.clone(), cx);
+    pub(super) fn focus_address(&self, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.address_focus(cx), cx);
         self.nav
             .address
             .update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
@@ -707,6 +714,7 @@ impl Views {
     fn set_folder(&mut self, root: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         if !visit.follows() {
             self.pin_directory(cx);
+            self.close_folders(cx);
         }
         self.menu = None;
         self.nav.history.record(&root, visit);
@@ -728,7 +736,7 @@ impl Views {
         }
         let key = k.key.as_str();
         if k.modifiers == Modifiers::secondary_key(cx) && key == "l" {
-            self.focus_address(w, cx);
+            self.open_folders(w, cx);
         } else if self.kind == Kind::Files
             && let Some((_, direction)) = [
                 ("Alt+Left", "left"),
@@ -740,8 +748,11 @@ impl Views {
         {
             self.step(direction, cx);
         } else if k.modifiers == Modifiers::default() && key == "escape" {
-            self.cancel_address(cx);
-            cx.emit(ReturnFocus);
+            // The key that closed the menu can still be held.
+            if !e.is_held {
+                self.cancel_address(cx);
+                cx.emit(ReturnFocus);
+            }
         } else if k.modifiers == Modifiers::default() && key == "enter" {
             if !e.is_held {
                 let path = typed(field.text(), &self.root.to_string_lossy());
@@ -784,6 +795,12 @@ impl Views {
             .min_w_0()
             .flex_1()
             .capture_key_down(cx.listener(Self::address_key))
+            // Before the field takes the keyboard.
+            .capture_any_mouse_down(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                if e.button == MouseButton::Left {
+                    v.show_folders(crate::button::keyboard(w, cx), cx);
+                }
+            }))
             .on_mouse_down_out(cx.listener(|v, _, w, cx| {
                 if !crate::tabs::input_menu::active(w, cx) {
                     v.drop_typed_address(cx);
@@ -841,7 +858,7 @@ impl Views {
             .folder_field(cx)
             .id("files-address")
             .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx));
-        row.child(self.project_line(address, ui, cx)).children(
+        row.child(self.folder_row(address, ui, cx)).children(
             self.file_status
                 .badge(&self.root, ui)
                 .map(|marks| marks.flex_shrink(1.).min_w_0().overflow_hidden()),

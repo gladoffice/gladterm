@@ -105,33 +105,25 @@ pub(crate) fn files(id: u64, cx: &App) -> Option<Entity<Views>> {
         .upgrade()
 }
 
-pub(super) fn choices(kind: Kind, source: &Entity<Views>, cx: &App) -> Vec<(u64, String, bool)> {
+/// The editors with their names, and whether they are in another window.
+pub(super) fn choices(source: &Entity<Views>, cx: &App) -> Vec<(u64, String, bool)> {
     let entries = panes(cx);
     let home = entries
         .iter()
         .find(|p| p.view.entity_id() == source.entity_id())
         .map(|p| p.window);
-    let mut choices: Vec<_> = entries.iter().filter(|p| p.kind == kind).collect();
+    let mut choices: Vec<_> = entries.iter().filter(|p| p.kind == Kind::Editor).collect();
     choices.sort_by_key(|p| p.number);
     let multiple = choices.len() > 1;
     choices
         .into_iter()
         .filter_map(|p| {
             let view = p.view.upgrade()?;
-            let mut title = if kind == Kind::Files {
-                tr("Files")
-            } else {
-                tr("Editor")
-            }
-            .to_owned();
+            let mut title = tr("Editor").to_owned();
             if multiple {
                 title.push_str(&format!(" {}", p.number));
             }
-            let view = view.read(cx);
-            if kind == Kind::Files {
-                title.push_str(" · ");
-                title.push_str(&super::display_path(view.root()));
-            } else if let Some(file) = view.file() {
+            if let Some(file) = view.read(cx).file() {
                 title.push_str(" · ");
                 title.push_str(&super::filename(file));
             }

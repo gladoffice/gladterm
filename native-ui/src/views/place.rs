@@ -1,6 +1,6 @@
 //! Which computer the folder of Files or Git is on. A terminal of another host
 //! can be in front, so the panes name their own place.
-use super::{Kind, Views, tr};
+use super::{Kind, Views};
 use crate::platform::ssh::mounts::{self, Mount};
 use gpui::{AppContext, Context, Task};
 use std::path::{Path, PathBuf};
@@ -9,7 +9,6 @@ pub(super) struct Place {
     root: PathBuf,
     /// The host of the mounted remote folder that contains the root.
     mount: Option<String>,
-    known: bool,
     /// A mount may have come or gone since.
     stale: bool,
     find: Option<Task<()>>,
@@ -31,27 +30,25 @@ impl Views {
             return;
         }
         let last = self.place.take().filter(|place| place.root == self.root);
-        let (mount, known) = match last {
+        let mount = match last {
             Some(place) if place.find.is_some() || !place.stale => {
                 self.place = Some(place);
                 return;
             }
-            Some(place) => (place.mount, place.known),
-            None => (None, false),
+            Some(place) => place.mount,
+            None => None,
         };
         let root = self.root.clone();
         let job = cx.background_spawn(async move { host(mounts::folders(), &root) });
         self.place = Some(Place {
             root: self.root.clone(),
             mount,
-            known,
             stale: false,
             find: Some(cx.spawn(async move |this, cx| {
                 let mount = job.await;
                 let _ = this.update(cx, |v, cx| {
                     if let Some(place) = &mut v.place {
                         place.find = None;
-                        place.known = true;
                         place.mount = mount;
                         cx.notify();
                     }
@@ -66,14 +63,9 @@ impl Views {
         }
     }
 
-    pub(super) fn remote(&self) -> bool {
-        self.place.as_ref().is_some_and(|p| p.mount.is_some())
-    }
-
-    /// The computer, once it is known.
-    pub(super) fn place(&self) -> Option<&str> {
-        let place = self.place.as_ref().filter(|place| place.known)?;
-        Some(place.mount.as_deref().unwrap_or(tr("This computer")))
+    /// The other computer that has the folder.
+    pub(super) fn host(&self) -> Option<&str> {
+        self.place.as_ref()?.mount.as_deref()
     }
 }
 

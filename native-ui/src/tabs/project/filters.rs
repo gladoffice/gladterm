@@ -348,8 +348,8 @@ impl SearchWindow {
         true
     }
 
-    /// Tab goes through the fields and filters of a conversation search.
-    pub(super) fn filter_tab(
+    /// Tab goes through the fields and filters, and through the folder button.
+    pub(super) fn next_stop(
         &self,
         e: &KeyDownEvent,
         w: &mut Window,
@@ -362,18 +362,28 @@ impl SearchWindow {
         let back = modifiers == Modifiers::shift();
         if e.keystroke.key != "tab"
             || !(back || modifiers == Modifiers::default())
-            || !p.has_filters()
+            || p.anchored()
             || p.detail.is_some()
+            || p.review.is_some()
+            || p.confirm_index
             || p.composing(cx)
         {
             return false;
         }
         let field = |field: &Entity<Draft>| field.read(cx).focus.clone();
         let all = p.current.is_none();
+        let history = p.scope == Scope::History;
         let mut stops = vec![field(&p.input)];
+        if !history {
+            stops.extend((p.scope == Scope::Contents && p.replace).then(|| field(&p.replacement)));
+            stops.push(field(&p.glob));
+        }
+        stops.extend(p.can_choose_place().then(|| p.source.clone()));
         stops.extend(p.in_folder().then(|| field(&p.folder)));
-        stops.extend(p.bar.buttons.iter().skip(usize::from(!all)).cloned());
-        stops.extend(all.then(|| field(&p.bar.session)));
+        if history {
+            stops.extend(p.bar.buttons.iter().skip(usize::from(!all)).cloned());
+            stops.extend(all.then(|| field(&p.bar.session)));
+        }
         let next = match stops.iter().position(|stop| stop.is_focused(w)) {
             Some(at) if back => (at + stops.len() - 1) % stops.len(),
             Some(at) => (at + 1) % stops.len(),
@@ -384,10 +394,10 @@ impl SearchWindow {
         true
     }
 
-    /// Enter and Space press the filter that has the keyboard.
+    /// Enter and Space press the button that has the keyboard.
     pub(super) fn on_filter(&self, e: &KeyDownEvent, w: &Window) -> bool {
         matches!(&self.section, Section::Project(p)
-            if p.bar.buttons.iter().any(|button| button.is_focused(w)))
+            if p.bar.buttons.iter().chain([&p.source]).any(|button| button.is_focused(w)))
             && e.keystroke.modifiers == Modifiers::default()
             && matches!(e.keystroke.key.as_str(), "enter" | "space")
     }

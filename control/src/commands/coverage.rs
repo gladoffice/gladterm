@@ -13,7 +13,7 @@ const MENUS: &[(&str, &str, &str)] = &[
     ("close", "tabs.rs", "Close"),
     ("files", "views/browser.rs", "Action"),
     ("editor", "views/edit/context.rs", "Command"),
-    ("search", "tabs/project/location.rs", "Place"),
+    ("folder", "views/project.rs", "Choice"),
     ("filter", "tabs/project/filters.rs", "Choice"),
 ];
 

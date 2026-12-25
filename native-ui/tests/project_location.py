@@ -1,6 +1,8 @@
 """Use active and detached PTY folders for project files and local conversations."""
 
+import json
 import os
+import subprocess as sp
 from pathlib import Path
 
 from crash import window
@@ -35,6 +37,14 @@ def exercise():
         keys("ctrl+l", "ctrl+c", "Return")
         return clipboard() == str(folder)
 
+    def choose(row):
+        keys("alt+Down", "sleep", 0.6)  # The service lists its sessions.
+        keys(*["Down"] * row, "Return")
+
+    def searches_all():
+        saved = home / ".local/state/gladterm/search.json"
+        return json.loads(saved.read_text())["conversations"]["all"]
+
     bash = ["--", "/bin/bash", "--noprofile", "--norc", "-i"]
     with (
         local_service() as api,
@@ -45,7 +55,8 @@ def exercise():
         title(wid, "File")
         keys("ctrl+l")
         paste(str(moved))
-        keys("Return", "alt+Down", "Home", "Down", "Return")
+        keys("Return")
+        choose(1)
         wait("active terminal folder", lambda: at(active))
         find("folder_target", active / "test.rs")
 
@@ -65,7 +76,7 @@ def exercise():
             rows=40,
         )
         assert shell["id"] == 2
-        keys("alt+Down", "Home", "Down", "Down", "Down", "Return")
+        choose(4)  # After the active terminal, Choose folder and Session 1.
         wait("detached terminal folder", lambda: at(detached))
         find("folder_target", detached / "test.rs")
         (home / "change").touch()
@@ -82,7 +93,7 @@ def exercise():
 
         keys("ctrl+alt+a")
         title(wid, "AI conversations")
-        keys("alt+Down", "Home", "Down", "Down", "Down", "Down", "Return")
+        choose(5)  # All is the first row here.
         wait("session folder with no tabs", lambda: at(moved))
         keys("ctrl+a")
         paste("conversation in")
@@ -99,6 +110,32 @@ def exercise():
         keys("ctrl+Tab")
         title(wid, "AI conversations")
         wait("remembered folder", lambda: at(active))
+
+        # All takes the place of the path. Its row clears it, and so does Ctrl+L.
+        for leave in (lambda: choose(1), lambda: keys("ctrl+l", "Return")):
+            choose(1)
+            wait("all projects", searches_all)
+            leave()
+            wait("one folder again", lambda: not searches_all())
+            wait("the last folder", lambda: at(active))
+
+        # The checked session stays in its folder.
+        choose(5)
+        wait("followed again", lambda: at(moved))
+        choose(5)
+        (home / "later").mkdir()
+        command = (
+            CLI[0],
+            "terminal",
+            "send",
+            "cd ~/later",
+            "--enter",
+            "--session",
+            "2",
+        )
+        sp.run(command, check=True, timeout=30)
+        keys("sleep", 2)
+        assert at(moved), "the folder still follows the session"
         assert not any(s["controlled"] for s in api.call("list")["sessions"])
 
 

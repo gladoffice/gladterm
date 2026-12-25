@@ -1,4 +1,4 @@
-"""Use the menus at the end of the Files and Editor toolbars."""
+"""Use the tools of the Files toolbar and the menu of the Editor."""
 
 import os
 import subprocess as sp
@@ -13,6 +13,7 @@ from builtin_views import (
     file_visible,
     hex_address,
     open_row,
+    src_folder,
     text_at,
 )
 from editor import check_draft, clipboard, keys
@@ -20,57 +21,32 @@ from file_browser import address, choose
 from flow import click, count, screen, wait, x
 from PIL import Image
 
-FILES, EDITOR = (231, 103), (920, 110)
-# The padding at the right edge of each popup, beside its rows.
-FILES_POPUP, EDITOR_POPUP = (241, 150), (929, 180)
-
-
-def hover(button):
-    x("mousemove", *button)
+COPY_TREE, COLLAPSE, EDITOR = (78, 103), (231, 103), (920, 110)
+# The padding at the right edge of the popup, beside its rows.
+EDITOR_POPUP = (929, 180)
 
 
 def shown(popup):
     return screen().getpixel(popup) == classic.TOOLBAR
 
 
-def tree_text():
-    return "hello/\n└── src/\n    ├── main.rs\n    └── z.bin"
-
-
 class PaneMenus(ProjectDesktop):
-    def test_hover_copies_the_tree_without_taking_the_keyboard(self):
+    def test_toolbar_copies_the_tree_and_collapses_it(self):
         Path(".gitignore").write_text("target/\n")
         Path("target").mkdir()
         Path("target/app").touch()
         expected = "hello/\n├── src/\n│   ├── main.rs\n│   └── z.bin\n└── .gitignore"
         with self.project_window():
-            click(380, 380)
-            hover(FILES)
-            wait("Files menu", lambda: shown(FILES_POPUP))
-            # Leave the button diagonally and stay in the popup.
-            x("mousemove", 215, 119, "mousemove", 150, 140, "sleep", 0.5)
-            self.assertTrue(shown(FILES_POPUP))
-            x("click", 1, "mousemove", 1200, 980)
+            click(*COPY_TREE)
             wait("copied tree", lambda: clipboard() == expected)
             wait("notice above the tree", lambda: text_at((12, 170, 200, 190)))
-            hover(FILES)
-            wait("Files menu again", lambda: shown(FILES_POPUP))
-            x("mousemove", 480, 395)
-            wait("menu closed on leaving", lambda: not shown(FILES_POPUP))
-            # The next key belongs to the terminal, see project_window.
-
-    def test_keyboard_opens_moves_and_closes_the_files_menu(self):
-        with self.project_window():
-            keys("alt+m")
-            wait("Files menu", lambda: shown(FILES_POPUP))
-            keys("Escape")
-            wait("closed by Escape", lambda: not shown(FILES_POPUP))
-            keys("alt+m", "Down", "Return")
-            wait("copied tree", lambda: clipboard() == tree_text())
-            keys("alt+m", "Down", "Down", "Return")
-            wait("collapsed", lambda: not file_visible(2))
-            keys("alt+m", "Down", "Return")
-            wait("still collapsed", lambda: clipboard() == tree_text())
+            click(*COLLAPSE)
+            wait("collapsed", lambda: not file_visible(4))
+            # The copy also covers folders that are closed.
+            address("src")
+            wait("src as the root", lambda: not src_folder())
+            click(*COPY_TREE)
+            wait("copied src", lambda: clipboard() == "src/\n├── main.rs\n└── z.bin")
             click(370, 340)
 
     def test_a_menu_stays_free_of_the_tooltip_of_its_button(self):

@@ -19,6 +19,7 @@ from builtin_views import (
     src_folder,
     text_at,
 )
+from cli import Cli
 from crash import title, window
 from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
@@ -100,10 +101,25 @@ def address(path):
     keys("Return")
 
 
-def follow(y):
+def folders():
+    click(104, 143)  # The button before the path.
+
+
+def follow(number):
+    folders()
     # Sessions join the open menu once the service has listed them.
-    wait("session in the menu", lambda: text_at((54, y - 6, 116, y + 8)))
-    click(62, y)
+    y = 285 + 32 * (number - 1)
+    wait("session in the menu", lambda: screen().getpixel((98, y)) == classic.TOOLBAR)
+    click(150, y)
+
+
+def files_view(wid):
+    return Cli(None, wid).json("file", "views")["views"][0]
+
+
+def follow_active():
+    folders()
+    keys("Down", "Return")
 
 
 class FileBrowser(ProjectDesktop):
@@ -169,6 +185,7 @@ class FileBrowser(ProjectDesktop):
             ]:
                 end = screen().crop(area)
                 click(area[0] + 12, y)
+                # The menu of folders leaves these keys to the path.
                 keys("Home")
                 wait(
                     "Home reveals the path prefix",
@@ -538,6 +555,32 @@ class FileBrowser(ProjectDesktop):
             copy_path(1, self.source.resolve())
             click(370, 340)
 
+    def test_the_path_opens_the_menu_and_typing_closes_it(self):
+        def shown():
+            return screen().getpixel((300, 181)) == classic.TOOLBAR
+
+        with self.project_window():
+            click(180, 143)
+            wait("menu below the path", shown)
+            click(150, 143)  # Only moves the caret.
+            x("sleep", 0.3)
+            self.assertTrue(shown())
+            keys("ctrl+a", "ctrl+c")
+            wait("copied path", lambda: clipboard() == str(Path.cwd()))
+            self.assertTrue(shown())
+            keys("Down", "Escape")
+            wait("closed by Escape", lambda: not shown())
+            keys("ctrl+a", "ctrl+c")
+            wait("the path stays", lambda: clipboard() == str(Path.cwd()))
+            keys("ctrl+l")
+            wait("menu of the shortcut", shown)
+            x("type", "src")
+            wait("closed by typing", lambda: not shown())
+            keys("Return")
+            wait("typed folder", lambda: not src_folder())
+            copy_path(0, self.source.resolve())
+            click(370, 340)
+
     def test_enter_home_path_back_forward_up(self):
         # A sibling outside the initial tree, with spaces and non-ASCII text.
         sibling = Path.cwd().parent / "另一个 project"
@@ -699,13 +742,15 @@ class FileBrowser(ProjectDesktop):
             )
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
-            click(37, 103)
-            follow(182)  # Session 1
+            follow(1)
             wait("show background tab files", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             title(wid, "Session 2")
-            click(37, 103)
-            click(62, 152)  # Active terminal in this window
+            # The same row again stays in the folder.
+            follow(1)
+            pinned = {"follow": "fixed", "folder": str(self.source.parent.resolve())}
+            wait("fixed folder", lambda: files_view(wid).items() >= pinned.items())
+            follow_active()
             wait(
                 "switch to current folder", lambda: src_folder() and not file_visible(1)
             )
@@ -722,7 +767,7 @@ class FileBrowser(ProjectDesktop):
             x("windowraise", wid, "windowfocus", wid)
 
         def at(folder):
-            keys("ctrl+l", "ctrl+a", "ctrl+c")
+            keys("ctrl+l", "ctrl+a", "ctrl+c", "Escape")
             return clipboard() == str(folder)
 
         with local_service() as api, window(cli=[CLI[0], "open", *bash]) as files:
@@ -732,8 +777,7 @@ class FileBrowser(ProjectDesktop):
             with window(cli=[CLI[0], "open", "--cd", root / "src", *bash]) as other:
                 title(other, "Session 2")
                 focus(files)
-                click(37, 103)
-                follow(218)  # Session 2 has a controller in a separate process.
+                follow(2)  # It has a controller in a separate process.
                 wait("follow the other window", lambda: at(root / "src"))
                 focus(other)
                 x("type", "cd ..")
@@ -756,12 +800,10 @@ class FileBrowser(ProjectDesktop):
             )
             self.assertEqual(int(sid), 3)
             focus(files)
-            click(37, 103)
-            follow(250)  # A session started after the first menu opened.
+            follow(3)  # It started after the first menu opened.
             wait("follow a shell without a tab", lambda: at(background))
             self.assertEqual(controllers(), {1: True, 2: False, 3: False})
-            click(37, 103)
-            click(62, 152)  # Active terminal in this window
+            follow_active()
             wait("restore this window's folder", lambda: at(root))
 
     def test_change_folder_rebuilds_an_empty_wrapped_prompt(self):
@@ -847,8 +889,7 @@ class FileBrowser(ProjectDesktop):
             keys("Return")
             wait("shell changed directory", lambda: f"\n{Path.cwd()}/src\n" in output())
             copy_path(0, Path.cwd() / "src")  # Fixed until the user enables follow.
-            click(37, 103)
-            click(62, 152)  # Active terminal in this window
+            follow_active()
             wait("follow Bash into src", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             click(370, 340)

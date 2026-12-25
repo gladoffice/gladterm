@@ -39,7 +39,6 @@ use super::platform::transcript;
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
-pub(crate) use panel::entry_name;
 use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
 pub(crate) use titles::{session_name, session_title};

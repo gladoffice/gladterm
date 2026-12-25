@@ -451,7 +451,7 @@ commands! {
         Window "window" Layout on Window focus -> super::Nothing, covers [
             "terminal.search_window", "file.search", "history.search",
             "commands.open", "help.open",
-            "menu.search.Conversation", "menu.search.All", "menu.search.Folder",
+            "menu.folder.Conversation", "menu.folder.All",
         ] {
             /// Text to find. Default: keep the current text.
             query: Option<String> = "QUERY",

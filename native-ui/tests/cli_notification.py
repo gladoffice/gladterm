@@ -10,7 +10,17 @@ from queue import Empty, Queue
 from threading import Thread
 
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
-from flow import ROOT, capture, click, screen, visible_windows, wait, x
+from flow import (
+    ROOT,
+    capture,
+    click_in,
+    inbox_window,
+    return_to_main,
+    visible_windows,
+    wait,
+    window_name,
+    x,
+)
 from tools import BUS
 
 DESKTOP = HOME / "desktop"
@@ -111,26 +121,32 @@ def permission(cli, agent):
     wait("withdrawn", lambda: shown["id"] in WITHDRAWN)
 
 
+def inboxes(cli):
+    windows = visible_windows(cli.wid)
+    return [w for w in windows if window_name(w) == "GladTerm · Inbox"]
+
+
 def inbox_of_another_window(cli):
-    """The button in the title bar finds the Inbox that was shown last."""
-
-    def found(window):
-        rows = cli.json("dock", "list", "--window", window)["views"]
-        return [row["visible"] for row in rows if row["name"] == "inbox"]
-
-    cli.json("dock", "show", "files")
-    assert found(cli.window) == [False], "Files covers Inbox"
+    """Each main window opens an Inbox window of its own."""
     second = cli.json("window", "new", "--window", cli.window)["window"]
     child = wait(
         "second window",
         lambda: next((v for v in visible_windows(cli.wid) if v != cli.wid), None),
     )
-    x("windowmove", child, 0, 0, "windowraise", child, "windowfocus", child)
-    wait(
-        "Inbox button",
-        lambda: screen().crop((358, 16, 379, 37)).getextrema()[1][1] > 110,
-    )
-    # Xvfb has no window manager. Look for the request to activate the window.
+    for window in cli.window, second, second:
+        cli.text("notification", "open", "--window", window)
+    wait("two Inbox windows", lambda: len(inboxes(cli)) == 2)
+    x("sleep", 0.5)
+    assert len(inboxes(cli)) == 2
+    for window in inboxes(cli):
+        x("windowfocus", "--sync", window, "key", "Escape")
+    wait("no Inbox window", lambda: not inboxes(cli))
+    x("windowfocus", "--sync", child)
+
+
+@contextmanager
+def raises(wid):
+    """Xvfb has no window manager. Look for the request to activate the window."""
     log = HOME / "requests"
     with (
         log.open("w") as out,
@@ -140,15 +156,11 @@ def inbox_of_another_window(cli):
     ):
         try:
             x("sleep", 0.5)
-            click(368, 26)
-            wait("Inbox in front", lambda: found(cli.window) == [True])
-            wanted = (
-                rf"ClientMessage .* window {int(cli.wid):#x},\n.*_NET_ACTIVE_WINDOW"
-            )
+            yield
+            wanted = rf"ClientMessage .* window {int(wid):#x},\n.*_NET_ACTIVE_WINDOW"
             wait("window activated", lambda: re.search(wanted, log.read_text()))
         finally:
             requests.terminate()
-    assert found(second) == []
 
 
 def exercise(cli):
@@ -255,31 +267,36 @@ def exercise(cli):
 
     wait("alert without an open Inbox", asked)
 
-    # A click in the Inbox selects the pane.
+    # A click in the Inbox selects the pane in the main window. The Inbox stays.
     cli.text("notification", "show", "Look here", "--pane", first, "--urgency", "low")
-    x("key", "ctrl+shift+m")
-    cli.text("dock", "resize", "left", "--size", 300)
+    cli.text("notification", "open", "--focus")
+    child = inbox_window(cli.wid)
     x("sleep", 1)
     look, alert = inbox("--unread")
     assert (look["title"], alert["session"]) == ("Look here", asking), "still unread"
     assert cli.active() == second
     capture("inbox-message")
-    click(90, 150)
-    wait("pane of the message", lambda: cli.active() == first)
+    with raises(cli.wid):
+        click_in(child, 100, 90)
+        wait("pane of the message", lambda: cli.active() == first)
+    assert inboxes(cli) == [child]
     assert [entry["id"] for entry in inbox("--unread")] == [alert["id"]]
     assert inbox()[0]["id"] == look["id"], "the entry stays"
 
     # The button of a row removes it and opens nothing.
     cli.text("cli", "activate-pane", "--pane-id", second)
-    click(276, 145)
+    click_in(child, 532, 82)
     wait("one entry left", lambda: [e["id"] for e in inbox()] == [alert["id"]])
     assert cli.active() == second and not inbox()[0]["read"]
 
-    # A held Delete removes one row. The rows stand behind both buttons.
+    # A held Delete removes one row. Down starts at the first one.
     for name in ("One", "Two", "Three"):
         cli.text("notification", "show", name, "--urgency", "low")
-    x("key", "ctrl+shift+m", "ctrl+shift+m", "sleep", 0.5)
-    x("key", "Down", "Down", "Down")
+    x("windowfocus", "--sync", child, "key", "Escape")
+    return_to_main(cli.wid)
+    x("key", "ctrl+shift+m")
+    inbox_window(cli.wid)
+    x("key", "Down")
     x("keydown", "Delete", "sleep", 1.5, "keyup", "Delete")
     kept = [entry["title"] for entry in inbox()]
     assert kept[:2] == ["Two", "One"] and len(kept) == 3, kept
@@ -290,6 +307,8 @@ def exercise(cli):
     x("sleep", 0.5)
     for pane in (first, second):
         assert "leaked" not in cli.text("terminal", "read", "--pane", pane)
+    x("key", "Escape")
+    return_to_main(cli.wid)
     inbox_of_another_window(cli)
     permission(cli, agent)
 

@@ -928,7 +928,7 @@ impl SettingsWindow {
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.merge_disk(cx.global::<Preferences>())?;
-                p.library.stage(&mut p.options)?;
+                p.library.stage(&mut p.options);
                 saved::store(&p.options, &mut p.library, &mut p.icon_library)
             }) {
                 p.error = Some(e.to_string());
@@ -1160,7 +1160,7 @@ impl SettingsWindow {
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
         if acp {
-            if self.acp_key(key, mods, w, cx) {
+            if !self.stop_key(e, w, cx) && self.acp_key(key, mods, w, cx) {
                 cx.stop_propagation();
             }
             return;
@@ -1285,6 +1285,11 @@ pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Di
 
 fn row() -> Div {
     div().flex().flex_none().items_center().gap_2()
+}
+
+/// A row whose items go to the next line where the page is too narrow for them.
+fn wrapping() -> Div {
+    row().flex_initial().min_w_0().flex_wrap()
 }
 
 fn choice(cx: &App, ui: UiColors, label: &'static str, selected: bool) -> Stateful<Div> {
@@ -1701,11 +1706,8 @@ impl Editor {
         self.menu = None;
         match menu {
             Menu::Theme(l) => {
-                if l == Layer::Terminal
-                    && let Err(e) = self.library.preserve_editor(&mut self.options)
-                {
-                    self.error = Some(e.to_string());
-                    return;
+                if l == Layer::Terminal {
+                    self.library.preserve_editor(&mut self.options);
                 }
                 let id = self.theme_id(l, index);
                 if let Err(e) = self.options.select_family(l, &id, &self.library) {
@@ -1991,8 +1993,7 @@ impl Editor {
             Widget::Button if c == Control::ScreenshotFolder => {
                 let folder = &self.options.screenshot_folder;
                 let choose = tr("Choose folder…");
-                row()
-                    .flex_wrap()
+                wrapping()
                     .child(label(cx, ui, name))
                     .child(div().min_w_0().truncate().text_color(rgb(ui.muted)).child(
                         if folder.is_empty() {
@@ -2009,8 +2010,7 @@ impl Editor {
             }
             Widget::Button if c == Control::CheckNow => {
                 let updates = cx.global::<Updates>();
-                row()
-                    .flex_wrap()
+                wrapping()
                     .child(self.command(c, button(cx, ui, name), cx))
                     .when_some(updates.message(), |s, text| {
                         s.child(
@@ -2040,8 +2040,7 @@ impl Editor {
                     if handing { tr("Restarting…") } else { name },
                 ))
             }
-            Widget::Button => row()
-                .flex_wrap()
+            Widget::Button => wrapping()
                 .child(self.command(c, button(cx, ui, name), cx))
                 .when_some(
                     self.service_note.filter(|_| c == Control::RestartService),
@@ -2082,8 +2081,7 @@ impl Editor {
                 } else {
                     spec.options.iter().map(|s| tr(s)).collect()
                 };
-                row()
-                    .flex_wrap()
+                wrapping()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                     .children(
                         self.choices(c, names, cx).into_iter().map(|s| {
@@ -2143,7 +2141,11 @@ impl Editor {
             let content = if group.preview {
                 div()
                     .font(Face::Interface.font(&self.options))
-                    .when(page == Page::Appearance, |s| s.child(self.color_tools(cx)))
+                    .when(page == Page::Appearance, |s| {
+                        // Below the tools, so that they do not move during an edit.
+                        s.child(self.color_tools(cx))
+                            .children(self.custom_notes(cx))
+                    })
                     .child(self.preview(page == Page::Appearance, cx))
             } else if group.divider {
                 divider(ui).my_2()

@@ -9,15 +9,15 @@
 }
 #tour .screen {
   color-scheme: dark;
-  --paper: light-dark(#ffffff, #1b1b1b);
+  --paper: light-dark(#f5f6f7, #1b1b1b);
   --text: light-dark(#1a2736, #d5dfeb);
-  --toolbar: light-dark(#e9ecef, #303030);
-  --status: light-dark(#f3f4f6, #252526);
-  --control: light-dark(#dce0e5, #3d3d3d);
-  --edge: light-dark(#d5d7da, #3d3d3e);
+  --toolbar: light-dark(#e1e4e8, #303030);
+  --status: light-dark(#ebedf0, #252526);
+  --control: light-dark(#d3d7dd, #3d3d3d);
+  --edge: light-dark(#cccfd4, #3d3d3e);
   --muted: light-dark(#555a60, #a8a8a8);
-  --accent: light-dark(#405773, #a6c9f5);
-  --chosen: light-dark(#cfd4db, #3e454f);
+  --accent: light-dark(#0a588f, #91daff);
+  --chosen: light-dark(#becfdc, #3a4951);
   --warm: light-dark(#a54b1e, #e78459);
   --gold: light-dark(#864700, #ffca60);
   --green: light-dark(#10734b, #69d39b);
@@ -299,20 +299,9 @@
     height: 100%;
   }
   .pane-head [data-side] {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
     border-radius: 0;
     height: 100%;
-    padding: 0 0.42em;
-  }
-  /* A long name of the last tab gives way first, then the others do. */
-  .pane-head [data-side] {
-    flex-shrink: 1;
-    min-width: 1.6em;
-  }
-  .pane-head [data-side]:last-child {
-    flex-shrink: 1000;
+    padding: 0 0.6em;
   }
   .pane-head [data-side][aria-pressed='true'] {
     color: var(--text);
@@ -460,8 +449,7 @@
     line-height: 1.35;
     text-align: center;
   }
-  .git,
-  .inbox {
+  .git {
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -506,19 +494,6 @@
   .worktree button {
     color: var(--gold);
     white-space: pre;
-  }
-  .inbox > button {
-    display: grid;
-    justify-content: start;
-    justify-items: start;
-    gap: 0.2em;
-    width: calc(100% - 1em);
-    margin: 0 0.5em;
-    padding: 0.5em;
-    background: var(--status);
-  }
-  .inbox > button small {
-    color: var(--green);
   }
   .tree button > svg {
     color: var(--muted);
@@ -865,10 +840,14 @@
     border-radius: 10px;
     box-shadow: 0 10px 38px #0007;
   }
-  .picker input {
+  .picker input,
+  .picker strong {
     flex: 1;
     padding: 0.55em;
     border-radius: 5px;
+  }
+  .picker strong {
+    font-size: 1em;
   }
   .matches {
     max-height: 17em;
@@ -896,7 +875,6 @@
 }
 @media (max-width: 1020px) {
   #tour .screen {
-    /* Keep the names of all four docks readable. */
     --files: 30%;
     --editor: 29%;
     .agent-status {

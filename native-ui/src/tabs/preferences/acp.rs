@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     agents::{self, Agent},
+    button::reach,
     tabs::launcher::acp,
 };
 use anyhow::{Result, ensure};
@@ -18,6 +19,8 @@ pub(super) struct Form {
     error: bool,
     check: Option<Task<()>>,
     highlighted: Option<usize>,
+    /// The keyboard is on the current row of the list.
+    list: gpui::FocusHandle,
     scroll: gpui::ScrollHandle,
 }
 
@@ -42,6 +45,7 @@ impl Form {
         .map(|(name, hint, value)| {
             cx.new(|cx| {
                 let mut field = Draft::field(name, hint, cx);
+                field.focus = field.focus.tab_stop(true);
                 field.single_line = name != "SVG";
                 if !field.single_line {
                     field.configure(
@@ -95,6 +99,7 @@ impl Form {
             notice: failed.unwrap_or_default(),
             check: None,
             highlighted: None,
+            list: cx.focus_handle().tab_stop(true),
             scroll: Default::default(),
         };
         form.saved = form.values(cx);
@@ -114,6 +119,16 @@ impl Form {
 
     pub(super) fn edited(&self, cx: &App) -> bool {
         self.values(cx) != self.saved
+    }
+
+    /// The row that the arrow keys start from.
+    fn current(&self) -> usize {
+        let selected = || {
+            acp::entries()
+                .iter()
+                .position(|a| Some(&a.id) == self.selected.as_ref())
+        };
+        self.highlighted.or_else(selected).unwrap_or(0)
     }
 
     fn values(&self, cx: &App) -> [String; 5] {
@@ -184,6 +199,7 @@ impl Form {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
+        let current = self.current();
         for (i, agent) in acp::entries().into_iter().enumerate() {
             let id = agent.id.clone();
             let selected = self.selected.as_deref() == Some(&id);
@@ -211,7 +227,10 @@ impl Form {
                     )
                     .child(div().flex_1().min_w_0().truncate().child(agent.name))
                     .when(custom, |s| s.child(crate::icon!("check", 14.)))
-                    .on_click(cx.listener(move |t, _, w, cx| t.open_acp(Some(id.clone()), w, cx))),
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |t, _, w, cx| t.open_acp(Some(id.clone()), w, cx)))
+                    // The list is one stop. The arrow keys choose in it.
+                    .when(i == current, |s| reach(s).track_focus(&self.list)),
             );
         }
         let block = |i: usize, title: &str| {
@@ -409,6 +428,11 @@ impl SettingsWindow {
 }
 
 impl Editor {
+    pub(in crate::tabs) fn in_agent_field(&self, w: &Window, cx: &App) -> bool {
+        let mut fields = self.acp.iter().flat_map(|form| &form.fields);
+        fields.any(|field| field.read(cx).focus.is_focused(w))
+    }
+
     pub(in crate::tabs) fn reveal_agent(&mut self, i: usize) {
         if let Some(form) = self.acp.as_mut() {
             form.highlighted = Some(i);
@@ -561,14 +585,17 @@ impl SettingsWindow {
             "s" if main => self.save_acp(w, cx),
             "enter" if main => self.check_acp(cx),
             "n" if main => self.open_acp(None, w, cx),
-            "tab" => {
-                let at = f
-                    .fields
-                    .iter()
-                    .position(|v| v.read(cx).focus.is_focused(w))
-                    .unwrap_or(0);
-                let next = (at + if mods.shift { 4 } else { 1 }) % 5;
-                w.focus(&f.fields[next].read(cx).focus.clone(), cx);
+            "up" | "down" if mods == Modifiers::default() && f.list.is_focused(w) => {
+                let last = acp::entries().len().saturating_sub(1);
+                let at = f.current();
+                let next = if key == "up" {
+                    at.saturating_sub(1)
+                } else {
+                    (at + 1).min(last)
+                };
+                f.highlighted = Some(next);
+                f.scroll.scroll_to_item(next);
+                cx.notify();
             }
             _ => return false,
         }

@@ -118,7 +118,7 @@ catalog! {
         Promote "pane.to_tab" "Move pane to new tab" "Move the selected view to its own tab without closing it." [];
     }
     "Sessions" => {
-        Inbox "session.inbox" "Inbox" "Show or hide notifications for this host." ["ctrl-shift-m"];
+        Inbox "session.inbox" "Inbox" "Open or close the Inbox window." ["ctrl-shift-m"];
         Sessions "session.list" "Sessions" "Browse sessions by project, monitor agents and manage connections." ["ctrl-shift-o"];
         Hosts "host.connect" "Connect to host" "Choose an SSH destination or return to this machine." ["ctrl-shift-h"];
         Claude "chat.claude" "New Claude Code" "Launch the original Claude Code with its local event adapter." ["ctrl-shift-a"];

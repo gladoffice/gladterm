@@ -826,9 +826,35 @@ fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use serde_json::Value;
+
+    /// Text with the paths of this system: `/work/a` is `C:\work\a` on Windows.
+    pub fn native(text: &str) -> String {
+        if !cfg!(windows) {
+            return text.to_owned();
+        }
+        let words = text.split_inclusive([' ', '\n', '`']);
+        let words = words.map(|word| match word.split('/').next() {
+            Some("") if word.starts_with("/work") => format!("C:{}", word.replace('/', "\\")),
+            Some("src") => word.replace('/', "\\"),
+            _ => word.to_owned(),
+        });
+        words.collect()
+    }
+
+    /// What a program on this system records.
+    pub fn recorded(value: Value) -> Value {
+        match value {
+            Value::String(text) => native(&text).into(),
+            Value::Array(items) => items.into_iter().map(recorded).collect(),
+            Value::Object(map) => map.into_iter().map(|(k, v)| (k, recorded(v))).collect(),
+            _ => value,
+        }
+    }
 
     /// `{…}` is inverse and `<…>` has a color of its own. Rows end with a blank.
     pub fn frame(cols: usize, text: &str) -> Frame {
+        let text = &native(text);
         let line = |text: &str| -> Vec<Run> {
             let mut runs = Vec::new();
             let mut column = 0;

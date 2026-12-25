@@ -56,19 +56,16 @@ impl Side {
         match (self, active) {
             (Self::Left, Some(Item::Sessions(_))) => 380.,
             (Self::Left | Self::Right, Some(Item::Builtin(Kind::Editor | Kind::Git, _))) => 460.,
-            (Self::Left, Some(Item::Inbox)) => 304.,
             (Self::Right, _) => 360.,
             (Self::Left, _) => 252.,
             (Self::Bottom, _) => 260.,
         }
     }
 }
-#[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(from = "StoredItem")]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize)]
 pub(super) enum Item {
     #[serde(rename = "SessionPane")]
     Sessions(u64),
-    Inbox,
     #[serde(rename = "Tool")]
     Builtin(Kind, u64),
     #[serde(skip)]
@@ -83,21 +80,33 @@ pub(super) enum Item {
 enum StoredItem {
     Sessions,
     Builtin(Kind),
+    /// A pane until 1.0.0-alpha.1. A layout opens without it.
     Inbox,
     SessionPane(u64),
     Tool(Kind, u64),
 }
 
-impl From<StoredItem> for Item {
-    fn from(item: StoredItem) -> Self {
-        match item {
-            StoredItem::Sessions => Self::Sessions(0),
-            StoredItem::Builtin(k) => Self::Builtin(k, k as u64 + 1),
-            StoredItem::Inbox => Self::Inbox,
-            StoredItem::SessionPane(id) => Self::Sessions(id),
-            StoredItem::Tool(k, id) => Self::Builtin(k, id),
-        }
+impl StoredItem {
+    fn item(self) -> Option<Item> {
+        Some(match self {
+            Self::Sessions => Item::Sessions(0),
+            Self::Builtin(k) => Item::Builtin(k, k as u64 + 1),
+            Self::Inbox => return None,
+            Self::SessionPane(id) => Item::Sessions(id),
+            Self::Tool(k, id) => Item::Builtin(k, id),
+        })
     }
+}
+
+/// Read the tools in tabs of a saved layout.
+pub(super) fn stored_tools<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Vec<(u64, Item)>, D::Error> {
+    let tools: Vec<(u64, StoredItem)> = serde::Deserialize::deserialize(from)?;
+    let tools = tools.into_iter();
+    Ok(tools
+        .filter_map(|(id, item)| Some((id, item.item()?)))
+        .collect())
 }
 
 impl Item {
@@ -107,14 +116,13 @@ impl Item {
             Self::Builtin(Kind::Editor, _) => tr("Editor"),
             Self::Builtin(Kind::Git, _) => tr("Git"),
             Self::Sessions(_) => tr("Sessions"),
-            Self::Inbox => tr("Inbox"),
             Self::Plugin(name) => name,
             Self::Agent(_, saved) => &saved.title,
         }
     }
     fn edge(&self) -> Side {
         match self {
-            Self::Inbox | Self::Sessions(_) | Self::Builtin(Kind::Files, _) => Side::Left,
+            Self::Sessions(_) | Self::Builtin(Kind::Files, _) => Side::Left,
             Self::Builtin(Kind::Git, _) => Side::Bottom,
             _ => Side::Right,
         }
@@ -282,7 +290,7 @@ impl Docks {
     pub fn display(&mut self, item: Item) -> Side {
         let side = self.edge(&item).unwrap_or_else(|| {
             let side = item.edge();
-            if matches!(item, Item::Sessions(_) | Item::Inbox) {
+            if matches!(item, Item::Sessions(_)) {
                 let slot = &mut self.slots[side as usize];
                 slot.size = slot.size.max(side.default_size(Some(&item)));
             }
@@ -328,12 +336,46 @@ pub(super) struct Pane {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+#[serde(from = "StoredDock")]
 struct SavedDock {
     size: f32,
     items: Vec<Item>,
     selected: Option<Item>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     tree: Option<Tile>,
+}
+
+#[derive(serde::Deserialize)]
+struct StoredDock {
+    size: f32,
+    items: Vec<StoredItem>,
+    selected: Option<StoredItem>,
+    tree: Option<Tile>,
+}
+
+impl From<StoredDock> for SavedDock {
+    fn from(dock: StoredDock) -> Self {
+        let mut items = Vec::new();
+        // The tree names the views by their place in the list.
+        let mut places = HashMap::new();
+        for (old, item) in (0..).zip(dock.items) {
+            if let Some(item) = item.item() {
+                places.insert(old, items.len() as u64);
+                items.push(item);
+            }
+        }
+        let tree = dock.tree;
+        let mut tree = tree.and_then(|tree| tree.retain(&mut places.keys().copied().collect()));
+        if let Some(tree) = &mut tree {
+            tree.remap(&places);
+        }
+        Self {
+            size: dock.size,
+            items,
+            selected: dock.selected.and_then(StoredItem::item),
+            tree,
+        }
+    }
 }
 
 impl Snapshot {
@@ -527,8 +569,7 @@ impl Tabs {
         let files = self.add_files(Some(cx));
         let git = self.existing(Kind::Git).is_none();
         let sessions = self.session_ids().next().is_none();
-        let inbox = !self.has_inbox();
-        if files.is_none() && !git && !sessions && !inbox {
+        if files.is_none() && !git && !sessions {
             return;
         }
         let left = Side::Left as usize;
@@ -545,9 +586,6 @@ impl Tabs {
         }
         if sessions {
             self.display_sessions();
-        }
-        if inbox {
-            self.docks.slots[left].insert(Item::Inbox, None);
         }
         let left = &mut self.docks.slots[left];
         if let Some(shown) = shown.or_else(|| left.items.first().cloned()) {
@@ -907,7 +945,7 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
         let root = self.pane_bar(root, Some(item), None);
-        root.child(self.render_tool(item, rect, w, cx))
+        root.child(self.render_tool(item, rect, cx))
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, key, rect, cx))
             })
@@ -1027,13 +1065,17 @@ impl Tabs {
                     .px_2()
                     .flex_none()
                     .h(px(STRIP))
+                    .min_w(px(STRIP))
                     .flex()
                     .items_center()
-                    .max_w(px(130.))
+                    .justify_center()
+                    .gap_1()
+                    .max_w(px(152.))
                     .text_color(rgb(if items.len() == 1 { ui.text } else { ui.muted }))
                     .cursor_grab()
                     .tooltip(tip(super::pane_drag::drag_hint(&title)))
-                    .child(div().min_w_0().truncate().child(title))
+                    .child(v.icon(18.))
+                    .children(v.tab_text(cx).map(|t| div().min_w_0().truncate().child(t)))
                     .when(items.len() > 1 && selected == pos, |s| {
                         s.bg(rgb(ui.selected))
                             .border_b_2()
@@ -1136,7 +1178,6 @@ impl Tabs {
         &self,
         item: &Item,
         rect: Rect,
-        w: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<crate::theme::Preferences>();
@@ -1144,7 +1185,7 @@ impl Tabs {
         let background = match item {
             Item::Sessions(_) => Some(theme.status),
             Item::Builtin(..) => None,
-            Item::Inbox | Item::Plugin(_) | Item::Agent(..) => Some(theme.background),
+            Item::Plugin(_) | Item::Agent(..) => Some(theme.background),
         };
         let root = div()
             .id(("tool-body", item.id()))
@@ -1160,7 +1201,6 @@ impl Tabs {
             .overflow_hidden();
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
-            Item::Inbox => body.child(self.render_inbox(w, cx)),
             Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),
             Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
             Item::Agent(id, saved) => body.child(self.render_sleeping(*id, saved, cx)),
@@ -1174,11 +1214,6 @@ impl Tabs {
         let mut context = gpui::KeyContext::default();
         context.add(item.name());
         root.key_context(context)
-            .when(matches!(item, Item::Inbox), |root| {
-                root.role(gpui::Role::Group)
-                    .aria_label(tr("Inbox"))
-                    .track_focus(&self.inbox_focus)
-            })
             .when(
                 matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
                 |root| root.track_focus(&self.docks.panes[item].focus),
@@ -1209,7 +1244,6 @@ impl Tabs {
         self.activate_tool(item, cx);
         match item {
             Item::Sessions(_) => self.focus_sessions(w, cx),
-            Item::Inbox => w.focus(&self.inbox_focus, cx),
             Item::Builtin(Kind::Files | Kind::Git, _) => {
                 w.focus(&self.docks.panes[item].focus, cx);
             }

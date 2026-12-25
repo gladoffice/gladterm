@@ -50,9 +50,14 @@ function dismiss() {
   picker.hidden = true;
   if (opener?.isConnected) focus(opener);
 }
-function choose(prompt, options, submit) {
+// A title makes it a small window with its own entries in place of a search.
+function choose(prompt, options, submit, title) {
   if (picker.hidden) opener = document.activeElement;
   picker.hidden = false;
+  const heading = $('.picker strong');
+  heading.textContent = title ?? '';
+  heading.hidden = $('#clear-inbox').hidden = !title;
+  query.hidden = !!title;
   query.placeholder = prompt;
   query.value = '';
   label(query, prompt);
@@ -72,7 +77,7 @@ function choose(prompt, options, submit) {
       };
       results.append(row);
     }
-    if (!items.length) results.textContent = messages.noMatches;
+    if (!items.length && !title) results.textContent = messages.noMatches;
   }
   query.oninput = filter;
   picker.onkeydown = (e) => {
@@ -83,16 +88,16 @@ function choose(prompt, options, submit) {
     }
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
-      const rows = [query, ...all('.matches button:enabled')];
+      const rows = [query, ...all('.matches button:enabled')].filter((row) => !row.hidden);
       rows[
         (rows.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
-      ].focus();
+      ]?.focus();
     }
   };
   filter();
-  focus(query);
+  focus(title ? (results.firstElementChild ?? $('#dismiss')) : query);
 }
-$('.picker button').onclick = dismiss;
+click('dismiss', dismiss);
 document.addEventListener('pointerdown', (e) => {
   if (!picker.hidden && !picker.contains(e.target)) picker.hidden = true;
 });
@@ -108,7 +113,6 @@ const sides = {
   files: $('.explorer'),
   sessions: $('.sessions'),
   git: $('.git'),
-  inbox: $('.inbox'),
 };
 // The files with edits, as Git would list them.
 function showChanges() {
@@ -132,16 +136,23 @@ function sidebar(side) {
   showPane('files');
   for (const [name, view] of Object.entries(sides)) view.hidden = name !== side;
   if (side === 'git') showChanges();
-  if (side === 'inbox') {
-    delete inbox.dataset.unread;
-    label(inbox, messages.inbox);
-  }
   for (const b of all('[data-side]')) press(b, b.dataset.side === side);
 }
 for (const b of all('[data-side]')) b.onclick = () => sidebar(b.dataset.side);
 click('pty', () => sidebar('sessions'));
-click('demo-inbox', () => sidebar('inbox'));
-click('clear-inbox', () => $('.inbox > button')?.remove());
+let alerts = [
+  [`Claude Code · ${messages.session} 1 · ${messages.completed}`, () => session('agent')],
+];
+click('demo-inbox', () => {
+  delete inbox.dataset.unread;
+  label(inbox, messages.inbox);
+  choose(messages.inbox, alerts, null, messages.inbox);
+});
+click('clear-inbox', () => {
+  alerts = [];
+  results.replaceChildren();
+  focus($('#dismiss'));
+});
 const tools = $('#demo-tools');
 const openGuide = (part) => () => location.assign(tools.dataset.guide + part);
 tools.onclick = () =>

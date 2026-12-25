@@ -100,16 +100,14 @@ pub(super) struct Menu {
     pub(super) entries: Batch,
     pub(super) actions: Actions<Action>,
     pub(super) place: Place,
-    pub(super) _loading: Option<Task<()>>,
 }
 
 impl Menu {
-    pub(super) fn at_pointer(actions: Actions<Action>, loading: Option<Task<()>>) -> Self {
+    pub(super) fn at_pointer(actions: Actions<Action>) -> Self {
         Self {
             entries: Batch::default(),
             actions,
             place: Place::Pointer,
-            _loading: loading,
         }
     }
 }
@@ -170,7 +168,7 @@ impl Views {
                 .push(label, suffix, Some(Action::Editor(Some(id))))
                 .checked = selected == Some(id);
         }
-        self.menu = Some(Menu::at_pointer(actions, None));
+        self.menu = Some(Menu::at_pointer(actions));
         cx.notify();
     }
 
@@ -219,7 +217,7 @@ impl Views {
         }
         self.menu = Some(Menu {
             entries,
-            ..Menu::at_pointer(actions, None)
+            ..Menu::at_pointer(actions)
         });
         cx.notify();
     }
@@ -577,12 +575,12 @@ impl Views {
         .detach();
     }
 
+    /// Both rows of every view of Git: its own buttons from `git_bar` with the
+    /// branch, then the folder.
     pub(super) fn git_toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .child(self.git_bar(ui, cx))
+        let bar = self.git_bar(ui, cx).children(self.branch_label(ui, cx));
+        self.measured(div().flex_none().flex().flex_col().child(bar))
+            .child(self.path_row(self.folder_field(cx), ui, cx))
             .when_some(self.notice.as_ref(), |d, text| d.child(note(ui, text)))
     }
 
@@ -605,9 +603,37 @@ impl Views {
         }
     }
 
-    pub(super) fn git_location(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        self.folder_row(self.folder_field(cx), ui, cx)
-            .min_w(px(200.))
+    /// A button with an arrow that opens a menu below the pointer.
+    pub(super) fn dropdown_button(
+        &self,
+        label: &'static str,
+        hint: String,
+        face: Div,
+        ui: UiColors,
+        cx: &Context<Self>,
+        open: fn(&mut Self, Point<Pixels>, &mut Context<Self>),
+    ) -> Stateful<Div> {
+        crate::button::button(label, label)
+            .flex_none()
+            .flex()
+            .items_center()
+            .h(px(24.))
+            .px_1()
+            .rounded_md()
+            .bg(rgb(ui.control))
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .when(self.menu.is_none(), |s| s.tooltip(tip(hint)))
+            .child(face)
+            .child(super::chevron(true, ui.muted))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |v, e: &gpui::MouseDownEvent, w, cx| {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    open(v, e.position, cx);
+                }),
+            )
+            .map(Self::by_key(cx, move |v, at, _, cx| open(v, at, cx)))
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -623,90 +649,80 @@ impl Views {
         } else {
             tr("Most recent editor").to_owned()
         };
-        let nested = self.dirs.len() > 1;
-        let bar = strip(ui, cx)
-            .h(px(32.))
-            // The tools stand at the right end of the bar.
-            .child(div().flex_1())
+        let target = tr("Choose which editor opens files");
+        let editor = crate::icon!("code-xml", 16.).text_color(rgb(if selected.is_some() {
+            ui.link
+        } else {
+            ui.text
+        }));
+        let face = div()
+            .flex()
+            .items_center()
+            .child(editor)
+            .children(number.map(|n| n.to_string()));
+        let tools = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .gap(px(2.))
+            .children(self.history_buttons(ui, cx))
             .child(
                 tool(COPY_TREE, crate::icon!("folder-tree", 16.), ui)
                     .on_click(cx.listener(|v, _, _, cx| v.copy_tree(v.root.clone(), cx))),
             )
             .child(self.look_button(ui, cx))
-            .child(
-                crate::button::reach(div().id("files-editor"))
-                    .role(gpui::Role::Button)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(px(24.))
-                    .px_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(rgb(ui.control))
-                    .hover(move |r| r.bg(rgb(ui.hover)))
-                    .aria_label(tr("Choose which editor opens files"))
-                    .when(self.menu.is_none(), |s| {
-                        s.tooltip(tip(format!(
-                            "{} · {hint}",
-                            tr("Choose which editor opens files")
-                        )))
-                    })
-                    .child(
-                        crate::icon!("code-xml", 16.).text_color(rgb(if selected.is_some() {
-                            ui.link
-                        } else {
-                            ui.text
-                        })),
-                    )
-                    .when_some(number, |s, n| s.child(n.to_string()))
-                    .child(super::chevron(true, ui.muted))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
-                            w.prevent_default();
-                            cx.stop_propagation();
-                            v.editors(e.position, cx);
-                        }),
-                    )
-                    .map(Self::by_key(cx, |v, at, _, cx| v.editors(at, cx))),
-            )
+            .child(self.dropdown_button(
+                target,
+                format!("{target} · {hint}"),
+                face,
+                ui,
+                cx,
+                Self::editors,
+            ))
             .child(
                 tool("Create", crate::icon!("plus", 16.), ui)
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu))
                     .map(Self::by_key(cx, |v, at, _, cx| v.entry_menu(None, at, cx))),
             )
-            .child(
-                tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
-                    |v, _, _, cx| {
-                        v.notice = None;
-                        v.refresh(cx);
-                    },
-                )),
-            )
-            .child(
-                tool(
-                    "Collapse all folders",
-                    crate::icon!("chevrons-down-up", 16.),
-                    ui,
-                )
-                .when(!nested, |s| s.opacity(0.35).cursor_default())
-                .when(nested, |s| {
-                    s.on_click(cx.listener(|v, _, _, cx| v.collapse_folders(cx)))
-                }),
-            );
+            .child(tool_if(
+                self.dirs.len() > 1,
+                "Collapse all folders",
+                crate::icon!("chevrons-down-up", 16.),
+                ui,
+                cx,
+                Self::collapse_folders,
+            ));
+        // All of it fits into the usual width of the dock, also with the number of
+        // an editor. A narrower one wraps it.
+        let bar = strip(ui, cx).pl_1().pr_0().py_1().child(tools);
         div()
             .flex_none()
             .flex()
             .flex_col()
             .child(self.measured(bar))
-            .children(self.host_row(ui, cx))
             .child(self.navigation_bar(ui, cx))
     }
 }
 
 pub(super) fn tool(label: &'static str, icon: gpui::Div, ui: UiColors) -> Stateful<Div> {
     tool_icon(label, icon, ui).tooltip(tip(tr(label)))
+}
+
+/// A tool that stands dimmed in its place while it has nothing to do.
+pub(super) fn tool_if(
+    enabled: bool,
+    label: &'static str,
+    icon: gpui::Div,
+    ui: UiColors,
+    cx: &Context<Views>,
+    press: impl Fn(&mut Views, &mut Context<Views>) + 'static,
+) -> Stateful<Div> {
+    tool(label, icon, ui)
+        .when(!enabled, |s| s.opacity(0.35).cursor_default())
+        .when(enabled, |s| {
+            s.on_click(cx.listener(move |v, _, _, cx| press(v, cx)))
+        })
 }
 
 pub(super) fn tool_icon(label: &'static str, icon: gpui::Div, ui: UiColors) -> Stateful<Div> {

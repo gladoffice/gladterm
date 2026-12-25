@@ -38,6 +38,30 @@ impl Layer {
             Self::Editor => FOLLOW,
         }
     }
+    /// The one theme of this layer that holds edited colors. Saving an edit
+    /// replaces it. A theme of the user can never have this ID.
+    pub fn custom_id(self) -> &'static str {
+        match self {
+            Self::Ui => "custom:interface",
+            Self::Terminal => "custom:terminal",
+            Self::Editor => "custom:editor",
+        }
+    }
+    /// Its name for commands and exported files. Settings shows "Custom".
+    fn custom_name(self) -> &'static str {
+        match self {
+            Self::Ui => "Custom interface",
+            Self::Terminal => "Custom terminal",
+            Self::Editor => "Custom editor",
+        }
+    }
+    pub fn of_custom(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.custom_id() == id)
+    }
+}
+/// Whether the user can rename and delete this theme.
+pub fn is_own(id: &str) -> bool {
+    id.starts_with("user:") || Layer::of_custom(id).is_some()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -153,6 +177,9 @@ impl Family {
             path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
             tr("Use an absolute file path ending in .gladtheme.json.")
         );
+        Self::read_file(path)
+    }
+    fn read_file(path: &Path) -> Result<Self> {
         let value: Self =
             serde_json::from_slice(&fs::read(path).with_context(|| path.display().to_string())?)
                 .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
@@ -160,11 +187,14 @@ impl Family {
         Ok(value)
     }
     pub fn write(&self, path: &Path, replace: bool) -> Result<()> {
-        self.check()?;
         ensure!(
             path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
             tr("Use an absolute file path ending in .gladtheme.json.")
         );
+        self.write_file(path, replace)
+    }
+    fn write_file(&self, path: &Path, replace: bool) -> Result<()> {
+        self.check()?;
         super::write(path, &serde_json::to_vec_pretty(self)?, replace)
     }
 }
@@ -199,9 +229,33 @@ pub(super) fn clean_name(name: &str) -> String {
 fn directory() -> Result<PathBuf> {
     Ok(crate::plugin_paths::config_dir()?.join("themes"))
 }
-fn path(name: &str) -> Result<PathBuf> {
-    check_name(name)?;
-    Ok(directory()?.join(format!("{name}{SUFFIX}")))
+/// The file of a theme that is not built in.
+fn path(dir: &Path, id: &str) -> Result<PathBuf> {
+    let file = if Layer::of_custom(id).is_some() {
+        // Without the suffix it cannot meet the file of a named theme.
+        format!("{}.json", id.replace(':', "-"))
+    } else {
+        let name = id.strip_prefix("user:").unwrap_or(id);
+        check_name(name)?;
+        format!("{name}{SUFFIX}")
+    };
+    Ok(dir.join(file))
+}
+fn read_custom(l: Layer, path: &Path) -> Result<Family> {
+    let mut family = Family::read_file(path)?;
+    ensure!(
+        family.has(l),
+        tr("Choose a theme file with a light and dark palette.")
+    );
+    family.name = l.custom_name().into();
+    Ok(family)
+}
+/// Read the file of a theme that is not built in.
+fn read_own(id: &str, path: &Path) -> Result<Family> {
+    match Layer::of_custom(id) {
+        Some(l) => read_custom(l, path),
+        None => Family::read(path),
+    }
 }
 pub fn user_id(name: &str) -> String {
     format!("user:{name}")
@@ -275,7 +329,6 @@ impl Preferences {
         }
     }
     pub fn select_family(&mut self, l: Layer, id: &str, lib: &Library) -> Result<()> {
-        let family = lib.get(id);
         if l == Layer::Editor && id == FOLLOW {
             // Terminal-only files have no syntax palette.
             let pair = lib
@@ -284,8 +337,9 @@ impl Preferences {
                 .unwrap_or_else(|| l.default_family());
             self.set_layer(l, pair);
         } else {
-            let f = family
-                .filter(|f| f.has(l))
+            let f = lib
+                .get(id)
+                .filter(|f| fits(id, f, l))
                 .ok_or_else(|| anyhow::anyhow!(msg("Theme not found: {}", &[&id])))?;
             self.set_layer(l, f);
         }
@@ -306,14 +360,17 @@ impl Preferences {
         let mut error = None;
         for l in Layer::ALL {
             let id = self.id(l).to_owned();
-            if let Some(name) = id.strip_prefix("user:")
-                && lib.get(&id).is_none()
-            {
-                match path(name).and_then(|p| Family::read(&p)) {
-                    Ok(file) if file.name == name => lib.users.push((id, file)),
+            if is_own(&id) && lib.get(&id).is_none() {
+                let name = id.strip_prefix("user:");
+                let file = directory().and_then(|dir| path(&dir, &id));
+                match file.and_then(|p| read_own(&id, &p)) {
+                    Ok(file) if name.is_none_or(|name| file.name == name) => {
+                        lib.users.push((id, file));
+                    }
                     Ok(_) => {}
                     Err(e) => {
                         error.get_or_insert_with(|| {
+                            let name = name.unwrap_or(&id);
                             format!("{} · {e:#}", msg("Theme not found: {}", &[&name]))
                         });
                     }
@@ -330,15 +387,36 @@ impl Preferences {
     }
 }
 
-#[derive(Default)]
+/// Whether a layer can use this theme. The editor colors in the custom theme
+/// of the terminal are only for an editor that follows it.
+pub fn fits(id: &str, f: &Family, l: Layer) -> bool {
+    f.has(l) && Layer::of_custom(id).is_none_or(|own| own == l)
+}
+/// The colors of a layer differ from those of a theme.
+fn differs(options: &Preferences, f: &Family, l: Layer) -> bool {
+    [false, true].into_iter().any(|light| {
+        let p = options.paint[usize::from(light)];
+        let b = f.parts(light);
+        match l {
+            Layer::Ui => p.ui != b.ui,
+            Layer::Terminal => p.terminal != b.terminal,
+            Layer::Editor => p.editor != b.editor,
+        }
+    })
+}
+
+#[derive(Clone, Default)]
 pub struct Library {
+    /// The custom themes, then the named ones.
     pub users: Vec<(String, Family)>,
     original: Vec<(String, Family)>,
 }
 impl Library {
     pub fn load() -> Result<Self> {
+        Self::load_from(&directory()?)
+    }
+    fn load_from(dir: &Path) -> Result<Self> {
         let mut lib = Self::default();
-        let dir = directory()?;
         if !dir.exists() {
             return Ok(lib);
         }
@@ -353,6 +431,13 @@ impl Library {
                 lib.users.push((user_id(stem), f));
             }
         }
+        for l in Layer::ALL {
+            let id = l.custom_id();
+            if let Ok(f) = read_custom(l, &path(dir, id)?) {
+                lib.users.push((id.into(), f));
+            }
+        }
+        // "custom:" comes before "user:".
         lib.users.sort_by(|a, b| a.0.cmp(&b.0));
         lib.original = lib.users.clone();
         Ok(lib)
@@ -364,12 +449,16 @@ impl Library {
         BUILTINS
             .iter()
             .chain(&self.users)
-            .filter(move |(_, f)| f.has(l))
+            .filter(move |(id, f)| fits(id, f, l))
     }
     pub fn unique(&self, name: &str) -> String {
         let mut label = name.to_owned();
         let mut i = 2;
-        while self.get(&user_id(&label)).is_some() || BUILTINS.iter().any(|(_, f)| f.name == label)
+        while self.get(&user_id(&label)).is_some()
+            || BUILTINS.iter().any(|(_, f)| f.name == label)
+            || Layer::ALL.iter().any(|l| l.custom_name() == label)
+            // Settings shows the custom themes with this name.
+            || ["Custom", tr("Custom")].contains(&label.as_str())
         {
             label = format!("{name} ({i})");
             i += 1;
@@ -406,51 +495,56 @@ impl Library {
             .unwrap_or_else(|| l.default_family())
     }
     pub fn modified(&self, options: &Preferences, l: Layer) -> bool {
-        let f = self.base(options, l);
-        [false, true].into_iter().any(|light| {
-            let p = options.paint[usize::from(light)];
-            let b = f.parts(light);
-            match l {
-                Layer::Ui => p.ui != b.ui,
-                Layer::Terminal => p.terminal != b.terminal,
-                Layer::Editor => p.editor != b.editor,
-            }
-        })
+        differs(options, self.base(options, l), l)
     }
-    /// Save the colors of a layer as a new theme and use it.
-    pub fn save_copy(&mut self, options: &mut Preferences, l: Layer, name: String) -> Result<()> {
+    /// Whether saving the edited colors replaces other saved ones that the
+    /// edit did not start from.
+    pub fn replaces_custom(&self, options: &Preferences, l: Layer) -> bool {
+        let id = l.custom_id();
+        options.id(l) != id
+            && self.modified(options, l)
+            && self.get(id).is_some_and(|f| differs(options, f, l))
+    }
+    fn edited(&self, options: &Preferences, l: Layer, name: String) -> Family {
         let mut f = options.export(name, Some(l));
         if l == Layer::Terminal {
             let base = self.base(options, l);
             f.light.editor = base.light.editor;
             f.dark.editor = base.dark.editor;
         }
-        let id = self.add(f)?;
+        f
+    }
+    /// Save the colors of a layer as a new theme and use it.
+    pub fn save_copy(&mut self, options: &mut Preferences, l: Layer, name: String) -> Result<()> {
+        let id = self.add(self.edited(options, l, name))?;
         options.set_id(l, id);
         Ok(())
     }
     /// Keep edited editor colors when the terminal theme they follow changes.
-    pub fn preserve_editor(&mut self, options: &mut Preferences) -> Result<()> {
+    /// They are still an unsaved edit.
+    pub fn preserve_editor(&self, options: &mut Preferences) {
         if options.editor_theme == FOLLOW && self.modified(options, Layer::Editor) {
-            let name = self.unique(&self.base(options, Layer::Editor).name);
-            self.save_copy(options, Layer::Editor, name)?;
+            options.set_id(Layer::Editor, Layer::Terminal.default_id().into());
         }
-        Ok(())
     }
-    /// Edited colors become new themes.
-    pub fn stage(&mut self, options: &mut Preferences) -> Result<()> {
+    /// Edited colors become the custom theme of their layer.
+    pub fn stage(&mut self, options: &mut Preferences) {
         for l in [Layer::Editor, Layer::Terminal, Layer::Ui] {
             if self.modified(options, l) {
-                let name = self.unique(&self.base(options, l).name);
-                self.save_copy(options, l, name)?;
+                let id = l.custom_id();
+                let f = self.edited(options, l, l.custom_name().into());
+                match self.users.iter_mut().find(|(key, _)| key == id) {
+                    Some((_, old)) => *old = f,
+                    None => self.users.insert(0, (id.into(), f)),
+                }
+                options.set_id(l, id.into());
             }
         }
-        Ok(())
     }
     /// Go back to the default theme of a layer.
     pub fn reset(&mut self, options: &mut Preferences, l: Layer) -> Result<()> {
         if l == Layer::Terminal {
-            self.preserve_editor(options)?;
+            self.preserve_editor(options);
         }
         options.select_family(l, l.default_id(), self)
     }
@@ -470,7 +564,7 @@ impl Library {
         }
         let id = self.add(family)?;
         if included[Layer::Terminal as usize] && !included[Layer::Editor as usize] {
-            self.preserve_editor(options)?;
+            self.preserve_editor(options);
         }
         for l in Layer::ALL {
             if included[l as usize] {
@@ -507,7 +601,7 @@ impl Library {
     /// Delete a theme. Layers that use it get their default theme.
     pub fn remove(&mut self, options: &mut Preferences, id: &str) -> Result<()> {
         if options.id(Layer::Terminal) == id {
-            self.preserve_editor(options)?;
+            self.preserve_editor(options);
         }
         self.users.retain(|(key, _)| key != id);
         for l in Layer::ALL {
@@ -521,31 +615,43 @@ impl Library {
     pub fn changed(&self) -> bool {
         self.users != self.original
     }
+    /// Write the referenced files before changing settings, then retire unused files.
     pub fn save(&mut self, settings: &Preferences) -> Result<()> {
-        // Write the referenced files before changing settings, then retire unused files.
-        for (id, f) in &self.users {
-            if let Some((_, prior)) = self.original.iter_mut().find(|(key, _)| key == id) {
-                // Another theme took the name of a deleted one.
-                if prior != f {
-                    let file = path(&f.name)?;
-                    let unchanged = Family::read(&file).is_ok_and(|saved| saved == *prior);
-                    f.write(&file, unchanged)?;
-                    *prior = f.clone();
-                }
-            } else {
-                f.write(&path(&f.name)?, false)?;
-                self.original.push((id.clone(), f.clone()));
-            }
-        }
+        let dir = directory()?;
+        self.write(&dir)?;
         settings.save().map_err(|e| {
             anyhow::anyhow!(msg(
                 "Check write access to gladterm/settings.json. {}",
                 &[&e]
             ))
         })?;
+        self.retire(&dir)
+    }
+    fn write(&mut self, dir: &Path) -> Result<()> {
+        for (id, f) in &self.users {
+            let prior = self.original.iter_mut().find(|(key, _)| key == id);
+            if prior.as_ref().is_some_and(|(_, prior)| prior == f) {
+                continue;
+            }
+            let file = path(dir, id)?;
+            // The last save of custom colors counts. Another theme can take
+            // the name of a deleted one whose file did not change.
+            let replace = Layer::of_custom(id).is_some()
+                || prior
+                    .as_ref()
+                    .is_some_and(|(_, prior)| Family::read(&file).is_ok_and(|now| now == *prior));
+            f.write_file(&file, replace)?;
+            match prior {
+                Some((_, prior)) => *prior = f.clone(),
+                None => self.original.push((id.clone(), f.clone())),
+            }
+        }
+        Ok(())
+    }
+    fn retire(&mut self, dir: &Path) -> Result<()> {
         for (id, old) in &self.original {
             if self.get(id).is_none() {
-                old.retire(&path(&old.name)?)?;
+                old.retire(id, &path(dir, id)?)?;
             }
         }
         self.original = self.users.clone();
@@ -554,8 +660,8 @@ impl Library {
 }
 impl Family {
     // Keep a file that someone edited after Settings read it.
-    fn retire(&self, file: &Path) -> Result<()> {
-        if Self::read(file).is_ok_and(|saved| saved == *self) {
+    fn retire(&self, id: &str, file: &Path) -> Result<()> {
+        if read_own(id, file).is_ok_and(|saved| saved == *self) {
             fs::remove_file(file)
                 .with_context(|| msg("Check permissions for {}", &[&file.display()]))?;
         }
@@ -658,15 +764,153 @@ mod tests {
         other.write(&file, true)?;
         assert_eq!(Family::read(&file)?, *other);
 
-        mine.retire(&file)?;
+        mine.retire("user:Mine", &file)?;
         assert_eq!(Family::read(&file)?, *other);
         fs::write(&file, "{")?;
-        other.retire(&file)?;
+        other.retire("user:Mine", &file)?;
         assert!(file.exists());
         other.write(&file, true)?;
-        other.retire(&file)?;
+        other.retire("user:Mine", &file)?;
         assert!(!file.exists());
-        other.retire(&file)
+        other.retire("user:Mine", &file)
+    }
+
+    fn accent(options: &mut Preferences, light: bool, color: u32) {
+        let ui = options.paint[usize::from(light)].ui.as_mut().unwrap();
+        ui.accent = Color(color);
+    }
+
+    #[test]
+    fn edits_keep_one_custom_theme_and_the_last_save_counts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dir = dir.path();
+        let id = Layer::Ui.custom_id();
+        let files = || fs::read_dir(dir).unwrap().count();
+        let mut p = Preferences::default();
+        let mut lib = Library::load_from(dir)?;
+        p.select_family(Layer::Ui, "sky", &lib)?;
+        let before = lib.list(Layer::Ui).count();
+        for color in [1, 2] {
+            accent(&mut p, false, color);
+            accent(&mut p, true, color + 10);
+            assert!(!lib.replaces_custom(&p, Layer::Ui));
+            lib.stage(&mut p);
+            assert_eq!(p.id(Layer::Ui), id);
+            lib.write(dir)?;
+            lib.retire(dir)?;
+            assert_eq!(files(), 1);
+            assert_eq!(lib.list(Layer::Ui).count(), before + 1);
+            assert_eq!(lib.list(Layer::Ui).last().unwrap().0, id);
+        }
+        // Two others read the same state. Both can save, and the last one counts.
+        let mut others = [Library::load_from(dir)?, Library::load_from(dir)?];
+        for (i, other) in others.iter_mut().enumerate() {
+            let mut p = p.clone();
+            accent(&mut p, false, 20 + i as u32);
+            other.stage(&mut p);
+            other.write(dir)?;
+            other.retire(dir)?;
+        }
+        assert_eq!(files(), 1);
+        let now = Library::load_from(dir)?;
+        let family = now.get(id).unwrap();
+        assert_eq!(family.dark.ui.unwrap().accent, Color(21));
+        assert_eq!(family.light.ui.unwrap().accent, Color(12));
+
+        // Deleting it does not remove what someone else saved meanwhile.
+        lib.remove(&mut p, id)?;
+        assert_eq!(p.id(Layer::Ui), Layer::Ui.default_id());
+        lib.write(dir)?;
+        lib.retire(dir)?;
+        assert_eq!(files(), 1);
+        let mut lib = now;
+        p.select_family(Layer::Ui, id, &lib)?;
+        // Rename makes it a named theme. The next edit makes a new custom one.
+        let mine = lib.rename(&mut p, id, "Mine".into())?;
+        lib.write(dir)?;
+        lib.retire(dir)?;
+        assert_eq!((files(), p.id(Layer::Ui)), (1, mine.as_str()));
+        accent(&mut p, false, 30);
+        lib.stage(&mut p);
+        assert_eq!(p.id(Layer::Ui), id);
+        assert_eq!(lib.get(&mine).unwrap().dark.ui.unwrap().accent, Color(21));
+        // Delete, then edit again before one save.
+        lib.write(dir)?;
+        lib.remove(&mut p, id)?;
+        accent(&mut p, false, 31);
+        lib.stage(&mut p);
+        lib.write(dir)?;
+        lib.retire(dir)?;
+        assert_eq!(files(), 2);
+        lib.remove(&mut p, id)?;
+        lib.write(dir)?;
+        lib.retire(dir)?;
+        assert_eq!(files(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn custom_themes_of_the_layers_stay_apart() -> Result<()> {
+        let mut p = Preferences::default();
+        let mut lib = Library::default();
+        let keyword = |p: &mut Preferences, color| {
+            let editor = p.paint[0].editor.as_mut().unwrap();
+            editor.syntax.keyword = Color(color);
+        };
+        let [terminal, editor] = [Layer::Terminal, Layer::Editor].map(Layer::custom_id);
+        // The editor follows a custom terminal with the colors of its base.
+        p.select_family(Layer::Terminal, "github", &lib)?;
+        p.paint[0].terminal.as_mut().unwrap().cursor = Color(1);
+        lib.stage(&mut p);
+        assert_eq!(
+            (p.id(Layer::Terminal), p.id(Layer::Editor)),
+            (terminal, FOLLOW)
+        );
+        p.select_family(Layer::Editor, FOLLOW, &lib)?;
+        assert_eq!(p.paint[0].editor, builtin("github").unwrap().dark.editor);
+        assert!(lib.list(Layer::Editor).all(|(id, _)| id != terminal));
+        assert!(p.select_family(Layer::Editor, terminal, &lib).is_err());
+
+        // Edits of a following editor survive another terminal theme.
+        keyword(&mut p, 2);
+        lib.preserve_editor(&mut p);
+        p.select_family(Layer::Terminal, "catppuccin", &lib)?;
+        assert!(lib.get(editor).is_none() && lib.modified(&p, Layer::Editor));
+        lib.stage(&mut p);
+        assert_eq!(
+            (p.id(Layer::Terminal), p.id(Layer::Editor)),
+            ("catppuccin", editor)
+        );
+        assert_eq!(p.paint[0].editor.unwrap().syntax.keyword, Color(2));
+        assert_eq!(
+            lib.get(terminal).unwrap().dark.editor,
+            builtin("github").unwrap().dark.editor
+        );
+
+        // Only an edit that did not start from the saved custom theme warns.
+        keyword(&mut p, 3);
+        assert!(!lib.replaces_custom(&p, Layer::Editor));
+        p.select_family(Layer::Editor, "github", &lib)?;
+        assert!(!lib.replaces_custom(&p, Layer::Editor));
+        keyword(&mut p, 4);
+        assert!(lib.replaces_custom(&p, Layer::Editor));
+        assert!(!lib.replaces_custom(&p, Layer::Terminal));
+
+        // A theme that the user once named "Custom" stays. New ones cannot
+        // take the names of the custom themes.
+        let own = Family {
+            name: "Custom".into(),
+            ..builtin("github").unwrap().clone()
+        };
+        lib.users.push((user_id("Custom"), own.clone()));
+        lib.stage(&mut p);
+        assert_eq!(lib.get("user:Custom"), Some(&own));
+        assert_eq!(lib.users.len(), 3);
+        for l in Layer::ALL {
+            let name = l.custom_name().to_owned();
+            assert!(lib.save_copy(&mut p, l, name).is_err());
+        }
+        Ok(())
     }
 
     #[test]

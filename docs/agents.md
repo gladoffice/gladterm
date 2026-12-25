@@ -84,7 +84,7 @@ After scrolling up to earlier replies, click **↓ Latest** at the top of the me
 
 ### Status of agents without events
 
-Sessions, Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
+Sessions, the Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
 
 1. Events from Claude Code hooks, Codex, OpenCode, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
 2. A status that the program reports itself with OSC 7501.
@@ -170,7 +170,8 @@ GladTerm reads the form from the live screen and accepts only layouts it knows, 
 - Permission requests and plans over SSH, and every form of Codex over SSH
 - In Claude Code, an edit of several places that are not all visible, an MCP tool with a shortened description, the same request from two agents in different folders or with an argument that the dialog does not show, and a command that leaves the sandbox
 - In Antigravity, a command that leaves the sandbox, a file with tabs, two equal requests at once and arguments that GladTerm does not know
-- In Codex, a command with tabs or an unusual shell, which its dialog does not name, access to a single host, changes of more than 500 lines, an MCP tool with more than three arguments, a form of an MCP server and the question whether to submit without all answers
+- In Codex, a command with tabs or an unusual shell, which its dialog does not name, access to a single host, changes of more than 500 lines, an MCP tool with more than three arguments, a form of an MCP server and the question whether to submit without all answers. On Windows, usual shells are Windows PowerShell and a PowerShell in `C:\Program Files\PowerShell`, not one from the Microsoft Store.
+- On Windows, a request of Claude Code for its PowerShell tool. Its Bash tool has a form.
 
 **Original prompt** in the header opens the dialog itself at any time.
 

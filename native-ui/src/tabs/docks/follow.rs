@@ -97,6 +97,8 @@ impl Tabs {
             Some(view.clone())
         };
         match (files, choice) {
+            // Only this pane returns to the project.
+            (_, Choice::Follow(Follow::Auto)) => {}
             // These stay in the folder of this pane.
             (_, Choice::Follow(Follow::Fixed)) if git && own => {
                 git = false;
@@ -127,8 +129,8 @@ impl Tabs {
                 self.docks.project.clone_from(&path);
                 self.docks.chosen = Some(path);
             }
-            // The others change no folder, or belong to Search.
-            (_, Choice::Rejoin | Choice::All | Choice::Conversation | Choice::Pick) => {}
+            // The others belong to Search or have become a folder.
+            (_, Choice::All | Choice::Conversation | Choice::Pick) => {}
         }
         if git {
             view.update(cx, |v, cx| v.follow_source(Follow::Auto, cx));
@@ -283,9 +285,6 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.inbox_focus.contains_focused(w, cx) {
-            return self.inbox_key(e, w, cx);
-        }
         let key = &e.keystroke.key;
         let leaves = key == "escape" && !cx.has_active_drag();
         let Some((item, views)) = self.docks.panes.iter().find_map(|(item, p)| {
@@ -296,6 +295,8 @@ impl Tabs {
             return false;
         };
         if views.update(cx, |v, cx| v.files_menu_key(e, w, cx)) {
+            // The choice can give the keyboard back to a terminal.
+            self.swallow_held = key == "enter";
             w.prevent_default();
             return true;
         }

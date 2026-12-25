@@ -43,7 +43,7 @@ def exercise(cli):
         return wait(f"changes of {folder.name}", ready)
 
     def refresh():
-        click(898, 658)
+        click(920, 651)
         wait("refreshed", lambda: not view()["loading"])
 
     shop, parts, lib = WORK / "shop", WORK / "shop/vendor/parts", WORK / "lib"
@@ -59,6 +59,7 @@ def exercise(cli):
 
     cli.text("dock", "show", "files")
     cli.text("dock", "show", "git")
+    cli.text("dock", "resize", "bottom", "--size", 310)
     # A nested repository, a submodule, a linked worktree and the outer one.
     for i, folder in enumerate(places):
         cli.text("git", "status", "--directory", folder)
@@ -94,7 +95,7 @@ def exercise(cli):
     plain.rmdir()
     refresh()
     wait("deleted folder", lambda: "Cannot list" in (view()["notice"] or ""))
-    # These two lead the recent projects, before the folder of this test.
+    # These two lead the recent folders, before the folder of this test.
     for folder in (parts, shop):
         cli.text("file", "folder", folder)
         shown(folder)
@@ -141,7 +142,7 @@ def exercise(cli):
         for thread in os.listdir(f"/proc/{cli.window}/task"):
             os.sched_setaffinity(int(thread), {min(cpus)})
         # Rejoin, Active terminal, Choose folder, the local session, then this
-        # project and the last.
+        # folder and the last. The deleted one between them is left out.
         keys(*["Down"] * 6, "Return")
         try:
             wait("Git at the choice", lambda: view()["folder"] == str(parts))

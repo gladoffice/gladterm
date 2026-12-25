@@ -1,5 +1,5 @@
 //! Review one local file. Inspecting it never starts a ChatView or a launcher.
-use super::{Picker, SettingsWindow, button, plugins};
+use super::{Picker, SettingsWindow, page_button, plugins};
 use crate::i18n::{msg, tr};
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
@@ -176,6 +176,7 @@ impl Preview {
                 )
                 .child(
                     super::control(ui, "back", tr("Back"))
+                        .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
                         .flex()
                         .items_center()
                         .justify_center()
@@ -190,7 +191,7 @@ impl Preview {
                         })),
                 )
                 .child(
-                    button(ui, if update { "Update" } else { "Install" })
+                    page_button(ui, if update { "Update" } else { "Install" })
                         .bg(rgb(ui.accent))
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))

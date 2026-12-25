@@ -30,7 +30,7 @@ class SharedEditor(ProjectDesktop):
         # The first document is in the right dock. Stack another Editor with
         # Files in the left dock so both document bodies remain visible.
         hover_panes()
-        click(280, 73)
+        click(300, 73)
         keys("ctrl+l")
         paste(str(path.resolve()))
         keys("Return")
@@ -52,7 +52,7 @@ class SharedEditor(ProjectDesktop):
                 "saved from left",
                 lambda: self.source.read_text() == "one\ntwo\nthreex",
             )
-            click(616, 68)  # Focus the right editor without moving its caret.
+            click(602, 68)  # Focus the right editor without moving its caret.
             keys("ctrl+c")
             wait("right selection retained", lambda: clipboard() == "one")
             check_draft("one\ntwo\nthreex")
@@ -72,7 +72,7 @@ class SharedEditor(ProjectDesktop):
         with self.project_window() as wid:
             hover_panes()
             click(380, 164)
-            click(240, 73)
+            click(260, 73)
             files = child_window(wid, "Files")
             wait("Files in the second window", lambda: text_at((26, 170, 85, 186)))
             keys("ctrl+l")
@@ -129,7 +129,7 @@ class SharedEditor(ProjectDesktop):
                 lambda: self.source.read_text() == source.replace("start", "startx"),
             )
             self.assertTrue(at_end())
-            click(616, 68)
+            click(602, 68)
             keys("Home", "shift+End", "ctrl+c")
             wait("right editor still on the last line", lambda: clipboard() == "// end")
             click(380, 380)
@@ -139,7 +139,7 @@ class SharedEditor(ProjectDesktop):
         with self.project_window():
             self.open_source()
             self.open_left(self.source)
-            click(616, 68)
+            click(602, 68)
             keys("ctrl+Home", "x")
             click(74, 148)
             keys("ctrl+s")
@@ -147,7 +147,7 @@ class SharedEditor(ProjectDesktop):
                 "saved the first letter",
                 lambda: self.source.read_text() == "x" + original,
             )
-            click(616, 68)
+            click(602, 68)
             keys("y", "ctrl+z")
             check_draft("x" + original)
             click(380, 380)
@@ -158,7 +158,7 @@ class SharedEditor(ProjectDesktop):
             self.open_left(self.source)
             paste("only one prompt")
             keys("ctrl+70")  # Physical Ctrl+F4 closes the left document.
-            click(616, 68)
+            click(602, 68)
             check_draft("only one prompt")
             keys("ctrl+70")
             title(wid, "Unsaved changes")
@@ -195,7 +195,7 @@ class SharedEditor(ProjectDesktop):
             keys("Left", "Return")
             title(wid, "Close window")
             keys("Escape")
-            click(616, 68)
+            click(602, 68)
             check_kept_draft("second")
             keys("ctrl+a", "BackSpace")
             click(380, 380)
@@ -213,7 +213,7 @@ class SharedEditor(ProjectDesktop):
             title(wid, "Close window")
             keys("Escape")
             self.assertEqual(self.source.read_text(), original)
-            click(616, 68)
+            click(602, 68)
             check_kept_draft("keep both")
             click(74, 148)
             check_kept_draft("keep both")
@@ -240,7 +240,7 @@ class SharedEditor(ProjectDesktop):
                 "left saved overwrite",
                 lambda: path.read_bytes() == b"\x00A" + original[2:],
             )
-            click(616, 68)
+            click(602, 68)
             keys("ctrl+z", "ctrl+s")
             wait("right undid overwrite", lambda: path.read_bytes() == original)
             click(65, 149)

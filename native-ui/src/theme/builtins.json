@@ -6,21 +6,21 @@
       "name": "Graphite Gray",
       "light": {
         "ui": {
-          "accent": "#405773",
-          "toolbar": "#e9ecef",
-          "tab": "#dce0e5",
-          "status": "#f3f4f6",
+          "accent": "#0a588f",
+          "toolbar": "#e1e4e8",
+          "tab": "#d3d7dd",
+          "status": "#ebedf0",
           "foreground": "#21272f",
-          "background": "#ffffff",
-          "chat": "#f9f9fa",
-          "message": "#e2e5ea",
-          "composer": "#edeff2",
+          "background": "#f5f6f7",
+          "chat": "#f5f6f7",
+          "message": "#dfe2e7",
+          "composer": "#e8eaed",
           "input": "#ffffff"
         }
       },
       "dark": {
         "ui": {
-          "accent": "#a6c9f5",
+          "accent": "#91daff",
           "toolbar": "#303030",
           "tab": "#3d3d3d",
           "status": "#252526",

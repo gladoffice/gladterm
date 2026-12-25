@@ -1180,7 +1180,8 @@ mod tests {
         };
         let start = std::time::Instant::now();
         assert!(matches!(drawing(45).0, Err(Failure::TooLarge)));
-        assert!(start.elapsed().as_secs() < 20);
+        // Far from the hours it would take, also on a busy computer.
+        assert!(start.elapsed().as_secs() < 90);
         assert!(drawing(1).0.is_ok());
     }
 

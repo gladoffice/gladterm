@@ -175,7 +175,6 @@ impl Views {
             .flex_wrap()
             .py_1()
             .min_h(px(36.))
-            .border_b_1()
             .child(modes)
             .when(!source, |bar| bar.child(scope))
             .child(
@@ -190,7 +189,7 @@ impl Views {
                 })),
             );
         if let Some(blame) = &self.git_panel.blame {
-            return self.blame_bar(bar, blame, ui, cx);
+            return self.blame_bar(bar, blame, ui);
         }
         if let Some(file) = self
             .file
@@ -249,13 +248,6 @@ impl Views {
                         .child(filename(path)),
                 )
             },
-        )
-        .child(self.git_location(ui, cx))
-        .child(
-            button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
-                views.git_panel.clear();
-                views.refresh(cx);
-            })),
         )
     }
 
@@ -509,13 +501,15 @@ impl Views {
         )
     }
 
-    pub(super) fn diff_toggle(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+    pub(super) fn diff_toggle(&self, ui: UiColors, cx: &Context<Self>) -> impl IntoElement + use<> {
         let toggle = if self.git_panel.split {
             browser::tool("Unified diff", crate::icon!("rows-2", 16.), ui)
         } else {
             browser::tool("Side-by-side diff", crate::icon!("columns-2", 16.), ui)
         };
         toggle
+            // The same button under both names, so that it keeps the keyboard.
+            .id("diff-layout")
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|views, _, _, cx| views.toggle_split(cx)))
     }

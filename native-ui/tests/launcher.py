@@ -78,7 +78,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         )
                         click(296, 26)  # New pane after the wider renamed tab.
                         wait("left project tree", lambda: file_visible(0))
-                        click(124, 68)
+                        click(89, 68)
                         title("Sessions")
                         wait(
                             "left Sessions row",

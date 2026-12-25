@@ -28,10 +28,12 @@ import {
   ChevronRight,
   Folder,
   FolderCode,
+  FolderOpen,
   FolderTree,
   Zap,
   GitBranch,
   Inbox,
+  ListCollapse,
   PanelLeft,
   Wrench,
 } from 'lucide';
@@ -85,6 +87,8 @@ const messages = {
   screenshot: t('Screenshot'),
   pickColor: t('Pick a color'),
   inbox: t('Inbox'),
+  session: t('Session'),
+  completed: t('Completed'),
   unread: t('Unread alerts'),
   clean: t('Working tree clean'),
   openBash: t('Open Bash'),
@@ -253,14 +257,17 @@ const previews = [
         <div class="files pane">
           <div class="pane-head">
             <div class="sides">
-              {['Files', 'Git', 'Sessions', 'Inbox'].map((name) => (
-                <button
+              {[
+                ['Files', FolderOpen],
+                ['Git', GitBranch],
+                ['Sessions', ListCollapse],
+              ].map(([name, icon]) => (
+                <Button
+                  label={t(name)}
+                  icon={icon}
                   data-side={name.toLowerCase()}
                   aria-pressed={String(name === 'Files')}
-                  title={t(name)}
-                >
-                  {t(name)}
-                </button>
+                />
               ))}
             </div>
             <Button
@@ -302,6 +309,8 @@ const previews = [
               <button data-git="worktree" aria-pressed="false">
                 {t('Worktree')}
               </button>
+              <span class="space"></span>
+              <span class="branch">main</span>
             </div>
             <div class="tools path">
               <button
@@ -316,7 +325,6 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
-              <span class="branch">main</span>
             </div>
             <ol class="commits">
               {commits.map(([subject, hash, date], i) => (
@@ -332,29 +340,16 @@ const previews = [
             </ol>
             <div class="worktree" hidden></div>
           </div>
-          <div class="inbox" hidden>
-            <div class="tools">
-              <span>{t('This host')}</span>
-              <span class="space"></span>
-              <button id="clear-inbox">{t('Clear')}</button>
-            </div>
-            <button data-session="agent">
-              <span>Claude Code · {t('Session')} 1</span>
-              <small>{t('Completed')}</small>
-            </button>
-          </div>
           <div class="explorer">
             <div class="tools">
-              <span class="space"></span>
-              <Button icon={FolderTree} label={t('Copy file tree')} id="copy-tree" />
-              <Button icon={Plus} label={t('New demo file')} id="create-file" />
-              <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
-              <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
-            </div>
-            <div class="tools path">
               <Button label={t('Back')} icon={ArrowLeft} id="tree-back" />
               <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
               <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
+              <Button icon={FolderTree} label={t('Copy file tree')} id="copy-tree" />
+              <Button icon={Plus} label={t('New demo file')} id="create-file" />
+              <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
+            </div>
+            <div class="tools path">
               <button
                 class="source"
                 title={messages.chooseFolder}
@@ -367,6 +362,7 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
+              <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
             </div>
             <Files locale={locale} />
             <div class="foot">
@@ -529,7 +525,9 @@ const previews = [
       <div class="picker" hidden>
         <div>
           <input aria-label={t('Demo action')} autocomplete="off" spellcheck="false" />
-          <Button label={t('Dismiss')} icon={X} />
+          <strong hidden></strong>
+          <button id="clear-inbox" hidden>{t('Clear')}</button>
+          <Button label={t('Dismiss')} icon={X} id="dismiss" />
         </div>
         <div class="matches"></div>
       </div>

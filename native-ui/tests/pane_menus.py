@@ -21,7 +21,7 @@ from file_browser import address, choose
 from flow import click, count, screen, wait, x
 from PIL import Image
 
-COPY_TREE, COLLAPSE, EDITOR = (78, 103), (231, 103), (920, 110)
+COPY_TREE, COLLAPSE, EDITOR = (94, 103), (226, 103), (920, 110)
 # The padding at the right edge of the popup, beside its rows.
 EDITOR_POPUP = (929, 180)
 
@@ -40,8 +40,10 @@ class PaneMenus(ProjectDesktop):
             click(*COPY_TREE)
             wait("copied tree", lambda: clipboard() == expected)
             wait("notice above the tree", lambda: text_at((12, 170, 200, 190)))
+            # The notice moves the tree down by two rows.
+            self.assertTrue(file_visible(6))
             click(*COLLAPSE)
-            wait("collapsed", lambda: not file_visible(4))
+            wait("collapsed", lambda: not file_visible(6))
             # The copy also covers folders that are closed.
             address("src")
             wait("src as the root", lambda: not src_folder())
@@ -51,9 +53,9 @@ class PaneMenus(ProjectDesktop):
 
     def test_a_menu_stays_free_of_the_tooltip_of_its_button(self):
         with self.project_window():
-            popup = (183, 111)
+            popup = (208, 111)
             # Click Create before its tooltip appears, then rest on it.
-            x("mousemove", 480, 395, "mousemove", 175, 103, "sleep", 0.1, "click", 1)
+            x("mousemove", 480, 395, "mousemove", 200, 103, "sleep", 0.1, "click", 1)
             wait("Create menu", lambda: shown(popup))
             x("sleep", 1.2)
             self.assertTrue(shown(popup))

@@ -249,7 +249,8 @@ def exercise():
             keys("Escape", "ctrl+a")
             paste("窗口缩放")
             copied_result(both[0])
-            keys("Tab", "Return", "Home", "Down", "Down", "Return")
+            # The first stop is the button of the folder menu.
+            keys("Tab", "Tab", "Return", "Home", "Down", "Down", "Return")
             copied_result(both[1])
             capture("conversation-filters")
             keys("Return", "Home", "Return")

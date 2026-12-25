@@ -1,17 +1,16 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address. Leaving
 //! the field restores it.
+use super::browser::tool_if;
 use super::transfer::{Change, Transfer};
-use super::{
-    Follow, Kind, Load, Mode, Open, OpenFile, ReturnFocus, UiColors, Views, msg, strip, tip, tr,
-};
+use super::{Follow, Kind, Load, Mode, Open, OpenFile, ReturnFocus, UiColors, Views, msg, tr};
 use crate::chat_view::{Draft, TextEdit};
 use crate::context_menu::matches_shortcut;
 use crate::platform::files;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
-    App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window,
-    div, prelude::*, px, rgb,
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Stateful, Subscription, Task,
+    Window, div, prelude::*,
 };
 use std::path::{Path, PathBuf};
 
@@ -623,6 +622,9 @@ impl Views {
     }
 
     fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
+        if !visit.follows() {
+            self.line._task = None;
+        }
         let field = if visit == Visit::File {
             self.nav.file_error = None;
             self.nav.file_address.clone()
@@ -679,10 +681,11 @@ impl Views {
             if !visit.follows() {
                 self.pin_directory(cx);
             }
-            if folder.repository {
-                Self::remember_project(&folder.root, cx);
+            self.select_repository(folder.root.clone(), cx);
+            // Unfinished work can keep the old repository.
+            if self.root == folder.root && (folder.repository || !visit.follows()) {
+                super::project::remember(&folder.root, cx);
             }
-            self.select_repository(folder.root, cx);
             self.restore_address(cx);
             return;
         }
@@ -715,6 +718,9 @@ impl Views {
         if !visit.follows() {
             self.pin_directory(cx);
             self.close_folders(cx);
+            if self.kind == Kind::Files {
+                super::project::remember(&root, cx);
+            }
         }
         self.menu = None;
         self.nav.history.record(&root, visit);
@@ -790,6 +796,34 @@ impl Views {
         }
     }
 
+    pub(super) fn history_buttons(&self, ui: UiColors, cx: &Context<Self>) -> [Stateful<Div>; 3] {
+        let history = &self.nav.history;
+        [
+            (
+                "left",
+                "Back",
+                crate::icon!("arrow-left", 16.),
+                history.current > 0,
+            ),
+            (
+                "right",
+                "Forward",
+                crate::icon!("arrow-right", 16.),
+                history.current + 1 < history.paths.len(),
+            ),
+            (
+                "up",
+                "Parent folder",
+                crate::icon!("arrow-up", 16.),
+                self.root.parent().is_some(),
+            ),
+        ]
+        .map(|(step, label, icon, enabled)| {
+            tool_if(enabled, label, icon, ui, cx, move |v, cx| v.step(step, cx))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        })
+    }
+
     pub(super) fn folder_field(&self, cx: &Context<Self>) -> Div {
         div()
             .min_w_0()
@@ -810,59 +844,11 @@ impl Views {
     }
 
     pub(super) fn navigation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        let history = &self.nav.history;
-        let mut row = strip(ui, cx).min_h(px(50.)).border_b_1();
-        for (key, icon, hint, enabled) in [
-            (
-                "left",
-                crate::icon!("arrow-left", 16.),
-                tr("Back"),
-                history.current > 0,
-            ),
-            (
-                "right",
-                crate::icon!("arrow-right", 16.),
-                tr("Forward"),
-                history.current + 1 < history.paths.len(),
-            ),
-            (
-                "up",
-                crate::icon!("arrow-up", 16.),
-                tr("Parent folder"),
-                self.root.parent().is_some(),
-            ),
-        ] {
-            row = row.child(
-                div()
-                    .id(key)
-                    .role(gpui::Role::Button)
-                    .aria_label(hint)
-                    .size(px(24.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_md()
-                    .child(icon)
-                    .tooltip(tip(hint))
-                    .when(!enabled, |s| s.opacity(0.35))
-                    .when(enabled, |s| {
-                        s.cursor_pointer()
-                            .hover(move |s| s.bg(rgb(ui.hover)))
-                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                            .on_click(cx.listener(move |v, _, _, cx| v.step(key, cx)))
-                    }),
-            );
-        }
         let address = self
             .folder_field(cx)
             .id("files-address")
             .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx));
-        row.child(self.folder_row(address, ui, cx)).children(
-            self.file_status
-                .badge(&self.root, ui)
-                .map(|marks| marks.flex_shrink(1.).min_w_0().overflow_hidden()),
-        )
+        self.path_row(address, ui, cx)
     }
 }
 

@@ -12,7 +12,7 @@ import gi
 from accessibility import accessibility_bus, descendants
 from chat_links import CLI
 from crash import serve, shell, window
-from flow import wait, x
+from flow import inbox_window, return_to_main, screen, settings_window, wait, x
 from history_search import transcript
 from hosts import local_service
 from workspace import send
@@ -311,8 +311,10 @@ def inbox():
         return next((n for n in rows if " · " in n.get_description()), None)
 
     wait("terminal", lambda: (node := terminal()) and focused(node))
+    main = x("getwindowfocus")
     send("printf '\\e]777;notify;Build;ready\\a'")
     x("key", "ctrl+shift+m")
+    inbox_window(main)
     row = wait("alert", alert)
     title = row.get_name()
     assert "Session" in title, title
@@ -324,7 +326,15 @@ def inbox():
         x("key", key)
         wait(f"focus on {name}", lambda: pressed_by_enter() == name)
 
-    press("Down", "Mark all read")
+    # From the top the arrow keys go to the rows, the newest first.
+    press("Down", "Look here")
+    press("End", title)
+    press("Home", "Look here")
+    x("key", "Up")
+    header = "Mark all read", "Clear read"
+    wait("a button above the rows", lambda: pressed_by_enter() in header)
+    if pressed_by_enter() == "Clear read":
+        press("Up", "Mark all read")
     x("key", "Return")
     wait("read", lambda: not look().get_description().startswith("Unread"))
     press("Tab", "Clear read")
@@ -335,8 +345,75 @@ def inbox():
     x("key", "Return")
     wait("no alerts", lambda: alert() is None)
     x("key", "Escape")
+    return_to_main(main)
     wait("focus back in the terminal", lambda: focused(terminal()))
-    x("key", "ctrl+shift+m")
+
+
+def unsaved():
+    """A ring and the reader show which answer Enter gives."""
+    wait("first terminal", lambda: (node := terminal()) and focused(node))
+    sp.check_call([CLI[0], "editor", "show", "--focus"])
+    x("type", "draft")
+    settled()
+    x("key", "ctrl+shift+w")
+    name = "GladTerm · Unsaved changes"
+    dialog = wait("question", lambda: find(Atspi.Role.DIALOG, name))
+    wait("focus on Save", lambda: pressed_by_enter() == "Save")
+    save = next(n for n in descendants(dialog) if n.get_name() == "Save")
+    box = Atspi.Component.get_extents(save, Atspi.CoordType.SCREEN)
+    area = box.x, box.y, box.x + box.width, box.y + box.height
+    settled()
+    ring = screen().crop(area).tobytes()
+    x("key", "Left")
+    wait("focus on Don’t save", lambda: pressed_by_enter() == "Don’t save")
+    wait("no ring on Save", lambda: screen().crop(area).tobytes() != ring)
+    x("key", "Return")
+    wait("question closed", lambda: find(Atspi.Role.DIALOG, name) is None)
+    wait("focus back in the terminal", lambda: focused(terminal()))
+
+
+def settings():
+    """Tab reaches the controls of each kind of page, and the reader hears them."""
+    main = x("getwindowfocus")
+    x("key", "ctrl+comma")
+    settings_window(main, "GladTerm · Settings")
+
+    def press(key, name):
+        x("key", key)
+        wait(f"focus on {name}", lambda: pressed_by_enter() == name)
+
+    def check_box():
+        box = find(Atspi.Role.CHECK_BOX)
+        return box and focused(box)
+
+    x("key", "ctrl+0")
+    wait("Tools", lambda: find(Atspi.Role.BUTTON, "Choose folder…"))
+    press("Tab", "Choose folder…")
+    x("key", "ctrl+8")
+    wait("Terminal", lambda: find(Atspi.Role.CHECK_BOX))
+    x("key", "Tab")
+    wait("focus on a check box", check_box)
+    # The next pages have no list of their controls.
+    x("key", "ctrl+9")
+    wait("Search", lambda: find(Atspi.Role.BUTTON, "Add folder…"))
+    press("Tab", "Refresh")
+    x("key", "Tab")
+    wait("focus on automatic updates", check_box)
+    x("key", "ctrl+6")
+    wait("Plugins", lambda: find(Atspi.Role.BUTTON, "Install / update…"))
+    press("Tab", "Install / update…")
+    press("shift+Tab", "Cancel")
+    x("key", "ctrl+4")
+    wait("ACP", lambda: find(Atspi.Role.BUTTON, "Check adapter"))
+    settled()
+    x("key", "shift+Tab")
+    first = wait("focus on an agent", pressed_by_enter)
+    x("key", "Down")
+    wait("focus on the next one", lambda: pressed_by_enter() not in (None, first))
+    x("key", "Return")
+    wait("focus on its name", lambda: pressed_by_enter() is None)
+    x("key", "Escape")
+    return_to_main(main)
 
 
 def saved():
@@ -485,6 +562,8 @@ if __name__ == "__main__":
                     git_list()
                 # Only a window of the local service takes commands.
                 with local_service(), window(cli=CLI[:1]):
+                    unsaved()
+                    settings()
                     inbox()
                 # Pasting asks first with an input method other than Fcitx.
                 os.environ["XMODIFIERS"] = "@im=none-here"

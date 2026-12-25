@@ -1,19 +1,18 @@
 //! The button before the path of Files, Git and Search, and the menu that both
 //! open. It offers the terminals to follow and the folders to go to.
-use super::{Choice, SHOWN, origin, recent, short_path};
+use super::{Choice, SHOWN, recent, short_path};
 use crate::{
-    context_menu::Actions,
+    context_menu::{Actions, Item},
     i18n::{shortcut, tr},
-    platform::{process::working_directory, shortcuts::words, ssh::mounts},
+    platform::{files, process::working_directory, shortcuts::words, ssh::mounts},
     tabs::session_title,
     theme::Theme,
-    views::{Follow, filename, instances},
+    views::{Follow, instances},
     wire::SessionList,
 };
 use gpui::{
     App, Bounds, ClickEvent, Context, Div, FocusHandle, KeyDownEvent, Modifiers, MouseButton,
-    PathPromptOptions, Pixels, SharedString, Stateful, Subscription, Task, Window, div, prelude::*,
-    px, rgb,
+    PathPromptOptions, Pixels, SharedString, Stateful, Task, Window, div, prelude::*, px, rgb,
 };
 use std::{
     cell::Cell,
@@ -32,41 +31,30 @@ pub(crate) struct FolderMenu {
     /// The path in the field. Another one means that the user types.
     pub text: String,
     _load: Task<()>,
-    _origins: Subscription,
 }
 
 /// Choosing a checked row again stays in the folder.
-pub(crate) fn check(
-    actions: &mut Actions<Choice>,
+pub(crate) fn check<'a>(
+    actions: &'a mut Actions<Choice>,
     label: impl Into<SharedString>,
     shortcut: &'static str,
     choice: Choice,
     checked: bool,
-) {
+) -> &'a mut Item<Choice> {
     let choice = if checked {
         Choice::Follow(Follow::Fixed)
     } else {
         choice
     };
-    actions.push(label, shortcut, Some(choice)).checked = checked;
+    let item = actions.push(label, shortcut, Some(choice));
+    item.checked = checked;
+    item
 }
-
-fn row(path: &Path, home: Option<&Path>, cx: &App) -> String {
-    let parts = [
-        Some(filename(path)),
-        origin::text(path, cx),
-        Some(short_path(path, home)),
-    ];
-    // The path comes last, as it can be cut.
-    parts.into_iter().flatten().collect::<Vec<_>>().join(GAP)
-}
-
-const GAP: &str = "  ·  ";
 
 struct Terminal {
     source: Follow,
-    name: Option<String>,
-    id: u64,
+    number: u64,
+    name: String,
     folder: Option<PathBuf>,
 }
 
@@ -79,14 +67,37 @@ async fn terminals(socket: String) -> Option<Vec<Terminal>> {
             instance: instance.clone(),
             id: e.id,
         },
-        name: e.name,
-        id: e.id,
+        number: e.id,
+        name: e.name.unwrap_or_else(|| session_title(e.id)),
         folder: (e.current.map(PathBuf::from))
             // An older service does not tell the current folder.
             .or_else(|| working_directory(e.pid).ok())
             .or_else(|| e.directory.map(PathBuf::from)),
     });
     Some(terminals.collect())
+}
+
+/// What the menu lists below its first rows. Nothing if the service is away.
+struct Found {
+    terminals: Option<Vec<Terminal>>,
+    mounts: Vec<mounts::Mount>,
+    recent: Vec<PathBuf>,
+}
+
+/// The recent folders that still exist and that no other row of the menu has.
+fn others(
+    mut recent: Vec<PathBuf>,
+    terminals: Option<&[Terminal]>,
+    mounts: &[mounts::Mount],
+) -> Vec<PathBuf> {
+    let open = |path: &PathBuf| {
+        let mut terminals = terminals.into_iter().flatten();
+        terminals.any(|terminal| terminal.folder.as_ref() == Some(path))
+    };
+    recent.retain(|path| !open(path) && mounts.iter().all(|mount| mount.path != *path));
+    // A server can be away. The table of mounts tells it without asking.
+    let exists = |path: &PathBuf| files::slow(path) || path.is_dir();
+    recent.into_iter().filter(exists).take(SHOWN).collect()
 }
 
 impl FolderMenu {
@@ -104,114 +115,88 @@ impl FolderMenu {
         let active = Follow::Active;
         let checked = follow == active;
         let label = tr("Active terminal in this window");
-        check(&mut actions, label, "", Choice::Follow(active), checked);
-        if own_rows {
-            actions.divide();
-        }
+        check(&mut actions, label, "", Choice::Follow(active), checked).divider = own_rows;
         actions.push(tr("Choose folder…"), "", Some(Choice::Pick));
         // Read everything once, when the menu opens. Closing it drops the task.
+        let recent = recent(cx);
+        let root = files.clone();
         let read = cx.background_spawn(async move {
             let terminals = match socket {
                 Some(socket) => terminals(socket).await,
                 None => Some(Vec::new()),
             };
-            let mounts = files.map(|root| (root, mounts::folders()));
-            (terminals, mounts)
+            let mounts = root.map(|_| mounts::folders()).unwrap_or_default();
+            Found {
+                recent: others(recent, terminals.as_deref(), &mounts),
+                mounts,
+                terminals,
+            }
         });
         let load = cx.spawn(async move |this, cx| {
-            let (terminals, mounts) = read.await;
+            let found = read.await;
             let _ = this.update(cx, |view, cx| {
                 if let Some(menu) = find(view) {
-                    menu.fill(follow, terminals, mounts, cx);
+                    menu.fill(follow, found, files);
                     cx.notify();
                 }
             });
-        });
-        let origins = cx.observe_global::<origin::Origins>(move |view, cx| {
-            if let Some(menu) = find(view) {
-                let home = std::env::home_dir();
-                menu.actions.rename(|choice| match choice {
-                    Choice::Folder(path) if origin::text(path, cx).is_some() => {
-                        Some(row(path, home.as_deref(), cx))
-                    }
-                    _ => None,
-                });
-                cx.notify();
-            }
         });
         Self {
             actions,
             before: None,
             text: String::new(),
             _load: load,
-            _origins: origins,
         }
     }
 
-    fn fill(
-        &mut self,
-        follow: Follow,
-        terminals: Option<Vec<Terminal>>,
-        mounts: Option<(PathBuf, Vec<mounts::Mount>)>,
-        cx: &mut App,
-    ) {
+    fn fill(&mut self, follow: Follow, found: Found, root: Option<PathBuf>) {
         let home = std::env::home_dir();
-        let home = home.as_deref();
-        let mut open = Vec::new();
+        let short = |path: &Path| SharedString::from(short_path(path, home.as_deref()));
         let actions = &mut self.actions;
         let title = |actions: &mut Actions<Choice>, text| {
             actions.push(tr(text), "", None).divider = true;
         };
-        match terminals {
+        match found.terminals {
             None => title(actions, "Connection lost. Check the session list."),
             Some(terminals) => {
                 if !terminals.is_empty() {
-                    title(actions, "Open terminals");
+                    title(actions, "Session (PTY)");
                 }
                 for terminal in terminals {
-                    let name = terminal.name.unwrap_or_else(|| session_title(terminal.id));
-                    let folder = terminal.folder.as_ref();
-                    let folder = folder.map(|path| short_path(path, home));
-                    let label = [Some(name), folder].into_iter().flatten();
-                    let label = label.collect::<Vec<_>>().join(GAP);
+                    let path = terminal.folder.as_deref().map(short);
                     let checked = terminal.source == follow;
-                    check(actions, label, "", Choice::Follow(terminal.source), checked);
-                    open.extend(terminal.folder);
+                    let choice = Choice::Follow(terminal.source);
+                    let row = check(actions, terminal.number.to_string(), "", choice, checked);
+                    row.full = Some(match &path {
+                        Some(path) => format!("{} · {path}", terminal.name).into(),
+                        None => terminal.name.into(),
+                    });
+                    row.path = path;
                 }
             }
         }
-        if let Some((root, mounts)) = mounts.filter(|(_, mounts)| !mounts.is_empty()) {
+        if !found.mounts.is_empty() {
             title(actions, "Mounted remote folders");
-            for mount in mounts {
-                let checked = follow == Follow::Fixed && mount.path == root;
+            for mount in found.mounts {
+                let checked = follow == Follow::Fixed && root.as_ref() == Some(&mount.path);
                 let choice = Some(Choice::Folder(mount.path));
                 actions.push(mount.label, mount.protocol, choice).checked = checked;
             }
         }
-        let mut others = recent(cx);
-        others.retain(|path| !open.contains(path));
-        others.truncate(SHOWN);
-        if others.is_empty() {
-            return;
+        if !found.recent.is_empty() {
+            title(actions, "Recent folders");
         }
-        title(
-            actions,
-            if open.is_empty() {
-                "Recent projects"
-            } else {
-                "Other recent projects"
-            },
-        );
-        for path in &others {
-            let label = row(path, home, cx);
-            actions.push(label, "", Some(Choice::Folder(path.clone())));
+        for folder in found.recent {
+            let path = short(&folder);
+            let row = actions.push("", "", Some(Choice::Folder(folder)));
+            row.full = Some(path.clone());
+            row.path = Some(path);
         }
-        origin::learn(others, cx);
     }
 
     /// The arrow keys go into the list. Only there do other keys choose.
-    /// Without a result the key belongs to the field, and one that also leaves
-    /// the field closes the menu. The caller keeps the keys of an input method
+    /// Without a result the key belongs to the field. Tab also closes the menu,
+    /// and so does Enter without a chosen row. The caller keeps the keys of an input method
     /// away.
     pub fn key(open: &mut Option<Self>, e: &KeyDownEvent) -> Option<Option<Choice>> {
         let menu = open.as_mut()?;
@@ -220,7 +205,7 @@ impl FolderMenu {
         let plain = e.keystroke.modifiers == Modifiers::default();
         if key == "tab" || plain && key == "enter" && !entered {
             *open = None;
-            return None;
+            return (key == "enter").then_some(None);
         }
         let list = matches!(key, "escape" | "up" | "down")
             || entered && matches!(key, "enter" | "home" | "end");
@@ -357,6 +342,37 @@ mod tests {
             is_held: false,
             prefer_character_input: false,
         })
+    }
+
+    #[test]
+    fn recent_folders_leave_out_terminals_and_missing_ones() {
+        let temp = files::tempdir().unwrap();
+        let root = temp.path();
+        let folder = |i: usize| {
+            let path = root.join(i.to_string());
+            std::fs::create_dir(&path).unwrap();
+            path
+        };
+        let mut recent: Vec<_> = (0..SHOWN + 5).map(folder).collect();
+        let terminal = Terminal {
+            source: Follow::Active,
+            number: 1,
+            name: String::new(),
+            folder: Some(recent[0].clone()),
+        };
+        recent.insert(2, root.join("missing"));
+        let terminals = Some(std::slice::from_ref(&terminal));
+        let shown = others(recent.clone(), terminals, &[]);
+        assert_eq!(shown.len(), SHOWN);
+        assert_eq!(shown[..2], [recent[1].clone(), recent[3].clone()]);
+        let mount = mounts::Mount {
+            path: recent[1].clone(),
+            protocol: "",
+            label: String::new(),
+            host: String::new(),
+        };
+        let shown = others(recent.clone(), terminals, &[mount]);
+        assert_eq!(shown[0], recent[3]);
     }
 
     #[test]

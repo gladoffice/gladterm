@@ -485,6 +485,11 @@ impl Tabs {
                 .window()
                 .map(Into::into)
                 .ok_or_else(|| missing("search")),
+            Which::Inbox => self
+                .inbox
+                .window()
+                .map(Into::into)
+                .ok_or_else(|| missing("Inbox")),
             Which::Settings => cx
                 .windows()
                 .into_iter()

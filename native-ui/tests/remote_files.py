@@ -17,7 +17,7 @@ def exercise(desktop, folder, backing):
     original.write_text("fn main() {}\n// remote_target\n")
     desktop.source.write_text("// remote_target\n")
     with desktop.project_window() as wid:
-        click(104, 143)
+        click(28, 143)
         wait(
             "mounted folder row",
             lambda: screen().getpixel((98, 285)) == classic.TOOLBAR,

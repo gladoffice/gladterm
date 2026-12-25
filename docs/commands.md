@@ -947,7 +947,7 @@ Permission: layout
 
 ### dock
 
-Docks and the views in them: Files, Editor, Git, Sessions and Inbox.
+Docks and the views in them: Files, Editor, Git and Sessions.
 
 #### dock list
 
@@ -980,7 +980,7 @@ Usage: gladterm dock show VIEW [OPTIONS]
 Show a view.
 
 Opens a closed view in its usual dock, or brings the tab of an open one
-to the front of its stack. VIEW is files, editor, git, sessions, inbox,
+to the front of its stack. VIEW is files, editor, git, sessions,
 plugin:NAME or a name from dock list. Without --focus the selected pane
 stays in front, so a view behind it stays hidden.
 Opening a plugin view needs the permission "input".
@@ -1002,7 +1002,7 @@ Permission: layout
 |---|---|
 | `window` | Number of the window |
 | `name` | Name for other commands, such as files:5 |
-| `view` | Its number, also for --view N of other groups. Null for Inbox and plugins |
+| `view` | Its number, also for --view N of other groups. Null for plugins |
 | `title` | Title in the window |
 | `place` | left, right, bottom or tab. closed after dock toggle |
 | `tab` | Position of the tab from 1, for a view in a tab |
@@ -1039,7 +1039,7 @@ Permission: layout
 |---|---|
 | `window` | Number of the window |
 | `name` | Name for other commands, such as files:5 |
-| `view` | Its number, also for --view N of other groups. Null for Inbox and plugins |
+| `view` | Its number, also for --view N of other groups. Null for plugins |
 | `title` | Title in the window |
 | `place` | left, right, bottom or tab. closed after dock toggle |
 | `tab` | Position of the tab from 1, for a view in a tab |
@@ -1092,7 +1092,7 @@ Permission: layout
 |---|---|
 | `window` | Number of the window |
 | `name` | Name for other commands, such as files:5 |
-| `view` | Its number, also for --view N of other groups. Null for Inbox and plugins |
+| `view` | Its number, also for --view N of other groups. Null for plugins |
 | `title` | Title in the window |
 | `place` | left, right, bottom or tab. closed after dock toggle |
 | `tab` | Position of the tab from 1, for a view in a tab |
@@ -1134,7 +1134,7 @@ Permission: layout
 |---|---|
 | `window` | Number of the window |
 | `name` | Name for other commands, such as files:5 |
-| `view` | Its number, also for --view N of other groups. Null for Inbox and plugins |
+| `view` | Its number, also for --view N of other groups. Null for plugins |
 | `title` | Title in the window |
 | `place` | left, right, bottom or tab. closed after dock toggle |
 | `tab` | Position of the tab from 1, for a view in a tab |
@@ -1170,7 +1170,7 @@ Permission: layout
 |---|---|
 | `window` | Number of the window |
 | `name` | Name for other commands, such as files:5 |
-| `view` | Its number, also for --view N of other groups. Null for Inbox and plugins |
+| `view` | Its number, also for --view N of other groups. Null for plugins |
 | `title` | Title in the window |
 | `place` | left, right, bottom or tab. closed after dock toggle |
 | `tab` | Position of the tab from 1, for a view in a tab |
@@ -1204,7 +1204,7 @@ Permission: layout
 |---|---|
 | `window` | Number of the window |
 | `name` | Name for other commands, such as files:5 |
-| `view` | Its number, also for --view N of other groups. Null for Inbox and plugins |
+| `view` | Its number, also for --view N of other groups. Null for plugins |
 | `title` | Title in the window |
 | `place` | left, right, bottom or tab. closed after dock toggle |
 | `tab` | Position of the tab from 1, for a view in a tab |
@@ -4591,7 +4591,7 @@ Other windows on top of it do not matter, but it must not be minimized.
 
 Arguments
   FILE                     PNG file or folder. Default: a new file in the folder of Settings. An agent needs the permission input to choose it.
-  --of NAME                The window with the tabs, its search window or Settings. Default: main. One of main, search, settings.
+  --of NAME                The window with the tabs, or its search, Settings or Inbox window. Default: main. One of main, search, settings, inbox.
   --replace                Replace FILE.
   --copy                   Also copy the picture to the clipboard.
 
@@ -4684,7 +4684,7 @@ X and Y count the pixels of screenshot window from its top left corner.
 Arguments
   X                        Pixels from the left, from 0.
   Y                        Pixels from the top, from 0.
-  --of NAME                The window with the tabs, its search window or Settings. Default: main. One of main, search, settings.
+  --of NAME                The window with the tabs, or its search, Settings or Inbox window. Default: main. One of main, search, settings, inbox.
 
 Options
   --window N               A window number from window list
@@ -4765,6 +4765,23 @@ Permission: layout
 | `id` | Number of the notification |
 | `window` | Whether the window shows it now. The Inbox always has it |
 | `system` | Whether the desktop environment was asked to show it |
+
+#### notification open
+
+```text
+Usage: gladterm notification open [OPTIONS]
+Open the Inbox window.
+
+Without --focus, a window that is already open stays where it is. The
+desktop can give the keyboard to a new window.
+
+Options
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+Permission: layout
+```
 
 #### notification list
 
@@ -5383,14 +5400,15 @@ Change single colors of the interface, the terminal or the editor.
 
 Example: theme set --for terminal ansi_1=#ff5f5f cursor=#38bdf8
 
-As in Settings, this saves the colors in use as a new theme and uses
-it. The old theme stays. So change several colors in one command. See
-theme show for the names.
+As in Settings, this saves the colors as the custom theme of this part
+and uses it. It replaces the custom theme that was saved before. Other
+themes stay. --name saves a new theme instead. See theme show for the
+names of the colors.
 
 Arguments
   --for PART               interface, terminal or editor. One of interface, terminal, editor.
   --mode MODE              Change light or dark mode. The default is the current mode. One of light, dark.
-  --name NAME              Name of the new theme. The default adds a number to the old one.
+  --name NAME              Save a new theme with this name and keep the custom one.
   COLOR=#RRGGBB ...        Names and new colors as #RRGGBB.
 
 Options

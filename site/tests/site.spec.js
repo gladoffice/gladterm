@@ -416,7 +416,11 @@ test('share a conversation between Terminal and Chat while keeping Bash separate
 test('the demo has the sidebar and title bar buttons of the app', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');
-  await expect(demo.locator('[data-side]')).toHaveText(['Files', 'Git', 'Sessions', 'Inbox']);
+  for (const [i, name] of ['Files', 'Git', 'Sessions'].entries()) {
+    await expect(demo.locator('[data-side]').nth(i)).toHaveAccessibleName(name);
+    await expect(demo.locator('[data-side]').nth(i)).toHaveAttribute('title', name);
+  }
+  await expect(demo.locator('[data-side]')).toHaveCount(3);
   await demo.locator('[data-side=git]').click();
   await expect(demo.locator('.commits li').first()).toContainText('HEAD · main');
   await demo.getByRole('button', { name: 'Worktree' }).click();
@@ -426,20 +430,16 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('.worktree button')).toContainText('main.rs');
   await demo.getByRole('button', { name: 'Unread alerts' }).click();
   await expect(demo.locator('#demo-inbox')).not.toHaveAttribute('data-unread');
-  await expect(demo.locator('.inbox')).toContainText('Completed');
+  await expect(demo.locator('.picker')).toContainText('Completed');
   await demo.getByRole('button', { name: 'Clear' }).click();
-  await expect(demo.locator('.inbox')).not.toContainText('Completed');
+  await expect(demo.locator('.picker')).not.toContainText('Completed');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(demo.locator('.picker')).toBeHidden();
   await demo.getByRole('button', { name: 'Tools' }).click();
   await expect(demo.locator('.matches button')).toHaveText(['Screenshot', 'Pick a color']);
   await demo.locator('.matches button').last().click();
   await expect(page).toHaveURL(/docs\/guide\/terminal\/#pick-a-color$/);
-});
-
-test('read the names of all docks in a demo on a tablet', async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto('/#tour');
-  for (const name of await page.locator('.screen [data-side]').all())
-    expect(await name.evaluate((tab) => tab.scrollWidth - tab.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('show the space before the options of a command', async ({ page }) => {

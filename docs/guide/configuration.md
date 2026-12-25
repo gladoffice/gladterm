@@ -7,7 +7,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 | Settings page | Local storage |
 | --- | --- |
 | Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions, About | `settings.json` |
-| Custom color palettes | `themes/*.gladtheme.json` |
+| Custom color palettes | `themes/*.gladtheme.json`, `themes/custom-*.json` |
 | Imported file icon themes | `icons/*.gladicons` |
 | Keyboard shortcuts | `keys.json` |
 | Hosts | `hosts.json` |
@@ -103,7 +103,7 @@ In Settings, press **Ctrl+2** to open **Language**. Choose an [interface languag
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Search. **Ctrl+0** opens Tools. Agent permissions and About have no number. Switching pages preserves edits. In Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Search. **Ctrl+0** opens Tools. Agent permissions and About have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. The list of agents in ACP is one stop, in which **↑/↓** choose an agent and **Enter** opens it. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. The editor follows the terminal by default. **Always use scheme background** gives both panes the window background and preserves the theme text colors. Turn it off to see each theme’s own background. [Compare the pairs offline](../color-study.html). **Edit colors** (Alt+8) [imports and exports](../theme.md#save-and-exchange-colors) themes from VS Code, Zed, iTerm2, Ghostty and other apps. **File icon theme** changes the icons in Files and Editor and [imports VS Code icon extensions](../theme.md#file-icon-themes). Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
 - **Search** (Ctrl+9) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. **Reset** (Alt+R) forgets the [last inputs and filters](terminal.md#what-search-remembers) of the search window. Changes take effect immediately.

@@ -165,6 +165,8 @@ struct Client {
     grid: Grid,
     conversation: ChatView,
     notice: String,
+    /// Why the last command did nothing. It covers the notice for a while.
+    refusal: Option<(&'static str, Task<()>)>,
     agent: tabs::Memory,
     /// Only while assistive technology is active.
     speech: Option<Box<speech::Speech>>,
@@ -184,6 +186,24 @@ fn observe_preedit(text: &str, cx: &mut App) {
 impl Client {
     fn status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.notice = message.into();
+        self.refusal = None;
+        cx.notify();
+    }
+
+    fn refuse(&mut self, reason: &'static str, cx: &mut Context<Self>) {
+        // A held key repeats its refusal.
+        let shown = self.refusal.as_ref().is_some_and(|(old, _)| *old == reason);
+        if let Some(speech) = self.speech.as_mut().filter(|_| !shown) {
+            speech.say(tr(reason).to_owned());
+        }
+        let expiry = cx.spawn(async |this, cx| {
+            async_io::Timer::after(std::time::Duration::from_secs(10)).await;
+            let _ = this.update(cx, |page, cx| {
+                page.refusal = None;
+                cx.notify();
+            });
+        });
+        self.refusal = Some((reason, expiry));
         cx.notify();
     }
 
@@ -645,7 +665,7 @@ impl Client {
                 }
             } else if let Some(reason) = self.unavailable(&action, cx) {
                 // Do not end a composition for a command that cannot run.
-                self.status(reason, cx);
+                self.refuse(reason, cx);
             } else if !e.is_held || action.repeats() {
                 self.keyboard_switch(Handoff::Tab(action), window, cx);
             }
@@ -914,7 +934,10 @@ impl Render for Client {
             Some(Handoff::Tab(_)) => {
                 "Finish or cancel IME. Esc confirms tab change · F6 stays here."
             }
-            None => &self.notice,
+            None => self
+                .refusal
+                .as_ref()
+                .map_or(self.notice.as_str(), |(reason, _)| reason),
         };
         let grip = self.footer_grip(cx);
         let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));

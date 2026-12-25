@@ -636,7 +636,7 @@ impl Render for Tabs {
                 pane = pane.child(self.pane_strip(id, window, cx));
             }
             if let Some(item) = self.tools.get(&id) {
-                pane = pane.child(self.render_tool(item, rect, window, cx));
+                pane = pane.child(self.render_tool(item, rect, cx));
             } else {
                 let client = &self.pages[self.index(id)].1;
                 pane = pane.child(

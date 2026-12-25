@@ -45,12 +45,23 @@ impl Item {
             return saved.caption();
         }
         let mut label = self.title().to_owned();
-        if let Self::Builtin(kind, id) = self
-            && let Some(n) = instances::number(*kind, *id, cx)
+        if matches!(self, Self::Builtin(..))
+            && let Some(n) = self.tab_text(cx)
         {
             label.push_str(&format!(" {n}"));
         }
         label
+    }
+
+    /// What a small tab shows beside the icon. Its tooltip has the caption.
+    pub(in crate::tabs) fn tab_text(&self, cx: &App) -> Option<String> {
+        match self {
+            Self::Agent(_, saved) => Some(saved.caption()),
+            Self::Builtin(kind, id) => instances::number(*kind, *id, cx).map(|n| n.to_string()),
+            // All plugins have the same icon.
+            Self::Plugin(..) => Some(self.title().to_owned()),
+            _ => None,
+        }
     }
 }
 
@@ -318,6 +329,8 @@ impl Tabs {
             cx.subscribe_in(&view, w, |tabs, _, _: &ReturnFocus, w, cx| {
                 if tabs.panel.is_none() {
                     tabs.show(w, cx);
+                    // Only Escape comes here. Its repeats are not for the terminal.
+                    tabs.swallow_held = true;
                 }
             }),
             cx.subscribe_in(&view, w, |tabs, view, k: &Kind, w, cx| {
@@ -634,7 +647,6 @@ impl Tabs {
     }
 
     pub(in crate::tabs) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.note_inbox(w, cx);
         self.sync_board(cx);
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
         if tools

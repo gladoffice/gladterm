@@ -88,11 +88,15 @@ impl Render for TabPreview {
     }
 }
 
-struct Tip(SharedString);
+struct Tip {
+    text: SharedString,
+    /// Belongs to a row of the menu that is open.
+    in_menu: bool,
+}
 
 impl Render for Tip {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if crate::context_menu::covers_tooltips(w, cx) {
+        if !self.in_menu && crate::context_menu::covers_tooltips(w, cx) {
             return div();
         }
         let theme = Theme::get(cx);
@@ -109,15 +113,31 @@ impl Render for Tip {
             .line_height(crate::theme::ui_text(cx) + px(4.))
             .bg(rgb(base.0))
             .text_color(rgb(base.ink(0xf0f6ff)))
-            .child(self.0.clone())
+            .child(self.text.clone())
     }
 }
 
 pub(crate) fn tip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
-    let text = text.into();
-    move |_, cx| cx.new(|_| Tip(text.clone())).into()
+    tooltip(text.into(), false)
+}
+
+/// A tooltip for a row of a menu, which hides the others.
+pub(crate) fn menu_tip(
+    text: SharedString,
+) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+    tooltip(text, true)
+}
+
+fn tooltip(
+    text: SharedString,
+    in_menu: bool,
+) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+    move |_, cx| {
+        let text = text.clone();
+        cx.new(|_| Tip { text, in_menu }).into()
+    }
 }
 
 /// What fits on the Inbox button.
@@ -129,13 +149,13 @@ fn unread_label(count: usize) -> SharedString {
 }
 
 /// A path in one line. The end of a long path matters most.
-pub(super) fn path_end(path: String) -> Div {
+pub(crate) fn path_end(path: impl Into<SharedString>) -> Div {
     div()
         .min_w_0()
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis_start()
-        .child(path)
+        .child(path.into())
 }
 
 /// A square icon button after the tabs.
@@ -795,7 +815,9 @@ impl Tabs {
                     self.command_hint(Cmd::Inbox)
                 }))
             })
-            .on_click(cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::OpenInbox, w, cx)))
+            .on_click(
+                cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::Run(Cmd::Inbox), w, cx)),
+            )
             .child(crate::icon!("inbox", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
             .when(unread > 0, |s| {
                 s.child(

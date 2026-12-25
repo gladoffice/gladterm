@@ -506,9 +506,12 @@ impl Views {
         // Keep the bar without details too. Showing it later would cover the row
         // that a click or a reveal has just brought to the end of the list.
         let mut bar = status_bar(ui, cx).id("file-details").justify_between();
+        // What Git reports for the whole tree.
+        let marks = self.file_status.badge(&self.root, ui);
         if self.selection.is_none() {
             let free = self.free_space(cx).map(data::byte_size);
             bar = bar.children(free.map(|size| div().truncate().child(msg("{} free", &[&size]))));
+            bar = bar.children(marks);
         } else if let Some(info) = self.file_details(cx)
             && let Some(path) = &self.selection
         {
@@ -523,7 +526,8 @@ impl Views {
             }
             bar = bar
                 .tooltip(tip(label))
-                .child(div().truncate().children(mode))
+                .child(div().min_w_0().truncate().children(mode))
+                .children(marks)
                 .children(info.size().map(|size| div().flex_none().child(size)));
         }
         bar
@@ -747,7 +751,6 @@ impl Views {
             entries: Default::default(),
             actions,
             place: Place::Pointer,
-            _loading: None,
         });
         cx.notify();
     }
@@ -800,21 +803,11 @@ impl Views {
 
     /// The button of the current view mode.
     pub(super) fn look_button(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
-        let button = browser::tool_icon("Change the view", self.look.mode.icon(), ui)
+        let label = tr("Change the view");
+        let hint = format!("{label}   {}", shortcut(VIEW));
+        let icon = self.look.mode.icon();
+        self.dropdown_button(label, hint, icon, ui, cx, Self::look_menu)
             .aria_keyshortcuts(words(shortcut(VIEW)))
-            .when(self.menu.is_none(), |s| {
-                let label = tr("Change the view");
-                s.tooltip(tip(format!("{label}   {}", shortcut(VIEW))))
-            });
-        let button = button.on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
-                w.prevent_default();
-                cx.stop_propagation();
-                v.look_menu(e.position, cx);
-            }),
-        );
-        button.map(Self::by_key(cx, |v, at, _, cx| v.look_menu(at, cx)))
     }
 
     pub(crate) fn toggle_hidden(&mut self, cx: &mut Context<Self>) {

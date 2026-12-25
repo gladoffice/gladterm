@@ -29,10 +29,15 @@ impl Views {
                 .mr_2()
                 .font(crate::fonts::Face::Pane.current(cx))
                 .text_size(crate::theme::pane_text(cx))
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    cx.stop_propagation();
-                    v.toggle_hunk(row, cx);
-                })),
+                .map(|button| {
+                    if self.git_panel.loading.is_some() {
+                        return button.opacity(0.5).cursor_default();
+                    }
+                    button.on_click(cx.listener(move |v, _, _, cx| {
+                        cx.stop_propagation();
+                        v.toggle_hunk(row, cx);
+                    }))
+                }),
         )
     }
 
@@ -58,6 +63,9 @@ impl Views {
     }
 
     pub(super) fn toggle_hunk(&mut self, row: usize, cx: &mut Context<Self>) {
+        if self.git_panel.loading.is_some() {
+            return;
+        }
         let Some((index, _, first)) = self.hunk(row) else {
             return;
         };
@@ -287,24 +295,17 @@ impl Views {
         bar: Div,
         blame: &Attribution,
         ui: UiColors,
-        cx: &Context<Self>,
     ) -> Div {
-        let file = blame.path.clone();
-        bar.child(button(ui, "Blame", true))
-            .child(
-                div()
-                    .id("blame-path")
-                    .max_w(px(180.))
-                    .truncate()
-                    .tooltip(tip(display_path(&file)))
-                    .text_color(rgb(ui.muted))
-                    .child(format!("HEAD · {}", filename(&file))),
-            )
-            .child(self.git_location(ui, cx))
-            .child(
-                button(ui, "Refresh", false)
-                    .on_click(cx.listener(move |v, _, _, cx| v.show_blame(file.clone(), cx))),
-            )
+        let file = &blame.path;
+        bar.child(button(ui, "Blame", true)).child(
+            div()
+                .id("blame-path")
+                .max_w(px(180.))
+                .truncate()
+                .tooltip(tip(display_path(file)))
+                .text_color(rgb(ui.muted))
+                .child(format!("HEAD · {}", filename(file))),
+        )
     }
 
     pub(super) fn blame_page(&self, blame: &Attribution, ui: UiColors, cx: &Context<Self>) -> Div {

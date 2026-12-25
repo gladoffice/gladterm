@@ -221,15 +221,7 @@ impl SessionState {
 
     fn sync_pickers(&mut self, ids: &[u64], preferred: Option<u64>, cx: &mut Context<Tabs>) {
         let Some(s) = &mut self.view else { return };
-        let Some(&first) = ids.first() else {
-            // Inbox can keep the shared snapshot alive after the last pane closes.
-            if s.active.take().is_some() {
-                s.parked.clear();
-                s.picker = s.new_picker(cx);
-                self.focus = s.picker.focus.clone();
-            }
-            return;
-        };
+        let Some(&first) = ids.first() else { return };
         if s.active.is_none_or(|id| !ids.contains(&id)) {
             let id = preferred.filter(|id| ids.contains(id)).unwrap_or(first);
             self.activate(id, cx);
@@ -433,7 +425,7 @@ impl Tabs {
     pub(super) fn session_route(&self, cx: &gpui::App) -> Route {
         self.active_page()
             .map(|(_, page)| page.read(cx).route.clone())
-            .or_else(|| self.inbox_route(cx))
+            .or_else(|| self.board_route(cx))
             .unwrap_or_else(|| self.primary.clone())
     }
 
@@ -481,16 +473,14 @@ impl Tabs {
     }
 
     pub(super) fn sync_sessions(&mut self, cx: &mut Context<Self>) {
-        // A selected tool has no PTY to supply the daemon instance for Inbox.
-        let inbox = self.active_page().is_none() && self.has_inbox();
         let ids: Vec<_> = self.session_ids().collect();
-        if ids.is_empty() && !inbox {
+        if ids.is_empty() {
             self.sessions.release();
         } else if self.sessions.view.is_some() {
             let preferred = self.session_pane();
             self.sessions.sync_pickers(&ids, preferred, cx);
             self.place_sessions(cx);
-        } else if inbox || self.sessions_visible() {
+        } else if self.sessions_visible() {
             self.update_sessions(false, cx);
         }
     }
@@ -1471,22 +1461,36 @@ impl Tabs {
                     .child(self.session_rows(route, list, picker, narrow, cx));
             }
         }
-        let button = |label, icon: fn() -> Div| {
+        let tool = |label, icon: Div| {
+            super::picker::control(ui, label, tr(label))
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(27.))
+                .gap_1()
+                .px_2()
+                .child(icon)
+        };
+        let button = |label, icon: Div| {
+            if narrow {
+                return tool(label, icon);
+            }
             super::picker::control(ui, label, tr(label))
                 .min_w_0()
                 .flex()
                 .items_center()
                 .gap_1()
                 .px_2()
-                .map(|s| {
-                    if narrow {
-                        s.justify_center().h(px(27.)).child(icon())
-                    } else {
-                        s.child(div().min_w_0().truncate().child(tr(label)))
-                    }
-                })
+                .child(div().min_w_0().truncate().child(tr(label)))
         };
-        let actions = || div().flex().justify_end().items_center().gap_1();
+        let actions = || {
+            div()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .items_center()
+                .gap_1()
+        };
         let controls = div()
                 // A press ends on the computer that was shown when it began.
                 .id(format!("session-controls-{}", list.instance))
@@ -1499,59 +1503,44 @@ impl Tabs {
                 .child(
                     div()
                         .flex()
-                        // Long words take a second line instead of the room of
-                        // the computer, which must stay readable.
-                        .flex_wrap()
                         .flex_none()
                         .items_center()
                         .gap_1()
-                        .child(button("Refresh", || crate::icon!("rotate-cw", 15.))
+                        .child(tool("Refresh", crate::icon!("rotate-cw", 15.))
                             .tooltip(tip(format!("{}    F5", tr("Refresh"))))
                             .on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
-                        .child(div().flex_1().min_w_0().flex().when(route.host().is_none(), |row| {
+                        .when(route.host().is_none(), |row| {
                             let host = self.host_label(route);
-                            // Show a name whole. The path of a socket can be cut.
-                            row.when(!narrow, |row| if self.launchers.is_some() {
-                                row.flex_auto()
-                            } else {
-                                row.min_w(px(6. * text))
-                            }).child(
-                                super::picker::control(ui, "session-computer", host.clone())
-                                    .min_w_0()
-                                    .px_2()
+                            row.child(
+                                tool("Hosts", crate::icon!("monitor", 15.))
+                                    .aria_description(host.clone())
                                     .text_color(rgb(ui.link))
                                     .tooltip(tip(format!("{host}  ·  {}", tr("Hosts"))))
-                                    .map(|s| if narrow {
-                                        s.flex().items_center().h(px(27.)).child(crate::icon!("server", 15.))
-                                    } else {
-                                        s.child(div().truncate().child(host))
-                                    })
                                     .on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx))),
                             )
-                        }))
+                        })
                         .when_some(self.access_target(route,list,cx), |row, current| {
                             let id = current.view.id;
-                            let (action, hint, icon): (_, _, fn() -> Div) = if current.view.watching() {
-                                ("Take control", "", || crate::icon!("key", 15.))
+                            let (action, hint, icon) = if current.view.watching() {
+                                ("Take control", "", crate::icon!("key", 15.))
                             } else {
                                 (
                                     "Release",
                                     tr("Let another window or device control this session. This one keeps watching."),
-                                    || crate::icon!("eye", 15.),
+                                    crate::icon!("eye", 15.),
                                 )
                             };
                             let entry = &list.entries[list.index_of(id).unwrap()];
                             let title = format!("{} · {}    A", tr(action), entry_name(entry));
                             row.child(
-                                button(action, icon)
-                                    .whitespace_nowrap()
+                                tool(action, icon)
                                     .text_color(rgb(ui.warning))
                                     .tooltip(tip(format!("{title}\n{hint}").trim_end().to_owned()))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
                         })
                         .child(
-                            button("New shell", || crate::icon!("plus", 15.))
+                            tool("New shell", crate::icon!("plus", 15.))
                                 .tooltip(tip(tr("New shell")))
                                 .text_color(rgb(ui.link))
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),
@@ -1561,7 +1550,7 @@ impl Tabs {
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
-                        .child(button("Hosts", || crate::icon!("server", 15.)).tooltip(tip(tr("Hosts"))).on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
+                        .child(tool("Hosts", crate::icon!("monitor", 15.)).tooltip(tip(tr("Hosts"))).on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
                     card.child(div().text_color(rgb(ui.error)).child(text.clone()))
@@ -1581,7 +1570,7 @@ impl Tabs {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
                         return card.child(actions().flex_none().text_size(crate::theme::pane_text(cx))
                             .child(msg("{} selected", &[&0]))
-                            .child(button("Clear", || crate::icon!("x", 15.)).tooltip(tip(tr("Clear"))).on_click(cx.listener(|tabs, _, w, cx| {
+                            .child(button("Clear", crate::icon!("x", 15.)).tooltip(tip(tr("Clear"))).on_click(cx.listener(|tabs, _, w, cx| {
                                 if let Some(s) = &mut tabs.sessions.view {
                                     s.picker.marked = None;
                                     tabs.focus_sessions(w, cx);
@@ -1603,13 +1592,13 @@ impl Tabs {
                             } else {
                                 msg("{} selected · {} hidden",&[&available.count,&(selected-available.count)])
                             })))
-                        .child(button(picker.attach_label(), || crate::icon!("corner-down-left", 15.))
+                        .child(button(picker.attach_label(), crate::icon!("corner-down-left", 15.))
                             .whitespace_nowrap()
                             .child(format!("({attach})")).aria_description(attach.to_string())
                             .tooltip(tip(format!("{} · {}",tr(picker.attach_label()), tr("Alt+A   Open detached running sessions in new tabs."))))
                             .when(attach == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
                             .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::Attach, w, cx)))))
-                        .child(button(picker.end_label(), || crate::icon!("square", 15.))
+                        .child(button(picker.end_label(), crate::icon!("square", 15.))
                             .whitespace_nowrap()
                             .child(format!("({end})")).aria_description(end.to_string())
                             .tooltip(tip(format!("{} · {}",tr(picker.end_label()), tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere."))))

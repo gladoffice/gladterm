@@ -61,6 +61,20 @@ impl Source {
         }
     }
 
+    /// The file of the open patch.
+    fn patch_key(&self) -> Option<(Group, String)> {
+        let item = &self.repo.as_ref()?.items[self.patch?];
+        Some((item.group, item.path.clone()))
+    }
+
+    fn find(&self, (group, path): &(Group, String)) -> Option<usize> {
+        let items = &self.repo.as_ref()?.items;
+        let index = items
+            .iter()
+            .position(|i| i.group == *group && i.path == *path)?;
+        opens(&items[index]).then_some(index)
+    }
+
     /// Git sorts the paths of each group.
     fn place(&self, items: &[Item]) -> Option<Place> {
         self.selected.place(items.len(), |i, (group, path)| {
@@ -233,7 +247,14 @@ impl Views {
         self.refresh_git_source(cx);
     }
 
+    /// Load the changes and show their list.
     pub(crate) fn refresh_git_source(&mut self, cx: &mut Context<Self>) {
+        self.reload_source(false, cx);
+    }
+
+    /// With `stay`, an open patch or list of branches is loaded again too. The
+    /// list of changes shows if the file has none any more.
+    pub(super) fn reload_source(&mut self, stay: bool, cx: &mut Context<Self>) {
         if !self.git_panel.source_open() || self.git_panel.loading.is_some() {
             return;
         }
@@ -242,7 +263,9 @@ impl Views {
             return;
         }
         self.recheck_place();
-        self.close_source_patch(cx);
+        if !stay {
+            self.close_source_patch(cx);
+        }
         if let Some(source) = &mut self.git_panel.source {
             source.stale = false;
         }
@@ -253,16 +276,28 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.git_panel.loading = None;
-                if v.git_panel.source.is_none() {
+                let Some(source) = &v.git_panel.source else {
                     return;
-                }
+                };
+                // Back can have closed them in the meantime.
+                let patch = source.patch_key();
+                let branches = source.branches.is_some();
+                v.close_source_patch(cx);
                 if let Ok(repo) = &result {
                     v.show_repository(&repo.root, cx);
                     v.set_head(repo.branch.clone());
                 }
                 let source = v.git_panel.source.as_mut().unwrap();
                 match result {
-                    Ok(repo) => source.install(repo),
+                    Ok(repo) => {
+                        source.install(repo);
+                        let index = patch.and_then(|key| source.find(&key));
+                        if let Some(index) = index {
+                            v.source_patch(index, false, cx);
+                        } else if branches {
+                            v.open_branches(cx);
+                        }
+                    }
                     Err(error) => {
                         source.repo = None;
                         v.git_panel.failure = Some(error);
@@ -447,6 +482,10 @@ impl Views {
     }
 
     fn toggle_file(&mut self, index: usize, cx: &mut Context<Self>) {
+        // Keep the patch if the change cannot start yet.
+        if self.git_panel.loading.is_some() {
+            return;
+        }
         self.close_source_patch(cx);
         self.apply_git(Action::Toggle(index), cx);
     }
@@ -482,19 +521,21 @@ impl Views {
                     .child(label),
             )
         })
-        .child(self.git_location(ui, cx))
         .when_some(source.patch, |bar, index| {
             let repo = source.repo.as_ref().unwrap();
             if !repo.conflicts() && matches!(self.page.as_ref(), Some(Load::Ready(_))) {
-                bar.child(stage_button(index, repo.items[index].group, ui, cx))
+                let enabled = self.git_panel.loading.is_none();
+                bar.child(stage_button(
+                    index,
+                    repo.items[index].group,
+                    enabled,
+                    ui,
+                    cx,
+                ))
             } else {
                 bar
             }
         })
-        .child(
-            button(ui, "Refresh", false)
-                .on_click(cx.listener(|v, _, _, cx| v.refresh_git_source(cx))),
-        )
     }
 
     pub(in crate::views) fn source_control(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -596,7 +637,7 @@ impl Views {
                                     .child(div().min_w_0().flex_1().truncate().child(path))
                                     .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(crate::button::out_of_reach(|| {
-                                            stage_button(index, item.group, ui, cx)
+                                            stage_button(index, item.group, true, ui, cx)
                                         }))
                                     })
                                     .when(!busy && opens(item), |row| {
@@ -641,16 +682,22 @@ impl Views {
     }
 }
 
-fn stage_button(index: usize, group: Group, ui: UiColors, cx: &Context<Views>) -> Stateful<Div> {
-    let action = if group == Group::Staged {
-        browser::tool("Unstage file", crate::icon!("minus", 16.), ui)
+fn stage_button(
+    index: usize,
+    group: Group,
+    enabled: bool,
+    ui: UiColors,
+    cx: &Context<Views>,
+) -> Stateful<Div> {
+    let (label, icon) = if group == Group::Staged {
+        ("Unstage file", crate::icon!("minus", 16.))
     } else {
-        browser::tool("Stage file", crate::icon!("plus", 16.), ui)
+        ("Stage file", crate::icon!("plus", 16.))
     };
-    action.on_click(cx.listener(move |v, _, _, cx| {
+    browser::tool_if(enabled, label, icon, ui, cx, move |v, cx| {
         cx.stop_propagation();
         v.toggle_file(index, cx);
-    }))
+    })
 }
 
 #[test]

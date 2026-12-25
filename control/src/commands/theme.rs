@@ -312,15 +312,16 @@ commands! {
         ///
         /// Example: theme set --for terminal ansi_1=#ff5f5f cursor=#38bdf8
         ///
-        /// As in Settings, this saves the colors in use as a new theme and uses
-        /// it. The old theme stays. So change several colors in one command. See
-        /// theme show for the names.
+        /// As in Settings, this saves the colors as the custom theme of this part
+        /// and uses it. It replaces the custom theme that was saved before. Other
+        /// themes stay. --name saves a new theme instead. See theme show for the
+        /// names of the colors.
         Set "set" Manage on Nothing -> ThemeState, covers [] {
             /// interface, terminal or editor.
             part: Part = "--for PART",
             /// Change light or dark mode. The default is the current mode.
             mode: Option<Mode> = "--mode MODE",
-            /// Name of the new theme. The default adds a number to the old one.
+            /// Save a new theme with this name and keep the custom one.
             name: Option<String> = "--name NAME",
             /// Names and new colors as #RRGGBB.
             colors: Vec<String> = "COLOR=#RRGGBB ...",

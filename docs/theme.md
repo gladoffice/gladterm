@@ -12,7 +12,7 @@ On the appearance and font pages, **Tab** starts at the **Hex** field or the fon
 
 Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to switch between them.
 
-Switching modes keeps the current scheme, including an unsaved selection. For example, choose **Ember** in Dark and switch to Light to preview the light version of **Ember**. Editing an individual color makes the scheme **Custom**. Each mode keeps its own custom colors. **Cancel** discards changes to both modes.
+Switching modes keeps the current scheme, including an unsaved selection. For example, choose **Ember** in Dark and switch to Light to preview the light version of **Ember**. Editing an individual color makes the scheme [**Custom**](#save-and-exchange-colors). Each mode keeps its own custom colors. **Cancel** discards changes to both modes.
 
 1. Open **Color scheme** with **Alt+1** and choose **Graphite Gray**, **Sky**, **Classic Black** (**Classic White** in light mode), **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Graphite Gray is the default in both modes. This controls window and Chat colors. Choose the terminal and editor separately.
 2. Click the pencil next to the palette you want to edit. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
@@ -20,7 +20,7 @@ Switching modes keeps the current scheme, including an unsaved selection. For ex
 4. Lower **Background opacity** to see the desktop through pane backgrounds after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
 5. Turn on **Background blur** or press **Alt+5** on the Appearance page. Blur is off by default. Set opacity below 100% and save. At 100%, GladTerm remembers the switch and skips the blur request. A compatible Wayland compositor controls the blur strength. On X11 and desktops without blur support, the background stays translucent. If scrolling or desktop animations feel slower, turn blur off first.
 
-Terminal, Chat, Sessions, Files, Editor, Git and Inbox blend their backgrounds with the desktop in both splits and fixed docks. Text, toolbars, menus, input fields, message bubbles, selections and explicit ANSI or RGB backgrounds retain their colors. A full-screen program that paints every cell can cover the transparent area.
+Terminal, Chat, Sessions, Files, Editor and Git blend their backgrounds with the desktop in both splits and fixed docks. Text, toolbars, menus, input fields, message bubbles, selections and explicit ANSI or RGB backgrounds retain their colors. A full-screen program that paints every cell can cover the transparent area.
 
 Click **Terminal**, **Chat** or **Editor** in the preview on either Appearance or Fonts & layout. The tabs switch the example without touching your work. The Terminal example includes clickable ANSI colors on Appearance. The Chat example shows a message, the composer and a sample statusline. Editor uses the Editor font and highlights a Rust function.
 
@@ -38,7 +38,7 @@ The 17 pairs are GladTerm (default), GitHub, Catppuccin, VS Code 2026, VS Code +
 
 ### Save and exchange colors
 
-Select a pencil, then open **Edit colors** (**Alt+8**). **Save as** names a copy. Editing an individual color and saving Settings also creates a copy. Custom themes can be renamed or deleted. **Restore defaults** resets the selected palette. The page's **Reset** button resets all Appearance preferences.
+Select a pencil, then open **Edit colors** (**Alt+8**). Saving edited colors never changes the theme you started from. They become the theme **Custom**, which follows the built-in themes in the list. The color scheme, the terminal theme and the editor theme each have one **Custom**, and the next edit replaces it. If you change colors of another theme while a different **Custom** is saved, a line above the preview says so. **Save as** keeps your colors under a name of your own instead. You can also rename **Custom**. The next edit then makes a new one. **Custom** and your own themes can be renamed or deleted. **Restore defaults** resets the selected palette. The page's **Reset** button resets all Appearance preferences.
 
 **Export** writes the selected palette immediately. **Export all colors** includes the window, terminal and editor. Pick a format with the mouse or **↑** and **↓**, then choose an unused absolute path. To import, select a file, inspect the preview, choose which sections to use and confirm. **Save** commits the library changes along with Settings. **Cancel** discards staged changes.
 
@@ -210,7 +210,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file. Open windows then apply it.
+Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. The IDs of the **Custom** themes are `"custom:interface"`, `"custom:terminal"` and `"custom:editor"`. Their files are `themes/custom-interface.json` and so on. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file. Open windows then apply it.
 
 ```json
 {

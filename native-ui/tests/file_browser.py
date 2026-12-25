@@ -102,7 +102,7 @@ def address(path):
 
 
 def folders():
-    click(104, 143)  # The button before the path.
+    click(28, 143)  # The button before the path.
 
 
 def follow(number):
@@ -183,9 +183,12 @@ class FileBrowser(ProjectDesktop):
                 (143, (142, 132, 215, 151), Path.cwd()),
                 (108, (615, 101, 818, 119), self.source.resolve()),
             ]:
-                end = screen().crop(area)
                 click(area[0] + 12, y)
-                # The menu of folders leaves these keys to the path.
+                # The menu of folders leaves these keys to the path. The caret
+                # moves the text a little, so compare only with the caret.
+                keys("End")
+                x("sleep", 0.3)
+                end = screen().crop(area)
                 keys("Home")
                 wait(
                     "Home reveals the path prefix",
@@ -305,7 +308,7 @@ class FileBrowser(ProjectDesktop):
     def test_a_click_keeps_files_in_front_of_an_editor_in_the_same_stack(self):
         with self.project_window():
             hover_panes()
-            click(280, 73)  # Editor
+            click(300, 73)  # Editor
             wait("Editor covers Files", lambda: not src_folder())
             click(28, 68)
             wait("Files in front", src_folder)
@@ -537,8 +540,8 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             new = Path.cwd() / "extra.rs"
             new.write_text("fn main() {}")
-            self.assertTrue(text_at((196, 94, 212, 110)), "visible refresh icon")
-            click(204, 103)
+            self.assertTrue(text_at((224, 135, 240, 151)), "visible refresh icon")
+            click(232, 143)
             wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
             copy_path(1, new)
             click(370, 340)
@@ -591,13 +594,13 @@ class FileBrowser(ProjectDesktop):
             address(f" ~/{sibling.relative_to(Path.home())}  ")
             wait("single sibling file", lambda: not file_visible(1))
             copy_path(0, target)
-            click(20, 143)  # Back
+            click(16, 103)  # Back
             wait("src folder", lambda: file_visible(0))
             copy_path(0, Path.cwd() / "src")
-            click(48, 143)  # Forward
+            click(42, 103)  # Forward
             wait("sibling file", lambda: file_visible(0))
             copy_path(0, target)
-            click(76, 143)  # Up
+            click(68, 103)  # Up
             wait("two project folders", lambda: file_visible(1))
             copy_path(0, Path.cwd())
             click(370, 340)
@@ -662,7 +665,7 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
-            click(177, 103)  # Create
+            click(200, 103)  # Create
             keys("Down", "Down", "Return")  # New folder
             paste("../outside")
             keys("Return")
@@ -755,6 +758,25 @@ class FileBrowser(ProjectDesktop):
                 "switch to current folder", lambda: src_folder() and not file_visible(1)
             )
             copy_path(0, Path.cwd() / "src")
+
+            def prompts():
+                return visible(api.call("poll", id=2, after=0, wait=0)).count("$")
+
+            # A held Enter chooses once and does not reach the terminal.
+            click(370, 340)
+            before = prompts()
+            click(180, 143)
+            keys("Down")
+            x("keydown", "Return", "sleep", 1, "keyup", "Return")
+            wait("fixed again", lambda: files_view(wid)["follow"] == "fixed")
+            self.assertEqual(prompts(), before)
+            # Without a chosen row Enter only closes the menu.
+            follow_active()
+            wait("active again", lambda: files_view(wid)["follow"] == "active")
+            folders()
+            keys("Return")
+            x("sleep", 0.5)
+            self.assertEqual(files_view(wid)["follow"], "active")
 
     def test_follow_another_window_and_a_detached_session_without_claiming_either(self):
         bash = ["--", "/bin/bash", "--noprofile", "--norc", "-i"]

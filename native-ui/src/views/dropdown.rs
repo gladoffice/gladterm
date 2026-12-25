@@ -22,7 +22,7 @@ pub(super) enum Place {
 
 #[derive(Default)]
 pub(super) struct Dropdown {
-    /// The toolbar from its first control to this button, which limits the width.
+    /// The toolbar from its first to its last control, which limits the width.
     bar: Rc<Cell<Bounds<Pixels>>>,
     over_button: bool,
     over_popup: bool,
@@ -133,7 +133,6 @@ impl Views {
             entries: Batch::default(),
             actions,
             place,
-            _loading: None,
         });
     }
 

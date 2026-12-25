@@ -110,22 +110,20 @@ def exercise(api, wid):
     send("cd ../second")
     click(153, 143)
     wait("Files follows cd", lambda: at("second"))
-    x("mousemove", 187, 68, "click", 2)  # Close Inbox and Git first.
-    wait("Inbox removed", lambda: screen().crop((172, 57, 205, 80)).getcolors(1))
-    x("mousemove", 68, 68, "click", 2)
+    x("mousemove", 55, 68, "click", 2)  # Close Git first.
     click(364, 68)
     title(wid, "Sessions")
     x("key", "Escape")
     title(wid, "Session 1")
     hover_panes()
     wait(
-        "five tools centered over the dock and split rows",
-        lambda: icons(200, 240, 280, 320, 360),
+        "four tools centered over the dock and split rows",
+        lambda: icons(220, 260, 300, 340),
     )
     # Stay inside the popup. The terminal's text is visible left of x=150.
-    assert not icons(164) and not icons(396)
+    assert not icons(180) and not icons(380)
     screen().save("native-ui/target/launch-panes.png")
-    click(200, 73)  # The list icon opens Sessions without starting a shell.
+    click(220, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1
     x("key", "Escape")

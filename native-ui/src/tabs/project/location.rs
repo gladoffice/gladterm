@@ -11,6 +11,7 @@ use crate::{
         project::{
             Choice,
             menu::{self, FolderMenu},
+            remember_readable,
         },
     },
     wire::FolderSource,
@@ -62,10 +63,6 @@ impl Search {
         !self.flags.all && self.current.is_none()
     }
 
-    fn accepts_location(&self) -> bool {
-        self.in_folder() && self.can_choose_place()
-    }
-
     pub(super) fn can_choose_place(&self) -> bool {
         (self.scope == Scope::History || !self.flags.all)
             && self.related.is_none()
@@ -111,8 +108,26 @@ impl Search {
         self.leave_projects(cx);
         self.location = Location::default();
         match path.into_os_string().into_string() {
-            Ok(path) => self.set_location(path, cx),
+            Ok(path) => {
+                remember_readable(PathBuf::from(&path), cx);
+                self.set_location(path, cx);
+            }
             Err(_) => self.location.error = Some(tr("Enter a local folder path.").into()),
+        }
+    }
+
+    /// Remember the folder that the user searches. While a path is typed, the
+    /// folders on the way to it are searched too, so call this only later.
+    pub(super) fn remember_folder(&self, cx: &mut App) {
+        let place = &self.location;
+        if self.in_folder()
+            && self.related.is_none()
+            && place.source == Follow::Fixed
+            && place.waiting.is_none()
+            && place.error.is_none()
+            && self.root.is_absolute()
+        {
+            remember_readable(self.root.clone(), cx);
         }
     }
 
@@ -304,7 +319,6 @@ impl SearchWindow {
                 p.leave_projects(cx);
                 self.follow(source, false, cx);
             }
-            Choice::Rejoin => {}
         }
     }
 
@@ -359,7 +373,7 @@ impl SearchWindow {
                     }).await;
                     let _ = this.update(cx, |search, cx| {
                         let Section::Project(p) = &mut search.section else { return };
-                        if !p.accepts_location() || p.composing(cx) || p.indexing.is_some() || p.reading.is_some() { return; }
+                        if !p.in_folder() || !p.can_choose_place() || p.composing(cx) || p.indexing.is_some() || p.reading.is_some() { return; }
                         if let Some(path) = path {
                             if p.location.assigned.as_ref() != Some(&path) || p.location.error.is_some() {
                                 p.set_location(path, cx);

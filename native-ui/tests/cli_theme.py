@@ -78,6 +78,12 @@ def change(cli):
     wait("the new toolbar", lambda: count((255, 0, 255), SCREEN) > 2000)
     shown = cli.json("theme", "show")["dark"]["interface"]
     assert shown["toolbar"] == "#ff00ff"
+    # Another color updates the same theme.
+    again = cli.json("theme", "set", "--for", "interface", "tab=#112233")
+    assert again["theme"] == new["theme"] == "custom:interface"
+    assert [file.name for file in THEMES.iterdir()] == ["custom-interface.json"]
+    shown = cli.json("theme", "show")["dark"]["interface"]
+    assert (shown["toolbar"], shown["tab"]) == ("#ff00ff", "#112233")
     cli.fails(USAGE, "theme", "set", "--for", "interface", "ansi_1=#ff00ff")
     cli.fails(USAGE, "theme", "set", "--for", "terminal", "ansi_1=red")
     cli.fails(USAGE, "theme", "set", "--for", "terminal")

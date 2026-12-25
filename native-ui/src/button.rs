@@ -21,10 +21,14 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> State
     )
 }
 
+/// The line at the edge and the one inside it. Two tones stay visible on every
+/// button, whatever its color.
+type Ring = [Rgba; 2];
+
 thread_local! {
-    /// The color of the ring while a window draws itself with the keyboard on its
-    /// bars, see `tabs::bars`. Nothing is a stop at any other time.
-    static REACH: Cell<Option<Rgba>> = const { Cell::new(None) };
+    /// The colors of the ring while a window draws controls that the keyboard
+    /// reaches, see `tabs::bars`. Nothing is a stop at any other time.
+    static REACH: Cell<Option<Ring>> = const { Cell::new(None) };
 }
 
 /// Let the keyboard reach a control of a bar. [`button`] already does.
@@ -43,7 +47,7 @@ pub fn reach(control: Stateful<Div>) -> Stateful<Div> {
         })
 }
 
-pub fn set_reach(color: Option<Rgba>) {
+pub fn set_reach(color: Option<Ring>) {
     REACH.set(color);
 }
 
@@ -108,16 +112,19 @@ pub fn ring<S: Styled>(style: S, cx: &App) -> S {
     ring_of(style, ring_color(cx))
 }
 
-pub fn ring_color(cx: &App) -> Rgba {
-    rgb(Theme::get(cx).ui().text)
+pub fn ring_color(cx: &App) -> Ring {
+    let ui = Theme::get(cx).ui();
+    [rgb(ui.text), rgb(ui.panel)]
 }
 
-fn ring_of<S: Styled>(style: S, color: Rgba) -> S {
-    style.shadow(vec![
+fn ring_of<S: Styled>(style: S, [edge, inner]: Ring) -> S {
+    let line = |color: Rgba, width| {
         BoxShadow::new(px(0.), px(0.), color.into())
-            .spread_radius(px(2.))
-            .inset(),
-    ])
+            .spread_radius(px(width))
+            .inset()
+    };
+    // The second one covers the first one up to its own width.
+    style.shadow(vec![line(inner, 3.), line(edge, 2.)])
 }
 
 /// A button of an overlay that Tab reaches. Enter and Space press it. Views

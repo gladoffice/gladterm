@@ -1,2 +1,0 @@
-session.inbox = dock show inbox and dock hide
-menu.tab.OpenInbox = dock show inbox

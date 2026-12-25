@@ -3,7 +3,7 @@
 import os
 
 from cli import HOME, main
-from flow import capture, click, wait, x
+from flow import capture, inbox_window, return_to_main, wait, x
 
 # Writes what the test puts into a pipe and keeps everything that it receives.
 PROGRAM = """
@@ -64,10 +64,13 @@ def exercise(cli):
     # Opening it selects the pane and tells the program once.
     cli.text("cli", "activate-pane", "--pane-id", first)
     x("key", "ctrl+shift+m")
+    child = inbox_window(cli.wid)
     x("sleep", 1)
     assert not inbox()[0]["read"], "an open Inbox reads nothing"
-    click(90, 150)
+    x("key", "Down", "Return")
     wait("pane of the program", lambda: cli.active() == pane)
+    x("windowfocus", "--sync", child, "key", "Escape")
+    return_to_main(cli.wid)
     assert inbox()[0]["read"]
     replies("i=1;", "i=1:p=close;")
 
@@ -86,7 +89,6 @@ def exercise(cli):
     cli.text("notification", "clear")
     replies("i=3:p=close;")
 
-    cli.text("dock", "hide", "inbox")
     # Nobody needs a hint about the terminal in front.
     send("i=4:c=1:o=unfocused;Hidden", "i=5:c=1:o=invisible;Hidden")
     replies("i=4:p=close;", "i=5:p=close;")

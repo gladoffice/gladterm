@@ -26,6 +26,46 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · The Inbox as a window, Search as a normal window
+
+| | |
+|---|---|
+| Code read | The source changes of the Inbox window from `5699b968` to `e345da9d` outside the catalogs, with `child_window.rs`, `inbox_window.rs` and `board.rs` read whole. Search and Settings were compared with their old code. |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations and most window tests. Nothing ran in a real window on any system for the review |
+| Findings | No P0, 1 P1, 3 P2, read from the code. With an input method, opening an alert could stop before its terminal was shown and still mark the alert read. `layout restore` could open an empty window for an old Inbox, a window that failed to open said nothing, and a few guide lines were old. |
+| Outcome | All fixed in `812df77a`, `f73a2e15` and `5a57466e`. |
+
+### 2026-12-25 · Same rows in Files and Git, recent folders, icons in Sessions and small tabs
+
+| | |
+|---|---|
+| Code read | The Rust, script, documentation and website changes from `5699b968` to `d83fef04`: the two rows of Files and of every Git view, recent folders, icons in Sessions, small tabs with only an icon and spoken refusals. Six files of the folder and Git code were read whole. |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Most window tests, most catalogs, the Chinese guide. Nothing ran on a real SSH host, with a screen reader or on Windows and macOS for the review |
+| Findings | No P0 or P1, 6 P2, read from the code. Staging during a refresh did nothing without a word. Git remembered a folder that it had refused to open. A mounted folder was listed twice. Refresh of a commit dropped the split view. The guide described icons that some panes did not have, and the demo threw an error in an empty Inbox. |
+| Outcome | All six fixed in `e2dd85bf`, `ed10e979`, `2bac32a6` and `5295c17f`. |
+
+### 2026-12-25 · Fixes of the folder menu, for Windows and from trying the candidate
+
+| | |
+|---|---|
+| Code read | All Rust, JavaScript, script and documentation changes from `b7f5db39` to `5699b968`: the folder menu, PowerShell commands of Codex as forms, the start and the pipe of OpenCode, the keyboard in Settings, the Inbox and the unsaved question, narrow windows and menu widths |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations and most window test code. The source of Codex was not opened. Nothing ran on Windows or macOS for the review |
+| Findings | No P0 or P1, 2 P2, read from the code. A screen reader no longer heard why a command was refused, and a held Escape in a folder path reached the terminal. The second one was older. |
+| Outcome | Both fixed in the next commit. |
+
+### 2026-12-25 · One folder menu for Files, Git and Search
+
+| | |
+|---|---|
+| Code read | All Rust, script and website code from `9cba7efd` to `b7f5db39`: the folder menu, the wait for OpenCode, `pane close --end` for remote terminals, the macOS package script and the website demo |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations, the window tests and documents beyond the guide text about the menu. Nothing was built or run for the review |
+| Findings | No P0 or P1, 3 P2, read from the code. A held Enter in the menu reached the terminal, Enter without a chosen row acted behind the menu, and a slow folder could undo a newer choice. The review noted that Files asked for a branch it never shows, but not that this closed the window. The window tests found that crash. |
+| Outcome | All fixed up to `53de4d30`, which also removes code that the review found unnecessary. A slow choice in Git followed by a newer one in Files is not covered. |
+
 ### 2026-12-25 · Lines that this log had missed
 
 | | |

@@ -421,7 +421,7 @@ impl Picker {
                     .gap_1()
                     .px_2()
                     .py_1()
-                    .max_w(px(155.))
+                    .max_w(px(240.))
                     .rounded_md()
                     .bg(rgb(if active { ui.selected } else { ui.control }))
                     .text_color(rgb(if active { ui.link } else { ui.text }))
@@ -992,7 +992,7 @@ fn row_index(tabs: &Tabs, instance: &str, id: u64) -> Option<usize> {
 impl SessionRow {
     fn render(self, narrow: bool, cx: &Context<Tabs>) -> gpui::Stateful<Div> {
         let ui = Theme::get(cx).ui();
-        let end = self.can_end.then(|| self.end_actions(narrow, cx));
+        let end = self.can_end.then(|| self.end_actions(cx));
         let Self {
             instance,
             id,
@@ -1163,20 +1163,32 @@ impl SessionRow {
                 })
                 .child(
                     div()
+                        .id(("session-action", id))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(23.))
                         .text_color(rgb(if warning { ui.warning } else { ui.link }))
-                        .child(tr(action)),
+                        .tooltip(tip(tr(action)))
+                        .child(match action {
+                            "Current" => crate::icon!("check", 15.),
+                            "Switch" => crate::icon!("arrow-right", 15.),
+                            "Watch" => crate::icon!("eye", 15.),
+                            "View" => crate::icon!("file-text", 15.),
+                            _ => crate::icon!("corner-down-left", 15.),
+                        }),
                 )
             })
             .children(end.into_iter().flatten())
     }
 
-    fn end_actions(&self, narrow: bool, cx: &Context<Tabs>) -> [gpui::Stateful<Div>; 2] {
+    fn end_actions(&self, cx: &Context<Tabs>) -> [gpui::Stateful<Div>; 2] {
         let ui = Theme::get(cx).ui();
         let id = self.id;
         let instance = self.instance.clone();
         let rename = instance.clone();
-        let finished = self.finished;
-        let end_label = if finished {
+        let end_label = if self.finished {
             "Remove session"
         } else {
             "End session"
@@ -1209,22 +1221,17 @@ impl SessionRow {
                 .aria_label(tr(end_label))
                 .aria_description(self.title.clone())
                 .rounded_md()
-                .px_1()
-                .py_1()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(23.))
                 .bg(rgb(ui.danger))
                 .hover(|s| s.bg(rgb(ui.danger_hover)))
                 .text_color(rgb(ui.error))
-                .map(|s| {
-                    if narrow {
-                        s.tooltip(tip(tr(end_label))).child(if finished {
-                            crate::icon!("trash", 15.)
-                        } else {
-                            crate::icon!("square", 15.)
-                        })
-                    } else {
-                        s.child(tr(if finished { "Remove" } else { "End" }))
-                    }
-                })
+                .tooltip(tip(tr(end_label)))
+                // A cross would look like closing a tab, which can keep the program.
+                .child(crate::icon!("trash", 15.))
                 .on_click(cx.listener(move |tabs, _, w, cx| {
                     cx.stop_propagation();
                     if let Some(i) = row_index(tabs, &instance, id) {

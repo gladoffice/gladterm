@@ -364,7 +364,7 @@ impl Tabs {
         }
         if let Err(reason) = self.run_command(cmd, w, cx) {
             if let Some((_, page)) = self.active_page() {
-                page.update(cx, |p, cx| p.status(reason, cx));
+                page.update(cx, |p, cx| p.refuse(reason, cx));
             } else {
                 self.present(super::Panel::ViewError(reason.into()), w, cx);
             }
@@ -477,7 +477,7 @@ impl Tabs {
                 self.zoomed = None;
                 self.refresh_layout(w, cx);
             }
-            Inbox => self.toggle_inbox(w, cx),
+            Inbox => drop(self.open_inbox(true, w, cx)),
             Sessions => self.browse(w, cx),
 
             Claude | Codex | OpenCode => {

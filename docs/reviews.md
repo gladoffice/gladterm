@@ -26,6 +26,36 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Keyboard access to buttons, Git lists, read alerts and the last Chat fixes
+
+| | |
+|---|---|
+| Code read | Everything from `89e7ebf6` to `9e1b9826`: **Ctrl+Alt+J** for the buttons, the Git lists by keyboard, read and unread alerts in Inbox, two rounds of accessibility fixes, `9aa8a84d`, stricter forms of Claude Code and Codex, `agent message`, and the first message and slow start of OpenCode in Chat |
+| Models | Two Claude Opus 5.6 reviewers that had written none of it, one for Chat and one for the rest |
+| Not reviewed | Translations, `chat_forms.py`, `opencode_chat.py`, Windows pipes, input methods on Windows and macOS, and the behavior of the real OpenCode under its dialogs. Large files such as `chat.rs`, `board.rs` and `preferences.rs` were read only around the changes. |
+| Findings | No P0 or P1, 10 P2, all read from the code. Examples: a held Escape on a button went on to the terminal, a held Delete emptied Inbox, Tab in a draft could enter a form that had just appeared, and a stream of OpenCode that ends at once was opened again without a limit. |
+| Outcome | OUTCOME |
+
+### 2026-12-25 · Fixes after the reviews of forms, OpenCode and Sessions
+
+| | |
+|---|---|
+| Code read | The fixes and new code from `17af609b` to `89e7ebf6`: forms and permission questions in Chat, Chat of OpenCode and Antigravity, the replay of recorded conversations, matches highlighted in Editor, text selection in saved conversations, and the Sessions list with its project line |
+| Models | Two Claude Opus 5.6 reviewers that had written none of it |
+| Not reviewed | Whether Antigravity runs commands in the folder that its process reports, the order of parallel results in recorded conversations, and Windows pipes |
+| Findings | No P0, 1 P1 and 7 P2, read from the code. The P1: when a second open call of Claude Code differed only in arguments that its question does not show, the form could describe the wrong one. |
+| Outcome | All fixed in `9aa8a84d`, `78e20fc6`, `19674845`, `1dd8392f`, `03df07d7` and `f1182552`. The input of `agent message` into an open dialog was reproduced first. |
+
+### 2026-12-25 · Chat of OpenCode and Antigravity, project line and searches of saved conversations
+
+| | |
+|---|---|
+| Code read | `f66aa2c9` to `17af609b` and the branches for OpenCode, Antigravity and Sessions (`4ec41325`, `fefc0741`) before they were merged |
+| Models | Four Claude Opus 5.6 reviewers that had written none of the parts they read |
+| Not reviewed | Translations and most of the changes in window tests |
+| Findings | 1 P0, 4 P1 and 19 P2. The P0: finding text in Editor crashed the window when the last match ended the file. It was never in a release. A P1: a conversation title that was cut inside a character crashed the window. |
+| Outcome | All fixed. A window test then found a second crash of the same kind, for a file that ends in a character of several bytes, fixed in `48fbf4d5`. Known limit: four folders on a dead network mount stop the lookup of project names. |
+
 ### 2026-12-24 · Forms in Chat, desktop notifications and the Chat switch
 
 | | |

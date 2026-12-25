@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "程式將停止，其終端歷史記錄也將被刪除，所有人都無法再檢視。未儲存的工作可能會丟失。",
   "This type of diagram is not supported.": "不支援此型別的圖表。",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "此版本不使用settings.json中的以下條目：{}。它們會保留在檔案中。",
-  "This view can be open only once.": "此檢視只能開啟一個。",
   "This view has nothing to save.": "此檢視沒有可儲存的內容。",
   "Tip": "提示",
   "Title": "標題",

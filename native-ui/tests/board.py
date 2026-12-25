@@ -5,9 +5,20 @@ import subprocess as sp
 from pathlib import Path
 from time import sleep
 
-import classic
 from crash import serve, shell, window
-from flow import CLI, click, count, screen, terminal_active, wait, x
+from flow import (
+    CLI,
+    click,
+    click_in,
+    count,
+    inbox_window,
+    return_to_main,
+    screen,
+    terminal_active,
+    visible_windows,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -33,6 +44,14 @@ def dot():
         xs, ys = zip(*spots, strict=True)
         return min(xs), min(ys), max(xs) + 1, max(ys) + 1
     return None
+
+
+def inside(child, *area):
+    """These bounds of a window, on the screen."""
+    geometry = x("getwindowgeometry", "--shell", child).splitlines()
+    place = dict(line.split("=") for line in geometry)
+    left, top = int(place["X"]), int(place["Y"])
+    return area[0] + left, area[1] + top, area[2] + left, area[3] + top
 
 
 def exercise(api):
@@ -82,7 +101,12 @@ def exercise(api):
             title(wid, "Session 1")
             wait("painted", terminal_active)
             x("key", "ctrl+shift+p")
-            title(wid, "Command palette")
+            search = title(wid, "Command palette")
+            # A normal window has no owner that would keep it in front.
+            owner = sp.check_output(
+                ["xprop", "-id", search, "WM_TRANSIENT_FOR"], text=True
+            )
+            assert "not found" in owner, owner
             send("session.list")
             title(wid, "Sessions")
             wait("Web agent ready", lambda: count(READY, ROWS) > 15)
@@ -110,9 +134,6 @@ def exercise(api):
             title(wid, "Session 1")
             assert len(sessions()) == 3
 
-            # Keep an Inbox behind Sessions.
-            x("key", "ctrl+shift+m")
-            wait("Inbox open", lambda: count(classic.SELECTED, ROWS) == 0)
             x("key", "ctrl+shift+o")
             title(wid, "Sessions")
             x("key", "t", "Down", "Return")
@@ -131,29 +152,32 @@ def exercise(api):
                 "completed after closing Sessions",
                 lambda: sessions()[2]["state"] == "ready",
             )
-            # Closing the Sessions view reveals the Inbox tab in the same dock.
-            alerts = (0, 116, 375, 300)
+            x("key", "ctrl+shift+m")
+            child = inbox_window(wid)
+            alerts = inside(child, 12, 60, 540, 300)
             wait("completed in Inbox", lambda: count(COMPLETED, alerts) > 8)
             # The dot of an unread row is left of its title and status.
-            dots, status = (0, 116, 30, 300), (30, 116, 375, 300)
+            dots = inside(child, 12, 60, 33, 300)
+            status = inside(child, 33, 60, 540, 300)
             assert count(APPROVAL, status) == 0, "the completion replaces the request"
             sleep(3)
             assert dot() and count(APPROVAL, dots) > 20, "an open Inbox reads nothing"
             assert count(APPROVAL, LOGO) == 0
             screen().save("native-ui/target/board-inbox.png")
-            click(92, 150)
+            click_in(child, 100, 90)
             title(wid, "Session 3")
             assert sessions()[2]["controlled"]
             assert len(sessions()) == 3
             wait("read", lambda: not dot() and count(APPROVAL, dots) == 0)
             assert count(COMPLETED, alerts) > 8, "the entry stays"
-            click(355, 108)
+            x("windowfocus", "--sync", child, "key", "Home", "Up", "Return")
             wait("read entries cleared", lambda: count(COMPLETED, alerts) == 0)
+            x("key", "Escape")
+            return_to_main(wid)
             assert "submitted" not in text(3)
 
             # Alerts arrive while neither Sessions nor Inbox is open. Then the
             # window looks every five seconds.
-            x("key", "ctrl+shift+m")
             title(wid, "Session 3")
 
             # The user sees what happens in the visible terminal.
@@ -191,7 +215,7 @@ def exercise(api):
             assert right - left < 16 and bottom - top < 16, "one digit"
             button = (left + right) // 2 - 8
             click(button, 26)
-            x("mousemove", 700, 500)  # Leave the button inside the window.
+            child = inbox_window(wid)
             wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
             assert count(APPROVAL, status) == 0, "one alert per session"
             assert dot(), "still unread"
@@ -201,9 +225,11 @@ def exercise(api):
             same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()
             assert same, "the icon stays in place"
 
-            # The button shows an open Inbox and never closes it.
+            # The button brings the open window to the front and never closes it.
             click(button, 26)
-            x("sleep", 0.3)
+            x("sleep", 0.5)
+            assert sorted(visible_windows(wid)) == sorted([wid, child])
+            x("windowfocus", "--sync", child)
             assert count(COMPLETED, alerts) > 8
 
             # The keyboard follows the row to the next alert of the session.

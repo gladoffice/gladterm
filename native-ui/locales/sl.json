@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "S tem ustavite program in za vse izbrišete njegovo zgodovino terminala. Neshranjeno delo se lahko izgubi.",
   "This type of diagram is not supported.": "Ta vrsta diagrama ni podprta.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Ta različica ne uporablja teh vnosov v settings.json: {}. Ostanejo v datoteki.",
-  "This view can be open only once.": "Ta pogled je lahko odprt samo enkrat.",
   "This view has nothing to save.": "V tem pogledu ni ničesar za shranjevanje.",
   "Tip": "Namig",
   "Title": "Naslov",

@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "プログラムを停止し、その端末履歴を削除します。すべての利用者に適用され、未保存の作業が失われる可能性があります。",
   "This type of diagram is not supported.": "この種類の図には対応していません。",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "このバージョンはsettings.jsonの次の項目を使用しません：{}。項目はファイルに残ります。",
-  "This view can be open only once.": "このビューは1つしか開けません。",
   "This view has nothing to save.": "このビューには保存できる内容がありません。",
   "Tip": "ヒント",
   "Title": "タイトル",

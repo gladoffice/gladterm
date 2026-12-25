@@ -63,6 +63,13 @@ impl Tabs {
                     muted: self.muted(),
                 })
             }
+            InWindow::Open {} => {
+                let opened = self.open_inbox(order.focus, w, cx);
+                Answer::later(
+                    cx.spawn(async move |_, _| opened.await.map(|()| Nothing)),
+                    cx,
+                )
+            }
             InWindow::MarkRead { ids } => {
                 self.change_notifications(ids, order, Self::mark_notifications_read, w, cx)
             }

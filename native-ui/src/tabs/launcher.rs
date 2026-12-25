@@ -166,7 +166,6 @@ impl Item {
             Self::Builtin(Kind::Files, _) => crate::icon!("folder-open", size),
             Self::Builtin(Kind::Editor, _) => crate::icon!("code-xml", size),
             Self::Builtin(Kind::Git, _) => crate::icon!("git-branch", size),
-            Self::Inbox => crate::icon!("inbox", size),
             Self::Plugin(_) => crate::icon!("app-window", size),
             Self::Agent(_, saved) => saved.mark(size),
         }
@@ -556,7 +555,6 @@ impl Tabs {
             Item::Builtin(Kind::Files, 0),
             Item::Builtin(Kind::Editor, 0),
             Item::Builtin(Kind::Git, 0),
-            Item::Inbox,
         ] {
             let label = SharedString::from(item.title().to_owned());
             tools = tools.child(

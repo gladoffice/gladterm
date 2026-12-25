@@ -11,7 +11,7 @@ use super::{
     wire,
 };
 use crate::{feed::Location, i18n::tr, views::Kind};
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Result, anyhow};
 use gladterm_control::Conversation;
 use gpui::{App, Context, Task, Window, prelude::*};
 use std::{
@@ -363,7 +363,7 @@ impl Tabs {
         let jobs = tab
             .parts
             .iter()
-            .filter_map(|(key, part)| {
+            .map(|(key, part)| {
                 let start = |route, instance, parent, reader, cwd| Start {
                     route,
                     instance,
@@ -376,10 +376,7 @@ impl Tabs {
                 };
                 let job = match part {
                     Part::Terminal(t) => {
-                        let route = match self.route_again(t, &mut routes, cx) {
-                            Ok(route) => route,
-                            Err(e) => return Some(Err(e)),
-                        };
+                        let route = self.route_again(t, &mut routes, cx)?;
                         // The host knows the folder and the workspace of the original.
                         let start = start(
                             route,
@@ -404,13 +401,11 @@ impl Tabs {
                             saved.font,
                         )
                     }
-                    Part::View(Item::Inbox, _) => return None,
                     Part::View(item, saved) => Job::View(item.clone(), saved.clone()),
                 };
-                Some(Ok((*key, job)))
+                Ok((*key, job))
             })
             .collect::<Result<Vec<_>>>()?;
-        ensure!(!jobs.is_empty(), tr("This view can be open only once."));
         Ok(self.open_again(tab, jobs, Some(beside), focus, w, cx))
     }
 
@@ -441,11 +436,6 @@ impl Tabs {
                         Ok(route) => (self.pane_showing(t, cx), Job::Return(route, t.clone())),
                         Err(e) => return Some(Err(e)),
                     },
-                    Part::View(Item::Inbox, _) => (
-                        self.tool_id(&Item::Inbox)
-                            .or_else(|| self.docks.edge(&Item::Inbox).map(|_| 0)),
-                        Job::View(Item::Inbox, None),
-                    ),
                     Part::View(item, saved) => (None, Job::View(item.clone(), saved.clone())),
                 };
                 open = open.or(shown);
@@ -464,7 +454,7 @@ impl Tabs {
             let key = open.filter(|key| self.tab_with(*key).is_some());
             return key
                 .map(|key| Task::ready(Ok(key)))
-                .ok_or_else(|| anyhow!(tr("This view can be open only once.")));
+                .ok_or_else(|| anyhow!(tr("No closed tab to reopen")));
         }
         Ok(self.open_again(tab, jobs, None, focus, w, cx))
     }

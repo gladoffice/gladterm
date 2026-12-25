@@ -66,13 +66,13 @@ record! {
 }
 
 record! {
-    /// Files, Editor, Git, Sessions, Inbox or a plugin view.
+    /// Files, Editor, Git, Sessions or a plugin view.
     pub struct ViewInfo {
         /// Number of the window
         pub window: u64,
         /// Name for other commands, such as files:5
         pub name: String,
-        /// Its number, also for --view N of other groups. Null for Inbox and plugins
+        /// Its number, also for --view N of other groups. Null for plugins
         pub view: Option<u64>,
         /// Title in the window
         pub title: String,
@@ -170,7 +170,7 @@ impl Reply for DockList {
 }
 
 commands! {
-    "dock" "Docks and the views in them: Files, Editor, Git, Sessions and Inbox.";
+    "dock" "Docks and the views in them: Files, Editor, Git and Sessions.";
     window {
         /// List the docks and all views of a window.
         ///
@@ -181,7 +181,7 @@ commands! {
         /// Show a view.
         ///
         /// Opens a closed view in its usual dock, or brings the tab of an open one
-        /// to the front of its stack. VIEW is files, editor, git, sessions, inbox,
+        /// to the front of its stack. VIEW is files, editor, git, sessions,
         /// plugin:NAME or a name from dock list. Without --focus the selected pane
         /// stays in front, so a view behind it stays hidden.
         /// Opening a plugin view needs the permission "input".

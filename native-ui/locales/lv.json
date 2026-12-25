@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Tas apturēs programmu un visiem lietotājiem dzēsīs tās termināļa vēsturi. Nesaglabātais darbs var tikt zaudēts.",
   "This type of diagram is not supported.": "Šāda veida diagramma netiek atbalstīta.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Šī versija neizmanto šos settings.json ierakstus: {}. Tie paliek datnē.",
-  "This view can be open only once.": "Šo skatu var atvērt tikai vienreiz.",
   "This view has nothing to save.": "Šajā skatā nav ko saglabāt.",
   "Tip": "Padoms",
   "Title": "Virsraksts",

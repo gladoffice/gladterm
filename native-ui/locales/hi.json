@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "इससे प्रोग्राम रुक जाएगा और उसका टर्मिनल इतिहास सभी के लिए मिट जाएगा। बिना सहेजा काम खो सकता है।",
   "This type of diagram is not supported.": "इस प्रकार का आरेख समर्थित नहीं है।",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "यह संस्करण settings.json की इन प्रविष्टियों का उपयोग नहीं करता: {}। वे फ़ाइल में बनी रहती हैं।",
-  "This view can be open only once.": "यह दृश्य केवल एक बार खुला रह सकता है।",
   "This view has nothing to save.": "इस दृश्य में सहेजने के लिए कुछ नहीं है।",
   "Tip": "सुझाव",
   "Title": "शीर्षक",

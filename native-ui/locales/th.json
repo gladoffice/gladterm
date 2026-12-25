@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "การดำเนินการนี้จะหยุดโปรแกรมและลบประวัติเทอร์มินัลของโปรแกรมนั้นสำหรับทุกคน งานที่ยังไม่ได้บันทึกอาจสูญหาย",
   "This type of diagram is not supported.": "ไม่รองรับแผนภาพชนิดนี้",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "เวอร์ชันนี้ไม่ใช้รายการเหล่านี้ใน settings.json: {} รายการจะยังอยู่ในไฟล์",
-  "This view can be open only once.": "มุมมองนี้เปิดได้เพียงครั้งเดียว",
   "This view has nothing to save.": "มุมมองนี้ไม่มีสิ่งใดให้บันทึก",
   "Tip": "เคล็ดลับ",
   "Title": "ชื่อเรื่อง",

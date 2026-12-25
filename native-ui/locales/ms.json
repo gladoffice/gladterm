@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Tindakan ini menghentikan program dan memadamkan sejarah terminalnya untuk semua pengguna. Kerja yang belum disimpan mungkin hilang.",
   "This type of diagram is not supported.": "Jenis rajah ini tidak disokong.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Versi ini tidak menggunakan entri berikut dalam settings.json: {}. Entri itu kekal dalam fail.",
-  "This view can be open only once.": "Paparan ini hanya boleh dibuka sekali.",
   "This view has nothing to save.": "Paparan ini tiada apa-apa untuk disimpan.",
   "Tip": "Petua",
   "Title": "Tajuk",

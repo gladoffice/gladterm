@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Программа будет остановлена, а её история терминала удалена для всех. Несохранённые данные могут быть потеряны.",
   "This type of diagram is not supported.": "Этот тип диаграмм не поддерживается.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Эта версия не использует эти записи в settings.json: {}. Они останутся в файле.",
-  "This view can be open only once.": "Этот вид можно открыть только один раз.",
   "This view has nothing to save.": "В этом представлении нечего сохранять.",
   "Tip": "Совет",
   "Title": "Название",

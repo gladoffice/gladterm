@@ -133,6 +133,12 @@ commands! {
             urgency: Option<Urgency> = "--urgency LEVEL",
         }
 
+        /// Open the Inbox window.
+        ///
+        /// Without --focus, a window that is already open stays where it is. The
+        /// desktop can give the keyboard to a new window.
+        Open "open" Layout on Window focus -> super::Nothing, covers ["session.inbox"] {}
+
         /// List the notifications in the Inbox.
         ///
         /// An asterisk marks unread ones. Changes of the status of other sessions

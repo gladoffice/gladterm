@@ -8,7 +8,7 @@ import classic
 from accessibility import accessibility_bus, descendants
 from cli import APP, HOME, main
 from editor import clipboard
-from flow import screen, wait, x
+from flow import inbox_window, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -156,12 +156,13 @@ def top_bar(wid, answers, sessions, text):
     wait("typing in cat", lambda: text(1).count("after") == 2)
     assert text(1).count("^[") == escapes, "a held Escape reached the terminal"
     # The same goes for one that leaves the Inbox.
-    x("key", "ctrl+shift+m", "sleep", 0.5)
+    x("key", "ctrl+shift+m")
+    inbox_window(wid)
     hold("Escape")
+    title(wid, "Session 1")
     send("last")
     wait("typing after the Inbox", lambda: text(1).count("last") == 2)
     assert text(1).count("^[") == escapes, "Escape from the Inbox was repeated"
-    x("key", "ctrl+shift+m", "sleep", 0.5)
     x("key", "ctrl+c")
     answers(1, 111)
 

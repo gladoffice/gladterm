@@ -1,6 +1,8 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
-use super::{Action, Client, Close, Mode, Tabs, pane_drag::Source, titles::Header};
+use super::{
+    Action, Client, Close, Mode, Tabs, bars::reach_tab, pane_drag::Source, titles::Header,
+};
 use crate::{
     BAR, Handoff,
     context_menu::Actions,
@@ -326,7 +328,7 @@ impl Tabs {
             }
         };
         let bar = bar.children(self.update_button(cx));
-        window_buttons(
+        let bar = window_buttons(
             bar,
             window,
             cx,
@@ -335,7 +337,8 @@ impl Tabs {
                     w.remove_window();
                 }
             }),
-        )
+        );
+        self.top_bar(bar, cx)
     }
     fn command_hint(&self, action: Cmd) -> String {
         let title = command_title(action);
@@ -618,16 +621,22 @@ impl Tabs {
             let wide = group.name.is_some()
                 || matches!(header, Header::Terminal(page) if page.chat.is_some() || page.route.host().is_some());
             let owner = cx.entity();
+            let id = group.selected;
+            let scroll = self.scroll.clone();
             row = row.child(
                 gpui::canvas(
                     move |bounds, w, cx| {
-                        if !w.is_a11y_active() && !w.content_mask().bounds.intersects(&bounds) {
+                        if !w.is_a11y_active()
+                            && !crate::button::reaching()
+                            && !w.content_mask().bounds.intersects(&bounds)
+                        {
                             return None;
                         }
-                        let mut tab = owner.update(cx, |tabs, cx| {
+                        let tab = owner.update(cx, |tabs, cx| {
                             tabs.tab_button(index, bounds.size.width, w, cx)
-                                .into_any_element()
                         });
+                        let mut tab = reach_tab(tab, ("tab-stop", id), index, &scroll, w, cx)
+                            .into_any_element();
                         tab.prepaint_as_root(
                             bounds.origin,
                             bounds.size.map(gpui::AvailableSpace::Definite),
@@ -1143,7 +1152,8 @@ impl Tabs {
             return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
         }
         self.close_launcher(w, cx);
-        let previous_focus = w.focused(cx).unwrap_or_else(|| self.panel_focus.clone());
+        let previous_focus =
+            crate::button::keyboard(w, cx).unwrap_or_else(|| self.panel_focus.clone());
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
         self.view_menu = Some(ViewMenu {
@@ -1321,7 +1331,8 @@ pub(super) fn window_buttons(
         } else {
             hover
         };
-        crate::button::button(name, label)
+        // The system has keys for these.
+        crate::button::out_of_reach(|| crate::button::button(name, label))
             // Windows shows its layouts here, and everybody knows its buttons.
             .when(!cfg!(windows), |b| b.tooltip(tip(label)))
             .w(px(38.))

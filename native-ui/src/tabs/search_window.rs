@@ -265,7 +265,7 @@ impl Tabs {
         cx.notify();
         if w.is_window_active() && self.search.typing.is_none() {
             self.search.typing = Some(Typing {
-                previous: w.focused(cx),
+                previous: crate::button::keyboard(w, cx),
                 keys: Vec::new(),
             });
             w.focus(&self.panel_focus, cx);

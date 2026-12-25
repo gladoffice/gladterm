@@ -12,7 +12,7 @@ use super::{
 use crate::views::Kind;
 use crate::{
     Handoff,
-    button::{first_stop, step},
+    button::{first_stop, keyboard, step},
     chat::Harness,
     context_menu,
     i18n::{msg, tr},
@@ -228,7 +228,7 @@ impl Tabs {
             anchor: Some(w.viewport_size().width / 2.),
             keyboard: Some(Keyboard {
                 focus: cx.focus_handle(),
-                previous: w.focused(cx),
+                previous: keyboard(w, cx),
                 first: first.clone(),
                 tiles: RefCell::default(),
             }),

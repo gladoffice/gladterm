@@ -6,7 +6,7 @@ use super::{
     settings_window::SettingsWindow,
 };
 use crate::{
-    button::step,
+    button::{keyboard, step},
     chat_view::Draft,
     fonts::Face,
     i18n::tr,
@@ -203,7 +203,7 @@ impl Dialog {
         let title = title.into();
         let detail = detail.into();
         w.defer(cx, move |w, cx| {
-            let previous = w.focused(cx);
+            let previous = keyboard(w, cx);
             let entity = cx.new(|cx| {
                 let focus = cx.focus_handle();
                 let input = if let Prompt::Input {

@@ -470,6 +470,8 @@ impl Tabs {
                     }
                     Action::TabColor => bail!("Use gladterm tab color."),
                     Action::Permission => bail!("Only a person can answer an agent."),
+                    // The next Enter of the user would press a button.
+                    Action::Buttons => bail!("Use the desktop to go to the buttons."),
                     Action::ClosePane
                     | Action::CloseTab
                     | Action::CloseOthers

@@ -2,21 +2,91 @@
 //! Callers own size, colors and whether a press may take keyboard focus.
 use crate::{platform::shortcuts::words, theme::Theme};
 use gpui::{
-    App, BoxShadow, Div, ElementId, FocusHandle, MouseButton, Role, SharedString, Stateful, Window,
-    div, prelude::*, px, rgb,
+    App, BoxShadow, Div, ElementId, FocusHandle, Global, MouseButton, Rgba, Role, SharedString,
+    Stateful, Window, WindowId, div, prelude::*, px, rgb,
 };
+use std::{cell::Cell, collections::HashMap};
 
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(words(label))
-        .cursor_pointer()
+    reach(
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(words(label))
+            .cursor_pointer(),
+    )
+}
+
+thread_local! {
+    /// The color of the ring while a window draws itself with the keyboard on its
+    /// bars, see `tabs::bars`. Nothing is a stop at any other time.
+    static REACH: Cell<Option<Rgba>> = const { Cell::new(None) };
+}
+
+/// Let the keyboard reach a control of a bar. [`button`] already does.
+pub fn reach(control: Stateful<Div>) -> Stateful<Div> {
+    let Some(color) = REACH.get() else {
+        return control;
+    };
+    control
+        .tab_index(0)
+        .focus(|s| ring_of(s, color))
+        // GPUI has the key by now. A list around the button must not get it too.
+        .on_key_down(|e, _, cx| {
+            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                cx.stop_propagation();
+            }
+        })
+}
+
+pub fn set_reach(color: Option<Rgba>) {
+    REACH.set(color);
+}
+
+pub fn reaching() -> bool {
+    REACH.get().is_some()
+}
+
+/// Draw buttons that are no stops, such as those in the rows of a list.
+pub fn out_of_reach<T>(draw: impl FnOnce() -> T) -> T {
+    let color = REACH.take();
+    let drawn = draw();
+    REACH.set(color);
+    drawn
+}
+
+/// What had the keyboard in a window before it went to the bars.
+#[derive(Default)]
+struct Origins(HashMap<WindowId, FocusHandle>);
+impl Global for Origins {}
+
+pub fn set_origin(window: WindowId, origin: Option<FocusHandle>, cx: &mut App) {
+    let origins = &mut cx.default_global::<Origins>().0;
+    match origin {
+        Some(origin) => origins.insert(window, origin),
+        None => origins.remove(&window),
+    };
+}
+
+/// The view that gets the keyboard back when a menu or dialog closes. A button
+/// of a bar is no such place, because it is a stop only for a while.
+pub fn keyboard(w: &Window, cx: &App) -> Option<FocusHandle> {
+    let origins = cx.try_global::<Origins>();
+    origins
+        .and_then(|origins| origins.0.get(&w.window_handle().window_id()).cloned())
+        .or_else(|| w.focused(cx))
 }
 
 /// Mark the control that Enter presses. The ring takes no room.
 pub fn ring<S: Styled>(style: S, cx: &App) -> S {
-    let color = rgb(Theme::get(cx).ui().text);
+    ring_of(style, ring_color(cx))
+}
+
+pub fn ring_color(cx: &App) -> Rgba {
+    rgb(Theme::get(cx).ui().text)
+}
+
+fn ring_of<S: Styled>(style: S, color: Rgba) -> S {
     style.shadow(vec![
         BoxShadow::new(px(0.), px(0.), color.into())
             .spread_radius(px(2.))
@@ -25,7 +95,8 @@ pub fn ring<S: Styled>(style: S, cx: &App) -> S {
 }
 
 /// A button of an overlay that Tab reaches. Enter and Space press it. Views
-/// without an overlay have no such stops, because Tab belongs to the program.
+/// without an overlay have stops only while the keyboard is on their bars,
+/// because Tab belongs to the program.
 pub fn stop(button: Stateful<Div>, cx: &App) -> Stateful<Div> {
     button.tab_index(0).focus(|s| ring(s, cx))
 }

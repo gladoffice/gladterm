@@ -413,6 +413,7 @@ impl Tabs {
 
     fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         self.stop_typing(w, cx);
+        self.click_beside_bars(w, cx);
         if self.dialog.is_some()
             || self.panel.is_some()
             || self.view_menu.is_some()
@@ -538,6 +539,7 @@ impl Render for Tabs {
             cx.on_next_frame(window, |tabs, _, cx| tabs.sync_board(cx));
         }
         self.settle_sessions(window, cx);
+        let walking = self.follow_walk(window, cx);
         let theme = *crate::theme::Theme::get(cx);
         // Each pane paints its own background once. Stacking translucent fills
         // on a tinted window would make the desktop less visible than requested.
@@ -592,6 +594,14 @@ impl Render for Tabs {
                 if tabs.question_key(e, w, cx) {
                     w.prevent_default();
                     return cx.stop_propagation();
+                }
+                match tabs.bar_key(e, w, cx) {
+                    Some(super::bars::Key::Press) => return,
+                    Some(super::bars::Key::Used) => {
+                        w.prevent_default();
+                        return cx.stop_propagation();
+                    }
+                    None => {}
                 }
                 if tabs.launcher_key(e, w, cx) {
                     return;
@@ -746,5 +756,6 @@ impl Render for Tabs {
             .children(self.cross_highlight(window, cx))
             .children(self.incoming_highlight(window, cx))
             .children(self.render_question(window, cx))
+            .children(walking.then(super::bars::end_of_stops))
     }
 }

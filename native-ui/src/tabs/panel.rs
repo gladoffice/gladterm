@@ -282,6 +282,7 @@ impl Tabs {
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss_menu(window, cx);
         self.close_launcher(window, cx);
+        self.leave_bars(window, cx);
         if self.panel.is_none() {
             // The terminal gets the keyboard back without this.
             let docked = self.focused_tool(window, cx).is_some();

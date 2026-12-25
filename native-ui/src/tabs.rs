@@ -1,5 +1,6 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod again;
+mod bars;
 mod board;
 pub(crate) mod dialog;
 pub(crate) mod input_menu;
@@ -218,6 +219,8 @@ pub struct Tabs {
     last_tab: Option<u64>,
     keys: Rc<palette::Bindings>,
     docks: Docks,
+    /// The keyboard is on the buttons of a bar.
+    walk: Option<bars::Walk>,
     incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
     /// The alerts of the other hosts that this window watched before.
@@ -324,6 +327,7 @@ impl Tabs {
             last_tab: None,
             keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
+            walk: None,
             incoming: None,
             board: None,
             feeds: Default::default(),
@@ -358,6 +362,7 @@ impl Tabs {
         cx.on_release(|tabs, cx| {
             tabs.withdraw_messages(cx);
             tabs.questions.withdraw(cx);
+            tabs.end_walk(cx);
         })
         .detach();
         if tabs.launchers.is_some() {
@@ -396,6 +401,7 @@ impl Tabs {
             } else {
                 tabs.title_drag = Default::default();
                 tabs.dismiss_menu(w, cx);
+                tabs.leave_bars(w, cx);
                 tabs.stop_typing(w, cx);
             }
         })

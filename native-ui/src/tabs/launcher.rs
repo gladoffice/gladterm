@@ -618,7 +618,9 @@ impl Tabs {
                     },
                 ))
                 .when(!enabled, |s| {
-                    s.aria_description(hint).opacity(0.35).cursor_default()
+                    crate::button::disabled(s)
+                        .aria_description(hint)
+                        .opacity(0.35)
                 })
                 .when(enabled, |s| {
                     s.on_click(cx.listener(move |tabs, _, _, cx| {

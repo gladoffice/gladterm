@@ -129,13 +129,13 @@ impl Inspection {
                         .child(
                             tool("Previous page", crate::icon!("chevron-left", 16.), ui)
                                 .when(page > 1, |b| b.on_click(turn(page - 1)))
-                                .when(page == 1, |b| b.opacity(0.35).cursor_default()),
+                                .when(page == 1, |b| crate::button::disabled(b).opacity(0.35)),
                         )
                         .child(page_number(viewport, page, total, ui, cx))
                         .child(
                             tool("Next page", crate::icon!("chevron-right", 16.), ui)
                                 .when(page < total, |b| b.on_click(turn(page + 1)))
-                                .when(page == total, |b| b.opacity(0.35).cursor_default()),
+                                .when(page == total, |b| crate::button::disabled(b).opacity(0.35)),
                         );
                 } else {
                     header = header.child(*mime);

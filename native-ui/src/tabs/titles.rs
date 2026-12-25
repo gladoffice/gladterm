@@ -291,7 +291,7 @@ impl Tabs {
                 )
                 .child(
                     button("Save")
-                        .when(!valid, |s| s.opacity(0.5).cursor_default())
+                        .when(!valid, |s| crate::button::disabled(s).opacity(0.5))
                         .when(valid, |s| {
                             s.bg(rgb(ui.accent))
                                 .text_color(rgb(ui.on_accent))

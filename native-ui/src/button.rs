@@ -107,6 +107,14 @@ pub fn keyboard(w: &Window, cx: &App) -> Option<FocusHandle> {
         .or_else(|| w.focused(cx))
 }
 
+/// A button that stays in its place while it has nothing to do. Readers say so.
+/// Callers dim it and leave out the click.
+pub fn disabled(button: Stateful<Div>) -> Stateful<Div> {
+    button
+        .cursor_default()
+        .a11y_synthetic_children(|node| node.parent_node().set_disabled())
+}
+
 /// Mark the control that Enter presses. The ring takes no room.
 pub fn ring<S: Styled>(style: S, cx: &App) -> S {
     ring_of(style, ring_color(cx))

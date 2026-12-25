@@ -1039,7 +1039,7 @@ impl ImageEditor {
             })
         };
         let available = |button: Stateful<Div>, on: bool| {
-            button.when(!on, |button| button.opacity(0.35).cursor_default())
+            button.when(!on, |button| crate::button::disabled(button).opacity(0.35))
         };
         let choice = |label, icon, tool| {
             selected(
@@ -1187,9 +1187,8 @@ impl ImageEditor {
         row.child(if self.planned(cx).is_some() {
             Self::action("Apply", icon, ui, cx, Self::apply).text_color(rgb(ui.link))
         } else {
-            tool_icon("Apply", icon, ui)
+            crate::button::disabled(tool_icon("Apply", icon, ui))
                 .opacity(0.35)
-                .cursor_default()
                 .tooltip(tip(tr(
                     "A picture can have up to 8192 pixels on each side and 33 million in total.",
                 )))
@@ -1303,7 +1302,9 @@ impl ImageEditor {
                         cx,
                         |editor, _, cx| editor.remove(cx),
                     )
-                    .when(!chosen, |button| button.opacity(0.35).cursor_default()),
+                    .when(!chosen, |button| {
+                        crate::button::disabled(button).opacity(0.35)
+                    }),
                 ),
         )
     }

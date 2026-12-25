@@ -31,7 +31,7 @@ impl Views {
                 .text_size(crate::theme::pane_text(cx))
                 .map(|button| {
                     if self.git_panel.loading.is_some() {
-                        return button.opacity(0.5).cursor_default();
+                        return crate::button::disabled(button).opacity(0.5);
                     }
                     button.on_click(cx.listener(move |v, _, _, cx| {
                         cx.stop_propagation();
@@ -297,15 +297,16 @@ impl Views {
         ui: UiColors,
     ) -> Div {
         let file = &blame.path;
-        bar.child(button(ui, "Blame", true)).child(
-            div()
-                .id("blame-path")
-                .max_w(px(180.))
-                .truncate()
-                .tooltip(tip(display_path(file)))
-                .text_color(rgb(ui.muted))
-                .child(format!("HEAD · {}", filename(file))),
-        )
+        bar.child(button(ui, "Blame", true).aria_toggled(true.into()))
+            .child(
+                div()
+                    .id("blame-path")
+                    .max_w(px(180.))
+                    .truncate()
+                    .tooltip(tip(display_path(file)))
+                    .text_color(rgb(ui.muted))
+                    .child(format!("HEAD · {}", filename(file))),
+            )
     }
 
     pub(super) fn blame_page(&self, blame: &Attribution, ui: UiColors, cx: &Context<Self>) -> Div {

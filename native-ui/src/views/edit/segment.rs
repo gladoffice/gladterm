@@ -59,7 +59,9 @@ impl Edit {
                     tr(label),
                     keys::label(&format!("Alt+{key}"))
                 )))
-                .when(target.is_none(), |b| b.opacity(0.35).cursor_default())
+                .when(target.is_none(), |b| {
+                    crate::button::disabled(b).opacity(0.35)
+                })
                 .when_some(target, |b, target| {
                     b.on_click(cx.listener(move |v, _, w, cx| {
                         w.focus(&v.editor_focus, cx);

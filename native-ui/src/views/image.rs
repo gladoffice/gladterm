@@ -347,9 +347,8 @@ impl Picture {
         let edit = if picture.editable && file {
             tool(EDIT, icon, ui).on_click(cx.listener(|v: &mut Views, _, _, cx| v.edit_picture(cx)))
         } else {
-            tool_icon(EDIT, icon, ui)
+            crate::button::disabled(tool_icon(EDIT, icon, ui))
                 .opacity(0.35)
-                .cursor_default()
                 .tooltip(crate::tabs::tip(not_editable()))
         };
         frame(

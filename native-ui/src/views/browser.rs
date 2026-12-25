@@ -100,16 +100,14 @@ pub(super) struct Menu {
     pub(super) entries: Batch,
     pub(super) actions: Actions<Action>,
     pub(super) place: Place,
-    pub(super) _loading: Option<Task<()>>,
 }
 
 impl Menu {
-    pub(super) fn at_pointer(actions: Actions<Action>, loading: Option<Task<()>>) -> Self {
+    pub(super) fn at_pointer(actions: Actions<Action>) -> Self {
         Self {
             entries: Batch::default(),
             actions,
             place: Place::Pointer,
-            _loading: loading,
         }
     }
 }
@@ -170,7 +168,7 @@ impl Views {
                 .push(label, suffix, Some(Action::Editor(Some(id))))
                 .checked = selected == Some(id);
         }
-        self.menu = Some(Menu::at_pointer(actions, None));
+        self.menu = Some(Menu::at_pointer(actions));
         cx.notify();
     }
 
@@ -219,7 +217,7 @@ impl Views {
         }
         self.menu = Some(Menu {
             entries,
-            ..Menu::at_pointer(actions, None)
+            ..Menu::at_pointer(actions)
         });
         cx.notify();
     }

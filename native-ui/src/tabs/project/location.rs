@@ -62,10 +62,6 @@ impl Search {
         !self.flags.all && self.current.is_none()
     }
 
-    fn accepts_location(&self) -> bool {
-        self.in_folder() && self.can_choose_place()
-    }
-
     pub(super) fn can_choose_place(&self) -> bool {
         (self.scope == Scope::History || !self.flags.all)
             && self.related.is_none()
@@ -304,7 +300,6 @@ impl SearchWindow {
                 p.leave_projects(cx);
                 self.follow(source, false, cx);
             }
-            Choice::Rejoin => {}
         }
     }
 
@@ -359,7 +354,7 @@ impl SearchWindow {
                     }).await;
                     let _ = this.update(cx, |search, cx| {
                         let Section::Project(p) = &mut search.section else { return };
-                        if !p.accepts_location() || p.composing(cx) || p.indexing.is_some() || p.reading.is_some() { return; }
+                        if !p.in_folder() || !p.can_choose_place() || p.composing(cx) || p.indexing.is_some() || p.reading.is_some() { return; }
                         if let Some(path) = path {
                             if p.location.assigned.as_ref() != Some(&path) || p.location.error.is_some() {
                                 p.set_location(path, cx);

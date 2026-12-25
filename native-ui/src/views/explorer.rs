@@ -747,7 +747,6 @@ impl Views {
             entries: Default::default(),
             actions,
             place: Place::Pointer,
-            _loading: None,
         });
         cx.notify();
     }

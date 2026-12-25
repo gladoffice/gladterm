@@ -414,13 +414,6 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.is_empty()
     }
 
-    /// Draw a line above the last row.
-    pub(crate) fn divide(&mut self) {
-        if let Some(item) = self.items.last_mut() {
-            item.divider = true;
-        }
-    }
-
     /// Whether the arrow keys are in the list.
     pub(crate) fn entered(&self) -> bool {
         self.cursor.is_some()

@@ -2,7 +2,7 @@
 //! open. It offers the terminals to follow and the folders to go to.
 use super::{Choice, SHOWN, origin, recent, short_path};
 use crate::{
-    context_menu::Actions,
+    context_menu::{Actions, Item},
     i18n::{shortcut, tr},
     platform::{process::working_directory, shortcuts::words, ssh::mounts},
     tabs::session_title,
@@ -36,19 +36,21 @@ pub(crate) struct FolderMenu {
 }
 
 /// Choosing a checked row again stays in the folder.
-pub(crate) fn check(
-    actions: &mut Actions<Choice>,
+pub(crate) fn check<'a>(
+    actions: &'a mut Actions<Choice>,
     label: impl Into<SharedString>,
     shortcut: &'static str,
     choice: Choice,
     checked: bool,
-) {
+) -> &'a mut Item<Choice> {
     let choice = if checked {
         Choice::Follow(Follow::Fixed)
     } else {
         choice
     };
-    actions.push(label, shortcut, Some(choice)).checked = checked;
+    let item = actions.push(label, shortcut, Some(choice));
+    item.checked = checked;
+    item
 }
 
 fn row(path: &Path, home: Option<&Path>, cx: &App) -> String {
@@ -65,8 +67,7 @@ const GAP: &str = "  ·  ";
 
 struct Terminal {
     source: Follow,
-    name: Option<String>,
-    id: u64,
+    name: String,
     folder: Option<PathBuf>,
 }
 
@@ -79,8 +80,7 @@ async fn terminals(socket: String) -> Option<Vec<Terminal>> {
             instance: instance.clone(),
             id: e.id,
         },
-        name: e.name,
-        id: e.id,
+        name: e.name.unwrap_or_else(|| session_title(e.id)),
         folder: (e.current.map(PathBuf::from))
             // An older service does not tell the current folder.
             .or_else(|| working_directory(e.pid).ok())
@@ -104,10 +104,7 @@ impl FolderMenu {
         let active = Follow::Active;
         let checked = follow == active;
         let label = tr("Active terminal in this window");
-        check(&mut actions, label, "", Choice::Follow(active), checked);
-        if own_rows {
-            actions.divide();
-        }
+        check(&mut actions, label, "", Choice::Follow(active), checked).divider = own_rows;
         actions.push(tr("Choose folder…"), "", Some(Choice::Pick));
         // Read everything once, when the menu opens. Closing it drops the task.
         let read = cx.background_spawn(async move {
@@ -169,10 +166,9 @@ impl FolderMenu {
                     title(actions, "Open terminals");
                 }
                 for terminal in terminals {
-                    let name = terminal.name.unwrap_or_else(|| session_title(terminal.id));
                     let folder = terminal.folder.as_ref();
                     let folder = folder.map(|path| short_path(path, home));
-                    let label = [Some(name), folder].into_iter().flatten();
+                    let label = [Some(terminal.name), folder].into_iter().flatten();
                     let label = label.collect::<Vec<_>>().join(GAP);
                     let checked = terminal.source == follow;
                     check(actions, label, "", Choice::Follow(terminal.source), checked);
@@ -210,8 +206,8 @@ impl FolderMenu {
     }
 
     /// The arrow keys go into the list. Only there do other keys choose.
-    /// Without a result the key belongs to the field, and one that also leaves
-    /// the field closes the menu. The caller keeps the keys of an input method
+    /// Without a result the key belongs to the field. Tab also closes the menu,
+    /// and so does Enter without a chosen row. The caller keeps the keys of an input method
     /// away.
     pub fn key(open: &mut Option<Self>, e: &KeyDownEvent) -> Option<Option<Choice>> {
         let menu = open.as_mut()?;
@@ -220,7 +216,7 @@ impl FolderMenu {
         let plain = e.keystroke.modifiers == Modifiers::default();
         if key == "tab" || plain && key == "enter" && !entered {
             *open = None;
-            return None;
+            return (key == "enter").then_some(None);
         }
         let list = matches!(key, "escape" | "up" | "down")
             || entered && matches!(key, "enter" | "home" | "end");

@@ -25,13 +25,12 @@ const WIDTH: Pixels = px(116.);
 /// A row of the menu. Tabs applies the choice to Files and Git together.
 #[derive(Clone)]
 pub(crate) enum Choice {
-    /// Only this pane returns to the project.
-    Rejoin,
     /// Every project, in Search.
     All,
     /// The conversation in Chat, in Search.
     Conversation,
-    /// A fixed folder is the one that the pane shows now.
+    /// A fixed folder is the one that the pane shows now. With Auto a Git pane
+    /// returns to the project.
     Follow(Follow),
     Pick,
     Folder(PathBuf),
@@ -54,7 +53,8 @@ pub(super) struct Line {
     menu: Option<FolderMenu>,
     /// The branch that Git last reported to this pane, and its repository.
     head: Option<(PathBuf, String)>,
-    _task: Option<Task<()>>,
+    /// A newer choice or address drops the one that is still read.
+    pub(super) _task: Option<Task<()>>,
 }
 
 /// Projects of all windows, the last one first.
@@ -265,7 +265,11 @@ impl Views {
         }
         let mut actions = Actions::wide(Default::default());
         if self.kind == Kind::Git && self.line.link.own {
-            actions.push(tr("Rejoin the project"), "", Some(Choice::Rejoin));
+            actions.push(
+                tr("Rejoin the project"),
+                "",
+                Some(Choice::Follow(Follow::Auto)),
+            );
         }
         let mut menu = FolderMenu::open(
             actions,
@@ -291,12 +295,8 @@ impl Views {
 
     /// The user edits the path instead of choosing one.
     pub(super) fn path_typed(&mut self, text: &str, cx: &mut Context<Self>) {
-        if self
-            .line
-            .menu
-            .as_ref()
-            .is_some_and(|menu| menu.text != text)
-        {
+        let menu = self.line.menu.as_ref();
+        if menu.is_some_and(|menu| menu.text != text) {
             self.close_folders(cx);
         }
     }
@@ -313,10 +313,8 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if e.prefer_character_input || self.address_composing(cx) {
-            return false;
-        }
-        if self.line.menu.is_none() {
+        let open = self.line.menu.is_some();
+        if !open || e.prefer_character_input || self.address_composing(cx) {
             return false;
         }
         cx.notify();

@@ -133,7 +133,6 @@ impl Views {
             entries: Batch::default(),
             actions,
             place,
-            _loading: None,
         });
     }
 

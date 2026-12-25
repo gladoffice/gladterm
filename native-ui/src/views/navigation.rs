@@ -623,6 +623,9 @@ impl Views {
     }
 
     fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
+        if !visit.follows() {
+            self.line._task = None;
+        }
         let field = if visit == Visit::File {
             self.nav.file_error = None;
             self.nav.file_address.clone()

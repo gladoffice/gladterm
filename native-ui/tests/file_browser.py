@@ -756,6 +756,25 @@ class FileBrowser(ProjectDesktop):
             )
             copy_path(0, Path.cwd() / "src")
 
+            def prompts():
+                return visible(api.call("poll", id=2, after=0, wait=0)).count("$")
+
+            # A held Enter chooses once and does not reach the terminal.
+            click(370, 340)
+            before = prompts()
+            click(180, 143)
+            keys("Down")
+            x("keydown", "Return", "sleep", 1, "keyup", "Return")
+            wait("fixed again", lambda: files_view(wid)["follow"] == "fixed")
+            self.assertEqual(prompts(), before)
+            # Without a chosen row Enter only closes the menu.
+            follow_active()
+            wait("active again", lambda: files_view(wid)["follow"] == "active")
+            folders()
+            keys("Return")
+            x("sleep", 0.5)
+            self.assertEqual(files_view(wid)["follow"], "active")
+
     def test_follow_another_window_and_a_detached_session_without_claiming_either(self):
         bash = ["--", "/bin/bash", "--noprofile", "--norc", "-i"]
         root = Path.cwd()

@@ -34,7 +34,8 @@ def exercise():
         )
 
     def at(folder):
-        keys("ctrl+l", "ctrl+c", "Return")
+        # The first Enter only closes the menu.
+        keys("ctrl+l", "ctrl+c", "Return", "Return")
         return clipboard() == str(folder)
 
     def choose(row):

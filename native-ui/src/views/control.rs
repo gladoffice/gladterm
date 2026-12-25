@@ -641,6 +641,7 @@ impl Views {
     pub(crate) fn follow_source(&mut self, follow: Follow, cx: &mut Context<Self>) {
         self.notice = None;
         self.cancel_navigation();
+        self.line._task = None;
         self.follow = follow;
         self.restore_address(cx);
         cx.notify();

@@ -2,7 +2,7 @@
 //! what the transcript says about one pending call.
 use super::{
     Action, Body, Change, Choice, Form, Item, Kind, Line, Own, Request, choice,
-    exact::{holds, torn, visible, visible_command},
+    exact::{hidden, holds, torn, visible, visible_command},
     join, numbered, one_arrow, same_text, wrapped,
 };
 use crate::wire::Frame;
@@ -53,19 +53,28 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     }
     let dialog = Dialog::read(&above[..at], f.cols)?;
     form.title = dialog.title.to_owned();
-    let mut matching = calls
-        .iter()
-        .rev()
-        .filter_map(|call| Some((dialog.request(call, &form.question)?, &call.folder)));
-    let (request, folder) = matching.next()?;
     // Agents can ask for the same in different folders, and a call that ended
     // early can stay open. The dialog does not tell them apart.
-    if !matching.all(|(other, place)| {
-        (&other.about, &other.body, place) == (&request.about, &request.body, folder)
-    }) {
-        return None;
+    let mut folder = "";
+    for call in calls.iter().rev() {
+        let Some(request) = dialog.request(call, &form.question) else {
+            // This one could look the same and ask for more.
+            if dialog.request(&bare(call), &form.question).is_some() {
+                return None;
+            }
+            continue;
+        };
+        if let Some(first) = &form.request {
+            if (&request.about, &request.body, call.folder.as_str())
+                != (&first.about, &first.body, folder)
+            {
+                return None;
+            }
+        } else {
+            folder = &call.folder;
+            form.request = Some(request);
+        }
     }
-    form.request = Some(request);
     // A server chooses the title and the description of its tools.
     let request = form.request.as_ref()?;
     let labels = form.options.iter().map(|option| &option.label);
@@ -76,6 +85,47 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     // Only this dialog says from the start that No goes on with a message.
     let fetches = dialog.tool() == "Fetch";
     (fetches == footer.confirms && fetches == (form.own == Own::Never)).then_some(form)
+}
+
+/// A call with only what a dialog can show: neither hidden characters nor
+/// arguments that it does not mention.
+fn bare(call: &Call) -> Call {
+    let known: &[&str] = match call.name.as_str() {
+        "Bash" => &["command", "description"],
+        "Write" => &["file_path", "content"],
+        "Edit" => &["file_path", "old_string", "new_string", "replace_all"],
+        "NotebookEdit" => &["notebook_path", "cell_id", "new_source"],
+        "Read" => &["file_path", "offset", "limit"],
+        "WebFetch" => &["url", "prompt"],
+        _ => &[],
+    };
+    let mut call = call.clone();
+    if let Some(input) = call.input.as_object_mut()
+        && !known.is_empty()
+    {
+        input.retain(|key, _| known.contains(&key.as_str()));
+    }
+    let tabs = known.is_empty() || call.name == "WebFetch";
+    call.input = seen(&call.input, tabs);
+    call
+}
+
+fn seen(value: &Value, tabs: bool) -> Value {
+    let text = |text: &str| {
+        let text = text.replace(hidden, "");
+        let lines: Vec<_> = text.split('\n').map(str::trim_end).collect();
+        let text = lines.join("\n");
+        if tabs { expand(&text) } else { text }
+    };
+    match value {
+        Value::String(value) => text(value).into(),
+        Value::Array(items) => items.iter().map(|item| seen(item, tabs)).collect(),
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| (text(key), seen(value, tabs)))
+            .collect(),
+        _ => value.clone(),
+    }
 }
 
 fn rule(line: &Line, mark: char, cols: usize) -> bool {
@@ -730,6 +780,37 @@ pub(crate) mod tests {
             assert!(ask(&[other, one.clone()]).is_none());
             // The same call again allows nothing else.
             assert!(ask(&[one.clone(), one]).is_some());
+        }
+    }
+
+    #[test]
+    fn a_call_that_could_ask_for_more_than_it_shows_is_no_form() {
+        let normal = || bash("touch new.txt && echo done");
+        let mut free = normal();
+        free.input["dangerouslyDisableSandbox"] = true.into();
+        let mut fetch = call(
+            "WebFetch",
+            json!({"url":"https://a.example","prompt":"Read"}),
+        );
+        fetch.input["dangerouslyDisableSandbox"] = true.into();
+        let mut change = edit();
+        change.input["note"] = "more".into();
+        for (text, one, twin) in [
+            (BASH, normal(), free),
+            (BASH, normal(), bash("touch new.txt && echo\u{200b} done")),
+            (EDIT, edit(), change),
+        ] {
+            let ask = |calls: &[Call]| parse(&frame(48, text), calls);
+            assert!(ask(&[one.clone(), twin.clone()]).is_none());
+            assert!(ask(&[twin.clone(), one.clone()]).is_none());
+            // Another dialog has nothing to do with this one.
+            let mut other = twin;
+            for key in ["command", "new_string"] {
+                if other.input[key].is_string() {
+                    other.input[key] = "make".into();
+                }
+            }
+            assert!(ask(&[one.clone(), other, fetch.clone()]).is_some());
         }
     }
 

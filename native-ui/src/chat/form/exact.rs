@@ -29,15 +29,16 @@ pub fn holds(rows: &[&str], text: &str) -> bool {
 
 /// Whether a terminal shows every character of this text.
 pub fn visible(text: &str) -> bool {
-    let hidden = |c: char| {
-        use GeneralCategory::*;
-        !matches!(c, '\n' | '\t')
-            && matches!(
-                get_general_category(c),
-                Control | Format | LineSeparator | ParagraphSeparator | PrivateUse | Unassigned
-            )
-    };
     !text.contains(hidden)
+}
+
+pub fn hidden(c: char) -> bool {
+    use GeneralCategory::*;
+    !matches!(c, '\n' | '\t')
+        && matches!(
+            get_general_category(c),
+            Control | Format | LineSeparator | ParagraphSeparator | PrivateUse | Unassigned
+        )
 }
 
 /// A backslash before a space at the end of a line does not continue it.

@@ -58,26 +58,33 @@ pub fn parse(f: &Frame, requests: &[Pending]) -> Option<Form> {
         .flat_map(|line| line.body().split(" | "))
         .collect();
     let rows = &lines[..footer];
-    let mut forms = requests
-        .iter()
-        .filter_map(|request| match request.method.as_str() {
+    let mut found: Option<Form> = None;
+    for request in requests {
+        let form = match request.method.as_str() {
             "item/commandExecution/requestApproval" => command(rows, &hints, request, f.cols),
             "item/fileChange/requestApproval" => edits(rows, &hints, request, f.cols),
-            "item/tool/requestUserInput" => question(rows, &hints, request),
+            // An answer allows nothing, so one that looks the same does no harm.
+            "item/tool/requestUserInput" => {
+                let whole = request.params.is_object();
+                whole.then(|| question(rows, &hints, request))
+            }
             "mcpServer/elicitation/request" => tool(rows, &hints, request),
             "plan" => plan(rows, &hints, request),
             _ => None,
-        });
-    let form = forms.next()?;
-    // Two requests that look the same can still have different folders.
-    forms
-        .all(|other| {
-            let (a, b) = (form.request.as_ref(), other.request.as_ref());
-            a.zip(b).is_some_and(|(a, b)| {
-                (&a.about, &a.folder, &a.body) == (&b.about, &b.folder, &b.body)
-            })
-        })
-        .then_some(form)
+        };
+        // The dialog could mean a request that asks for more than it shows.
+        let Some(form) = form? else { continue };
+        let parts = |form: &Form| {
+            let request = form.request.clone();
+            request.map(|request| (request.about, request.folder, request.body))
+        };
+        // Two requests that look the same can still have different folders.
+        if found.as_ref().is_some_and(|old| parts(old) != parts(&form)) {
+            return None;
+        }
+        found.get_or_insert(form);
+    }
+    found
 }
 
 /// Whether the program asks what to do with its plan.
@@ -135,11 +142,12 @@ fn new(request: &Pending, about: Vec<String>, body: Body) -> Option<Request> {
     })
 }
 
-fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Option<Form> {
+/// The form of one request, or None inside if the dialog is another one. None
+/// outside if a form cannot show everything about the request.
+type Match = Option<Option<Form>>;
+
+fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Match {
     let p = &request.params;
-    let [above, list, []] = split(ended(below(rows, COMMAND)?), 0)? else {
-        return None;
-    };
     let mut about = Vec::new();
     if let Some(name) = p["environmentId"].as_str() {
         about.push(format!("Environment: {name}"));
@@ -157,9 +165,6 @@ fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Opt
     let words = p["command"].as_str().and_then(shlex::split)?;
     let script = script(&words).filter(|text| visible_command(text) && !text.contains('\t'))?;
     let whole = format!("{}\n\n$ {script}", about.join("\n\n"));
-    if !holds(&texts(above)?, whole.trim_start()) {
-        return None;
-    }
     let mut request = new(request, about, Body::Text(script))?;
     // The dialog does not name another folder than that of the session.
     request.folder = p["cwd"]
@@ -178,7 +183,15 @@ fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Opt
     let again = prefix
         .and_then(|words| script_or_words(&words))
         .map(|text| format!("Yes, and don't ask again for commands that start with `{text}` (p)"));
-    approval(COMMAND, list, hints, request, again.as_deref(), cols)
+    Some(approval(
+        COMMAND,
+        whole.trim_start(),
+        rows,
+        hints,
+        request,
+        again.as_deref(),
+        cols,
+    ))
 }
 
 /// The words after `-c`, which is how Codex starts a shell. The dialog does not
@@ -233,11 +246,8 @@ fn rule(value: &Value) -> Option<Option<String>> {
     (entries == count && !parts.is_empty()).then(|| Some(parts.join("; ")))
 }
 
-fn edits(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Option<Form> {
+fn edits(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Match {
     let p = &request.params;
-    let [above, list, []] = split(ended(below(rows, EDITS)?), 0)? else {
-        return None;
-    };
     if !p["reason"].is_null() || !p["grantRoot"].is_null() {
         return None;
     }
@@ -284,17 +294,16 @@ fn edits(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Optio
         let path = path.to_str().filter(|path| visible(path))?;
         whole.push_str(&format!("\nDestination: {path}"));
     }
-    if !holds(&texts(above)?, &whole) {
-        return None;
-    }
     let request = new(request, Vec::new(), Body::Changes(changes))?;
     let again = "Yes, and don't ask again for these files (a)";
-    approval(EDITS, list, hints, request, Some(again), cols)
+    let again = Some(again);
+    Some(approval(EDITS, &whole, rows, hints, request, again, cols))
 }
 
 /// The answers below a command or change: once, maybe always, and no.
 fn approval(
     question: &str,
+    whole: &str,
     rows: &[Line],
     hints: &[&str],
     request: Request,
@@ -302,7 +311,10 @@ fn approval(
     cols: usize,
 ) -> Option<Form> {
     const NO: &str = "No, and tell Codex what to do differently (esc)";
-    if hints != ["Press enter to confirm or esc to cancel"] {
+    let [above, rows, []] = split(ended(below(rows, question)?), 0)? else {
+        return None;
+    };
+    if hints != ["Press enter to confirm or esc to cancel"] || !holds(&texts(above)?, whole) {
         return None;
     }
     let mut form = list(rows, 0, cols)?;
@@ -357,13 +369,18 @@ fn list(rows: &[Line], base: usize, cols: usize) -> Option<Form> {
     Some(form)
 }
 
-fn plan(rows: &[Line], hints: &[&str], request: &Pending) -> Option<Form> {
-    let [above, rows, []] = split(ended(below(rows, PLAN)?), 0)? else {
-        return None;
-    };
+fn plan(rows: &[Line], hints: &[&str], request: &Pending) -> Match {
     let text = request.params["text"]
         .as_str()
         .filter(|text| visible(text))?;
+    let request = new(request, Vec::new(), Body::Plan(text.to_owned()))?;
+    Some(offered(rows, hints, request))
+}
+
+fn offered(rows: &[Line], hints: &[&str], request: Request) -> Option<Form> {
+    let [above, rows, []] = split(ended(below(rows, PLAN)?), 0)? else {
+        return None;
+    };
     if hints != [PLAN_HINTS] || !above.iter().all(Line::blank) {
         return None;
     }
@@ -394,7 +411,7 @@ fn plan(rows: &[Line], hints: &[&str], request: &Pending) -> Option<Form> {
         question: PLAN.to_owned(),
         cursor,
         options,
-        request: Some(new(request, Vec::new(), Body::Plan(text.to_owned()))?),
+        request: Some(request),
         ..Form::default()
     })
 }
@@ -545,23 +562,16 @@ fn question(rows: &[Line], hints: &[&str], request: &Pending) -> Option<Form> {
 }
 
 /// The approval of one call of an MCP tool.
-fn tool(rows: &[Line], hints: &[&str], request: &Pending) -> Option<Form> {
+fn tool(rows: &[Line], hints: &[&str], request: &Pending) -> Match {
     let p = &request.params;
     let meta = &p["_meta"];
-    if hints != ["enter to submit", "esc to cancel"]
-        || meta["codex_approval_kind"] != "mcp_tool_call"
+    if meta["codex_approval_kind"] != "mcp_tool_call"
         || p["requestedSchema"]["properties"]
             .as_object()
             .is_none_or(|fields| !fields.is_empty())
     {
         return None;
     }
-    // The title also says so once the arrow has moved.
-    let fields =
-        below(rows, "Field 1/1").or_else(|| below(rows, "Field 1/1 (1 required unanswered)"))?;
-    let [above, list, []] = split(fields, 2)? else {
-        return None;
-    };
     let question = p["message"]
         .as_str()
         .filter(|text| visible(text) && !text.contains('\t'))?;
@@ -593,8 +603,25 @@ fn tool(rows: &[Line], hints: &[&str], request: &Pending) -> Option<Form> {
     if lines.iter().any(|line| line.contains(['\n', '\t'])) || !visible(&body) {
         return None;
     }
+    let request = new(request, Vec::new(), Body::Text(body.clone()))?;
+    Some(allowed(rows, hints, question, &body, request))
+}
+
+fn allowed(
+    rows: &[Line],
+    hints: &[&str],
+    question: &str,
+    body: &str,
+    request: Request,
+) -> Option<Form> {
+    // The title also says so once the arrow has moved.
+    let fields =
+        below(rows, "Field 1/1").or_else(|| below(rows, "Field 1/1 (1 required unanswered)"))?;
+    let [above, list, []] = split(fields, 2)? else {
+        return None;
+    };
     let whole = format!("{question}\n\n{body}");
-    if !holds(&texts(above)?, whole.trim_end()) {
+    if hints != ["enter to submit", "esc to cancel"] || !holds(&texts(above)?, whole.trim_end()) {
         return None;
     }
     let known = [
@@ -635,7 +662,7 @@ fn tool(rows: &[Line], hints: &[&str], request: &Pending) -> Option<Form> {
         question: question.to_owned(),
         cursor: columns(list, 2, &options)?,
         options,
-        request: Some(new(request, Vec::new(), Body::Text(body))?),
+        request: Some(request),
         ..Form::default()
     })
 }
@@ -807,6 +834,17 @@ pub(crate) mod tests {
         ] {
             assert!(show(&RUN.replace(old, new), run(COMMAND)).is_none());
         }
+        // One that cannot be shown whole could be the one on screen.
+        for (key, value) in [
+            ("command", json!("/work/app/bash -lc 'mkdir -p out'")),
+            ("additionalPermissions", json!({"camera":true})),
+        ] {
+            let mut twin = run(COMMAND);
+            twin.params[key] = value;
+            assert!(parse(&frame(48, RUN), &[run(COMMAND), twin.clone()]).is_none());
+            assert!(parse(&frame(48, RUN), &[twin, run(COMMAND)]).is_none());
+        }
+        assert!(parse(&frame(48, RUN), &[run(COMMAND), run("make")]).is_some());
         // Two requests with the same words but another folder.
         let mut other = run(COMMAND);
         other.params["cwd"] = "/work/other".into();
@@ -857,6 +895,12 @@ pub(crate) mod tests {
             "+a\n".repeat(LINES)
         );
         assert!(show(EDITED, edits(&long)).is_none());
+        let mut lost = edits(moved);
+        lost.changes = Value::Null;
+        for twin in [edits(&long), lost] {
+            assert!(parse(&frame(48, EDITED), &[edits(moved), twin.clone()]).is_none());
+            assert!(parse(&frame(48, EDITED), &[twin, edits(moved)]).is_none());
+        }
     }
 
     #[test]
@@ -965,5 +1009,8 @@ pub(crate) mod tests {
         assert!(show(text, tool(json!({"deep":[1,"a"]}))).is_none());
         let four = json!({"a":1,"b":2,"c":3,"d":4});
         assert!(show(text, tool(four)).is_none());
+        let more = tool(json!({"deep":[1,"a"],"key":"color","x":1,"y":2}));
+        let known = tool(json!({"deep":[1,"a"],"key":"color"}));
+        assert!(parse(&frame(48, text), &[more, known]).is_none());
     }
 }

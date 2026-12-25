@@ -257,7 +257,7 @@ For [short-lived text access](docs/remote.md#pair-without-ssh) from another desk
 
 For [Chat over SSH](docs/remote.md#pick-up-a-running-claude-code-or-codex-session), start `gladterm claude --detach` or `gladterm codex --detach` on the host. On the desktop, press **Ctrl+Shift+H**, connect to that host and select the session. Use **F6** to switch between Chat and the original program.
 
-To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and choose **End** for a running program or **Remove** for a finished one. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
+To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and click the trash can in its row. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
 
 If the service is busy, choose **Detach pane** in the command palette and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
 

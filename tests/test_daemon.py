@@ -171,7 +171,7 @@ while data := os.read(0, 4096):
         self.wait_for(answer)
         owner.call("claim", id=self.sid, colors=light)
         # Only the window in control decides, and each change comes once.
-        self.assertNotIn("error", self.rpc("colors", id=self.sid, colors=[0] * 19))
+        self.assertIn("error", self.rpc("colors", id=self.sid, colors=[0] * 19))
         for colors in (light, dark, dark):
             owner.call("colors", id=self.sid, colors=colors)
         owner.call("input", id=self.sid, data=list(b"end"))

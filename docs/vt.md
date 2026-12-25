@@ -71,11 +71,13 @@ These measurements predate the shared emulator. Clients can scroll back at most 
 
 In [45 recordings and reduced cases](../research/replay/README.md), both engines now produce the same final text and cursor for 40 recordings. The other five are differences between the libraries, listed below. For each engine, we fed the entire recording at once and in chunks of 1, 7, 128, or 4096 bytes. The complete final frame, all accessible scrollback pages, and the replies matched across chunk sizes. [A second test](../src/screen/fuzz.rs) sends the same random commands to both engines and compares every frame, reply and event. It names the few steps that cause a difference.
 
+Ghostty gives each half of a flag two columns. The Rust layer hands it the private characters U+10F000 to U+10F019 of one column in their place and turns them back when it reads rows, so a flag takes 2 columns with both engines.
+
 **What still differs.** Only the libraries decide about these. In most cases Ghostty matches xterm.
 
 | Topic | Alacritty | Ghostty |
 |---|---|---|
-| Flags, such as 🇨🇳 | 2 columns, like `wcwidth` | 4 columns, or 2 after a program sets mode 2027 |
+| Emoji of several characters, after a program sets mode 2027 | the width of each character, like `wcwidth` | 2 columns |
 | Cursor after IL and DL | keeps its column | first column |
 | Erasing with a wrap pending | keeps the wrap or the last character | erases and forgets the wrap |
 | Tab, IND and RI with a wrap pending | wraps later | stays on the row |

@@ -124,6 +124,11 @@ impl Drop for Ghostty {
     }
 }
 
+/// How the UTF-8 of each regional indicator, U+1F1E6 to U+1F1FF, starts.
+const FLAG: &[u8] = b"\xf0\x9f\x87";
+/// Private characters that stand for them in the library.
+const HALF: u32 = 0x10f000;
+
 /// Only one of these modes applies, the one that a program set last.
 const EXCLUSIVE: [&[u16]; 2] = [&[1000, 1002, 1003], &[1005, 1006]];
 
@@ -136,6 +141,25 @@ impl Ghostty {
             // output again.
             unsafe { gladtermvt_view(self.vt, 0) }
         }
+    }
+
+    /// Print output of a program. A flag takes two cells, one for each half, but
+    /// the library gives every half two. Print private characters instead, unless
+    /// the program chose the widths of whole clusters.
+    fn print(&self, data: &[u8]) {
+        let string = matches!(data, [27, b']' | b'P' | b'_', ..]);
+        let mut found = memchr::memmem::find_iter(data, FLAG).peekable();
+        if string || found.peek().is_none() || self.mode(2027) {
+            return self.feed(data);
+        }
+        let mut text = data.to_vec();
+        for i in found {
+            if let Some(last @ 0xa6..=0xbf) = text.get(i + FLAG.len()).copied() {
+                let half = char::from_u32(HALF + u32::from(last - 0xa6)).unwrap();
+                half.encode_utf8(&mut text[i..i + 4]);
+            }
+        }
+        self.feed(&text)
     }
 
     fn feed(&self, data: &[u8]) {
@@ -237,6 +261,11 @@ impl Ghostty {
                 .iter()
                 .map(|c| char::from_u32(*c).unwrap_or('\u{fffd}'));
             out.marks.extend(marks);
+        }
+        for cell in &mut out.cells {
+            if (HALF..HALF + 26).contains(&cell.ch) {
+                cell.ch = cell.ch - HALF + 0x1f1e6;
+            }
         }
         let mut uri = vec![0; 256];
         let mut before = false;
@@ -373,7 +402,7 @@ impl Vt for Ghostty {
         let mark = self.mark(line);
         let alternate = self.alternate();
         let moved = self.moved(data, line);
-        self.feed(data);
+        self.print(data);
         self.follow_modes(data);
         self.refresh();
         if self.alternate() != alternate {

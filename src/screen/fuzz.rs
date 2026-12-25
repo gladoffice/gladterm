@@ -243,7 +243,15 @@ impl Step {
         Self::Output(match random.below(36) {
             0..=6 => {
                 let other = if wide { "中文" } else { "e\u{301}" };
-                let words = ["one ", "two", other, "\r\t", "0123456789", "   "];
+                let words = [
+                    "one ",
+                    "two",
+                    other,
+                    "\r\t",
+                    "0123456789",
+                    "   ",
+                    "\u{1f1e8}\u{1f1f3}",
+                ];
                 one(random, &words).repeat(1 + random.below(3))
             }
             7..=9 => "\r\n".repeat(1 + random.below(4)),
@@ -391,4 +399,46 @@ fn both_engines_show_ordinary_output_alike() {
         wrong += 1;
     }
     assert_eq!(wrong, 0);
+}
+
+/// A program that gets no answer waits until its patience ends.
+#[cfg(feature = "ghostty")]
+#[test]
+fn no_question_that_alacritty_answers_stays_open() {
+    let mut questions: Vec<String> = [
+        "5n", "6n", "?6n", "c", "0c", ">c", ">0c", "=c", ">q", "?u", "?4m", "14t", "16t", "18t",
+        "4$p", "20$p", "12$p", "99$p", "?1;1;0S", "?2;1;0S", "?996n", "21t",
+    ]
+    .iter()
+    .map(|end| format!("\x1b[{end}"))
+    .collect();
+    questions.extend(
+        (0..3000)
+            .chain([5522, 8452, 9001, 9999])
+            .map(|n| format!("\x1b[?{n}$p")),
+    );
+    for query in [
+        "4;1;?",
+        "10;?",
+        "11;?",
+        "12;?",
+        "17;?",
+        "19;?",
+        "52;c;?",
+        "99;i=1:p=?;",
+    ] {
+        questions.extend([format!("\x1b]{query}\x07"), format!("\x1b]{query}\x1b\\")]);
+    }
+    questions.extend(["\x1bZ", "\x1bP$qm\x1b\\", "\x1bP+q544e\x1b\\", "\x05"].map(String::from));
+    // Programs send a question that every terminal answers after others.
+    questions.extend(["\x1bP$qm\x1b\\\x1b[c", "\x1bP+q544e\x1b\\\x1b[c"].map(String::from));
+    questions.push("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\".into());
+    for question in questions {
+        let [a, g] = [Engine::Alacritty, Engine::Ghostty].map(|engine| {
+            let (mut screen, replies) = engine.open(Size(20, 6)).unwrap();
+            screen.advance(question.as_bytes());
+            String::from_utf8(replies.queue.take().into()).unwrap()
+        });
+        assert!(a.is_empty() || !g.is_empty(), "{question:?}: {a:?}");
+    }
 }

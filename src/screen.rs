@@ -1296,16 +1296,6 @@ pub(crate) mod tests {
                 .iter()
                 .map(|run| (run.0, run.1.as_str(), run.5))
                 .collect();
-            #[cfg(feature = "ghostty")]
-            if matches!(engine, Engine::Ghostty) {
-                // Each half takes two cells unless a program sets mode 2027.
-                assert_eq!(runs[0], (0, "\u{1f1e8}", 2));
-                screen.advance("\x1bc\x1b[?2027h\u{1f1e8}\u{1f1f3}|".as_bytes());
-                let line = &screen.frame(1, None).unwrap().lines[0];
-                assert_eq!(line[0].1, "\u{1f1e8}\u{1f1f3}");
-                assert_eq!((line[0].5, line[1].0), (2, 2));
-                continue;
-            }
             assert_eq!(
                 runs,
                 [
@@ -1315,6 +1305,18 @@ pub(crate) mod tests {
                     (5, "|", 1),
                 ]
             );
+        }
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn whole_clusters_take_two_columns_in_mode_2027() {
+        let (mut screen, _) = Engine::Ghostty.open(Size(12, 2)).unwrap();
+        for mode in ["", "\x1b[?2027h"] {
+            let text = format!("\x1bc{mode}\u{1f1e8}\u{1f1f3}\x1b[2b|\u{1f1fa}");
+            screen.advance(text.as_bytes());
+            let line = &screen.frame(1, None).unwrap().lines[0];
+            assert_eq!((line[0].1.as_str(), line[0].5), ("\u{1f1e8}\u{1f1f3}", 2));
         }
     }
 

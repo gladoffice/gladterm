@@ -27,9 +27,15 @@ pub(super) struct KeptDraft {
     waiting: Option<Subscription>,
 }
 
+enum Heading {
+    /// One session. Its name can still arrive while the question is open.
+    Session(u64),
+    Text(String),
+}
+
 pub(super) struct Detach {
     keys: HashSet<u64>,
-    heading: String,
+    heading: Heading,
     pub drafts: usize,
 }
 
@@ -349,11 +355,13 @@ impl Tabs {
         }
         let heading = match target {
             Close::Pane(key) | Close::Detach(key) => {
-                let page = self.pages[self.index(key)].1.read(cx);
-                msg("Close “{}”?", &[&session_label(page)])
+                self.learn_sessions(&keys, cx);
+                Heading::Session(key)
             }
-            _ if tabs.len() == 1 => msg("Close “{}”?", &[&self.tab_title(tabs[0], cx)]),
-            _ => msg("Close {} tabs?", &[&tabs.len()]),
+            _ if tabs.len() == 1 => {
+                Heading::Text(msg("Close “{}”?", &[&self.tab_title(tabs[0], cx)]))
+            }
+            _ => Heading::Text(msg("Close {} tabs?", &[&tabs.len()])),
         };
         self.present(
             Panel::Detach(Detach {
@@ -508,7 +516,17 @@ impl Tabs {
 
     pub(super) fn render_detach(&self, panel: &Panel, card: Div, cx: &Context<Self>) -> Div {
         let (heading, drafts) = match panel {
-            Panel::Detach(request) => (request.heading.clone(), request.drafts),
+            Panel::Detach(request) => {
+                let heading = match &request.heading {
+                    Heading::Session(key) => {
+                        let page = self.pages.iter().find(|(k, _)| k == key);
+                        let name = page.map(|(_, page)| session_label(page.read(cx)));
+                        msg("Close “{}”?", &[&name.unwrap_or_default()])
+                    }
+                    Heading::Text(text) => text.clone(),
+                };
+                (heading, request.drafts)
+            }
             Panel::DiscardWindow(count) => {
                 let heading = if self.quitting {
                     tr("Quit GladTerm")

@@ -106,6 +106,18 @@ fn hold_places(old: &[wire::Entry], new: &mut [wire::Entry], moved: &mut HashMap
     }
 }
 
+/// A session without an answer, such as a finished one, keeps the last place.
+fn keep_places(old: &[wire::Entry], new: &mut [wire::Entry], moved: &mut HashMap<u64, Place>) {
+    let mut moved = std::mem::take(moved);
+    for entry in new.iter_mut().filter(|entry| entry.current.is_none()) {
+        let shown = old.binary_search_by_key(&entry.id, |e| e.id).ok();
+        let shown = shown.map(|i| (old[i].current.clone(), old[i].project.clone()));
+        if let Some(place) = moved.remove(&entry.id).or(shown) {
+            (entry.current, entry.project) = place;
+        }
+    }
+}
+
 impl Sessions {
     fn picker_for(&self, id: u64) -> Option<&Picker> {
         if self.active == Some(id) {
@@ -475,13 +487,15 @@ impl Tabs {
         } else if self.sessions.view.is_some() {
             let preferred = self.session_pane();
             self.sessions.sync_pickers(&ids, preferred, cx);
-            let visible = self.sessions_visible();
-            let view = self.sessions.view.as_mut().filter(|_| visible);
-            // Ask once. A service that fails is asked again by the usual refresh.
-            if view.is_some_and(|s| std::mem::take(&mut s.unplaced)) {
-                self.update_sessions(false, cx);
-            }
+            self.place_sessions(cx);
         } else if inbox || self.sessions_visible() {
+            self.update_sessions(false, cx);
+        }
+    }
+
+    /// Ask for current folders if the last list came without them.
+    fn place_sessions(&mut self, cx: &mut Context<Self>) {
+        if self.sessions_visible() && self.sessions.view.as_ref().is_some_and(|s| s.unplaced) {
             self.update_sessions(false, cx);
         }
     }
@@ -506,6 +520,10 @@ impl Tabs {
         self.sessions.error = None;
         let target = route.clone();
         let folders = self.sessions_visible();
+        // Ask once. A service that fails is asked again by the usual refresh.
+        if folders && let Some(s) = &mut self.sessions.view {
+            s.unplaced = false;
+        }
         let job = cx.background_spawn(async move {
             if manual {
                 target.ensure().await?;
@@ -517,6 +535,10 @@ impl Tabs {
             let _ = this.update(cx, |tabs, cx| {
                 tabs.sessions.load = None;
                 if !tabs.session_refresh_allowed(cx) {
+                    // Nobody took these folders.
+                    if folders && let Some(s) = &mut tabs.sessions.view {
+                        s.unplaced = true;
+                    }
                     return;
                 }
                 let result = result.map_err(|e| e.to_string()).and_then(|list| {
@@ -534,6 +556,8 @@ impl Tabs {
                 if let Err(error) = result {
                     tabs.sessions.fail(error);
                 }
+                // The list can have come into view since the request.
+                tabs.place_sessions(cx);
                 cx.notify();
             });
         }));
@@ -548,7 +572,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         if self.sessions.view.as_ref().is_none_or(|s| s.route != route) {
-            return self.new_sessions(route, list, None, cx);
+            self.new_sessions(route, list, None, cx)?;
+            if let Some(s) = &mut self.sessions.view {
+                s.unplaced = hold == Some(false);
+            }
+            return Ok(());
         }
         self.note_sessions(&route, &list, cx);
         self.resolve_states(&mut list, cx);
@@ -562,7 +590,7 @@ impl Tabs {
             hold_places(&s.list.entries, &mut list.entries, &mut s.moved);
             s.unplaced = !placed;
         } else {
-            s.moved.clear();
+            keep_places(&s.list.entries, &mut list.entries, &mut s.moved);
             s.unplaced = false;
         }
         s.picker.refresh(&s.list, &list);
@@ -724,6 +752,12 @@ impl Tabs {
             })
             .unwrap_or(0);
         self.resolve_states(&mut list, cx);
+        if let Some(s) = &mut self.sessions.view
+            && s.route == route
+            && s.list.instance == list.instance
+        {
+            keep_places(&s.list.entries, &mut list.entries, &mut s.moved);
+        }
         // An explicit browse or finished batch starts a fresh selection only
         // in the invoking pane. Other panes keep their searches and marks.
         let picker = Box::new(Picker::new(
@@ -740,7 +774,6 @@ impl Tabs {
                 other.refresh(&s.list, &list);
             }
             s.list = list;
-            s.moved.clear();
             s.unplaced = false;
             s.error = error;
             s.picker = picker;
@@ -779,10 +812,12 @@ impl Tabs {
             let Some(entry) = list.index_of(view.id).map(|i| &list.entries[i]) else {
                 continue;
             };
-            if entry.current.is_some() {
-                view.folder.lock().unwrap().clone_from(&entry.current);
-            }
-            page.update(cx, |page, _| page.named.clone_from(&entry.name));
+            page.update(cx, |page, _| {
+                page.named.clone_from(&entry.name);
+                if entry.current.is_some() {
+                    page.place.clone_from(&entry.current);
+                }
+            });
         }
     }
 
@@ -1621,6 +1656,15 @@ fn rows_in_use_keep_their_place_until_nobody_is_in_the_list() {
     // A list without places does not forget where the session went.
     refresh(list(None), &mut moved);
     assert_eq!(moved.len(), 2);
+    // An explicit refresh moves the rows. The programs have ended since.
+    let mut ended = list(None);
+    keep_places(&list(shop), &mut ended, &mut moved.clone());
+    assert_eq!(ended[0].project().unwrap(), "/web");
+    keep_places(&list(shop), &mut ended, &mut HashMap::new());
+    assert_eq!(ended[0].project().unwrap(), "/web");
+    let mut ended = list(None);
+    keep_places(&list(shop), &mut ended, &mut HashMap::new());
+    assert_eq!(ended[0].folder().unwrap(), "/shop/src");
     // It went back.
     refresh(list(shop), &mut moved);
     assert!(moved.is_empty());

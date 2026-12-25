@@ -314,6 +314,12 @@ impl Tabs {
             show_in_system(tag.clone(), tr(title).into(), body, cx);
             system = Some(tag);
         }
+        if let Subject::Permission(question) = &subject {
+            let sessions = [question.caller.session, question.session];
+            let panes = sessions.into_iter().flatten();
+            let panes = panes.filter_map(|id| self.pane_with(id, cx)).collect();
+            self.learn_sessions(&panes, cx);
+        }
         let focus = cx.focus_handle();
         let left = cx.on_focus_out(&focus, w, |tabs, _, w, _| {
             let Some(card) = &mut tabs.questions.card else {
@@ -535,7 +541,11 @@ impl Tabs {
         let page = pane.and_then(|pane| self.pages.iter().find(|(key, _)| *key == pane));
         let name = page.map_or_else(
             || crate::tabs::session_title(session),
-            |(_, page)| page.read(cx).session_name(),
+            |(_, page)| {
+                // No folder: the program can have left it since the last list.
+                let page = page.read(cx);
+                crate::tabs::session_name(session, page.named.as_deref(), None)
+            },
         );
         match pane.and_then(|pane| self.tab_with(pane)) {
             Some(tab) => format!("{name} · {}", self.tab_title(tab, cx)),

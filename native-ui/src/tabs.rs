@@ -1383,6 +1383,7 @@ impl Client {
             launched,
             recognized: None,
             named: None,
+            place: None,
             menu: None,
             feed: None,
             mode: if restore_chat {

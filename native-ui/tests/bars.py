@@ -86,7 +86,7 @@ def in_files():
     """Whether the keys go to Files, whose Ctrl+L selects the address."""
     sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
     x("key", "ctrl+l", "ctrl+a", "ctrl+c")
-    return clipboard() == str(HOME)
+    return clipboard().startswith("/")
 
 
 def ring_on_logo():
@@ -220,7 +220,10 @@ def files(answers):
 
 
 def git(answers, text):
-    x("key", "ctrl+shift+g")
+    # Git does not follow the terminals of a private socket.
+    x("key", "ctrl+shift+g", "ctrl+l")
+    x("type", str(HOME))
+    x("key", "Return", "ctrl+shift+g")
     wait("Git", lambda: button("Source Control"))
     to_pane()
     walk("Source Control")

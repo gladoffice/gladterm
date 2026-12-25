@@ -17,6 +17,7 @@
 14 native-ui/tests/run.sh native-ui/tests/tools.py
 22 native-ui/tests/run.sh native-ui/tests/scroll_select.py
 1 native-ui/tests/run.sh native-ui/tests/symbols.py
+2 native-ui/tests/run.sh native-ui/tests/drawing.py
 5 native-ui/tests/run.sh native-ui/tests/long_fields.py
 4 native-ui/tests/run.sh native-ui/tests/grid_modes.py
 1 native-ui/tests/run.sh native-ui/tests/grid_reuse.py

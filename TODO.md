@@ -28,7 +28,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Show [SIXEL, Kitty animations and Unicode placeholders](docs/guide/terminal.md#show-pictures) in the terminal.
 - [x] Add [OSC 99 notifications and the SGR pixel mouse](docs/vt.md#mode-1016-and-osc-99).
 - [x] Expose terminal text, selection, Chat messages, composer and status to [assistive technology](docs/guide/terminal.md#use-a-screen-reader).
-- [ ] Speed up the search of saved conversations with a [private local index](docs/agents.md#the-local-index-of-conversations). Try it with real transcripts on Linux, macOS and Windows.
+- [x] Speed up the search of saved conversations with a [private local index](docs/agents.md#the-local-index-of-conversations). On Linux it was tried with 7.9 GB of real transcripts and with changed, deleted and damaged files.
 - [x] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
 - [x] Name the computer, project and branch in Files and Git and [change the project of both](docs/guide/workspace.md#change-the-project-of-files-and-git) in one place.
 - [x] Port the service, the command line and the desktop to [Windows](docs/windows.md). Package an unsigned installer and a portable ZIP for x64 and ARM64 and build them in the release workflow.
@@ -42,6 +42,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After alpha
 
+- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.

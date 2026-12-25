@@ -2,6 +2,7 @@
 use super::{
     HISTORY_LIMIT, Replies, Size,
     graphics::cells::{self, is_picture},
+    protocol::{MARKS, has_marks},
     vt::{Cell, Grid, Paint, Row, Shape, Strip, Vt, moves_down, style},
 };
 use crate::terminal::CELL;
@@ -17,6 +18,7 @@ use alacritty_terminal::{
     vte::ansi::{ClearMode, Color, CursorShape, CursorStyle, Handler, Processor, Rgb},
 };
 use std::{io, ops::Range};
+use unicode_width::UnicodeWidthChar;
 
 const RESUME_ROWS: usize = 32;
 
@@ -58,6 +60,59 @@ pub struct Alacritty {
     parser: Processor,
     compacted_lines: usize,
     history_reserve: usize,
+}
+
+impl Alacritty {
+    /// The cell that would take the next combining mark.
+    fn marked(&mut self) -> &mut Glyph {
+        let grid = self.vt.grid_mut();
+        let (point, wraps) = (grid.cursor.point, grid.cursor.input_needs_wrap);
+        let mut x = point.column.0.saturating_sub(usize::from(!wraps));
+        let row = &mut grid[point.line];
+        if row[Column(x)].flags.contains(F::WIDE_CHAR_SPACER) {
+            x = x.saturating_sub(1)
+        }
+        &mut row[Column(x)]
+    }
+
+    fn marks(&mut self) -> usize {
+        self.marked().zerowidth().map_or(0, <[char]>::len)
+    }
+
+    /// The library never limits the marks of a cell. A program can go back to one
+    /// again and again, so count those that are there.
+    fn parse(&mut self, mut data: &[u8]) {
+        let text = data.first() != Some(&27);
+        if text && has_marks(data) {
+            let mut start = 0;
+            for part in data.utf8_chunks() {
+                for ch in part.valid().chars() {
+                    let end = start + ch.len_utf8();
+                    if ch.width() == Some(0) {
+                        self.parser.advance(&mut self.vt, &data[..start]);
+                        let skip = if self.marks() < MARKS { start } else { end };
+                        data = &data[skip..];
+                        start = end - skip;
+                    } else {
+                        start = end;
+                    }
+                }
+                start += part.invalid().len();
+            }
+        }
+        self.parser.advance(&mut self.vt, data);
+        // REP after a mark repeats the mark.
+        if !text && data.ends_with(b"b") && self.marks() > MARKS {
+            let cell = self.marked();
+            let full = std::mem::take(cell);
+            (cell.c, cell.fg, cell.bg, cell.flags) = (full.c, full.fg, full.bg, full.flags);
+            cell.set_underline_color(full.underline_color());
+            cell.set_hyperlink(full.hyperlink());
+            for mark in full.zerowidth().into_iter().flatten().take(MARKS) {
+                cell.push_zerowidth(*mark)
+            }
+        }
+    }
 }
 
 // Alacritty grows an empty ring by 1,000 rows on the first scroll. Shrink
@@ -293,7 +348,7 @@ impl Vt for Alacritty {
     fn write(&mut self, data: &[u8], line: i32) -> (Self::Mark, Option<i32>) {
         let mark = self.mark(line);
         let (alt, offset) = (self.alternate(), self.offset());
-        self.parser.advance(&mut self.vt, data);
+        self.parse(data);
         // The code above holds updates itself. An unusual way to write the
         // command must not start one here, where nothing would end it.
         if self.parser.sync_timeout().sync_timeout().is_some() {

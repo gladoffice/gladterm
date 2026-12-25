@@ -35,6 +35,15 @@ struct Info {
     wrap: bool,
 }
 
+const _: () = {
+    use std::mem::offset_of;
+    assert!(size_of::<Info>() == 32 && offset_of!(Info, history) == 0);
+    assert!(offset_of!(Info, offset) == 8 && offset_of!(Info, cols) == 16);
+    assert!(offset_of!(Info, rows) == 18 && offset_of!(Info, x) == 20);
+    assert!(offset_of!(Info, y) == 22 && offset_of!(Info, alternate) == 24);
+    assert!(offset_of!(Info, wrap) == 25);
+};
+
 unsafe extern "C" {
     fn gladtermvt_new(
         out: *mut Handle,
@@ -170,20 +179,23 @@ impl Ghostty {
         unsafe { gladtermvt_set_mode(self.vt, number, false, value) }
     }
 
-    /// First and last line of the scroll region.
-    fn margins(&self) -> (i32, i32) {
+    /// First and last line of the scroll region, or its columns for the setting
+    /// `s`, which is DECSLRM. The setting `r` is DECSTBM.
+    fn margins(&self, setting: char) -> (i32, i32) {
         self.effects.own.replace(Some(Vec::new()));
-        // DECRQSS for DECSTBM.
-        self.feed(b"\x1bP$qr\x1b\\");
+        // DECRQSS.
+        self.feed(format!("\x1bP$q{setting}\x1b\\").as_bytes());
         let answer = self.effects.own.take().unwrap_or_default();
         let answer = String::from_utf8_lossy(&answer);
         let region = answer
             .strip_prefix("\x1bP1$r")
-            .and_then(|s| s.split_once('r'))
+            .and_then(|s| s.split_once(setting))
             .and_then(|(region, _)| region.split_once(';'))
             .and_then(|(top, bottom)| Some((top.parse().ok()?, bottom.parse().ok()?)));
-        let (top, bottom): (i32, i32) = region.unwrap_or((1, self.info.get().rows.into()));
-        (top - 1, bottom - 1)
+        let info = self.info.get();
+        let all = if setting == 's' { info.cols } else { info.rows };
+        let (first, last): (i32, i32) = region.unwrap_or((1, all.into()));
+        (first - 1, last - 1)
     }
 
     /// Where a row goes when a command moves rows inside the scroll region. The
@@ -205,7 +217,7 @@ impl Ghostty {
         } else {
             count.parse::<u16>().ok()?.max(1).into()
         };
-        let (top, bottom) = self.margins();
+        let (top, bottom) = self.margins('r');
         let inside = (top..=bottom).contains(&y);
         let (from, by): (i32, i32) = match op {
             b'R' if y == top => (top, 1),
@@ -267,7 +279,7 @@ impl Ghostty {
                 cell.ch = cell.ch - HALF + 0x1f1e6;
             }
         }
-        let mut uri = vec![0; 256];
+        let mut uri = Vec::new();
         let mut before = false;
         for (x, cell) in out.cells.iter_mut().enumerate() {
             if cell.link == 0 {
@@ -277,6 +289,9 @@ impl Ghostty {
             let read = |uri: &mut Vec<u8>| unsafe {
                 gladtermvt_link(self.vt, x as u16, line, uri.as_mut_ptr(), uri.len())
             };
+            if uri.is_empty() {
+                uri.resize(256, 0)
+            }
             let mut len = read(&mut uri);
             if len > uri.len() {
                 uri.resize(len, 0);
@@ -328,13 +343,22 @@ impl Grid for Ghostty {
                 top = line.min(0);
                 unsafe { gladtermvt_view(self.vt, -top as usize) }
             }
-            if unsafe { gladtermvt_read(self.vt) } != 0 {
-                break;
-            }
+            let mut failed = unsafe { gladtermvt_read(self.vt) } != 0;
             for y in 0..info.rows {
                 let at = top + i32::from(y);
-                if self.fill(y, &mut row).is_err() || at >= lines.end {
+                if at >= lines.end {
                     break 'all;
+                }
+                failed = failed || self.fill(y, &mut row).is_err();
+                if failed {
+                    // Without memory the rest looks empty. Callers count on
+                    // every row.
+                    let blank = Cell {
+                        width: 1,
+                        ..Cell::default()
+                    };
+                    row.clear();
+                    row.cells.resize(info.cols.into(), blank);
                 }
                 if at >= line && !visit(at, &row) {
                     break 'all;
@@ -417,9 +441,19 @@ impl Vt for Ghostty {
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
-        let result = check(unsafe { gladtermvt_resize(self.vt, size.0, size.1) });
-        self.refresh();
-        result
+        let info = self.info.get();
+        // The library fills a taller screen from the history only while the
+        // cursor is on the last row, so put it there for a moment. Moving it
+        // would forget a pending wrap.
+        if size.1 > info.rows && info.y + 1 < info.rows && !info.alternate && !info.wrap {
+            let (x, y) = self.cursor();
+            self.move_to((x, i32::from(info.rows) - 1));
+            let result = self.change_size(info.cols, size.1);
+            let back = info.history.saturating_sub(self.info.get().history);
+            self.move_to((x, y + back as i32));
+            result?
+        }
+        self.change_size(size.0, size.1)
     }
 
     fn scroll(&mut self, delta: i32) {
@@ -497,11 +531,19 @@ impl Vt for Ghostty {
         let info = self.info.get();
         let mut pen = Cell::default();
         unsafe { gladtermvt_pen(self.vt, &mut pen) }
-        let mut grounds = vec![pen.bg; strip.cols];
+        let mut cols = strip.cols;
+        if self.mode(69) {
+            // Text that starts left of the right margin wraps there.
+            let room = self.margins('s').1 + 1 - strip.x as i32;
+            if room > 0 {
+                cols = cols.min(room as usize)
+            }
+        }
+        let mut grounds = vec![pen.bg; cols];
         if strip.keep {
             self.rows(strip.line..strip.line + 1, &mut |_, row| {
                 let cells = row.cells[strip.x..].iter();
-                grounds = cells.map(|cell| cell.bg).take(strip.cols).collect();
+                grounds = cells.map(|cell| cell.bg).take(cols).collect();
                 false
             });
         }
@@ -568,6 +610,12 @@ impl Vt for Ghostty {
 }
 
 impl Ghostty {
+    fn change_size(&self, cols: u16, rows: u16) -> io::Result<()> {
+        let result = check(unsafe { gladtermvt_resize(self.vt, cols, rows) });
+        self.refresh();
+        result
+    }
+
     /// Write with absolute positions and without inserting.
     fn plainly(&self, text: &str) {
         let (origin, inserts) = (self.mode(6), self.inserts());

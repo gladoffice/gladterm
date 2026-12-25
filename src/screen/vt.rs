@@ -65,6 +65,15 @@ pub struct Cell {
     pub reserved: u8,
 }
 
+const _: () = {
+    use std::mem::offset_of;
+    assert!(size_of::<Cell>() == 28 && offset_of!(Cell, ch) == 0 && offset_of!(Cell, fg) == 4);
+    assert!(offset_of!(Cell, bg) == 8 && offset_of!(Cell, under) == 12);
+    assert!(offset_of!(Cell, mark) == 16 && offset_of!(Cell, marks) == 20);
+    assert!(offset_of!(Cell, style) == 22 && offset_of!(Cell, link) == 24);
+    assert!(offset_of!(Cell, width) == 26);
+};
+
 impl Cell {
     pub fn ch(&self) -> char {
         match self.ch {

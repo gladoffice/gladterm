@@ -21,7 +21,7 @@ const KEYBOARD_MODES: usize = 4096;
 const TITLES: usize = 256;
 /// Combining marks on one character. Real text needs a few, and a program can
 /// send them without end.
-const MARKS: usize = 32;
+pub(super) const MARKS: usize = 32;
 const MAX_TITLE: usize = 512;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
 /// Written cells and read bytes between two looks at the clock.
@@ -133,7 +133,7 @@ impl OscLimit {
 
 /// Whether text has a character without a width. Runs for all output, so skip
 /// what cannot be one by its first byte: Latin, Chinese and Korean.
-fn has_marks(mut data: &[u8]) -> bool {
+pub(super) fn has_marks(mut data: &[u8]) -> bool {
     while let Some(start) = data.iter().position(|b| !b.is_ascii()) {
         data = &data[start..];
         let skip = match data[0] {
@@ -153,9 +153,10 @@ fn has_marks(mut data: &[u8]) -> bool {
     false
 }
 
-/// Private modes where a program and its window must work together. An engine may
-/// know them, but no window of GladTerm does its part.
-const FOREIGN: [&[u8]; 4] = [b"1015", b"2033", b"5522", b"9001"];
+/// Private modes that no engine gets. A program and its window must work together
+/// for them, and no window of GladTerm does its part. An engine that knows 2033 or
+/// 2048 would also write to a shell long after the program that set them is gone.
+const FOREIGN: [&[u8]; 5] = [b"1015", b"2033", b"2048", b"5522", b"9001"];
 
 /// How many bytes at the end belong to a character that is not complete.
 fn cut_character(data: &[u8]) -> usize {
@@ -666,6 +667,7 @@ impl<V: Vt> Emulator<V> {
                 "2026" => self.deadline = set.then(|| Instant::now() + UPDATE),
                 "3" => columns = true,
                 "40" => {}
+                _ if FOREIGN.contains(&mode.as_bytes()) => {}
                 "2031" => self.follow_scheme(set),
                 _ => others.push(mode),
             }
@@ -960,6 +962,12 @@ impl<V: Vt> Emulator<V> {
                 let title=&value[..value.floor_char_boundary(MAX_TITLE)];
                 let title:String=title.chars().filter(|c|*c>='\x20').collect();
                 self.replies.title.replace(title.trim().to_owned());
+            }
+            // The library knows only its own colors, so it must not answer.
+            "21" if value.contains('?')=>{
+                let asks=|field:&&str|field.split_once('=').is_some_and(|(_,v)|v.trim()=="?");
+                let fields:Vec<_>=value.split(';').filter(|field|!asks(field)).collect();
+                if !fields.is_empty(){self.osc_command(format!("\x1b]21;{}",fields.join(";")).as_bytes(),end)}
             }
             "8" if value.len()>4096=>self.ansi(b"\x1b]8;;\x07"),
             "50" if value.starts_with("CursorShape=")=>{
@@ -1499,6 +1507,79 @@ mod tests {
                 let most = screen.look().text.chars().count();
                 assert!(most <= 84, "{most}");
             }
+        }
+    }
+
+    #[test]
+    fn a_program_that_returns_to_a_character_cannot_add_marks_forever() {
+        let marks = "\u{301}".repeat(super::MARKS);
+        for &engine in ENGINES {
+            for letter in ["a", "中"] {
+                for again in ["b\x08", "\x1b]2;t\x07", "\x1b[b\x1b[b", "x\x08\x1b[b"] {
+                    let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+                    screen.advance(letter.as_bytes());
+                    for _ in 0..50 {
+                        screen.advance(format!("{again}{marks}").as_bytes());
+                    }
+                    let text = screen.look().text;
+                    let most = text
+                        .split(|c| c != '\u{301}')
+                        .map(|m| m.chars().count())
+                        .max();
+                    // Ghostty has its own limit for one character.
+                    let limit = if engine == Engine::Alacritty {
+                        super::MARKS
+                    } else {
+                        64
+                    };
+                    assert!(most.unwrap() <= limit, "{engine:?} {again:?}: {most:?}");
+                }
+            }
+            // Styles and links stay.
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen
+                .advance(format!("\x1b]8;;http://a.b\x07\x1b[31ma{marks}\x1b[b\x1b[b").as_bytes());
+            let frame = screen.frame(1, None).unwrap();
+            assert_eq!(frame.terminal.links[0].uri, "http://a.b");
+            assert!(frame.lines[0][0].1.starts_with(&format!("a{marks}")));
+        }
+    }
+
+    #[test]
+    fn a_resize_never_types_into_the_shell() {
+        for &engine in ENGINES {
+            for set in [
+                "\x1b[?2048h",
+                "\x1b[?25;02048h",
+                "\x1b[?2048:1h",
+                "\x1b[?1;2048s\x1b[?2048r",
+            ] {
+                let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+                screen.advance(set.as_bytes());
+                screen.advance(b"\x1b[?2033h\x1b[?1004h\x1b[?1003h\x1b[?5522h\x1b[?9001h");
+                screen.resize(Size(30, 5)).unwrap();
+                screen.resize(Size(30, 9)).unwrap();
+                assert_eq!(replies.queue.borrow().len(), 0, "{engine:?} {set:?}");
+                screen.advance(b"\x1b[?2048$p\x1b[?2033$p");
+                let answers = Vec::from(replies.queue.take());
+                assert_eq!(answers, b"\x1b[?2048;0$y\x1b[?2033;0$y");
+            }
+        }
+    }
+
+    #[test]
+    fn no_engine_answers_with_its_own_colors() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            let asked = "\x1b]21;foreground=?\x07\x1b]21;1= ? ;cursor=?\x1b\\";
+            screen.advance(asked.as_bytes());
+            screen.advance(b"\x1b]21;background=#ffffff;2=?\x07");
+            assert_eq!(replies.queue.borrow().len(), 0, "{engine:?}");
+            screen.advance(b"\x1b]11;?\x07");
+            let white = b"\x1b]11;rgb:ffff/ffff/ffff\x07";
+            let answer = Vec::from(replies.queue.take());
+            // Only Ghostty can set colors with this command.
+            assert_eq!(answer == white, engine != Engine::Alacritty);
         }
     }
 

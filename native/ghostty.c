@@ -1,7 +1,8 @@
 // C owns the libghostty handles and all borrowed row and cell iterators. Only
-// plain values cross into Rust. Keep Info in sync with src/ghostty.rs and Cell
-// with src/screen/vt.rs. Column widths come from libghostty, never from UTF-8.
+// plain values cross into Rust. Info is also in src/ghostty.rs and Cell in
+// src/screen/vt.rs, and all check the same numbers. Column widths come from libghostty, never from UTF-8.
 #include <ghostty/vt.h>
+#include <stddef.h>
 #include <stdlib.h>
 
 #define TRY(call) do { GhosttyResult r = (call); if (r != GHOSTTY_SUCCESS) return r; } while (0)
@@ -21,6 +22,13 @@ typedef struct {
     uint16_t marks, style, link;
     uint8_t width, reserved;
 } Cell;
+
+#define AT(type, field, offset) _Static_assert(offsetof(type, field) == offset, #type "." #field)
+_Static_assert(sizeof(Info) == 32 && sizeof(Cell) == 28, "size");
+AT(Info, offset, 8); AT(Info, cols, 16); AT(Info, rows, 18); AT(Info, x, 20); AT(Info, y, 22);
+AT(Info, alternate, 24); AT(Info, wrap, 25);
+AT(Cell, fg, 4); AT(Cell, bg, 8); AT(Cell, under, 12); AT(Cell, mark, 16); AT(Cell, marks, 20);
+AT(Cell, style, 22); AT(Cell, link, 24); AT(Cell, width, 26);
 
 typedef struct {
     GhosttyTerminal term;
@@ -94,14 +102,23 @@ GhosttyResult gladtermvt_clear_history(Vt *vt) {
 
 // Whole pages leave a full history. One page of 80 columns has about 570 rows,
 // and a narrow page many more. Keep one page beyond the rows that count.
-static GhosttyResult limit_history(Vt *vt, uint16_t cols) {
-    size_t lines = HISTORY + 400000 / (8 + 8 * (size_t)cols);
+static size_t history_limit(uint16_t cols) {
+    return HISTORY + 400000 / (8 + 8 * (size_t)cols);
+}
+
+static GhosttyResult limit_history(Vt *vt, size_t lines) {
     return ghostty_terminal_set(vt->term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines);
 }
 
 GhosttyResult gladtermvt_resize(Vt *vt, uint16_t cols, uint16_t rows) {
+    size_t before = 0, after = history_limit(cols);
+    // A new terminal has no limit yet.
+    ghostty_terminal_get(vt->term, GHOSTTY_TERMINAL_DATA_SCROLLBACK_MAX_LINES, &before);
+    // The library also applies the limit at the end of a resize. Both the rows
+    // before and those after it must fit.
+    if (after > before) TRY(limit_history(vt, after));
     TRY(ghostty_terminal_resize(vt->term, cols, rows, 9, 19));
-    return limit_history(vt, cols);
+    return limit_history(vt, after);
 }
 
 static void free_view(Vt *vt) {

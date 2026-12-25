@@ -85,7 +85,7 @@ impl Replies {
 
 pub const MAX_PENDING: usize = 256 * 1024;
 const MAX_OFFERED: usize = 16 * 1024;
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Engine {
     #[cfg_attr(not(feature = "ghostty"), default)]
     Alacritty,
@@ -1198,6 +1198,47 @@ pub(crate) mod tests {
                 screen.resize(Size(cols, 5)).unwrap();
                 screen.advance(&b"\r\n34".repeat(5000));
                 assert_eq!(screen.frame(1, None).unwrap().history, HISTORY_LIMIT);
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrower_screen_keeps_a_full_history() {
+        for &engine in ENGINES {
+            for (wide, narrow) in [(80, 79), (80, 40), (80, 10), (120, 2), (400, 5)] {
+                let (mut screen, _) = engine.open(Size(wide, 24)).unwrap();
+                let line = |n: usize| format!("{n:04}{}\r\n", "x".repeat(usize::from(wide) - 4));
+                screen.advance((0..6000).map(line).collect::<String>().as_bytes());
+                screen.resize(Size(narrow, 24)).unwrap();
+                let history = screen.frame(1, None).unwrap().history;
+                assert_eq!(history, HISTORY_LIMIT, "{engine:?}: {wide} to {narrow}");
+                let text = screen.transcript().unwrap().lines;
+                let kept = HISTORY_LIMIT / usize::from(wide.div_ceil(narrow));
+                let last: String = text.iter().map(|(_, line)| &line[..]).collect();
+                let last = last.trim_end();
+                assert!(last.len() >= (kept - 1) * usize::from(wide));
+                for n in 6000 - kept.min(100) + 1..6000 {
+                    assert!(last.contains(line(n).trim_end()), "{engine:?}: {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_taller_screen_brings_rows_back_and_keeps_the_cursor() {
+        for &engine in ENGINES {
+            // Another width changes nothing here, because all rows are short.
+            for cols in [20, 30, 15] {
+                let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+                screen.advance(b"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\x1b[2;2r\x1b[?6h\x1b[2;3H");
+                for (rows, history, y) in [(6, 1, 3), (10, 0, 4)] {
+                    screen.resize(Size(cols, rows)).unwrap();
+                    let frame = screen.frame(1, None).unwrap();
+                    assert_eq!((frame.history, frame.cursor), (history, Some((2, y))));
+                }
+                assert_eq!(screen.look().text, "1\n2\n3\n4\n5\n6\n7");
+                screen.advance(b"!");
+                assert_eq!(screen.look().text, "1\n2\n3\n4\n5 !\n6\n7");
             }
         }
     }

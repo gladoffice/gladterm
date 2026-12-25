@@ -331,8 +331,11 @@ fn difference(steps: &[Step]) -> Option<(usize, String)> {
                 }
                 Step::Resize(_) if alternate => {}
                 Step::Resize(rows) => {
-                    // Elsewhere the cursor decides which rows go or come.
-                    screen.advance(b"\x1b[?2026l\x1b[r\x1b[?6l\x1b[99H\x1b]8;;\x07\x1b7");
+                    screen.advance(b"\x1b[?2026l\x1b[r\x1b[?6l\r\x1b]8;;\x07\x1b7");
+                    if *rows < replies.size.get().1 {
+                        // Elsewhere the cursor decides which rows go.
+                        screen.advance(b"\x1b[99H\x1b7")
+                    }
                     replies.size.set(Size(20, *rows));
                     screen.resize(Size(20, *rows)).unwrap()
                 }

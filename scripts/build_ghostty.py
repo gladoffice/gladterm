@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build the static libghostty-vt library for one Rust target.
 
-Everything stays below target/vt. build.rs links target/vt/TARGET. Linux and
-macOS can build for either CPU. Windows needs Visual Studio Build Tools with the
-MSVC libraries for the target and a Windows SDK. Set ZIG to use another Zig.
+Everything stays below target/vt. build.rs links target/vt/TARGET. macOS can build
+for either CPU. Linux can too with an objcopy for the other CPU, such as
+OBJCOPY=llvm-objcopy or OBJCOPY=aarch64-linux-gnu-objcopy. Windows needs Visual
+Studio Build Tools with the MSVC libraries for the target and a Windows SDK.
+Set ZIG to use another Zig.
 """
 
 import argparse
@@ -95,13 +97,27 @@ def zig():
     return path
 
 
-def use_glibc(archive):
+def find_objcopy(target):
+    name = os.environ.get("OBJCOPY", "objcopy")
+    cpu = target.split("-")[0]
+    if path := shutil.which(name):
+        # GNU's lists the formats that it knows. LLVM's knows all and has no list.
+        listed = subprocess.run((path, "--info"), capture_output=True, text=True)
+        wanted = {"x86_64": "elf64-x86-64", "aarch64": "elf64-littleaarch64"}[cpu]
+        if listed.returncode or wanted in listed.stdout.split():
+            return path
+    raise SystemExit(
+        f"{name} is missing or does not know {cpu}. Install LLVM and set "
+        "OBJCOPY=llvm-objcopy, or install the binutils for this CPU."
+    )
+
+
+def use_glibc(archive, objcopy):
     """Hide Zig's copies of memcpy, strlen, log and others from our programs.
 
     Linked statically, they replace the faster ones of glibc in the whole program.
     Upstream does this for macOS in src/build/libsystem_override.sh.
     """
-    objcopy = (os.environ.get("OBJCOPY", "objcopy"), "--wildcard")
     with tempfile.TemporaryDirectory(dir=archive.parent) as work:
         # GNU ar refuses the folders in the names of these members.
         subprocess.run((zig(), "ar", "x", archive), cwd=work, check=True)
@@ -111,7 +127,7 @@ def use_glibc(archive):
             ("ghostty-vt-static_zcu.o", "memset"),
         ):
             hide = (f"--localize-symbol={symbol}" for symbol in symbols)
-            subprocess.run((*objcopy, *hide, Path(work, name)), check=True)
+            subprocess.run((objcopy, "--wildcard", *hide, Path(work, name)), check=True)
         archive.unlink()
         members = sorted(Path(work).iterdir())
         subprocess.run((zig(), "ar", "crs", archive, *members), check=True)
@@ -144,6 +160,8 @@ def main():
     if stamp.is_file() and stamp.read_text() == script:
         print(f"{out} is up to date.")
         return
+    # Check this before the long build.
+    objcopy = find_objcopy(args.target) if "linux" in args.target else None
     VT.mkdir(parents=True, exist_ok=True)
     for name, checksum in ARCHIVES.items():
         unpack(name, checksum)
@@ -163,8 +181,8 @@ def main():
         check=True,
     )
     shutil.copytree(VT / SOURCE / "include", out / "include", dirs_exist_ok=True)
-    if "linux" in args.target:
-        use_glibc(out / "lib/libghostty-vt.a")
+    if objcopy:
+        use_glibc(out / "lib/libghostty-vt.a", objcopy)
     stamp.write_text(script)
 
 

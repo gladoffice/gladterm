@@ -196,6 +196,24 @@ fn a_narrower_screen_cuts_a_sixel_picture() {
 }
 
 #[test]
+#[cfg(feature = "ghostty")]
+fn a_right_margin_cuts_a_sixel_picture() {
+    let (mut screen, _) = open(Engine::Ghostty, 20, 5);
+    screen.advance(b"\x1b[?69h\x1b[3;10s\x1b[2;8H");
+    screen.advance(sixel(90, 6).as_bytes());
+    let cut = frame(&mut screen);
+    let images: Vec<_> = cut.terminal.images.iter().collect();
+    assert_eq!(images.len(), 1);
+    assert_eq!((images[0].x, images[0].y), (7, 1));
+    assert_eq!(images[0].view().part, [0., 0., 27., 36.]);
+    // Beyond the margin the whole picture fits.
+    screen.advance(b"\x1b[2J\x1b[1;12H");
+    screen.advance(sixel(45, 1).as_bytes());
+    let whole = frame(&mut screen);
+    assert_eq!(whole.terminal.images[0].view().part, [0., 0., 45., 6.]);
+}
+
+#[test]
 fn fixed_sixel_pictures_neither_scroll_nor_move_the_cursor() {
     for &engine in ENGINES {
         let (mut screen, replies) = open(engine, 20, 3);

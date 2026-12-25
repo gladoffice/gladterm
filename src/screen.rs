@@ -5,7 +5,9 @@ pub mod notices;
 mod output;
 mod protocol;
 mod reports;
+mod scheme;
 pub use output::{At, Range, Text};
+pub use scheme::Colors;
 
 use crate::{
     overview::State,
@@ -73,6 +75,8 @@ pub struct Replies {
     pub title: Rc<RefCell<String>>,
     pub queue: Rc<RefCell<VecDeque<u8>>>,
     pub size: Rc<Cell<Size>>,
+    /// The colors of the window that controls the terminal, if it told them.
+    pub colors: Rc<Cell<Option<Colors>>>,
 }
 
 impl EventListener for Replies {
@@ -91,7 +95,7 @@ impl EventListener for Replies {
                 cell_width: CELL.0,
                 cell_height: CELL.1,
             }),
-            Event::ColorRequest(i, f) => f(palette(i)),
+            Event::ColorRequest(i, f) => f(self.color(i)),
             _ => return,
         };
         self.push(data.as_bytes());
@@ -131,6 +135,7 @@ impl Engine {
     pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),
+            colors: Default::default(),
             title: Default::default(),
             queue: Default::default(),
         };
@@ -335,6 +340,8 @@ pub struct Alacritty {
     primary: (usize, Option<*const Glyph>),
     /// SGR mouse reports in pixels, mode 1016. alacritty_terminal lacks it.
     pixel_mouse: bool,
+    /// Mode 2031, which alacritty_terminal lacks too.
+    scheme: Option<scheme::Listener>,
     evicted: u64,
     /// Set by a shell of GladTerm. Then only marks with this key count.
     mark_key: Option<Box<str>>,
@@ -376,6 +383,7 @@ impl Alacritty {
             keyboards: Default::default(),
             primary: Default::default(),
             pixel_mouse: false,
+            scheme: None,
             evicted: 0,
             mark_key: None,
             marks: Default::default(),

@@ -37,7 +37,7 @@ pub(super) fn snap(area: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// pixels and size of a cell before rounding. The atlas of the window keeps the
 /// rasterized ones, like glyphs, and asks for the source when it has none.
 #[derive(Default)]
-struct Pictures(RefCell<HashMap<PictureKey, Picture>>);
+pub(super) struct Pictures(RefCell<HashMap<PictureKey, Picture>>);
 type PictureKey = (char, [i32; 2], [u32; 2]);
 type Picture = (SharedString, Arc<[u8]>);
 
@@ -65,6 +65,42 @@ impl Pictures {
                 )
             })
             .clone()
+    }
+
+    /// Paint a symbol over an area, with the size of a cell before rounding.
+    pub(super) fn paint(
+        &self,
+        symbol: &Symbol,
+        cell: [f32; 2],
+        bounds: Bounds<Pixels>,
+        fg: Rgba,
+        window: &mut Window,
+        cx: &App,
+    ) -> anyhow::Result<()> {
+        let scale = window.scale_factor();
+        let edges @ [left, top, right, bottom] = pixels(bounds, scale);
+        let size = [(right - left) as i32, (bottom - top) as i32];
+        let pen = Pen::new(cell.map(|side| side * scale));
+        let tint = |strength: u8| Rgba {
+            a: fg.a * f32::from(strength) / 255.,
+            ..fg
+        };
+        if symbol.detailed {
+            let (path, svg) = self.get(symbol, size, pen);
+            let area = from_pixels(edges, scale);
+            let color = tint(symbol.opacity).into();
+            return window.paint_svg(area, path, Some(&svg), Default::default(), color, cx);
+        }
+        symbol.areas(size, pen, |[l, t, r, b], strength| {
+            let area = [
+                left + l as f32,
+                top + t as f32,
+                left + r as f32,
+                top + b as f32,
+            ];
+            window.paint_quad(fill(from_pixels(area, scale), tint(strength)));
+        });
+        Ok(())
     }
 }
 
@@ -153,30 +189,8 @@ impl Layouts {
             Ink::Symbol(symbol) => symbol,
             Ink::Blank => return Ok(()),
         };
-        let scale = window.scale_factor();
-        let cell @ [left, top, right, bottom] = pixels(bounds, scale);
-        let size = [(right - left) as i32, (bottom - top) as i32];
-        let pen = Pen::new([self.metrics.cw * scale, self.metrics.ch * scale]);
-        let tint = |strength: u8| Rgba {
-            a: fg.a * f32::from(strength) / 255.,
-            ..fg
-        };
-        if symbol.detailed {
-            let (path, svg) = self.pictures.get(symbol, size, pen);
-            let area = from_pixels(cell, scale);
-            let color = tint(symbol.opacity).into();
-            return window.paint_svg(area, path, Some(&svg), Default::default(), color, cx);
-        }
-        symbol.areas(size, pen, |[l, t, r, b], strength| {
-            let area = [
-                left + l as f32,
-                top + t as f32,
-                left + r as f32,
-                top + b as f32,
-            ];
-            window.paint_quad(fill(from_pixels(area, scale), tint(strength)));
-        });
-        Ok(())
+        let cell = [self.metrics.cw, self.metrics.ch];
+        self.pictures.paint(symbol, cell, bounds, fg, window, cx)
     }
 }
 

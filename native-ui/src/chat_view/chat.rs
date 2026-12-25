@@ -918,28 +918,16 @@ impl Client {
         let info: Vec<_> = h
             .footer(&self.frame)
             .map(|line| {
-                let mut text = String::new();
-                let mut colors = Vec::new();
-                for run in line {
-                    let start = text.len();
-                    text.push_str(&run.1);
+                crate::grid::line(line, |run| {
                     let fg = Color(terminal_colors.resolve(run.2, run.6[0]));
-                    let fg = if theme.status.is_light() && fg.is_light() {
-                        fg.mix(Color(0x082439), 65).0
-                    } else {
-                        fg.0
-                    };
-                    if fg != 0xd9e2ef {
-                        colors.push((
-                            start..text.len(),
-                            gpui::HighlightStyle {
-                                color: Some(rgb(fg).into()),
-                                ..Default::default()
-                            },
-                        ));
+                    match fg.0 {
+                        0xd9e2ef => theme.status.ink(0xa6b9cf),
+                        _ if theme.status.is_light() && fg.is_light() => {
+                            fg.mix(Color(0x082439), 65).0
+                        }
+                        fg => fg,
                     }
-                }
-                gpui::StyledText::new(text).with_highlights(colors)
+                })
             })
             .collect();
         if let Some(p) = self.permission_request() {
@@ -976,7 +964,7 @@ impl Client {
                     .line_height(px(font + 6.))
                     .text_size(px(font))
                     .text_color(rgb(theme.status.ink(0xa6b9cf)))
-                    .children(info.into_iter().map(|s| div().truncate().child(s))),
+                    .children(info),
             );
         }
         root

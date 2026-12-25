@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess as sp
 from pathlib import Path
 from time import monotonic, sleep
@@ -17,6 +18,7 @@ from editor import clipboard
 from flow import (
     CHAT_X,
     at_rest,
+    capture,
     chat_active,
     click,
     count,
@@ -29,6 +31,13 @@ from flow import (
 
 # Where a form can be above the composer.
 FORM = (20, 120, 920, 700)
+
+INK, FRAME = (200, 100, 40), (40, 160, 100)
+SHADES = "░░░░▒▒▒▒▓▓▓▓████"
+STATUS = "".join(
+    f"\r\n  \x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
+    for (r, g, b), text in [(INK, SHADES), (INK, SHADES), (FRAME, "┌──────┐ 50%")]
+)
 
 # Draws the dialogs of Claude Code 2.1.358 and reacts to the keys that their
 # footers name. Everything it receives and answers goes to a file.
@@ -205,7 +214,8 @@ def draw(*_):
         text = "\x1b[?25l" + "\r\n".join(["● Earlier output", *dialog.lines(cols)])
     else:
         line = "─" * cols
-        text = f"{line}\r\n\x1b[1m❯{END}\u00a0\r\n{line}\x1b[2;3H\x1b[?25h"
+        below = open("status").read() if os.path.exists("status") else ""
+        text = f"{line}\r\n\x1b[1m❯{END}\u00a0\r\n{line}{below}\x1b[2;3H\x1b[?25h"
     # One update per frame, as Claude does.
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{text}\x1b[?2026l".encode())
 
@@ -261,6 +271,37 @@ def main():
 if __name__ == "__main__":
     main()
 """
+
+
+def check_status_line():
+    """Shades are one even color, and neither rows nor columns leave a gap."""
+
+    def area(color):
+        image = screen().convert("RGB")
+        below = image.crop((0, 700, image.width, image.height))
+        points = [
+            (i % below.width, 700 + i // below.width)
+            for i, pixel in enumerate(below.getdata())
+            if pixel == color
+        ]
+        xs, ys = zip(*points, strict=True) if points else ([0], [0])
+        return image, min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+    wait("status line", lambda: area(INK)[3] and area(FRAME)[3])
+    at_rest()
+    capture("chat-status")
+    image, left, top, right, bottom = area(INK)
+    width = right - left
+    shades = [
+        image.crop((left - i * width + 2, top, right - i * width - 2, bottom))
+        for i in range(4)
+    ]
+    colors = [shade.getcolors() for shade in shades]
+    assert [len(found or []) for found in colors] == [1] * 4, colors
+    assert len({found[0][1] for found in colors}) == 4, colors
+    image, left, top, right, _ = area(FRAME)
+    line = image.crop((left, top, left + 4 * width // 2, top + 1))
+    assert line.getcolors() == [(line.width, FRAME)], (left, right, line.getcolors())
 
 
 def exercise(api):
@@ -379,6 +420,14 @@ def exercise(api):
         wait("Chat offered for it", terminal_selected)
         click(CHAT_X, 26)
         wait("Chat", chat_active)
+
+        # Chat shows the rows below the prompt. It draws blocks as the terminal does.
+        (work / "status").write_text(STATUS)
+        os.kill(pid, signal.SIGWINCH)
+        check_status_line()
+        (work / "status").unlink()
+        os.kill(pid, signal.SIGWINCH)
+        wait("no status line", lambda: not count(INK, (0, 700, 940, 860)))
 
         # The status can come before the dialog is drawn. Nothing is typed then.
         report("waiting", "input needed")
@@ -553,4 +602,6 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with ordinary_service() as api:
         exercise(api)
-    print("Answered a choice, boxes, tabs, a plan and a permission, and cancelled a question.")
+    print(
+        "Answered a choice, boxes, tabs, a plan and a permission, and cancelled a question."
+    )

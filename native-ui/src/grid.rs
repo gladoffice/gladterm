@@ -7,6 +7,8 @@ mod hints;
 pub(crate) use hints::web_url;
 mod keyboard;
 mod layout;
+mod line;
+pub(crate) use line::line;
 mod mouse;
 mod search;
 pub(crate) use search::Search;

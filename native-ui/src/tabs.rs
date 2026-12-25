@@ -1397,6 +1397,7 @@ impl Client {
             view,
             viewport: Some((frame.cols, frame.rows)),
             size_hint: None,
+            refusal: None,
             cursor_timer: None,
             picture_timer: None,
             frame: frame.into(),

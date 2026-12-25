@@ -40,10 +40,11 @@ MANY = {"title": "工具", "question": "平时用哪些工具？", "several": Tr
 PLAN = {"question": "Would you like to proceed?", "plan": True, "options": [
     ("Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session", ""),
     ("Yes, manually approve edits", "")]}
+FREE = {**PLAN, "options": [("Yes, and auto-accept edits", ""), PLAN["options"][1]]}
 RUN = {"command": "touch new.txt && echo done", "options": [
     ("Yes", ""), ("Yes, and don't ask again for touch * commands", "")]}
 LIE = {**RUN, "command": "touch new.txt"}
-DIALOGS = {"run": [RUN], "lie": [LIE], "one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "stuck": [ONE], "typed": [ONE]}
+DIALOGS = {"run": [RUN], "lie": [LIE], "one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "free": [FREE], "stuck": [ONE], "typed": [ONE]}
 
 
 class Dialog:
@@ -411,6 +412,16 @@ def exercise(api):
         x("key", "Return")
         done(["Use blue"])
         assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "Use blue", "\r"]
+
+        # Ctrl+Enter approves with the typed text. Without a text it does nothing.
+        ask("free", "permission prompt")
+        before = len(notes("key"))
+        x("key", "ctrl+Return", "3", "ctrl+Return")
+        at_rest(FORM)
+        assert len(notes("key")) == before
+        x("type", "Use blue")
+        x("key", "ctrl+Return")
+        done("approved: Use blue")
         ask("one")
         x("key", "Escape")
         done("cancelled")

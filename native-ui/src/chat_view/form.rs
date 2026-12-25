@@ -14,12 +14,15 @@ use crate::{
             self, Action, Body, Change, Choice, Form, Kind, Own, Records, Request, TextRows, codex,
         },
     },
-    i18n::{msg, tr},
+    context_menu::matches_shortcut,
+    i18n::{msg, shortcut, tr},
     platform::{
         files::{Inspect, open_no_follow},
+        shortcuts::words,
         transcript::{self, Dialog},
     },
     speech::Spoken,
+    tabs::tip,
     theme::{Theme, UiColors},
     views::{MarkdownEvent, MarkdownPreview},
     worker::{
@@ -30,8 +33,8 @@ use crate::{
 use gladterm_control::REQUESTS;
 use gpui::{
     AnyElement, App, AsyncWindowContext, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, Role, Stateful, Subscription, Task, WeakEntity, Window,
-    accesskit::Live, div, prelude::*, px, rgb,
+    KeyDownEvent, MouseButton, Role, ScrollHandle, Stateful, Subscription, Task, WeakEntity,
+    Window, accesskit::Live, div, prelude::*, px, rgb,
 };
 use std::{
     io::Read,
@@ -44,6 +47,8 @@ const POLL: Duration = Duration::from_millis(15);
 /// The dialog must stand still this long before a key.
 const QUIET: Duration = Duration::from_millis(45);
 const UNEXPECTED: &str = "{} did not react as expected. Check the original prompt.";
+/// Enter alone sends the text as a wish to change the plan.
+const APPROVE: &str = "Ctrl+Enter";
 const PLAN_CHANGED: &str = "The plan changed. Review it again.";
 
 /// The files in which a program says what it waits for.
@@ -108,6 +113,8 @@ pub(crate) struct FormView {
     text: Entity<Draft>,
     _typing: Subscription,
     focus: FocusHandle,
+    choices: ScrollHandle,
+    details: ScrollHandle,
     plan: Option<Plan>,
     reading: Option<Task<()>>,
     sending: Option<Task<()>>,
@@ -178,6 +185,8 @@ impl FormView {
             text,
             _typing: typing,
             focus: cx.focus_handle(),
+            choices: ScrollHandle::new(),
+            details: ScrollHandle::new(),
             plan: None,
             reading: None,
             sending: None,
@@ -210,8 +219,38 @@ impl FormView {
         self.confirming = false;
         self.plan = None;
         self.reading = None;
+        self.choices = ScrollHandle::new();
+        self.details = ScrollHandle::new();
         self.page += 1;
         self.fill(cx);
+    }
+
+    /// Mark a row for the keyboard and keep it in sight.
+    fn move_to(&mut self, row: usize) {
+        self.row = row;
+        // The question stands above the choices.
+        let question = usize::from(!self.form.question.is_empty());
+        self.choices.scroll_to_item(row + question);
+    }
+
+    /// Show another part of what the user is asked to approve.
+    fn turn(&self, back: bool, cx: &mut App) {
+        if let Some(plan) = &self.plan {
+            return plan.view.update(cx, |view, cx| view.turn(back, cx));
+        }
+        let long = self.details.max_offset().y > px(0.);
+        let area = if long { &self.details } else { &self.choices };
+        let page = area.bounds().size.height * if back { 0.9 } else { -0.9 };
+        let mut offset = area.offset();
+        offset.y = (offset.y + page).clamp(-area.max_offset().y, px(0.));
+        area.set_offset(offset);
+    }
+
+    /// The text was typed that the user can approve the plan with.
+    fn approves_with_text(&self) -> bool {
+        self.form.approves_with_text()
+            && self.picks.checked.last() == Some(&true)
+            && !self.picks.text.trim().is_empty()
     }
 
     fn fill(&self, cx: &mut Context<Client>) {
@@ -224,7 +263,7 @@ impl FormView {
     }
 
     fn pick(&mut self, row: usize) {
-        self.row = row;
+        self.move_to(row);
         self.picks.touched = true;
         if self.form.kind == Kind::Multiple {
             self.picks.checked[row] ^= true;
@@ -739,7 +778,16 @@ impl Client {
         let Some(view) = self.form() else { return };
         let typing = view.text.read(cx).focus.is_focused(w);
         let focus = view.focus.clone();
-        if k.modifiers != gpui::Modifiers::default() || view.text.read(cx).composing() {
+        if view.text.read(cx).composing() {
+            return;
+        }
+        if matches_shortcut(e, APPROVE) && view.approves_with_text() {
+            if !e.is_held {
+                self.approve_with_text(w, cx);
+            }
+            return cx.stop_propagation();
+        }
+        if k.modifiers != gpui::Modifiers::default() {
             return;
         }
         let count = view.form.options.len();
@@ -758,9 +806,10 @@ impl Client {
             "escape" if e.is_held => {}
             "escape" => self.answer_form(Goal::Cancel, w, cx),
             "tab" => self.conversation.focus_input(w, cx),
+            "pageup" | "pagedown" => view.turn(k.key == "pageup", cx),
             _ if typing => return,
-            "up" => view.row = row.saturating_sub(1),
-            "down" => view.row = (row + 1).min(count - 1),
+            "up" => view.move_to(row.saturating_sub(1)),
+            "down" => view.move_to((row + 1).min(count - 1)),
             "left" if tab > 0 => self.answer_form(Goal::Tab(tab - 1), w, cx),
             "right" if tab + 1 < tabs => self.answer_form(Goal::Tab(tab + 1), w, cx),
             "space" if !e.is_held => self.pick_answer(row, w, cx),
@@ -793,6 +842,10 @@ impl Client {
             Kind::Permission => tr("Tool permission requested").to_owned(),
             _ => msg("Question from {}", &[&self.program_title()]),
         };
+        // The announcement also has to tell one question from the next.
+        let heading = [title.as_str(), &form.title, &form.question];
+        let heading = heading.into_iter().filter(|text| !text.is_empty());
+        let heading = heading.collect::<Vec<_>>().join(" · ");
         let mut rows = div()
             .id(("form-rows", view.page))
             .role(if form.kind == Kind::Multiple {
@@ -807,7 +860,8 @@ impl Client {
             .pr_3()
             .min_h_0()
             .max_h(px((room * 0.42).max(96.)))
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .track_scroll(&view.choices);
         if !form.question.is_empty() {
             rows = rows.child(
                 div()
@@ -845,7 +899,7 @@ impl Client {
                 div()
                     .id(("form-title", view.page))
                     .role(Role::Heading)
-                    .aria_label(title.clone())
+                    .aria_label(heading)
                     .announced(if form.kind == Kind::Permission {
                         Live::Assertive
                     } else {
@@ -886,15 +940,18 @@ impl Client {
                 )
             })
             .when_some(form.request.as_ref(), |s, request| {
-                self.request_parts(s, view.page, request, ui, cx)
+                self.request_parts(s, view, request, ui, cx)
             })
-            .child(crate::scrollbar::Reading(rows))
+            .child(rows.child(crate::scrollbar::always(&view.choices, cx)))
             // Its dialog has a field for text that Chat leaves alone.
             .when(agy && form.kind != Kind::Permission, |s| {
+                let hint = tr("To write your own answer, use the original prompt.");
                 s.child(
                     div()
+                        .id("form-hint")
+                        .spoken(hint)
                         .text_color(rgb(ui.muted))
-                        .child(tr("To write your own answer, use the original prompt.")),
+                        .child(hint),
                 )
             })
             .child(self.form_buttons(view, sending, ui, cx))
@@ -905,7 +962,7 @@ impl Client {
     fn request_parts(
         &self,
         panel: Stateful<Div>,
-        page: usize,
+        view: &FormView,
         request: &Request,
         ui: UiColors,
         cx: &Context<Self>,
@@ -956,8 +1013,9 @@ impl Client {
                     .child(line)
             }))
             .when(!rows.is_empty(), |s| {
-                let details = self.request_details(page as u64, spoken, ui, cx);
-                s.child(crate::scrollbar::Reading(details.children(rows)))
+                let details = self.request_details(view.page as u64, spoken, ui, cx);
+                let details = details.track_scroll(&view.details).children(rows);
+                s.child(details.child(crate::scrollbar::always(&view.details, cx)))
             })
             .children(request.notes.iter().enumerate().map(|(i, line)| {
                 div()
@@ -985,6 +1043,7 @@ impl Client {
                     .role(Role::Tab)
                     .aria_label(tab.label.clone())
                     .aria_selected(current)
+                    .when(tab.answered, |s| s.aria_description(tr("Answered")))
                     .cursor_pointer()
                     .flex()
                     .items_center()
@@ -1070,6 +1129,12 @@ impl Client {
         } else {
             label.clone()
         };
+        // Color and an icon say this on the screen.
+        let description = match (warns, detail.is_empty()) {
+            (false, _) => detail.clone(),
+            (true, true) => tr("Warning").to_owned(),
+            (true, false) => format!("{} · {detail}", tr("Warning")),
+        };
         div()
             .id(("form-choice", i))
             .role(if several {
@@ -1078,8 +1143,12 @@ impl Client {
                 Role::RadioButton
             })
             .aria_label(label.clone())
-            .aria_description(detail.clone())
+            .aria_description(description)
             .aria_toggled(checked.into())
+            .aria_position_in_set(i + 1)
+            .aria_size_of_set(view.form.options.len())
+            // Screen readers follow the row, as the form keeps the focus.
+            .when(i == view.row, |s| s.aria_active_descendant())
             .cursor_pointer()
             .flex()
             .gap_2()
@@ -1175,9 +1244,6 @@ impl Client {
             }
             _ => "Confirm",
         };
-        let own = view.form.approves_with_text()
-            && view.picks.checked.last() == Some(&true)
-            && !view.picks.text.trim().is_empty();
         div()
             .flex()
             .flex_wrap()
@@ -1195,7 +1261,13 @@ impl Client {
                 )
             })
             .when(sending, |s| {
-                s.child(div().text_color(rgb(ui.muted)).child(tr("Sending…")))
+                s.child(
+                    div()
+                        .id("form-sending")
+                        .spoken(tr("Sending…"))
+                        .text_color(rgb(ui.muted))
+                        .child(tr("Sending…")),
+                )
             })
             .child(
                 button("form-cancel", tr("Cancel").into(), false).on_click(cx.listener(
@@ -1207,15 +1279,16 @@ impl Client {
                 )),
             )
             // The dialog names this shortcut itself. It approves the plan.
-            .when(own, |s| {
+            .when(view.approves_with_text(), |s| {
                 s.child(
-                    button("form-approve", approve_label(&view.form.approve), false).on_click(
-                        cx.listener(|client, e: &ClickEvent, w, cx| {
+                    button("form-approve", approve_label(&view.form.approve), false)
+                        .aria_keyshortcuts(words(shortcut(APPROVE)))
+                        .tooltip(tip(shortcut(APPROVE)))
+                        .on_click(cx.listener(|client, e: &ClickEvent, w, cx| {
                             if e.click_count() == 1 {
                                 client.approve_with_text(w, cx);
                             }
-                        }),
-                    ),
+                        })),
                 )
             })
             .child(

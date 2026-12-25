@@ -9,15 +9,15 @@
 }
 #tour .screen {
   color-scheme: dark;
-  --paper: light-dark(#ffffff, #1b1b1b);
+  --paper: light-dark(#f5f6f7, #1b1b1b);
   --text: light-dark(#1a2736, #d5dfeb);
-  --toolbar: light-dark(#e9ecef, #303030);
-  --status: light-dark(#f3f4f6, #252526);
-  --control: light-dark(#dce0e5, #3d3d3d);
-  --edge: light-dark(#d5d7da, #3d3d3e);
+  --toolbar: light-dark(#e1e4e8, #303030);
+  --status: light-dark(#ebedf0, #252526);
+  --control: light-dark(#d3d7dd, #3d3d3d);
+  --edge: light-dark(#cccfd4, #3d3d3e);
   --muted: light-dark(#555a60, #a8a8a8);
-  --accent: light-dark(#1a5f94, #91daff);
-  --chosen: light-dark(#c7d6e2, #3a4951);
+  --accent: light-dark(#0a588f, #91daff);
+  --chosen: light-dark(#becfdc, #3a4951);
   --warm: light-dark(#a54b1e, #e78459);
   --gold: light-dark(#864700, #ffca60);
   --green: light-dark(#10734b, #69d39b);

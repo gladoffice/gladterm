@@ -11,6 +11,8 @@ use std::collections::VecDeque;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Unknown,
+    /// Only the welcome stands above the prompt, which takes a message.
+    New,
     /// The prompt takes a message.
     Free,
     Working,
@@ -21,7 +23,8 @@ pub enum Phase {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agy {
-    lock: PathBuf,
+    /// None before the first message of a program that just started.
+    lock: Option<PathBuf>,
     log: PathBuf,
     /// Where the program runs.
     folder: String,
@@ -56,10 +59,30 @@ fn lock(group: u32) -> Option<PathBuf> {
     <[_; 1]>::try_from(locks).ok().map(|[lock]| lock)
 }
 
+/// Whether the process has opened no conversation at all. It keeps the database
+/// of an earlier one open, and shows one that another terminal has locked.
+fn unused(group: u32) -> bool {
+    let used = |path: &Path| {
+        let folder = path.parent().and_then(Path::file_name);
+        folder.is_some_and(|name| name == "conversations" || name == "presence")
+    };
+    process::open_files(group, used).is_ok_and(|files| files.is_empty())
+}
+
 impl Agy {
     pub fn locate(group: u32, phase: Phase) -> Option<Self> {
         let folder = process::working_directory(group).unwrap_or_default();
-        Self::open(lock(group)?, folder.to_string_lossy().into_owned(), phase)
+        let folder = folder.to_string_lossy().into_owned();
+        match lock(group) {
+            Some(lock) => Self::open(lock, folder, phase),
+            None => (phase == Phase::New && unused(group)).then(|| Self {
+                lock: None,
+                log: PathBuf::new(),
+                folder,
+                revision: None,
+                phase,
+            }),
+        }
     }
 
     fn open(lock: PathBuf, folder: String, phase: Phase) -> Option<Self> {
@@ -70,7 +93,7 @@ impl Agy {
             return None;
         }
         Some(Self {
-            lock,
+            lock: Some(lock),
             log,
             folder,
             revision,
@@ -79,15 +102,15 @@ impl Agy {
     }
 
     /// Whether the process shows this conversation right now.
-    pub fn shown_by(&self, group: u32) -> bool {
-        lock(group).as_ref() == Some(&self.lock)
+    pub fn shown_by(&self, group: u32, phase: Phase) -> bool {
+        match (&self.lock, lock(group)) {
+            (None, None) => phase == Phase::New && unused(group),
+            (mine, now) => *mine == now,
+        }
     }
 
-    pub fn id(&self) -> &str {
-        self.lock
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default()
+    pub fn id(&self) -> Option<&str> {
+        self.lock.as_ref()?.file_stem()?.to_str()
     }
 
     pub fn phase(&self) -> Phase {
@@ -113,7 +136,7 @@ impl Agy {
         let mut reader = Reader::default();
         self.events(&mut reader).ok()?;
         let calls = reader.calls.0.into_iter().map(|mut call| {
-            call.id = format!("{}/{}", self.id(), call.id);
+            call.id = format!("{}/{}", self.id().unwrap_or_default(), call.id);
             call
         });
         Some(calls.collect())
@@ -131,7 +154,7 @@ impl Agy {
                 calls.read(row, offset, &self.folder, &mut batch);
             })?;
         }
-        let free = matches!(self.phase, Phase::Free | Phase::Failed);
+        let free = matches!(self.phase, Phase::New | Phase::Free | Phase::Failed);
         batch.0.push(
             if free && self.revision.is_none_or(|r| r.bytes == reader.offset) {
                 Event::Idle
@@ -381,18 +404,21 @@ pub(crate) mod tests {
         let me = std::process::id();
         let other = data.lock().with_file_name(format!("{}2.lock", &ID[..35]));
         let first = std::fs::File::create(data.lock()).unwrap();
-        // An open file proves nothing.
-        assert_eq!(Agy::locate(me, Phase::Free), None);
+        // An open file proves nothing, but this program is not new either.
+        for phase in [Phase::Free, Phase::New] {
+            assert_eq!(Agy::locate(me, phase), None);
+        }
         first.lock().unwrap();
         let agy = Agy::locate(me, Phase::Free).unwrap();
-        assert!(agy.id() == ID && agy.revision.is_none() && agy.shown_by(me));
+        assert!(agy.id() == Some(ID) && agy.revision.is_none());
+        assert!(agy.shown_by(me, Phase::Free));
         let second = std::fs::File::create(&other).unwrap();
         second.lock().unwrap();
         assert_eq!(Agy::locate(me, Phase::Free), None);
         // /new moves on to another one.
         drop(first);
         let next = Agy::locate(me, Phase::Free).unwrap();
-        assert!(!agy.shown_by(me) && !next.same_session(&agy));
+        assert!(!agy.shown_by(me, Phase::Free) && !next.same_session(&agy));
     }
 
     #[cfg(unix)]

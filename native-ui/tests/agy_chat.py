@@ -30,7 +30,7 @@ SECOND = "0c1d2e3f-0000-4000-8000-000000000002"
 # Draws the screens of Antigravity 1.6.4, locks its conversation and writes the
 # transcript. Everything it receives goes to a file.
 AGENT = r"""
-import fcntl, json, os, signal, sys, tty
+import fcntl, json, os, signal, sys, time, tty
 from pathlib import Path
 
 DATA = Path.home() / "agy-data"
@@ -55,6 +55,7 @@ DIALOGS = {
     ),
 }
 lock = dialog = None
+shown = []
 name, text, row, checked = "", "", 0, set()
 
 
@@ -110,11 +111,15 @@ def finish(answer):
 def submit(message):
     note(sent=message)
     if not lock:
+        if os.path.exists("slow"):
+            report("working")
+            time.sleep(2)
         hold(FIRST)
     if message == "/new":
         return hold(SECOND)
     content = f"<USER_REQUEST>\n{message}\n</USER_REQUEST>\n"
     add(source="USER_EXPLICIT", type="USER_INPUT", content=content)
+    shown[:] = [f"> {message}", "", "  Answer", ""]
     if message in DIALOGS:
         return ask(message)
     add(source="MODEL", type="PLANNER_RESPONSE", content="Answer to " + message)
@@ -135,9 +140,11 @@ def draw(*_):
         lines += ["", "  " + keys, "esc to cancel"]
         end = "\x1b[?25l"
     else:
-        lines = [rule, f"{BLUE}>{END} {text}", rule]
+        lines = [" ▄▀▀▄   Antigravity CLI 1.6.4", " ▀  ▀   /work", "", *shown]
+        row_above = len(lines) + 1
+        lines += [rule, f"{BLUE}>{END} {text}", rule]
         lines.append("" if text else f"{MUTED}? for shortcuts{END}")
-        end = f"\x1b[2;{3 + len(text)}H\x1b[?25h"
+        end = f"\x1b[{row_above + 1};{3 + len(text)}H\x1b[?25h"
     screen = "\r\n".join(lines)
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{screen}{end}\x1b[?2026l".encode())
 
@@ -226,16 +233,23 @@ def exercise(api):
         wait("plain agy", foreground)
         wait("its prompt", lambda: notes("ready"))
 
-        # It has no conversation before the first message.
-        x("sleep", "1.5")
-        assert not terminal_selected()
-        x("type", "hello")
-        x("key", "Return")
+        # Chat opens before the first message, which creates the conversation.
         wait("Chat offered for it", terminal_selected)
         click(CHAT_X, 26)
         wait("Chat", chat_active)
         at_rest()
+        (work / "slow").touch()
+        send("hello")
+        first = home / "agy-data/brain" / FIRST
+        first = first / ".system_generated/logs/transcript_full.jsonl"
+        wait("conversation", lambda: first.exists() and "Answer" in first.read_text())
+        x("sleep", 1)
+        at_rest()
+        assert chat_active()
+        (work / "slow").unlink()
+        # The draft is gone, so the next message has only its own text.
         send("again")
+        assert notes("sent") == ["hello", "again"]
 
         # The shortcut hides the composer. Typed text goes nowhere and says so.
         at_rest()

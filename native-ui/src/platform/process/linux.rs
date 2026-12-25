@@ -78,6 +78,19 @@ pub fn started_at(pid: u32, recorded: &str) -> bool {
 /// The open files that `wanted` accepts and on which exactly this process holds
 /// an exclusive flock. Another process that only has one open does not count.
 pub fn locked_files(pid: u32, wanted: impl Fn(&Path) -> bool) -> io::Result<Vec<PathBuf>> {
+    files(pid, wanted, |info| holds_lock(info, pid))
+}
+
+/// The open files that `wanted` accepts.
+pub fn open_files(pid: u32, wanted: impl Fn(&Path) -> bool) -> io::Result<Vec<PathBuf>> {
+    files(pid, wanted, |_| true)
+}
+
+fn files(
+    pid: u32,
+    wanted: impl Fn(&Path) -> bool,
+    fits: impl Fn(&str) -> bool,
+) -> io::Result<Vec<PathBuf>> {
     let folder = PathBuf::from(format!("/proc/{pid}"));
     let mut files = Vec::new();
     for file in fs::read_dir(folder.join("fd"))? {
@@ -89,7 +102,7 @@ pub fn locked_files(pid: u32, wanted: impl Fn(&Path) -> bool) -> io::Result<Vec<
         if wanted(&path)
             && !files.contains(&path)
             && fs::read_to_string(folder.join("fdinfo").join(file.file_name()))
-                .is_ok_and(|info| holds_lock(&info, pid))
+                .is_ok_and(|info| fits(&info))
         {
             files.push(path);
         }

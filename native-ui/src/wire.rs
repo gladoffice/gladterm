@@ -1609,7 +1609,7 @@ async fn write_commands(
             if abandoned(&done)
                 || inline != latest.inline
                 || !harness.accepts_prompt(&latest)
-                || !review.holds(target.group)
+                || !review.holds(target.group, &latest)
             {
                 refuse(done);
                 continue;

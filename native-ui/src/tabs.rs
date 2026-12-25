@@ -1206,11 +1206,12 @@ impl Client {
                         }
                         _ => return None,
                     };
-                    Some((page.view.foreground().ok(), pending))
+                    let phase = crate::chat::agy_phase(&page.frame);
+                    Some((page.view.foreground().ok(), pending, phase))
                 }) else {
                     break;
                 };
-                let Some((query, pending)) = query else {
+                let Some((query, pending, phase)) = query else {
                     pace.answered(true);
                     continue;
                 };
@@ -1247,8 +1248,7 @@ impl Client {
                         let mut native = Harness::in_terminal(&program);
                         // Chat needs proof of the conversation in this terminal.
                         let known = native != Some(Harness::Agy)
-                            || transcript::Agy::locate(job.group, transcript::Phase::Unknown)
-                                .is_some();
+                            || transcript::Agy::locate(job.group, phase).is_some();
                         if !known {
                             native = None;
                         }

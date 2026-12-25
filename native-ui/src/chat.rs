@@ -202,6 +202,25 @@ fn agy_blocker(f: &Frame) -> Option<Blocker> {
     (!ready).then_some(Blocker::Paused(CHECK_PROMPT))
 }
 
+/// Whether only the welcome of Antigravity stands above its prompt. Messages,
+/// their rules and notes about a conversation start in the first column.
+fn agy_welcome(f: &Frame) -> bool {
+    let Some((row, _)) = agy_input(f) else {
+        return false;
+    };
+    let above = &f.lines[..row - 1];
+    let title = |line: &std::sync::Arc<[crate::wire::Run]>| {
+        line.iter().any(|run| run.1.contains("Antigravity CLI"))
+    };
+    let Some(top) = above.iter().rposition(title) else {
+        return false;
+    };
+    above[top..].iter().all(|line| {
+        let first = line.first();
+        first.is_none_or(|run| run.0 > 0 || run.1.is_empty() || run.1.starts_with(' '))
+    })
+}
+
 /// What Antigravity does now, from its own report. A plan to review counts as
 /// a request there, but leaves the prompt free.
 pub(crate) fn agy_phase(f: &Frame) -> Phase {
@@ -212,6 +231,7 @@ pub(crate) fn agy_phase(f: &Frame) -> Phase {
     match report.state {
         State::Working => Phase::Working,
         State::Failed => Phase::Failed,
+        State::Ready if agy_welcome(f) => Phase::New,
         State::Ready | State::Completed => Phase::Free,
         State::Approval | State::Blocked if agy_input(f).is_some() => Phase::Free,
         State::Approval => Phase::Asks(Dialog::Approval),
@@ -2267,6 +2287,19 @@ pub(crate) mod tests {
         assert_eq!(agy_phase(&prompt()), Phase::Unknown);
         assert_eq!(phase(prompt(), State::Ready), Phase::Free);
         assert_eq!(phase(prompt(), State::Working), Phase::Working);
+        let welcome = |notes: &str| {
+            let logo = " ▄▀▀▄   Antigravity CLI 1.6.4\n▄▀  ▀▄  /work";
+            let logo = logo.replace("\n▄", "\n ▄");
+            let text = format!("{logo}\n{notes}\n[RULE]\n>\n[RULE]\n? for shortcuts");
+            phase(form::tests::frame(40, &text), State::Ready)
+        };
+        assert_eq!(welcome("\n ┃ A new mode"), Phase::New);
+        for used in [
+            "[RULE]\n> Earlier\n\n  Answer",
+            "⚠ Conversation already open",
+        ] {
+            assert_eq!(welcome(used), Phase::Free, "{used}");
+        }
         assert_eq!(phase(prompt(), State::Failed), Phase::Failed);
         // A plan waits for a review, and the prompt takes the answer.
         assert_eq!(phase(prompt(), State::Approval), Phase::Free);

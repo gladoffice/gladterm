@@ -71,10 +71,10 @@ pub(crate) const NO_CONVERSATION: &str =
 
 impl Review {
     /// Whether the program still shows the conversation that was reviewed.
-    pub fn holds(&self, group: u32) -> bool {
+    pub fn holds(&self, group: u32, frame: &Frame) -> bool {
         match self {
             Self::Transcript(session) => match &**session {
-                Session::Agy(agy) => agy.shown_by(group),
+                Session::Agy(agy) => agy.shown_by(group, crate::chat::agy_phase(frame)),
                 Session::Claude(_) => true,
             },
             Self::Log(_) | Self::Viewport(_) => true,
@@ -111,7 +111,7 @@ pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
 
 /// The transcript tells neither its own name nor whether the program runs.
 fn note_agy(state: &mut Conversation, agy: &Agy) {
-    state.session = Some(SessionKey::new(agy.id()));
+    state.session = agy.id().map(SessionKey::new);
     match agy.phase() {
         Phase::Failed => state.status = "Failed",
         Phase::Unknown => state.status = "",
@@ -155,9 +155,19 @@ impl Client {
                         })
                         .await;
                     if harness == Harness::Agy && snapshot.is_none() {
-                        // It can hold no lock for a moment between two of them.
+                        // It can hold no lock for a moment between two of them,
+                        // and creates a conversation only after a first message.
                         missing += 1;
-                        anyhow::ensure!(last.is_some() && missing < 4, NO_CONVERSATION);
+                        let first = matches!(&last, Some(Review::Transcript(old))
+                            if matches!(&**old, Session::Agy(agy) if agy.id().is_none()));
+                        if first {
+                            anyhow::ensure!(
+                                missing < 40,
+                                "Delivery unknown. Check the terminal before continuing."
+                            );
+                        } else {
+                            anyhow::ensure!(last.is_some() && missing < 4, NO_CONVERSATION);
+                        }
                         pages.or_after(300).await;
                         continue;
                     }

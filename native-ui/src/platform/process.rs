@@ -20,11 +20,11 @@ use std::{
     },
 };
 
-#[cfg(target_os = "linux")]
-pub(super) use system::locked_files;
 pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
 #[cfg(windows)]
 pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
+#[cfg(target_os = "linux")]
+pub(super) use system::{locked_files, open_files};
 /// A pipe of a child without waiting for it. Windows can only read these with
 /// another thread.
 #[cfg(windows)]
@@ -48,6 +48,8 @@ pub fn adopt(_: &Child) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
+pub(super) use locked_files as open_files;
 /// Neither macOS nor Windows tells which process holds a lock.
 #[cfg(not(target_os = "linux"))]
 pub(super) fn locked_files(

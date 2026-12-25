@@ -442,10 +442,12 @@ impl Recipient {
             (Some(log), _) => log.revision.clone(),
             (None, Some(harness @ (Harness::Claude | Harness::Agy))) => {
                 let group = target.group;
+                let phase = match harness {
+                    Harness::Agy => super::agy_phase(&frame),
+                    _ => Phase::Unknown,
+                };
                 let session = cx
-                    .background_spawn(
-                        async move { Session::locate(harness, group, Phase::Unknown) },
-                    )
+                    .background_spawn(async move { Session::locate(harness, group, phase) })
                     .await;
                 // The dialog can open while the prompt still looks empty.
                 if session.as_ref().is_some_and(|s| s.dialog().is_some()) {

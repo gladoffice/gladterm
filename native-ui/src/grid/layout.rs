@@ -1,11 +1,14 @@
 //! One visible grid of shaped glyphs, shared with the canvas for that grid.
 //! Rows remain immutable as the frame reader moves them through scrollback.
-use super::{Metrics, Run, blocks::Symbol};
-use gpui::{
-    Bounds, ContentMask, Font, FontStyle, FontWeight, LineLayout, Pixels, Point, Rgba,
-    SharedString, TextRun, Window, point, px,
+use super::{
+    Metrics, Run,
+    blocks::{self, Symbol},
 };
-use std::{collections::HashMap, ops::Range, sync::Arc};
+use gpui::{
+    App, Bounds, ContentMask, Font, FontStyle, FontWeight, LineLayout, Pixels, Point, Rgba,
+    SharedString, TextRun, Window, fill, point, px,
+};
+use std::{cell::RefCell, collections::HashMap, fmt::Write, ops::Range, sync::Arc};
 
 pub(super) enum Ink {
     Blank,
@@ -13,20 +16,55 @@ pub(super) enum Ink {
     Symbol(Symbol),
 }
 
-impl Ink {
-    pub(super) fn paint(
-        &self,
-        origin: Point<Pixels>,
-        bounds: Bounds<Pixels>,
-        fg: Rgba,
-        window: &mut Window,
-    ) -> anyhow::Result<()> {
-        match self {
-            Self::Text(line) => paint(line, origin, bounds, fg, window)?,
-            Self::Symbol(symbol) => symbol.paint(bounds, fg, window),
-            Self::Blank => (),
-        }
-        Ok(())
+/// The device pixels of an area. Neighbors compute their shared edge from
+/// different origins, so an edge in the middle of a pixel needs a clear side.
+fn pixels(area: Bounds<Pixels>, scale: f32) -> [f32; 4] {
+    [area.left(), area.top(), area.right(), area.bottom()]
+        .map(|edge| (f32::from(edge) * scale - 0.01).round())
+}
+
+fn from_pixels([left, top, right, bottom]: [f32; 4], scale: f32) -> Bounds<Pixels> {
+    let at = |x, y| point(px(x / scale), px(y / scale));
+    Bounds::from_corners(at(left, top), at(right, bottom))
+}
+
+/// The same area with edges between device pixels.
+pub(super) fn snap(area: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+    from_pixels(pixels(area, scale), scale)
+}
+
+/// Pictures of the symbols with many parts, by character, size and stroke in
+/// device pixels. The atlas of the window keeps the rasterized ones, like
+/// glyphs, and asks for the source when it has none.
+#[derive(Default)]
+struct Pictures(RefCell<HashMap<PictureKey, Picture>>);
+type PictureKey = (char, [i32; 2], i32);
+type Picture = (SharedString, Arc<[u8]>);
+
+impl Pictures {
+    fn get(&self, symbol: &Symbol, size: [i32; 2], stroke: i32) -> Picture {
+        self.0
+            .borrow_mut()
+            .entry((symbol.ch, size, stroke))
+            .or_insert_with(|| {
+                let [w, h] = size;
+                let mut svg = format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">"#
+                );
+                symbol.areas(size, stroke, |[l, t, r, b], strength| {
+                    let opacity = f32::from(strength) / 255.;
+                    let _ = write!(
+                        svg,
+                        r#"<path d="M{l} {t}H{r}V{b}H{l}z" fill-opacity="{opacity}"/>"#
+                    );
+                });
+                svg.push_str("</svg>");
+                (
+                    format!("cell/{stroke}/{}", symbol.ch).into(),
+                    svg.into_bytes().into(),
+                )
+            })
+            .clone()
     }
 }
 
@@ -42,6 +80,7 @@ pub(super) struct Layouts {
     face: Font,
     metrics: Metrics,
     rows: HashMap<*const Run, Row>,
+    pictures: Pictures,
 }
 
 impl Layouts {
@@ -66,6 +105,7 @@ impl Layouts {
     ) {
         if self.metrics != metrics || &self.face != face {
             self.rows.clear();
+            self.pictures.0.take();
             self.metrics = metrics;
             self.face = face.clone();
         }
@@ -97,6 +137,45 @@ impl Layouts {
 
     pub(super) fn row(&self, source: &[Run]) -> &[Ink] {
         &self.rows[&source.as_ptr()].lines
+    }
+
+    pub(super) fn paint(
+        &self,
+        ink: &Ink,
+        origin: Point<Pixels>,
+        bounds: Bounds<Pixels>,
+        fg: Rgba,
+        window: &mut Window,
+        cx: &App,
+    ) -> anyhow::Result<()> {
+        let symbol = match ink {
+            Ink::Text(line) => return paint(line, origin, bounds, fg, window),
+            Ink::Symbol(symbol) => symbol,
+            Ink::Blank => return Ok(()),
+        };
+        let scale = window.scale_factor();
+        let cell @ [left, top, right, bottom] = pixels(bounds, scale);
+        let size = [(right - left) as i32, (bottom - top) as i32];
+        let stroke = blocks::stroke(self.metrics.ch * scale);
+        if symbol.detailed {
+            let (path, svg) = self.pictures.get(symbol, size, stroke);
+            let area = from_pixels(cell, scale);
+            return window.paint_svg(area, path, Some(&svg), Default::default(), fg.into(), cx);
+        }
+        symbol.areas(size, stroke, |[l, t, r, b], strength| {
+            let area = [
+                left + l as f32,
+                top + t as f32,
+                left + r as f32,
+                top + b as f32,
+            ];
+            let color = Rgba {
+                a: fg.a * f32::from(strength) / 255.,
+                ..fg
+            };
+            window.paint_quad(fill(from_pixels(area, scale), color));
+        });
+        Ok(())
     }
 }
 
@@ -300,6 +379,25 @@ mod tests {
         assert!(!is_loose_symbol('é') && !is_loose_symbol('中') && !is_loose_symbol('╭'));
         assert!(is_emoji("😀", 2) && is_emoji("✅", 2) && is_emoji("🇨🇳", 2) && is_emoji("❤️", 1));
         assert!(!is_emoji("❤", 1) && !is_emoji("✻", 1) && !is_emoji("。", 2) && !is_emoji("中", 2));
+    }
+
+    #[test]
+    fn neighbors_share_their_edge_at_every_origin_and_scale() {
+        for scale in [1., 1.25, 1.5, 1.75, 2., 7. / 6.] {
+            for origin in [0., 20.5, 333.333_34, 1234.6667, 777.4] {
+                let cell = |x: usize| {
+                    let origin = point(px(origin + x as f32 * 9.), px(origin));
+                    pixels(Bounds::new(origin, gpui::size(px(9.), px(19.))), scale)
+                };
+                for x in 0..300 {
+                    assert_eq!(cell(x)[2], cell(x + 1)[0], "{scale} {origin} {x}");
+                    // GPUI rounds the scaled edges again.
+                    let snapped = from_pixels(cell(x), scale);
+                    let edge = f32::from(snapped.right()) * scale;
+                    assert!((edge - cell(x)[2]).abs() < 0.01);
+                }
+            }
+        }
     }
 
     #[test]

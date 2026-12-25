@@ -278,6 +278,25 @@ class SourceControl(ProjectDesktop):
             self.assertEqual(git("status", "--short"), "?? src/z.bin\n")
             click(380, 380)
 
+    def test_switch_branch_with_the_keyboard_asks_first(self):
+        self.source.write_text("fn base() {}\n")
+        git("branch", "topic")
+        with self.project_window():
+            self.open_list()
+            click(309, 658)
+            wait(
+                "branch list",
+                lambda: count(classic.SELECTED, (820, 688, 934, 714)) > 500,
+            )
+            for answer in [["Escape"], ["Tab", "Return"]]:
+                keys("End", "Return")
+                wait("branch dialog", lambda: text_at((311, 394, 612, 477)))
+                self.assertEqual(git("branch", "--show-current"), "main\n")
+                x("key", *answer)
+            wait("branch", lambda: git("branch", "--show-current") == "topic\n")
+            wait("changes reloaded", self.list_ready)
+            click(380, 380)
+
     def test_blame_opens_the_commit_responsible_for_a_line(self):
         with self.project_window():
             open_row(142, 1)

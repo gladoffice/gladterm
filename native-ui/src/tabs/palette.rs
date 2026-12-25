@@ -1282,6 +1282,8 @@ impl SettingsWindow {
             "enter" if !e.is_held => {
                 let i = p.selected;
                 self.record(i, w, cx);
+                // The row stays marked behind the dialog and after it.
+                self.shortcuts.keyboard_cursor = true;
             }
             _ => return,
         }

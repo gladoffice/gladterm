@@ -416,7 +416,7 @@ test('share a conversation between Terminal and Chat while keeping Bash separate
 test('the demo has the sidebar and title bar buttons of the app', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');
-  await expect(demo.locator('[data-side]')).toHaveText(['Files', 'Sessions', 'Git', 'Inbox']);
+  await expect(demo.locator('[data-side]')).toHaveText(['Files', 'Git', 'Sessions', 'Inbox']);
   await demo.locator('[data-side=git]').click();
   await expect(demo.locator('.commits li').first()).toContainText('HEAD · main');
   await demo.getByRole('button', { name: 'Worktree' }).click();

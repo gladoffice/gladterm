@@ -524,22 +524,33 @@ impl Tabs {
     pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.close_launcher(w, cx);
         cx.notify();
-        let added = self.default_sidebar(Some(cx));
+        let files = self.add_files(Some(cx));
+        let git = self.existing(Kind::Git).is_none();
+        let sessions = self.session_ids().next().is_none();
+        let inbox = !self.has_inbox();
+        if files.is_none() && !git && !sessions && !inbox {
+            return;
+        }
+        let left = Side::Left as usize;
+        let shown = if files.is_none() && sessions {
+            Some(self.session_item())
+        } else {
+            self.docks.slots[left].active().cloned()
+        };
         // Git opened on its own belongs at the bottom. The sidebar shortcut
         // stacks it with Files and Sessions without moving any existing tools.
-        let git = self.existing(Kind::Git).is_none();
-        let git = git.then(|| Item::Builtin(Kind::Git, 0).fresh());
-        let inbox = (!self.has_inbox()).then_some(Item::Inbox);
-        let missing: Vec<_> = git.into_iter().chain(inbox).collect();
-        if let Some(first) = missing.first().cloned() {
-            let left = &mut self.docks.slots[Side::Left as usize];
-            let shown = left.active().cloned().unwrap_or(first);
-            for item in missing {
-                left.insert(item, None);
-            }
-            left.select(shown);
-        } else if !added {
-            return;
+        if git {
+            let git = Item::Builtin(Kind::Git, 0).fresh();
+            self.docks.slots[left].insert(git, None);
+        }
+        if sessions {
+            self.display_sessions();
+        }
+        if inbox {
+            self.docks.slots[left].insert(Item::Inbox, None);
+        }
+        if let Some(shown) = shown {
+            self.docks.slots[left].select(shown);
         }
         self.show_dock(Side::Left, w, cx);
     }
@@ -738,24 +749,25 @@ impl Tabs {
         self.sessions.composing(cx) || panes.any(|p| p.view.read(cx).composing(cx))
     }
 
-    pub(super) fn default_sidebar(&mut self, launcher: Option<&gpui::App>) -> bool {
-        let add_sessions = self.session_ids().next().is_none();
-        let files = self
-            .existing(Kind::Files)
-            .is_none()
-            .then(|| Item::Builtin(Kind::Files, 0).fresh());
-        if let Some(item) = &files {
-            self.docks.initial_folder = launcher.and_then(|cx| self.files_folder(cx));
-            self.docks.display(item.clone());
-        }
-        if add_sessions {
+    pub(super) fn default_sidebar(&mut self) {
+        let files = self.add_files(None);
+        if self.session_ids().next().is_none() {
             self.display_sessions();
             if let Some(item) = files {
                 self.docks.display(item);
             }
-            return true;
         }
-        files.is_some()
+    }
+
+    /// Show Files if no view of it is open.
+    fn add_files(&mut self, launcher: Option<&gpui::App>) -> Option<Item> {
+        if self.existing(Kind::Files).is_some() {
+            return None;
+        }
+        let item = Item::Builtin(Kind::Files, 0).fresh();
+        self.docks.initial_folder = launcher.and_then(|cx| self.files_folder(cx));
+        self.docks.display(item.clone());
+        Some(item)
     }
 
     pub(super) fn display_sessions(&mut self) {

@@ -52,7 +52,7 @@ While a button has the ring, a terminal receives nothing you type. The shortcut 
 
 Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-Click **New pane** next to **+** to add **Files**, **Sessions**, **Git** and **Inbox** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all four are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
+Click **New pane** next to **+** to add **Files**, **Git**, **Sessions** and **Inbox** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all four are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
 
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
@@ -113,7 +113,7 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions**, **Git** and **Inbox** on the left. With docks open, the empty middle offers **New terminal** too if it has the room. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
+Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Git**, **Sessions** and **Inbox** on the left. With docks open, the empty middle offers **New terminal** too if it has the room. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
 ### Reopen a closed tab
 
@@ -148,7 +148,7 @@ The shortcuts of the window work from every view. A view keeps the keys that it 
 
 To keep a project visible as you switch between shells, start with a single terminal.
 
-1. Click **New pane**. Files opens on the left, followed by the Sessions, Git and Inbox tabs.
+1. Click **New pane**. Files opens on the left, followed by the Git, Sessions and Inbox tabs.
 2. Open a text file. Drag the **Editor** header to the right edge of the **Files** pane and release when the right side is highlighted. The file tree and editor now share the left dock.
 3. Focus the terminal and press **Ctrl+Shift+T**. The dock stays in place. Drag its inner divider to give Editor more room.
 4. To put Editor below Files, drag the Editor header to the bottom edge of Files. To combine them as tabs, drop it in the center.
@@ -586,7 +586,7 @@ With the default [Startup settings](configuration.md#startup), the following rul
 - GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
 - Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Sessions**, **Git** and **Inbox** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
+- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Git**, **Sessions** and **Inbox** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. For an agent that [reports how to resume it](../agents.md#programs-that-report-how-to-resume-them), it contains the reported command instead of the ID. It excludes drafts, terminal output, the arguments of other programs and plugin paths. Restoring a session never reruns its command.
 - If the service or computer restarted, panes with Claude Code, Codex and supported ACP agents [continue their conversations](../agents.md#continuing-after-a-restart). Each agent starts when you first show its tab. Other sessions cannot be restored.
 

@@ -527,7 +527,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files active in first position", src_folder)
-            drag(95, 68, 358, 360)
+            drag(124, 68, 358, 360)
             title(wid, "Sessions")
             wait("side by side", lambda: src_folder() and self.size(1)[0] < 40)
             click(731, 432)
@@ -605,7 +605,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files selected before Sessions", src_folder)
-            click(92, 68)
+            click(124, 68)
             title(wid, "Sessions")
             drag(25, 68, 670, 420)  # Inactive Files into the terminal stack.
             wait("Files in the local stack", lambda: src_folder(386))
@@ -619,9 +619,9 @@ class Panes(unittest.TestCase):
             wait("Files shared across tabs", src_folder)
             before = self.size(2)
             drag(265, 26, 160, 370)  # A terminal cannot become a pinned tool.
-            click(30, 68)
+            click(77, 68)
             title(wid, "Sessions")
-            click(188, 68)  # Files returned after Sessions, Git and Inbox.
+            click(188, 68)  # Files returned after Git, Sessions and Inbox.
             wait("Files still beside Sessions", src_folder)
             self.assertEqual(self.size(2), before)
             click(490, 400)
@@ -737,7 +737,7 @@ class Panes(unittest.TestCase):
             x("key", "ctrl+alt+2")
             title(wid, "Session 2")
             wait("Files across tabs", lambda: self.size(2)[0] < 70 and src_folder())
-            click(90, 68)
+            click(124, 68)
             title(wid, "Sessions")
             wait("Sessions still beside Files", lambda: not src_folder())
 
@@ -914,25 +914,23 @@ class Panes(unittest.TestCase):
             click(260, 26)
             wait("left dock", lambda: self.size(1)[0] < 70)
             wait("Files in the dock", src_folder)
-            click(145, 68)
+            click(69, 68)
             wait(
-                "Git history in the third tab",
+                "Git history in the second tab",
                 lambda: count(classic.SELECTED, (8, 92, 70, 116)) > 500,
             )
             click(260, 26)
             self.assertGreater(count(classic.SELECTED, (8, 92, 70, 116)), 500)
             click(24, 68)
             wait("back to Files", src_folder)
-            x("mousemove", 145, 68, "click", 2)
-            # Inbox takes the place of Git, and Git returns after it.
+            x("mousemove", 69, 68, "click", 2)
+            # Git returns at the end, as the other tools keep their places.
             fourth = (180, 57, 205, 80)
             wait("Git removed", lambda: screen().crop(fourth).getcolors(1))
             click(260, 26)
             wait(
                 "Git restored behind Files",
-                lambda: (
-                    src_folder() and screen().crop(fourth).getextrema()[1][1] > 120
-                ),
+                lambda: src_folder() and screen().crop(fourth).getextrema()[1][1] > 120,
             )
             # There is one Inbox in a window. Choosing it again moves it.
             x("mousemove", 700, 500)  # The pointer is still on the button.

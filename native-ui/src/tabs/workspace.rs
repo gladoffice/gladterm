@@ -326,7 +326,7 @@ impl Tabs {
         self.check_reset(&keep.into_iter().collect(), cx)?;
         self.keep_only(&keep.into_iter().collect(), w, cx);
         if sidebar {
-            self.default_sidebar(None);
+            self.default_sidebar();
         }
         if let Some(id) = keep {
             self.select_view(id, w, cx);
@@ -542,7 +542,7 @@ impl Tabs {
                     Ok((_, Some(saved))) => saved,
                     Ok((instance, None)) => {
                         if cx.global::<Preferences>().default_sidebar {
-                            this.default_sidebar(None);
+                            this.default_sidebar();
                         }
                         return this.connect(None, Placement::First(instance), window, cx);
                     }

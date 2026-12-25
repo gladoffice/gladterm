@@ -678,7 +678,10 @@ impl Source {
                 // brings the result.
                 if initial
                     && self.plugin == "opencode"
-                    && update.live.as_ref().is_some_and(|live| live.issue.is_some())
+                    && update
+                        .live
+                        .as_ref()
+                        .is_some_and(|live| live.issue.is_some())
                     && let (Some(path), Some(pid)) = (self.local_path(), helper)
                 {
                     let _ = crate::wire::acp(path, pid, &acp::Command::Refresh).await;

@@ -52,7 +52,7 @@ def exercise(api):
         wait("Editor now beside Files", lambda: editor_beside_files(283))
         keys("ctrl+s")
         wait("Editor saved from the moved pane", lambda: readme.read_text() == "edited")
-        drag(87, 68, 123, 784)  # Sessions below Files, alongside Editor.
+        drag(124, 68, 123, 784)  # Sessions below Files, alongside Editor.
         title(wid, "Sessions")
         # The window title can change before the new split has hit targets.
         wait(

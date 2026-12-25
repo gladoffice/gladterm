@@ -45,12 +45,23 @@ impl Item {
             return saved.caption();
         }
         let mut label = self.title().to_owned();
-        if let Self::Builtin(kind, id) = self
-            && let Some(n) = instances::number(*kind, *id, cx)
+        if matches!(self, Self::Builtin(..))
+            && let Some(n) = self.tab_text(cx)
         {
             label.push_str(&format!(" {n}"));
         }
         label
+    }
+
+    /// What a small tab shows beside the icon. Its tooltip has the caption.
+    pub(in crate::tabs) fn tab_text(&self, cx: &App) -> Option<String> {
+        match self {
+            Self::Agent(_, saved) => Some(saved.caption()),
+            Self::Builtin(kind, id) => instances::number(*kind, *id, cx).map(|n| n.to_string()),
+            // All plugins have the same icon.
+            Self::Plugin(..) => Some(self.title().to_owned()),
+            _ => None,
+        }
     }
 }
 

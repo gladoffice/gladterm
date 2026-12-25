@@ -211,7 +211,7 @@ class BuiltinViews(ProjectDesktop):
             x("key", "Escape", "ctrl+shift+m")
             wait(
                 "selected Inbox tab in the themed dock",
-                lambda: count((69, 57, 94), (48, 52, 99, 86)) > 900,
+                lambda: count((69, 57, 94), (38, 52, 72, 86)) > 700,
             )
             click(380, 380)
 

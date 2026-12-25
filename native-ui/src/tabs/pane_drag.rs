@@ -160,6 +160,10 @@ impl Tabs {
         for (index, &id) in members.iter().enumerate() {
             let header = self.view_header(id, cx);
             let title = header.default_title();
+            let (text, named) = match self.tools.get(&id) {
+                Some(item) => (item.tab_text(cx), matches!(item, Item::Agent(..))),
+                None => (Some(title.clone()), true),
+            };
             let close = if self.tools.contains_key(&id) {
                 tr("Close view")
             } else {
@@ -181,8 +185,10 @@ impl Tabs {
                 .tooltip(tip(drag_hint(&title)))
                 .flex()
                 .items_center()
-                .w(px(148.))
-                .min_w(px(104.))
+                .map(|s| match named {
+                    true => s.w(px(148.)).min_w(px(104.)),
+                    false => s.flex_none(),
+                })
                 .h_full()
                 .gap(px(6.))
                 .pl(px(9.))
@@ -220,7 +226,10 @@ impl Tabs {
                     tabs.choose_action(select(), w, cx);
                 }))
                 .child(header.mark().icon())
-                .child(div().flex_1().min_w_0().truncate().child(title.clone()))
+                .children(text.map(|text| {
+                    let text = div().min_w_0().truncate().child(text);
+                    text.when(named, |s| s.flex_1())
+                }))
                 .child(
                     crate::button::reach(div().id(("close-pane-tab", id)))
                         .role(Role::Button)

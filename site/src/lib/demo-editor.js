@@ -121,7 +121,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
         messages.chooseFolder,
         ['', ...folders().map(path)].map((key) => ['~/atlas/' + key, () => navigate(key)]),
       );
-  click('copy-tree', async () => {
+  const copyTree = async () => {
     const names = rows()
       .filter((row) => !root || path(row).startsWith(root + '/'))
       .map((row) => {
@@ -134,7 +134,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     } catch {
       // The browser can refuse access to the clipboard.
     }
-  });
+  };
   click('collapse', () => {
     for (const row of folders()) row.setAttribute('aria-expanded', 'false');
     render();
@@ -143,7 +143,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     render();
     tree.scrollTop = 0;
   });
-  click('create-file', () =>
+  const createFile = () =>
     choose(messages.newFileName, [], (value) => {
       const key = (root ? root + '/' : '') + value;
       if (!value || value.includes('/') || ['.', '..'].includes(value))
@@ -163,7 +163,12 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
           },
         ],
       ];
-    }),
+    });
+  click('folder-actions', () =>
+    choose(messages.folderActions, [
+      [messages.newFile, createFile],
+      [messages.copyTree, copyTree],
+    ]),
   );
 
   function caret() {

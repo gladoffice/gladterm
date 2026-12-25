@@ -16,7 +16,7 @@ from builtin_views import (
 )
 from crash import title, window
 from editor import check_draft, clipboard, keys
-from file_browser import choose, copy_path, dialog_error
+from file_browser import choose, choose_root, copy_path, dialog_error
 from file_edit import error_message, paste, toolbar
 from flow import capture, click, count, drag, screen, terminal_active, wait, x
 from launch_menu import hover_panes
@@ -589,8 +589,7 @@ class FileMoves(ProjectDesktop):
 
             choose(1, "cut")  # Cut src/main.rs.
             self.assertEqual(self.source.read_bytes(), original)
-            click(200, 103)  # Root actions.
-            keys("Up", "Up", "Return")  # Paste.
+            choose_root("paste")
             moved = Path.cwd() / "main.rs"
             wait("pasted file in root", moved.exists)
             self.assertFalse(self.source.exists())
@@ -666,8 +665,7 @@ class FileMoves(ProjectDesktop):
             click(92, file_row(1))
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             save(self.source, "fn first() {}")
-            click(200, 103)  # Root actions.
-            keys("Up", "Up", "Return")  # Paste.
+            choose_root("paste")
             wait("pasted file in root", moved.exists)
             self.assertEqual(moved.read_text(), "fn first() {}")
             y = file_row(2)

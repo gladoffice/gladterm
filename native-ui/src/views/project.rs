@@ -250,7 +250,8 @@ impl Views {
                     .border_b_1()
                     .children(beside)
                     .child(row)
-                    .child(refresh),
+                    .child(refresh)
+                    .children((self.kind == Kind::Files).then(|| self.root_button(ui, cx))),
             )
     }
 

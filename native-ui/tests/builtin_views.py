@@ -61,7 +61,7 @@ def src_folder(offset=0, y=0):
 
 
 def collapse_folders():
-    click(226, 103)
+    click(174, 103)
 
 
 def hex_address():

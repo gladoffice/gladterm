@@ -1,4 +1,4 @@
-"""Use the tools of the Files toolbar and the menu of the Editor."""
+"""Use the tools and folder actions of Files and the menu of the Editor."""
 
 import os
 import subprocess as sp
@@ -17,11 +17,11 @@ from builtin_views import (
     text_at,
 )
 from editor import check_draft, clipboard, keys
-from file_browser import address, choose
+from file_browser import address, choose, choose_root, root_menu
 from flow import click, count, screen, wait, x
 from PIL import Image
 
-COPY_TREE, COLLAPSE, EDITOR = (94, 103), (226, 103), (920, 110)
+COLLAPSE, EDITOR = (174, 103), (920, 110)
 # The padding at the right edge of the popup, beside its rows.
 EDITOR_POPUP = (929, 180)
 
@@ -31,13 +31,13 @@ def shown(popup):
 
 
 class PaneMenus(ProjectDesktop):
-    def test_toolbar_copies_the_tree_and_collapses_it(self):
+    def test_folder_actions_copy_the_tree_and_a_tool_collapses_it(self):
         Path(".gitignore").write_text("target/\n")
         Path("target").mkdir()
         Path("target/app").touch()
         expected = "hello/\n├── src/\n│   ├── main.rs\n│   └── z.bin\n└── .gitignore"
         with self.project_window():
-            click(*COPY_TREE)
+            choose_root("tree")
             wait("copied tree", lambda: clipboard() == expected)
             wait("notice above the tree", lambda: text_at((12, 170, 200, 190)))
             # The notice moves the tree down by two rows.
@@ -47,16 +47,17 @@ class PaneMenus(ProjectDesktop):
             # The copy also covers folders that are closed.
             address("src")
             wait("src as the root", lambda: not src_folder())
-            click(*COPY_TREE)
+            choose_root("tree")
             wait("copied src", lambda: clipboard() == "src/\n├── main.rs\n└── z.bin")
             click(370, 340)
 
     def test_a_menu_stays_free_of_the_tooltip_of_its_button(self):
         with self.project_window():
-            popup = (208, 111)
-            # Click Create before its tooltip appears, then rest on it.
-            x("mousemove", 480, 395, "mousemove", 200, 103, "sleep", 0.1, "click", 1)
-            wait("Create menu", lambda: shown(popup))
+            popup = (240, 151)
+            # Click the button before its tooltip appears, then rest on it.
+            x("mousemove", 480, 395, "sleep", 0.1)
+            root_menu()
+            wait("folder actions", lambda: shown(popup))
             x("sleep", 1.2)
             self.assertTrue(shown(popup))
             keys("Escape")

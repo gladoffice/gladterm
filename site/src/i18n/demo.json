@@ -223,6 +223,13 @@
   ],
   "Ready": ["Prêt", "Listo", "就绪", "準備完了", "준비됨"],
   "Running": ["En exécution", "En ejecución", "运行中", "実行中", "실행 중"],
+  "Folder actions": [
+    "Actions du dossier",
+    "Acciones de la carpeta",
+    "文件夹操作",
+    "フォルダーの操作",
+    "폴더 작업"
+  ],
   "Copy file tree": [
     "Copier l’arborescence des fichiers",
     "Copiar árbol de archivos",

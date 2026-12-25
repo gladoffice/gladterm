@@ -629,7 +629,12 @@ impl Views {
                     }
                     Some(status)
                 } else {
-                    result.warning
+                    result.warning.or_else(|| {
+                        // A copy of the root lands beside it, where this tree ends.
+                        let copy = result.completed[0].1.as_ref()?;
+                        let hidden = !remove && !command && !copy.starts_with(&v.root);
+                        hidden.then(|| msg("Copied to {}", &[&copy.display()]))
+                    })
                 };
                 if remove {
                     v.multi.clear();

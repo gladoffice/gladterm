@@ -43,7 +43,6 @@ pub(super) enum Action {
 }
 
 type Binding = (&'static str, &'static str, Action);
-pub(super) const COPY_TREE: &str = "Copy file tree";
 pub(super) const CONTAINING: &str = "Open containing folder";
 pub(super) const OPEN_EXTERNAL: &str = "Open with default app";
 const EXTERNAL: Binding = (OPEN_EXTERNAL, "Ctrl+Enter", Action::External);
@@ -54,9 +53,10 @@ const FILE: &[Binding] = &[
     REVEAL,
     (Related::LABEL, Related::SHORTCUT, Action::Related),
 ];
+const CD: Binding = ("Change terminal directory", "Alt+T", Action::Cd);
 const FOLDER: &[Binding] = &[
-    ("Open folder", "Enter", Action::Open),
-    ("Change terminal directory", "Alt+T", Action::Cd),
+    ("Set as root folder", "Enter", Action::Open),
+    CD,
     EXTERNAL,
     REVEAL,
 ];
@@ -64,7 +64,8 @@ const PATH: Binding = ("Copy path", "Ctrl+Shift+C", Action::CopyPath);
 const RELATIVE: Binding = ("Copy relative path", "Ctrl+Alt+C", Action::CopyRelative);
 const NAME: Binding = ("Copy name", "Alt+C", Action::CopyName);
 const PATHS: &[Binding] = &[PATH, RELATIVE, NAME];
-const FOLDER_PATHS: &[Binding] = &[PATH, RELATIVE, NAME, (COPY_TREE, "", Action::CopyTree)];
+const TREE: Binding = ("Copy file tree", "", Action::CopyTree);
+const FOLDER_PATHS: &[Binding] = &[PATH, RELATIVE, NAME, TREE];
 const CREATE: &[Binding] = &[
     ("New file", "Ctrl+N", Action::Create(false)),
     ("New folder", "Ctrl+Shift+N", Action::Create(true)),
@@ -78,6 +79,25 @@ const DUPLICATE: Binding = ("Duplicate", "Ctrl+D", Action::Duplicate);
 const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), DUPLICATE, MOVE];
 const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
 const PROPERTIES: &[Binding] = &[("Properties", "Alt+Enter", Action::Properties)];
+/// The menu of the root. Keys reach it while nothing is selected, so commands
+/// that could take away or copy the whole folder have none.
+const ROOT: &[&[Binding]] = &[
+    &[CD, EXTERNAL, REVEAL],
+    &[PATH, NAME, TREE],
+    CREATE,
+    &[
+        ("Cut", "", Action::Store(Transfer::Move)),
+        ("Copy", "", Action::Store(Transfer::Copy)),
+        PASTE,
+    ],
+    &[
+        ("Rename…", "", Action::Rename),
+        ("Duplicate", "", Action::Duplicate),
+        ("Move to…", "", Action::Move),
+    ],
+    &[("Move to Trash…", "", Action::Trash)],
+    PROPERTIES,
+];
 
 fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
     match entries {
@@ -92,7 +112,7 @@ fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
             PROPERTIES,
         ],
         [_] => &[FILE, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH, PROPERTIES],
-        [] => &[CREATE, &[PASTE], PROPERTIES],
+        [] => ROOT,
     }
 }
 
@@ -183,6 +203,21 @@ impl Views {
         self.entry_menu(None, event.position, cx);
     }
 
+    /// Whether `action` can run on `entries`, or on the root if there are none.
+    fn available(&self, action: &Action, entries: &[Entry], cx: &gpui::App) -> bool {
+        match action {
+            Action::Paste => Clip::get(cx).is_some(),
+            // The top of a file system has no name and stays where it is.
+            Action::CopyName
+            | Action::Store(_)
+            | Action::Rename
+            | Action::Duplicate
+            | Action::Move
+            | Action::Trash => !entries.is_empty() || self.root.file_name().is_some(),
+            _ => true,
+        }
+    }
+
     pub(super) fn entry_menu(
         &mut self,
         entry: Option<Entry>,
@@ -201,15 +236,7 @@ impl Views {
         let mut actions = Actions::wide(position);
         for (group, &items) in groups(&entries).iter().enumerate() {
             for (i, (label, shortcut, action)) in items.iter().enumerate() {
-                let enabled = !matches!(action, Action::Paste) || Clip::get(cx).is_some();
-                let label = if matches!(action, Action::Open)
-                    && self.follow == Follow::Fixed
-                    && entry.as_ref().is_some_and(|e| e.is_dir)
-                {
-                    "Set as root folder"
-                } else {
-                    label
-                };
+                let enabled = self.available(action, &entries, cx);
                 let row = actions.push(tr(label), *shortcut, enabled.then(|| action.clone()));
                 row.divider = group > 0 && i == 0;
                 row.danger = matches!(action, Action::Trash);
@@ -372,7 +399,7 @@ impl Views {
         else {
             return false;
         };
-        if !e.is_held && (!matches!(action, Action::Paste) || Clip::get(cx).is_some()) {
+        if !e.is_held && self.available(action, &entries, cx) {
             self.apply(action.clone(), entries, w, cx);
         }
         true
@@ -382,13 +409,16 @@ impl Views {
         self.notice = None;
         self.drop_typed_address(cx);
         cx.notify();
-        match (action, entries.first().cloned()) {
-            (Action::Editor(id), _) => self.editor_target = id,
-            (action @ (Action::Paste | Action::Create(_)), target) => {
-                let parent = match target {
-                    Some(item) if item.is_dir => item.path,
-                    Some(item) => item.path.parent().unwrap().to_owned(),
-                    None => self.root.clone(),
+        let Some(item) = entries.first().cloned() else {
+            return self.apply_to_root(action, w, cx);
+        };
+        match action {
+            Action::Editor(id) => self.editor_target = id,
+            Action::Paste | Action::Create(_) => {
+                let parent = if item.is_dir {
+                    item.path
+                } else {
+                    item.path.parent().unwrap().to_owned()
                 };
                 if let Action::Create(is_dir) = action {
                     self.start_create(parent, is_dir, w, cx);
@@ -398,47 +428,35 @@ impl Views {
                     self.review_change(clip.entries, change, folders, w, cx);
                 }
             }
-            (Action::CopyTree, target) => self.copy_tree(
-                target.map_or_else(|| self.root.clone(), |item| item.path),
-                cx,
-            ),
-            (Action::Mode(mode), _) => self.set_mode(mode, cx),
-            (Action::Sort(column), _) => self.change_look(
+            Action::CopyTree => self.copy_tree(item.path, cx),
+            Action::Mode(mode) => self.set_mode(mode, cx),
+            Action::Sort(column) => self.change_look(
                 |look| {
                     look.descending &= look.sort == column;
                     look.sort = column;
                 },
                 cx,
             ),
-            (Action::Descending(descending), _) => {
+            Action::Descending(descending) => {
                 self.change_look(|look| look.descending = descending, cx)
             }
-            (Action::FoldersFirst, _) => {
+            Action::FoldersFirst => {
                 self.change_look(|look| look.folders_first = !look.folders_first, cx)
             }
-            (Action::Hidden, _) => self.toggle_hidden(cx),
-            (Action::Column(column), _) => self.change_look(|look| look.toggle(column), cx),
-            (Action::DefaultColumns, _) => {
-                self.change_look(|look| look.columns = Look::columns(), cx)
-            }
-            (Action::Filter, _) => self.open_filter(w, cx),
-            (Action::Properties, target) => {
-                let (path, is_dir) = target.map_or_else(
-                    || (self.root.clone(), true),
-                    |item| (item.path, item.is_dir),
-                );
-                self.show_properties(path, is_dir, w, cx);
-            }
-            (Action::Duplicate, Some(_)) => {
+            Action::Hidden => self.toggle_hidden(cx),
+            Action::Column(column) => self.change_look(|look| look.toggle(column), cx),
+            Action::DefaultColumns => self.change_look(|look| look.columns = Look::columns(), cx),
+            Action::Filter => self.open_filter(w, cx),
+            Action::Properties => self.show_properties(item.path, item.is_dir, w, cx),
+            Action::Duplicate => {
                 let entries = super::multi::roots(&entries);
                 self.change_entries(entries, Change::Duplicate, None, cx);
             }
-            (Action::Default(path), _) => self.open_external(path, cx),
-            (Action::Show(path), _) => cx.emit(ShowInFiles(path)),
-            (Action::Containing(path), _) => self.open_containing(path, cx),
-            (Action::SaveAs, _) => self.save_as(w, cx),
-            (_, None) => unreachable!("other commands need an entry"),
-            (action @ (Action::CopyPath | Action::CopyRelative | Action::CopyName), Some(_)) => {
+            Action::Default(path) => self.open_external(path, cx),
+            Action::Show(path) => cx.emit(ShowInFiles(path)),
+            Action::Containing(path) => self.open_containing(path, cx),
+            Action::SaveAs => self.save_as(w, cx),
+            Action::CopyPath | Action::CopyRelative | Action::CopyName => {
                 let paths: Option<Vec<_>> = entries
                     .iter()
                     .map(|item| {
@@ -460,7 +478,7 @@ impl Views {
                     None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
                 }
             }
-            (action @ (Action::Move | Action::Rename | Action::Trash), Some(_)) => {
+            Action::Move | Action::Rename | Action::Trash => {
                 use super::navigation::Operation;
                 let operation = match action {
                     Action::Move => Operation::Move,
@@ -469,10 +487,10 @@ impl Views {
                 };
                 self.ask_change(entries, operation, w, cx)
             }
-            (Action::Store(transfer), Some(_)) => Clip::store(&entries, transfer, cx),
-            (Action::Cd, Some(item)) => cx.emit(Cd(item.path)),
-            (Action::Related, Some(item)) => cx.emit(Related(item.path)),
-            (Action::Open, Some(item)) => {
+            Action::Store(transfer) => Clip::store(&entries, transfer, cx),
+            Action::Cd => cx.emit(Cd(item.path)),
+            Action::Related => cx.emit(Related(item.path)),
+            Action::Open => {
                 if item.is_dir {
                     self.navigate(item.path, cx)
                 } else if item.link {
@@ -481,7 +499,7 @@ impl Views {
                     self.open_file(item.path, cx)
                 }
             }
-            (action @ (Action::External | Action::Reveal), Some(item)) => {
+            Action::External | Action::Reveal => {
                 let mut path = item.path;
                 if matches!(action, Action::Reveal) {
                     path.pop();
@@ -489,6 +507,39 @@ impl Views {
                 self.open_external(path, cx);
             }
         }
+    }
+
+    fn apply_to_root(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
+        let path = self.root.clone();
+        if !matches!(
+            action,
+            Action::Store(_) | Action::Rename | Action::Duplicate | Action::Move | Action::Trash
+        ) {
+            let root = Entry {
+                inode: 0,
+                details: None,
+                path,
+                is_dir: true,
+                link: false,
+            };
+            return self.apply(action, Arc::from([root]), w, cx);
+        }
+        // These check the identity of the folder before they change it.
+        let job = cx.background_spawn(async move {
+            Entry::read(&path).map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let root = job.await;
+            let _ = this.update_in(cx, |v, w, cx| match root {
+                Ok(root) if root.path == v.root => v.apply(action, Arc::from([root]), w, cx),
+                Ok(_) => {}
+                Err(error) => {
+                    v.notice = Some(error);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Follow a link where it leads. Opening its target must not change the root.
@@ -603,6 +654,14 @@ impl Views {
         }
     }
 
+    /// The menu of the root, which has no row of its own.
+    pub(super) fn root_button(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        tool("Folder actions", crate::icon!("menu", 16.), ui)
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::root_menu))
+            .map(Self::by_key(cx, |v, at, _, cx| v.entry_menu(None, at, cx)))
+    }
+
     /// A button with an arrow that opens a menu below the pointer.
     pub(super) fn dropdown_button(
         &self,
@@ -667,10 +726,6 @@ impl Views {
             .flex_wrap()
             .gap(px(2.))
             .children(self.history_buttons(ui, cx))
-            .child(
-                tool(COPY_TREE, crate::icon!("folder-tree", 16.), ui)
-                    .on_click(cx.listener(|v, _, _, cx| v.copy_tree(v.root.clone(), cx))),
-            )
             .child(self.look_button(ui, cx))
             .child(self.dropdown_button(
                 target,
@@ -680,11 +735,6 @@ impl Views {
                 cx,
                 Self::editors,
             ))
-            .child(
-                tool("Create", crate::icon!("plus", 16.), ui)
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu))
-                    .map(Self::by_key(cx, |v, at, _, cx| v.entry_menu(None, at, cx))),
-            )
             .child(tool_if(
                 self.dirs.len() > 1,
                 "Collapse all folders",

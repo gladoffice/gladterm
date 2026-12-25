@@ -29,12 +29,12 @@ import {
   Folder,
   FolderCode,
   FolderOpen,
-  FolderTree,
   Zap,
   GitBranch,
   Bell,
   BellRing,
   ListCollapse,
+  Menu,
   PanelLeft,
   Wrench,
 } from 'lucide';
@@ -96,6 +96,9 @@ const messages = {
   openBash: t('Open Bash'),
   chatWithClaude: t('Chat with Claude Code'),
   chooseFolder: t('Choose project folder'),
+  folderActions: t('Folder actions'),
+  newFile: t('New demo file'),
+  copyTree: t('Copy file tree'),
   newFileName: t('New file name'),
   enterFileName: t('Enter a file name'),
   nameInUse: t('That name is already in use'),
@@ -346,8 +349,6 @@ const previews = [
               <Button label={t('Back')} icon={ArrowLeft} id="tree-back" />
               <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
               <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
-              <Button icon={FolderTree} label={t('Copy file tree')} id="copy-tree" />
-              <Button icon={Plus} label={t('New demo file')} id="create-file" />
               <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
             </div>
             <div class="tools path">
@@ -364,6 +365,7 @@ const previews = [
                 ~/atlas
               </button>
               <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
+              <Button icon={Menu} label={messages.folderActions} id="folder-actions" />
             </div>
             <Files locale={locale} />
             <div class="foot">

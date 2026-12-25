@@ -85,6 +85,40 @@ def choose(row, command, *, folder=False):
     wait("file menu closed", lambda: not opened())
 
 
+ROOT = [
+    "cd",
+    "external",
+    "reveal",
+    "path",
+    "name",
+    "tree",
+    "new",
+    "mkdir",
+    "cut",
+    "copy",
+    "paste",
+    "rename",
+    "duplicate",
+    "move",
+    "trash",
+    "properties",
+]
+
+
+def root_menu():
+    click(232, 143)  # Folder actions
+
+
+def choose_root(command, show=root_menu):
+    show()
+    x("sleep", 0.3)
+    # Paste can be off, and the arrow keys skip it. Count from the nearer end.
+    steps = ROOT.index(command) + 1
+    back = len(ROOT) - steps + 1
+    move = ["Down"] * steps if steps < back else ["Up"] * back
+    keys(*move, "Return")
+
+
 def copy_path(row, path):
     def copied():
         # The row can still show the old entry after a move or rename.
@@ -138,27 +172,71 @@ class FileBrowser(ProjectDesktop):
             click(370, 340)
 
     def test_blank_space_menu_targets_the_root_even_with_a_selection(self):
-        def blank(row):
-            x("mousemove", 114, 370, "click", 3, "mousemove", 510, 370)
-            wait("root menu", lambda: screen().getpixel((122, 378)) == classic.TOOLBAR)
-            click(142, 391 + row * 32 + (9 if row == 2 else 0))
+        def blank(command):
+            choose_root(command, lambda: x("mousemove", 114, 370, "click", 3))
 
         with self.project_window():
             choose(1, "copy")
-            blank(2)
+            blank("paste")
             copied = Path("main.rs")
             wait("pasted next to src", copied.exists)
             self.assertEqual(copied.read_bytes(), self.source.read_bytes())
-            blank(1)
+            blank("mkdir")
             paste("empty")
             keys("Return")
             wait("folder in the root", Path("empty").is_dir)
             address("empty")
             wait("empty folder", lambda: not file_visible(2))
-            blank(0)
+            blank("new")
             paste("example.txt")
             keys("Return")
             wait("file inside the empty folder", Path("empty/example.txt").is_file)
+            click(370, 340)
+
+    def test_folder_actions_change_the_root_and_follow_it(self):
+        root = Path.cwd()
+        parent = root.parent
+
+        def shows(path):
+            def copied():
+                choose_root("path")
+                sleep(0.1)
+                return clipboard() == str(path)
+
+            wait(f"root {path}", copied)
+
+        with self.project_window():
+            shows(root)
+            choose_root(
+                "name", lambda: x("mousemove", 232, 143, "click", 3)
+            )  # The right button opens it too.
+            wait("copied name", lambda: clipboard() == root.name)
+            # Keys without a selection never remove or copy the whole folder.
+            keys("Delete", "F2", "ctrl+x", "ctrl+c", "ctrl+d", "ctrl+m")
+            x("sleep", 0.5)
+            self.assertEqual(clipboard(), root.name)
+            self.assertEqual([p.name for p in parent.glob("*copy*")], [])
+            self.assertTrue(src_folder())
+            choose_root("duplicate")
+            copy = parent / f"{root.name} copy"
+            wait("copy beside the root", lambda: (copy / "src/main.rs").is_file())
+            address(str(copy))
+            shows(copy)
+            choose_root("rename")
+            x("sleep", 0.3)
+            paste("renamed")
+            keys("Return")
+            renamed = parent / "renamed"
+            wait("renamed root", renamed.is_dir)
+            shows(renamed)
+            choose_root("trash")
+            x("sleep", 0.3)
+            keys("Tab", "Return")
+            wait("root in Trash", lambda: not renamed.exists())
+            shows(parent)
+            self.assertTrue(root.is_dir())
+            address("/")
+            shows(Path("/"))
             click(370, 340)
 
     def test_clipped_addresses_follow_the_end_and_show_the_full_path_on_hover(self):
@@ -540,8 +618,8 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             new = Path.cwd() / "extra.rs"
             new.write_text("fn main() {}")
-            self.assertTrue(text_at((224, 135, 240, 151)), "visible refresh icon")
-            click(232, 143)
+            self.assertTrue(text_at((198, 135, 214, 151)), "visible refresh icon")
+            click(206, 143)
             wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
             copy_path(1, new)
             click(370, 340)
@@ -667,8 +745,7 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
-            click(200, 103)  # Create
-            keys("Down", "Down", "Return")  # New folder
+            choose_root("mkdir")
             paste("../outside")
             keys("Return")
             wait("invalid name in modal", dialog_error)

@@ -7,7 +7,7 @@ mod queue;
 use crate::feed::Review;
 use crate::history::{Agent, Held, Transcript};
 use crate::i18n::{msg, tr};
-use crate::platform::transcript::{Claude, Dialog, Phase, QueueBookmark, Request};
+use crate::platform::transcript::{Claude, Dialog, Phase, QueueBookmark};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, AppContext, Context, Task, Window};
@@ -29,6 +29,8 @@ pub(crate) const PROMPT_CHANGED: &str =
 const CONVERSATION_CHANGED: &str = "Conversation changed. Check the latest message before sending.";
 
 const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
+
+pub(crate) const OPEN_COMPOSER: &str = "Ctrl+Shift+E: open the composer.";
 
 const CHECK_PROMPT: &str = "F6: check the prompt or move to the end of a single line.";
 
@@ -598,8 +600,6 @@ pub(crate) struct Chat {
     pub question: Option<acp::Question>,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
-    /// Calls in the transcript that a dialog of Antigravity can ask about.
-    pub requests: Vec<Request>,
     /// The dialog of the program on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
     pub lookup: chat_view::Lookup,
@@ -656,7 +656,6 @@ impl Chat {
             question: None,
             details_open: false,
             original: Default::default(),
-            requests: Vec::new(),
             form: None,
             lookup: Default::default(),
             answered: None,
@@ -1069,7 +1068,7 @@ impl Client {
         {
             "Waiting for the app. Check its status with F6."
         } else if self.event_draft() != Some(true) {
-            "Ctrl+Shift+E: open the composer."
+            OPEN_COMPOSER
         } else if chat.sends_directly() {
             return None;
         } else {

@@ -761,6 +761,16 @@ impl Client {
             {
                 cx.notify()
             }
+            // Nothing takes this text while the user has hidden the composer.
+            _ if self.in_chat()
+                && self.event_draft() == Some(false)
+                && self.conversation.focus().is_focused(window)
+                && !(k.modifiers.control || k.modifiers.alt || k.modifiers.platform)
+                && (k.key_char.as_ref())
+                    .is_some_and(|text| !text.is_empty() && !text.contains(char::is_control)) =>
+            {
+                self.status(chat::OPEN_COMPOSER, cx)
+            }
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {
                 return self.terminal_key(e, window, cx);

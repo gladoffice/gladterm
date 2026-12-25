@@ -15,6 +15,7 @@ from flow import (
     chat_active,
     click,
     count,
+    screen,
     terminal_active,
     terminal_selected,
     wait,
@@ -86,7 +87,8 @@ def ask(kind):
     global dialog, row, checked
     dialog, row, checked = kind, 0, set()
     if kind == "command":
-        call = {"name": "run_command", "args": {"CommandLine": COMMAND}}
+        args = {"CommandLine": COMMAND, "WaitMsBeforeAsync": 5000, "toolSummary": "Count"}
+        call = {"name": "run_command", "args": args}
     else:
         question = {"question": "Which colors?", "options": ["Red", "Green"], "is_multi_select": True}
         call = {"name": "ask_question", "args": {"questions": [question]}}
@@ -203,14 +205,19 @@ def exercise(api):
         return target and target["program"] == "agy" and target["group"]
 
     def form():
-        """Only a form has a large area of this color above the composer."""
-        return count(classic.PANEL, FORM) > 30000
+        """Only a form has a large area of these colors above the composer."""
+        return any(count(c, FORM) > 30000 for c in (classic.PANEL, classic.PERMISSION))
 
     def send(text):
-        x("key", "ctrl+shift+e")
         x("type", text)
         x("key", "Return")
         wait(f"{text} in the program", lambda: notes("sent")[-1:] == [text])
+
+    def closed():
+        """The messages have the keys after a form. The shortcut returns them."""
+        wait("form closed", lambda: not form())
+        at_rest()
+        x("key", "ctrl+shift+e")
 
     with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
         wait("shell", terminal_active)
@@ -230,6 +237,17 @@ def exercise(api):
         at_rest()
         send("again")
 
+        # The shortcut hides the composer. Typed text goes nowhere and says so.
+        at_rest()
+        x("key", "ctrl+shift+e")
+        at_rest()
+        before = screen().tobytes()
+        x("type", "lost")
+        wait("hint to open the composer", lambda: screen().tobytes() != before)
+        assert notes("sent")[-1] == "again"
+        x("key", "ctrl+shift+e")
+        at_rest()
+
         # Nothing is chosen in advance, and Enter confirms the marked choice.
         send("command")
         wait("form of a command", form)
@@ -241,20 +259,20 @@ def exercise(api):
         x("key", "Return")
         wait("command allowed", lambda: notes("done") == ["Yes, run command"])
         assert notes("key")[before:] == ["\r"]
-        wait("form closed", lambda: not form())
+        closed()
 
         # Escape refuses with the last option.
         send("command")
         wait("form of a command", form)
         x("key", "Tab", "Escape")
         wait("command refused", lambda: notes("done")[1:] == ["No, cancel"])
-        wait("form closed", lambda: not form())
+        closed()
 
         send("colors")
         wait("form of a question", form)
         x("key", "Tab", "1", "2", "Return")
         wait("answer", lambda: notes("done")[2:] == [["Green", "Red"]])
-        wait("form closed", lambda: not form())
+        closed()
 
         # A dialog that differs from the transcript stays in the original.
         (work / "lie").touch()
@@ -286,7 +304,7 @@ def exercise(api):
         x("key", "F6")
         wait("Chat again", chat_active)
         sent = notes("sent")
-        x("key", "ctrl+shift+e")
+        at_rest()
         x("type", "blocked")
         x("key", "Return")
         x("sleep", "1.5")

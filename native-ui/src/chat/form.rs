@@ -120,6 +120,7 @@ pub struct Change {
 pub enum Records {
     Claude(Vec<claude::Call>),
     Codex(Vec<codex::Pending>),
+    Agy(Vec<claude::Call>),
 }
 
 impl Records {
@@ -127,6 +128,7 @@ impl Records {
         match self {
             Self::Claude(calls) => claude::parse(f, calls),
             Self::Codex(requests) => codex::parse(f, requests),
+            Self::Agy(calls) => agy::parse(f, calls),
         }
     }
 }

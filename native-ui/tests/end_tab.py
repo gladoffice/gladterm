@@ -14,7 +14,8 @@ from tests.test_daemon import visible
 
 def end_tab(wid, left, *up):
     x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
-    x("key", "End", "Up", *up, "Return")
+    # The menu needs a moment before it takes keys.
+    x("sleep", 0.5, "key", "End", "Up", *up, "Return")
     title(wid, "End session")
 
 

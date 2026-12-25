@@ -320,7 +320,8 @@ def no_detour(cli, agent, pane):
     result = HOME / "detour"
     rules(layout="deny", input="allow")
     # The shell still waits for the key after Escape.
-    x("key", "Return")
+    # A new prompt while the text is sent would refuse it.
+    x("key", "Return", "sleep", 1)
     line = f"{APP} terminal list; echo $? > {result}"
     code, _, err = agent.run(
         "cli", "--window", cli.window, "send-text", "--pane-id", pane, line

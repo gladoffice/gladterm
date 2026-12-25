@@ -28,6 +28,11 @@ impl Harness {
         Self::followed(program).or(agy.then_some(Self::Agy))
     }
 
+    /// An agent whose terminal can have a Chat, with or without our launcher.
+    pub fn find(program: &str) -> Option<Self> {
+        Self::lookup(program).or_else(|| Self::in_terminal(program))
+    }
+
     pub fn program(self) -> &'static str {
         match self {
             Self::Claude => "claude",

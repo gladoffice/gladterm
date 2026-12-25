@@ -356,7 +356,13 @@ impl Grid {
                     window.paint_quad(fill(area, rgb(bg)));
                 }
                 let fg = theme.resolve(*fg, slots[0]);
-                let (fg, faint) = contrast.ink(text, fg, bg, flags & 16 != 0);
+                let faint = flags & 16 != 0;
+                let (fg, faint) =
+                    if slots[1] == Some(17) && pictures::behind(frame, row, *x, *width) {
+                        (fg, faint)
+                    } else {
+                        contrast.ink(text, fg, bg, faint)
+                    };
                 let mut fg = rgb(fg);
                 if faint {
                     fg.a = 1. - f32::from(contrast::FAINT) / 255.;

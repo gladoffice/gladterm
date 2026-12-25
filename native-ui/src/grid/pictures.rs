@@ -344,6 +344,21 @@ pub(super) fn valid(p: &Placement, frame: &Frame) -> bool {
         && view.part[3] > 0.
 }
 
+/// Whether a picture lies below these cells, so that their background is not
+/// the one of the theme.
+pub(super) fn behind(frame: &Frame, row: usize, start: usize, width: usize) -> bool {
+    frame.terminal.images.iter().any(|p| {
+        let [x, y, w, h] = p.view().area;
+        let (left, top) = (p.x as f32 + x, p.y as f32 + y);
+        p.z < 0
+            && valid(p, frame)
+            && left < (start + width) as f32
+            && left + w > start as f32
+            && top < (row + 1) as f32
+            && top + h > row as f32
+    })
+}
+
 impl Grid {
     /// Returns when a visible animation shows its next frame.
     pub(super) fn paint_pictures(

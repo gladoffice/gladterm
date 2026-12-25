@@ -47,6 +47,7 @@ def exercise(cli):
             x("sleep", 0.4)
             keys("ctrl+l")
         x("sleep", 0.8)  # The service lists its sessions.
+        at_rest()
 
     def choose(line, *names):
         open_menu(line)
@@ -213,7 +214,7 @@ def exercise(cli):
         shows("file", long / name, "fixed")
     open_menu(None)
     capture("project-long-paths")
-    ends = [(405, y - 8, 446, y + 8) for y in (358, 390)]
+    ends = [(345, y - 8, 386, y + 8) for y in (363, 395)]
     assert all(text_at(end) for end in ends)
     first, second = (screen().crop(end).tobytes() for end in ends)
     assert first != second, "the ends of long paths are cut"

@@ -942,10 +942,7 @@ impl Client {
                 gpui::StyledText::new(text).with_highlights(colors)
             })
             .collect();
-        if let Some(p) = &chat.review
-            && !watching
-            && self.frame.exit.is_none()
-        {
+        if let Some(p) = self.permission_request() {
             root = root.child(
                 div()
                     .flex_none()

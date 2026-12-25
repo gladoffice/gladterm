@@ -532,7 +532,7 @@ impl Conversation {
                 let copy = format!("{} · {}", tr("Copy"), tr("Session ID"));
                 fact(2, crate::icon!("bot", 15.), agent).when(!session.is_empty(), |s| {
                     s.child(
-                        crate::button::button("copy-session-id", copy)
+                        crate::button::stop(crate::button::button("copy-session-id", copy), cx)
                             .p_1()
                             .rounded_md()
                             .hover(|s| s.bg(rgb(ui.hover)))

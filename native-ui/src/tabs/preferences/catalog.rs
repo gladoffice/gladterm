@@ -157,6 +157,9 @@ impl Section {
                 }
                 About => {}
                 FileIcons => order.extend([FileIcons, IconActions].map(|id| (id, i))),
+                ScreenshotFolder => {
+                    order.extend([ScreenshotFolder, ScreenshotReset].map(|id| (id, i)))
+                }
                 _ => order.push((c, i)),
             }
         }

@@ -11,7 +11,19 @@ use crate::{
     theme::{Preferences, Theme, UiColors},
     worker::{acp, profile::Detector},
 };
-use gpui::{Context, Div, FontWeight, MouseButton, accesskit::Live, div, prelude::*, px, rgb};
+use gpui::{
+    Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, ScrollHandle,
+    Window, accesskit::Live, div, prelude::*, px, rgb,
+};
+
+/// The keyboard in the card of one request. It gets there only by the command
+/// of the user. The card of another request starts without it.
+pub(crate) struct PermissionKeys {
+    request: u64,
+    /// Reject and Allow once.
+    buttons: [FocusHandle; 2],
+    scroll: ScrollHandle,
+}
 
 /// A request for a permission looks the same from every program.
 pub(super) fn permission_colors(ui: UiColors) -> UiColors {
@@ -406,6 +418,96 @@ impl Client {
             .whitespace_normal()
     }
 
+    /// The request that Chat shows as a card.
+    pub(crate) fn permission_request(&self) -> Option<&acp::Review> {
+        let review = self.chat.as_ref()?.review.as_ref()?;
+        (self.in_chat() && !self.view.watching() && self.frame.exit.is_none()).then_some(review)
+    }
+
+    /// Move the keyboard to Reject, or back to the composer.
+    pub(crate) fn focus_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(request) = self.permission_request().map(|p| p.key) else {
+            return;
+        };
+        if self.permission_focused(w) {
+            return self.conversation.focus_input(w, cx);
+        }
+        let keys = PermissionKeys {
+            request,
+            buttons: [cx.focus_handle(), cx.focus_handle()],
+            scroll: ScrollHandle::new(),
+        };
+        w.focus(&keys.buttons[0], cx);
+        self.chat.as_mut().unwrap().keys = Some(keys);
+        cx.notify();
+    }
+
+    fn permission_focused(&self, w: &Window) -> bool {
+        let keys = self.chat.as_ref().and_then(|chat| chat.keys.as_ref());
+        keys.is_some_and(|keys| keys.buttons.iter().any(|b| b.is_focused(w)))
+    }
+
+    /// Take the keyboard from a request that is gone. Keys still on their way
+    /// were meant for it, not for a draft or the next request.
+    pub(super) fn sync_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.permission_request().map(|p| p.key);
+        let keys = self.chat.as_ref().and_then(|chat| chat.keys.as_ref());
+        if keys.is_some_and(|keys| Some(keys.request) != shown) {
+            self.leave_permission(w, cx);
+        }
+    }
+
+    fn leave_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.permission_focused(w) {
+            w.focus(&self.conversation.focus().clone(), cx);
+        }
+        if let Some(chat) = &mut self.chat {
+            chat.keys = None;
+        }
+        cx.notify();
+    }
+
+    /// GPUI presses the focused button when Enter or Space is released.
+    fn permission_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let allows = self.permission_request().is_some_and(|p| p.can_allow);
+        let Some(keys) = self.chat.as_ref().and_then(|chat| chat.keys.as_ref()) else {
+            return;
+        };
+        let modifiers = e.keystroke.modifiers;
+        let plain = modifiers == Modifiers::default();
+        let allow = keys.buttons[1].is_focused(w);
+        let next = match e.keystroke.key.as_str() {
+            "enter" | "space" if plain && !e.is_held => return,
+            // The key was pressed for something else.
+            "enter" | "space" => allow,
+            "left" | "up" if plain => false,
+            "right" | "down" if plain => true,
+            "tab" if plain || modifiers == Modifiers::shift() => !allow,
+            "pageup" | "pagedown" if plain => {
+                let page = keys.scroll.bounds().size.height * 0.9;
+                let page = if e.keystroke.key == "pageup" {
+                    page
+                } else {
+                    -page
+                };
+                let mut offset = keys.scroll.offset();
+                offset.y = (offset.y + page).clamp(-keys.scroll.max_offset().y, px(0.));
+                keys.scroll.set_offset(offset);
+                allow
+            }
+            "escape" if plain => {
+                self.conversation.focus_input(w, cx);
+                cx.notify();
+                return cx.stop_propagation();
+            }
+            _ => return,
+        };
+        let button = keys.buttons[usize::from(next && allows)].clone();
+        w.focus(&button, cx);
+        cx.notify();
+        cx.stop_propagation();
+    }
+
     pub(super) fn permission_panel(
         &self,
         p: &acp::Review,
@@ -413,8 +515,13 @@ impl Client {
     ) -> gpui::Stateful<Div> {
         let key = p.key;
         let ui = permission_colors(Theme::get(cx).ui());
+        let keys = self.chat.as_ref().and_then(|chat| chat.keys.as_ref());
+        let keys = keys.filter(|keys| keys.request == key);
         let control = |label, allow| {
             action(cx, label)
+                .when_some(keys, |button, keys| {
+                    crate::button::first_stop(button, &keys.buttons[usize::from(allow)], cx)
+                })
                 .text_color(rgb(if allow { ui.on_accent } else { 0xf5c1a0 }))
                 .bg(rgb(if allow { ui.accent } else { ui.control }))
                 .hover(|s| {
@@ -430,6 +537,7 @@ impl Client {
                             .is_some_and(|p| p.key == key)
                     {
                         client.acp_command(acp::Command::Decide { key, allow }, w, cx);
+                        client.leave_permission(w, cx);
                     }
                 }))
         };
@@ -472,10 +580,17 @@ impl Client {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
-            .child(crate::scrollbar::Reading(details))
+            .child(match keys {
+                Some(keys) => details
+                    .track_scroll(&keys.scroll)
+                    .child(crate::scrollbar::always(&keys.scroll, cx))
+                    .into_any_element(),
+                None => crate::scrollbar::Reading(details).into_any_element(),
+            })
             .child(
                 div()
                     .id(("decide", key))
+                    .capture_key_down(cx.listener(Self::permission_key))
                     .flex()
                     .justify_end()
                     .items_center()

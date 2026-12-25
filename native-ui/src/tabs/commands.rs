@@ -275,7 +275,9 @@ impl Tabs {
                 return Some("Open a text file in the Editor first");
             }
             Permission => {
-                return (!self.question_open()).then_some("No agent is asking for permission.");
+                let asked = page.is_some_and(|p| p.permission_request().is_some());
+                return (!asked && !self.question_open())
+                    .then_some("No agent is asking for permission.");
             }
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>

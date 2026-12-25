@@ -1019,11 +1019,19 @@ impl SessionRow {
         } else {
             description
         };
+        let mut spoken = if narrow {
+            detail.clone()
+        } else {
+            format!("{} · {status} · {detail}", tr(action))
+        };
+        if draft {
+            spoken = format!("{spoken} · {}", tr("Draft"));
+        }
         div()
             .id(("session-row", id))
             .role(Role::ListItem)
             .aria_label(title.clone())
-            .aria_description(detail.clone())
+            .aria_description(spoken)
             .aria_selected(selected)
             .when(selected && !menu_open, |s| s.aria_active_descendant())
             .flex()

@@ -88,11 +88,13 @@ impl Device {
             writable: false,
             pending: false,
             draft: cx.new(|cx| {
-                Draft::terminal_field(
+                let mut field = Draft::terminal_field(
                     tr("Send text"),
                     tr("Type one line, then press Enter separately."),
                     cx,
-                )
+                );
+                field.focus = field.focus.tab_stop(true);
+                field
             }),
             notice: None,
         }
@@ -249,7 +251,7 @@ impl Render for Device {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
         let button = |label: &'static str, id: gpui::ElementId| {
-            crate::button::button(id, tr(label))
+            crate::button::stop(crate::button::button(id, tr(label)), cx)
                 .px_3()
                 .py_1()
                 .rounded_md()

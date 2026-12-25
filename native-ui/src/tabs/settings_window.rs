@@ -292,6 +292,13 @@ impl Tabs {
                             sections: Default::default(),
                         };
                         open(&mut s, w, cx);
+                        // A pressed button can disappear with its row or page.
+                        cx.on_focus_lost(w, |s, w, cx| {
+                            if s.dialog.is_none() && w.is_window_active() {
+                                w.focus(&s.focus, cx);
+                            }
+                        })
+                        .detach();
                         s
                     })
                 },

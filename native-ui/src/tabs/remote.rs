@@ -103,6 +103,7 @@ impl Hosts {
             cx.new(|cx| {
                 let mut field = Draft::terminal_field("SSH", tr(placeholder), cx);
                 field.set_text(text, cx);
+                field.focus = field.focus.tab_stop(true);
                 field
             })
         };
@@ -216,7 +217,7 @@ impl Hosts {
                 .text_color(rgb(ui.muted))
         };
         let button = |label| {
-            super::picker::button(ui, label)
+            crate::button::stop(super::picker::button(ui, label), cx)
                 .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
         };
         let share = button("Share this computer")
@@ -312,7 +313,11 @@ impl Hosts {
                         button("Forget")
                             .aria_description(host.target.clone())
                             .text_color(rgb(ui.error))
-                            .on_click(cx.listener(move |tabs, _, _, cx| tabs.forget_host(i, cx))),
+                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                                tabs.forget_host(i, cx);
+                                // The next host must not take a second press.
+                                w.focus(&tabs.focus, cx);
+                            })),
                     )
                     .child(
                         button("Edit")
@@ -422,10 +427,22 @@ impl SettingsWindow {
             return;
         }
         let key = &event.keystroke;
+        if key.key == "tab"
+            && (key.modifiers == Modifiers::default() || key.modifiers == Modifiers::shift())
+        {
+            crate::button::step(key.modifiers.shift, window, cx);
+            let socket = hosts.socket.clone();
+            if socket.read(cx).focus.is_focused(window) {
+                socket.update(cx, |d, cx| d.edit(TextEdit::SelectAll, window, cx));
+            }
+            return cx.stop_propagation();
+        }
         if key.modifiers != Modifiers::default() {
             return;
         }
         let target = &hosts.target.read(cx).focus;
+        let in_socket = hosts.socket.read(cx).focus.is_focused(window);
+        let on_button = !in_socket && !target.is_focused(window);
         match key.key.as_str() {
             "escape" if hosts.pairing.is_some() => {
                 self.hosts.pairing = None;
@@ -434,15 +451,18 @@ impl SettingsWindow {
             }
             "escape" => self.close(window, cx),
             _ if hosts.pairing.is_some() => return,
-            "tab" | "enter" if target.is_focused(window) => {
+            "enter" if target.is_focused(window) => {
                 let focus = hosts.socket.read(cx).focus.clone();
                 window.focus(&focus, cx);
                 hosts
                     .socket
                     .update(cx, |d, cx| d.edit(TextEdit::SelectAll, window, cx));
             }
-            "tab" => window.focus(&target.clone(), cx),
-            "enter" if !event.is_held => self.dial_host(None, window, cx),
+            // A focused button takes its own press, but not one that began before.
+            "enter" | "space" if event.is_held && on_button => {}
+            "enter" if !event.is_held && (in_socket || self.focus.is_focused(window)) => {
+                self.dial_host(None, window, cx)
+            }
             _ => return,
         };
         cx.stop_propagation();

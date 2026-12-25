@@ -7,6 +7,7 @@ mod editor;
 mod form;
 mod layout;
 mod original;
+pub(crate) use adapter::PermissionKeys;
 pub(crate) use form::{FormView, Lookup};
 pub(crate) use original::OriginalPrompt;
 mod paint;

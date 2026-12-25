@@ -144,7 +144,7 @@ For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7`
 
 ### Answer questions and permission requests in Chat
 
-When Claude Code or Codex asks a question, wants a plan approved or requests a permission, Chat shows its dialog as a form above your draft. This works in local sessions from the launcher and in an agent that you started in a shell. Questions of [Antigravity](#antigravity-in-its-terminal) and its approval of a command or a new file appear in the same way. Click a choice or press **Tab** in an empty composer to reach the form.
+When Claude Code or Codex asks a question, wants a plan approved or requests a permission, Chat shows its dialog as a form above your draft. This works in local sessions from the launcher and in an agent that you started in a shell. Questions of [Antigravity](#antigravity-in-its-terminal) and its approval of a command or a new file appear in the same way. Click a choice or press **Tab** in the composer to reach the form. A draft stays as it is. If a completion is shown, **Tab** accepts it first.
 
 | Key | In the form |
 | --- | --- |

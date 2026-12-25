@@ -479,6 +479,7 @@ impl Client {
 
     /// Follow the dialog after a new frame or a new state of the session.
     pub(crate) fn sync_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.sync_permission(w, cx);
         if self
             .chat
             .as_ref()

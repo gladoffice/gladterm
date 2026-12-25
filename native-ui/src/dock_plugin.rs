@@ -238,7 +238,7 @@ impl Render for PluginView {
                     .child(
                         div()
                             .text_color(rgb(ui.error))
-                            .child("Check your Lua file, then click Reload."),
+                            .child(tr("Check your Lua file, then click Reload.")),
                     )
                     .child(message.clone());
             }
@@ -350,7 +350,7 @@ impl Render for PluginView {
                             .child(if self.busy {
                                 tr("Loading…")
                             } else {
-                                "Local Lua view"
+                                tr("Local Lua view")
                             }),
                     )
                     .child(

@@ -636,7 +636,7 @@ impl Chat {
                 program: "gladterm-acp".into(),
                 detector: Detector::Acp(name.into()),
             }
-        } else if let Some(h) = Harness::in_terminal(name) {
+        } else if let Some(h) = Harness::find(name) {
             Profile::native(h)
         } else {
             // Metadata is loaded off the UI thread, once per ChatView activation.
@@ -1616,6 +1616,14 @@ pub(super) mod tests {
             assert_eq!(conversation.activity(), State::Ready);
             conversation.permission = true;
             assert_eq!(conversation.activity(), State::Approval);
+        }
+    }
+
+    #[test]
+    fn every_agent_with_a_launcher_has_a_chat() {
+        for agent in [Harness::Claude, Harness::Codex, Harness::OpenCode] {
+            let chat = Chat::new(agent.program(), None).unwrap();
+            assert_eq!(chat.harness.detector, Detector::Native(agent));
         }
     }
 

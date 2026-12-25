@@ -548,7 +548,9 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
             return Err(exec(&mut original).into());
         };
         helper.env("GLADTERM_EVENT_DIR", dir);
-        return run_on(helper, Path::new(&tty));
+        // The tab already shows this terminal, so the program alone needs it too.
+        let tty = Path::new(&tty);
+        return run_on(helper, tty).or_else(|_| run_on(original, tty));
     }
     let codex_flags = name == "codex" && flags.first().is_some_and(|s| s == "--");
     let native = codex_flags || flags.is_empty() && matches!(name.as_str(), "claude" | "codex");
@@ -617,7 +619,8 @@ fn claim_inline(reader: &str, cwd: &Path) -> Result<(String, Option<String>)> {
     Ok((dir.to_owned(), reply["tty"].as_str().map(str::to_owned)))
 }
 
-/// Run a program on another terminal and end with its exit code.
+/// Run a program on another terminal and end with its exit code. This only
+/// returns if the program cannot start.
 #[cfg(unix)]
 fn run_on(mut helper: Command, tty: &Path) -> Result<()> {
     use rustix_openpty::rustix::process;

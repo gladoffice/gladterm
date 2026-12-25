@@ -90,11 +90,11 @@ class GridModes(Desktop):
         self.start(
             "sh",
             "-ec",
-            r"""printf '\033[?25l\033[38;2;232;61;71m\033[4:2m    \r\n\033[4:3m    \r\n\033[4:4m \033[1m   \r\n\033[4:5m    \033[m'
+            r"""printf '\033[?25l\033[38;2;255;115;125m\033[4:2m    \r\n\033[4:3m    \r\n\033[4:4m \033[1m   \r\n\033[4:5m    \033[m'
             exec cat >/dev/null""",
         )
         with self.window():
-            red = (232, 61, 71)
+            red = classic.RED
             wait("double underline", lambda: screen().getpixel((20, 78)) == red)
             image = screen()
 

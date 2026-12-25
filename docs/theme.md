@@ -158,6 +158,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "use_scheme_background": true,
   "cursor_shape": "solid_block",
   "always_blink": false,
+  "minimum_contrast": "4.5",
   "right_click_copy_paste": false,
   "ctrl_v_paste": false,
   "ctrl_c_copy": false,
@@ -251,7 +252,23 @@ Use the same sections (`ui`, `terminal`, `editor`, or any combination) in both `
 
 ## Which terminal colors change
 
-The client applies your colors when drawing the grid. It preserves explicit RGB colors, palette indices 16–255 and colors the application sets through OSC. Queries for default colors through OSC still return the host defaults. A program that chooses a light or dark background based on those values may pick a different background from your local preference. Chat input checks and plugins still read the original frame.
+The client applies your colors when drawing the grid. It preserves explicit RGB colors, palette indices 16–255 and colors the application sets through OSC. Chat input checks and plugins still read the original frame.
+
+### Programs follow your theme
+
+Programs can ask for the terminal's colors with OSC 4 (colors 0–15), 10, 11 and 12. They get those of the window that controls the session, so a program that picks its own light or dark theme matches yours. A new session starts with the colors of the last window in control, even when a script creates it. Before any window connects, the service answers with its own dark colors.
+
+`CSI ? 996 n` asks whether the terminal is dark (`CSI ? 997 ; 1 n`) or light (`CSI ? 997 ; 2 n`). A program that sets private mode 2031 gets the same report whenever that changes. The answer follows from the background color in OSC 11. A program that only asks at its start keeps its theme until you restart it.
+
+This needs a current window and a current service. An older service keeps answering with its dark colors, and so does the experimental Ghostty backend.
+
+### Minimum contrast
+
+Some programs write light gray text even on a light background. **Settings → Terminal → Minimum contrast** makes such text darker, or lighter on a dark background, until it reaches the chosen [contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio). Choose **3**, **4.5** (default), **7** or **Off**. Text that is readable already keeps its exact color. Faint text needs two thirds of the ratio, so it still looks weaker.
+
+Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, and so does text in the color of its background, which is hidden on purpose. Only the picture changes, in the window and in screenshots. Copied text, plugins and `gladterm terminal read` get the original.
+
+### Limits of older services
 
 Older services and the experimental Ghostty backend may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the default Alacritty backend on the host. You can change colors without ending active sessions.
 

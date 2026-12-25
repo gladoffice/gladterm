@@ -16,7 +16,7 @@ pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, exchange, lost_reply, note_active, runtime_dir, stream,
 };
-pub use conversation::{Conversation, Note, plain_program};
+pub use conversation::{Conversation, Note, REQUESTS, plain_program};
 #[cfg(windows)]
 pub use platform::{
     ELEVATED_CODE, batch, find_program, ignore_interrupts, keep_handles, program_command,

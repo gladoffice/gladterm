@@ -1656,10 +1656,11 @@
   "Inputs and filters were reset.": "已重置輸入和篩選條件。",
   "Change this answer": "修改此回答",
   "Choose an answer first.": "請先選擇一個回答。",
+  "{} did not react as expected. Check the original prompt.": "{}的反應與預期不符。請檢視原始輸入。",
   "Confirm": "確認",
   "Next": "下一步",
   "Plan approval": "計劃審批",
-  "Question from Claude": "Claude的提問",
+  "Question from {}": "{}的提問",
   "Questions": "問題",
   "Submit": "提交",
   "The original prompt already has typed text. Answer it there.": "原始輸入中已有文字。請在那裡回答。",
@@ -1699,8 +1700,6 @@
   "Question": "提問",
   "Request changed. Check Chat before trying again.": "請求已變更。請先檢視對話再重試。",
   "Waiting for the OpenCode service…": "正在等待OpenCode服務…",
-  "The app did not react as expected. Check the original prompt.": "應用的反應與預期不符。請檢視原始輸入。",
-  "Question from Antigravity": "Antigravity的提問",
   "To write your own answer, use the original prompt.": "要填寫自己的答案，請使用原始輸入。",
   "No conversation to show here yet. Send a message in Terminal first.": "這裡還沒有可顯示的對話。請先在終端中傳送一條訊息。"
 }

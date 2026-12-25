@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Starts every option that also allows later calls.
-pub const ALWAYS: &str = "Yes, and always allow ";
+const ALWAYS: &str = "Yes, and always allow ";
 /// The option that opens a field for text. Nobody tested that field, so it is
 /// only the row below the options.
 const WRITE_IN: &str = "Write-in...";
@@ -85,12 +85,17 @@ fn options<'a>(rows: &'a [Line<'a>]) -> Option<(&'a [Line<'a>], Vec<String>, usi
 fn permission(title: &str, question: String, labels: Vec<String>, cursor: usize) -> Option<Form> {
     // Never offer more than the dialog, and nothing that cannot be read.
     check_paste(&question, true).ok()?;
+    let options = labels.into_iter().map(|label| Choice {
+        lasting: label.starts_with(ALWAYS),
+        ..choice(label)
+    });
     Some(Form {
         title: title.to_owned(),
         question,
-        options: labels.into_iter().map(choice).collect(),
+        options: options.collect(),
         cursor,
-        ..Form::new(Kind::Permission)
+        kind: Kind::Permission,
+        ..Form::default()
     })
 }
 
@@ -178,11 +183,14 @@ fn ask(rows: &[Line], hints: &str, questions: &[Question]) -> Option<Form> {
     let (at, count) = place.split_once('/')?;
     let (at, count) = (at.parse::<usize>().ok()?, count.parse::<usize>().ok()?);
     let question = questions.get(at.checked_sub(1)?)?;
-    let mut form = Form::new(if question.several {
-        Kind::Multiple
-    } else {
-        Kind::Single
-    });
+    let mut form = Form {
+        kind: if question.several {
+            Kind::Multiple
+        } else {
+            Kind::Single
+        },
+        ..Form::default()
+    };
     // Every hint must be known, because each one can change what a key does.
     let mut confirms = false;
     for hint in hints.split(" · ") {

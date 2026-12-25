@@ -7,7 +7,7 @@ mod editor;
 mod form;
 mod layout;
 mod original;
-pub(crate) use form::FormView;
+pub(crate) use form::{FormView, Lookup};
 pub(crate) use original::OriginalPrompt;
 mod paint;
 mod sections;

@@ -600,8 +600,9 @@ pub(crate) struct Chat {
     pub original: chat_view::OriginalPrompt,
     /// Calls in the transcript that a dialog of Antigravity can ask about.
     pub requests: Vec<Request>,
-    /// The dialog on screen as a form.
+    /// The dialog of the program on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
+    pub lookup: chat_view::Lookup,
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
     pub sending: bool,
@@ -657,6 +658,7 @@ impl Chat {
             original: Default::default(),
             requests: Vec::new(),
             form: None,
+            lookup: Default::default(),
             answered: None,
             sending: false,
             starting: None,

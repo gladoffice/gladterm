@@ -7,6 +7,7 @@ use super::{
     log::Revision,
     process::started_at,
 };
+use crate::chat::form::claude::Call;
 use crate::i18n::tr;
 use crate::worker::{calls, notice, profile::Harness, summary};
 #[cfg(test)]
@@ -429,6 +430,55 @@ fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, Stri
     (!text.trim().is_empty()).then_some((path, text))
 }
 
+/// The tool calls of this process that have no result yet. They include those
+/// that wait for a permission.
+pub(crate) fn pending(group: u32) -> Vec<Call> {
+    Claude::locate(group).map_or_else(Vec::new, |claude| read_pending(&claude.log))
+}
+
+fn read_pending(log: &Path) -> Vec<Call> {
+    /// Subagents at work at the same time are few.
+    const AGENTS: usize = 16;
+    let mut logs = vec![log.to_owned()];
+    let folder = std::fs::read_dir(log.with_extension("").join("subagents"));
+    let mut agents: Vec<_> = folder
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|e| e == "jsonl"))
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .collect();
+    agents.sort();
+    logs.extend(agents.into_iter().rev().take(AGENTS).map(|(_, path)| path));
+    let mut calls = Vec::new();
+    for log in logs {
+        let mut open: Vec<Call> = Vec::new();
+        // Both kinds of rows contain this part.
+        let read = tail(&log, &mut 0, "\"tool_", |row| {
+            let blocks = row["message"]["content"].as_array();
+            for block in blocks.into_iter().flatten() {
+                if block["type"] == "tool_result" {
+                    open.retain(|call| block["tool_use_id"] != call.id.as_str());
+                }
+                if block["type"] == "tool_use"
+                    && let (Some(id), Some(name)) = (block["id"].as_str(), block["name"].as_str())
+                {
+                    open.push(Call {
+                        id: id.to_owned(),
+                        name: name.to_owned(),
+                        input: block["input"].clone(),
+                        folder: row["cwd"].as_str().unwrap_or_default().to_owned(),
+                    });
+                }
+            }
+        });
+        if read.is_ok() {
+            calls.append(&mut open);
+        }
+    }
+    calls
+}
+
 fn names_session(name: &str, session: &str) -> bool {
     !session.is_empty() && name.ends_with(&format!("-of-{session}.md"))
 }
@@ -733,6 +783,37 @@ mod tests {
         assert_eq!(step("remove", Some("two")), ["two"]);
         assert_eq!(step("remove", Some("unknown")), ["two"]);
         assert!(step("popAll", Some("two")).is_empty());
+    }
+
+    #[test]
+    fn a_call_waits_until_its_result() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let agents = home.path().join("f00/subagents");
+        std::fs::create_dir_all(&agents).unwrap();
+        let write = |path: &Path, ids: &[&str], done: &str| {
+            let calls: Vec<_> = ids
+                .iter()
+                .map(|id| {
+                    serde_json::json!({"type":"tool_use","id":id,"name":"Bash",
+                        "input":{"command":id}})
+                })
+                .collect();
+            let rows = [
+                serde_json::json!({"cwd":"/work","message":{"content":calls}}),
+                serde_json::json!({"message":{"content":[
+                    {"type":"tool_result","tool_use_id":done}]}}),
+            ];
+            std::fs::write(path, rows.map(|row| format!("{row}\n")).concat()).unwrap();
+        };
+        write(&log, &["one", "two"], "one");
+        write(&agents.join("agent-a.jsonl"), &["three"], "other");
+        std::fs::write(agents.join("agent-a.meta.json"), "{}").unwrap();
+        let calls = read_pending(&log);
+        let ids: Vec<_> = calls.iter().map(|call| call.id.as_str()).collect();
+        assert_eq!(ids, ["two", "three"]);
+        assert_eq!(calls[0].input["command"], "two");
+        assert_eq!(calls[0].folder, "/work");
     }
 
     #[test]

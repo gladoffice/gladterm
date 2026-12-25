@@ -14,7 +14,8 @@ fn page(kind: Kind, title: &str, question: &str) -> Form {
     Form {
         title: title.into(),
         question: question.into(),
-        ..Form::new(kind)
+        kind,
+        ..Form::default()
     }
 }
 
@@ -22,7 +23,7 @@ fn choice(label: &str, detail: &str) -> Choice {
     Choice {
         label: label.into(),
         detail: detail.into(),
-        checked: false,
+        ..Choice::default()
     }
 }
 
@@ -47,8 +48,8 @@ fn pages(question: &acp::Question) -> Vec<Form> {
             let mut form = page(kind, title.map_or("", |title| title), &field.text);
             let options = field.options.iter();
             form.options = options.map(|o| choice(&o.label, &o.detail)).collect();
-            form.takes_text = field.custom;
             if field.custom {
+                form.own = Own::Needed;
                 form.options.push(choice(tr("Type your answer"), ""));
             }
             form

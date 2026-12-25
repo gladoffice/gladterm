@@ -21,6 +21,7 @@
 4 native-ui/tests/run.sh native-ui/tests/grid_modes.py
 1 native-ui/tests/run.sh native-ui/tests/grid_reuse.py
 2 native-ui/tests/run.sh native-ui/tests/terminal_locations.py
+30 native-ui/tests/run.sh native-ui/tests/chat_forms.py
 3 native-ui/tests/run.sh native-ui/tests/chat_links.py
 2 native-ui/tests/run.sh native-ui/tests/chat_table.py
 7 native-ui/tests/run.sh native-ui/tests/ime_paste.py

@@ -31,6 +31,9 @@ BORDER = mix(PANEL, TEXT, 14)
 SELECTED = mix(PANEL, ACCENT, 20)
 HOVER = mix(PANEL, ACCENT, 13)
 
+# A request for a permission has its own colors in Chat.
+PERMISSION = (36, 31, 32)
+
 # The GladTerm terminal and editor are independent of the window colors.
 TERMINAL = (17, 21, 31)
 RED = (255, 115, 125)

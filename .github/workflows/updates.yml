@@ -6,6 +6,7 @@ on:
   push:
     branches: ['**']
     paths:
+      - .github/apt.sh
       - .github/workflows/updates.yml
       - native-ui/src/platform/install.rs
       - packaging/homebrew/gladterm.rb.in
@@ -38,8 +39,7 @@ jobs:
           persist-credentials: false
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          .github/apt.sh \
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev dpkg-dev rpm squashfs-tools \
             pacman-package-manager makepkg fakeroot libarchive-tools zstd gettext
@@ -119,8 +119,7 @@ jobs:
           path: files
       - name: Install, update and remove the Cask
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick desktop-file-utils \
+          .github/apt.sh xvfb xdotool imagemagick desktop-file-utils \
             mesa-vulkan-drivers libxkbcommon-x11-0 fonts-dejavu-core
           mkdir pictures
           tests/linux-homebrew.sh files pictures

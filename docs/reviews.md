@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Commits and window tests that no entry covered
+
+| | |
+|---|---|
+| Code read | All commits from dev.8 to `51f9315e` were compared with this log by script. Read: `d6dbc747`, `51a3255c`, `9808c98e`, `036a91bf`, `a589c6f3`, `eb017d55`, the conflicts in the merges `b9e2c003`, `5ef3ce17` and `2e990e88`, the window tests in `f17ed23e`, `1b943828`, `537ad7a0`, `084b94ac`, `fa9c7253`, `cb885cad`, `e345da9d` and `77ef299c`, and the test changes from `6f88b6c1` to `f17ed23e` as one diff. Then the fixes `43b890bf` and `e0f9d969` |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Recorded conversations, the end of `cli_git.py`, and parts of the stand-in programs in `chat_forms.py`, `agy_chat.py` and `opencode_chat.py` |
+| Findings | No P0 or P1, 6 P2, read from the code. Three checks in window tests could not fail, because the clipboard already held the expected text. Three window tests were in no list for GitHub. Three workflows call apt without the new time limit, and a Zig chosen with `ZIG` misses the correction for Windows ARM64 |
+| Outcome | Fixed and checked again, and the changed tests passed on Linux. `bars.py` joins the list with the branch that repairs it |
+
 ### 2026-12-25 · libghostty as the default terminal engine
 
 | | |

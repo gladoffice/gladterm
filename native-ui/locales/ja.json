@@ -1155,7 +1155,7 @@
   "Show in Files pane": "ファイルペインで表示",
   "Show large icons and previews in Files.": "ファイルペインに大きなアイコンとプレビューを表示します。",
   "Show or hide files whose names start with a dot.": "名前がドットで始まるファイルの表示を切り替えます。",
-  "Show or hide notifications for this host.": "このホストの通知を表示または非表示にします。",
+  "Open or close the Inbox window.": "受信箱のウィンドウを開くか閉じます。",
   "Show scrollbars when content overflows.": "内容が収まらないときにスクロールバーを表示。",
   "Show sessions": "セッションを表示",
   "Show sidebar": "サイドバーを表示",

@@ -51,7 +51,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 
 | Action | Default keys | Description |
 |---|---|---|
-| `session.inbox` | ctrl-shift-m | **Inbox** Show or hide notifications for this host. |
+| `session.inbox` | ctrl-shift-m | **Inbox** Open or close the Inbox window. |
 | `session.list` | ctrl-shift-o | **Sessions** Browse sessions by project, monitor agents and manage connections. |
 | `host.connect` | ctrl-shift-h | **Connect to host** Choose an SSH destination or return to this machine. |
 | `chat.claude` | ctrl-shift-a | **New Claude Code** Launch the original Claude Code with its local event adapter. |

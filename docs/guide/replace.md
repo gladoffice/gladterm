@@ -1,6 +1,6 @@
 # Replace text across files
 
-Press **Ctrl+Alt+F** to open **File**. Choose one folder with **Open folder** or enter its path with **Ctrl+L**. Enter the text to find and optionally narrow **File pattern** to a path such as `src/**/*.rs`.
+Press **Ctrl+Alt+F** to open **File**. Click the path or press **Ctrl+L** to type a folder or [choose one from the menu](workspace.md#search-a-project). Enter the text to find and optionally narrow **File pattern** to a path such as `src/**/*.rs`.
 
 **Replace** is available for a single folder with **Search filenames only** off. If needed, turn off **All indexed folders** with **Alt+A** and **Search filenames only** with **Alt+1**. Replacement changes matching text inside files. File and folder names stay the same.
 

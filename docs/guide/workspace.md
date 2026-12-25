@@ -168,7 +168,7 @@ Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Un
 Large folders show an initial batch while Files finishes sorting the full list in the background. Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
 - Click the path or press **Ctrl+L** inside Files. This also opens the [folder menu](#change-the-project-of-files-and-git), which closes when you type. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Spaces and line breaks around a pasted path are ignored, also in Editor. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
-- Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. A failed navigation leaves the current tree intact. Correct the address and press **Enter** again, or click elsewhere to restore it.
+- Use the arrows at the left above the address for **Back**, **Forward** and **Parent folder**. Click the circular arrow at the end of the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. A failed navigation leaves the current tree intact. Correct the address and press **Enter** again, or click elsewhere to restore it.
 - Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself. Click a file to show it in Editor. The keyboard stays in Files, so **Delete**, **F2** or **Ctrl+C** act on the selected file and typed text never reaches the document. Double-click it, press **Enter** or choose **Open in Editor** to go to Editor. If Editor is a tab behind this Files pane, or in another tab of the window, a click prepares the document there and Files stays in front. Click a folder to expand it. **Copy file tree** in a folder’s menu [copies its structure as text](#copy-a-file-tree). Right-click a folder and choose **Set as root folder** or press **Enter** to make it the root of this tree. The shell stays in its current directory. While Files follows a terminal, the command is **Open folder**, and Files stops following.
 - Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Right-click blank space in the tree or click **Create** above the address to act on the root folder, even if the tree is empty or a subfolder is selected. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
 - Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the stem is selected so the extension stays intact. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. GladTerm keeps the editor on the new path and never replaces an existing entry.
@@ -206,7 +206,7 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 
 #### Copy a file tree
 
-Click **Copy file tree** above the address to copy the root folder. To copy another folder, right-click it and choose **Copy file tree**. The button **Collapse all folders** at the right end closes every open subfolder.
+Click **Copy file tree** above the address to copy the root folder. To copy another folder, right-click it and choose **Copy file tree**. The last button in this row, **Collapse all folders**, closes every open subfolder.
 
 The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It includes hidden entries, even while Files hides them, but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
 
@@ -214,7 +214,7 @@ The list stops at 20,000 entries or 64 levels of folders and says so in its last
 
 #### Git badges and selections
 
-**Git status.** In a working tree, a green **A** marks added or untracked files, amber **M** marks modifications or renames, and red **U** marks conflicts. Folders summarize changes below them. A red **D** followed by a number counts deleted files. The count beside the address covers the whole displayed tree. For example, **D2** means Git reports two deletions.
+**Git status.** In a working tree, a green **A** marks added or untracked files, amber **M** marks modifications or renames, and red **U** marks conflicts. Folders summarize changes below them. A red **D** followed by a number counts deleted files. The marks in the footer cover the whole displayed tree. For example, **D2** means Git reports two deletions.
 
 Status loads in the background. Badges can be absent if Git is unavailable, the repository uses clean or process filters or defines hooks in its Git configuration, or the status query times out or returns more than 256 KiB. Check `git status` in the terminal for the full list.
 
@@ -268,7 +268,7 @@ The icon before the path shows this. Click it to open the [folder menu](#change-
 |---|---|
 | Pin | The folder is fixed. Switching tabs and running `cd` leave it alone. Going to another folder in Files also fixes it. |
 | Terminal | **Active terminal in this window.** The folder changes when you focus a different local terminal tab or split in this window. |
-| Terminal with a number | One of the **Open terminals**, by its session number. It can be in another window or detached. Files follows it until the session ends or you change the choice. Then the last folder stays. |
+| Terminal with a number | One of the terminals under **Session (PTY)**, by its number. It can be in another window or detached. Files follows it until the session ends or you change the choice. Then the last folder stays. |
 
 Open the menu again to see newly started sessions. Following a session only reads its working directory. It leaves the shell detached or under its existing controller. **Change terminal directory** still targets the selected terminal in the Files window.
 
@@ -445,21 +445,21 @@ Type to edit the path instead. The menu closes, and **Enter** goes to the folder
 
 - **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
 - **Choose folder…** opens the folder dialog of your desktop.
-- **Open terminals** lists the running sessions on this computer with their folders. Choose one to follow that session.
+- **Session (PTY)** lists the running sessions on this computer by number, with their folders. Choose one to follow that session. Hover over a row to see the name of the session.
 - **Mounted remote folders** appear only in Files.
-- **Other recent projects** lists up to eight projects that no open terminal is in. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
+- **Recent folders** lists up to ten folders that no running session is in, the last one first. A folder gets there when you open it in Files, Git or Search, and so does a repository that Files or Git shows while it follows a terminal. Folders that no longer exist are left out. GladTerm keeps the last 32 with the window layout, but a [saved layout](../cli.md) leaves them out.
 
-A check marks the terminal that the folder follows. Choose it again to stay in the current folder. A recent project also names what a worktree or an inner repository belongs to, for example **worktree of shop** or **inside shop**. GladTerm reads this from the `.git` file and the parent folders without starting Git. It leaves the note out on network and other slow mounts.
+A check marks the terminal that the folder follows. Choose it again to stay in the current folder. A path that is too long for its row loses its beginning. Hover over it to read all of it.
 
 A choice in the menu changes Files and Git together. The Files pane you used last leads, even from a tab behind Git. Without a Files pane, the choice applies to Git alone.
 
-A Git pane can have a [folder of its own](#inspect-git-changes). Its button is then orange. Open the menu and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the buttons of those that do not lead are orange. Click in one to make its folder the project.
+A Git pane can have a [folder of its own](#inspect-git-changes). Its button is then orange. Open the menu and choose **Rejoin the project** to return, or choose a folder there to move Files and this pane together. With several Files panes, the buttons of those that do not lead are orange. Click in one to make its folder the project.
 
 Changing the project leaves unsaved files alone. A Git pane with an unfinished commit message keeps its repository, message and staged files, and turns into a pane with its own folder. Finish or clear the message, then choose **Rejoin the project**.
 
 ### Inspect Git changes
 
-Press **Ctrl+Shift+G** to open **Git**. It shows the folder of the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal. The branch stands at the right of the path. Hover over it to read a long name.
+Press **Ctrl+Shift+G** to open **Git**. It shows the folder of the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal. The branch stands at the end of the row above the path. Hover over it to read a long name.
 
 - To keep this pane in another repository, press **Ctrl+L** in Git, type a folder and press **Enter**. Files stays where it is. Choose **Rejoin the project** in the folder menu to return.
 - Moving between subfolders of the same working tree keeps the selected commit and scroll position. To inspect a single file, open it in **Files** and choose **File** in Git.

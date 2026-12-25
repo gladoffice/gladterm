@@ -41,7 +41,7 @@ def selected_path():
 
 
 def repository_path():
-    click(591, 657)
+    click(591, 701)
     return selected_path()
 
 
@@ -64,7 +64,7 @@ class SourceControl(ProjectDesktop):
 
     def open_list(self):
         x("key", "ctrl+shift+g")
-        wait("project commit", lambda: text_at((49, 685, 95, 716)))
+        wait("project commit", lambda: text_at((49, 735, 95, 766)))
         click(286, 658)  # Source Control
         wait("working file", self.list_ready)
 
@@ -72,9 +72,9 @@ class SourceControl(ProjectDesktop):
     def list_ready():
         image = screen()
         return (
-            image.getpixel((180, 706)) == classic.UI["input"]
-            and image.crop((35, 759, 106, 775)).getextrema()[1][1] > 120
-            and image.crop((912, 759, 928, 775)).getextrema()[1][1] > 120
+            image.getpixel((180, 756)) == classic.UI["input"]
+            and image.crop((35, 809, 106, 825)).getextrema()[1][1] > 120
+            and image.crop((912, 809, 928, 825)).getextrema()[1][1] > 120
         )
 
     def test_git_without_files_tracks_the_active_shell_and_a_selected_session(self):
@@ -83,7 +83,7 @@ class SourceControl(ProjectDesktop):
         with local_service(), window(cli=[APP, "open", "--", *BASH]) as wid:
             title(wid, "Session 1")
             keys("ctrl+shift+g")
-            wait("project commit", lambda: text_at((49, 685, 95, 716)))
+            wait("project commit", lambda: text_at((49, 735, 95, 766)))
             # Reading an empty clipboard would end the first wait too early.
             sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
 
@@ -100,7 +100,7 @@ class SourceControl(ProjectDesktop):
                 "Git follows the selected tab",
                 lambda: repository_path() == str(Path.cwd()),
             )
-            click(591, 657)
+            click(591, 701)
             x("sleep", 0.6)  # The service lists its sessions.
             keys("Down", "Down", "Down", "Return")
             wait(
@@ -116,7 +116,7 @@ class SourceControl(ProjectDesktop):
         cli = [APP, "open", "--cd", Path.cwd(), "--", *BASH]
         with local_service(), window(cli=cli) as wid:
             keys("ctrl+shift+b", "ctrl+shift+g")
-            wait("project commit", lambda: text_at((49, 685, 95, 716)))
+            wait("project commit", lambda: text_at((49, 735, 95, 766)))
             hover_panes()
             click(380, 164)
             click(240, 73)
@@ -128,7 +128,7 @@ class SourceControl(ProjectDesktop):
                 lambda: selected_path() == str(other),
             )
             x("windowraise", wid, "windowfocus", wid)
-            click(591, 657)
+            click(591, 701)
             wait("first repository", lambda: selected_path() == str(Path.cwd()))
             # Only a command follows a certain Files pane.
             cli = Cli(None, wid)
@@ -140,7 +140,7 @@ class SourceControl(ProjectDesktop):
             }
             number, own = shown[str(other)][0], shown[str(Path.cwd())][1]
             cli.text("git", "follow", "files", "--files", number, "--window", own)
-            click(591, 657)
+            click(591, 701)
             wait(
                 "Git follows Files 2 across windows",
                 lambda: selected_path() == str(other),
@@ -152,7 +152,7 @@ class SourceControl(ProjectDesktop):
                 lambda: selected_path() == str(Path.cwd() / "src"),
             )
             x("windowraise", wid, "windowfocus", wid)
-            click(591, 657)
+            click(591, 701)
             wait(
                 "Git received the next folder change",
                 lambda: selected_path() == str(Path.cwd()),
@@ -164,7 +164,7 @@ class SourceControl(ProjectDesktop):
         git("init", "-qb", "main", str(other))
         with self.project_window():
             keys("ctrl+shift+g")
-            wait("project commit", lambda: text_at((49, 685, 95, 716)))
+            wait("project commit", lambda: text_at((49, 735, 95, 766)))
             wait("same repository", lambda: repository_path() == str(Path.cwd()))
             hover_panes()
             click(220, 122)
@@ -182,7 +182,7 @@ class SourceControl(ProjectDesktop):
         git("init", "-qb", "main", str(other))
         with self.project_window():
             keys("ctrl+shift+g")
-            wait("project commit", lambda: text_at((49, 685, 95, 716)))
+            wait("project commit", lambda: text_at((49, 735, 95, 766)))
 
             def folder(path):
                 click(150, 146)
@@ -203,7 +203,7 @@ class SourceControl(ProjectDesktop):
             folder(other)
             click(286, 658)
             wait("fixed repository still has its working file", self.list_ready)
-            click(918, 767)
+            click(918, 817)
             wait(
                 "only the chosen repository changed",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
@@ -216,7 +216,7 @@ class SourceControl(ProjectDesktop):
         git("init", "-qb", "main", str(other))
         with self.project_window() as wid:
             self.open_list()
-            click(75, 706)
+            click(75, 756)
             x("type", "Keep this")
             # A canceled dialog returns the keyboard to the message.
             x("mousemove", 106, 26, "click", 3, "sleep", 0.5, "key", "Down", "Return")
@@ -228,9 +228,9 @@ class SourceControl(ProjectDesktop):
             enter_path(other)
             wait(
                 "repository switch paused above the draft",
-                lambda: text_at((15, 692, 127, 717)),
+                lambda: text_at((15, 742, 127, 767)),
             )
-            click(75, 748)
+            click(75, 798)
             check_draft("Keep this draft")
             wait("same repository", lambda: repository_path() == str(Path.cwd()))
             click(380, 380)
@@ -245,12 +245,12 @@ class SourceControl(ProjectDesktop):
         with self.project_window():
             self.open_list()
             for expected in [first, base]:
-                click(65, 767)
+                click(65, 817)
                 wait(
                     "hunk action",
-                    lambda: count(classic.SELECTED, (8, 764, 110, 789)) > 250,
+                    lambda: count(classic.SELECTED, (8, 814, 110, 836)) > 250,
                 )
-                click(48, 776)
+                click(48, 826)
                 wait(
                     "only the chosen hunk changed",
                     lambda expected=expected: git("show", ":src/main.rs") == expected,
@@ -267,12 +267,12 @@ class SourceControl(ProjectDesktop):
                 click(309, 658)
                 wait(
                     "branch list",
-                    lambda: count(classic.SELECTED, (820, 688, 934, 714)) > 500,
+                    lambda: count(classic.SELECTED, (820, 738, 934, 764)) > 500,
                 )
                 if creating:
-                    click(874, 698)
+                    click(874, 748)
                 else:
-                    click(45, 727)
+                    click(45, 777)
                 wait("branch dialog", lambda: text_at((311, 394, 612, 477)))
                 if creating:
                     x("type", "topic")
@@ -298,7 +298,7 @@ class SourceControl(ProjectDesktop):
             click(309, 658)
             wait(
                 "branch list",
-                lambda: count(classic.SELECTED, (820, 688, 934, 714)) > 500,
+                lambda: count(classic.SELECTED, (820, 738, 934, 764)) > 500,
             )
             for answer in [["Escape"], ["Tab", "Return"]]:
                 keys("End", "Return")
@@ -315,10 +315,10 @@ class SourceControl(ProjectDesktop):
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             x("key", "ctrl+shift+g")
-            wait("project commit", lambda: text_at((49, 685, 95, 716)))
+            wait("project commit", lambda: text_at((49, 735, 95, 766)))
             click(400, 658)
-            wait("line from HEAD", lambda: text_at((254, 685, 330, 710)))
-            click(64, 696)
+            wait("line from HEAD", lambda: text_at((254, 735, 330, 760)))
+            click(64, 746)
             copy_row(52, wait("first commit", committed_row), "+fn base() {}")
             click(380, 380)
 
@@ -331,7 +331,7 @@ class SourceControl(ProjectDesktop):
             check_draft("x")
             click(380, 380)
             self.open_list()
-            click(918, 767)
+            click(918, 817)
 
             def error():
                 colors = screen().crop((4, 840, 280, 862)).getcolors(10000)
@@ -352,7 +352,7 @@ class SourceControl(ProjectDesktop):
             wait("opened other file", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             self.open_list()
-            click(65, 767)
+            click(65, 817)
             wait("working change", added_row)
             click(670, 150)
             paste("fn saved() {}")
@@ -362,7 +362,7 @@ class SourceControl(ProjectDesktop):
             self.assertTrue(added_row(), "patch still open")
             click(286, 658)  # Back
             wait("changed files", self.list_ready)
-            click(918, 767)
+            click(918, 817)
             wait(
                 "reloaded list can stage",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
@@ -372,9 +372,12 @@ class SourceControl(ProjectDesktop):
     def test_stage_the_reviewed_patch_from_its_toolbar(self):
         with self.project_window():
             self.open_list()
-            click(65, 767)
+            click(65, 817)
             copy_row(52, wait("working change", added_row), "+fn staged() {}")
-            click(840, 658)
+            # The button stands between the name of the file and the branch.
+            tools = screen().crop((310, 648, 880, 668)).getchannel("G")
+            right = tools.point(lambda v: 255 if v > 115 else 0).getbbox()[2]
+            click(310 + right - 6, 658)
             wait(
                 "reviewed path staged",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
@@ -385,27 +388,27 @@ class SourceControl(ProjectDesktop):
         with self.project_window() as wid:
             self.open_list()
             capture("source-control")
-            click(65, 767)
+            click(65, 817)
             copy_row(52, wait("working change", added_row), "+fn staged() {}")
             click(286, 658)  # Back
-            wait("changed file", lambda: text_at((35, 759, 106, 775)))
-            click(918, 767)  # Stage only src/main.rs
+            wait("changed file", lambda: text_at((35, 809, 106, 825)))
+            click(918, 817)  # Stage only src/main.rs
             wait(
                 "only this path staged",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
             )
-            wait("staged changes group", lambda: text_at((90, 734, 116, 749)))
-            click(918, 767)  # Unstage
+            wait("staged changes group", lambda: text_at((90, 784, 116, 799)))
+            click(918, 817)  # Unstage
             wait("index clean", lambda: git("diff", "--cached") == "")
             self.assertEqual(self.source.read_text(), "fn staged() {}\n")
-            wait("unstaged changes", lambda: not text_at((90, 734, 116, 749)))
-            click(918, 767)
+            wait("unstaged changes", lambda: not text_at((90, 784, 116, 799)))
+            click(918, 817)
             wait(
                 "staged again",
                 lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
             )
-            wait("staged file", lambda: text_at((90, 734, 116, 749)))
-            click(75, 706)
+            wait("staged file", lambda: text_at((90, 784, 116, 799)))
+            click(75, 756)
             x("type", "Keep this")
             # The palette opens from the message, which then goes on.
             x("key", "ctrl+shift+p")
@@ -413,13 +416,13 @@ class SourceControl(ProjectDesktop):
             x("key", "Escape")
             title(wid, f"Session {self.sid}")
             x("type", " change")
-            box = (8, 728, 200, 750)  # The heading below the message.
+            box = (8, 778, 200, 800)  # The heading below the message.
             heading = screen().crop(box)
             x("key", "Return")
             wait("taller message", lambda: screen().crop(box) != heading)
             x("key", "BackSpace")
             wait("one row again", lambda: screen().crop(box) == heading)
-            click(868, 706)  # Commit staged
+            click(868, 756)  # Commit staged
             wait("commit confirmation", lambda: text_at((311, 394, 612, 477)))
             capture("confirm-git")
             x("key", "Tab", "Return")

@@ -123,7 +123,7 @@ impl Views {
         if branch {
             let repo = current.repo.clone();
             if moved && !repo.as_os_str().is_empty() {
-                Self::remember_project(&repo, cx);
+                super::super::project::remember(&repo, cx);
             }
             Self::branch_changed(&repo, cx);
             cx.notify();

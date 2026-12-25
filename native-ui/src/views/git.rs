@@ -175,7 +175,6 @@ impl Views {
             .flex_wrap()
             .py_1()
             .min_h(px(36.))
-            .border_b_1()
             .child(modes)
             .when(!source, |bar| bar.child(scope))
             .child(
@@ -190,7 +189,7 @@ impl Views {
                 })),
             );
         if let Some(blame) = &self.git_panel.blame {
-            return self.blame_bar(bar, blame, ui, cx);
+            return self.blame_bar(bar, blame, ui);
         }
         if let Some(file) = self
             .file
@@ -249,13 +248,6 @@ impl Views {
                         .child(filename(path)),
                 )
             },
-        )
-        .child(self.git_location(ui, cx))
-        .child(
-            button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
-                views.git_panel.clear();
-                views.refresh(cx);
-            })),
         )
     }
 

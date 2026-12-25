@@ -279,7 +279,7 @@ end
         x("key", "alt+Down")
         sleep(0.5)
         capture("conversation-places")
-        x("key", "Home", "Return")
+        x("key", "Home", "Down", "Return")  # All, Current conversation
         copied_result("redacted source")
         # Asking again reads the conversation again and keeps the query.
         with saved.open("a") as file:

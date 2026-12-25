@@ -24,7 +24,7 @@ from workspace import send
 
 WORK = HOME.resolve() / "work"
 # The button in Files, the path in Git.
-FILES, GIT = (104, 143), (591, 657)
+FILES, GIT = (28, 143), (591, 651)
 
 
 def exercise(cli):
@@ -38,7 +38,7 @@ def exercise(cli):
 
         wait(f"{kind} {follow} in {folder.name}", ready)
 
-    def choose(line, *names):
+    def open_menu(line):
         x("sleep", 0.6)  # A command returns before the window shows its result.
         if line:
             click(*line)
@@ -47,6 +47,9 @@ def exercise(cli):
             x("sleep", 0.4)
             keys("ctrl+l")
         x("sleep", 0.8)  # The service lists its sessions.
+
+    def choose(line, *names):
+        open_menu(line)
         keys(*names)
 
     def draft():
@@ -66,6 +69,7 @@ def exercise(cli):
     wait("first shell", terminal_active)
     cli.text("dock", "show", "files")
     cli.text("dock", "show", "git")
+    cli.text("dock", "resize", "bottom", "--size", 310)
     for folder in (lib, shop):
         cli.text("file", "folder", folder)
         shows("git", folder, "auto")
@@ -73,11 +77,11 @@ def exercise(cli):
     # Two rows of pixels above its text show the width of the field.
     wait(
         "room for the address",
-        lambda: count(classic.UI["input"], (116, 130, 246, 132)) >= 2 * 70,
+        lambda: count(classic.UI["input"], (40, 130, 246, 132)) >= 2 * 140,
     )
     capture("project-line")
 
-    # Follow, Choose folder, the shell, then the recent projects: shop and lib.
+    # Follow, Choose folder, the shell, then the recent folders: shop and lib.
     choose(GIT, *["Down"] * 5)
     capture("project-list")
     keys("Return")
@@ -146,9 +150,9 @@ def exercise(cli):
     shows("git", shop, "auto")
 
     # Without Files the choice is for Git. Files opens there, not where it was
-    # closed, and the choice ends with it. The shell is in shop now, so only lib
-    # is among the other projects.
-    choose(None, *["Down"] * 4, "Return")
+    # closed, and the choice ends with it. The shell is in shop now, so plain and
+    # lib are the recent folders.
+    choose(None, *["Down"] * 5, "Return")
     shows("git", lib, "auto")
     cli.text("dock", "show", "files")
     wait("Files at the choice", lambda: view("file")["folder"] == str(lib))
@@ -159,13 +163,15 @@ def exercise(cli):
     cli.text("dock", "hide", "files")
     shows("git", shop, "auto")
 
+    # A folder that vanishes while the menu is open changes nothing.
+    open_menu(None)
     lib.rename(WORK / "gone")
-    choose(None, *["Down"] * 4, "Return")
-    wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
+    keys(*["Down"] * 5, "Return")
+    wait("deleted folder", lambda: "Cannot list" in (view("git")["notice"] or ""))
     assert view("git")["folder"] == str(shop)
 
     # Without either pane the command opens Files and then the list. The words
-    # are not all in its name. The deleted project has left the list.
+    # are not all in its name.
     cli.text("dock", "hide", "git")
     main_window = focused()
     keys("ctrl+shift+p")
@@ -182,14 +188,37 @@ def exercise(cli):
     choose(None, "Down", "Down", "Down", "Return")
     shows("file", shop, "fixed")
 
-    # The list names the repository of a worktree.
-    returns = WORK / "returns"
-    git(shop, "worktree", "add", "-q", str(returns))
-    cli.text("file", "folder", returns)
-    choose(None, "Down")
-    capture("project-worktree")
+    # A folder without a repository is listed after it was opened, but a wrong
+    # path is not. The last one stands first.
+    cli.text("file", "folder", plain)
+    shows("file", plain, "fixed")
+    missing = WORK / "missing"
+    keys("ctrl+l")
+    x("type", str(missing))
+    keys("Return")
+    wait("wrong path", lambda: "Cannot list" in (view("file")["notice"] or ""))
     keys("Escape")
-    shows("file", returns, "fixed")
+    inner = plain / "inner"
+    inner.mkdir()
+    cli.text("file", "folder", inner)
+    shows("file", inner, "fixed")
+    choose(None, *["Down"] * 5, "Return")
+    shows("file", plain, "fixed")
+
+    # Long paths lose their beginning. Their ends tell these two apart.
+    long = WORK / ("long-name-" * 9)
+    for name in ("first", "other"):
+        (long / name).mkdir(parents=True)
+        cli.text("file", "folder", long / name)
+        shows("file", long / name, "fixed")
+    open_menu(None)
+    capture("project-long-paths")
+    ends = [(405, y - 8, 446, y + 8) for y in (358, 390)]
+    assert all(text_at(end) for end in ends)
+    first, second = (screen().crop(end).tobytes() for end in ends)
+    assert first != second, "the ends of long paths are cut"
+    keys("Down", "Down", "Down", "Down", "Down", "Return")
+    shows("file", long / "first", "fixed")
 
 
 if __name__ == "__main__":

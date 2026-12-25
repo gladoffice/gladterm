@@ -287,24 +287,17 @@ impl Views {
         bar: Div,
         blame: &Attribution,
         ui: UiColors,
-        cx: &Context<Self>,
     ) -> Div {
-        let file = blame.path.clone();
-        bar.child(button(ui, "Blame", true))
-            .child(
-                div()
-                    .id("blame-path")
-                    .max_w(px(180.))
-                    .truncate()
-                    .tooltip(tip(display_path(&file)))
-                    .text_color(rgb(ui.muted))
-                    .child(format!("HEAD · {}", filename(&file))),
-            )
-            .child(self.git_location(ui, cx))
-            .child(
-                button(ui, "Refresh", false)
-                    .on_click(cx.listener(move |v, _, _, cx| v.show_blame(file.clone(), cx))),
-            )
+        let file = &blame.path;
+        bar.child(button(ui, "Blame", true)).child(
+            div()
+                .id("blame-path")
+                .max_w(px(180.))
+                .truncate()
+                .tooltip(tip(display_path(file)))
+                .text_color(rgb(ui.muted))
+                .child(format!("HEAD · {}", filename(file))),
+        )
     }
 
     pub(super) fn blame_page(&self, blame: &Attribution, ui: UiColors, cx: &Context<Self>) -> Div {

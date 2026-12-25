@@ -309,6 +309,8 @@ const previews = [
               <button data-git="worktree" aria-pressed="false">
                 {t('Worktree')}
               </button>
+              <span class="space"></span>
+              <span class="branch">main</span>
             </div>
             <div class="tools path">
               <button
@@ -323,7 +325,6 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
-              <span class="branch">main</span>
             </div>
             <ol class="commits">
               {commits.map(([subject, hash, date], i) => (
@@ -341,16 +342,14 @@ const previews = [
           </div>
           <div class="explorer">
             <div class="tools">
-              <span class="space"></span>
-              <Button icon={FolderTree} label={t('Copy file tree')} id="copy-tree" />
-              <Button icon={Plus} label={t('New demo file')} id="create-file" />
-              <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
-              <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
-            </div>
-            <div class="tools path">
               <Button label={t('Back')} icon={ArrowLeft} id="tree-back" />
               <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
               <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
+              <Button icon={FolderTree} label={t('Copy file tree')} id="copy-tree" />
+              <Button icon={Plus} label={t('New demo file')} id="create-file" />
+              <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
+            </div>
+            <div class="tools path">
               <button
                 class="source"
                 title={messages.chooseFolder}
@@ -363,6 +362,7 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
+              <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
             </div>
             <Files locale={locale} />
             <div class="foot">

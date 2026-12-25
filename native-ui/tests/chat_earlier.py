@@ -115,8 +115,9 @@ def exercise(api):
         turn("next", "Something new")
         sleep(1)
         assert rows() == still
+        sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"none", check=True)
         keys("ctrl+c")
-        assert clipboard() == text
+        wait("the kept selection", lambda: clipboard() == text)
 
         # Repeat until the first reply of the conversation.
         for _ in range(12):

@@ -191,3 +191,5 @@
 8 native-ui/tests/run.sh native-ui/tests/install.py
 5 native-ui/tests/run.sh native-ui/tests/daily_install.py
 9 native-ui/tests/run.sh native-ui/tests/ime_wayland.py
+21 native-ui/tests/run.sh native-ui/tests/agy_chat.py
+20 native-ui/tests/run.sh native-ui/tests/search_memory.py

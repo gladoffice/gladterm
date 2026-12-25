@@ -1049,8 +1049,12 @@ impl Server {
                 // Nobody gives up on this command, and a network folder can
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
+                // Commands name no engine, so read the settings here.
+                let config = crate::startup::config_dir();
+                let chosen = config.and_then(|dir| gladterm_control::terminal_engine(&dir));
+                let engine = self.engine(chosen.as_deref());
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, (size, self.engine), None, deadline)
+                    .spawn(argv, cwd, workspace, (size, engine), None, deadline)
                     .await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);

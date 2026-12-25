@@ -325,6 +325,11 @@ impl Server {
             .ok_or_else(|| io::Error::other(gladterm_control::commands::UNKNOWN_SESSION))
     }
 
+    /// The engine with this name, or the default of this service.
+    fn engine(&self, name: Option<&str>) -> Engine {
+        name.and_then(Engine::named).unwrap_or(self.engine)
+    }
+
     /// Start a session. Returns its number and process.
     async fn spawn(
         &self,
@@ -514,8 +519,7 @@ impl Server {
                     (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
-                let engine = engine.as_deref().and_then(Engine::named);
-                let engine = engine.unwrap_or(self.engine);
+                let engine = self.engine(engine.as_deref());
                 let (id, pid) = self
                     .spawn(
                         argv,

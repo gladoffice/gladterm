@@ -99,7 +99,7 @@ Some checks still need a person or a special machine:
 - [opencode_children.py](tests/opencode_children.py) was written for OpenCode 2.0.32 and fails with the pinned 2.6.7, where the parent finishes before its subagent asks for permission.
 - [bash_resize.py](native-ui/tests/bash_resize.py) fails with the Bash 5.3.9 of Ubuntu 26.04, which sends extra backspaces after a resize.
 - [chat_capture.py](native-ui/tests/chat_capture.py) records new prompt samples and checks nothing.
-- Alacritty runs only in the unit tests of the service and once in the [Linux packages](tests/linux-preview.sh). For the other tests set `GLADTERM_ENGINE=alacritty`. Sessions that a window starts still use its settings. A build without `--features ghostty` has only Alacritty. The `--scale` and `--measure` modes measure time and memory, which vary too much on shared runners.
+- Alacritty runs only in the unit tests of the service and once in the [Linux packages](tests/linux-preview.sh). For the other tests set `GLADTERM_ENGINE=alacritty`. A `terminal_engine` in the settings of a test takes precedence, and windows always send one. A build without `--features ghostty` has only Alacritty. The `--scale` and `--measure` modes measure time and memory, which vary too much on shared runners.
 - Real accounts, cloud models, a real graphics card and a daily desktop session stay manual.
 
 The [website workflow](.github/workflows/site.yml) builds the site and runs its Chromium tests after a push that changes the site, the documentation or a README file.

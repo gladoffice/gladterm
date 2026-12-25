@@ -226,6 +226,28 @@ class LauncherTests(unittest.TestCase):
             check=check,
         )
 
+    def test_commands_use_the_engine_from_the_settings(self):
+        def engine(*command):
+            sid = self.cli(*command).stdout.split()[0]
+            get = self.cli("terminal", "get", "--session", sid, "--json").stdout
+            self.cli("close", sid)
+            return json.loads(get)["engine"]
+
+        opened = ("open", "--detach", "--", "/bin/cat")
+        created = ("terminal", "new", "--", "/bin/cat")
+        default = engine(*opened)
+        config = self.home / ".config/gladterm"
+        config.mkdir(parents=True)
+        for settings, expected in (
+            ('{"terminal_engine":"alacritty"}', "alacritty"),
+            ('{"terminal_engine":', default),
+            ('{"terminal_engine":"other"}', default),
+        ):
+            (config / "settings.json").write_text(settings)
+            for command in (opened, created):
+                with self.subTest(settings=settings, command=command):
+                    self.assertEqual(engine(*command), expected)
+
     def test_existing_shell_survives_descriptor_pressure_and_new_connections_recover(self):
         limit = 48
         self.cli("stop")

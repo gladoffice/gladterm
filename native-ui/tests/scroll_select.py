@@ -87,6 +87,8 @@ class ScrollSelect(Desktop):
         )
         os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         cls.addClassCleanup(os.environ.pop, "DBUS_SESSION_BUS_ADDRESS")
+        # This test has a PipeWire of its own, run.sh turns off the usual one.
+        os.environ.pop("PIPEWIRE_REMOTE", None)
         # PipeWire otherwise asks the system and the portal for realtime scheduling.
         silent = "unix:path=/nonexistent"
         os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = silent

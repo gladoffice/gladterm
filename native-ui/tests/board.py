@@ -205,8 +205,36 @@ def exercise(api):
             click(button, 26)
             x("sleep", 0.3)
             assert count(COMPLETED, alerts) > 8
-            x("key", "Down", "Down", "Down", "Delete")
-            wait("Delete removes the row", lambda: count(COMPLETED, alerts) == 0)
+
+            # The keyboard follows the row to the next alert of the session.
+            x("key", "Down", "Down", "Down")
+            event(event="submitted")
+            event(event="tool", phase="PermissionRequest", name="AskUserQuestion")
+            wait("replaced alert", lambda: count(APPROVAL, status) > 8)
+            x("key", "Delete")
+            wait("Delete removes the new row", lambda: count(APPROVAL, status) == 0)
+
+            # A row that something else removes leaves the keyboard in the Inbox.
+            event(event="hook", name="Stop")
+            wait("alert for the focus", lambda: count(COMPLETED, alerts) > 8)
+            x("key", "Down", "Down", "Down")
+            sp.check_call([*CLI, "notification", "clear"])
+            wait("cleared by a command", lambda: count(COMPLETED, alerts) == 0)
+            x("type", "leaked")
+            sleep(0.5)
+            assert "leaked" not in text(1) + text(3)
+
+            # A held Delete removes one row.
+            def left():
+                reply = sp.check_output([*CLI, "notification", "list", "--json"])
+                return [e["title"] for e in json.loads(reply)["notifications"]]
+
+            for name in ("One", "Two", "Three"):
+                sp.check_call([*CLI, "notification", "show", name])
+            sleep(0.5)
+            x("key", "Down", "Down", "Down")
+            x("keydown", "Delete", "sleep", 1.5, "keyup", "Delete")
+            wait("one row gone", lambda: left() == ["Two", "One"])
             print("Session groups, type filters, Watch, alerts and Inbox attach passed")
         except Exception:
             screen().save("native-ui/target/board-error.png")

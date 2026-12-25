@@ -548,6 +548,8 @@ If a tab goes offline, restore the connection and press **F5** or click **Reconn
 
 When an agent you started in a shell exits while its Chat is open, the footer shows **Agent exited. Draft kept in this tab.** Follow the footer to resume typing in the shell. Start an agent there again to return to the draft.
 
+The buttons above the list and in its rows are icons. Point at one to read its name. The icon before the pencil shows what choosing the row does, a check mark being the current session:
+
 | Row | What happens |
 |---|---|
 | Switch | Focus an already open pane |
@@ -555,7 +557,7 @@ When an agent you started in a shell exits while its Chat is open, the footer sh
 | Watch | View a session controlled elsewhere. Press **W** on an unopened row to choose read-only access yourself. |
 | View | Inspect the final screen of an exited program |
 
-One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, which keeps watching, then **Take control** on the other. The **A** shortcut affects the active pane. Check the session number on the control button first. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
+One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, which keeps watching, then **Take control** on the other. The **A** shortcut affects the active pane. Its tooltip names the session. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
 
 ### Find and organize sessions
 

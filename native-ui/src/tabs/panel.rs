@@ -1486,6 +1486,15 @@ impl Tabs {
                     }
                 })
         };
+        let tool = |label, icon: Div| {
+            super::picker::control(ui, label, tr(label))
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(27.))
+                .px_2()
+                .child(icon)
+        };
         let actions = || {
             div()
                 .flex()
@@ -1506,59 +1515,44 @@ impl Tabs {
                 .child(
                     div()
                         .flex()
-                        // Long words take a second line instead of the room of
-                        // the computer, which must stay readable.
-                        .flex_wrap()
                         .flex_none()
                         .items_center()
                         .gap_1()
-                        .child(button("Refresh", || crate::icon!("rotate-cw", 15.))
+                        .child(tool("Refresh", crate::icon!("rotate-cw", 15.))
                             .tooltip(tip(format!("{}    F5", tr("Refresh"))))
                             .on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
-                        .child(div().flex_1().min_w_0().flex().when(route.host().is_none(), |row| {
+                        .when(route.host().is_none(), |row| {
                             let host = self.host_label(route);
-                            // Show a name whole. The path of a socket can be cut.
-                            row.when(!narrow, |row| if self.launchers.is_some() {
-                                row.flex_auto()
-                            } else {
-                                row.min_w(px(6. * text))
-                            }).child(
-                                super::picker::control(ui, "session-computer", host.clone())
-                                    .min_w_0()
-                                    .px_2()
+                            row.child(
+                                tool("Hosts", crate::icon!("monitor", 15.))
+                                    .aria_description(host.clone())
                                     .text_color(rgb(ui.link))
                                     .tooltip(tip(format!("{host}  ·  {}", tr("Hosts"))))
-                                    .map(|s| if narrow {
-                                        s.flex().items_center().h(px(27.)).child(crate::icon!("server", 15.))
-                                    } else {
-                                        s.child(div().truncate().child(host))
-                                    })
                                     .on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx))),
                             )
-                        }))
+                        })
                         .when_some(self.access_target(route,list,cx), |row, current| {
                             let id = current.view.id;
-                            let (action, hint, icon): (_, _, fn() -> Div) = if current.view.watching() {
-                                ("Take control", "", || crate::icon!("key", 15.))
+                            let (action, hint, icon) = if current.view.watching() {
+                                ("Take control", "", crate::icon!("key", 15.))
                             } else {
                                 (
                                     "Release",
                                     tr("Let another window or device control this session. This one keeps watching."),
-                                    || crate::icon!("eye", 15.),
+                                    crate::icon!("eye", 15.),
                                 )
                             };
                             let entry = &list.entries[list.index_of(id).unwrap()];
                             let title = format!("{} · {}    A", tr(action), entry_name(entry));
                             row.child(
-                                button(action, icon)
-                                    .whitespace_nowrap()
+                                tool(action, icon)
                                     .text_color(rgb(ui.warning))
                                     .tooltip(tip(format!("{title}\n{hint}").trim_end().to_owned()))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
                         })
                         .child(
-                            button("New shell", || crate::icon!("plus", 15.))
+                            tool("New shell", crate::icon!("plus", 15.))
                                 .tooltip(tip(tr("New shell")))
                                 .text_color(rgb(ui.link))
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),

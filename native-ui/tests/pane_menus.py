@@ -40,8 +40,10 @@ class PaneMenus(ProjectDesktop):
             click(*COPY_TREE)
             wait("copied tree", lambda: clipboard() == expected)
             wait("notice above the tree", lambda: text_at((12, 170, 200, 190)))
+            # The notice moves the tree down by two rows.
+            self.assertTrue(file_visible(6))
             click(*COLLAPSE)
-            wait("collapsed", lambda: not file_visible(4))
+            wait("collapsed", lambda: not file_visible(6))
             # The copy also covers folders that are closed.
             address("src")
             wait("src as the root", lambda: not src_folder())

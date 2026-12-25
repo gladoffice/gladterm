@@ -183,9 +183,12 @@ class FileBrowser(ProjectDesktop):
                 (143, (142, 132, 215, 151), Path.cwd()),
                 (108, (615, 101, 818, 119), self.source.resolve()),
             ]:
-                end = screen().crop(area)
                 click(area[0] + 12, y)
-                # The menu of folders leaves these keys to the path.
+                # The menu of folders leaves these keys to the path. The caret
+                # moves the text a little, so compare only with the caret.
+                keys("End")
+                x("sleep", 0.3)
+                end = screen().crop(area)
                 keys("Home")
                 wait(
                     "Home reveals the path prefix",

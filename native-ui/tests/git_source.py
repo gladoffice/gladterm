@@ -112,8 +112,10 @@ class SourceControl(ProjectDesktop):
     def test_git_can_follow_a_specific_files_pane_in_another_window(self):
         other = Path.cwd().parent / "another"
         git("init", "-qb", "main", str(other))
-        with self.project_window() as wid:
-            keys("ctrl+shift+g")
+        # A window that attached to a session takes no commands.
+        cli = [APP, "open", "--cd", Path.cwd(), "--", *BASH]
+        with local_service(), window(cli=cli) as wid:
+            keys("ctrl+shift+b", "ctrl+shift+g")
             wait("project commit", lambda: text_at((49, 685, 95, 716)))
             hover_panes()
             click(380, 164)
@@ -129,7 +131,15 @@ class SourceControl(ProjectDesktop):
             click(591, 657)
             wait("first repository", lambda: selected_path() == str(Path.cwd()))
             # Only a command follows a certain Files pane.
-            Cli(None, wid).text("git", "follow", "files", "--files", "2")
+            cli = Cli(None, wid)
+            windows = [w["window"] for w in cli.json("window", "list")["windows"]]
+            shown = {
+                view["folder"]: (view["view"], window)
+                for window in windows
+                for view in cli.json("file", "views", "--window", window)["views"]
+            }
+            number, own = shown[str(other)][0], shown[str(Path.cwd())][1]
+            cli.text("git", "follow", "files", "--files", number, "--window", own)
             click(591, 657)
             wait(
                 "Git follows Files 2 across windows",

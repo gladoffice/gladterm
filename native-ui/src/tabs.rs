@@ -34,6 +34,7 @@ mod settings_window;
 mod surface;
 mod titles;
 mod toolbar;
+pub(crate) use toolbar::edge_width;
 mod tools;
 mod updates;
 mod welcome;

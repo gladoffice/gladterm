@@ -1271,25 +1271,31 @@ impl Tabs {
     }
 }
 
+/// How far the resize handles reach into a window. They lie above its content.
+pub(crate) fn edge_width(window: &Window) -> Pixels {
+    let none = window.is_fullscreen()
+        || window.is_maximized()
+        || matches!(window.window_decorations(), gpui::Decorations::Server);
+    px(if none { 0. } else { 4. })
+}
+
 // With client-side decorations, the application draws the border and the
 // compositor needs a resize request from it. Keep the hit targets in the
 // window's outer padding.
 pub(super) fn window_edges(window: &Window, cx: &gpui::App) -> Vec<Div> {
     use ResizeEdge::*;
-    if window.is_fullscreen()
-        || window.is_maximized()
-        || matches!(window.window_decorations(), gpui::Decorations::Server)
-    {
+    let edge = edge_width(window);
+    if edge == px(0.) {
         return vec![];
     }
-    let handle = |edge| {
+    let handle = |side| {
         div()
             .absolute()
             .occlude()
             .on_mouse_down(MouseButton::Left, move |_, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
-                w.start_window_resize(edge);
+                w.start_window_resize(side);
             })
     };
     vec![
@@ -1298,18 +1304,14 @@ pub(super) fn window_edges(window: &Window, cx: &gpui::App) -> Vec<Div> {
             .inset_0()
             .border_1()
             .border_color(rgb(Theme::get(cx).divider().0)),
-        handle(Top).top_0().w_full().h(px(4.)).cursor_ns_resize(),
+        handle(Top).top_0().w_full().h(edge).cursor_ns_resize(),
         handle(Bottom)
             .bottom_0()
             .w_full()
-            .h(px(4.))
+            .h(edge)
             .cursor_ns_resize(),
-        handle(Left).left_0().h_full().w(px(4.)).cursor_ew_resize(),
-        handle(Right)
-            .right_0()
-            .h_full()
-            .w(px(4.))
-            .cursor_ew_resize(),
+        handle(Left).left_0().h_full().w(edge).cursor_ew_resize(),
+        handle(Right).right_0().h_full().w(edge).cursor_ew_resize(),
         handle(TopLeft)
             .top_0()
             .left_0()

@@ -40,6 +40,9 @@ impl From<&ListState> for Area {
     }
 }
 
+/// Between the thumb and the edge of its area.
+const MARGIN: Pixels = px(2.);
+
 #[derive(Clone, Copy)]
 struct Track {
     rect: Bounds<Pixels>,
@@ -173,7 +176,11 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
                 list.clone().with_uniform_item_height(CHAT_ROW_HEIGHT);
                 w.request_animation_frame();
             }
-            let track = area.track(bounds)?;
+            let mut track = area.track(bounds)?;
+            // Keep the whole thumb beside the edge that resizes the window.
+            let free = w.viewport_size().width - crate::tabs::edge_width(w);
+            let over = track.rect.right() - MARGIN - free;
+            track.rect.origin.x -= over.max(px(0.));
             let hit = w.insert_hitbox(track.rect, gpui::HitboxBehavior::BlockMouseExceptScroll);
             Some((area, track, hit))
         },
@@ -191,7 +198,7 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
             let active = hover || drag.get().is_some();
             let width = px(if active { 8. } else { 4. });
             let thumb = Bounds::new(
-                point(track.rect.right() - width - px(2.), track.top),
+                point(track.rect.right() - width - MARGIN, track.top),
                 size(width, track.thumb),
             );
             w.paint_quad(

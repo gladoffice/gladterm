@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · One folder menu for Files, Git and Search
+
+| | |
+|---|---|
+| Code read | All Rust, script and website code from `9cba7efd` to `b7f5db39`: the folder menu, the wait for OpenCode, `pane close --end` for remote terminals, the macOS package script and the website demo |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations, the window tests and documents beyond the guide text about the menu. Nothing was built or run for the review |
+| Findings | No P0 or P1, 3 P2, read from the code. A held Enter in the menu reached the terminal, Enter without a chosen row acted behind the menu, and a slow folder could undo a newer choice. The review noted that Files asked for a branch it never shows, but not that this closed the window. The window tests found that crash. |
+| Outcome | All fixed up to `53de4d30`, which also removes code that the review found unnecessary. A slow choice in Git followed by a newer one in Files is not covered. |
+
 ### 2026-12-25 · Lines that this log had missed
 
 | | |

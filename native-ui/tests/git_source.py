@@ -228,9 +228,12 @@ class SourceControl(ProjectDesktop):
             enter_path(other)
             wait(
                 "repository switch paused above the draft",
-                lambda: text_at((15, 742, 127, 767)),
+                lambda: (
+                    text_at((15, 742, 127, 767))
+                    and screen().getpixel((180, 790)) == classic.UI["input"]
+                ),
             )
-            click(75, 798)
+            click(75, 790)
             check_draft("Keep this draft")
             wait("same repository", lambda: repository_path() == str(Path.cwd()))
             click(380, 380)
@@ -353,7 +356,7 @@ class SourceControl(ProjectDesktop):
             click(380, 380)
             self.open_list()
             click(65, 817)
-            wait("working change", added_row)
+            wait("working change", committed_row)
             click(670, 150)
             paste("fn saved() {}")
             keys("ctrl+s")
@@ -373,7 +376,7 @@ class SourceControl(ProjectDesktop):
         with self.project_window():
             self.open_list()
             click(65, 817)
-            copy_row(52, wait("working change", added_row), "+fn staged() {}")
+            copy_row(52, wait("working change", committed_row), "+fn staged() {}")
             # The button stands between the name of the file and the branch.
             tools = screen().crop((310, 648, 880, 668)).getchannel("G")
             right = tools.point(lambda v: 255 if v > 115 else 0).getbbox()[2]
@@ -389,7 +392,7 @@ class SourceControl(ProjectDesktop):
             self.open_list()
             capture("source-control")
             click(65, 817)
-            copy_row(52, wait("working change", added_row), "+fn staged() {}")
+            copy_row(52, wait("working change", committed_row), "+fn staged() {}")
             click(286, 658)  # Back
             wait("changed file", lambda: text_at((35, 809, 106, 825)))
             click(918, 817)  # Stage only src/main.rs

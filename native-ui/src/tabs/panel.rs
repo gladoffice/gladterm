@@ -779,10 +779,12 @@ impl Tabs {
             let Some(entry) = list.index_of(view.id).map(|i| &list.entries[i]) else {
                 continue;
             };
-            if entry.current.is_some() {
-                view.folder.lock().unwrap().clone_from(&entry.current);
-            }
-            page.update(cx, |page, _| page.named.clone_from(&entry.name));
+            page.update(cx, |page, _| {
+                page.named.clone_from(&entry.name);
+                if entry.current.is_some() {
+                    page.place.clone_from(&entry.current);
+                }
+            });
         }
     }
 

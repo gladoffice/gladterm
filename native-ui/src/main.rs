@@ -157,6 +157,9 @@ struct Client {
     recognized: Option<&'static str>,
     /// The name of the session, once a list of its service had it.
     named: Option<String>,
+    /// Its current folder in that list, only to show it. A tab that opens again
+    /// must not start in it: the host can have removed it since.
+    place: Option<String>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,

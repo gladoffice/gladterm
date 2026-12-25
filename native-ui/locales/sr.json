@@ -572,7 +572,7 @@
   "Rejoin the project": "Врати се на пројекат",
   "Recent folders": "Недавне фасцикле",
   "Choose project…": "Изабери пројекат…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Изаберите недавни пројекат или фасциклу отвореног терминала за Датотеке и Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Изаберите недавну фасциклу или фасциклу неке сесије за Датотеке и Git.",
   "Session (PTY)": "Сесија (PTY)",
   "Fixed left dock": "Фиксни панел лево",
   "Fixed right dock": "Фиксни панел десно",

@@ -572,7 +572,7 @@
   "Rejoin the project": "กลับไปที่โครงการ",
   "Recent folders": "โฟลเดอร์ล่าสุด",
   "Choose project…": "เลือกโครงการ…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "เลือกโครงการล่าสุดหรือโฟลเดอร์ของเทอร์มินัลที่เปิดอยู่สำหรับไฟล์และ Git",
+  "Choose a recent folder or the folder of a session for Files and Git.": "เลือกโฟลเดอร์ล่าสุดหรือโฟลเดอร์ของเซสชันสำหรับไฟล์และ Git",
   "Session (PTY)": "เซสชัน (PTY)",
   "Fixed left dock": "แผงประจำขอบซ้าย",
   "Fixed right dock": "แผงประจำขอบขวา",

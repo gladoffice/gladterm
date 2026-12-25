@@ -572,7 +572,7 @@
   "Rejoin the project": "프로젝트로 돌아가기",
   "Recent folders": "최근 폴더",
   "Choose project…": "프로젝트 선택…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "파일 및 Git에 사용할 최근 프로젝트나 열린 터미널의 폴더를 선택하세요.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "파일 및 Git에 사용할 최근 폴더나 세션의 폴더를 선택하세요.",
   "Session (PTY)": "세션(PTY)",
   "Fixed left dock": "왼쪽 고정 도크",
   "Fixed right dock": "오른쪽 고정 도크",

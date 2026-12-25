@@ -572,7 +572,7 @@
   "Rejoin the project": "العودة إلى المشروع",
   "Recent folders": "المجلدات الأخيرة",
   "Choose project…": "اختر مشروعًا…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "اختر مشروعًا حديثًا أو مجلد طرفية مفتوحة للملفات وGit.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "اختر مجلدًا من المجلدات الأخيرة أو مجلد جلسة للملفات وGit.",
   "Session (PTY)": "جلسة (PTY)",
   "Fixed left dock": "اللوحة اليسرى الثابتة",
   "Fixed right dock": "اللوحة اليمنى الثابتة",

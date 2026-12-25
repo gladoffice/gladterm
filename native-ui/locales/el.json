@@ -572,7 +572,7 @@
   "Rejoin the project": "Επιστροφή στο έργο",
   "Recent folders": "Πρόσφατοι φάκελοι",
   "Choose project…": "Επιλογή έργου…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Επιλέξτε για τα Αρχεία και το Git ένα πρόσφατο έργο ή τον φάκελο ενός ανοιχτού τερματικού.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Επιλέξτε για τα Αρχεία και το Git έναν πρόσφατο φάκελο ή τον φάκελο μιας συνεδρίας.",
   "Session (PTY)": "Συνεδρία (PTY)",
   "Fixed left dock": "Σταθερή βάση αριστερά",
   "Fixed right dock": "Σταθερή βάση δεξιά",

@@ -572,7 +572,7 @@
   "Rejoin the project": "Връщане към проекта",
   "Recent folders": "Скорошни папки",
   "Choose project…": "Изберете проект…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Изберете скорошен проект или папката на отворен терминал за „Файлове“ и Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Изберете скорошна папка или папката на сесия за „Файлове“ и Git.",
   "Session (PTY)": "Сесия (PTY)",
   "Fixed left dock": "Фиксирана зона вляво",
   "Fixed right dock": "Фиксирана зона вдясно",

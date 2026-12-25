@@ -237,6 +237,7 @@ gladterm notification show "Tests failed" "2 of 40"
 gladterm notification show "Deploy finished" --pane 3 --urgency critical
 gladterm notification list --unread
 gladterm notification mute --session 4
+gladterm notification open --focus   # The Inbox window
 ```
 
 | Urgency | Desktop environment | In the window |

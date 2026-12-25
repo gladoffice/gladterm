@@ -518,7 +518,7 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 ### Read notifications
 
-Click the **Inbox** button after **Tools** in the title bar, press **Ctrl+Shift+M** or use the command palette. A yellow mark on the button shows the number of unread alerts and messages, up to **99+**. The Inbox opens in its own window, one for each main window, with the alerts of that window. You can move, resize and maximize it, and GladTerm remembers its size and place. If it is already open, the button and the shortcut bring it to the front. Press the shortcut or click the button in the Inbox window, or press **Esc**, to close it. It also closes with its main window. Minimizing the main window leaves it open.
+Click the **Inbox** button after **Tools** in the title bar, press **Ctrl+Shift+M** or use the command palette. A yellow mark on the button shows the number of unread alerts and messages, up to **99+**. The Inbox opens in its own window, one for each main window, with the alerts of that window. You can move, resize and maximize it. If it is already open, the button and the shortcut bring it to the front. Press the shortcut or click the button in the Inbox window, or press **Esc**, to close it. It also closes with its main window. Minimizing the main window leaves it open.
 
 In the list, **Down** goes to the first row, **Up** and **Down** move between the rows, **Home** and **End** go to the first and last one and **Tab** also reaches the buttons above. **Enter** opens a row and **Delete** removes it.
 

@@ -569,7 +569,9 @@ impl Views {
                 )
                 .child(
                     button(ui, "Commit staged", can_commit)
-                        .when(!can_commit, |button| button.opacity(0.5).cursor_default())
+                        .when(!can_commit, |button| {
+                            crate::button::disabled(button).opacity(0.5)
+                        })
                         .when(can_commit, |button| {
                             button.on_click(cx.listener(|v, _, w, cx| v.confirm_commit(w, cx)))
                         }),

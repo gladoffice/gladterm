@@ -1216,13 +1216,13 @@ impl Tabs {
         root.key_context(context)
             .when(
                 matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
-                |root| root.track_focus(&self.docks.panes[item].focus),
+                // A reader hears the selected row only below a node with the focus.
+                |root| {
+                    root.track_focus(&self.docks.panes[item].focus)
+                        .role(gpui::Role::Group)
+                        .aria_label(item.title().to_owned())
+                },
             )
-            // A reader hears the selected row only below a node with the focus.
-            .when(matches!(item, Item::Builtin(Kind::Git, _)), |root| {
-                root.role(gpui::Role::Group)
-                    .aria_label(item.title().to_owned())
-            })
             .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
                 tabs.activate_tool(&clicked, cx);
                 if let Item::Builtin(Kind::Files, _) = clicked {

@@ -10,6 +10,7 @@ use crate::i18n::{msg, shortcut, tr};
 use crate::platform::shortcuts::{
     SYSTEM, alt_key, defaults, key_name, mac_key, ordered, searchable, words,
 };
+use crate::speech::Spoken;
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
@@ -1013,8 +1014,9 @@ impl Palette {
                 div()
                     .id(("command", i))
                     .role(Role::ListBoxOption)
-                    .aria_label(title)
+                    .aria_label(title.clone())
                     .aria_selected(active)
+                    .said_when(active, title)
                     .when(!caps.is_empty(), |d| {
                         d.aria_keyshortcuts(words(caps.join(" ")))
                     })

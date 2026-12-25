@@ -19,6 +19,7 @@ use super::{
     settings_window::{Page, SettingsWindow},
     toolbar::tip,
 };
+use crate::speech::Spoken;
 use crate::{
     chat_view::{Draft, TextEdit},
     fonts::Cjk,
@@ -32,8 +33,8 @@ use crate::{
     update::Updates,
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Stateful,
-    Subscription, TextSystem, Window, div, prelude::*, px, rgb,
+    App, Context, Div, ElementId, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
+    Stateful, Subscription, TextSystem, Window, div, prelude::*, px, rgb,
 };
 use std::ops::RangeInclusive;
 
@@ -1283,7 +1284,16 @@ impl SettingsWindow {
 }
 
 pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Div> {
-    crate::button::button(label, label)
+    button_with_id(cx, ui, label, label)
+}
+
+fn button_with_id(
+    cx: &App,
+    ui: UiColors,
+    id: impl Into<ElementId>,
+    label: &'static str,
+) -> Stateful<Div> {
+    crate::button::button(id, label)
         .px_3()
         .py(px(3.))
         .rounded_md()
@@ -1304,8 +1314,14 @@ fn wrapping() -> Div {
     row().flex_initial().min_w_0().flex_wrap()
 }
 
-fn choice(cx: &App, ui: UiColors, label: &'static str, selected: bool) -> Stateful<Div> {
-    button(cx, ui, label)
+fn choice(
+    cx: &App,
+    ui: UiColors,
+    id: impl Into<ElementId>,
+    label: &'static str,
+    selected: bool,
+) -> Stateful<Div> {
+    button_with_id(cx, ui, id, label)
         .text_color(rgb(ui.muted))
         .when(selected, |s| {
             s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
@@ -1396,7 +1412,9 @@ impl Editor {
             .enumerate()
             .map(|(i, name)| {
                 let on = current == Some(i);
-                let el = choice(cx, ui, name, on).on_click(
+                // Several settings of a page have the same names, such as Off and On.
+                let id = (ElementId::from(("choice", control as usize)), name);
+                let el = choice(cx, ui, id, name, on).on_click(
                     cx.listener(move |tabs, _, w, cx| tabs.pick_preference(control, i, w, cx)),
                 );
                 let el = el
@@ -1677,7 +1695,7 @@ impl Editor {
                 })
                 .map(|s| {
                     if value == limit {
-                        s.opacity(0.45)
+                        crate::button::disabled(s).opacity(0.45)
                     } else {
                         s.cursor_pointer()
                             .hover(|s| s.bg(rgb(ui.hover)))
@@ -1878,9 +1896,9 @@ impl Editor {
                         .id(("color-option", i))
                         .role(Role::ListBoxOption)
                         .tooltip(tip(name.clone()))
-                        .aria_label(name)
+                        .aria_label(name.clone())
                         .aria_selected(current == Some(i))
-                        .when(at == i, |d| d.aria_active_descendant())
+                        .said_when(at == i, name)
                         .px_2()
                         .h(px(32.))
                         .rounded_md()

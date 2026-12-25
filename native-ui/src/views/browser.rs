@@ -719,7 +719,7 @@ pub(super) fn tool_if(
     press: impl Fn(&mut Views, &mut Context<Views>) + 'static,
 ) -> Stateful<Div> {
     tool(label, icon, ui)
-        .when(!enabled, |s| s.opacity(0.35).cursor_default())
+        .when(!enabled, |s| crate::button::disabled(s).opacity(0.35))
         .when(enabled, |s| {
             s.on_click(cx.listener(move |v, _, _, cx| press(v, cx)))
         })

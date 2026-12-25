@@ -7,6 +7,7 @@ use super::{
     session_name,
     wire::{Entry, Frame, Response, SessionList, Transcript},
 };
+use crate::speech::Spoken;
 use crate::{
     chat_view::Draft,
     i18n::{msg, shortcut, tr},
@@ -978,7 +979,9 @@ impl Find {
                 }
                 let text = StyledText::new(shown.clone()).with_highlights(highlights);
                 self.row(index, cx)
-                    .aria_label(shown)
+                    .aria_label(shown.clone())
+                    // The first result would interrupt typing.
+                    .said_when(self.navigated && index == self.selected, shown)
                     .when_some(self.source(&snap.id).filter(|_| named), |row, source| {
                         let label = &source.label;
                         row.aria_description(label.clone()).child(

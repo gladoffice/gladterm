@@ -256,7 +256,8 @@ impl InboxWindow {
 
     fn bar(&self, w: &Window, cx: &Context<Self>) -> Stateful<Div> {
         type Change = fn(&mut Tabs, &[u64], &mut Context<Tabs>) -> Vec<u64>;
-        let ui = Theme::get(cx).ui();
+        let theme = Theme::get(cx);
+        let ui = theme.ui_on(theme.toolbar);
         let action = |label: &'static str, icon: Div, read: bool, change: Change| {
             let notes = self.notes.list.iter().filter(|note| note.read == read);
             let numbers: Vec<_> = notes.map(|note| note.number).collect();
@@ -266,7 +267,7 @@ impl InboxWindow {
                 .map(|s| {
                     // It keeps the keyboard when a press leaves nothing to do.
                     if numbers.is_empty() {
-                        return s.opacity(0.4).cursor_default();
+                        return crate::button::disabled(s).opacity(0.4);
                     }
                     s.on_click(cx.listener(move |inbox, _, _, cx| {
                         let _ = inbox.main.update(cx, |tabs, _, cx| {
@@ -400,8 +401,7 @@ impl InboxWindow {
             .flex_1()
             .min_w_0()
             .rounded_md()
-            .py_2()
-            .pl_2()
+            .p_2()
             .when(note.read, |s| s.text_color(rgb(ui.muted)))
             .child(
                 div()

@@ -1630,13 +1630,13 @@ impl Tabs {
                             .whitespace_nowrap()
                             .child(format!("({attach})")).aria_description(attach.to_string())
                             .tooltip(tip(format!("{} · {}",tr(picker.attach_label()), tr("Alt+A   Open detached running sessions in new tabs."))))
-                            .when(attach == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
+                            .when(attach == 0, |s| crate::button::disabled(s).text_color(rgb(ui.muted)))
                             .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::Attach, w, cx)))))
                         .child(button(picker.end_label(), crate::icon!("square", 15.))
                             .whitespace_nowrap()
                             .child(format!("({end})")).aria_description(end.to_string())
                             .tooltip(tip(format!("{} · {}",tr(picker.end_label()), tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere."))))
-                            .when(end == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
+                            .when(end == 0, |s| crate::button::disabled(s).text_color(rgb(ui.muted)))
                             .when(end > 0, |s| s.text_color(rgb(ui.error)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::EndAll, w, cx))))))
                 });
         if short {

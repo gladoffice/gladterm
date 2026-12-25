@@ -603,7 +603,9 @@ impl Tabs {
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))
                 })
-                .when(!shown.allows(choice), |s| s.opacity(0.4).cursor_default())
+                .when(!shown.allows(choice), |s| {
+                    crate::button::disabled(s).opacity(0.4)
+                })
                 .when(selected == Some(i), |s| {
                     // Screen readers follow the answer, as the card keeps the focus.
                     ring(s, cx).aria_active_descendant()

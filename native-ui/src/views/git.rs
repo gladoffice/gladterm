@@ -144,11 +144,13 @@ impl Views {
             ),
         ] {
             let active = !source && self.git == mode;
-            modes = modes.child(hinted(ui, label, hint, active).on_click(cx.listener(
-                move |views, _, _, cx| {
-                    views.change_git_view(mode.clone(), cx);
-                },
-            )));
+            modes = modes.child(
+                hinted(ui, label, hint, active)
+                    .aria_toggled(active.into())
+                    .on_click(cx.listener(move |views, _, _, cx| {
+                        views.change_git_view(mode.clone(), cx);
+                    })),
+            );
         }
 
         let mut scope = div().flex().gap_1();
@@ -159,15 +161,17 @@ impl Views {
         ] {
             if let Some(path) = path {
                 let active = self.file_scope == file;
-                scope = scope.child(hinted(ui, label, &display_path(path), active).on_click(
-                    cx.listener(move |views, _, _, cx| {
-                        if views.file_scope != file {
-                            views.file_scope = file;
-                            views.git_panel.clear();
-                            views.refresh(cx);
-                        }
-                    }),
-                ));
+                scope = scope.child(
+                    hinted(ui, label, &display_path(path), active)
+                        .aria_toggled(active.into())
+                        .on_click(cx.listener(move |views, _, _, cx| {
+                            if views.file_scope != file {
+                                views.file_scope = file;
+                                views.git_panel.clear();
+                                views.refresh(cx);
+                            }
+                        })),
+                );
             }
         }
 
@@ -184,6 +188,7 @@ impl Views {
                     tr("Stage files, commit and switch branches"),
                     source,
                 )
+                .aria_toggled(source.into())
                 .on_click(cx.listener(|views, _, _, cx| {
                     views.open_source(cx);
                 })),
@@ -198,6 +203,7 @@ impl Views {
         {
             bar = bar.child(
                 button(ui, "Blame", false)
+                    .aria_toggled(false.into())
                     .on_click(cx.listener(move |v, _, _, cx| v.show_blame(file.clone(), cx))),
             );
         }

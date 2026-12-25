@@ -130,7 +130,12 @@ impl Theme {
     }
 
     pub fn ui(&self) -> UiColors {
-        let base = self.status;
+        self.ui_on(self.status)
+    }
+
+    /// The colors of an area with another background, such as a title bar or a
+    /// popup in the color of the toolbar.
+    pub fn ui_on(&self, base: Color) -> UiColors {
         let text = if self.foreground.luma().abs_diff(base.luma()) >= 110 {
             self.foreground
         } else {

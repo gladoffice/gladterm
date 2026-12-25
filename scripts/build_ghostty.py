@@ -102,7 +102,9 @@ def find_objcopy(target):
     cpu = target.split("-")[0]
     if path := shutil.which(name):
         # GNU's lists the formats that it knows. LLVM's knows all and has no list.
-        listed = subprocess.run((path, "--info"), capture_output=True, text=True)
+        listed = subprocess.run(
+            (path, "--info"), check=False, capture_output=True, text=True
+        )
         wanted = {"x86_64": "elf64-x86-64", "aarch64": "elf64-littleaarch64"}[cpu]
         if listed.returncode or wanted in listed.stdout.split():
             return path

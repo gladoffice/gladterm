@@ -18,10 +18,11 @@ if [[ -e .git ]]; then
 fi
 export GLADTERM_BUILD_COMMIT="${GLADTERM_BUILD_COMMIT:?Set it to the source commit}"
 
+python3 scripts/build_ghostty.py "$arch-unknown-linux-gnu"
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"
 # Tree-sitter also embeds C source locations in assertions.
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
-cargo build --release --locked
+cargo build --release --locked --features ghostty
 cargo build --manifest-path native-ui/Cargo.toml --release --locked
 
 read -r _ version _ < <(target/release/gladterm --version)

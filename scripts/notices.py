@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Rust dependency inventory and check launcher artwork credits."""
+"""Build the Rust dependency inventory and check other credits."""
 
 import argparse
 import hashlib
@@ -10,6 +10,9 @@ import tomllib
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
+
+from build_ghostty import VERSION as GHOSTTY
+from build_ghostty import ZIG_VERSION as ZIG
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "rust-dependencies.md"
@@ -62,6 +65,17 @@ def check_launcher_credits(verify_sources):
                 if upstream != local.strip():
                     raise SystemExit(f"Review the artwork in {path} against {url}.")
         print(f"Matched {len(sources)} launcher SVGs to their pinned sources.")
+
+
+def check_engine_credits():
+    """A new libghostty-vt or Zig can link other works."""
+    text = (ROOT / "licenses/libghostty-vt.txt").read_text()
+    for work in (f"libghostty-vt {GHOSTTY}\n", f"Zig {ZIG} standard library"):
+        if work not in text:
+            raise SystemExit(
+                f"Review licenses/libghostty-vt.txt for {work.strip()}. "
+                "Its source lists linked works in deps/libghostty-vt-third-party.json."
+            )
 
 
 def inventory():
@@ -133,6 +147,7 @@ if __name__ == "__main__":
         parser.error("--verify-artwork requires --check")
     if args.check:
         check_launcher_credits(args.verify_artwork)
+        check_engine_credits()
     content = "\n".join(inventory()) + "\n"
     if args.check:
         if not OUT.exists() or OUT.read_text() != content:

@@ -37,7 +37,7 @@ Each workload runs for 16 rounds. Each variant exports 32 consecutive frames per
 The second run used the project's standard static build from the official 1.1.0 source with Zig 0.17.1, ReleaseFast, the baseline CPU target, and SIMD enabled. The inputs, sampling method, and affinity to logical CPU 2 stayed the same. Frequency samples at the start and end were both about 1.6 GHz while a separate shared library build was still running. Both tables show the same relative trends. The different CPU conditions make it impossible to attribute the absolute differences to the libraries or linking methods.
 
 ```bash
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 env -u GHOSTTY_VT_DIR taskset -c 2 research/ghostty-export/run.sh
 ```
 

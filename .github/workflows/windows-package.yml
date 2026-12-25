@@ -64,6 +64,9 @@ jobs:
             .
             native-ui
           cache-on-failure: true
+      - uses: ./.github/actions/libghostty
+        with:
+          target: ${{ matrix.arch }}-pc-windows-msvc
       - name: Build the installer and the ZIP
         shell: bash
         env:

@@ -71,9 +71,13 @@ jobs:
           done
           python3 scripts/notices.py --check
 
+      - uses: ./.github/actions/libghostty
+
       - name: Test the daemon and CLI
         run: |
-          cargo test --release --locked
+          cargo test --release --locked --features ghostty
+          cargo clippy --release --locked --features ghostty --all-targets -- -D warnings
+          # The service also builds without Zig.
           cargo clippy --release --locked --all-targets -- -D warnings
 
       - name: Test the control and mobile libraries
@@ -117,10 +121,12 @@ jobs:
           shared-key: linux
           save-if: false
 
+      - uses: ./.github/actions/libghostty
+
       - name: Build the daemon, tools and desktop
         run: |
-          cargo build --release --locked
-          cargo build --release --locked --example startup
+          cargo build --release --locked --features ghostty
+          cargo build --release --locked --features ghostty --example startup
           ./gladterm --version
           ./native-ui/build.sh
           # An archive keeps the executable bits, which artifacts drop.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-vt=${GHOSTTY_VT_DIR:-$PWD/target/vt/out}
+vt=${GHOSTTY_VT_DIR:-$PWD/target/vt/$(uname -m)-unknown-linux-gnu}
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cc -std=c11 -O2 -Wall -Wextra -Werror -I"$vt/include" -c research/ghostty-export/rows.c -o "$out/rows.o"

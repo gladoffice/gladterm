@@ -2,14 +2,14 @@
 
 **Recommendation.** For an MVP supporting 30–50 everyday sessions, prioritize a controlled trial of the libghostty-vt 1.1 series. Alacritty remains the default in the prototype. Its empty sessions use less memory, it requires only the Rust toolchain, and it provides a baseline for behavior and performance. With both engines built, run `./gladterm serve --engine ghostty` to select Ghostty. The service chooses the engine at startup. Running sessions keep their original engine and state.
 
-**What drove the decision.** Both engines support the current Bash, Vim, Claude theme selection, input review, and failure recovery workflows. Memory use after repeated scrolling in live sessions, CJK cell widths, and handling of terminal control sequences matter more for GladTerm than raw byte throughput. Ghostty has an advantage on the first two. A common frame format cannot hide all differences, particularly when an application changes the column count. Cross-platform release support remains open.
+**What drove the decision.** Both engines support the current Bash, Vim, Claude theme selection, input review, and failure recovery workflows. Memory use after repeated scrolling in live sessions, CJK cell widths, and handling of terminal control sequences matter more for GladTerm than raw byte throughput. Ghostty has an advantage on the first two. A common frame format cannot hide all differences, particularly when an application changes the column count. [Packages for every platform](#build-for-other-targets) contain both engines.
 
 ## Reproducing the results
 
-Run from the repository root on Linux x86-64 with [Rust](../rust-toolchain.toml), a C compiler, `ar`, curl, GNU tar, Python, and pip. The first build downloads pinned upstream sources, dependencies, and Zig 0.17.1 into `target/vt`. If you already have the matching Zig version, set `ZIG` to the absolute path of its executable. See the [README](../README.md) for GTK and Xvfb dependencies.
+Run from the repository root on Linux with [Rust](../rust-toolchain.toml), a C compiler, curl, Python 3.12 or later, and pip. The first build downloads pinned upstream sources, dependencies, and Zig 0.17.1 into `target/vt`. If you already have the matching Zig version, set `ZIG` to the absolute path of its executable. See the [README](../README.md) for GTK and Xvfb dependencies.
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --locked --release --features ghostty
 cargo test --locked --release --features ghostty
 ALACRITTY_REF="$(python3 -m research.replay.compare --path)" \
@@ -20,7 +20,20 @@ GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_ENGINE=ghostty tests/run.sh
 ./gladterm serve --engine ghostty
 ```
 
-The [source build](../scripts/build-ghostty.sh) links a static library. We also [tested the Arch shared library](../scripts/fetch-ghostty-arch.sh) of the same version on this machine. To use it, run that script and prefix the Cargo commands above with `GHOSTTY_VT_DIR="$PWD/target/vt/arch/usr"`. This embeds an absolute local library path and is suitable only for local experiments. Timings from different packaging configurations are not directly comparable. The default `cargo build --release --locked` requires neither Zig nor an external C library and skips research dependency downloads.
+The [source build](../scripts/build_ghostty.py) links a static library. We also [tested the Arch shared library](../scripts/fetch-ghostty-arch.sh) of the same version on this machine. To use it, run that script and prefix the Cargo commands above with `GHOSTTY_VT_DIR="$PWD/target/vt/arch/usr"`. This embeds an absolute local library path and is suitable only for local experiments. Timings from different packaging configurations are not directly comparable. The default `cargo build --release --locked` requires neither Zig nor an external C library and skips research dependency downloads.
+
+## Build for other targets
+
+`scripts/build_ghostty.py TARGET` takes a Rust target and writes to `target/vt/TARGET`, where [build.rs](../build.rs) finds it. A second call does nothing until the script changes. `--jobs` limits the processes. The checksums of the sources and of Zig for each host are in the script. The CPU baseline is the oldest one of the target, which needs nothing beyond what Rust's needs. The SIMD code chooses faster instructions at run time.
+
+| Rust target | Build on | Upstream support |
+|---|---|---|
+| `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | Linux | Tier 1, built and tested |
+| `x86_64-apple-darwin`, `aarch64-apple-darwin` for macOS 11 | macOS | Tier 1 from macOS 14, built but not tested for 11 to 13 |
+| `x86_64-pc-windows-msvc` | Windows with Visual Studio Build Tools | Tier 1 only for the GNU ABI. Upstream's CI also tests this static MSVC library, but links it with Zig. |
+| `aarch64-pc-windows-msvc` | Windows with Visual Studio Build Tools | None. The GNU ABI is built but not tested. |
+
+The tiers are those of `PACKAGING-LIBGHOSTTY.md` in the 1.1.0 source. The GNU static library does not work with Microsoft's linker, for which upstream [recommends the DLL](https://lib.ghostty.org/vt/installing.html#installing-windows). GladTerm builds the library for the MSVC ABI instead. Build for macOS on a Mac. On another system the build skips a step of upstream, and Zig's slower memory functions replace those of macOS.
 
 ## What belongs in the core
 
@@ -60,7 +73,7 @@ In [45 recordings and reduced cases checked against xterm 407](../research/repla
 1. With mode 40 enabled, G honors DECCOLM and can switch to 80 or 132 columns in one write. The kernel still reports a 105-column PTY to the application. Forcing the width back afterward corrupts content already laid out. We need either an upstream API to reject the request explicitly or a coordinated resize that the window, engine, and PTY can all accept. Verifying the solution in real applications is the main prerequisite for changing the default engine.
 2. When 16,384 combining marks were appended to one cell, A exported them all and G retained 64. The baseline budget limits neither the engine's own memory nor the current full frame. Use the service only in trusted environments. A global memory budget across processes, isolation from malicious input, and multi-day stress results remain outstanding.
 3. The service exports only a subset of modes. If mutually exclusive mouse protocols are enabled in succession, an array of booleans loses their order. Encode the Kitty keyboard protocol, SGR pixel mouse reporting, `modifyOtherKeys`, and similar features where the engine knows the active state. The default engine now does this for [pixel mouse reports](#mode-1016-and-osc-99). The input paths of Windows ConPTY and macOS need more testing on real computers.
-4. The [1.1.0 release notes](https://lib.ghostty.org/vt/release-notes.html) cover reflow fixes for complex graphemes and links. Apply the [stability contract](https://lib.ghostty.org/vt/stability.html) to the pinned headers and the library actually linked. The Rust core needs no additional Cargo dependencies. Ghostty's MIT license does not automatically cover all statically linked components. Before distribution, check the Zig runtime, SIMD libraries, and third-party notices separately. Keep local shared library paths out of packages.
+4. The [1.1.0 release notes](https://lib.ghostty.org/vt/release-notes.html) cover reflow fixes for complex graphemes and links. Apply the [stability contract](https://lib.ghostty.org/vt/stability.html) to the pinned headers and the library actually linked. The Rust core needs no additional Cargo dependencies. Ghostty's MIT license does not cover all statically linked components. [Their notices](../licenses/libghostty-vt.txt) ship with every package. Review them for each new version of libghostty-vt or Zig. Keep local shared library paths out of packages.
 
 **Criteria for adoption.** Keep a single owner per session, immutable viewports, cancellable readers, and guarded input. Defer shared memory, cross-engine migration, and dual parsing. If cross-platform dependencies become impractical to maintain, or if input-to-pixel tracing shows that extracting G's render state consistently blocks other sessions, keep A and address the large increments in scrollback allocation first. If both engines miss the tail latency target, test spreading busy sessions across a few independent reactors. The current design keeps PTY handling, parsing, and readers together without dedicating several threads to each session.
 

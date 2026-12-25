@@ -278,7 +278,7 @@ GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧
 需要查看日志或设置专用环境时，在独立终端运行`./gladterm serve`。默认引擎为Alacritty。要试用libghostty-vt 1.1.0，请先查看[引擎环境要求](docs/vt.md)，再改用以下命令。
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --release --locked --features ghostty
 ./gladterm serve --engine ghostty
 ```

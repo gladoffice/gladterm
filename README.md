@@ -278,7 +278,7 @@ To uninstall, stop the service when ready and run `./scripts/install.sh --uninst
 Run `./gladterm serve` in a separate terminal for logs or a dedicated environment. Alacritty is the default engine. To try libghostty-vt 1.1.0, check the [engine requirements](docs/vt.md) and use these commands instead.
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --release --locked --features ghostty
 ./gladterm serve --engine ghostty
 ```

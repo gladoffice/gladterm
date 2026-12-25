@@ -568,8 +568,9 @@ impl<V: Vt> Emulator<V> {
             for byte in data[2..].iter().filter(|b| **b < 0x20) {
                 self.ansi(&[*byte]);
             }
-            let command = data.iter().filter(|b| matches!(b, 27 | 0x20..0x7f));
-            return self.csi(&command.copied().collect::<Vec<_>>());
+            let mut command = b"\x1b[".to_vec();
+            command.extend(data[2..].iter().filter(|b| matches!(b, 0x20..0x7f)));
+            return self.csi(&command);
         }
         let text = String::from_utf8_lossy(&data[2..]);
         match &data[2..] {
@@ -965,9 +966,9 @@ impl<V: Vt> Emulator<V> {
             }
             // The library knows only its own colors, so it must not answer.
             "21" if value.contains('?')=>{
-                let asks=|field:&&str|field.split_once('=').is_some_and(|(_,v)|v.trim()=="?");
-                let fields:Vec<_>=value.split(';').filter(|field|!asks(field)).collect();
-                if !fields.is_empty(){self.osc_command(format!("\x1b]21;{}",fields.join(";")).as_bytes(),end)}
+                let fields:Vec<_>=value.split(';').filter(|field|!field.contains('?')).collect();
+                self.ansi(format!("\x1b]21;{}\x07",fields.join(";")).as_bytes());
+                self.vt.recolored()
             }
             "8" if value.len()>4096=>self.ansi(b"\x1b]8;;\x07"),
             "50" if value.starts_with("CursorShape=")=>{
@@ -1515,11 +1516,17 @@ mod tests {
         let marks = "\u{301}".repeat(super::MARKS);
         for &engine in ENGINES {
             for letter in ["a", "中"] {
-                for again in ["b\x08", "\x1b]2;t\x07", "\x1b[b\x1b[b", "x\x08\x1b[b"] {
+                for again in [
+                    "b\x08",
+                    "\x1b[mb\x08",
+                    "\x1b]2;t\x07",
+                    "\x1b[b\x1b[b",
+                    "x\x08\x1b[b",
+                ] {
                     let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
                     screen.advance(letter.as_bytes());
                     for _ in 0..50 {
-                        screen.advance(format!("{again}{marks}").as_bytes());
+                        screen.advance(format!("{again}{marks}\x1b[?25h").as_bytes());
                     }
                     let text = screen.look().text;
                     let most = text
@@ -1580,6 +1587,32 @@ mod tests {
             let answer = Vec::from(replies.queue.take());
             // Only Ghostty can set colors with this command.
             assert_eq!(answer == white, engine != Engine::Alacritty);
+        }
+    }
+
+    #[test]
+    fn malformed_color_queries_do_nothing() {
+        for &engine in ENGINES {
+            let long = "a=1?;=;".repeat(5000);
+            for colors in [
+                "a=1?",
+                "?",
+                "a=b?;c=?",
+                ";;=;?=;",
+                "",
+                "=?",
+                "1=?;;2=??",
+                &long,
+            ] {
+                for end in ["\x07", "\x1b\\"] {
+                    let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+                    screen.advance(format!("a\x1b]21;{colors}{end}b").as_bytes());
+                    assert_eq!(screen.look().text, "ab", "{engine:?}");
+                    screen.advance(b"\x1b]11;?\x07");
+                    let answer = Vec::from(replies.queue.take());
+                    assert_eq!(answer, b"\x1b]11;rgb:1010/1515/1e1e\x07");
+                }
+            }
         }
     }
 

@@ -442,11 +442,24 @@ impl Vt for Ghostty {
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
         let info = self.info.get();
-        // The library fills a taller screen from the history only while the
-        // cursor is on the last row, so put it there for a moment. Moving it
-        // would forget a pending wrap.
-        if size.1 > info.rows && info.y + 1 < info.rows && !info.alternate && !info.wrap {
-            let (x, y) = self.cursor();
+        let (x, y) = self.cursor();
+        // The library decides by the cursor which rows come or go. Moving the
+        // cursor would forget a pending wrap.
+        if info.y + 1 >= info.rows || info.alternate || info.wrap {
+        } else if size.1 < info.rows {
+            // It would keep text below the cursor, such as a menu, and move the
+            // prompt above it to the history. Cut the rows at the bottom.
+            let first = size.1.max(info.y + 1);
+            self.erase(&format!("\x1b[{};1H\x1b[J", first + 1));
+            if info.offset == 0 {
+                // It also keeps the row where the view stood last, even an empty
+                // one below the cursor. Leave that in the history.
+                self.scroll(1);
+                self.scroll(-1);
+            }
+        } else if size.1 > info.rows {
+            // It fills a taller screen from the history only while the cursor is
+            // on the last row.
             self.move_to((x, i32::from(info.rows) - 1));
             let result = self.change_size(info.cols, size.1);
             let back = info.history.saturating_sub(self.info.get().history);
@@ -594,17 +607,7 @@ impl Vt for Ghostty {
             true
         });
         if !text.is_empty() {
-            let mut pen = Cell::default();
-            unsafe { gladtermvt_pen(self.vt, &mut pen) }
-            let mut all = String::from("\x1b[49m");
-            all += &text;
-            match pen.bg.ink() {
-                Ink::Default => {}
-                Ink::Index(i) => write!(all, "\x1b[48;5;{i}m").unwrap(),
-                Ink::Rgb([r, g, b]) => write!(all, "\x1b[48;2;{r};{g};{b}m").unwrap(),
-            }
-            write!(all, "\x1b[{};{}H", info.y + 1, info.x + 1).unwrap();
-            self.plainly(&all);
+            self.erase(&text)
         }
     }
 }
@@ -614,6 +617,21 @@ impl Ghostty {
         let result = check(unsafe { gladtermvt_resize(self.vt, cols, rows) });
         self.refresh();
         result
+    }
+
+    /// Run commands that erase cells, without the background of the next text.
+    fn erase(&self, commands: &str) {
+        let info = self.info.get();
+        let mut pen = Cell::default();
+        unsafe { gladtermvt_pen(self.vt, &mut pen) }
+        let mut text = format!("\x1b[49m{commands}");
+        match pen.bg.ink() {
+            Ink::Default => {}
+            Ink::Index(i) => write!(text, "\x1b[48;5;{i}m").unwrap(),
+            Ink::Rgb([r, g, b]) => write!(text, "\x1b[48;2;{r};{g};{b}m").unwrap(),
+        }
+        write!(text, "\x1b[{};{}H", info.y + 1, info.x + 1).unwrap();
+        self.plainly(&text);
     }
 
     /// Write with absolute positions and without inserting.

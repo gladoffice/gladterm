@@ -91,6 +91,9 @@ Ghostty gives each half of a flag two columns. The Rust layer hands it the priva
 | `_` in DEC graphics | blank, like xterm | underscore |
 | REP after a combining mark | repeats the mark | repeats the letter |
 | Shorter window on the alternate screen | keeps the upper rows | keeps the lower rows if they have text |
+| Another height with a wrap pending above the last row | rows come from the history and go at the bottom | a taller window adds empty rows, a shorter one moves rows to the history |
+| Taller window during a full-screen program, with the cursor of the shell above its last row | brings rows of the shell back | adds empty rows below them |
+| Narrower and wider again with the cursor to the right of the text on its row | keeps the lines apart | can join the line with the next one |
 | Entering the alternate screen | fills it with the current background | leaves it blank |
 | Overwriting half of a wide character | can lose the character beside it | exact |
 | DECSTR, 47, 1047, margins 69, 2027, DA3 | no support | support |

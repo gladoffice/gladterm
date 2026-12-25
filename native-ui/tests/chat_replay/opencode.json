@@ -74,7 +74,7 @@
  ],
  "chat": [
   "You: write",
-  "Work: write · new.txt · Failed",
+  "Work: write · new.txt · Failed · The user declined this tool call",
   "Note: Interrupted",
   "You: again",
   "Note: No credit left."

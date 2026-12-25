@@ -11,8 +11,8 @@ use crate::{
     theme::Theme,
 };
 use gpui::{
-    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, Subscription, Window,
-    div, prelude::*, px, rgb,
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, SharedString,
+    Subscription, Window, div, prelude::*, px, rgb,
 };
 use std::collections::HashSet;
 

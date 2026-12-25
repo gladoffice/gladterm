@@ -832,9 +832,11 @@ pub(super) mod tests {
         let line = |text: &str| -> Vec<Run> {
             let mut runs = Vec::new();
             let mut column = 0;
-            for part in text.split_inclusive(['{', '}', '<', '>']) {
+            // Without its opening mark, `>` is the arrow of Antigravity.
+            let marks = if text.contains('<') { "{}<>" } else { "{}" };
+            for part in text.split_inclusive(|c| marks.contains(c)) {
                 let (part, end) = match part.char_indices().next_back() {
-                    Some((at, c)) if "{}<>".contains(c) => (&part[..at], Some(c)),
+                    Some((at, c)) if marks.contains(c) => (&part[..at], Some(c)),
                     _ => (part, None),
                 };
                 let (fg, bg) = match end {

@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Folder actions of the root in Files
+
+| | |
+|---|---|
+| Code read | The menu of the root folder and its button `26d03aef`, then the fixes in `11d576ed`. The build and test commits after `9fb8f247` up to `6fa3e8b8` |
+| Models | Claude Opus 5.6 for the menu and Claude Sonnet 5.6 for the build and test commits. Neither had written them |
+| Not reviewed | The translations of two new texts |
+| Findings | 2 P2 and 4 P3 in the menu, read from the code. Among them, Files could follow its terminal into the Trash after its root went there |
+| Outcome | All six fixed and read again. A known limit remains: Files can still show the folder in the Trash if it looks at the terminal in the moment of the move |
+
 ### 2026-12-25 · Session rows, Notifications, sounds and the last steps for screen readers
 
 | | |

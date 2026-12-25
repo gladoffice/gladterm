@@ -823,8 +823,8 @@ class Panes(unittest.TestCase):
             click(260, 122)
             click(300, 73)
             wait("second editor below", lambda: self.size(1)[1] < 30)
-            click(167, 103)
-            click(186, 152)  # Keep opening files on the right.
+            click(141, 103)
+            click(160, 152)  # Keep opening files on the right.
             close_window(wid)
             wait("saved", self.saved.is_file)
         with window() as wid:
@@ -847,12 +847,12 @@ class Panes(unittest.TestCase):
             click(300, 73)
             child = child_window(wid, "Editor")
             x("windowraise", wid, "windowfocus", wid)
-            click(167, 103)
-            click(186, 152)  # Editor 1, despite the newer Editor 2.
+            click(141, 103)
+            click(160, 152)  # Editor 1, despite the newer Editor 2.
             open_row(58, 2)
             check_draft("second file")
-            click(167, 103)
-            click(186, 185)  # Editor 2 in the other window.
+            click(141, 103)
+            click(160, 185)  # Editor 2 in the other window.
             open_row(58, 1)
             x("windowraise", child, "windowfocus", child)
             check_draft("# GladTerm\n")

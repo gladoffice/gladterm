@@ -53,9 +53,9 @@ def file_visible(index):
     return text_at((49, y - 8, 124, y + 8))
 
 
-def src_folder(offset=0, y=0):
+def src_folder(offset=0):
     # The green src icon distinguishes the project tree from terminal output.
-    y += file_row(0)
+    y = file_row(0)
     bounds = (26 + offset, y - 8, 42 + offset, y + 8)
     return count((76, 175, 80), bounds) > 20
 

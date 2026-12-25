@@ -213,20 +213,22 @@ class FileBrowser(ProjectDesktop):
                 "name", lambda: x("mousemove", 232, 143, "click", 3)
             )  # The right button opens it too.
             wait("copied name", lambda: clipboard() == root.name)
-            # Keys without a selection never remove or copy the whole folder.
-            keys("Delete", "F2", "ctrl+x", "ctrl+c", "ctrl+d", "ctrl+m")
-            x("sleep", 0.5)
-            self.assertEqual(clipboard(), root.name)
-            self.assertEqual([p.name for p in parent.glob("*copy*")], [])
-            self.assertTrue(src_folder())
-            keys("ctrl+v")  # Nothing was cut or copied.
-            x("sleep", 0.5)
-            self.assertTrue(src_folder(), "no notice above the tree")
             choose_root("duplicate")
             copy = parent / f"{root.name} copy"
             wait("copy beside the root", lambda: (copy / "src/main.rs").is_file())
             address(str(copy))
             shows(copy)
+            # Nothing is selected in a folder that was just opened. These keys
+            # then never remove or copy the whole folder.
+            click(114, 370)  # Leave the address.
+            keys("Delete", "F2", "ctrl+x", "ctrl+c", "ctrl+d", "ctrl+m")
+            x("sleep", 0.5)
+            self.assertEqual(clipboard(), str(copy))
+            self.assertEqual([p.name for p in parent.glob("*copy*")], [copy.name])
+            self.assertTrue(src_folder(), "no dialog over the window")
+            keys("ctrl+v")  # Nothing was cut or copied.
+            x("sleep", 0.5)
+            self.assertTrue(src_folder(), "no notice above the tree")
             choose_root("rename")
             x("sleep", 0.3)
             paste("renamed")
@@ -263,7 +265,7 @@ class FileBrowser(ProjectDesktop):
             x("mousemove", 480, 395)
             wait("tooltip dismissed", lambda: not tooltip())
             for y, area, path in [
-                (143, (142, 132, 215, 151), Path.cwd()),
+                (143, (142, 132, 184, 151), Path.cwd()),
                 (108, (615, 101, 818, 119), self.source.resolve()),
             ]:
                 click(area[0] + 12, y)
@@ -288,7 +290,7 @@ class FileBrowser(ProjectDesktop):
             address("/")
             wait(
                 "short address",
-                lambda: not src_folder() and not text_at((160, 131, 222, 152)),
+                lambda: not src_folder() and not text_at((120, 131, 184, 152)),
             )
             click(380, 380)
             x("mousemove", 150, 143, "sleep", 1)

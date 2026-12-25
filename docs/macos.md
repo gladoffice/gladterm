@@ -159,7 +159,7 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 - The bundled Bash 3.2 changes the folder when Files asks for it, but its prompt keeps the old name until the next Enter. Bash completion needs Bash 4 or later. Zsh is not affected.
 - A program that reads whole lines gets at most 1023 bytes per line. GladTerm refuses a longer paste instead of letting macOS cut it.
 - When a shell exits, macOS disconnects its background programs from the terminal. They keep running, but later output is lost.
-- The Ghostty engine is not built for macOS.
+- The packages also contain the Ghostty engine. `gladterm serve --engine ghostty` starts it. Nobody has used it on macOS yet, and its developers test it only on macOS 14 or later.
 - Scroll select and the primary selection do not exist here. Menus leave them out.
 - `gladterm screenshot` takes pictures of terminals and, with a selection by you, of the screen. Pictures of a window, a tab or a view and `gladterm screenshot color` need Linux.
 - Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
@@ -170,7 +170,7 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 
 ## Build an image
 
-Install Rust, Python 3.11 or later and the Xcode command line tools.
+Install Rust, Python 3.12 or later with pip and the Xcode command line tools.
 
 ```bash
 scripts/package-macos.sh x86_64

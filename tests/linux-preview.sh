@@ -33,7 +33,7 @@ check_shell() {
     exit 1
 }
 start() {
-    "$cli" serve &
+    "$cli" serve "$@" &
     daemon=$!
     trap 'kill "$daemon" 2>/dev/null || true' EXIT
     for _ in {1..100}; do
@@ -86,6 +86,12 @@ start
 xdotool type --delay 25 'echo $((17*23))'
 xdotool key Return
 check_shell 391
+stop
+# The package contains both terminal engines.
+start --engine ghostty
+xdotool type --delay 25 'echo $((19*29))'
+xdotool key Return
+check_shell 551
 stop
 "$preview/scripts/install.sh" --uninstall
 test ! -e "$lib"

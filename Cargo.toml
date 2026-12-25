@@ -46,8 +46,12 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[build-dependencies]
+cc = { version = "1", optional = true }
+
 [features]
-ghostty = []
+# Needs the library from scripts/build_ghostty.py.
+ghostty = ["dep:cc"]
 
 [package.metadata.gladterm]
 # Updated by scripts/version.py alongside the package version.

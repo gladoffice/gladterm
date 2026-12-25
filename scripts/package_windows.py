@@ -2,7 +2,7 @@
 """Build the installer and the portable ZIP for one CPU on Windows.
 
 An x64 computer can build for both CPUs. Install Rust, Visual Studio Build Tools
-with the MSVC libraries for the target, a Windows SDK, Git and Inno Setup 6.7.
+with the MSVC libraries for the target, a Windows SDK, pip, Git and Inno Setup 6.7.
 """
 
 import argparse
@@ -79,6 +79,8 @@ def build(target, placeholder):
     ]
     os.environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     release = ("--release", "--target", target)
+    if placeholder != "all":
+        run(sys.executable, "-X", "utf8", "scripts/build_ghostty.py", target)
     cargo(
         "build",
         PROGRAMS / "Cargo.toml",
@@ -90,7 +92,8 @@ def build(target, placeholder):
         # for this computer as well as for the target.
         cargo("fetch", project / "Cargo.toml")
         if placeholder not in stand_in:
-            cargo("build", project / "Cargo.toml", *release)
+            engine = ("--features", "ghostty") if project == ROOT else ()
+            cargo("build", project / "Cargo.toml", *release, *engine)
 
 
 def stage(folder, target, placeholder):

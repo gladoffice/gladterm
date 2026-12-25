@@ -180,16 +180,17 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 - Programs that a terminal opened as another user or with more rights do not end with it.
 - Command Prompt and Git Bash do not tell GladTerm whether a built-in command such as `copy` runs. GladTerm therefore asks before it closes them once you have typed something. The same applies to PowerShell without PSReadLine. PowerShell with it asks only while a command runs.
 - GladTerm cannot see that a program reads a password without showing it. A [screen reader](guide/terminal.md#use-a-screen-reader) then still gets the text of the terminal, though not the hidden characters.
-- The Ghostty engine is not built for Windows.
+- The packages also contain the Ghostty engine. `gladterm serve --engine ghostty` starts it. Nobody has used it on Windows yet, and its developers do not test this build for ARM64.
 - Files cannot list a tar archive with names outside the system code page of the computer, such as Chinese names on an English system. ZIP archives have no such limit.
 
 ## Build and test the service
 
-Install Rust and the Visual Studio Build Tools with the C++ workload. Then build and test from the root.
+Install Rust and the Visual Studio Build Tools with the C++ workload. For the optional [Ghostty engine](vt.md#build-for-other-targets) also install Python 3.12 or later with pip. Without it, leave out the first command and `--features ghostty`. Then build and test from the root.
 
 ```powershell
-cargo build --release --locked
-cargo test --release --locked
+python scripts/build_ghostty.py
+cargo build --release --locked --features ghostty
+cargo test --release --locked --features ghostty
 python tests/windows/test_service.py
 ```
 
@@ -204,7 +205,7 @@ The test copies the programs to a temporary folder and keeps all its data there.
 
 ## Build the packages
 
-Install Rust, Git for Windows, Python 3.11 or later, [Inno Setup 6.7](https://jrsoftware.org/isdl.php), and the Visual Studio Build Tools with a Windows SDK and the C++ libraries for the target CPU. An x64 computer can build for both CPUs after `rustup target add`.
+Install Rust, Git for Windows, Python 3.12 or later with pip, [Inno Setup 6.7](https://jrsoftware.org/isdl.php), and the Visual Studio Build Tools with a Windows SDK and the C++ libraries for the target CPU. An x64 computer can build for both CPUs after `rustup target add`.
 
 ```powershell
 python scripts\package_windows.py x86_64

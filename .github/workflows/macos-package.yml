@@ -33,6 +33,13 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-apple-darwin aarch64-apple-darwin
 
+      - uses: ./.github/actions/libghostty
+        with:
+          target: x86_64-apple-darwin
+      - uses: ./.github/actions/libghostty
+        with:
+          target: aarch64-apple-darwin
+
       # docs/macos.md lists the secrets. Without them the application is signed
       # ad hoc and Gatekeeper asks before opening it.
       - name: Import the signing identity

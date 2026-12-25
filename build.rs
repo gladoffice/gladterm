@@ -1,8 +1,6 @@
-use std::{
-    env,
-    path::{Path, PathBuf},
-    process::Command,
-};
+#[cfg(feature = "ghostty")]
+use std::path::PathBuf;
+use std::{env, path::Path, process::Command};
 
 #[path = "packaging/windows/resources.rs"]
 mod resources;
@@ -58,40 +56,61 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
         println!("cargo:rustc-link-arg-bins=/STACK:8388608");
     }
-    if env::var_os("CARGO_FEATURE_GHOSTTY").is_none() {
-        return;
-    }
+    #[cfg(feature = "ghostty")]
+    ghostty();
+}
+
+/// Link the library that scripts/build_ghostty.py makes for this target.
+#[cfg(feature = "ghostty")]
+fn ghostty() {
     println!("cargo:rerun-if-env-changed=GHOSTTY_VT_DIR");
+    let target = env::var("TARGET").unwrap();
     let prefix = env::var_os("GHOSTTY_VT_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("target/vt/out"));
+        .unwrap_or_else(|| Path::new("target/vt").join(&target));
     let include = prefix.join("include");
     let lib = prefix.join("lib");
-    let archive = lib.join("libghostty-vt.a");
+    let windows = env::var("CARGO_CFG_WINDOWS").is_ok();
+    let (name, archive) = if windows {
+        ("ghostty-vt-static", lib.join("ghostty-vt-static.lib"))
+    } else {
+        ("ghostty-vt", lib.join("libghostty-vt.a"))
+    };
     let shared = lib.join("libghostty-vt.so");
     assert!(
         archive.is_file() || shared.is_file(),
-        "run scripts/build-ghostty.sh before enabling the ghostty feature"
+        "run python3 scripts/build_ghostty.py {target} before enabling the ghostty feature"
     );
     println!("cargo:rerun-if-changed=native/ghostty.c");
     println!("cargo:rerun-if-changed={}", include.display());
     println!("cargo:rerun-if-changed={}", lib.display());
-    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let obj = out.join("ghostty.o");
-    let mut cc = Command::new("cc");
-    cc.args(["-std=c11", "-Wall", "-Wextra", "-O2", "-fPIC", "-I"])
-        .arg(include)
-        .args(["-c", "native/ghostty.c", "-o"])
-        .arg(&obj);
-    assert!(cc.status().expect("cc").success());
-    let mut ar = Command::new("ar");
-    ar.arg("crs").arg(out.join("libgladtermvt.a")).arg(obj);
-    assert!(ar.status().expect("ar").success());
-    println!("cargo:rustc-link-search=native={}", out.display());
+    cc::Build::new()
+        .file("native/ghostty.c")
+        .include(include)
+        // Without this, Windows expects a DLL.
+        .define("GHOSTTY_STATIC", None)
+        .std("c11")
+        .opt_level(2)
+        .extra_warnings(true)
+        .compile("gladtermvt");
     println!("cargo:rustc-link-search=native={}", lib.display());
-    println!("cargo:rustc-link-lib=static=gladtermvt");
     if archive.is_file() {
-        println!("cargo:rustc-link-lib=static=ghostty-vt");
+        if windows {
+            // Before the engine, whose copies of memcpy, strlen and others
+            // would replace the faster ones of Windows in the whole program.
+            let features = env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+            let fixed = features.split(',').any(|name| name == "crt-static");
+            for name in ["vcruntime", "ucrt"] {
+                println!(
+                    "cargo:rustc-link-lib={}{name}",
+                    if fixed { "lib" } else { "" }
+                );
+            }
+        }
+        println!("cargo:rustc-link-lib=static={name}");
+        if windows {
+            println!("cargo:rustc-link-lib=ntdll");
+        }
     } else {
         // Local Arch binaries share libhwy and libsimdutf from this same
         // directory. DT_RPATH, unlike DT_RUNPATH, includes indirect deps.

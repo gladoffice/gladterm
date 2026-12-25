@@ -26,11 +26,12 @@ if [[ -e .git ]]; then
 fi
 export GLADTERM_BUILD_COMMIT="${GLADTERM_BUILD_COMMIT:?Set it to the source commit}"
 
+python3 scripts/build_ghostty.py "$target"
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
 MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw packaging/macos/Info.plist)
 export MACOSX_DEPLOYMENT_TARGET
-cargo build --release --locked --target "$target"
+cargo build --release --locked --features ghostty --target "$target"
 if [[ $desktop ]]; then
     cargo build --manifest-path native-ui/Cargo.toml --release --locked --target "$target"
 else

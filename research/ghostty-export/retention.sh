@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-vt=${GHOSTTY_VT_DIR:-$PWD/target/vt/out}
+vt=${GHOSTTY_VT_DIR:-$PWD/target/vt/$(uname -m)-unknown-linux-gnu}
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 lib="$vt/lib/libghostty-vt.a"

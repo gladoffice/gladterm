@@ -15,7 +15,7 @@ For each of 45 recordings on both backends, all four chunk sizes produced the sa
 Run from the repository root on Linux x86_64 with Rust, Python 3, a C toolchain, and the dependencies used by GladTerm's Ghostty build. Skip the first two steps if you already have a release binary with both engines. We used the Arch Linux packages for the 1.1.0 shared library, Highway 1.4.0, and simdutf 9.3.3. For that build, we exported `GHOSTTY_VT_DIR=$PWD/target/vt/arch/usr` and added its `lib` subdirectory to `LD_LIBRARY_PATH`. The commands below build the same version from source by default. We did not compare the two distributions' binaries. The last step requires Xvfb, xauth, xterm, and working X fonts.
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --locked --release --features ghostty
 python3 -m research.replay.compare
 ALACRITTY_REF="$(python3 -m research.replay.compare --path)" \

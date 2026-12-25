@@ -6,10 +6,10 @@
 
 ## Reproducing the tests
 
-Run these commands from the repository root. The first build requires Linux x86-64, Rust, a C toolchain, curl, Bash, Python 3 and pip. The [build script](../scripts/build-ghostty.sh) downloads the libghostty-vt 1.1.0 source, its dependencies and Zig 0.17.1. It builds with ReleaseFast, the baseline CPU target and SIMD, and links statically. To use an existing Zig installation, point `ZIG` at the compiler. Adjust the CPU numbers for your machine or omit `taskset`.
+Run these commands from the repository root. The first build requires Linux x86-64, Rust, a C toolchain, curl, Python 3.12 or later and pip. The [build script](../scripts/build_ghostty.py) downloads the libghostty-vt 1.1.0 source, its dependencies and Zig 0.17.1. It builds with ReleaseFast, the baseline CPU target and SIMD, and links statically. To use an existing Zig installation, point `ZIG` at the compiler. Adjust the CPU numbers for your machine or omit `taskset`.
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --locked --release --features ghostty
 taskset -c 12,13 /usr/bin/python3 -B bench/engines.py
 taskset -c 13 /usr/bin/python3 -B bench/engines.py --paired

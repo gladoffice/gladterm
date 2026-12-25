@@ -594,6 +594,7 @@ version = "1.0.0-alpha.0.dev.8"
 dependencies = [
  "alacritty_terminal",
  "base64",
+ "cc",
  "flate2",
  "futures-util",
  "gladterm-control",

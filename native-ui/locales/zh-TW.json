@@ -567,6 +567,8 @@
   "Fixed folder": "固定資料夾",
   "Choose the project for Files and Git": "選擇“檔案”和Git的專案",
   "Own folder": "獨立資料夾",
+  "Sessions on {}": "{}上的會話",
+  "Show {}": "顯示{}",
   "This pane keeps its own folder. Open the list to rejoin the project.": "此窗格使用自己的資料夾。開啟列表可重新跟隨專案。",
   "Another Files pane leads. Click to use this folder for Git.": "當前專案由另一個“檔案”窗格決定。點選可讓Git使用此資料夾。",
   "Rejoin the project": "重新跟隨專案",

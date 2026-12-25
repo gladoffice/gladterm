@@ -1283,6 +1283,50 @@ impl Tabs {
         }
     }
 
+    /// Say so when the list belongs to another computer than the terminal in
+    /// front. Both can have a session of the same number.
+    fn other_computer(&self, route: &Route, cx: &Context<Self>) -> Option<Div> {
+        let (_, page) = self.active_page()?;
+        let front = &page.read(cx).route;
+        if front == route {
+            return None;
+        }
+        let ui = crate::theme::Theme::get(cx).ui();
+        let name = |route: &Route| match route.host() {
+            Some(host) => host.target.clone(),
+            None => self.host_label(route),
+        };
+        let show = msg("Show {}", &[&name(front)]);
+        let line = msg("Sessions on {}", &[&name(route)]);
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .id("other-computer")
+                        .flex_auto()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(ui.warning))
+                        .tooltip(super::toolbar::tip(line.clone()))
+                        .child(line),
+                )
+                .child(
+                    super::picker::control(ui, "show-front-sessions", show.clone())
+                        .min_w_0()
+                        .px_2()
+                        .text_color(rgb(ui.link))
+                        .tooltip(super::toolbar::tip(show.clone()))
+                        .child(div().truncate().child(show))
+                        .on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
+                ),
+        )
+    }
+
     pub(super) fn render_sessions(
         &self,
         id: u64,
@@ -1367,7 +1411,9 @@ impl Tabs {
         // Keep search and the session list reachable when the dock is split
         // vertically. The chevron reveals the other controls on demand.
         if short {
-            card = card.child(picker.search_row(true, cx));
+            card = card
+                .children(self.other_computer(route, cx))
+                .child(picker.search_row(true, cx));
             if let Some(options) = picker.options(list, cx) {
                 return card.child(options);
             }
@@ -1472,7 +1518,7 @@ impl Tabs {
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),
                         ),
                 )
-                .when(narrow && route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
+                .children((!short).then(|| self.other_computer(route, cx)).flatten())
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))

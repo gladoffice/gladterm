@@ -461,7 +461,7 @@ Use trusted projects. History and Worktree need local Git and an initial commit.
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. The first row names the computer that the list belongs to. Click **This computer** to open **Hosts** and list the sessions of another machine. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** shows or hides **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. The first row names the computer that the list belongs to. If the terminal in front is on another one, a line says so, and **Show** switches to its sessions. Click **This computer** to open **Hosts** and list the sessions of another machine. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** shows or hides **Inbox** in its own dock view.
 
 ### Filter and sort
 

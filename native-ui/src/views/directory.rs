@@ -190,6 +190,13 @@ impl Views {
                     relocate(&self.root).unwrap_or_else(|| from.parent().unwrap().to_owned());
                 self.file_status = Status::default();
                 self.relocate_root(next, cx);
+                // An open menu was for the old root.
+                self.menu = None;
+                if to.is_none() {
+                    // A shell inside would lead the pane into the Trash.
+                    self.filter = None;
+                    self.pin_directory(cx);
+                }
             }
             if let Some(filter) = &mut self.filter
                 && let Some(path) = filter.hidden.take()

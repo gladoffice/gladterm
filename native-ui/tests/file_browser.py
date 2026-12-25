@@ -112,10 +112,12 @@ def root_menu():
 def choose_root(command, show=root_menu):
     show()
     x("sleep", 0.3)
-    # Paste can be off, and the arrow keys skip it. Count from the nearer end.
-    steps = ROOT.index(command) + 1
-    back = len(ROOT) - steps + 1
-    move = ["Down"] * steps if steps < back else ["Up"] * back
+    # Paste can be off, and the arrow keys skip it. Count from the other end after it.
+    steps = ROOT.index(command)
+    if steps < ROOT.index("paste"):
+        move = ["Down"] * (steps + 1)
+    else:
+        move = ["Up"] * (len(ROOT) - steps)
     keys(*move, "Return")
 
 
@@ -217,6 +219,9 @@ class FileBrowser(ProjectDesktop):
             self.assertEqual(clipboard(), root.name)
             self.assertEqual([p.name for p in parent.glob("*copy*")], [])
             self.assertTrue(src_folder())
+            keys("ctrl+v")  # Nothing was cut or copied.
+            x("sleep", 0.5)
+            self.assertTrue(src_folder(), "no notice above the tree")
             choose_root("duplicate")
             copy = parent / f"{root.name} copy"
             wait("copy beside the root", lambda: (copy / "src/main.rs").is_file())
@@ -797,6 +802,26 @@ class FileBrowser(ProjectDesktop):
                 ),
             )
             click(370, 340)
+
+    def test_a_trashed_root_does_not_follow_its_shell(self):
+        cli = [CLI[0], "open", "--", "/bin/bash", "--noprofile", "--norc", "-i"]
+        root = Path.cwd()
+        with local_service(), window(cli=cli) as wid:
+            title(wid, "Session 1")
+            x("type", "cd src")
+            keys("Return", "ctrl+shift+b")
+            wait("Files", lambda: file_visible(0))
+            follow_active()
+            src = {"follow": "active", "folder": str(root / "src")}
+            wait("shell in src", lambda: files_view(wid).items() >= src.items())
+            choose_root("trash")
+            x("sleep", 0.3)
+            keys("Tab", "Return")
+            wait("src in Trash", lambda: not (root / "src").exists())
+            # The shell is now inside the Trash. Files looks at it every second.
+            x("sleep", 2.5)
+            view = files_view(wid)
+            self.assertEqual((view["follow"], view["folder"]), ("fixed", str(root)))
 
     def test_pin_files_to_a_background_tab(self):
         cli = [CLI[0], "open", "--", "/bin/bash", "--noprofile", "--norc", "-i"]

@@ -510,6 +510,9 @@ impl Views {
     }
 
     fn apply_to_root(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.available(&action, &[], cx) {
+            return;
+        }
         let path = self.root.clone();
         if !matches!(
             action,

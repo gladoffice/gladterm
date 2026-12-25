@@ -639,7 +639,7 @@
   "Group by {}": "按{}分組",
   "Grow this pane at the closest horizontal divider.": "移動最近的橫向分隔線，增加當前窗格的高度。",
   "Grow this pane at the closest vertical divider.": "移動最近的豎向分隔線，加寬當前窗格。",
-  "Guarded PTY  ·  permissions in Terminal": "受保護的PTY·在終端審批許可權",
+  "Guarded PTY  ·  permissions in Chat or Terminal": "受保護的PTY·在對話或終端中審批許可權",
   "HK": "香港",
   "HOME": "Home",
   "Help": "幫助",

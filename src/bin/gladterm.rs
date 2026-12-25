@@ -537,10 +537,13 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         let program = acp_program(name)?;
         let mut original = gladterm_control::agent_command(&program);
         original.args(args);
-        if !opencode_chat(args) {
+        // On macOS a terminal ends with the first program that failed to start
+        // in it, so look for the helper before.
+        let helper = bin.join(program_name("gladterm-acp"));
+        if !opencode_chat(args) || !helper.is_file() {
             return Err(exec(&mut original).into());
         }
-        let mut helper = Command::new(bin.join(program_name("gladterm-acp")));
+        let mut helper = Command::new(helper);
         helper.arg("--opencode").arg(&cwd).arg(program).args(args);
         // Without Chat, for example with a service from before an update, the
         // user still gets the program.

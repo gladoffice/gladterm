@@ -614,7 +614,9 @@ class LauncherTests(unittest.TestCase):
             state = self.home / ".local/state/opencode/service.json"
             state.parent.mkdir(parents=True)
             url = f"http://127.0.0.1:{service.getsockname()[1]}"
-            state.write_text(json.dumps({"version": "2.0.0", "url": url, "password": "x"}))
+            service_info = {"version": "2.0.0", "url": url, "password": "x"}
+            # macOS checks this process.
+            state.write_text(json.dumps(service_info | {"pid": os.getpid()}))
             state.chmod(0o600)
             with closing(Connection(str(self.socket))) as control:
                 # Closing the tab does not wait for the service.

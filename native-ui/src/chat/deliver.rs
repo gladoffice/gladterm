@@ -430,9 +430,16 @@ impl Recipient {
             (Some(log), _) => log.revision.clone(),
             (None, Some(harness @ (Harness::Claude | Harness::Agy))) => {
                 let group = target.group;
-                cx.background_spawn(async move { Session::locate(harness, group, Phase::Unknown) })
-                    .await
-                    .map(|session| Review::Transcript(session.into()))
+                let session = cx
+                    .background_spawn(
+                        async move { Session::locate(harness, group, Phase::Unknown) },
+                    )
+                    .await;
+                // The dialog can open while the prompt still looks empty.
+                if session.as_ref().is_some_and(|s| s.dialog().is_some()) {
+                    return later(APPROVAL);
+                }
+                session.map(|session| Review::Transcript(session.into()))
             }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };

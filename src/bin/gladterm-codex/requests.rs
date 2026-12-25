@@ -94,10 +94,13 @@ impl Requests {
         self.write();
     }
 
-    fn push(&mut self, request: Value) {
-        if request.to_string().len() <= LIMIT {
-            self.open.push(request);
+    fn push(&mut self, mut request: Value) {
+        // Chat must know that there is another one, or it could show one that
+        // looks the same instead.
+        if request.to_string().len() > LIMIT {
+            request = json!({"id":request["id"],"method":request["method"],"params":null});
         }
+        self.open.push(request);
     }
 
     pub fn clear(&mut self) {
@@ -167,6 +170,11 @@ mod tests {
         assert_eq!(open.as_array().unwrap().len(), 2);
         let open = note(done, Value::Null, json!({"requestId":1}));
         assert_eq!(open[0]["id"], "2");
+        let huge = json!({"command":"x".repeat(LIMIT)});
+        let run = "item/commandExecution/requestApproval";
+        let open = note(run, json!(3), huge);
+        assert_eq!(open[1], json!({"id":3,"method":run,"params":null}));
+        note(done, Value::Null, json!({"requestId":3}));
         let plan = json!({"item":{"type":"plan","id":"p","text":"Paint"}});
         note("item/completed", Value::Null, plan);
         let open = note("turn/completed", Value::Null, json!({}));

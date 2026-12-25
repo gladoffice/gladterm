@@ -4,11 +4,14 @@ import json
 import os
 import re
 import shutil
+import subprocess as sp
 from pathlib import Path
+from time import monotonic, sleep
 
 import classic
 from automation import APP, BASH
 from chat_recovery import ordinary_service
+from cli import DENIED
 from crash import window
 from flow import (
     CHAT_X,
@@ -224,13 +227,15 @@ def opened(*_):
     global dialog
     dialog = Dialog(open("dialog").read())
     draw()
+    note(opened=dialog.name)
 
 
 def closed(*_):
     global dialog
-    dialog = None
-    draw()
-    note(closed=True)
+    if dialog:
+        dialog = None
+        draw()
+        note(closed=True)
 
 
 def main():
@@ -305,12 +310,33 @@ def exercise(api):
         """Only a form has a large area of these colors above the composer."""
         return any(count(c, FORM) > 30000 for c in (classic.PANEL, classic.PERMISSION))
 
-    def ask(name, waiting="input needed"):
+    def asks():
+        """The badge above Chat says that Claude waits for an answer."""
+        return count((56, 47, 36), (145, 65, 166, 86)) > 200
+
+    def show(name, waiting):
+        before = len(notes("opened"))
         (work / "dialog").write_text(name)
         os.kill(pid, 10)
+        wait(f"dialog {name}", lambda: notes("opened")[before:] == [name])
         report("waiting", waiting)
+
+    def ask(name, waiting="input needed"):
+        show(name, waiting)
         wait(f"form of {name}", form)
         x("key", "Tab")
+
+    def stays(what, test):
+        """A wrong form or key can also come late."""
+        end = monotonic() + 4
+        while monotonic() < end:
+            assert test(), what
+            sleep(0.1)
+
+    def no_form(name, waiting):
+        show(name, waiting)
+        wait(f"badge for {name}", asks)
+        stays(f"original prompt of {name}", lambda: not form())
 
     def close():
         """End a dialog without an answer. Python can run the handlers of two
@@ -319,6 +345,7 @@ def exercise(api):
         os.kill(pid, 12)
         wait("closed dialog", lambda: len(notes("closed")) > before)
         report("idle")
+        wait("badge gone", lambda: not asks())
 
     def step(key, *presses):
         """Go to another page and wait until the form shows it."""
@@ -335,7 +362,7 @@ def exercise(api):
         assert notes("done")[-1] == answer, notes("key")
         answers.append(answer)
         report("idle")
-        wait("form closed", lambda: not form())
+        wait("form closed", lambda: not form() and not asks())
         x("key", "ctrl+shift+e")
 
     answers = []
@@ -351,6 +378,16 @@ def exercise(api):
         wait("Chat offered for it", terminal_selected)
         click(CHAT_X, 26)
         wait("Chat", chat_active)
+
+        # The status can come before the dialog is drawn. Nothing is typed then.
+        report("waiting", "input needed")
+        wait("badge", asks)
+        command = [APP, "agent", "message", "Hello", "--session", "1"]
+        sent = sp.run(command, check=False, capture_output=True, text=True, timeout=60)
+        assert sent.returncode == DENIED and "approval" in sent.stderr, sent
+        assert notes("key") == []
+        report("idle")
+        wait("badge gone", lambda: not asks())
 
         # Enter chooses the marked row first and confirms it the second time.
         ask("one")
@@ -468,11 +505,7 @@ def exercise(api):
         x("key", "Return")
         done(["Use blue"])
         assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "\t", "Use blue", "\r"]
-        (work / "dialog").write_text("lie")
-        os.kill(pid, 10)
-        report("waiting", "permission prompt")
-        x("sleep", "1.5")
-        assert not form()
+        no_form("lie", "permission prompt")
         close()
 
         # One key without its effect ends the attempt.
@@ -480,24 +513,16 @@ def exercise(api):
         before = len(notes("key"))
         x("key", "2", "Return")
         wait("original prompt instead", lambda: not form())
-        assert notes("key")[before:] == ["\x1b[B"]
+        stays("no key after the first", lambda: notes("key")[before:] == ["\x1b[B"])
         close()
 
         # Text from before the form could be another choice.
-        (work / "dialog").write_text("typed")
-        os.kill(pid, 10)
-        report("waiting", "input needed")
-        x("sleep", "1.5")
-        assert not form()
+        no_form("typed", "input needed")
         close()
 
         # Without its file a plan stays in the original prompt.
         plan.unlink()
-        (work / "dialog").write_text("plan")
-        os.kill(pid, 10)
-        report("waiting", "permission prompt")
-        x("sleep", "1.5")
-        assert not form()
+        no_form("plan", "permission prompt")
         assert notes("done") == answers
 
 

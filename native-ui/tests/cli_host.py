@@ -73,6 +73,12 @@ def sessions_tab(cli, remote):
     assert all(s.get("name") != "far" for s in cli.api.call("list")["sessions"])
     title(cli.wid, "Sessions")
     x("key", "ctrl+shift+w")
+    # Ending a terminal by its pane works on the host, too.
+    other = remote.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)
+    cli.text("host", "open", "lab", "--attach", other["id"], "--focus")
+    cli.text("pane", "close", "--pane", cli.active(), "--end", "--force")
+    left = [s["id"] for s in remote.call("list")["sessions"] if s["exit"] is None]
+    assert left == [shell["id"]], left
     cli.text("host", "disconnect", "lab")
     cli.text("host", "remove", "lab")
     wait("released", lambda: not remote.call("list")["sessions"][0]["controlled"])

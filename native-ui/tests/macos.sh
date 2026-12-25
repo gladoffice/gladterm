@@ -210,10 +210,16 @@ function run([pid, kind, ...args]) {
         }
         throw new Error(`No button "${label}" among ${[...new Set(seen)].join(", ")}`);
     };
-    const [x, y, endX, endY] = args.map(Number);
+    let [x, y, endX, endY] = args.map(Number);
     if (kind === "find") return button(args[0]).map(Math.round).join(" ");
     if (kind === "button") return click(button(args[0]));
     if (kind === "point") return click([x, y]);
+    // The place of the window depends on the size of the screen.
+    const [left, top] = kind === "drag" ? [0, 0] : Application("System Events")
+        .processes.whose({ unixId: +pid })[0].windows[0].position();
+    [x, y] = [left + x, top + y];
+    if (kind === "inside") return click([x, y]);
+    [endX, endY] = [left + endX, top + endY];
     send($.kCGEventMouseMoved, [x, y]);
     send($.kCGEventLeftMouseDown, [x, y]);
     for (let i = 1; i <= 8; i++)
@@ -445,7 +451,7 @@ wait_for windows 1
 # new window, behind the tabs and the New tab button.
 keys 'keystroke "t" using command down'
 sleep 2
-mouse drag 836 107 1048 107
+mouse move 324 30 536 30
 sleep 2
 picture windows
 if windows 2; then
@@ -482,7 +488,7 @@ cp "$work/pictures/a.bmp" "$work/original.bmp"
 start 'Fourth start' pictures
 "${gt[@]}" cli perform view.files
 sleep 2
-mouse point 580 255 # The only file
+mouse inside 68 178 # The only file
 sleep 2
 # Duplicate has the key that splits a terminal elsewhere.
 keys 'keystroke "d" using command down'
@@ -490,7 +496,7 @@ copy_made() { [[ -e "$work/pictures/a copy.bmp" ]]; }
 wait_for copy_made
 rm -f "$work/pictures/a copy.bmp"
 sleep 2
-mouse point 580 255
+mouse inside 68 178
 sleep 2
 read -r right bottom < <(mouse find 'Fit to pane')
 picture image

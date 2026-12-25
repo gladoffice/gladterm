@@ -6,6 +6,7 @@ on:
   push:
     branches: ['**']
     paths:
+      - .github/apt.sh
       - .github/workflows/updates.yml
       - native-ui/src/platform/install.rs
       - packaging/homebrew/gladterm.rb.in

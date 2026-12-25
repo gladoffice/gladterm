@@ -10,6 +10,7 @@ on:
       - site/src/pages/install.sh.js
       - tests/install-web.sh
       - tests/nix.sh
+      - .github/apt.sh
       - .github/workflows/installers.yml
   pull_request:
     paths: *inputs

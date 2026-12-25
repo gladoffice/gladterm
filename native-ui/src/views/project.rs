@@ -237,7 +237,7 @@ impl Views {
             .gap_1()
             .children(host.map(|host| div().flex_none().child(host.to_owned())))
             .child(row.min_w(WIDTH))
-            .children(self.branch(cx).filter(|_| git).map(|branch| {
+            .children(git.then(|| self.branch(cx)).flatten().map(|branch| {
                 div()
                     .id("git-branch")
                     .min_w_0()

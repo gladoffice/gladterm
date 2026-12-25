@@ -500,7 +500,7 @@ impl Views {
                 if kind == Kind::Editor {
                     views.jump_to_location(cx);
                 } else {
-                    views.head_from_history();
+                    views.head_from_history(cx);
                 }
                 cx.notify();
             });

@@ -89,6 +89,7 @@ fn unused_sixel_pictures_are_freed_with_the_scrollback() {
     let mut vt = Alacritty::new(
         Size(20, 4),
         Replies {
+            colors: Default::default(),
             title: Default::default(),
             queue: Default::default(),
             size: Rc::new(std::cell::Cell::new(Size(20, 4))),

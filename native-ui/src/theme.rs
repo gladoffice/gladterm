@@ -195,6 +195,32 @@ impl CursorShape {
     pub const ALL: [Self; 3] = [Self::SolidBlock, Self::HollowBlock, Self::VerticalBar];
 }
 
+/// The least contrast between the text of a program and its background.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MinimumContrast {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "3")]
+    Low,
+    #[serde(rename = "4.5")]
+    Medium,
+    #[serde(rename = "7")]
+    High,
+}
+
+impl MinimumContrast {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Low, Self::Medium, Self::High];
+
+    pub fn ratio(self) -> Option<f32> {
+        match self {
+            Self::Off => None,
+            Self::Low => Some(3.),
+            Self::Medium => Some(4.5),
+            Self::High => Some(7.),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClosePolicy {
@@ -255,6 +281,7 @@ pub struct Preferences {
     pub editor_wrap: bool,
     pub cursor_shape: CursorShape,
     pub always_blink: bool,
+    pub minimum_contrast: MinimumContrast,
     pub close_tab: ClosePolicy,
     pub close_window: ClosePolicy,
     pub confirm_running: bool,
@@ -361,6 +388,7 @@ impl Default for Preferences {
             editor_wrap: true,
             cursor_shape: CursorShape::SolidBlock,
             always_blink: false,
+            minimum_contrast: MinimumContrast::Medium,
             close_tab: ClosePolicy::Ask,
             close_window: ClosePolicy::Ask,
             confirm_running: true,

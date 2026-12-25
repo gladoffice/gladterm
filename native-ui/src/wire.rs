@@ -533,6 +533,24 @@ fn refuse(done: Option<Sender<Response>>) {
     }
 }
 
+/// The 16 ANSI colors, text, background and cursor of the terminals in all
+/// windows of this process. The service answers questions of programs with them.
+type Colors = [u32; 19];
+static COLORS: Mutex<Option<Colors>> = Mutex::new(None);
+
+/// Returns whether the colors are new.
+pub fn set_colors(theme: &crate::theme::library::Terminal) -> bool {
+    let own = [theme.foreground, theme.background, theme.cursor];
+    let all = theme.ansi.iter().chain(&own).map(|color| color.0);
+    let colors = all.collect::<Vec<_>>().try_into().ok();
+    let mut known = COLORS.lock().unwrap();
+    std::mem::replace(&mut *known, colors) != colors
+}
+
+fn colors() -> Option<Colors> {
+    *COLORS.lock().unwrap()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -547,6 +565,7 @@ impl Access {
             Self::Control => Command::Claim {
                 id,
                 instance: instance.map(str::to_owned),
+                colors: colors(),
             },
         }
     }
@@ -991,6 +1010,11 @@ enum Command {
     Claim {
         id: u64,
         instance: Option<String>,
+        colors: Option<Colors>,
+    },
+    Colors {
+        id: u64,
+        colors: Option<Colors>,
     },
     Rename {
         id: u64,
@@ -1084,7 +1108,8 @@ impl Session {
         let reply = control
             .call(&json!({
                 "op":"spawn", "instance":instance, "argv":argv, "cols":cols, "rows":rows,
-                "cwd":cwd, "cwd_from":parent.filter(|_|cwd.is_none()), "events":events
+                "cwd":cwd, "cwd_from":parent.filter(|_|cwd.is_none()), "events":events,
+                "colors":colors()
             }))
             .await
             .map_err(unconfirmed)?;
@@ -1345,6 +1370,16 @@ impl View {
             },
             None,
         )
+    }
+    /// Tell a terminal under control what `set_colors` got.
+    pub fn tell_colors(&self) {
+        if self.access == Access::Control {
+            // Nobody waits for the answer. An older service refuses it.
+            let _ = self.request(Command::Colors {
+                id: self.id,
+                colors: colors(),
+            });
+        }
     }
     /// The user opened or removed a notification of the program.
     pub fn notified(&self, number: u64, opened: bool) -> Accepted {

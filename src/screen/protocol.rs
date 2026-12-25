@@ -333,6 +333,7 @@ impl Alacritty {
                         self.reports.reset();
                         self.notices.reset();
                         self.pixel_mouse = false;
+                        self.scheme = None;
                         self.progress.clear();
                         self.keyboards = Default::default();
                         self.primary = Default::default();
@@ -483,11 +484,20 @@ impl Alacritty {
                 self.replies
                     .push(format!("\x1b[?1016;{state}$y").as_bytes())
             }
+            b"?996n" => self.answer_scheme(),
+            b"?2031$p" => {
+                let state = if self.scheme.is_some() { 1 } else { 2 };
+                self.replies
+                    .push(format!("\x1b[?2031;{state}$y").as_bytes())
+            }
             [b'?', modes @ .., end @ (b'h' | b'l')] => {
                 let set = *end == b'h';
                 for mode in modes.split(|b| *b == b';') {
                     let mode = std::str::from_utf8(mode).unwrap_or_default();
                     self.graphics.mode(mode, Some(set));
+                    if mode == "2031" {
+                        self.follow_scheme(set)
+                    }
                 }
                 let pixels = self.choose_pixels(modes, set);
                 self.ansi(data);
@@ -616,7 +626,7 @@ impl Alacritty {
                 (index, prefix, field)
             };
             if color == "?" {
-                let c = self.vt.colors()[index].unwrap_or_else(|| super::palette(index));
+                let c = self.reported(index);
                 self.replies.push(
                     format!(
                         "\x1b]{prefix};rgb:{0:02x}{0:02x}/{1:02x}{1:02x}/{2:02x}{2:02x}{term}",

@@ -1,6 +1,7 @@
 //! Terminal cells own their geometry. Only ASCII runs can be subdivided.
 mod blocks;
 mod capture;
+mod contrast;
 mod decoration;
 mod hints;
 pub(crate) use hints::web_url;
@@ -300,6 +301,7 @@ impl Grid {
         let family = crate::fonts::Face::Terminal.font(prefs);
         let theme = prefs.terminal();
         let default_shape = prefs.cursor_shape;
+        let mut contrast = contrast::Contrast::new(prefs.minimum_contrast.ratio());
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {
             Bounds::new(
@@ -345,15 +347,19 @@ impl Grid {
         let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
         for row in visible.clone() {
             let runs = &frame.lines[row];
-            for (Run(x, _, fg, bg, flags, width, slots), line) in runs.iter().zip(layouts.row(runs))
+            for (Run(x, text, fg, bg, flags, width, slots), line) in
+                runs.iter().zip(layouts.row(runs))
             {
                 let area = rect(*x, row, *width);
+                let bg = theme.resolve(*bg, slots[1]);
                 if slots[1] != Some(17) {
-                    window.paint_quad(fill(area, rgb(theme.resolve(*bg, slots[1]))));
+                    window.paint_quad(fill(area, rgb(bg)));
                 }
-                let mut fg = rgb(theme.resolve(*fg, slots[0]));
-                if flags & 16 != 0 {
-                    fg.a = 0.62;
+                let fg = theme.resolve(*fg, slots[0]);
+                let (fg, faint) = contrast.ink(text, fg, bg, flags & 16 != 0);
+                let mut fg = rgb(fg);
+                if faint {
+                    fg.a = 1. - f32::from(contrast::FAINT) / 255.;
                 }
                 line.paint(area.origin, area, fg, window)?;
                 if flags & 12 != 0 {

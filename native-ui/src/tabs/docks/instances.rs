@@ -45,7 +45,9 @@ impl Item {
             return saved.caption();
         }
         let mut label = self.title().to_owned();
-        if let Some(n) = self.tab_text(cx) {
+        if matches!(self, Self::Builtin(..))
+            && let Some(n) = self.tab_text(cx)
+        {
             label.push_str(&format!(" {n}"));
         }
         label
@@ -56,6 +58,8 @@ impl Item {
         match self {
             Self::Agent(_, saved) => Some(saved.caption()),
             Self::Builtin(kind, id) => instances::number(*kind, *id, cx).map(|n| n.to_string()),
+            // All plugins have the same icon.
+            Self::Plugin(..) => Some(self.title().to_owned()),
             _ => None,
         }
     }

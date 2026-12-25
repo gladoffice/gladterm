@@ -227,11 +227,13 @@ impl Views {
     /// of Files and Git. The name of a remote host stays whole. A narrow pane
     /// gives it a row of its own.
     pub(super) fn path_row(&self, path: impl IntoElement, ui: UiColors, cx: &Context<Self>) -> Div {
-        let host = || {
-            self.host()
-                .map(|host| div().flex_none().child(host.to_owned()))
+        let host = self.host();
+        let host = host.map(|host| div().flex_none().child(host.to_owned()));
+        let (above, beside) = if self.bar_width() < px(432.) {
+            (host, None)
+        } else {
+            (None, host)
         };
-        let apart = self.bar_width() < px(432.);
         let open = self.line.menu.is_some();
         let button = self.folder_button(ui, cx);
         let row = menu::folder_row(&self.line.row, open, button, Some(path));
@@ -241,16 +243,12 @@ impl Views {
             .flex_none()
             .flex()
             .flex_col()
-            .children(
-                host()
-                    .filter(|_| apart)
-                    .map(|host| strip(ui, cx).pt_1().child(host)),
-            )
+            .children(above.map(|host| strip(ui, cx).pt_1().child(host)))
             .child(
                 strip(ui, cx)
                     .min_h(px(50.))
                     .border_b_1()
-                    .children(host().filter(|_| !apart))
+                    .children(beside)
                     .child(row)
                     .child(refresh),
             )

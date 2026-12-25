@@ -681,10 +681,11 @@ impl Views {
             if !visit.follows() {
                 self.pin_directory(cx);
             }
-            if folder.repository || !visit.follows() {
+            self.select_repository(folder.root.clone(), cx);
+            // Unfinished work can keep the old repository.
+            if self.root == folder.root && (folder.repository || !visit.follows()) {
                 super::project::remember(&folder.root, cx);
             }
-            self.select_repository(folder.root, cx);
             self.restore_address(cx);
             return;
         }

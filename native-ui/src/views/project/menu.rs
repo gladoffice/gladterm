@@ -84,13 +84,17 @@ struct Found {
     recent: Vec<PathBuf>,
 }
 
-/// The recent folders that are in none of the terminals and still exist.
-fn others(mut recent: Vec<PathBuf>, terminals: Option<&[Terminal]>) -> Vec<PathBuf> {
+/// The recent folders that still exist and that no other row of the menu has.
+fn others(
+    mut recent: Vec<PathBuf>,
+    terminals: Option<&[Terminal]>,
+    mounts: &[mounts::Mount],
+) -> Vec<PathBuf> {
     let open = |path: &PathBuf| {
         let mut terminals = terminals.into_iter().flatten();
         terminals.any(|terminal| terminal.folder.as_ref() == Some(path))
     };
-    recent.retain(|path| !open(path));
+    recent.retain(|path| !open(path) && mounts.iter().all(|mount| mount.path != *path));
     // A server can be away. The table of mounts tells it without asking.
     let exists = |path: &PathBuf| files::slow(path) || path.is_dir();
     recent.into_iter().filter(exists).take(SHOWN).collect()
@@ -121,9 +125,10 @@ impl FolderMenu {
                 Some(socket) => terminals(socket).await,
                 None => Some(Vec::new()),
             };
+            let mounts = root.map(|_| mounts::folders()).unwrap_or_default();
             Found {
-                recent: others(recent, terminals.as_deref()),
-                mounts: root.map(|_| mounts::folders()).unwrap_or_default(),
+                recent: others(recent, terminals.as_deref(), &mounts),
+                mounts,
                 terminals,
             }
         });
@@ -356,9 +361,18 @@ mod tests {
             folder: Some(recent[0].clone()),
         };
         recent.insert(2, root.join("missing"));
-        let shown = others(recent.clone(), Some(&[terminal]));
+        let terminals = Some(std::slice::from_ref(&terminal));
+        let shown = others(recent.clone(), terminals, &[]);
         assert_eq!(shown.len(), SHOWN);
         assert_eq!(shown[..2], [recent[1].clone(), recent[3].clone()]);
+        let mount = mounts::Mount {
+            path: recent[1].clone(),
+            protocol: "",
+            label: String::new(),
+            host: String::new(),
+        };
+        let shown = others(recent.clone(), terminals, &[mount]);
+        assert_eq!(shown[0], recent[3]);
     }
 
     #[test]

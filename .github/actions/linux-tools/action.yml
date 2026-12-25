@@ -6,6 +6,9 @@ runs:
     - name: Install desktop and X11 test dependencies
       shell: bash
       run: |
+        # A mirror that stops answering once held a job for 40 minutes.
+        printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' |
+          sudo tee /etc/apt/apt.conf.d/99-timeout
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
           build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \

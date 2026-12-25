@@ -368,7 +368,7 @@ def saved():
         if key == "Up":
             x("key", "Tab")
             copy = "Copy · Session ID"
-            wait("focus on Copy", lambda: pressed_by_enter() == copy)
+            wait("focus on Copy", lambda copy=copy: pressed_by_enter() == copy)
             x("key", "Tab")
             wait("focus on the message again", lambda row=row: focused(row))
         x("key", key)

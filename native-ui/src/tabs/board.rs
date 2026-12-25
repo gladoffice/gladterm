@@ -905,7 +905,7 @@ impl Tabs {
             let text = message.text.clone().unwrap_or_default();
             show_in_system(format!("{TAG}{number}"), title, text, cx);
         }
-        if let Some(about) = &message.about {
+        if let Some(about) = message.about.as_ref().filter(|a| !a.instance.is_empty()) {
             let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
             let page = pages.find(|page| page.view.instance == about.instance);
             let path = page.map_or(self.primary.path(), |page| page.route.path());

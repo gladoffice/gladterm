@@ -548,7 +548,7 @@ If a tab goes offline, restore the connection and press **F5** or click **Reconn
 
 When an agent you started in a shell exits while its Chat is open, the footer shows **Agent exited. Draft kept in this tab.** Follow the footer to resume typing in the shell. Start an agent there again to return to the draft.
 
-The buttons above the list and in its rows are icons. Point at one to read its name. The icon before the pencil shows what choosing the row does, a check mark being the current session:
+The buttons above the search field and in the rows are icons. Point at one to read its name. In a wide pane, the icon before the pencil shows what choosing the row does, a check mark being the current session:
 
 | Row | What happens |
 |---|---|

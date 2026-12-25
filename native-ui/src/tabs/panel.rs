@@ -1471,29 +1471,27 @@ impl Tabs {
                     .child(self.session_rows(route, list, picker, narrow, cx));
             }
         }
-        let button = |label, icon: fn() -> Div| {
-            super::picker::control(ui, label, tr(label))
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap_1()
-                .px_2()
-                .map(|s| {
-                    if narrow {
-                        s.justify_center().h(px(27.)).child(icon())
-                    } else {
-                        s.child(div().min_w_0().truncate().child(tr(label)))
-                    }
-                })
-        };
         let tool = |label, icon: Div| {
             super::picker::control(ui, label, tr(label))
                 .flex()
                 .items_center()
                 .justify_center()
                 .h(px(27.))
+                .gap_1()
                 .px_2()
                 .child(icon)
+        };
+        let button = |label, icon: Div| {
+            if narrow {
+                return tool(label, icon);
+            }
+            super::picker::control(ui, label, tr(label))
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .child(div().min_w_0().truncate().child(tr(label)))
         };
         let actions = || {
             div()
@@ -1562,7 +1560,7 @@ impl Tabs {
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
-                        .child(button("Hosts", || crate::icon!("server", 15.)).tooltip(tip(tr("Hosts"))).on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
+                        .child(tool("Hosts", crate::icon!("monitor", 15.)).tooltip(tip(tr("Hosts"))).on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
                     card.child(div().text_color(rgb(ui.error)).child(text.clone()))
@@ -1582,7 +1580,7 @@ impl Tabs {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
                         return card.child(actions().flex_none().text_size(crate::theme::pane_text(cx))
                             .child(msg("{} selected", &[&0]))
-                            .child(button("Clear", || crate::icon!("x", 15.)).tooltip(tip(tr("Clear"))).on_click(cx.listener(|tabs, _, w, cx| {
+                            .child(button("Clear", crate::icon!("x", 15.)).tooltip(tip(tr("Clear"))).on_click(cx.listener(|tabs, _, w, cx| {
                                 if let Some(s) = &mut tabs.sessions.view {
                                     s.picker.marked = None;
                                     tabs.focus_sessions(w, cx);
@@ -1604,13 +1602,13 @@ impl Tabs {
                             } else {
                                 msg("{} selected · {} hidden",&[&available.count,&(selected-available.count)])
                             })))
-                        .child(button(picker.attach_label(), || crate::icon!("corner-down-left", 15.))
+                        .child(button(picker.attach_label(), crate::icon!("corner-down-left", 15.))
                             .whitespace_nowrap()
                             .child(format!("({attach})")).aria_description(attach.to_string())
                             .tooltip(tip(format!("{} · {}",tr(picker.attach_label()), tr("Alt+A   Open detached running sessions in new tabs."))))
                             .when(attach == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
                             .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::Attach, w, cx)))))
-                        .child(button(picker.end_label(), || crate::icon!("square", 15.))
+                        .child(button(picker.end_label(), crate::icon!("square", 15.))
                             .whitespace_nowrap()
                             .child(format!("({end})")).aria_description(end.to_string())
                             .tooltip(tip(format!("{} · {}",tr(picker.end_label()), tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere."))))

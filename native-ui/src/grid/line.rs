@@ -4,7 +4,6 @@
 use super::{Run, blocks::Symbol, layout::Pictures};
 use gpui::{
     Bounds, Div, HighlightStyle, StyledText, TextAlign, canvas, div, point, prelude::*, rgb,
-    transparent_black,
 };
 
 pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
@@ -16,13 +15,15 @@ pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
         text.push_str(&run.1);
         let ink = rgb(color(run));
         let symbol = Symbol::parse(&run.1, run.5);
-        // The text keeps the place of a drawing.
-        let color = symbol.map_or(ink.into(), |_| transparent_black());
+        // The text keeps the place of a drawing. GPUI blends a transparent color
+        // with the one below, so fade it out.
+        let fade_out = symbol.map(|_| 1.);
         symbols.extend(symbol.map(|symbol| (start, symbol, ink)));
         colors.push((
             start..text.len(),
             HighlightStyle {
-                color: Some(color),
+                color: Some(ink.into()),
+                fade_out,
                 ..Default::default()
             },
         ));

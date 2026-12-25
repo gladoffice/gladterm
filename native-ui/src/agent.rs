@@ -2148,6 +2148,18 @@ mod tests {
     }
 
     #[test]
+    fn a_message_for_a_new_conversation_never_goes_to_a_resumed_one() {
+        let at = |session| Conversation {
+            session,
+            ..Default::default()
+        };
+        let resumed = Some(SessionKey::new("a"));
+        assert!(!at(Some(SessionKey::FIRST)).left(Some(SessionKey::FIRST)));
+        assert!(at(resumed).left(Some(SessionKey::FIRST)));
+        assert!(!at(resumed).left(None));
+    }
+
+    #[test]
     fn earlier_pages_end_at_the_limit_or_with_what_chat_holds() {
         let mut reader = EventLog::default();
         let text = "line\n".repeat(MAX_BLOCKS * (super::super::MAX_PAGES + 1));

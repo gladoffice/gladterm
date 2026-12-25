@@ -214,7 +214,7 @@ def draw(*_):
         text = "\x1b[?25l" + "\r\n".join(["● Earlier output", *dialog.lines(cols)])
     else:
         line = "─" * cols
-        below = open("status").read() if os.path.exists("status") else ""
+        below = open("status", newline="").read() if os.path.exists("status") else ""
         text = f"{line}\r\n\x1b[1m❯{END}\u00a0\r\n{line}{below}\x1b[2;3H\x1b[?25h"
     # One update per frame, as Claude does.
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{text}\x1b[?2026l".encode())
@@ -281,7 +281,7 @@ def check_status_line():
         below = image.crop((0, 700, image.width, image.height))
         points = [
             (i % below.width, 700 + i // below.width)
-            for i, pixel in enumerate(below.getdata())
+            for i, pixel in enumerate(below.get_flattened_data())
             if pixel == color
         ]
         if not points:

@@ -51,10 +51,9 @@ def hexadecimal(color):
 
 
 def theme(config, key):
-    name = json.loads(config.read_bytes())[key].removeprefix("user:")
-    return json.loads(
-        (config.parent / "themes" / f"{name}.gladtheme.json").read_bytes()
-    )
+    kind, _, name = json.loads(config.read_bytes())[key].partition(":")
+    file = f"custom-{name}.json" if kind == "custom" else f"{name}.gladtheme.json"
+    return json.loads((config.parent / "themes" / file).read_bytes())
 
 
 def custom(config, ui, editor):

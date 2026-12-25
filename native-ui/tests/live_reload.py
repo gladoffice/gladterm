@@ -105,6 +105,33 @@ def exercise(cli):
     replace(SETTINGS, json.dumps(settings))
     wait("the old color", lambda: value("color_scheme") != "user:Mine")
 
+    # The custom theme keeps its ID, so settings.json does not tell of a change.
+    set_color = ["theme", "set", "--window", cli.window, "--for", "interface"]
+    cli.text(*set_color, "background=#7a1020")
+    wait("the custom color", lambda: differs(plain) > 20000)
+    cli.text("settings", "open", "appearance", "--window", cli.window)
+    page = settings_window(cli.wid, "GladTerm · Settings")
+    before_file = SETTINGS.read_bytes()
+    file = CONFIG / "themes/custom-interface.json"
+    custom = json.loads(file.read_text())
+    for mode in ("light", "dark"):
+        custom[mode]["ui"]["background"] = "#10207a"
+    replace(file, json.dumps(custom))
+
+    def background(window):
+        shown = cli.json("theme", "show", "--window", window)
+        return shown["dark"]["interface"]["background"]
+
+    wait("the color in use", lambda: all(background(w) == "#10207a" for w in windows))
+    assert SETTINGS.read_bytes() == before_file
+    # The open Settings window took it over, so its Save keeps it.
+    x("windowfocus", "--sync", page, "key", "ctrl+s")
+    wait("settings saved", lambda: page not in visible_windows(cli.wid))
+    assert json.loads(file.read_text()) == custom
+    assert background(cli.window) == "#10207a"
+    cli.text("theme", "delete", "custom:interface", "--yes", "--window", cli.window)
+    assert not file.exists()
+
     # An open Settings window keeps its unsaved edit and takes the rest.
     cli.text("settings", "open", "terminal", "--window", cli.window)
     settings_page = settings_window(cli.wid, "GladTerm · Settings")

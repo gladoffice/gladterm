@@ -5,6 +5,7 @@ use super::input_menu::Host as _;
 mod search;
 use super::{
     Panel, Tabs,
+    child_window::{self, ChildWindow},
     palette::{Bindings, Palette},
     picker::Picker,
     preferences::{
@@ -23,9 +24,8 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
-    Pixels, Role, Size, Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px,
-    rgb, size,
+    App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Window,
+    WindowHandle, WindowOptions, div, prelude::*, px, rgb,
 };
 use std::{path::PathBuf, rc::Rc};
 
@@ -86,26 +86,9 @@ pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     area.mr(-gutter).pr(gutter)
 }
 
-/// Bounds for another window over the middle of this one, kept on its display.
-pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
-    let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
-    if let Some(display) = w.display(cx) {
-        let visible = crate::platform::window::room(display.visible_bounds());
-        bounds.size = desired.min(&visible.size);
-        let last = gpui::point(
-            visible.right() - bounds.size.width,
-            visible.bottom() - bounds.size.height,
-        );
-        let origin = bounds.origin.clamp(&visible.origin, &last);
-        bounds.origin = crate::platform::window::placed(origin, display.as_ref());
-    }
-    bounds
-}
-
 pub(super) struct SettingsWindow {
     pub(super) main: WindowHandle<Tabs>,
-    /// A copy, because GPUI runs a view's callbacks in the window that drew it
-    /// last. Drawing this window must not read `Tabs` or its panes.
+    /// A copy, see `child_window`.
     pub(super) keys: Rc<Bindings>,
     pub(super) page: Page,
     pub(super) editor: Editor,
@@ -240,9 +223,10 @@ impl Tabs {
         }
         let main = w.window_handle().downcast::<Tabs>().unwrap();
         let keys = self.keys.clone();
-        let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
-        let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
-        let bounds = centered(desired, w, cx);
+        let options = WindowOptions {
+            focus: activate,
+            ..child_window::options([936., 654.], [44., 14.], [680., 410.], w, cx)
+        };
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
                 s.main = main;
@@ -260,51 +244,42 @@ impl Tabs {
                 let _ = done.try_send(child.update(cx, open));
                 return;
             }
-            let window = cx.open_window(
-                crate::platform::window::with_own_title_bar(WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    app_id: gladterm_control::app_id().ok().map(Into::into),
-                    window_min_size: Some(size(px(680.), px(410.))),
-                    focus: activate,
-                    ..Default::default()
-                }),
-                move |w, cx| {
-                    cx.new(|cx| {
-                        let tabs = main.read(cx).unwrap();
-                        let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
-                        let mut s = SettingsWindow {
-                            main,
-                            page: Page::Appearance,
-                            editor: SettingsWindow::preferences(cx),
-                            hosts: Hosts::new(cx),
-                            shortcuts: SettingsWindow::shortcuts(&keys, cx),
-                            keys,
-                            launchers,
-                            plugins: None,
-                            plugin_load: None,
-                            focus: cx.focus_handle(),
-                            help: false,
-                            input_menu: None,
-                            dialog: None,
-                            search: search::Search::new(cx),
-                            indexes: Default::default(),
-                            drag: TitleDrag::Idle,
-                            wordmark: Default::default(),
-                            sections: Default::default(),
-                        };
-                        open(&mut s, w, cx);
-                        // A pressed button can disappear with its row or page, also
-                        // while another window is active. Keys need a new place.
-                        cx.on_focus_lost(w, |s, w, cx| {
-                            if s.dialog.is_none() {
-                                w.focus(&s.focus, cx);
-                            }
-                        })
-                        .detach();
-                        s
+            let window = cx.open_window(options, move |w, cx| {
+                cx.new(|cx| {
+                    let tabs = main.read(cx).unwrap();
+                    let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
+                    let mut s = SettingsWindow {
+                        main,
+                        page: Page::Appearance,
+                        editor: SettingsWindow::preferences(cx),
+                        hosts: Hosts::new(cx),
+                        shortcuts: SettingsWindow::shortcuts(&keys, cx),
+                        keys,
+                        launchers,
+                        plugins: None,
+                        plugin_load: None,
+                        focus: cx.focus_handle(),
+                        help: false,
+                        input_menu: None,
+                        dialog: None,
+                        search: search::Search::new(cx),
+                        indexes: Default::default(),
+                        drag: TitleDrag::Idle,
+                        wordmark: Default::default(),
+                        sections: Default::default(),
+                    };
+                    open(&mut s, w, cx);
+                    // A pressed button can disappear with its row or page, also
+                    // while another window is active. Keys need a new place.
+                    cx.on_focus_lost(w, |s, w, cx| {
+                        if s.dialog.is_none() {
+                            w.focus(&s.focus, cx);
+                        }
                     })
-                },
-            );
+                    .detach();
+                    s
+                })
+            });
             cx.spawn(async move |_| {
                 let result = window.await.map(drop);
                 if let Err(unheard) = done.try_send(result)
@@ -352,8 +327,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
-        w.remove_window();
-        let _ = self.main.update(cx, |_, w, _| w.activate_window());
+        child_window::close(self.main, w, cx);
     }
 
     pub(super) fn select(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
@@ -520,6 +494,12 @@ impl SettingsWindow {
     }
 }
 
+impl ChildWindow for SettingsWindow {
+    fn drag(&mut self) -> &mut TitleDrag {
+        &mut self.drag
+    }
+}
+
 impl Render for SettingsWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.filtering(cx) {
@@ -531,57 +511,22 @@ impl Render for SettingsWindow {
         {
             self.pick_plugins(w, cx);
         }
-        let theme = *Theme::get(cx);
-        let ui = theme.ui();
-        let prefs = cx.global::<Preferences>();
-        let root = div()
-            .size_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .font(crate::fonts::Face::Interface.font(prefs))
-            .text_size(crate::theme::ui_text(cx))
-            .bg(rgb(ui.panel))
-            .text_color(rgb(ui.text))
-            .track_focus(&self.focus);
+        let ui = Theme::get(cx).ui();
+        let root = Self::root(&self.focus, cx);
         let root = self
             .with_input_menu(root, cx)
             // A reader hears the marked control only below a node with the focus.
             .id("settings")
             .role(Role::Group)
             .aria_label(tr("Settings"))
-            .capture_key_down(cx.listener(Self::key))
-            .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))
-            .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
-        self.drag.resume(w, cx, |s| &mut s.drag);
+            .capture_key_down(cx.listener(Self::key));
+        let root = self.follow_drag(root, w, cx);
         let action = |id: &'static str, label: &'static str, selected: bool| {
-            crate::button::button(id, label)
-                .tooltip(toolbar::tip(label))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .size(px(32.))
-                .mr_2()
-                .when(selected, |s| {
-                    s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
-                })
-                .hover(|s| s.bg(rgb(ui.hover)))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            child_window::action(id, label, cx).when(selected, |s| {
+                s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+            })
         };
-        let title = div()
-            .h(px(crate::BAR))
-            .flex_none()
-            .flex()
-            .items_center()
-            .pl_4()
-            .bg(rgb(theme.toolbar.0))
-            .text_color(rgb(theme.toolbar.ink(0xd9e2ef)))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|s, e, w, cx| s.drag.press(e, w, cx)),
-            )
+        let title = Self::title_bar(cx)
             .child(
                 div()
                     .flex_1()
@@ -741,17 +686,13 @@ impl Render for SettingsWindow {
             }
         };
         set_reach(None);
-        root.child(title)
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(sidebar)
-                    .child(content),
-            )
-            .children(toolbar::window_edges(w, cx))
-            .child(crate::platform::window::hover_end())
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(sidebar)
+            .child(content);
+        Self::edges(root.child(title).child(body), w, cx)
             .when_some(self.theme_dialog(cx), |root, dialog| {
                 root.child(
                     div()

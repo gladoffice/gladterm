@@ -1,8 +1,8 @@
 //! Open a desktop before moving its contents. A failed window creation
 //! leaves the source layout and all live connections untouched.
 use super::{
-    Client, Group, Panel, Placement, Tabs, control::Launch, cross_window::Landing, docks::Item,
-    pane_drag::Source, settings_window::centered,
+    Client, Group, Panel, Placement, Tabs, child_window::centered, control::Launch,
+    cross_window::Landing, docks::Item, pane_drag::Source,
 };
 use crate::views::Kind;
 use gpui::{Context, Task, Window, WindowBounds, WindowHandle, prelude::*};

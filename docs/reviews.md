@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Session rows, Notifications, sounds and the last steps for screen readers
+
+| | |
+|---|---|
+| Code read | Screen reader work `6e79a413` to `16f67c36`, the rows of Sessions `7cfd4117` to `b7f8e5f1`, notifications, sounds and their settings up to `5908555f`, the way back to a minimized window up to `c2c93502`, then the fixes up to `ec421c08` |
+| Models | Claude Opus 5.6 reviewers that had written none of it. The author of the last fixes had read the earlier review |
+| Not reviewed | Translations apart from a sample, the decoder library Symphonia, and players of macOS and Windows beyond the calls to them |
+| Findings | No P0, 2 P1, about 20 P2. On Linux without PipeWire, `aplay` could play a file that is not WAV as noise. Muting a session worked in one window only. Among the P2, trying a sound removed the copy of the saved one. They were read from the code. A separate trial in GNOME Shell found that a minimized main window did not come back from Search |
+| Outcome | P1 and P2 fixed and read again. The trial in GNOME Shell passes with `c2c93502` |
+
 ### 2026-12-25 · Commits and window tests that no entry covered
 
 | | |

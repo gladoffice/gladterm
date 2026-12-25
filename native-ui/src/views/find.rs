@@ -157,10 +157,7 @@ impl Views {
 
     fn filter_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         // On the bars only the keys that press a button come here.
-        if self.filter_composing(cx)
-            || e.prefer_character_input
-            || crate::button::walking(w, cx)
-        {
+        if self.filter_composing(cx) || e.prefer_character_input || crate::button::walking(w, cx) {
             return;
         }
         let plain = e.keystroke.modifiers == Modifiers::default();

@@ -186,6 +186,7 @@ impl Find {
         let all = self.all_checked();
         let all_button = crate::button::button("all-sessions", tr("All"))
             .aria_toggled(all.into())
+            .said_when(picker.cursor == 0, tr("All"))
             .flex_none()
             .flex()
             .items_center()
@@ -227,6 +228,7 @@ impl Find {
                     .role(Role::CheckBox)
                     .aria_label(source.label.clone())
                     .aria_toggled(source.checked.into())
+                    .said_when(picker.cursor == i + 1, source.label.clone())
                     .flex()
                     .items_center()
                     .h(px(34.))

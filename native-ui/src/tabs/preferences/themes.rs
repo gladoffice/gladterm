@@ -713,6 +713,7 @@ impl SettingsWindow {
                 card = card.child(
                     button(cx, ui, act.label())
                         .when(i == d.index, |s| s.bg(rgb(ui.selected)))
+                        .said_when(i == d.index, act.label())
                         .on_click(
                             cx.listener(move |s, _, w, cx| s.theme_action(layer, act, w, cx)),
                         ),
@@ -733,6 +734,7 @@ impl SettingsWindow {
                         .id(("import-theme", i))
                         .role(Role::Button)
                         .aria_label(name.clone())
+                        .said_when(i == d.index, name.clone())
                         .cursor_pointer()
                         .flex_none()
                         .px_2()
@@ -832,7 +834,7 @@ impl SettingsWindow {
             let formats = formats(d.layer, a);
             if matches!(a, Action::Export | Action::All) && formats.len() > 1 {
                 let chips = formats.iter().enumerate().map(|(i, format)| {
-                    choice(cx, ui, format.name(), i == d.format)
+                    choice(cx, ui, format.name(), format.name(), i == d.format)
                         .on_click(cx.listener(move |s, _, _, cx| s.choose_format(i, cx)))
                 });
                 card = card.child(row().flex_wrap().children(chips));

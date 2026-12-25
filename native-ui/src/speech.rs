@@ -45,6 +45,28 @@ pub trait Spoken: StatefulInteractiveElement + Sized {
     fn announced(self, live: Live) -> Self {
         self.a11y_synthetic_children(move |node| node.parent_node().set_live(live))
     }
+
+    /// Say the name of a row once it is `current`, or once its name changes.
+    /// This is for a list whose keys go to something else, such as the text
+    /// field above it. Where the list itself has the focus, a reader follows
+    /// `aria_active_descendant`, which would take the focus from that field and
+    /// does nothing in a deferred popup.
+    fn said_when(self, current: bool, name: impl Into<gpui::SharedString>) -> Self
+    where
+        Self: ParentElement,
+    {
+        if !current {
+            return self;
+        }
+        self.child(
+            div()
+                .id("current-row")
+                .absolute()
+                .size(px(1.))
+                .spoken(name)
+                .announced(Live::Polite),
+        )
+    }
 }
 
 impl Spoken for Stateful<Div> {}

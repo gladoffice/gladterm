@@ -124,7 +124,8 @@ impl Views {
     /// Everything a click, a drag or a drop does with one entry.
     fn entry(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let entry = &self.tree[index].1;
-        let selected = self.selection.as_ref() == Some(&entry.path) || self.multi.contains(entry);
+        let current = self.selection.as_ref() == Some(&entry.path);
+        let selected = current || self.multi.contains(entry);
         let item = entry.clone();
         div()
             .id(("entry", index))
@@ -132,6 +133,7 @@ impl Views {
             .aria_label(filename(&entry.path))
             .aria_level(self.tree[index].0 + 1)
             .aria_selected(selected)
+            .when(current, |r| r.aria_active_descendant())
             .when(entry.is_dir, |r| {
                 r.aria_expanded(self.dirs.contains_key(&entry.path))
             })

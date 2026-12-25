@@ -1,6 +1,7 @@
 //! Local to one tab. No terminal input, clipboard monitoring or plugin callbacks.
 use super::{Buffer, Draft};
 use crate::i18n::tr;
+use crate::speech::Spoken;
 use gpui::{
     Context, Div, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, Window, div, prelude::*, px,
     rgb,
@@ -308,6 +309,7 @@ impl Draft {
                     .role(gpui::Role::ListBoxOption)
                     .aria_label(format!("{label} {detail}"))
                     .aria_selected(selected)
+                    .said_when(selected, format!("{label} {detail}"))
                     .aria_position_in_set(i)
                     .aria_size_of_set(count)
                     .flex()

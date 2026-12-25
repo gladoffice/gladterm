@@ -1,6 +1,7 @@
 //! Keep font discovery off the render path. Only visible rows ask GPUI to
 //! shape a sample, even on systems with thousands of installed families.
 use super::{Control, Editor, Face, SettingsWindow, tip};
+use crate::speech::Spoken;
 use crate::{
     fonts::{MONO, SANS},
     i18n::tr,
@@ -193,6 +194,7 @@ impl Families {
             .role(Role::ListBoxOption)
             .aria_label(name.clone())
             .aria_selected(i == self.at)
+            .said_when(i == self.at, name.clone())
             .flex()
             .w_full()
             .items_center()

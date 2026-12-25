@@ -9,6 +9,7 @@ use super::{
     Tabs,
     search_window::{SearchWindow, Section, search_field},
 };
+use crate::speech::Spoken;
 use crate::{
     chat_view::Draft,
     file_index, history,
@@ -1428,8 +1429,9 @@ impl Search {
         div()
             .id(("project-match", index))
             .role(Role::ListBoxOption)
-            .aria_label(spoken)
+            .aria_label(spoken.clone())
             .aria_selected(self.selected == index)
+            .said_when(self.selected == index, spoken)
             .h(self.row_height(cx))
             .w_full()
             .flex()
@@ -1582,7 +1584,7 @@ impl Search {
                         tr("Preview changes"),
                         shortcut("Ctrl+Enter")
                     )))
-                    .when(!ready, |s| s.opacity(0.5))
+                    .when(!ready, |s| crate::button::disabled(s).opacity(0.5))
                     .on_click(cx.listener(|search, _, w, cx| {
                         if let Section::Project(panel) = &mut search.section {
                             panel.preview(w, cx);

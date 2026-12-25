@@ -54,6 +54,7 @@ GladTerm describes its window to Orca on Linux, VoiceOver on macOS and NVDA or N
 - Chat offers each message below a heading with its author. A reply is read once it is complete, up to 1,000 characters. Permission requests are read at once. Tool calls are not read aloud.
 - When you choose an answer with the keyboard, on a request of an agent for GladTerm, before a paste or in a [form in Chat](../agents.md#answer-questions-and-permission-requests-in-chat), the selected answer is read. A choice that allows more than this one request also says "Warning".
 - In a saved AI conversation, the arrow keys read one message after the other.
+- In Files, Git, the lists of Search and Settings and the menus, the arrow keys read the row they select, also while a text field above it keeps the keyboard.
 - Tabs and panes that you cannot see offer nothing.
 
 GladTerm cannot detect a password prompt on Windows, inside SSH, tmux or a program that reads single keys, such as `sudo` when it shows asterisks. GladTerm gives out no characters that the program does not show, but the text around the prompt remains readable. A screen reader that speaks keys itself, such as NVDA or VoiceOver, can still speak what you type there. Turn off its key echo first. A session service from before an upgrade reports no hidden input until you [restart it](../linux-release.md#switch-the-daemon).

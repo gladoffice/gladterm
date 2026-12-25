@@ -1,5 +1,6 @@
 //! An override belongs to the current editor. Changing it never edits the buffer.
 use super::{Buffer, Draft, Edit, UiColors, Views};
+use crate::speech::Spoken;
 use crate::{
     i18n::tr,
     views::{browser::tool, data::syntax},
@@ -207,6 +208,7 @@ impl Edit {
                             .role(gpui::Role::ListBoxOption)
                             .aria_label(label(language))
                             .aria_selected(index == cursor)
+                            .said_when(index == cursor, label(language))
                             .h(px(27.))
                             .px_2()
                             .flex()

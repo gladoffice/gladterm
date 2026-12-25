@@ -62,6 +62,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 ### Terminal and windows
 
 - **See pictures in the terminal.** GladTerm now shows [SIXEL, animations of the Kitty protocol and Unicode placeholders](guide/terminal.md#show-pictures), which let pictures work inside tmux. The number and size of the pictures in each terminal are limited.
+- **Borders and blocks without gaps.** GladTerm now [draws](guide/terminal.md) round, double and mixed frames, shades, diagonals, quadrants, Braille and prompt segments itself. They fill their cells at every font size and scale, also in saved pictures.
 - **Color, copy and reopen tabs.** Right-click a tab to [give it a color](guide/workspace.md#arrange-tabs-and-panes) or [duplicate it](guide/workspace.md#duplicate-a-tab). **Ctrl+Alt+Shift+T** [reopens the last closed tab](guide/workspace.md#reopen-a-closed-tab). Commands do not run again.
 - **Several keys for one action.** [Keyboard shortcuts](guide/configuration.md#keyboard-shortcuts) shows all keys of an action and adds or removes them one by one. The **+** and **New pane** menus, paste review and dialogs work without a mouse.
 - **Press buttons with the keyboard.** **Ctrl+Alt+J** goes to the [buttons at the top of the window](guide/workspace.md#press-buttons-with-the-keyboard) and again to those of the pane. Tab and the arrow keys move, **Enter** presses and **Esc** returns.

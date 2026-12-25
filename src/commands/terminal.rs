@@ -5,7 +5,7 @@ use crate::{
     Server, activity,
     input::{self, Event, Key, Modes},
     process,
-    screen::{Alacritty, At, Range, Size, Text},
+    screen::{At, Range, Size, Text, View},
     session::{Foreground, Session, soon},
     valid_label,
 };
@@ -288,7 +288,7 @@ struct Limit {
 }
 
 /// Collect the lines of a range. `gap` says that the caller missed rows.
-fn collect(session: u64, vt: &mut Alacritty, mut range: Range, limit: Limit, gap: bool) -> Output {
+fn collect(session: u64, vt: &mut View, mut range: Range, limit: Limit, gap: bool) -> Output {
     let place = vt.place();
     if range.from.0 < place.first {
         range.from = (place.first, 0);
@@ -351,7 +351,7 @@ fn collect(session: u64, vt: &mut Alacritty, mut range: Range, limit: Limit, gap
 impl Ended {
     /// The output of a command, by its marks or everything after `position`.
     fn output(&self, id: u64, session: &Session, position: u64, lines: Option<usize>) -> Output {
-        let read = |vt: &mut Alacritty| {
+        let read = |vt: &mut View| {
             let (from, to, gap) = match self.output {
                 Some((from, to)) if from.0 != 0 && to.0 != 0 => {
                     (from, to, from.0 < vt.place().first)

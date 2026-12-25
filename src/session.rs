@@ -4,9 +4,7 @@ use crate::{
     local_socket::{UnixStream, peer_pid},
     process::CANONICAL_LINE,
     pty::{self, Child, Inline, Master, Pty},
-    screen::{
-        Alacritty, Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, notices::Notice,
-    },
+    screen::{Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, View, notices::Notice},
 };
 use gladterm_control::{commands::Failure, file, program_name};
 use std::{
@@ -255,9 +253,9 @@ impl Session {
         let events = feed
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
-        let token = match screen.programs() {
-            Some(_) if crate::agents::may_report(&argv) => crate::resume::token()?,
-            _ => None,
+        let token = match crate::agents::may_report(&argv) {
+            true => crate::resume::token()?,
+            false => None,
         };
         let (pty, mut child) = open(
             size,
@@ -268,8 +266,8 @@ impl Session {
             token.as_deref(),
         )?;
         let pty = Rc::new(pty);
-        if let (Some(programs), Some(token)) = (screen.programs(), token) {
-            programs.open(token, child.id().unwrap());
+        if let Some(token) = token {
+            screen.programs().open(token, child.id().unwrap());
         }
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
@@ -363,7 +361,7 @@ impl Session {
         if self.exit.borrow().is_some() {
             return None;
         }
-        self.screen.borrow_mut().programs()?.current()
+        self.screen.borrow_mut().programs().current()
     }
 
     /// Tell the listeners of `gladterm events`. `data` runs only if there are any.
@@ -567,10 +565,10 @@ impl Session {
         let listens = self.notices.get().is_some_and(|all| all.include(owner));
         if listens && self.tell_windows("notice", || serde_json::json!(notice)) {
             let group = self.foreground_group();
-            let _ = self.state(|vt| vt.notice_from(number, group));
+            self.state(|vt| vt.notice_from(number, group));
             return;
         }
-        let _ = self.state(Alacritty::alert);
+        self.state(|vt| vt.alert());
         let _ = self.answer_notice(number, false);
     }
 
@@ -591,14 +589,14 @@ impl Session {
     /// program, so nobody gets it. An interactive shell would read it as typed
     /// text at its prompt.
     pub fn answer_notice(&self, number: u64, opened: bool) -> io::Result<()> {
-        let answer = self.state(|vt| vt.answer_notice(number, opened))?;
+        let answer = self.state(|vt| vt.answer_notice(number, opened));
         let Some((group, report)) = answer else {
             return Ok(());
         };
         if self.hung_up.get()
             || self.exit.borrow().is_some()
             || group.is_some_and(|group| Some(group) != self.foreground_group())
-            || self.state(|vt| vt.runs_command())? == Some(false)
+            || self.state(|vt| vt.runs_command()) == Some(false)
             || self
                 .foreground()
                 .is_some_and(|f| crate::process::is_interactive_shell(f.group, &f.program))
@@ -756,7 +754,7 @@ impl Session {
         if self.behind() {
             return None;
         }
-        let mut look = self.screen.borrow().look()?;
+        let mut look = self.screen.borrow().look();
         look.seq = self.seq.get();
         Some(look)
     }
@@ -875,18 +873,16 @@ impl Session {
 
     /// Numbered rows and marked commands of the whole screen. After `settled`
     /// it always is.
-    pub fn text<T>(&self, read: impl FnOnce(&mut Alacritty) -> T) -> io::Result<T> {
+    pub fn text<T>(&self, read: impl FnOnce(&mut View) -> T) -> io::Result<T> {
         if self.behind() {
             return Err(io::Error::other("Screen update in progress. Try again."));
         }
-        self.state(read)
+        Ok(self.state(read))
     }
 
     /// The same for what does not depend on the text.
-    fn state<T>(&self, read: impl FnOnce(&mut Alacritty) -> T) -> io::Result<T> {
-        self.screen.borrow_mut().text().map(read).ok_or_else(|| {
-            io::Error::other("Reading text needs the Alacritty backend of the service.")
-        })
+    fn state<T>(&self, read: impl FnOnce(&mut View) -> T) -> T {
+        read(&mut self.screen.borrow_mut().text())
     }
 
     pub fn size(&self) -> Size {

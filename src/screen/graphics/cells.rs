@@ -1,11 +1,9 @@
 //! Cells that show a part of a picture. They scroll, move and disappear with
 //! the text. Programs print U+10EEEE for Kitty pictures, which also works inside
 //! tmux. SIXEL pictures use cells of our own, so later text replaces them.
-use super::super::{F, Glyph};
-use alacritty_terminal::vte::ansi::{Color, Rgb};
-use std::sync::Arc;
+use crate::screen::vt::Cell;
 
-const PLACEHOLDER: char = '\u{10EEEE}';
+pub(crate) const PLACEHOLDER: char = '\u{10EEEE}';
 /// The cell of the first column of a SIXEL picture. Each column has its own
 /// character, so all cells of a row share one allocation for the row number.
 const SIXEL: u32 = 0x10E000;
@@ -14,7 +12,7 @@ const COLUMNS: u32 = 400;
 const TILES: usize = 1024;
 
 /// Whether a cell belongs to a picture and has no text.
-pub(in crate::screen) fn is_picture(c: char) -> bool {
+pub(crate) fn is_picture(c: char) -> bool {
     c == PLACEHOLDER || (SIXEL..SIXEL + COLUMNS).contains(&(c as u32))
 }
 
@@ -38,59 +36,35 @@ pub(super) struct Tile {
     pub rows: usize,
 }
 
-fn number(color: Color) -> u32 {
-    match color {
-        Color::Spec(c) => u32::from_be_bytes([0, c.r, c.g, c.b]),
-        Color::Indexed(i) => i.into(),
-        Color::Named(name) => Some(name as u32).filter(|n| *n < 256).unwrap_or(0),
-    }
-}
-
-fn color(number: u32) -> Color {
-    let [_, r, g, b] = number.to_be_bytes();
-    Color::Spec(Rgb { r, g, b })
-}
-
 /// The id of a SIXEL picture in its cells.
 pub(super) fn id(key: u64) -> u32 {
     key as u32 & 0xff_ffff
 }
 
-/// One row of cells for a SIXEL picture.
-pub(super) fn row(key: u64, row: u32, bg: Color) -> Glyph {
-    let mut cell = Glyph {
-        fg: color(id(key)),
-        bg,
-        ..Default::default()
-    };
-    cell.set_underline_color(Some(color(row)));
-    cell
+/// The character for a column of a SIXEL picture. Its color is the id and the
+/// color of its underline the row.
+pub(crate) fn sixel(col: u32) -> char {
+    char::from_u32(SIXEL + col).unwrap_or(' ')
 }
 
-pub(super) fn column(row: &Glyph, col: u32) -> Glyph {
-    Glyph {
-        c: char::from_u32(SIXEL + col).unwrap_or(' '),
-        fg: row.fg,
-        bg: row.bg,
-        flags: F::empty(),
-        extra: row.extra.as_ref().map(Arc::clone),
-    }
+pub(super) fn sixel_id(cell: &Cell) -> Option<u32> {
+    let sixel = is_picture(cell.ch()) && cell.ch() != PLACEHOLDER;
+    sixel.then(|| cell.fg.number())
 }
 
 /// `left` is the cell before this one if it also shows a picture.
-pub(super) fn read(cell: &Glyph, left: Option<Mark>) -> Option<Mark> {
-    let low = number(cell.fg);
-    let under = cell.underline_color().map_or(0, number);
-    if cell.c != PLACEHOLDER {
-        return is_picture(cell.c).then(|| Mark {
+pub(super) fn read(cell: &Cell, marks: &[char], left: Option<Mark>) -> Option<Mark> {
+    let low = cell.fg.number();
+    let under = cell.under.number();
+    if cell.ch() != PLACEHOLDER {
+        return is_picture(cell.ch()).then(|| Mark {
             sixel: true,
             id: low,
             placement: 0,
             row: under,
-            col: cell.c as u32 - SIXEL,
+            col: cell.ch - SIXEL,
         });
     }
-    let marks = cell.zerowidth().unwrap_or_default();
     let given = |i: usize| {
         let digit = DIGITS.binary_search(&(*marks.get(i)? as u32));
         digit.ok().map(|n| n as u32)
@@ -126,9 +100,9 @@ pub(in crate::screen) struct Tiles {
 
 impl Tiles {
     /// Visit the picture cells of a screen in reading order.
-    pub fn add(&mut self, cell: &Glyph, x: usize, y: usize) {
+    pub fn add(&mut self, cell: &Cell, marks: &[char], x: usize, y: usize) {
         let left = self.left.filter(|l| (l.1 + 1, l.2) == (x, y));
-        let Some(mark) = read(cell, left.map(|l| l.0)) else {
+        let Some(mark) = read(cell, marks, left.map(|l| l.0)) else {
             return;
         };
         self.left = Some((mark, x, y));

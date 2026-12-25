@@ -1,10 +1,10 @@
-use super::super::{Engine, Frame, Replies, Screen, Size};
+use super::super::{Engine, Frame, Replies, Screen, Size, tests::ENGINES};
 use super::*;
 use crate::terminal::{Animation, Play, Step};
 use base64::Engine as _;
 
-fn open(cols: u16, rows: u16) -> (Box<dyn Screen>, Replies) {
-    Engine::Alacritty.open(Size(cols, rows)).unwrap()
+fn open(engine: Engine, cols: u16, rows: u16) -> (Box<dyn Screen>, Replies) {
+    engine.open(Size(cols, rows)).unwrap()
 }
 
 fn frame(screen: &mut Box<dyn Screen>) -> Frame {
@@ -24,76 +24,80 @@ fn sixel(width: u32, bands: usize) -> String {
 
 #[test]
 fn a_sixel_picture_moves_the_cursor_like_a_vt340() {
-    // 40 pixels are three rows. The last band starts in the second.
-    for (mode, cursor) in [("", (2, 2)), ("\x1b[?8452h", (5, 2))] {
-        for split in [false, true] {
-            let (mut screen, _) = open(20, 6);
-            let output = format!("{mode}\r\n>>{}", sixel(20, 7));
-            let step = if split { 1 } else { output.len() };
-            for part in output.as_bytes().chunks(step) {
-                screen.advance(part);
+    for &engine in ENGINES {
+        // 40 pixels are three rows. The last band starts in the second.
+        for (mode, cursor) in [("", (2, 2)), ("\x1b[?8452h", (5, 2))] {
+            for split in [false, true] {
+                let (mut screen, _) = open(engine, 20, 6);
+                let output = format!("{mode}\r\n>>{}", sixel(20, 7));
+                let step = if split { 1 } else { output.len() };
+                for part in output.as_bytes().chunks(step) {
+                    screen.advance(part);
+                }
+                let frame = frame(&mut screen);
+                assert_eq!(frame.cursor, Some((cursor.0, 2 + 36 / 19 - 1)));
+                assert_eq!(cursor.1, 2);
+                let [image] = &frame.terminal.images[..] else {
+                    panic!("{:?}", frame.terminal.images)
+                };
+                assert_eq!((image.x, image.y, image.cols, image.rows), (2, 1, 3, 3));
+                assert_eq!((image.width, image.height, image.format), (20, 42, SIXEL));
+                let view = image.view();
+                assert_eq!(view.part, [0., 0., 20., 42.]);
+                assert_eq!(view.area, [0., 0., 20. / 9., 42. / 19.]);
+                assert_eq!(frame.pictures.len(), 1);
+                assert!(frame.pictures[0].1.starts_with("q\"1;1;20;42#1;2"));
             }
-            let frame = frame(&mut screen);
-            assert_eq!(frame.cursor, Some((cursor.0, 2 + 36 / 19 - 1)));
-            assert_eq!(cursor.1, 2);
-            let [image] = &frame.terminal.images[..] else {
-                panic!("{:?}", frame.terminal.images)
-            };
-            assert_eq!((image.x, image.y, image.cols, image.rows), (2, 1, 3, 3));
-            assert_eq!((image.width, image.height, image.format), (20, 42, SIXEL));
-            let view = image.view();
-            assert_eq!(view.part, [0., 0., 20., 42.]);
-            assert_eq!(view.area, [0., 0., 20. / 9., 42. / 19.]);
-            assert_eq!(frame.pictures.len(), 1);
-            assert!(frame.pictures[0].1.starts_with("q\"1;1;20;42#1;2"));
         }
     }
 }
 
 #[test]
 fn a_sixel_picture_scrolls_and_leaves_with_its_rows() {
-    let (mut screen, _) = open(20, 4);
-    screen.advance(format!("\r\n\r\n\r\n{}", sixel(9, 10)).as_bytes());
-    // Four rows are needed, so the screen moved up by three.
-    let now = frame(&mut screen);
-    assert_eq!(now.history, 3);
-    assert_eq!(
-        (now.terminal.images[0].y, now.terminal.images[0].rows),
-        (0, 4)
-    );
-    screen.advance(b"\r\n\r\n");
-    let now = frame(&mut screen);
-    let image = &now.terminal.images[0];
-    // Only the lower half is still visible.
-    assert_eq!((image.y, image.rows), (0, 3));
-    assert_eq!(image.view().part, [0., 19., 9., 41.]);
-    screen.scroll(1);
-    assert_eq!(frame(&mut screen).terminal.images[0].view().part[1], 0.);
-    screen.scroll(i32::MIN);
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 4);
+        screen.advance(format!("\r\n\r\n\r\n{}", sixel(9, 10)).as_bytes());
+        // Four rows are needed, so the screen moved up by three.
+        let now = frame(&mut screen);
+        assert_eq!(now.history, 3);
+        assert_eq!(
+            (now.terminal.images[0].y, now.terminal.images[0].rows),
+            (0, 4)
+        );
+        screen.advance(b"\r\n\r\n");
+        let now = frame(&mut screen);
+        let image = &now.terminal.images[0];
+        // Only the lower half is still visible.
+        assert_eq!((image.y, image.rows), (0, 3));
+        assert_eq!(image.view().part, [0., 19., 9., 41.]);
+        screen.scroll(1);
+        assert_eq!(frame(&mut screen).terminal.images[0].view().part[1], 0.);
+        screen.scroll(i32::MIN);
 
-    // Text replaces what it covers. Copied text never contains the cells.
-    screen.advance(b"\x1b[2;1HX");
-    let now = frame(&mut screen);
-    assert_eq!(now.terminal.images.len(), 2);
-    assert_eq!(now.lines[1][0].1, "X");
-    assert!(now.lines[0].is_empty());
-    let history = serde_json::to_string(&screen.transcript().unwrap()).unwrap();
-    assert!(!history.contains('\u{10E000}'));
+        // Text replaces what it covers. Copied text never contains the cells.
+        screen.advance(b"\x1b[2;1HX");
+        let now = frame(&mut screen);
+        assert_eq!(now.terminal.images.len(), 2);
+        assert_eq!(now.lines[1][0].1, "X");
+        assert!(now.lines[0].is_empty());
+        let history = serde_json::to_string(&screen.transcript().unwrap()).unwrap();
+        assert!(!history.contains('\u{10E000}'));
 
-    screen.advance(b"\x1b[2J\x1b[H\x1b[3J");
-    assert!(frame(&mut screen).pictures.is_empty());
+        screen.advance(b"\x1b[2J\x1b[H\x1b[3J");
+        assert!(frame(&mut screen).pictures.is_empty());
+    }
 }
 
-#[test]
-fn unused_sixel_pictures_are_freed_with_the_scrollback() {
-    let mut vt = Alacritty::new(
+fn unused_pictures<V: Vt>() {
+    let mut vt = Emulator::<V>::open(
         Size(20, 4),
         Replies {
             title: Default::default(),
             queue: Default::default(),
             size: Rc::new(std::cell::Cell::new(Size(20, 4))),
         },
-    );
+    )
+    .unwrap();
     vt.advance(sixel(9, 1).as_bytes());
     vt.advance(&[b'\n'; 100]);
     assert!(!vt.sweep());
@@ -144,78 +148,93 @@ fn unused_sixel_pictures_are_freed_with_the_scrollback() {
 }
 
 #[test]
+fn unused_sixel_pictures_are_freed_with_the_scrollback() {
+    unused_pictures::<crate::screen::Alacritty>();
+    #[cfg(feature = "ghostty")]
+    unused_pictures::<crate::ghostty::Ghostty>();
+}
+
+#[test]
 fn pictures_sent_ahead_replace_the_oldest_ones() {
-    let (mut screen, replies) = open(20, 6);
-    for id in 1..=FILES {
-        screen.advance((kitty(&format!("a=T,q=2,i={id}"), 1, 1) + "\r\n").as_bytes());
-    }
-    // Nothing shows these two before both have arrived.
-    screen.advance(b"\x1b[?1049h");
-    for id in [101, 102] {
-        screen.advance(kitty(&format!("a=t,q=1,i={id}"), 1, 1).as_bytes());
-    }
-    for (id, answer) in [
-        (101, "OK"),
-        (102, "OK"),
-        (1, "ENOENT:image"),
-        (2, "ENOENT:image"),
-        (3, "OK"),
-    ] {
-        screen.advance(format!("\x1b_Ga=p,i={id}\x1b\\").as_bytes());
-        assert_eq!(answers(&replies), format!("\x1b_Gi={id};{answer}\x1b\\"));
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 6);
+        for id in 1..=FILES {
+            screen.advance((kitty(&format!("a=T,q=2,i={id}"), 1, 1) + "\r\n").as_bytes());
+        }
+        // Nothing shows these two before both have arrived.
+        screen.advance(b"\x1b[?1049h");
+        for id in [101, 102] {
+            screen.advance(kitty(&format!("a=t,q=1,i={id}"), 1, 1).as_bytes());
+        }
+        for (id, answer) in [
+            (101, "OK"),
+            (102, "OK"),
+            (1, "ENOENT:image"),
+            (2, "ENOENT:image"),
+            (3, "OK"),
+        ] {
+            screen.advance(format!("\x1b_Ga=p,i={id}\x1b\\").as_bytes());
+            assert_eq!(answers(&replies), format!("\x1b_Gi={id};{answer}\x1b\\"));
+        }
     }
 }
 
 #[test]
 fn a_narrower_screen_cuts_a_sixel_picture() {
-    let (mut screen, _) = open(20, 5);
-    screen.advance((sixel(135, 6) + "\r\nend").as_bytes());
-    for (cols, wide) in [(10, 90.), (20, 90.)] {
-        screen.resize(Size(cols, 5)).unwrap();
-        let frame = frame(&mut screen);
-        assert_eq!(frame.terminal.images.len(), 1);
-        assert_eq!(frame.terminal.images[0].view().part, [0., 0., wide, 36.]);
-        assert_eq!(frame.lines[2][0].1, "end");
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 5);
+        screen.advance((sixel(135, 6) + "\r\nend").as_bytes());
+        for (cols, wide) in [(10, 90.), (20, 90.)] {
+            screen.resize(Size(cols, 5)).unwrap();
+            let frame = frame(&mut screen);
+            assert_eq!(frame.terminal.images.len(), 1);
+            assert_eq!(frame.terminal.images[0].view().part, [0., 0., wide, 36.]);
+            assert_eq!(frame.lines[2][0].1, "end");
+        }
     }
 }
 
 #[test]
 fn fixed_sixel_pictures_neither_scroll_nor_move_the_cursor() {
-    let (mut screen, replies) = open(20, 3);
-    screen.advance(b"\x1b[?80h\x1b[?80$p\x1b[2;5H");
-    screen.advance(sixel(9, 20).as_bytes());
-    let now = frame(&mut screen);
-    assert_eq!((now.cursor, now.history), (Some((4, 1)), 0));
-    assert_eq!(
-        (now.terminal.images[0].x, now.terminal.images[0].rows),
-        (0, 3)
-    );
-    screen.advance(b"\x1b[?80l\x1b[?80$p\x1b[?8452$p\x1b[?1070$p");
-    assert_eq!(
-        answers(&replies),
-        "\x1b[?80;1$y\x1b[?80;2$y\x1b[?8452;2$y\x1b[?1070;3$y"
-    );
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 3);
+        screen.advance(b"\x1b[?80h\x1b[?80$p\x1b[2;5H");
+        screen.advance(sixel(9, 20).as_bytes());
+        let now = frame(&mut screen);
+        assert_eq!((now.cursor, now.history), (Some((4, 1)), 0));
+        assert_eq!(
+            (now.terminal.images[0].x, now.terminal.images[0].rows),
+            (0, 3)
+        );
+        screen.advance(b"\x1b[?80l\x1b[?80$p\x1b[?8452$p\x1b[?1070$p");
+        assert_eq!(
+            answers(&replies),
+            "\x1b[?80;1$y\x1b[?80;2$y\x1b[?8452;2$y\x1b[?1070;3$y"
+        );
+    }
 }
 
 #[test]
 fn programs_learn_about_sixel_and_its_limits() {
-    let (mut screen, replies) = open(80, 24);
-    for (query, answer) in [
-        ("\x1b[c", "\x1b[?62;4;22c"),
-        ("\x1b[0c", "\x1b[?62;4;22c"),
-        ("\x1b[16t", "\x1b[6;19;9t"),
-        ("\x1b[14t", "\x1b[4;456;720t"),
-        ("\x1b[?1;1;0S", "\x1b[?1;0;1024S"),
-        ("\x1b[?1;4S", "\x1b[?1;0;1024S"),
-        ("\x1b[?1;3;256S", "\x1b[?1;3S"),
-        ("\x1b[?2;1;0S", "\x1b[?2;0;720;456S"),
-        ("\x1b[?2;4;0S", "\x1b[?2;0;2896;2896S"),
-        ("\x1b[?2;9S", "\x1b[?2;2S"),
-        ("\x1b[?3;1S", "\x1b[?3;1S"),
-        ("\x1b[?S", "\x1b[?0;1S"),
-    ] {
-        screen.advance(query.as_bytes());
-        assert_eq!(answers(&replies), answer, "{query:?}");
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 80, 24);
+        for (query, answer) in [
+            ("\x1b[c", "\x1b[?62;4;22c"),
+            ("\x1b[0c", "\x1b[?62;4;22c"),
+            ("\x1b[16t", "\x1b[6;19;9t"),
+            ("\x1b[14t", "\x1b[4;456;720t"),
+            ("\x1b[?1;1;0S", "\x1b[?1;0;1024S"),
+            ("\x1b[?1;4S", "\x1b[?1;0;1024S"),
+            ("\x1b[?1;3;256S", "\x1b[?1;3S"),
+            ("\x1b[?2;1;0S", "\x1b[?2;0;720;456S"),
+            ("\x1b[?2;4;0S", "\x1b[?2;0;2896;2896S"),
+            ("\x1b[?2;9S", "\x1b[?2;2S"),
+            ("\x1b[?3;1S", "\x1b[?3;1S"),
+            ("\x1b[?S", "\x1b[?0;1S"),
+        ] {
+            screen.advance(query.as_bytes());
+            assert_eq!(answers(&replies), answer, "{query:?}");
+        }
     }
 }
 
@@ -276,23 +295,25 @@ fn sixel_colors_repeats_and_pixel_shapes_are_exact() {
 
 #[test]
 fn broken_and_endless_strings_never_reach_the_text() {
-    let (mut screen, _) = open(20, 4);
-    // Other device control strings are ignored, whatever they contain.
-    screen.advance(b"a\x1bP$qm\x07q\x1b\\b\x1bP+q544e\x1b\\c\x1bPq~~\x18d\x1bP1;2\x1b\\e");
-    let now = frame(&mut screen);
-    assert_eq!(now.lines[0][0].1, "abcde");
-    assert!(now.pictures.is_empty());
-    for _ in 0..800 {
-        screen.advance(&[b'~'; 16384]);
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 4);
+        // Other device control strings are ignored, whatever they contain.
+        screen.advance(b"a\x1bP$qm\x07q\x1b\\b\x1bP+q544e\x1b\\c\x1bPq~~\x18d\x1bP1;2\x1b\\e");
+        let now = frame(&mut screen);
+        assert_eq!(now.lines[0][0].1, "abcde");
+        assert!(now.pictures.is_empty());
+        for _ in 0..800 {
+            screen.advance(&[b'~'; 16384]);
+        }
+        screen.advance(b"\x1bc\x1bPq");
+        for _ in 0..800 {
+            screen.advance(&[b'~'; 16384]);
+        }
+        screen.advance(b"\x1b\\ok");
+        let now = frame(&mut screen);
+        assert_eq!(now.lines[0][0].1, "ok");
+        assert!(now.pictures.is_empty());
     }
-    screen.advance(b"\x1bc\x1bPq");
-    for _ in 0..800 {
-        screen.advance(&[b'~'; 16384]);
-    }
-    screen.advance(b"\x1b\\ok");
-    let now = frame(&mut screen);
-    assert_eq!(now.lines[0][0].1, "ok");
-    assert!(now.pictures.is_empty());
 }
 
 const RGB: &str = "/wAA";
@@ -304,73 +325,77 @@ fn kitty(keys: &str, w: usize, h: usize) -> String {
 
 #[test]
 fn placeholders_show_parts_of_a_picture_and_copy_as_spaces() {
-    let (mut screen, replies) = open(20, 6);
-    // 36 by 38 pixels fill four columns and two rows.
-    screen.advance(kitty("a=T,U=1,i=42,p=7,c=4,r=2", 36, 38).as_bytes());
-    assert_eq!(answers(&replies), "\x1b_Gi=42,p=7;OK\x1b\\");
-    let now = frame(&mut screen);
-    assert_eq!(now.cursor, Some((0, 0)));
-    assert!(now.terminal.images.is_empty() && now.pictures.is_empty());
-    let p = '\u{10EEEE}';
-    // All marks, only the row, and none at all mean the same.
-    let rows = [
-        format!("{p}\u{305}\u{305}{p}\u{305}\u{30D}{p}{p}"),
-        format!("{p}\u{30D}{p}{p}\u{30D}{p}\u{30D}"),
-    ];
-    let text = format!(
-        "a\x1b[38;5;42m{}\x1b[39mb\r\n \x1b[38;2;0;0;42m{}\x1b[m",
-        rows[0], rows[1]
-    );
-    for byte in text.as_bytes() {
-        screen.advance(&[*byte]);
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 6);
+        // 36 by 38 pixels fill four columns and two rows.
+        screen.advance(kitty("a=T,U=1,i=42,p=7,c=4,r=2", 36, 38).as_bytes());
+        assert_eq!(answers(&replies), "\x1b_Gi=42,p=7;OK\x1b\\");
+        let now = frame(&mut screen);
+        assert_eq!(now.cursor, Some((0, 0)));
+        assert!(now.terminal.images.is_empty() && now.pictures.is_empty());
+        let p = '\u{10EEEE}';
+        // All marks, only the row, and none at all mean the same.
+        let rows = [
+            format!("{p}\u{305}\u{305}{p}\u{305}\u{30D}{p}{p}"),
+            format!("{p}\u{30D}{p}{p}\u{30D}{p}\u{30D}"),
+        ];
+        let text = format!(
+            "a\x1b[38;5;42m{}\x1b[39mb\r\n \x1b[38;2;0;0;42m{}\x1b[m",
+            rows[0], rows[1]
+        );
+        for byte in text.as_bytes() {
+            screen.advance(&[*byte]);
+        }
+        let now = frame(&mut screen);
+        let [image] = &now.terminal.images[..] else {
+            panic!("{:?}", now.terminal.images)
+        };
+        assert_eq!((image.x, image.y, image.cols, image.rows), (1, 0, 4, 2));
+        assert_eq!(image.view().part, [0., 0., 36., 38.]);
+        assert_eq!(now.pictures.len(), 1);
+        assert_eq!(now.lines[0].len(), 1);
+        assert_eq!(now.lines[0][0].1, "a    b");
+        assert!(now.lines[1].is_empty());
+        let text = serde_json::to_value(screen.transcript().unwrap()).unwrap();
+        assert_eq!(text["lines"][0][1], "a    b");
+        assert_eq!(text["lines"][1][1], "");
+
+        // One cell in the middle, then a picture that does not exist.
+        screen.advance(format!("\x1b[2J\x1b[H\x1b[38;5;42;58;5;7m{p}\u{30D}\u{30E}").as_bytes());
+        screen.advance(format!(" \x1b[58;5;8m{p} \x1b[38;5;9;59m{p}").as_bytes());
+        let now = frame(&mut screen);
+        assert_eq!(now.terminal.images.len(), 1);
+        assert_eq!(now.terminal.images[0].view().part, [18., 19., 9., 19.]);
+
+        // Only deleting by name reaches these.
+        screen.advance(b"\x1b_Ga=d\x1b\\\x1b_Ga=d,d=A\x1b\\");
+        assert_eq!(frame(&mut screen).terminal.images.len(), 1);
+        screen.advance(b"\x1b_Ga=d,d=I,i=42\x1b\\");
+        assert!(frame(&mut screen).terminal.images.is_empty());
     }
-    let now = frame(&mut screen);
-    let [image] = &now.terminal.images[..] else {
-        panic!("{:?}", now.terminal.images)
-    };
-    assert_eq!((image.x, image.y, image.cols, image.rows), (1, 0, 4, 2));
-    assert_eq!(image.view().part, [0., 0., 36., 38.]);
-    assert_eq!(now.pictures.len(), 1);
-    assert_eq!(now.lines[0].len(), 1);
-    assert_eq!(now.lines[0][0].1, "a    b");
-    assert!(now.lines[1].is_empty());
-    let text = serde_json::to_value(screen.transcript().unwrap()).unwrap();
-    assert_eq!(text["lines"][0][1], "a    b");
-    assert_eq!(text["lines"][1][1], "");
-
-    // One cell in the middle, then a picture that does not exist.
-    screen.advance(format!("\x1b[2J\x1b[H\x1b[38;5;42;58;5;7m{p}\u{30D}\u{30E}").as_bytes());
-    screen.advance(format!(" \x1b[58;5;8m{p} \x1b[38;5;9;59m{p}").as_bytes());
-    let now = frame(&mut screen);
-    assert_eq!(now.terminal.images.len(), 1);
-    assert_eq!(now.terminal.images[0].view().part, [18., 19., 9., 19.]);
-
-    // Only deleting by name reaches these.
-    screen.advance(b"\x1b_Ga=d\x1b\\\x1b_Ga=d,d=A\x1b\\");
-    assert_eq!(frame(&mut screen).terminal.images.len(), 1);
-    screen.advance(b"\x1b_Ga=d,d=I,i=42\x1b\\");
-    assert!(frame(&mut screen).terminal.images.is_empty());
 }
 
 #[test]
 fn placeholders_keep_proportions_and_use_large_ids() {
-    let (mut screen, _) = open(20, 6);
-    let id = 42 + (2 << 24);
-    // A square in four by two cells of 9 by 19 pixels leaves room above.
-    screen.advance(kitty(&format!("a=t,q=2,i={id}"), 10, 10).as_bytes());
-    screen.advance(format!("\x1b_Ga=p,U=1,q=2,i={id},c=4,r=2\x1b\\").as_bytes());
-    let p = '\u{10EEEE}';
-    screen.advance(format!("\x1b[38;5;42m{p}\u{305}\u{305}\u{30E}{p}{p}{p}").as_bytes());
-    let image = frame(&mut screen).terminal.images[0].clone();
-    assert_eq!((image.cols, image.rows), (4, 1));
-    let view = image.view();
-    assert_eq!(view.area, [0., 1. / 19., 4., 18. / 19.]);
-    assert_eq!(view.part, [0., 0., 10., 5.]);
-    // Every mark of the table must be a combining character for the grid.
-    for (n, mark) in cells_digits().into_iter().enumerate() {
-        let cell = format!("\x1b[2J\x1b[H\x1b[38;5;1m{p}{mark}");
-        screen.advance(cell.as_bytes());
-        assert_eq!(frame(&mut screen).cursor, Some((1, 0)), "{n}");
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 20, 6);
+        let id = 42 + (2 << 24);
+        // A square in four by two cells of 9 by 19 pixels leaves room above.
+        screen.advance(kitty(&format!("a=t,q=2,i={id}"), 10, 10).as_bytes());
+        screen.advance(format!("\x1b_Ga=p,U=1,q=2,i={id},c=4,r=2\x1b\\").as_bytes());
+        let p = '\u{10EEEE}';
+        screen.advance(format!("\x1b[38;5;42m{p}\u{305}\u{305}\u{30E}{p}{p}{p}").as_bytes());
+        let image = frame(&mut screen).terminal.images[0].clone();
+        assert_eq!((image.cols, image.rows), (4, 1));
+        let view = image.view();
+        assert_eq!(view.area, [0., 1. / 19., 4., 18. / 19.]);
+        assert_eq!(view.part, [0., 0., 10., 5.]);
+        // Every mark of the table must be a combining character for the grid.
+        for (n, mark) in cells_digits().into_iter().enumerate() {
+            let cell = format!("\x1b[2J\x1b[H\x1b[38;5;1m{p}{mark}");
+            screen.advance(cell.as_bytes());
+            assert_eq!(frame(&mut screen).cursor, Some((1, 0)), "{n}");
+        }
     }
 }
 
@@ -383,197 +408,207 @@ fn cells_digits() -> Vec<char> {
 
 #[test]
 fn parts_and_offsets_of_kitty_pictures() {
-    let (mut screen, replies) = open(40, 10);
-    screen.advance(kitty("a=t,i=1", 40, 40).as_bytes());
-    let mut view = |keys: &str| {
-        screen.advance(format!("\x1b_Ga=p,i=1,p=1,C=1,{keys}\x1b\\").as_bytes());
-        let image = frame(&mut screen).terminal.images[0].clone();
-        (image.cols, image.rows, image.view())
-    };
-    let (cols, rows, all) = view("q=1");
-    assert_eq!((cols, rows), (5, 3));
-    assert_eq!(all.area, [0., 0., 40. / 9., 40. / 19.]);
-    let (cols, rows, part) = view("x=10,y=20,w=9,h=100,X=3,Y=5");
-    assert_eq!((cols, rows), (2, 2));
-    assert_eq!(part.part, [10., 20., 9., 20.]);
-    assert_eq!(part.area, [3. / 9., 5. / 19., 1., 20. / 19.]);
-    let (cols, rows, wide) = view("c=20");
-    assert_eq!((cols, rows), (20, 10));
-    assert_eq!(wide.area, [0., 0., 20., 180. / 19.]);
-    answers(&replies);
-    screen.advance(b"\x1b_Ga=p,i=1,x=40\x1b\\\x1b_Ga=p,i=1,P=1\x1b\\\x1b_Ga=p,i=9\x1b\\");
-    assert_eq!(
-        answers(&replies),
-        "\x1b_Gi=1;EINVAL:bounds\x1b\\\x1b_Gi=1;ENOTSUP:placement\x1b\\\x1b_Gi=9;ENOENT:image\x1b\\"
-    );
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 40, 10);
+        screen.advance(kitty("a=t,i=1", 40, 40).as_bytes());
+        let mut view = |keys: &str| {
+            screen.advance(format!("\x1b_Ga=p,i=1,p=1,C=1,{keys}\x1b\\").as_bytes());
+            let image = frame(&mut screen).terminal.images[0].clone();
+            (image.cols, image.rows, image.view())
+        };
+        let (cols, rows, all) = view("q=1");
+        assert_eq!((cols, rows), (5, 3));
+        assert_eq!(all.area, [0., 0., 40. / 9., 40. / 19.]);
+        let (cols, rows, part) = view("x=10,y=20,w=9,h=100,X=3,Y=5");
+        assert_eq!((cols, rows), (2, 2));
+        assert_eq!(part.part, [10., 20., 9., 20.]);
+        assert_eq!(part.area, [3. / 9., 5. / 19., 1., 20. / 19.]);
+        let (cols, rows, wide) = view("c=20");
+        assert_eq!((cols, rows), (20, 10));
+        assert_eq!(wide.area, [0., 0., 20., 180. / 19.]);
+        answers(&replies);
+        screen.advance(b"\x1b_Ga=p,i=1,x=40\x1b\\\x1b_Ga=p,i=1,P=1\x1b\\\x1b_Ga=p,i=9\x1b\\");
+        assert_eq!(
+            answers(&replies),
+            "\x1b_Gi=1;EINVAL:bounds\x1b\\\x1b_Gi=1;ENOTSUP:placement\x1b\\\x1b_Gi=9;ENOENT:image\x1b\\"
+        );
+    }
 }
 
 #[test]
 fn deleting_by_place_number_and_range() {
-    let place = "\x1b[2;3H\x1b_Ga=p,i=1,C=1,c=2,r=2,z=5\x1b\\";
-    for (keys, gone) in [
-        ("d=c", false),
-        ("d=p,x=4,y=3", true),
-        ("d=p,x=5,y=3", false),
-        ("d=q,x=3,y=2,z=4", false),
-        ("d=q,x=3,y=2,z=5", true),
-        ("d=x,x=4", true),
-        ("d=y,y=1", false),
-        ("d=z,z=5", true),
-        ("d=n,I=3", true),
-        ("d=n,I=4", false),
-        ("d=r,x=1,y=1", true),
-        ("d=r,x=2,y=9", false),
-        ("d=??", false),
-    ] {
-        let (mut screen, _) = open(20, 6);
-        screen.advance(kitty("a=t,I=3,q=2", 1, 1).as_bytes());
-        screen.advance(place.as_bytes());
-        screen.advance(format!("\x1b[H\x1b_Ga=d,{keys}\x1b\\").as_bytes());
-        let shown = frame(&mut screen).terminal.images.len();
-        assert_eq!(shown, usize::from(!gone), "{keys}");
-        // Lowercase letters keep the data.
-        screen.advance(b"\x1b_Ga=p,i=1,p=2\x1b\\");
-        assert_eq!(frame(&mut screen).terminal.images.len(), shown + 1);
+    for &engine in ENGINES {
+        let place = "\x1b[2;3H\x1b_Ga=p,i=1,C=1,c=2,r=2,z=5\x1b\\";
+        for (keys, gone) in [
+            ("d=c", false),
+            ("d=p,x=4,y=3", true),
+            ("d=p,x=5,y=3", false),
+            ("d=q,x=3,y=2,z=4", false),
+            ("d=q,x=3,y=2,z=5", true),
+            ("d=x,x=4", true),
+            ("d=y,y=1", false),
+            ("d=z,z=5", true),
+            ("d=n,I=3", true),
+            ("d=n,I=4", false),
+            ("d=r,x=1,y=1", true),
+            ("d=r,x=2,y=9", false),
+            ("d=??", false),
+        ] {
+            let (mut screen, _) = open(engine, 20, 6);
+            screen.advance(kitty("a=t,I=3,q=2", 1, 1).as_bytes());
+            screen.advance(place.as_bytes());
+            screen.advance(format!("\x1b[H\x1b_Ga=d,{keys}\x1b\\").as_bytes());
+            let shown = frame(&mut screen).terminal.images.len();
+            assert_eq!(shown, usize::from(!gone), "{keys}");
+            // Lowercase letters keep the data.
+            screen.advance(b"\x1b_Ga=p,i=1,p=2\x1b\\");
+            assert_eq!(frame(&mut screen).terminal.images.len(), shown + 1);
+        }
     }
 }
 
 #[test]
 fn feature_queries_name_what_works() {
-    let (mut screen, replies) = open(20, 6);
-    for (query, answer) in [
-        ("i=31,e=T,U=1,C=1", "i=31,e=T,U=1,C=1"),
-        ("i=31,e=f,r=1,X=1,t=s", "i=31,e=f,r=1,X=1"),
-        ("i=31,e=a,s=4,v=2,z=-1", "i=31,e=a,v=2,z=-1"),
-        ("i=31,e=c", "i=31,e=c"),
-        ("i=31,e=p,P=1,c=0", "i=31,e=p"),
-        ("i=31,e=r", "i=31"),
-    ] {
-        screen.advance(format!("\x1b_Ga=q,{query}\x1b\\").as_bytes());
-        assert_eq!(answers(&replies), format!("\x1b_G{answer};OK\x1b\\"));
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 6);
+        for (query, answer) in [
+            ("i=31,e=T,U=1,C=1", "i=31,e=T,U=1,C=1"),
+            ("i=31,e=f,r=1,X=1,t=s", "i=31,e=f,r=1,X=1"),
+            ("i=31,e=a,s=4,v=2,z=-1", "i=31,e=a,v=2,z=-1"),
+            ("i=31,e=c", "i=31,e=c"),
+            ("i=31,e=p,P=1,c=0", "i=31,e=p"),
+            ("i=31,e=r", "i=31"),
+        ] {
+            screen.advance(format!("\x1b_Ga=q,{query}\x1b\\").as_bytes());
+            assert_eq!(answers(&replies), format!("\x1b_G{answer};OK\x1b\\"));
+        }
     }
 }
 
 #[test]
 fn frames_reach_the_window_as_steps() {
-    let (mut screen, replies) = open(20, 6);
-    screen.advance(kitty("a=T,i=5,q=1", 4, 4).as_bytes());
-    let base = frame(&mut screen);
-    assert!(base.terminal.animations.is_empty());
-    // A frame can arrive in pieces, like a picture.
-    screen.advance(b"\x1b_Ga=f,i=5,f=24,s=1,v=1,x=3,y=2,c=1,z=70,X=1,m=1;/w\x1b\\");
-    screen.advance(b"\x1b_Ga=f,m=0;AA\x1b\\");
-    screen.advance(kitty("a=f,i=5,r=2,Y=255,z=-1", 4, 4).as_bytes());
-    screen.advance(b"\x1b_Ga=c,i=5,r=2,c=1,w=1,h=2,X=1,y=2\x1b\\");
-    screen.advance(b"\x1b_Ga=a,i=5,r=1,z=50,s=3,v=3\x1b\\");
-    assert_eq!(
-        answers(&replies),
-        "\x1b_Gi=5,r=2;OK\x1b\\\x1b_Gi=5,r=2;OK\x1b\\\x1b_Gi=5;OK\x1b\\"
-    );
-    let now = frame(&mut screen);
-    let motion = &now.terminal.animations[0];
-    assert_eq!(
-        (motion.gaps.as_slice(), motion.play),
-        (&[50, 0][..], Play::Looping)
-    );
-    assert_eq!((motion.loops, motion.steps.len()), (Some(2), 3));
-    let step = |i: usize| -> (Step, String) {
-        let (key, text) = &now.pictures[i + 1];
-        assert_eq!(*key, motion.steps[i]);
-        let (step, data) = text.split_once('\n').unwrap();
-        (serde_json::from_str(step).unwrap(), data.into())
-    };
-    let draw = Step::Draw {
-        frame: 1,
-        base: Some(0),
-        color: 0,
-        at: (3, 2),
-        format: 24,
-        size: (1, 1),
-        replace: true,
-    };
-    assert_eq!(step(0), (draw, "/wAA".into()));
-    assert!(matches!(
-        step(1).0,
-        Step::Draw {
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 6);
+        screen.advance(kitty("a=T,i=5,q=1", 4, 4).as_bytes());
+        let base = frame(&mut screen);
+        assert!(base.terminal.animations.is_empty());
+        // A frame can arrive in pieces, like a picture.
+        screen.advance(b"\x1b_Ga=f,i=5,f=24,s=1,v=1,x=3,y=2,c=1,z=70,X=1,m=1;/w\x1b\\");
+        screen.advance(b"\x1b_Ga=f,m=0;AA\x1b\\");
+        screen.advance(kitty("a=f,i=5,r=2,Y=255,z=-1", 4, 4).as_bytes());
+        screen.advance(b"\x1b_Ga=c,i=5,r=2,c=1,w=1,h=2,X=1,y=2\x1b\\");
+        screen.advance(b"\x1b_Ga=a,i=5,r=1,z=50,s=3,v=3\x1b\\");
+        assert_eq!(
+            answers(&replies),
+            "\x1b_Gi=5,r=2;OK\x1b\\\x1b_Gi=5,r=2;OK\x1b\\\x1b_Gi=5;OK\x1b\\"
+        );
+        let now = frame(&mut screen);
+        let motion = &now.terminal.animations[0];
+        assert_eq!(
+            (motion.gaps.as_slice(), motion.play),
+            (&[50, 0][..], Play::Looping)
+        );
+        assert_eq!((motion.loops, motion.steps.len()), (Some(2), 3));
+        let step = |i: usize| -> (Step, String) {
+            let (key, text) = &now.pictures[i + 1];
+            assert_eq!(*key, motion.steps[i]);
+            let (step, data) = text.split_once('\n').unwrap();
+            (serde_json::from_str(step).unwrap(), data.into())
+        };
+        let draw = Step::Draw {
             frame: 1,
-            color: 255,
-            ..
-        }
-    ));
-    let copy = Step::Copy {
-        from: 1,
-        to: 0,
-        source: (1, 0),
-        at: (0, 2),
-        size: (1, 2),
-        replace: false,
-    };
-    assert_eq!(step(2), (copy, String::new()));
-    // A window that knows the picture receives only the steps.
-    let wire = |base| -> serde_json::Value {
-        let bytes = now.encode(base, true, true, true, None).unwrap();
-        serde_json::from_slice(&bytes).unwrap()
-    };
-    assert_eq!(wire(Some(&base))["pictures"].as_array().unwrap().len(), 3);
-    assert!(wire(Some(&now)).get("pictures").is_none());
-    assert_eq!(wire(None)["pictures"].as_array().unwrap().len(), 4);
+            base: Some(0),
+            color: 0,
+            at: (3, 2),
+            format: 24,
+            size: (1, 1),
+            replace: true,
+        };
+        assert_eq!(step(0), (draw, "/wAA".into()));
+        assert!(matches!(
+            step(1).0,
+            Step::Draw {
+                frame: 1,
+                color: 255,
+                ..
+            }
+        ));
+        let copy = Step::Copy {
+            from: 1,
+            to: 0,
+            source: (1, 0),
+            at: (0, 2),
+            size: (1, 2),
+            replace: false,
+        };
+        assert_eq!(step(2), (copy, String::new()));
+        // A window that knows the picture receives only the steps.
+        let wire = |base| -> serde_json::Value {
+            let bytes = now.encode(base, true, true, true, None).unwrap();
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        assert_eq!(wire(Some(&base))["pictures"].as_array().unwrap().len(), 3);
+        assert!(wire(Some(&now)).get("pictures").is_none());
+        assert_eq!(wire(None)["pictures"].as_array().unwrap().len(), 4);
 
-    screen.advance(b"\x1b_Ga=d,d=f,i=5,r=1\x1b\\");
-    assert_eq!(frame(&mut screen).terminal.animations[0].gaps, [0]);
+        screen.advance(b"\x1b_Ga=d,d=f,i=5,r=1\x1b\\");
+        assert_eq!(frame(&mut screen).terminal.animations[0].gaps, [0]);
+    }
 }
 
 #[test]
 fn impossible_frames_are_refused() {
-    let (mut screen, replies) = open(20, 6);
-    screen.advance(kitty("a=t,i=5,q=1", 4, 4).as_bytes());
-    for (command, answer) in [
-        (kitty("a=f,i=6", 1, 1), "\x1b_Gi=6;ENOENT:image\x1b\\"),
-        (kitty("a=f,i=5,x=4", 1, 1), "\x1b_Gi=5;EINVAL:bounds\x1b\\"),
-        (
-            kitty("a=f,i=5,x=4294967295", 1, 1),
-            "\x1b_Gi=5;EINVAL:bounds\x1b\\",
-        ),
-        (kitty("a=f,i=5,c=2", 1, 1), "\x1b_Gi=5;ENOENT:frame\x1b\\"),
-        (
-            "\x1b_Ga=f,i=5,f=24,s=2,v=2;AAAA\x1b\\".into(),
-            "\x1b_Gi=5;EINVAL:dimensions\x1b\\",
-        ),
-        (
-            "\x1b_Ga=c,i=5,r=1,c=2\x1b\\".into(),
-            "\x1b_Gi=5;ENOENT:frame\x1b\\",
-        ),
-        (
-            "\x1b_Ga=c,i=5,r=1,c=1\x1b\\".into(),
-            "\x1b_Gi=5;EINVAL:overlap\x1b\\",
-        ),
-        (
-            "\x1b_Ga=c,i=5,r=1,c=1,w=2,h=9\x1b\\".into(),
-            "\x1b_Gi=5;EINVAL:bounds\x1b\\",
-        ),
-        (
-            "\x1b_Ga=c,i=5,r=1,c=1,w=2,h=2,x=2\x1b\\".into(),
-            "\x1b_Gi=5;OK\x1b\\",
-        ),
-        (
-            "\x1b_Ga=a,i=6,s=3\x1b\\".into(),
-            "\x1b_Gi=6;ENOENT:image\x1b\\",
-        ),
-        ("\x1b_Ga=a,i=5,c=9,r=9,z=9,s=9\x1b\\".into(), ""),
-    ] {
-        screen.advance(command.as_bytes());
-        assert_eq!(answers(&replies), answer);
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 6);
+        screen.advance(kitty("a=t,i=5,q=1", 4, 4).as_bytes());
+        for (command, answer) in [
+            (kitty("a=f,i=6", 1, 1), "\x1b_Gi=6;ENOENT:image\x1b\\"),
+            (kitty("a=f,i=5,x=4", 1, 1), "\x1b_Gi=5;EINVAL:bounds\x1b\\"),
+            (
+                kitty("a=f,i=5,x=4294967295", 1, 1),
+                "\x1b_Gi=5;EINVAL:bounds\x1b\\",
+            ),
+            (kitty("a=f,i=5,c=2", 1, 1), "\x1b_Gi=5;ENOENT:frame\x1b\\"),
+            (
+                "\x1b_Ga=f,i=5,f=24,s=2,v=2;AAAA\x1b\\".into(),
+                "\x1b_Gi=5;EINVAL:dimensions\x1b\\",
+            ),
+            (
+                "\x1b_Ga=c,i=5,r=1,c=2\x1b\\".into(),
+                "\x1b_Gi=5;ENOENT:frame\x1b\\",
+            ),
+            (
+                "\x1b_Ga=c,i=5,r=1,c=1\x1b\\".into(),
+                "\x1b_Gi=5;EINVAL:overlap\x1b\\",
+            ),
+            (
+                "\x1b_Ga=c,i=5,r=1,c=1,w=2,h=9\x1b\\".into(),
+                "\x1b_Gi=5;EINVAL:bounds\x1b\\",
+            ),
+            (
+                "\x1b_Ga=c,i=5,r=1,c=1,w=2,h=2,x=2\x1b\\".into(),
+                "\x1b_Gi=5;OK\x1b\\",
+            ),
+            (
+                "\x1b_Ga=a,i=6,s=3\x1b\\".into(),
+                "\x1b_Gi=6;ENOENT:image\x1b\\",
+            ),
+            ("\x1b_Ga=a,i=5,c=9,r=9,z=9,s=9\x1b\\".into(), ""),
+        ] {
+            screen.advance(command.as_bytes());
+            assert_eq!(answers(&replies), answer);
+        }
+        // The bytes of 1024 by 512 pixels fit twice.
+        let (mut screen, replies) = open(engine, 20, 6);
+        let (first, next) = (black("a=t,i=1"), black("a=f,i=1"));
+        screen.advance(first.as_bytes());
+        screen.advance(next.as_bytes());
+        screen.advance(next.as_bytes());
+        assert_eq!(
+            answers(&replies),
+            "\x1b_Gi=1;OK\x1b\\\x1b_Gi=1,r=2;OK\x1b\\\x1b_Gi=1;ENOSPC:frames\x1b\\"
+        );
     }
-    // The bytes of 1024 by 512 pixels fit twice.
-    let (mut screen, replies) = open(20, 6);
-    let (first, next) = (black("a=t,i=1"), black("a=f,i=1"));
-    screen.advance(first.as_bytes());
-    screen.advance(next.as_bytes());
-    screen.advance(next.as_bytes());
-    assert_eq!(
-        answers(&replies),
-        "\x1b_Gi=1;OK\x1b\\\x1b_Gi=1,r=2;OK\x1b\\\x1b_Gi=1;ENOSPC:frames\x1b\\"
-    );
 }
 
 /// Compressed, 1024 by 512 pixels.
@@ -588,33 +623,35 @@ fn black(keys: &str) -> String {
 
 #[test]
 fn steps_have_a_limit_for_the_pixels_they_paint() {
-    let (mut screen, replies) = open(20, 6);
-    screen.advance(black("a=t,q=1,i=1").as_bytes());
-    let mut run = |command: &str| {
-        screen.advance(command.as_bytes());
-        answers(&replies)
-    };
-    // A new frame counts as its own pixels and those put on it.
-    assert_eq!(run("\x1b_Ga=f,q=1,i=1,f=24,s=1,v=1;AAAA\x1b\\"), "");
-    let copy = "\x1b_Ga=c,q=1,i=1,r=1,c=2\x1b\\";
-    let side = 1024 * 512;
-    for _ in 0..(WORK - side - 1) / side {
-        assert_eq!(run(copy), "");
+    for &engine in ENGINES {
+        let (mut screen, replies) = open(engine, 20, 6);
+        screen.advance(black("a=t,q=1,i=1").as_bytes());
+        let mut run = |command: &str| {
+            screen.advance(command.as_bytes());
+            answers(&replies)
+        };
+        // A new frame counts as its own pixels and those put on it.
+        assert_eq!(run("\x1b_Ga=f,q=1,i=1,f=24,s=1,v=1;AAAA\x1b\\"), "");
+        let copy = "\x1b_Ga=c,q=1,i=1,r=1,c=2\x1b\\";
+        let side = 1024 * 512;
+        for _ in 0..(WORK - side - 1) / side {
+            assert_eq!(run(copy), "");
+        }
+        assert_eq!(run(copy), "\x1b_Gi=1;ENOSPC:frames\x1b\\");
+        // A smaller step still fits, and removing a frame always does.
+        assert_eq!(run("\x1b_Ga=c,q=1,i=1,r=1,c=2,w=9,h=9\x1b\\"), "");
+        assert_eq!(run("\x1b_Ga=d,d=f,i=1,r=2\x1b\\"), "");
+        // All pictures share the limit, so another animation needs the room.
+        assert_eq!(run(&kitty("a=t,q=1,i=2", 1, 1)), "");
+        assert_eq!(run("\x1b_Ga=p,q=1,i=1\x1b\\"), "");
+        assert_eq!(run(&black("a=t,q=1,i=3")), "");
+        assert_eq!(run("\x1b_Ga=f,q=1,i=3,f=24,s=1,v=1;AAAA\x1b\\"), "");
+        assert_eq!(
+            run("\x1b_Ga=p,q=1,i=1\x1b\\"),
+            "\x1b_Gi=1;ENOENT:image\x1b\\"
+        );
+        assert_eq!(run("\x1b_Ga=p,q=1,i=2\x1b\\"), "");
     }
-    assert_eq!(run(copy), "\x1b_Gi=1;ENOSPC:frames\x1b\\");
-    // A smaller step still fits, and removing a frame always does.
-    assert_eq!(run("\x1b_Ga=c,q=1,i=1,r=1,c=2,w=9,h=9\x1b\\"), "");
-    assert_eq!(run("\x1b_Ga=d,d=f,i=1,r=2\x1b\\"), "");
-    // All pictures share the limit, so another animation needs the room.
-    assert_eq!(run(&kitty("a=t,q=1,i=2", 1, 1)), "");
-    assert_eq!(run("\x1b_Ga=p,q=1,i=1\x1b\\"), "");
-    assert_eq!(run(&black("a=t,q=1,i=3")), "");
-    assert_eq!(run("\x1b_Ga=f,q=1,i=3,f=24,s=1,v=1;AAAA\x1b\\"), "");
-    assert_eq!(
-        run("\x1b_Ga=p,q=1,i=1\x1b\\"),
-        "\x1b_Gi=1;ENOENT:image\x1b\\"
-    );
-    assert_eq!(run("\x1b_Ga=p,q=1,i=2\x1b\\"), "");
 }
 
 #[test]

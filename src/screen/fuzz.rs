@@ -1,6 +1,6 @@
 //! Broken and hostile output with a fixed seed. Every step must keep the
 //! screen consistent, and the size of a read must never change the result.
-use super::*;
+use super::{tests::ENGINES, *};
 
 struct Random(u64);
 
@@ -163,55 +163,57 @@ fn check(screen: &mut dyn Screen, size: Size) -> Frame {
 
 #[test]
 fn malformed_output_never_breaks_the_screen() {
-    for seed in 0..60 {
-        let mut random = Random(seed);
-        let mut size = Size(20, 6);
-        let (mut whole, answers) = Engine::Alacritty.open(size).unwrap();
-        let (mut parts, same) = Engine::Alacritty.open(size).unwrap();
-        for step in 0..60 {
-            let output = random.output();
-            whole.advance(&output);
-            let mut rest = &output[..];
-            while !rest.is_empty() {
-                let n = 1 + random.below(rest.len().min(9));
-                parts.advance(&rest[..n]);
-                rest = &rest[n..];
-            }
-            let action = random.below(12);
-            if action == 0 {
-                size = Size(2 + random.below(60) as u16, 1 + random.below(20) as u16)
-            }
-            let delta = random.below(50) as i32 - 20;
-            for (screen, replies) in [(&mut whole, &answers), (&mut parts, &same)] {
-                match action {
-                    0 => {
-                        replies.size.set(size);
-                        screen.resize(size).unwrap()
-                    }
-                    1 => screen.scroll(delta),
-                    2 => screen.clear_scrollback().unwrap(),
-                    3 | 4 => {
-                        screen.flush();
-                        // Finish what takes more than one turn.
-                        screen.advance(b"")
-                    }
-                    5 => _ = screen.compact_if_idle(1),
-                    _ => {}
+    for &engine in ENGINES {
+        for seed in 0..60 {
+            let mut random = Random(seed);
+            let mut size = Size(20, 6);
+            let (mut whole, answers) = engine.open(size).unwrap();
+            let (mut parts, same) = engine.open(size).unwrap();
+            for step in 0..60 {
+                let output = random.output();
+                whole.advance(&output);
+                let mut rest = &output[..];
+                while !rest.is_empty() {
+                    let n = 1 + random.below(rest.len().min(9));
+                    parts.advance(&rest[..n]);
+                    rest = &rest[n..];
                 }
+                let action = random.below(12);
+                if action == 0 {
+                    size = Size(2 + random.below(60) as u16, 1 + random.below(20) as u16)
+                }
+                let delta = random.below(50) as i32 - 20;
+                for (screen, replies) in [(&mut whole, &answers), (&mut parts, &same)] {
+                    match action {
+                        0 => {
+                            replies.size.set(size);
+                            screen.resize(size).unwrap()
+                        }
+                        1 => screen.scroll(delta),
+                        2 => screen.clear_scrollback().unwrap(),
+                        3 | 4 => {
+                            screen.flush();
+                            // Finish what takes more than one turn.
+                            screen.advance(b"")
+                        }
+                        5 => _ = screen.compact_if_idle(1),
+                        _ => {}
+                    }
+                }
+                let at = format!(
+                    "seed {seed}, step {step}: {:?}",
+                    output.escape_ascii().to_string()
+                );
+                assert_eq!(check(&mut *whole, size), check(&mut *parts, size), "{at}");
+                assert_eq!(
+                    whole.transcript().unwrap(),
+                    parts.transcript().unwrap(),
+                    "{at}"
+                );
+                assert_eq!(whole.take_changes(), parts.take_changes(), "{at}");
+                assert_eq!(whole.take_copy(), parts.take_copy(), "{at}");
+                assert_eq!(answers.queue.take(), same.queue.take(), "{at}");
             }
-            let at = format!(
-                "seed {seed}, step {step}: {:?}",
-                output.escape_ascii().to_string()
-            );
-            assert_eq!(check(&mut *whole, size), check(&mut *parts, size), "{at}");
-            assert_eq!(
-                whole.transcript().unwrap(),
-                parts.transcript().unwrap(),
-                "{at}"
-            );
-            assert_eq!(whole.take_changes(), parts.take_changes(), "{at}");
-            assert_eq!(whole.take_copy(), parts.take_copy(), "{at}");
-            assert_eq!(answers.queue.take(), same.queue.take(), "{at}");
         }
     }
 }

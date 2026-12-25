@@ -39,6 +39,28 @@ fn row_height(cx: &gpui::App) -> Pixels {
     pane_text(cx).max(px(17.)) + px(4.)
 }
 
+/// The lines that a page key moves by in a list of `lines`.
+pub(super) fn page_lines(scroll: &UniformListScrollHandle, lines: usize) -> usize {
+    let scroll = scroll.0.borrow();
+    let height = scroll
+        .last_item_size
+        .map_or(px(0.), |size| size.contents.height);
+    let line = height / lines.max(1) as f32;
+    let visible = scroll.base_handle.bounds().size.height / line.max(px(1.));
+    (visible as usize).saturating_sub(1).max(1)
+}
+
+/// Marks the selected row at its left edge.
+pub(super) fn selection_bar(ui: UiColors) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .w(px(2.))
+        .h_full()
+        .bg(rgb(ui.accent))
+}
+
 impl Views {
     /// Icons in one line. A tree or a table has one entry in each row.
     pub(super) fn lanes(&self) -> usize {
@@ -58,15 +80,7 @@ impl Views {
     pub(super) fn step_to(&self, key: &str, selected: Option<usize>) -> Option<usize> {
         let last = self.tree.len() - 1;
         let lanes = self.lanes();
-        let page = || {
-            let scroll = self.tree_scroll.0.borrow();
-            let height = scroll
-                .last_item_size
-                .map_or(px(0.), |size| size.contents.height);
-            let line = height / self.lines.max(1) as f32;
-            let visible = scroll.base_handle.bounds().size.height / line.max(px(1.));
-            (visible as usize).saturating_sub(1).max(1) * lanes
-        };
+        let page = || page_lines(&self.tree_scroll, self.lines) * lanes;
         let back = |n: usize| selected.map_or(last, |i| i.saturating_sub(n));
         let ahead = |n: usize| selected.map_or(0, |i| (i + n).min(last));
         Some(match key {
@@ -224,17 +238,7 @@ impl Views {
             .w_full()
             .flex()
             .items_center()
-            .when(selected, |s| {
-                s.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .w(px(2.))
-                        .h_full()
-                        .bg(rgb(ui.accent)),
-                )
-            })
+            .when(selected, |s| s.child(selection_bar(ui)))
             .child(name)
     }
 

@@ -1,8 +1,11 @@
 """gladterm git in a real window."""
 
 import subprocess as sp
+from time import sleep
 
 from cli import FAILED, HOME, MISSING, USAGE, Agent, main
+from editor import clipboard, keys
+from flow import wait, x
 
 ROOT = HOME.resolve() / "work"
 
@@ -82,6 +85,159 @@ def exercise(cli):
     assert git("diff", "--cached", "--name-only") == "a.txt"
     code, out, err = Agent(cli.api).run("git", "status", "--json")
     assert code == 0, (out, err)
+    keyboard(cli)
+
+
+def keyboard(cli):
+    """Use every list of Git without the mouse. Git itself says what is staged."""
+
+    def shown():
+        return cli.json("git", "views")["views"][0]
+
+    def shows(name, **expected):
+        def ready():
+            view = shown()
+            found = view["shows"] == name and not view["loading"]
+            return found and all(view[k] == v for k, v in expected.items())
+
+        wait(f"{name} {expected}", ready)
+
+    def staged(*paths):
+        """The index has these files, and the list shows it."""
+        wait(f"staged {paths}", lambda: git(*cached).split() == list(paths))
+        wait(
+            "list of changes",
+            lambda: (
+                not shown()["loading"]
+                and [f["path"] for f in shown()["files"] if f["group"] == "staged"]
+                == list(paths)
+            ),
+        )
+
+    def nothing_staged():
+        sleep(0.7)
+        assert git(*cached) == ""
+
+    def copied(expected):
+        sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"-", check=True)
+        keys("Return")
+        wait(f"copied {expected}", lambda: clipboard() == expected)
+
+    def terminal():
+        return cli.api.call("poll", id=1, after=0, wait=0)["lines"]
+
+    cached = ("diff", "--cached", "--name-only")
+    git("reset", "--hard")
+    base = "".join(f"line {n}\n" for n in range(28))
+    for name in "abc":
+        (ROOT / f"{name}.txt").write_text(base)
+    third = commit("Third")
+    second = git("rev-parse", "HEAD~1")
+    screen = terminal()
+
+    # History: Enter opens the commit, Alt+Left returns to the same row.
+    cli.json("git", "history", "--directory", ROOT, "--focus")
+    cli.json("git", "refresh")
+    shows("history")
+    keys("Home", "Return")
+    shows("commit", commit=third)
+    keys("alt+Left")
+    shows("history")
+    keys("Down", "Return")
+    shows("commit", commit=second)
+    # The first line of the details is the commit.
+    keys("Home")
+    copied(second)
+    # The files of the commit. Enter returns to the patch at that file.
+    keys("f")
+    shows("commit", list_files=True)
+    keys("Down", "Return")
+    shows("commit", list_files=False)
+    copied("diff --git a/b.txt b/b.txt")
+    keys("alt+Left")
+    shows("history")
+    # A refresh keeps the commit, not the row.
+    fourth = git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Fourth")
+    git("reset", "--hard", fourth)
+    cli.json("git", "refresh")
+    shows("history")
+    keys("Return")
+    shows("commit", commit=second)
+    keys("alt+Left", "Home", "Return")
+    shows("commit", commit=fourth)
+
+    # Source Control: Space stages the selected file and nothing else.
+    first = base.replace("line 0\n", "opening\n")
+    last = base.replace("line 26", "closing")
+    both = first.replace("line 26", "closing")
+    for name in "abc":
+        (ROOT / f"{name}.txt").write_text(both)
+    cli.json("git", "status")
+    shows("status")
+    keys("space")
+    nothing_staged()
+    keys("Down", "space")
+    staged("a.txt")
+    # The next key continues after the file that moved to the other group.
+    keys("Down", "space")
+    staged("a.txt", "b.txt")
+    keys("Home", "space")
+    staged("b.txt")
+    keys("Home", "space")
+    staged()
+
+    # Another program removed the change. The list still shows the file.
+    keys("Home", "Down")
+    git("checkout", "b.txt")
+    keys("space")
+    wait("refusal", lambda: shown()["notice"])
+    nothing_staged()
+    cli.json("git", "refresh")
+    shows("status", notice=None)
+    keys("space", "Return")
+    nothing_staged()
+    shows("status")
+    # The selection continues with the next file.
+    keys("Down", "Return")
+    shows("diff", file=str(ROOT / "c.txt"))
+    keys("alt+Left")
+    shows("status")
+
+    # The message keeps its keys.
+    keys("Tab")
+    x("type", "one two")
+    keys("Home", "Down", "Up", "End", "Return", "space")
+    nothing_staged()
+    shows("status")
+    x("type", "three")
+    keys("ctrl+a", "ctrl+c")
+    wait("message", lambda: clipboard() == "one two\n three")
+    keys("BackSpace", "Tab", "Home", "space")
+    staged("a.txt")
+    keys("Home", "space")
+    staged()
+
+    # One hunk of a file.
+    keys("Home", "Return")
+    shows("diff", file=str(ROOT / "a.txt"))
+    keys("Right", "space")
+    staged("a.txt")
+    assert git("show", ":a.txt") + "\n" == last
+    # The same file is still selected among the other changes.
+    keys("Return")
+    shows("diff", file=str(ROOT / "a.txt"))
+    keys("space")
+    wait("both hunks", lambda: git("show", ":a.txt") + "\n" == both)
+    assert (ROOT / "a.txt").read_text() == both
+
+    # Blame opens the commit of the selected line.
+    git("reset", "--hard")
+    cli.json("git", "blame", ROOT / "a.txt")
+    shows("blame")
+    keys("End", "Return")
+    shows("commit", commit=third)
+
+    assert terminal() == screen, "a key reached the terminal"
 
 
 if __name__ == "__main__":

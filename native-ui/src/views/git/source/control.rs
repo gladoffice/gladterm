@@ -235,7 +235,7 @@ impl Views {
             self.file = file.or(self.file.take());
         }
         if let Mode::Commit(id) = &mode {
-            self.git_panel.selected = Some(id.clone());
+            self.git_panel.selected.set(id.clone());
         }
         self.change_git_view(mode, cx);
         Ok(())
@@ -262,7 +262,7 @@ impl Views {
                 file.display()
             ))
         })?;
-        self.source_patch(index, cx);
+        self.source_patch(index, false, cx);
         Ok(())
     }
 

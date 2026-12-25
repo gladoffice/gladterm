@@ -472,6 +472,8 @@ Before [staging or committing](git.md), check the path and branch. The address a
 
 Choose **Source Control** to [stage a file or hunk, manage branches or commit staged changes](git.md). Choose **Blame** to see who last changed a line in a tracked file. This also works for an initial commit.
 
+All these lists also work [with the keyboard](git.md#use-git-with-the-keyboard).
+
 Use trusted projects. History and Worktree need local Git and an initial commit. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters or hooks defined in the repository’s Git configuration.
 
 ## Sessions and Inbox

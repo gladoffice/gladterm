@@ -31,8 +31,14 @@ impl Hunks {
         (!offsets.is_empty()).then_some(Self { raw, offsets })
     }
 
-    pub fn contains(&self, row: usize) -> bool {
-        self.offsets.binary_search_by_key(&row, |p| p.0).is_ok()
+    /// The first row of the hunk that has this row of the patch.
+    pub fn at(&self, row: usize) -> Option<usize> {
+        let next = self.offsets.partition_point(|p| p.0 <= row);
+        Some(self.offsets[next.checked_sub(1)?].0)
+    }
+
+    pub fn first(&self) -> usize {
+        self.offsets[0].0
     }
 
     pub(super) fn single(&self, row: usize, reverse: bool) -> Result<String, String> {

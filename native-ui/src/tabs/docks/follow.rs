@@ -302,7 +302,11 @@ impl Tabs {
                 self.show(w, cx);
                 return true;
             }
-            return false;
+            let used = views.update(cx, |v, cx| v.git_key(e, w, cx));
+            if used {
+                w.prevent_default();
+            }
+            return used;
         }
         if views.read(cx).writing(w, cx) {
             return false;

@@ -131,6 +131,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 
 - **Open files with GladTerm.** The file manager [offers GladTerm](guide/workspace.md#open-files-with-gladterm) for text files on Linux and macOS and, after the Windows installer, for every file. It never makes itself the default. Files open in Editor in the window that you used last. `gladterm edit FILE...` does the same in a shell. On macOS and Windows, nobody has tried this on a real computer yet.
 - **See a whole commit.** A commit in the Git history now shows its ID, parents, author, committer, dates and message above the patch. The list shows the time to the minute.
+- **Use the lists of Git without a mouse.** The arrow keys, **Enter** and **Space** [open commits and stage files or hunks](guide/git.md#use-git-with-the-keyboard).
 - **Keep a commit message.** Closing Git, its tab or the window, and resetting the layout, no longer drop a message that you have not committed.
 - **See which project you are in.** The address row of Files and Git names the computer, the folder and the branch. Click the computer or press **Alt+P** to [change the project of both](guide/workspace.md#change-the-project-of-files-and-git).
 - **See files as icons, a list or details.** The view button above the address switches between large icons with previews, the tree and [sortable columns](guide/workspace.md#icons-list-and-details). Filter names with **Ctrl+F**, duplicate with **Ctrl+D** and show properties with **Alt+Enter**.

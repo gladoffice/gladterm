@@ -348,6 +348,27 @@ def saved():
         x("key", key)
 
 
+def git_list():
+    """The commit that the arrow keys select has the focus for the reader."""
+    repo = Path.home() / "commits"
+    git = ["git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=t@example.com"]
+    sp.run(["git", "init", "-q", repo], check=True)
+    for subject in ("First", "Second"):
+        sp.run([*git, "commit", "-q", "--allow-empty", "-m", subject], check=True)
+    # Git does not follow the terminals of a private socket.
+    x("key", "ctrl+shift+g", "ctrl+l")
+    x("type", str(repo))
+    x("key", "Return", "ctrl+shift+g")
+    second = wait("history", lambda: find(Atspi.Role.LIST_ITEM, "Second"))
+    assert not focused(second)
+    x("key", "Down")
+    wait("second commit", lambda: focused(find(Atspi.Role.LIST_ITEM, "Second")))
+    x("key", "Down")
+    wait("first commit", lambda: focused(find(Atspi.Role.LIST_ITEM, "First")))
+    x("key", "Escape")
+    wait("terminal", lambda: focused(terminal()))
+
+
 def chat():
     entry = wait("composer", lambda: find(Atspi.Role.ENTRY), timeout=50)
     wait("Chat ready", lambda: find(Atspi.Role.BUTTON, "Send"), timeout=50)
@@ -429,6 +450,8 @@ if __name__ == "__main__":
                 os.environ["XMODIFIERS"] = "@im=none-here"
                 with window(1):
                     paste_review()
+                with window(1):
+                    git_list()
     finally:
         Atspi.exit()
         bus.down()

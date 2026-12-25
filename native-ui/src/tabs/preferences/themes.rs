@@ -3,7 +3,7 @@ use super::*;
 use crate::theme::{
     exchange::{self, Format, Import},
     file_icons::DEFAULT,
-    library::Family,
+    library::{Family, is_own},
 };
 use anyhow::Result;
 use std::path::Path;
@@ -125,6 +125,7 @@ impl Editor {
         }
         let f = self.library.get(&id).unwrap();
         let data = f.parts(light);
+        let name = own_name(&id, f);
         match l {
             Layer::Ui => {
                 let t = data.ui.unwrap();
@@ -138,14 +139,14 @@ impl Editor {
                         .into(),
                         t.background,
                     )
-                } else if id.starts_with("user:") {
-                    (f.name.clone(), t.accent)
+                } else if is_own(&id) {
+                    (name, t.accent)
                 } else {
                     (tr(&f.name).into(), t.accent)
                 }
             }
-            Layer::Terminal => (f.name.clone(), data.terminal.unwrap().ansi[4]),
-            Layer::Editor => (f.name.clone(), data.editor.unwrap().syntax.keyword),
+            Layer::Terminal => (name, data.terminal.unwrap().ansi[4]),
+            Layer::Editor => (name, data.editor.unwrap().syntax.keyword),
         }
     }
     pub(super) fn edit_layer(&mut self, l: Layer, cx: &mut Context<SettingsWindow>) {
@@ -197,8 +198,8 @@ impl Editor {
         Layer::ALL.into_iter().any(|l| {
             l.control() == control
                 && self.library.list(l).any(|(id, f)| {
-                    f.name.to_lowercase().contains(q)
-                        || (!id.starts_with("user:") && tr(&f.name).to_lowercase().contains(q))
+                    own_name(id, f).to_lowercase().contains(q)
+                        || (!is_own(id) && tr(&f.name).to_lowercase().contains(q))
                 })
         })
     }
@@ -244,6 +245,34 @@ impl Editor {
                     })),
             )
     }
+    /// Say so before Save replaces custom colors that the edit did not start
+    /// from. Save as keeps both.
+    pub(super) fn custom_notes(&self, cx: &Context<SettingsWindow>) -> Vec<Stateful<Div>> {
+        let ui = self.options.colors().ui();
+        let layers = Layer::ALL.into_iter();
+        layers
+            .filter(|l| self.library.replaces_custom(&self.options, *l))
+            .map(|l| {
+                let name = tr(l.control().name());
+                let text = tr("Save replaces the colors saved as Custom.");
+                let action = Action::Save.label();
+                row()
+                    .id(("custom-note", l as usize))
+                    .flex_wrap()
+                    .mb_2()
+                    .child(help_text(cx, ui).child(format!("{name} · {text}")))
+                    .child(
+                        button(cx, ui, action)
+                            .aria_label(format!("{action} · {name}"))
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                s.editor.menu = None;
+                                s.editor.spectrum = None;
+                                s.theme_action(Some(l), Action::Save, w, cx)
+                            })),
+                    )
+            })
+            .collect()
+    }
     pub(super) fn color_tools(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let action = button(cx, ui, tr("Edit colors"))
@@ -279,6 +308,13 @@ impl Editor {
                     })),
             )
             .child(self.command(Control::ThemeActions, action, cx))
+    }
+}
+/// The name of a theme in Settings, before a built-in name is translated.
+fn own_name(id: &str, f: &Family) -> String {
+    match Layer::of_custom(id) {
+        Some(_) => tr("Custom").into(),
+        None => f.name.clone(),
     }
 }
 fn icon_samples(icons: &Icons, ui: UiColors) -> Div {
@@ -401,7 +437,7 @@ impl SettingsWindow {
                 options.file_icons.as_str(),
             ),
         };
-        if id.starts_with("user:") {
+        if is_own(id) {
             actions.extend([Action::Rename, Action::Delete]);
         }
         actions
@@ -763,10 +799,11 @@ impl SettingsWindow {
                 }
                 card = card.child(label(cx, ui, tr("Save to keep the imported colors.")));
             } else if a == Action::Delete {
-                card = card.child(msg(
-                    "Delete {}?",
-                    &[&d.layer.map_or(p.icon_name(), |l| p.base(l).name.as_str())],
-                ));
+                let name = match d.layer {
+                    Some(l) => own_name(p.options.id(l), p.base(l)),
+                    None => p.icon_name().to_owned(),
+                };
+                card = card.child(msg("Delete {}?", &[&name]));
             } else {
                 card = card
                     .child(label(

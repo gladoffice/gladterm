@@ -152,6 +152,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 
 ### Themes and icons
 
+- **Edited colors stay in one theme.** Saving an edit of a color scheme, terminal theme or editor theme now updates [**Custom**](theme.md#save-and-exchange-colors) instead of adding a numbered copy. **Save as** keeps several. Numbered copies from earlier versions stay until you delete them.
 - **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three.
 - **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.
 

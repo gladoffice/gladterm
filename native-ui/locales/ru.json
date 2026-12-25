@@ -1043,6 +1043,7 @@
   "Save or clear drafts in other tabs before resetting the layout.": "Сохраните или удалите черновики на других вкладках, прежде чем сбрасывать компоновку.",
   "Save or clear your draft before leaving Chat.": "Перед выходом из чата сохраните или очистите черновик.",
   "Save or discard your edits first.": "Сначала сохраните или отбросьте изменения.",
+  "Save replaces the colors saved as Custom.": "При сохранении будут заменены цвета, сохранённые как «Пользовательский».",
   "Save to keep the imported colors.": "Сохраните изменения, чтобы оставить импортированные цвета.",
   "Save with Encoding": "Сохранить в выбранной кодировке",
   "Saved  ·  {}": "Сохранено · {}",

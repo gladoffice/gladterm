@@ -84,11 +84,26 @@ pub(super) fn changed(page: Page) -> String {
 }
 
 impl Editor {
+    /// What Save would write now.
+    fn staged(&self) -> (Preferences, Library) {
+        let (mut options, mut library) = (self.options.clone(), self.library.clone());
+        library.stage(&mut options);
+        (options, library)
+    }
+
     pub(super) fn read_edits(&mut self, cx: &App) -> anyhow::Result<()> {
         if let Some(source) = &self.source {
             let text = source.field.read(cx).file().to_string();
-            let mut options = self.options.parse_edit(&text)?;
-            select_themes(&mut options, &self.options, &self.library)?;
+            let (shown, library) = self.staged();
+            let mut options = shown.parse_edit(&text)?;
+            select_themes(&mut options, &shown, &library)?;
+            // Until Save, edited colors still belong to the theme they come from.
+            for l in Layer::ALL {
+                let id = self.options.id(l);
+                if options.id(l) == shown.id(l) && id != shown.id(l) {
+                    options.set_id(l, id.to_owned());
+                }
+            }
             if options.file_icons != self.options.file_icons {
                 let id = &options.file_icons;
                 self.icons = Icons::new(id, self.icon_library.get(id)?);
@@ -184,15 +199,12 @@ impl SettingsWindow {
                 String::new()
             })
         } else {
-            if let Err(e) = editor
-                .sync(cx)
-                .and_then(|_| editor.library.stage(&mut editor.options))
-            {
+            if let Err(e) = editor.sync(cx) {
                 editor.error = Some(e.to_string());
                 cx.notify();
                 return;
             }
-            editor.options.to_json().unwrap()
+            editor.staged().0.to_json().unwrap()
         };
         if page == Page::Hosts {
             self.hosts.stop_sharing();

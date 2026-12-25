@@ -1043,6 +1043,7 @@
   "Save or clear drafts in other tabs before resetting the layout.": "บันทึกหรือล้างฉบับร่างในแท็บอื่นก่อนรีเซ็ตเค้าโครง",
   "Save or clear your draft before leaving Chat.": "บันทึกหรือล้างฉบับร่างก่อนออกจากแชต",
   "Save or discard your edits first.": "บันทึกหรือละทิ้งสิ่งที่แก้ก่อน",
+  "Save replaces the colors saved as Custom.": "การบันทึกจะแทนที่สีที่บันทึกไว้เป็น “กำหนดเอง”",
   "Save to keep the imported colors.": "บันทึกเพื่อเก็บสีที่นำเข้าไว้",
   "Save with Encoding": "บันทึกโดยเลือกการเข้ารหัส",
   "Saved  ·  {}": "บันทึกแล้ว  ·  {}",

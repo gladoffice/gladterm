@@ -221,7 +221,11 @@ impl Tabs {
                             s.editor.adopt(&change, saved, cx);
                         }
                         // Its unsaved edits stay. Save refuses to overwrite the file.
-                        _ => s.editor.error = Some(source::changed(Page::Appearance)),
+                        _ if !change.settings.is_empty() => {
+                            s.editor.error = Some(source::changed(Page::Appearance));
+                        }
+                        // Only colors changed. The last save of them counts.
+                        _ => {}
                     }
                     cx.notify();
                 });

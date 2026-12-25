@@ -1043,6 +1043,7 @@
   "Save or clear drafts in other tabs before resetting the layout.": "Tallenna tai poista muiden välilehtien luonnokset ennen asettelun nollaamista.",
   "Save or clear your draft before leaving Chat.": "Tallenna tai tyhjennä luonnos ennen keskustelusta poistumista.",
   "Save or discard your edits first.": "Tallenna tai hylkää muutokset ensin.",
+  "Save replaces the colors saved as Custom.": "Tallennus korvaa värit, jotka on tallennettu nimellä ”Mukautettu”.",
   "Save to keep the imported colors.": "Tallenna, jos haluat säilyttää tuodut värit.",
   "Save with Encoding": "Tallenna valitulla merkistöllä",
   "Saved  ·  {}": "Tallennettu  ·  {}",

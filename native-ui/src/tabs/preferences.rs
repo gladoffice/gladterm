@@ -928,7 +928,7 @@ impl SettingsWindow {
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.merge_disk(cx.global::<Preferences>())?;
-                p.library.stage(&mut p.options)?;
+                p.library.stage(&mut p.options);
                 saved::store(&p.options, &mut p.library, &mut p.icon_library)
             }) {
                 p.error = Some(e.to_string());
@@ -1706,11 +1706,8 @@ impl Editor {
         self.menu = None;
         match menu {
             Menu::Theme(l) => {
-                if l == Layer::Terminal
-                    && let Err(e) = self.library.preserve_editor(&mut self.options)
-                {
-                    self.error = Some(e.to_string());
-                    return;
+                if l == Layer::Terminal {
+                    self.library.preserve_editor(&mut self.options);
                 }
                 let id = self.theme_id(l, index);
                 if let Err(e) = self.options.select_family(l, &id, &self.library) {
@@ -2144,7 +2141,11 @@ impl Editor {
             let content = if group.preview {
                 div()
                     .font(Face::Interface.font(&self.options))
-                    .when(page == Page::Appearance, |s| s.child(self.color_tools(cx)))
+                    .when(page == Page::Appearance, |s| {
+                        // Below the tools, so that they do not move during an edit.
+                        s.child(self.color_tools(cx))
+                            .children(self.custom_notes(cx))
+                    })
                     .child(self.preview(page == Page::Appearance, cx))
             } else if group.divider {
                 divider(ui).my_2()

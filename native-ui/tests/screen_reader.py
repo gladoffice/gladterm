@@ -1,6 +1,7 @@
 """Read terminal text, hidden input and Chat through AT-SPI on a private D-Bus and X display."""
 
 import os
+import re
 import subprocess as sp
 import sys
 from contextlib import contextmanager
@@ -298,19 +299,38 @@ def hidden_tab():
 
 
 def inbox():
-    """The keyboard reaches an alert, and the reader hears its session and kind."""
+    """The keyboard reaches each row, and the reader hears its state and time."""
 
     def alert():
-        rows = [n for n in nodes() if n.get_role() == Atspi.Role.BUTTON]
-        return next((n for n in rows if n.get_description() == "Message"), None)
+        rows = [n for n in nodes() if "  ·  Session" in n.get_name()]
+        kind = re.compile(r"(Unread · )?\d\d:\d\d · Message")
+        return next((n for n in rows if kind.fullmatch(n.get_description())), None)
+
+    def look():
+        rows = [n for n in nodes() if n.get_name() == "Look here"]
+        return next((n for n in rows if " · " in n.get_description()), None)
 
     send("printf '\\e]777;notify;Build;ready\\a'")
     x("key", "ctrl+shift+m")
     row = wait("alert", alert)
-    assert "Session" in row.get_name(), row.get_name()
-    for key, name in (("Down", "Clear"), ("Tab", row.get_name()), ("Up", "Clear")):
+    title = row.get_name()
+    assert "Session" in title, title
+    sp.check_call([*CLI, "notification", "show", "Look here"])
+    unread = wait("unread message", look).get_description()
+    assert unread.startswith("Unread · "), unread
+
+    def press(key, name):
         x("key", key)
-        wait(f"focus on {name}", lambda name=name: pressed_by_enter() == name)
+        wait(f"focus on {name}", lambda: pressed_by_enter() == name)
+
+    press("Down", "Mark all read")
+    x("key", "Return")
+    wait("read", lambda: not look().get_description().startswith("Unread"))
+    press("Tab", "Clear read")
+    press("Down", "Look here")
+    press("Delete", title)
+    assert look() is None
+    press("Up", "Clear read")
     x("key", "Return")
     wait("no alerts", lambda: alert() is None)
     x("key", "Escape")

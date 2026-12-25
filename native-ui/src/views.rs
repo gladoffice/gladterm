@@ -5,6 +5,7 @@ mod band;
 mod browser;
 mod capture;
 mod columns;
+pub(crate) use columns::show_time;
 pub(crate) mod control;
 pub(crate) mod data;
 mod directory;

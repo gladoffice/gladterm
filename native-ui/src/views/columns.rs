@@ -135,7 +135,7 @@ fn git_text(marks: &Marks) -> String {
 }
 
 /// On the local clock, without seconds.
-pub(super) fn show_time(time: SystemTime) -> String {
+pub(crate) fn show_time(time: SystemTime) -> String {
     jiff::Timestamp::try_from(time).map_or_else(
         |_| String::new(),
         |t| {

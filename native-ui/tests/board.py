@@ -134,15 +134,21 @@ def exercise(api):
             # Closing the Sessions view reveals the Inbox tab in the same dock.
             alerts = (0, 116, 375, 300)
             wait("completed in Inbox", lambda: count(COMPLETED, alerts) > 8)
-            assert count(APPROVAL, alerts) == 0, "the completion replaces the request"
+            # The dot of an unread row is left of its title and status.
+            dots, status = (0, 116, 30, 300), (30, 116, 375, 300)
+            assert count(APPROVAL, status) == 0, "the completion replaces the request"
+            sleep(3)
+            assert dot() and count(APPROVAL, dots) > 20, "an open Inbox reads nothing"
             assert count(APPROVAL, LOGO) == 0
             screen().save("native-ui/target/board-inbox.png")
             click(92, 150)
             title(wid, "Session 3")
             assert sessions()[2]["controlled"]
             assert len(sessions()) == 3
-            click(347, 100)
-            wait("Inbox cleared", lambda: count(COMPLETED, alerts) == 0)
+            wait("read", lambda: not dot() and count(APPROVAL, dots) == 0)
+            assert count(COMPLETED, alerts) > 8, "the entry stays"
+            click(355, 108)
+            wait("read entries cleared", lambda: count(COMPLETED, alerts) == 0)
             assert "submitted" not in text(3)
 
             # Alerts arrive while neither Sessions nor Inbox is open. Then the
@@ -187,7 +193,9 @@ def exercise(api):
             click(button, 26)
             x("mousemove", 700, 500)  # Leave the button inside the window.
             wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
-            assert count(APPROVAL, alerts) == 0, "one alert per session"
+            assert count(APPROVAL, status) == 0, "one alert per session"
+            assert dot(), "still unread"
+            x("key", "Down", "Return")  # Mark all read.
             wait("dot gone", lambda: not dot())
             icon = (button - 12, 26, button + 12, 40)
             same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()
@@ -197,6 +205,8 @@ def exercise(api):
             click(button, 26)
             x("sleep", 0.3)
             assert count(COMPLETED, alerts) > 8
+            x("key", "Down", "Down", "Down", "Delete")
+            wait("Delete removes the row", lambda: count(COMPLETED, alerts) == 0)
             print("Session groups, type filters, Watch, alerts and Inbox attach passed")
         except Exception:
             screen().save("native-ui/target/board-error.png")

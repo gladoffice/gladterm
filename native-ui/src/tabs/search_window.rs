@@ -930,6 +930,9 @@ impl Render for SearchWindow {
             .track_focus(&self.focus);
         let root = self
             .with_input_menu(root, cx)
+            // Screen readers need a node for the focus of the window.
+            .id("search-window")
+            .role(gpui::Role::Group)
             .capture_key_down(cx.listener(Self::key))
             .capture_any_mouse_down(cx.listener(|s, _, _, _| s.on_results = false))
             .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))

@@ -1,6 +1,9 @@
 //! Local Lua views never receive terminal data. Only the host can copy visible text.
 use crate::{
+    button::button,
+    i18n::tr,
     plugins::paths,
+    speech::Spoken,
     worker::{caption, lua::script::Script, valid_id},
 };
 use anyhow::Context as _;
@@ -245,10 +248,8 @@ impl Render for PluginView {
                     let active = move |view: &Self| {
                         !view.busy && view.page.as_ref().is_ok_and(|p| Rc::ptr_eq(p, &source))
                     };
-                    let action = || {
-                        div()
-                            .id(("view-action", i))
-                            .cursor_pointer()
+                    let action = |label: SharedString| {
+                        button(("view-action", i), label)
                             .rounded_md()
                             .px_3()
                             .py_1()
@@ -265,7 +266,7 @@ impl Render for PluginView {
                         Row::Button { text, id } => {
                             let id = id.clone();
                             div().child(
-                                action()
+                                action(text.clone())
                                     .bg(rgb(ui.accent))
                                     .text_color(rgb(ui.on_accent))
                                     .hover(move |s| s.bg(rgb(ui.accent_hover)))
@@ -293,15 +294,15 @@ impl Render for PluginView {
                                         .child(text.clone()),
                                 )
                                 .child(
-                                    action()
+                                    action(format!("{} · {text}", tr("Copy")).into())
                                         .flex_none()
                                         .bg(rgb(ui.selected))
                                         .text_color(rgb(ui.link))
                                         .hover(move |s| s.bg(rgb(ui.hover)))
                                         .child(if self.copied == Some(i) {
-                                            "Copied"
+                                            tr("Copied")
                                         } else {
-                                            "Copy"
+                                            tr("Copy")
                                         })
                                         .on_click(cx.listener(move |view, _, _, cx| {
                                             if active(view) {
@@ -315,7 +316,11 @@ impl Render for PluginView {
                                 )
                         }
                     };
-                    content = content.child(div().py_1().child(item));
+                    let item = div().id(("view-row", i)).py_1().child(item);
+                    content = content.child(match row {
+                        Row::Heading(text) | Row::Text(text) => item.spoken(text.clone()),
+                        _ => item,
+                    });
                 }
             }
         }
@@ -343,25 +348,21 @@ impl Render for PluginView {
                             .text_size(crate::theme::pane_text(cx))
                             .text_color(rgb(ui.muted))
                             .child(if self.busy {
-                                "Loading…"
+                                tr("Loading…")
                             } else {
                                 "Local Lua view"
                             }),
                     )
                     .child(
-                        div()
-                            .id("reload-view")
-                            .role(gpui::Role::Button)
-                            .aria_label("Reload")
+                        button("reload-view", tr("Reload"))
                             .px_3()
                             .py_1()
                             .rounded_md()
                             .bg(rgb(ui.control))
                             .hover(move |s| s.bg(rgb(ui.hover)))
-                            .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                             .on_click(cx.listener(|view, _, _, cx| view.reload(cx)))
-                            .child("Reload"),
+                            .child(tr("Reload")),
                     ),
             )
             .child(crate::scrollbar::Panel(content))

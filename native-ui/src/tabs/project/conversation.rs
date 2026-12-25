@@ -7,6 +7,7 @@ use crate::{
     chat_view::{over, selection_highlight},
     history::{Entry, Hit, Info, Page, Reader, Role as Author},
     i18n::{shortcut, tr},
+    speech::Spoken,
     tabs::{
         picker,
         search_window::{SearchWindow, Section},
@@ -445,7 +446,10 @@ impl Conversation {
             .id(("conversation-message", index))
             .role(gpui::Role::ListItem)
             .aria_label(label)
+            .aria_description(entry.time.clone())
             .aria_selected(self.marked.contains(&index))
+            // Screen readers follow the message, as the window keeps the focus.
+            .when(index == self.selected, |row| row.aria_active_descendant())
             .w_full()
             .px_3()
             .py_2()
@@ -498,15 +502,19 @@ impl Conversation {
             parts.push(((item, 0), text.layout().clone()));
             text
         };
+        let name = title.clone().unwrap_or_default();
         let title = title.map(|title| words(0, title));
-        let fact = |icon: Div, text: StyledText| {
+        let mut fact = |item: usize, icon: Div, text: String| {
+            let label = text.clone();
             div()
+                .id(("conversation-fact", item))
+                .spoken(label)
                 .flex()
                 .min_w_0()
                 .items_center()
                 .gap_1()
                 .child(icon.flex_none())
-                .child(div().min_w_0().cursor_text().child(text))
+                .child(div().min_w_0().cursor_text().child(words(item, text)))
         };
         let session = self.hit.session.clone();
         let facts = div()
@@ -518,12 +526,13 @@ impl Conversation {
             .text_size(ui_text(cx))
             .text_color(rgb(ui.muted))
             .when_some(project, |s, path| {
-                s.child(fact(crate::icon!("folder", 15.), words(1, path)))
+                s.child(fact(1, crate::icon!("folder", 15.), path))
             })
             .children(agent.map(|agent| {
-                fact(crate::icon!("bot", 15.), words(2, agent)).when(!session.is_empty(), |s| {
+                let copy = format!("{} · {}", tr("Copy"), tr("Session ID"));
+                fact(2, crate::icon!("bot", 15.), agent).when(!session.is_empty(), |s| {
                     s.child(
-                        crate::button::button("copy-session-id", tr("Session ID"))
+                        crate::button::button("copy-session-id", copy)
                             .p_1()
                             .rounded_md()
                             .hover(|s| s.bg(rgb(ui.hover)))
@@ -537,18 +546,16 @@ impl Conversation {
                 })
             }))
             .when_some(times, |s, times| {
-                s.child(fact(crate::icon!("clock", 15.), words(3, times)))
+                s.child(fact(3, crate::icon!("clock", 15.), times))
             })
             .when_some(branch, |s, branch| {
-                s.child(fact(crate::icon!("git-branch", 15.), words(4, branch)))
+                s.child(fact(4, crate::icon!("git-branch", 15.), branch))
             })
             .when_some(model, |s, model| {
                 let label = format!("{}: {model}", tr("Model"));
                 s.child(
-                    fact(crate::icon!("brain-circuit", 15.), words(5, model))
-                        .id("conversation-model")
-                        .role(gpui::Role::Label)
-                        .aria_label(label)
+                    fact(5, crate::icon!("brain-circuit", 15.), model)
+                        .spoken(label)
                         .tooltip(tip(tr("Model"))),
                 )
             });
@@ -571,6 +578,9 @@ impl Conversation {
                 .child(selectable(
                     // A drag often begins just before the first letter.
                     div()
+                        .id("conversation-title")
+                        .role(gpui::Role::Heading)
+                        .aria_label(name)
                         .ml(px(-8.))
                         .pl_2()
                         .min_w_0()

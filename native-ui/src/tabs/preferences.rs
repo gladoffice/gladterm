@@ -1287,6 +1287,11 @@ fn row() -> Div {
     div().flex().flex_none().items_center().gap_2()
 }
 
+/// A row whose items go to the next line where the page is too narrow for them.
+fn wrapping() -> Div {
+    row().flex_initial().min_w_0().flex_wrap()
+}
+
 fn choice(cx: &App, ui: UiColors, label: &'static str, selected: bool) -> Stateful<Div> {
     button(cx, ui, label)
         .text_color(rgb(ui.muted))
@@ -1991,8 +1996,7 @@ impl Editor {
             Widget::Button if c == Control::ScreenshotFolder => {
                 let folder = &self.options.screenshot_folder;
                 let choose = tr("Choose folder…");
-                row()
-                    .flex_wrap()
+                wrapping()
                     .child(label(cx, ui, name))
                     .child(div().min_w_0().truncate().text_color(rgb(ui.muted)).child(
                         if folder.is_empty() {
@@ -2009,8 +2013,7 @@ impl Editor {
             }
             Widget::Button if c == Control::CheckNow => {
                 let updates = cx.global::<Updates>();
-                row()
-                    .flex_wrap()
+                wrapping()
                     .child(self.command(c, button(cx, ui, name), cx))
                     .when_some(updates.message(), |s, text| {
                         s.child(
@@ -2040,8 +2043,7 @@ impl Editor {
                     if handing { tr("Restarting…") } else { name },
                 ))
             }
-            Widget::Button => row()
-                .flex_wrap()
+            Widget::Button => wrapping()
                 .child(self.command(c, button(cx, ui, name), cx))
                 .when_some(
                     self.service_note.filter(|_| c == Control::RestartService),
@@ -2082,8 +2084,7 @@ impl Editor {
                 } else {
                     spec.options.iter().map(|s| tr(s)).collect()
                 };
-                row()
-                    .flex_wrap()
+                wrapping()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                     .children(
                         self.choices(c, names, cx).into_iter().map(|s| {

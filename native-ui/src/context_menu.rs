@@ -526,6 +526,32 @@ impl<C: Clone + 'static> Actions<C> {
         None
     }
 
+    /// The usual width, or more for longer labels up to a limit.
+    fn fitting_width(&self, cx: &App) -> Pixels {
+        let size = crate::theme::ui_text(cx);
+        let text = cx.text_system();
+        let font = text.resolve_font(&crate::fonts::Face::Interface.current(cx));
+        let measure = |label: &str| {
+            let advance = |c| text.advance(font, size, c).map_or(size, |a| a.width);
+            label.chars().map(advance).fold(px(0.), |sum, w| sum + w)
+        };
+        let widest = self.items.iter().map(|item| {
+            let marks = [
+                item.dot.is_some() || item.logo.is_some(),
+                item.checked,
+                item.submenu.is_some(),
+            ];
+            let marks = marks.into_iter().filter(|shown| *shown).count();
+            // The padding of row and panel, the gap before the keys and the icons.
+            measure(&item.label) + measure(&item.keys()) + px(48. + 26. * marks as f32)
+        });
+        let limit = crate::theme::ui_width(cx, 460.);
+        widest
+            .fold(px(0.), Pixels::max)
+            .min(limit)
+            .max(px(self.width))
+    }
+
     /// A menu at the pointer.
     pub(crate) fn render<T: 'static>(
         &self,
@@ -561,7 +587,7 @@ impl<C: Clone + 'static> Actions<C> {
                     .snap_to_window_with_margin(MENU_MARGIN)
                     .child(Panel {
                         panel,
-                        width: px(self.width),
+                        width: self.fitting_width(cx),
                         scroll: self.scroll.clone(),
                     }),
             )
@@ -587,7 +613,7 @@ impl<C: Clone + 'static> Actions<C> {
         deferred(Beside {
             panel: Panel {
                 panel,
-                width: px(self.width),
+                width: self.fitting_width(cx),
                 scroll: self.scroll.clone(),
             },
             control,
@@ -625,14 +651,9 @@ impl<C: Clone + 'static> Actions<C> {
         }
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         for (i, item) in self.items.iter().enumerate() {
-            let shortcut = match item.shortcut.as_ref() {
-                "Delete" => key_name(tr("DELETE")),
-                "Enter" => key_name(tr("ENTER")),
-                key => tr(key).to_owned(),
-            };
             let row = menu_row(
                 item.label.clone(),
-                shortcut.into(),
+                item.keys().into(),
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
                 wrap,
@@ -710,7 +731,7 @@ impl<C: Clone + 'static> Actions<C> {
                                     cx,
                                     apply,
                                 ),
-                                width: px(menu.width),
+                                width: menu.fitting_width(cx),
                                 scroll: menu.scroll.clone(),
                             },
                             parent: self.scroll.clone(),
@@ -740,6 +761,14 @@ impl<C> Item<C> {
             danger: false,
             dot: None,
             logo: None,
+        }
+    }
+
+    fn keys(&self) -> String {
+        match self.shortcut.as_ref() {
+            "Delete" => key_name(tr("DELETE")),
+            "Enter" => key_name(tr("ENTER")),
+            key => tr(key).to_owned(),
         }
     }
 }

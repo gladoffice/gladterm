@@ -1486,7 +1486,14 @@ impl Tabs {
                     }
                 })
         };
-        let actions = || div().flex().justify_end().items_center().gap_1();
+        let actions = || {
+            div()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .items_center()
+                .gap_1()
+        };
         let controls = div()
                 // A press ends on the computer that was shown when it began.
                 .id(format!("session-controls-{}", list.instance))

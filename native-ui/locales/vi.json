@@ -572,7 +572,7 @@
   "Rejoin the project": "Quay lại dự án",
   "Recent folders": "Thư mục gần đây",
   "Choose project…": "Chọn dự án…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Chọn một dự án gần đây hoặc thư mục của một terminal đang mở cho Tệp và Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Chọn một thư mục gần đây hoặc thư mục của một phiên cho Tệp và Git.",
   "Session (PTY)": "Phiên (PTY)",
   "Fixed left dock": "Bảng neo cố định bên trái",
   "Fixed right dock": "Bảng neo cố định bên phải",

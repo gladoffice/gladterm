@@ -572,7 +572,7 @@
   "Rejoin the project": "Gå tilbake til prosjektet",
   "Recent folders": "Nylige mapper",
   "Choose project…": "Velg prosjekt…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Velg et nylig brukt prosjekt eller mappen til en åpen terminal for Filer og Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Velg en nylig mappe eller mappen til en økt for Filer og Git.",
   "Session (PTY)": "Økt (PTY)",
   "Fixed left dock": "Fast venstre kantpanel",
   "Fixed right dock": "Fast høyre kantpanel",

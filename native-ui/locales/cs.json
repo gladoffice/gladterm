@@ -572,7 +572,7 @@
   "Rejoin the project": "Vrátit se k projektu",
   "Recent folders": "Nedávné složky",
   "Choose project…": "Vybrat projekt…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Vyberte pro Soubory a Git nedávný projekt nebo složku otevřeného terminálu.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Vyberte pro Soubory a Git nedávnou složku nebo složku některé relace.",
   "Session (PTY)": "Relace (PTY)",
   "Fixed left dock": "Pevný levý dok",
   "Fixed right dock": "Pevný pravý dok",

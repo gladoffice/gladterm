@@ -572,7 +572,7 @@
   "Rejoin the project": "Palaa projektiin",
   "Recent folders": "Viimeisimmät kansiot",
   "Choose project…": "Valitse projekti…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Valitse Tiedostoja ja Gitiä varten viimeaikainen projekti tai avoimen päätteen kansio.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Valitse Tiedostoja ja Gitiä varten viimeisimpiin kuuluva kansio tai jonkin istunnon kansio.",
   "Session (PTY)": "Istunto (PTY)",
   "Fixed left dock": "Kiinteä vasen telakka",
   "Fixed right dock": "Kiinteä oikea telakka",

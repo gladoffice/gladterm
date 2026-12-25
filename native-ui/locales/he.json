@@ -572,7 +572,7 @@
   "Rejoin the project": "חזרה למיזם",
   "Recent folders": "תיקיות אחרונות",
   "Choose project…": "בחירת מיזם…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "יש לבחור מיזם אחרון או תיקייה של מסוף פתוח עבור „קבצים” ו־Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "יש לבחור תיקייה אחרונה או תיקייה של הפעלה עבור „קבצים” ו־Git.",
   "Session (PTY)": "הפעלה (PTY)",
   "Fixed left dock": "לוח שמאלי קבוע",
   "Fixed right dock": "לוח ימני קבוע",

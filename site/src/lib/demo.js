@@ -124,6 +124,10 @@ function showChanges() {
   });
   $('.worktree').replaceChildren(...(rows.length ? rows : [messages.clean]));
 }
+click('refresh-git', () => {
+  showChanges();
+  $('.commits').scrollTop = $('.worktree').scrollTop = 0;
+});
 for (const b of all('[data-git]'))
   b.onclick = () => {
     const history = b.dataset.git === 'history';
@@ -143,13 +147,17 @@ click('pty', () => sidebar('sessions'));
 let alerts = [
   [`Claude Code · ${messages.session} 1 · ${messages.completed}`, () => session('agent')],
 ];
-click('demo-inbox', () => {
+// Opening the Inbox marks nothing read. Showing the alert's session does.
+function markRead() {
   delete inbox.dataset.unread;
   label(inbox, messages.inbox);
+}
+click('demo-inbox', () => {
   choose(messages.inbox, alerts, null, messages.inbox);
 });
 click('clear-inbox', () => {
   alerts = [];
+  markRead();
   results.replaceChildren();
   focus($('#dismiss'));
 });
@@ -285,6 +293,7 @@ function session(next) {
   }
   state.session = next;
   const agent = next === 'agent';
+  if (agent) markRead();
   $('.' + next + '-tab').hidden = false;
   $('.modes').hidden = log.hidden = $('.agent-status').hidden = !agent;
   bash.hidden = agent;

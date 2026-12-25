@@ -572,7 +572,7 @@
   "Rejoin the project": "Torna al projecte",
   "Recent folders": "Carpetes recents",
   "Choose project…": "Tria un projecte…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Tria un projecte recent o la carpeta d’un terminal obert per a Fitxers i Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Tria una carpeta recent o la carpeta d’una sessió per a Fitxers i Git.",
   "Session (PTY)": "Sessió (PTY)",
   "Fixed left dock": "Tauler fix a l’esquerra",
   "Fixed right dock": "Tauler fix a la dreta",

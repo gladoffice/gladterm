@@ -428,8 +428,13 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await demo.getByLabel('Demo editor').fill('fn main() {}');
   await demo.getByRole('button', { name: 'Worktree' }).click();
   await expect(demo.locator('.worktree button')).toContainText('main.rs');
+  await demo.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(demo.locator('.worktree button')).toContainText('main.rs');
   await demo.getByRole('button', { name: 'Unread alerts' }).click();
+  await expect(demo.locator('#demo-inbox')).toHaveAttribute('data-unread', '1');
+  await demo.locator('.matches button').click();
   await expect(demo.locator('#demo-inbox')).not.toHaveAttribute('data-unread');
+  await demo.getByRole('button', { name: 'Inbox', exact: true }).click();
   await expect(demo.locator('.picker')).toContainText('Completed');
   await demo.getByRole('button', { name: 'Clear' }).click();
   await expect(demo.locator('.picker')).not.toContainText('Completed');

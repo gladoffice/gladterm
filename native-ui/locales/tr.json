@@ -572,7 +572,7 @@
   "Rejoin the project": "Projeye dön",
   "Recent folders": "Son klasörler",
   "Choose project…": "Proje seç…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Dosyalar ve Git için son kullanılan bir projeyi veya açık bir terminalin klasörünü seçin.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Dosyalar ve Git için son klasörlerden birini veya bir oturumun klasörünü seçin.",
   "Session (PTY)": "Oturum (PTY)",
   "Fixed left dock": "Sabit sol kenar paneli",
   "Fixed right dock": "Sabit sağ kenar paneli",

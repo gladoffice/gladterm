@@ -572,7 +572,7 @@
   "Rejoin the project": "Naase projekti",
   "Recent folders": "Hiljutised kaustad",
   "Choose project…": "Vali projekt…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Vali failide ja Giti jaoks hiljutine projekt või avatud terminali kaust.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Vali failide ja Giti jaoks hiljutine kaust või mõne seansi kaust.",
   "Session (PTY)": "Seanss (PTY)",
   "Fixed left dock": "Fikseeritud vasak dokk",
   "Fixed right dock": "Fikseeritud parem dokk",

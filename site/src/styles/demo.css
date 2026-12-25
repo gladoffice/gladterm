@@ -335,24 +335,23 @@
   .tools button {
     min-width: 1.7em;
   }
-  #folder-mode,
+  .tools .source {
+    padding: 0 0.3em;
+    gap: 0.2em;
+    background: var(--control);
+    color: var(--muted);
+  }
+  .branch {
+    padding: 0 0.4em;
+    color: var(--muted);
+  }
   .address {
     padding: 0 0.6em;
     min-width: 0;
     flex: 1;
-    background: var(--control);
-    justify-content: space-between;
-    font-size: 0.95em;
     overflow: hidden;
-  }
-  #folder-mode span {
-    text-overflow: ellipsis;
-    overflow: hidden;
-  }
-  .address {
     background: var(--paper);
     border: 1px solid var(--edge);
-    justify-content: flex-start;
     font-size: 1em;
     display: block;
     text-overflow: ellipsis;
@@ -469,7 +468,7 @@
     background: var(--paper);
     border-top: 1px solid var(--edge);
   }
-  .git .tools button {
+  .git [data-git] {
     padding: 0 0.6em;
   }
   .commits {

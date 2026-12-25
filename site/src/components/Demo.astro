@@ -28,6 +28,7 @@ import {
   ChevronRight,
   Folder,
   FolderCode,
+  FolderTree,
   Zap,
   GitBranch,
   Inbox,
@@ -89,8 +90,6 @@ const messages = {
   openBash: t('Open Bash'),
   chatWithClaude: t('Chat with Claude Code'),
   chooseFolder: t('Choose project folder'),
-  editorFolder: t('Editor folder'),
-  fixedFolder: t('Fixed folder'),
   newFileName: t('New file name'),
   enterFileName: t('Enter a file name'),
   nameInUse: t('That name is already in use'),
@@ -304,6 +303,21 @@ const previews = [
                 {t('Worktree')}
               </button>
             </div>
+            <div class="tools path">
+              <button
+                class="source"
+                title={messages.chooseFolder}
+                aria-label={messages.chooseFolder}
+                data-folder
+              >
+                <Icon icon={Pin} size={14} />
+                <Icon icon={ChevronDown} size={14} />
+              </button>
+              <button class="address" title={messages.chooseFolder} data-folder>
+                ~/atlas
+              </button>
+              <span class="branch">main</span>
+            </div>
             <ol class="commits">
               {commits.map(([subject, hash, date], i) => (
                 <li>
@@ -331,19 +345,26 @@ const previews = [
           </div>
           <div class="explorer">
             <div class="tools">
-              <button id="folder-mode">
-                <span>{messages.fixedFolder}</span>
-                <Icon icon={ChevronDown} size={14} />
-              </button>
+              <span class="space"></span>
+              <Button icon={FolderTree} label={t('Copy file tree')} id="copy-tree" />
               <Button icon={Plus} label={t('New demo file')} id="create-file" />
-              <Button icon={ChevronsDownUp} label={t('Collapse folders')} id="collapse" />
               <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
+              <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
             </div>
             <div class="tools path">
               <Button label={t('Back')} icon={ArrowLeft} id="tree-back" />
               <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
               <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
-              <button class="address" id="tree-root" title={messages.chooseFolder}>
+              <button
+                class="source"
+                title={messages.chooseFolder}
+                aria-label={messages.chooseFolder}
+                data-folder
+              >
+                <Icon icon={Pin} size={14} />
+                <Icon icon={ChevronDown} size={14} />
+              </button>
+              <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
             </div>

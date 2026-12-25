@@ -650,13 +650,9 @@ impl Source {
                     if let (Some(key), Some(pid)) = (live.review, helper) {
                         // Only the active helper can supply a review. Replaying a
                         // transcript must never recreate a past approval action.
-                        match crate::wire::acp(
-                            self.local_path().context("ACP needs a local session")?,
-                            pid,
-                            &acp::Command::Inspect { key },
-                        )
-                        .await
-                        {
+                        let path = self.local_path().context("ACP needs a local session")?;
+                        let command = acp::Command::Inspect { key };
+                        match inspect(|| crate::wire::acp(path, pid, &command)).await {
                             Ok(acp::Reply::Review(p)) if p.key == key => {
                                 approval = Some(Ask::Review(p))
                             }
@@ -671,6 +667,15 @@ impl Source {
                             ),
                         }
                     }
+                }
+                // Whoever opens or reloads Chat wants it to connect now. The log
+                // brings the result.
+                if initial
+                    && self.plugin == "opencode"
+                    && update.live.as_ref().is_some_and(|live| live.issue.is_some())
+                    && let (Some(path), Some(pid)) = (self.local_path(), helper)
+                {
+                    let _ = crate::wire::acp(path, pid, &acp::Command::Refresh).await;
                 }
                 let channel = (initial && update.conversation.is_some())
                     .then(|| worker.chat_channel(update.hooked));
@@ -706,6 +711,21 @@ impl Source {
             }
         }
     }
+}
+
+/// Read a request from the helper. This changes nothing, so a busy helper gets
+/// two more chances: a waiting agent may never write the event that would make
+/// Chat look again.
+async fn inspect<F: Future<Output = std::io::Result<acp::Reply>>>(
+    ask: impl Fn() -> F,
+) -> std::io::Result<acp::Reply> {
+    for _ in 0..2 {
+        let reply = ask().await;
+        if !matches!(reply, Ok(acp::Reply::Busy(_))) {
+            return reply;
+        }
+    }
+    ask().await
 }
 
 mod log {
@@ -958,6 +978,24 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(50));
         fs::write(&path, b"{}\n{}\n").unwrap();
         assert!(!updated.matches(&path));
+    }
+
+    #[test]
+    fn a_busy_helper_is_asked_for_a_request_again() {
+        use crate::worker::acp::Reply;
+        for (busy, asked) in [(0, 1), (2, 3), (9, 3)] {
+            let count = std::cell::Cell::new(0);
+            let reply = futures_lite::future::block_on(super::inspect(|| {
+                count.set(count.get() + 1);
+                std::future::ready(Ok(if count.get() <= busy {
+                    Reply::Busy(String::new())
+                } else {
+                    Reply::Accepted
+                }))
+            }));
+            assert_eq!(matches!(reply, Ok(Reply::Accepted)), busy < 3);
+            assert_eq!(count.get(), asked);
+        }
     }
 
     #[test]

@@ -591,17 +591,19 @@ class LauncherTests(unittest.TestCase):
         self.fake_agent("claude", CLAUDE)
         self.check_agent_terminal("claude", '"event":"ready"', '"session_id":"test"')
 
-    def start_opencode(self, control, *args):
+    def start_opencode(self, control, *args, version="2.0.0"):
         """Its service does not work, so only the program itself runs."""
-        self.fake_agent("opencode", OPENCODE)
+        self.fake_agent("opencode", OPENCODE.replace("2.0.0", version))
         sid = self.cli("run", "opencode", "--native", "--detach", *args).stdout.strip()
         entry = control.call("claim", id=int(sid))
         return sid, self.socket.parent / entry["events"] / "events.jsonl"
 
     def test_opencode_gets_its_arguments_once_and_runs_without_chat(self):
         with closing(Connection(str(self.socket))) as control:
-            sid, log = self.start_opencode(control, "--", "--model", "a b")
-            self.wait_for_screen(control, sid, "ARGS ['--model', 'a b']")
+            sid, log = self.start_opencode(
+                control, "--", "--prompt", "a b", version="1.9.0"
+            )
+            self.wait_for_screen(control, sid, "ARGS ['--prompt', 'a b']")
             self.assertIn('"event":"issue"', log.read_text())
 
     def test_a_silent_service_delays_opencode_only_a_little(self):
@@ -621,20 +623,21 @@ class LauncherTests(unittest.TestCase):
                     self.cli("close", sid)
                     self.assertEqual(client.recv(4096), b"")
 
+                # Chat connects later, so it does not give up here.
                 sid, log = self.start_opencode(control)
                 self.wait_for_screen(control, sid, "ARGS []")
-                self.assertIn("cannot reach", log.read_text())
+                self.assertNotIn('"event":"issue"', log.read_text())
 
     def test_inline_opencode_runs_without_its_helper(self):
         self.fake_agent("opencode", OPENCODE)
         alone = self.home / "alone/gladterm"
         alone.parent.mkdir()
         shutil.copy(ROOT / "target/release/gladterm", alone)
-        shell = f'"{alone}" inline opencode -- --model x; echo "ended $?"; read line'
+        shell = f'"{alone}" inline opencode -- --prompt x; echo "ended $?"; read line'
         sid = self.cli("open", "--detach", "--", "/bin/sh", "-c", shell).stdout.strip()
         with closing(Connection(str(self.socket))) as control:
             control.call("claim", id=int(sid))
-            self.wait_for_screen(control, sid, "ARGS ['--model', 'x']")
+            self.wait_for_screen(control, sid, "ARGS ['--prompt', 'x']")
             control.call("input", id=int(sid), data=[13])
             self.wait_for_screen(control, sid, "ended 0")
 

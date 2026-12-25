@@ -1,6 +1,6 @@
 //! Follow the conversation that the TUI shows, and act in exactly that one.
 use super::{
-    Folders, Log, MAJOR, Note, Result, Route, Service,
+    Folders, Log, MAJOR, NO_SERVICE, Note, Result, Route, Service,
     acp::{Command, Question, Reply, Review, Status},
     connect,
     event::{Event, Tool},
@@ -13,6 +13,10 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -28,7 +32,6 @@ const HISTORY: usize = 100;
 const KEPT: usize = 512 * 1024;
 const CHANGED: &str = "Conversation changed. Check the latest message before sending.";
 const CHILD: &str = "Open the main conversation in Terminal to send a message.";
-const UNKNOWN: &str = "Delivery unknown. Check the terminal before continuing.";
 const BUSY: &str = "OpenCode is busy. Nothing was sent. Try again.";
 const SETTLED: &str = "Request changed. Check Chat before trying again.";
 const LOST: &str = "Waiting for the OpenCode service…";
@@ -43,6 +46,10 @@ const SETTLE: Duration = Duration::from_secs(3);
 const LEAST: Duration = Duration::from_secs(1);
 /// All questions about the family of one conversation.
 const FAMILY: Duration = Duration::from_secs(2);
+
+/// Attempts to reach the service, with growing pauses for about three minutes.
+/// Then only the user or another conversation in the TUI starts new ones.
+const ATTEMPTS: u32 = 10;
 
 /// Everything that the observer reads. The service sends events of all its
 /// conversations, but not the many that no window needs.
@@ -260,10 +267,22 @@ enum Update {
     End,
 }
 
+/// Who decides about a command: the observer, which sends it, or the end of
+/// the waiting time. Only the first one can.
+#[derive(Clone, Default)]
+struct Claim(Arc<AtomicBool>);
+
+impl Claim {
+    fn take(&self) -> bool {
+        !self.0.swap(true, Ordering::Relaxed)
+    }
+}
+
 /// What one tab wants, and who waits for the result.
 struct Request {
     command: Command,
     since: Instant,
+    claim: Claim,
     reply: oneshot::Sender<Reply>,
 }
 
@@ -282,9 +301,11 @@ async fn serve(mut stream: UnixStream, requests: mpsc::Sender<Request>) {
     let since = Instant::now();
     let reply = if let Some(command) = crate::receive(&mut stream).await {
         let (reply, answer) = oneshot::channel();
+        let claim = Claim::default();
         let request = Request {
             command,
             since,
+            claim: claim.clone(),
             reply,
         };
         let done = async {
@@ -293,14 +314,19 @@ async fn serve(mut stream: UnixStream, requests: mpsc::Sender<Request>) {
         };
         let mut rest = [0];
         tokio::select! {
+            // After a standstill all of them can be ready.
+            biased;
             reply = done => match reply {
                 Some(reply) => reply,
                 None => return,
             },
             // The tab has gone, and the command with it.
             _ = stream.read(&mut rest) => return,
-            // A command that started has its result earlier. See `SETTLE`.
-            () = sleep_until(since + ANSWER) => Reply::Rejected(BUSY.into()),
+            () = sleep_until(since + ANSWER) => if claim.take() {
+                Reply::Busy(BUSY.into())
+            } else {
+                Reply::Unknown
+            },
         }
     } else {
         Reply::Rejected("Invalid command. Reopen this tab.".into())
@@ -393,11 +419,11 @@ impl Observer {
         // The TUI can take long to start on a busy computer.
         let patience = sleep(Duration::from_secs(90));
         tokio::pin!(patience);
-        let mut reported = false;
+        let (mut reported, mut late) = (false, false);
         loop {
             // Nothing to follow on the home screen, so nothing is read.
-            let waiting = self.reader.is_none() && self.shown.is_some();
-            let pause = Duration::from_millis(500 << self.failures.min(5));
+            let waiting = self.lost() && self.failures < ATTEMPTS;
+            let pause = Duration::from_millis(500 << self.failures.min(6));
             tokio::select! {
                 row = self.route.next() => {
                     let row = row.ok_or(STRANGE)?;
@@ -415,10 +441,19 @@ impl Observer {
                 },
                 () = sleep(pause), if waiting => self.load(log).await?,
                 Some(request) = self.commands.recv() => self.serve(request, log).await?,
-                // The TUI runs, but without our plugin.
-                () = &mut patience, if !reported => return Err(STRANGE.into()),
+                // The TUI seems to run without our plugin. A report can still
+                // come and then opens Chat.
+                () = &mut patience, if !reported && !late => {
+                    late = true;
+                    log.append(Event::Issue(STRANGE.into()))?;
+                }
             }
         }
+    }
+
+    /// The TUI shows a conversation that the service does not give us.
+    fn lost(&self) -> bool {
+        self.reader.is_none() && self.shown.is_some()
     }
 
     async fn follow(&mut self, row: super::route::Row, first: bool, log: &mut Log) -> Result<()> {
@@ -489,6 +524,9 @@ impl Observer {
                 }
                 self.reader = None;
                 self.failures += 1;
+                if self.failures == ATTEMPTS && !strange {
+                    log.append(Event::Issue(NO_SERVICE.into()))?;
+                }
                 return Ok(());
             }
         };
@@ -852,14 +890,21 @@ impl Observer {
         // Nobody would see the result, and the user may do it again.
         if !request.reply.is_closed() {
             let until = request.since + SETTLE;
-            let reply = self.command(request.command, until, log).await?;
+            let command = self.command(request.command, until, &request.claim, log);
+            let reply = command.await?;
             let _ = request.reply.send(reply);
         }
         Ok(())
     }
 
     /// The service has the result at `until`, or never gets the command.
-    async fn command(&mut self, command: Command, until: Instant, log: &mut Log) -> Result<Reply> {
+    async fn command(
+        &mut self,
+        command: Command,
+        until: Instant,
+        claim: &Claim,
+        log: &mut Log,
+    ) -> Result<Reply> {
         let rejected = |text: &str| Ok(Reply::Rejected(text.into()));
         let (service, method, path, body) = match command {
             Command::Send { view, text } => {
@@ -932,10 +977,17 @@ impl Observer {
                 }
                 _ => return rejected(SETTLED),
             },
+            Command::Refresh => {
+                if self.lost() {
+                    self.failures = 0;
+                    self.load(log).await?;
+                }
+                return Ok(Reply::Accepted);
+            }
             _ => return rejected(SETTLED),
         };
-        if Instant::now() + LEAST > until {
-            return rejected(BUSY);
+        if Instant::now() + LEAST > until || !claim.take() {
+            return Ok(Reply::Busy(BUSY.into()));
         }
         // Once only. The events say what happened with it.
         let change = service.change(method, &path, body.as_ref(), until);
@@ -946,11 +998,11 @@ impl Observer {
         let refused = error.downcast_ref::<std::io::Error>();
         rejected(match error.downcast_ref::<Refused>() {
             Some(Refused(404 | 409)) => SETTLED,
-            Some(_) => "OpenCode refused this. Check Terminal.",
+            Some(Refused(..500)) => "OpenCode refused this. Check Terminal.",
             None if refused.is_some_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused) => {
                 LOST
             }
-            None => UNKNOWN,
+            _ => return Ok(Reply::Unknown),
         })
     }
 
@@ -1302,7 +1354,11 @@ mod tests {
             let text = "hello".into();
             let command = Command::Send { view, text };
             let until = Instant::now() + SETTLE;
-            match observer.command(command, until, &mut log).await.unwrap() {
+            match observer
+                .command(command, until, &Claim::default(), &mut log)
+                .await
+                .unwrap()
+            {
                 Reply::Rejected(text) => text,
                 _ => panic!(),
             }
@@ -1346,15 +1402,48 @@ mod tests {
         observer.view = Some(view("ses_a"));
         // Too late to learn the result, so it must not go out.
         let until = Instant::now() + LEAST / 2;
-        let reply = observer.command(send(), until, &mut log).await.unwrap();
-        assert!(matches!(reply, Reply::Rejected(text) if text == BUSY));
+        let claim = Claim::default();
+        let reply = observer.command(send(), until, &claim, &mut log).await;
+        assert!(matches!(reply, Ok(Reply::Busy(_))));
+        // The tab already heard that nothing was sent.
+        let until = Instant::now() + SETTLE;
+        assert!(claim.take());
+        let reply = observer.command(send(), until, &claim, &mut log).await;
+        assert!(matches!(reply, Ok(Reply::Busy(_))));
         let accept = timeout(Duration::from_millis(50), calls.accept());
         assert!(accept.await.is_err());
 
         let until = Instant::now() + LEAST + Duration::from_millis(200);
-        let reply = observer.command(send(), until, &mut log).await.unwrap();
-        assert!(matches!(reply, Reply::Rejected(text) if text == UNKNOWN));
+        let claim = Claim::default();
+        let reply = observer.command(send(), until, &claim, &mut log).await;
+        assert!(matches!(reply, Ok(Reply::Unknown)));
+        assert!(!claim.take());
         assert!(Instant::now() < until + LEAST);
+    }
+
+    #[tokio::test]
+    async fn a_missing_service_is_tried_again_but_not_forever() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        for _ in 0..ATTEMPTS {
+            observer.load(&mut log).await.unwrap();
+        }
+        assert_eq!(observer.failures, ATTEMPTS);
+        let issues = |path: &Path| {
+            let text = std::fs::read_to_string(path).unwrap();
+            [LOST, NO_SERVICE].map(|issue| text.matches(issue).count())
+        };
+        assert_eq!(issues(&path), [1, 1]);
+        // F5 starts over.
+        let until = Instant::now() + SETTLE;
+        let claim = Claim::default();
+        let reply = observer.command(Command::Refresh, until, &claim, &mut log);
+        assert!(matches!(reply.await, Ok(Reply::Accepted)));
+        assert_eq!(observer.failures, 1);
+        assert_eq!(issues(&path), [2, 1]);
     }
 
     #[cfg(unix)]
@@ -1380,6 +1469,29 @@ mod tests {
         observer.serve(request, &mut log).await.unwrap();
         let accept = timeout(Duration::from_millis(50), calls.accept());
         assert!(accept.await.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_late_answer_says_whether_the_command_went_out() {
+        use tokio::io::AsyncWriteExt;
+        for sent in [false, true] {
+            let (mut tab, stream) = UnixStream::pair().unwrap();
+            let (requests, mut commands) = mpsc::channel(1);
+            tokio::spawn(serve(stream, requests));
+            let line = serde_json::to_string(&send()).unwrap() + "\n";
+            tab.write_all(line.as_bytes()).await.unwrap();
+            // The observer stands still from here on.
+            let request = commands.recv().await.unwrap();
+            assert!(!sent || request.claim.take());
+            let mut reply = Vec::new();
+            tab.read_to_end(&mut reply).await.unwrap();
+            match serde_json::from_slice(&reply).unwrap() {
+                Reply::Busy(_) => assert!(!sent),
+                Reply::Unknown => assert!(sent),
+                _ => panic!(),
+            }
+        }
     }
 
     #[cfg(unix)]

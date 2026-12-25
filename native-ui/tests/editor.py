@@ -35,6 +35,17 @@ def clipboard():
     return wait_for("X11 clipboard", read).stdout.decode()
 
 
+def set_clipboard(text):
+    """Put text into the clipboard and wait until other programs get it.
+
+    xclip can return before a busy X server knows it. A key or click after that
+    could be too early and use the content from before.
+    """
+    command = ["xclip", "-selection", "clipboard", "-i"]
+    sp.run(command, input=text.encode(), check=True)
+    wait_for("prepared clipboard", lambda: clipboard() == text)
+
+
 def check_draft(expected):
     # A window that just opened can miss the first keys. Copying again is harmless.
     def copied():
@@ -55,7 +66,7 @@ def check_kept_draft(expected):
     Without another content first, the old copy would pass for the draft. No
     paste may be on its way, since it would insert this content.
     """
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
+    set_clipboard("unchanged")
     check_draft(expected)
 
 

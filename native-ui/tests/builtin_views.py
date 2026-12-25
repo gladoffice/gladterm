@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 import classic
 from crash import title, window
-from editor import check_draft, clipboard, keys
+from editor import check_draft, clipboard, keys, set_clipboard
 from flow import (
     ROOT,
     Desktop,
@@ -75,9 +75,7 @@ def check_hex(expected):
 
 
 def copy_row(xpos, ypos, text):
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
-    # A busy X server can give xclip the clipboard after the click.
-    wait("prepared clipboard", lambda: clipboard() == "unchanged")
+    set_clipboard("unchanged")
     click(xpos, ypos)
     wait(f"copied {text!r}", lambda: clipboard() == text)
 

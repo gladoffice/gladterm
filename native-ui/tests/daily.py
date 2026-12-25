@@ -10,7 +10,7 @@ from time import sleep
 
 import classic
 import flow
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import (
     RESULTS,
     Desktop,
@@ -32,7 +32,7 @@ def title(label):
 
 
 def copied(text):
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
+    set_clipboard("unchanged")
     x("key", "ctrl+shift+c")
     wait(f"copied {text}", lambda: clipboard() == text)
 

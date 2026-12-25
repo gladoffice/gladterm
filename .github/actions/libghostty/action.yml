@@ -31,6 +31,8 @@ runs:
       run: |
         python=python3
         if [[ $RUNNER_OS == Windows ]]; then python=python; fi
+        # The Rust cache keeps the folders of Zig but not all of their files.
+        compgen -G 'target/vt/zig-*/ziglang/zig*' > /dev/null || rm -rf target/vt/zig-*
         "$python" scripts/build_ghostty.py "$TARGET"
 
     # Now, because the Rust cache removes this folder at the end of the job.

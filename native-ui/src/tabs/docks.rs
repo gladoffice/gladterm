@@ -81,8 +81,7 @@ enum StoredItem {
     Sessions,
     Builtin(Kind),
     /// A pane until 1.0.0-alpha.1. A layout opens without it.
-    #[serde(rename = "Inbox")]
-    Notifications,
+    Inbox,
     SessionPane(u64),
     Tool(Kind, u64),
 }
@@ -92,7 +91,7 @@ impl StoredItem {
         Some(match self {
             Self::Sessions => Item::Sessions(0),
             Self::Builtin(k) => Item::Builtin(k, k as u64 + 1),
-            Self::Notifications => return None,
+            Self::Inbox => return None,
             Self::SessionPane(id) => Item::Sessions(id),
             Self::Tool(k, id) => Item::Builtin(k, id),
         })

@@ -6,7 +6,7 @@ use super::{
     child_window::{self, ChildWindow},
     palette::Bindings,
     session_line::{self, line},
-    tip,
+    session_title, tip,
     titles::{Mark, shown_path},
     toolbar,
 };
@@ -341,6 +341,12 @@ impl NotificationsWindow {
             } => {
                 details.extend(urgent.then(|| tr("Warning").to_owned()));
                 details.push(origin.clone());
+                if let Some(about) = &note.about {
+                    let session = session_title(about.number);
+                    let who = [Some(&about.program), about.name.as_ref(), Some(&session)];
+                    let new = who.into_iter().flatten().filter(|s| !origin.contains(*s));
+                    details.extend(new.cloned());
+                }
                 details.extend(text.clone());
                 // The color of the origin marks an urgent message.
                 let color = if *urgent { ui.warning } else { ui.muted };

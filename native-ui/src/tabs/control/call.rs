@@ -409,7 +409,7 @@ impl Tabs {
     }
 
     /// The instance of the local service, if this window belongs to it.
-    fn local_instance(&self) -> Option<&str> {
+    pub(in crate::tabs) fn local_instance(&self) -> Option<&str> {
         self.primary_instance
             .as_deref()
             .filter(|_| self.primary.host().is_none())
@@ -425,7 +425,7 @@ impl Tabs {
 
     /// The pane with this local session. A pane can still show a terminal of a
     /// service that ended, and the new one uses the same numbers.
-    pub(super) fn pane_with(&self, session: u64, cx: &App) -> Option<u64> {
+    pub(in crate::tabs) fn pane_with(&self, session: u64, cx: &App) -> Option<u64> {
         let instance = self.local_instance();
         self.pages.iter().find_map(|(key, client)| {
             let page = client.read(cx);

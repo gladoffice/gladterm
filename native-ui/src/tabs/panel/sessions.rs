@@ -1095,12 +1095,21 @@ impl SessionRow {
                     line(
                         session_line::name(name.as_deref(), id, true, cx),
                         session_line::path(path).text_color(rgb(muted)),
+                    )
+                    .children(
+                        (draft && narrow)
+                            .then(|| draft_mark().flex_shrink_1().min_w_0().truncate()),
                     ),
                     line(
                         session_line::status((status, color)),
-                        rest(div().min_w_0().truncate().child(state)).text_color(rgb(muted)),
-                    )
-                    .children((draft && narrow).then(draft_mark)),
+                        rest(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .when(!(draft && narrow), |s| s.child(state)),
+                        )
+                        .text_color(rgb(muted)),
+                    ),
                 )
                 .id(("session-name", id))
                 .line_height(crate::theme::pane_text(cx) + px(4.))

@@ -1,7 +1,7 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
 use super::{
-    Access, Action, Client, LaunchOrigin, Placement, Route, Tabs,
+    Access, Action, LaunchOrigin, Placement, Route, Tabs,
     control::{Launch, ask::agent_title},
     launcher::terminal,
     session_line::About,
@@ -672,7 +672,7 @@ impl Tabs {
             read: m.read,
             source: Source::Message(m.number),
             title: m.title.clone(),
-            about: m.about.clone(),
+            about: m.about.as_ref().map(|about| self.with_name(about, cx)),
             text: Text::Message {
                 origin: m.origin(),
                 text: m.text.clone(),
@@ -681,9 +681,7 @@ impl Tabs {
         });
         let alerts = self.board.iter().flat_map(|board| {
             board.feed.alerts.iter().map(|a| {
-                let mut about = a.about.clone();
-                // The user can name a session later.
-                about.name = self.known_name(&board.instance, a.id, cx).or(about.name);
+                let about = self.with_name(&a.about, cx);
                 let session = session_name(a.id, about.name.as_deref(), about.path.as_deref());
                 Note {
                     number: a.number,
@@ -767,7 +765,46 @@ impl Tabs {
                 json!({"id":alert.number, "session":session, "status":alert.state})
             });
         }
+        let new = board.feed.alerts.iter().filter(|a| a.number > last);
+        let numbers: Vec<_> = new.map(|a| a.number).collect();
+        if !numbers.is_empty() {
+            Self::ask_about(board.path.clone(), numbers, cx);
+        }
         self.sync_read(cx);
+    }
+
+    /// Ask a service once for the names and current folders of the sessions in
+    /// new entries. After its end a session keeps the folder that was known.
+    fn ask_about(path: String, numbers: Vec<u64>, cx: &mut Context<Self>) {
+        // Like the watch, this must not keep an SSH tunnel alive.
+        cx.spawn(async move |this, cx| {
+            let socket = path.clone();
+            let list = cx.background_spawn(async move { wire::SessionList::named(&socket).await });
+            let Ok(list) = list.await else { return };
+            let _ = this.update(cx, |tabs, cx| {
+                let mut pages = tabs.pages.iter().map(|(_, page)| &page.read(cx).route);
+                if let Some(route) = pages.find(|route| route.path() == path).cloned() {
+                    tabs.note_sessions(&route, &list, cx);
+                }
+                let messages = tabs.messages.list.iter_mut();
+                let messages = messages.filter_map(|m| Some((m.number, m.about.as_mut()?)));
+                let alerts = tabs.board.iter_mut().flat_map(|b| &mut b.feed.alerts);
+                let alerts = alerts.map(|a| (a.number, &mut a.about));
+                for (number, about) in messages.chain(alerts) {
+                    if numbers.contains(&number)
+                        && about.instance == list.instance
+                        && let Some(entry) = list.index_of(about.number).map(|i| &list.entries[i])
+                    {
+                        about.name.clone_from(&entry.name);
+                        if entry.current.is_some() {
+                            about.path.clone_from(&entry.current);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The local terminal in a pane, as service and session.
@@ -779,25 +816,24 @@ impl Tabs {
 
     /// The session that sent a message, or the one in the pane it leads to.
     fn message_about(&self, from: &Caller, pane: u64, cx: &App) -> Option<About> {
-        let local = |page: &Client| page.route.host().is_none();
-        let pages = self.pages.iter().map(|(key, page)| (*key, page.read(cx)));
-        let page = pages
-            .filter(|(key, page)| match from.session {
-                Some(id) => local(page) && page.view.id == id,
-                None => *key == pane,
-            })
-            .min_by_key(|(key, _)| *key != pane)
-            .map(|(_, page)| page);
-        let number = page.map(|page| page.view.id).or(from.session)?;
+        let pane = match from.session {
+            Some(session) => self.pane_with(session, cx),
+            None => Some(pane),
+        };
+        let page = pane
+            .and_then(|pane| self.terminal_in(pane))
+            .map(|page| page.read(cx));
+        let number = from.session.or(page.map(|page| page.view.id))?;
         let instance = page
             .map(|page| page.view.instance.as_str())
-            .or(self.primary_instance.as_deref())
+            .or(self.local_instance())
             .unwrap_or_default();
         let agent = from.agent.as_deref();
         let mut about = self
             .summary(instance, number)
             .map(About::of)
             .unwrap_or_else(|| About {
+                instance: String::new(),
                 number,
                 name: None,
                 path: None,
@@ -805,7 +841,7 @@ impl Tabs {
                 program: agent.map_or_else(|| tr("Terminal"), agent_title).into(),
                 mark: Mark::of(agent, None),
             });
-        about.local = page.is_none_or(local);
+        about.local = page.is_none_or(|page| page.route.host().is_none());
         self.describe(instance, &mut about, cx);
         Some(about)
     }
@@ -868,6 +904,12 @@ impl Tabs {
             let title = format!("{} · {}", message.origin(), message.title);
             let text = message.text.clone().unwrap_or_default();
             show_in_system(format!("{TAG}{number}"), title, text, cx);
+        }
+        if let Some(about) = message.about.as_ref().filter(|a| !a.instance.is_empty()) {
+            let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
+            let page = pages.find(|page| page.view.instance == about.instance);
+            let path = page.map_or(self.primary.path(), |page| page.route.path());
+            Self::ask_about(path.into(), vec![number], cx);
         }
         self.messages.list.push_front(message);
         if self.messages.list.len() > KEPT

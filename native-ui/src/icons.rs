@@ -135,6 +135,12 @@ mod brands {
         }
     }
 
+    pub fn has_mark(name: &str) -> bool {
+        matches!(name, "opencode" | "claude-agent-acp" | "codex-acp")
+            || Harness::lookup(name).is_some()
+            || acp_icon(name).is_some()
+    }
+
     // Executable names can differ from the registry IDs used for the SVG files.
     fn acp_icon(program: &str) -> Option<Arc<Image>> {
         macro_rules! icon {
@@ -229,6 +235,11 @@ pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
         return builtin_mark(name, size).or_else(|| Some(crate::icon!("bot", size)));
     }
     builtin_mark(name, size)
+}
+
+/// Whether `agent_mark` has something for this name, without drawing it.
+pub fn has_mark(name: &str) -> bool {
+    crate::agents::get(name).is_some() || brands::has_mark(name)
 }
 
 pub fn action_mark(action: Action, size: f32) -> Option<Div> {

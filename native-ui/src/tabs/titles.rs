@@ -84,7 +84,7 @@ pub(super) enum Mark {
 impl Mark {
     /// The logo of the agent in a session, or a terminal if it has none.
     pub(super) fn of(agent: Option<&str>, chat: Option<&Detector>) -> Self {
-        match agent.filter(|name| crate::icons::agent_mark(name, 18.).is_some()) {
+        match agent.filter(|name| crate::icons::has_mark(name)) {
             Some(name) => Self::Agent(name.to_owned().into()),
             None => chat.map_or(Self::Terminal, |chat| Self::Chat(chat.clone())),
         }

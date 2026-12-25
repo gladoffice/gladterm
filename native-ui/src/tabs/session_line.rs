@@ -8,6 +8,8 @@ use gpui::{App, Div, FontWeight, SharedString, div, prelude::*, rgb};
 /// user reads the entry.
 #[derive(Clone, PartialEq)]
 pub(super) struct About {
+    /// The service. Another one uses the same numbers.
+    pub instance: String,
     pub number: u64,
     pub name: Option<String>,
     pub path: Option<String>,
@@ -20,6 +22,7 @@ pub(super) struct About {
 impl About {
     pub fn of(entry: &Summary) -> Self {
         Self {
+            instance: String::new(),
             number: entry.id,
             name: None,
             path: entry.directory.clone(),
@@ -43,6 +46,7 @@ pub(super) fn name(name: Option<&str>, number: u64, bold: bool, cx: &App) -> Div
     div()
         .flex()
         .gap_1()
+        .when(!named, |s| s.flex_none())
         .child(
             div()
                 .min_w_0()
@@ -83,7 +87,7 @@ pub(super) fn line(start: Div, end: Div) -> Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap_1()
         .overflow_hidden()
         .child(start.min_w_0())
         .child(end)

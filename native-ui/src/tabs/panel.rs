@@ -869,14 +869,22 @@ impl Tabs {
         (page, entry)
     }
 
-    pub(super) fn known_name(&self, instance: &str, id: u64, cx: &gpui::App) -> Option<String> {
-        let (page, entry) = self.known_session(instance, id, cx);
-        let listed = entry.and_then(|entry| entry.name.clone());
-        listed.or_else(|| page?.named.clone())
+    /// The user can change a name later. The stored one counts only when neither a
+    /// tab nor the list has the session.
+    pub(super) fn with_name(&self, about: &About, cx: &gpui::App) -> About {
+        let mut about = about.clone();
+        match self.known_session(&about.instance, about.number, cx) {
+            (_, Some(entry)) => about.name.clone_from(&entry.name),
+            (Some(page), None) => about.name.clone_from(&page.named),
+            (None, None) => {}
+        }
+        about
     }
 
     /// Add what a tab or the list knows about a session.
     pub(super) fn describe(&self, instance: &str, about: &mut About, cx: &gpui::App) {
+        about.instance = instance.into();
+        *about = self.with_name(about, cx);
         let (page, entry) = self.known_session(instance, about.number, cx);
         if about.mark == Mark::Terminal
             && let Some(page) = page
@@ -891,7 +899,6 @@ impl Tabs {
                 about.program = title.into();
             }
         }
-        about.name = self.known_name(instance, about.number, cx);
         about.path = page
             .and_then(|page| page.place.clone())
             .or_else(|| entry?.folder().cloned())

@@ -2,7 +2,10 @@
 mod batch;
 mod edits;
 mod sessions;
-use super::{Access, Close, Route, Tabs, docks::Item, wire};
+use super::{
+    Access, Client, Close, Route, Tabs, control::ask::agent_title, docks::Item,
+    session_line::About, titles::Mark, wire,
+};
 use crate::{
     button::{first_stop, step, stop},
     i18n::{msg, tr},
@@ -850,19 +853,50 @@ impl Tabs {
         }
     }
 
-    /// A session of a service by what a tab or the list knows about it.
-    pub(super) fn known_session(&self, instance: &str, id: u64, cx: &gpui::App) -> String {
-        let page = self.pages.iter().map(|(_, page)| page.read(cx));
-        if let Some(page) = page
-            .into_iter()
-            .find(|page| page.view.id == id && page.view.instance == instance)
-        {
-            return page.session_name();
-        }
+    /// The tab and the row of a session.
+    fn known_session<'a>(
+        &'a self,
+        instance: &str,
+        id: u64,
+        cx: &'a gpui::App,
+    ) -> (Option<&'a Client>, Option<&'a wire::Entry>) {
+        let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
+        let page = pages.find(|page| page.view.id == id && page.view.instance == instance);
         let list = self.sessions.view.as_ref().map(|s| &s.list);
-        list.filter(|list| list.instance == instance)
-            .and_then(|list| Some(entry_name(&list.entries[list.index_of(id)?])))
-            .unwrap_or_else(|| super::session_title(id))
+        let entry = list
+            .filter(|list| list.instance == instance)
+            .and_then(|list| Some(&list.entries[list.index_of(id)?]));
+        (page, entry)
+    }
+
+    pub(super) fn known_name(&self, instance: &str, id: u64, cx: &gpui::App) -> Option<String> {
+        let (page, entry) = self.known_session(instance, id, cx);
+        let listed = entry.and_then(|entry| entry.name.clone());
+        listed.or_else(|| page?.named.clone())
+    }
+
+    /// Add what a tab or the list knows about a session.
+    pub(super) fn describe(&self, instance: &str, about: &mut About, cx: &gpui::App) {
+        let (page, entry) = self.known_session(instance, about.number, cx);
+        if about.mark == Mark::Terminal
+            && let Some(page) = page
+        {
+            let agent = page.terminal_agent();
+            let chat = page.chat.as_ref().map(|chat| &chat.harness);
+            about.mark = Mark::of(agent, chat.map(|harness| &harness.detector));
+            if let Some(title) = chat
+                .map(|harness| harness.title.as_str())
+                .or(agent.map(agent_title))
+            {
+                about.program = title.into();
+            }
+        }
+        about.name = self.known_name(instance, about.number, cx);
+        about.path = page
+            .and_then(|page| page.place.clone())
+            .or_else(|| entry?.folder().cloned())
+            .or(about.path.take())
+            .or_else(|| page?.shown_folder());
     }
 
     // A replaced service reuses session numbers at the same path.

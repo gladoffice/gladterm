@@ -13,10 +13,13 @@ use crate::{
     worker::profile::Detector,
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Window, div,
-    prelude::*, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, SharedString,
+    Window, div, prelude::*, rgb,
 };
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 pub(super) struct Titles {
     pub(super) input: Entity<Draft>,
@@ -49,6 +52,13 @@ pub(super) fn last_part(path: &str) -> &str {
         .unwrap_or(path)
 }
 
+/// The whole folder of a session as the folder menu writes it. The home folder of
+/// another computer is not known here.
+pub(super) fn shown_path(path: &str, local: bool) -> String {
+    static HOME: LazyLock<Option<PathBuf>> = LazyLock::new(std::env::home_dir);
+    short_path(Path::new(path), HOME.as_deref().filter(|_| local))
+}
+
 /// A session outside its own tab and the rows of Sessions: its name, its number
 /// and the last part of its folder, as far as they are known.
 pub(crate) fn session_name(id: u64, name: Option<&str>, folder: Option<&str>) -> String {
@@ -63,35 +73,50 @@ pub(super) enum Header<'a> {
 }
 
 /// The icon of a pane, kept apart from the entities that show it.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) enum Mark {
     Tool(Item),
     Chat(Detector),
-    Agent(&'static str),
+    Agent(SharedString),
     Terminal,
 }
 
 impl Mark {
+    /// The logo of the agent in a session, or a terminal if it has none.
+    pub(super) fn of(agent: Option<&str>, chat: Option<&Detector>) -> Self {
+        match agent.filter(|name| crate::icons::agent_mark(name, 18.).is_some()) {
+            Some(name) => Self::Agent(name.to_owned().into()),
+            None => chat.map_or(Self::Terminal, |chat| Self::Chat(chat.clone())),
+        }
+    }
+
     pub(super) fn icon(&self) -> Div {
+        self.sized(match self {
+            Self::Chat(_) | Self::Agent(_) => 19.,
+            Self::Tool(_) | Self::Terminal => 18.,
+        })
+    }
+
+    pub(super) fn sized(&self, size: f32) -> Div {
         div().flex_none().child(match self {
-            Self::Tool(item) => item.icon(18.),
-            Self::Chat(detector) => detector.mark(19.),
+            Self::Tool(item) => item.icon(size),
+            Self::Chat(detector) => detector.mark(size),
             Self::Agent(name) => {
-                crate::icons::agent_mark(name, 19.).unwrap_or_else(|| crate::icon!("bot", 18.))
+                crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
             }
-            Self::Terminal => crate::icon!("terminal", 18.),
+            Self::Terminal => crate::icon!("terminal", size),
         })
     }
 }
 
 impl Client {
     /// The agent that runs here without Chat.
-    fn terminal_agent(&self) -> Option<&'static str> {
+    pub(super) fn terminal_agent(&self) -> Option<&'static str> {
         self.launched.or(self.recognized)
     }
 
     /// The current folder, or where the session started if nobody told.
-    fn shown_folder(&self) -> Option<String> {
+    pub(super) fn shown_folder(&self) -> Option<String> {
         let known = self.place.clone();
         known.or_else(|| self.view.folder.lock().unwrap().clone())
     }
@@ -99,8 +124,8 @@ impl Client {
     /// What the tooltip of its tab starts with.
     pub(super) fn place_title(&self, title: &str) -> String {
         let folder = self.shown_folder();
-        let home = std::env::home_dir().filter(|_| self.route.host().is_none());
-        let folder = folder.map(|path| short_path(Path::new(&path), home.as_deref()));
+        let local = self.route.host().is_none();
+        let folder = folder.map(|path| shown_path(&path, local));
         let name = self.named.clone().filter(|name| name != title);
         let parts = [name, Some(title.to_owned()), folder];
         parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
@@ -151,7 +176,7 @@ impl Header<'_> {
             Self::Tool(item, _) => Mark::Tool((*item).clone()),
             Self::Terminal(page) => match (&page.chat, page.terminal_agent()) {
                 (Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
-                (None, Some(program)) => Mark::Agent(program),
+                (None, Some(program)) => Mark::Agent(program.into()),
                 (None, None) => Mark::Terminal,
             },
         }
@@ -312,4 +337,26 @@ fn a_session_has_one_name_everywhere() {
         "dev server · Session (PTY) 3 · shop"
     );
     assert_eq!(session_name(3, None, None), "Session (PTY) 3");
+}
+
+#[test]
+fn a_name_ends_with_the_last_folder_of_any_host() {
+    for (path, name) in [
+        ("/home/sam/imezh", "imezh"),
+        ("/home/sam/项目/", "项目"),
+        ("/", "/"),
+        (r"/srv/a\b", r"a\b"),
+        (r"C:\Users\sam\web", "web"),
+        (r"C:\", "C:"),
+    ] {
+        assert_eq!(last_part(path), name);
+    }
+}
+
+#[test]
+fn only_a_path_of_this_computer_starts_at_the_home_folder() {
+    let home = std::env::home_dir().unwrap();
+    let path = home.join("shop").display().to_string();
+    assert!(shown_path(&path, true).starts_with('~'));
+    assert_eq!(shown_path(&path, false), path);
 }

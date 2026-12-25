@@ -49,8 +49,9 @@ def exercise(api, wid):
     x("key", "g", "Up", "Return", "Home", "Down")
     wait("selected grouped row", lambda: count(classic.SELECTED, ROWS) > 2000)
 
-    # The grouped row for PTY 4 uses one digit, leaving room before the actions.
-    def compact_name():
+    # The icon of a terminal, the number and the path. Below them the status and
+    # the process. The text ends before the three buttons of the row.
+    def two_lines():
         image = screen()
         top = next(
             (
@@ -62,15 +63,23 @@ def exercise(api, wid):
         )
         if top is None:
             return False
-        line = image.crop((0, top + 6, 185, top + 22))
+
+        def brightest(left, line, right):
+            area = (left, line, right, line + 16)
+            return image.crop(area).getextrema()[0][1]
+
+        first, second = top + 6, top + 24
         return (
-            line.crop((33, 0, 45, 16)).getextrema()[0][1] > 190
-            and 100 < line.crop((49, 0, 111, 16)).getextrema()[0][1] < 190
-            and line.crop((125, 0, 168, 16)).getextrema()[0][1] < 90
+            brightest(35, first + 8, 52) > 100
+            and brightest(55, first, 66) > 190
+            and 100 < brightest(200, first, 278) < 190
+            and 100 < brightest(56, second, 111) < 190
+            and brightest(135, second, 185) < 90
+            and 100 < brightest(200, second, 278) < 190
             and top
         )
 
-    row = wait("number and muted status on the first line", compact_name)
+    row = wait("number, path, status and process", two_lines)
     capture("session-picker")
     x("mousemove", 84, row + 24, "sleep", 0.3, "mousemove", 88, row + 25)
     wait(

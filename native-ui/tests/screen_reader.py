@@ -303,7 +303,7 @@ def inbox():
 
     def alert():
         rows = [n for n in nodes() if "  ·  Session" in n.get_name()]
-        kind = re.compile(r"(Unread · )?\d\d:\d\d · Message")
+        kind = re.compile(r"(Unread · )?\d\d:\d\d · Message( · .+)?")
         return next((n for n in rows if kind.fullmatch(n.get_description())), None)
 
     def look():

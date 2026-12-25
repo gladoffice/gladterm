@@ -1,9 +1,12 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
 use super::{
-    Access, Action, LaunchOrigin, Placement, Route, Tabs,
+    Access, Action, Client, LaunchOrigin, Placement, Route, Tabs,
     control::{Launch, ask::agent_title},
     launcher::terminal,
+    session_line::About,
+    session_name,
+    titles::Mark,
 };
 use crate::{
     Handoff,
@@ -82,6 +85,8 @@ pub(super) struct Message {
     pub title: String,
     pub text: Option<String>,
     pub urgency: Urgency,
+    /// The session that it names, or that a click leads to.
+    about: Option<About>,
     /// The desktop can still show it.
     system: bool,
 }
@@ -154,6 +159,7 @@ struct Alert {
     id: u64,
     event: Event,
     title: String,
+    about: About,
     state: State,
     read: bool,
 }
@@ -174,6 +180,7 @@ pub(super) struct Note {
     pub read: bool,
     pub source: Source,
     pub title: String,
+    pub about: Option<About>,
     pub text: Text,
 }
 
@@ -258,6 +265,7 @@ impl Activity {
                 id: entry.id,
                 event,
                 title: label(entry).to_owned(),
+                about: About::of(entry),
                 state: event.map_or(State::Exited, |(_, state)| state),
                 read: false,
             });
@@ -286,7 +294,7 @@ pub(super) struct Board {
     visible: bool,
     _job: Task<()>,
 }
-fn label(entry: &Summary) -> &str {
+pub(super) fn label(entry: &Summary) -> &str {
     match entry.agent.as_deref() {
         Some(name) => agent_title(name),
         None => entry.program.as_deref().unwrap_or_else(|| tr("Terminal")),
@@ -664,6 +672,7 @@ impl Tabs {
             read: m.read,
             source: Source::Message(m.number),
             title: m.title.clone(),
+            about: m.about.clone(),
             text: Text::Message {
                 origin: m.origin(),
                 text: m.text.clone(),
@@ -672,13 +681,17 @@ impl Tabs {
         });
         let alerts = self.board.iter().flat_map(|board| {
             board.feed.alerts.iter().map(|a| {
-                let session = self.known_session(&board.instance, a.id, cx);
+                let mut about = a.about.clone();
+                // The user can name a session later.
+                about.name = self.known_name(&board.instance, a.id, cx).or(about.name);
+                let session = session_name(a.id, about.name.as_deref(), about.path.as_deref());
                 Note {
                     number: a.number,
                     time: a.time,
                     read: a.read,
                     source: Source::Session(a.id),
-                    title: format!("{}  ·  {session}", a.title),
+                    title: format!("{}  ·  {session}", about.program),
+                    about: Some(about),
                     text: Text::State(a.state),
                 }
             })
@@ -731,16 +744,21 @@ impl Tabs {
     /// Tell listeners about alerts that are newer than `last`. Those of muted
     /// sessions do not count as unread.
     fn report_alerts(&mut self, last: u64, cx: &mut Context<Self>) {
-        let Some(board) = &mut self.board else {
+        let Some(mut board) = self.board.take() else {
             return;
         };
         for alert in &mut board.feed.alerts {
+            if alert.number > last {
+                alert.about.local = board.local;
+                self.describe(&board.instance, &mut alert.about, cx);
+            }
             alert.read |= self
                 .messages
                 .muted
                 .iter()
                 .any(|(instance, id)| *id == alert.id && *instance == board.instance);
         }
+        self.board = Some(board);
         let board = self.board.as_ref().unwrap();
         let new = board.feed.alerts.iter().filter(|a| a.number > last);
         for alert in new.collect::<Vec<_>>().into_iter().rev() {
@@ -757,6 +775,39 @@ impl Tabs {
         let (_, page) = self.pages.iter().find(|(key, _)| *key == pane)?;
         let page = page.read(cx);
         (page.route.host().is_none()).then(|| (page.view.instance.clone(), page.view.id))
+    }
+
+    /// The session that sent a message, or the one in the pane it leads to.
+    fn message_about(&self, from: &Caller, pane: u64, cx: &App) -> Option<About> {
+        let local = |page: &Client| page.route.host().is_none();
+        let pages = self.pages.iter().map(|(key, page)| (*key, page.read(cx)));
+        let page = pages
+            .filter(|(key, page)| match from.session {
+                Some(id) => local(page) && page.view.id == id,
+                None => *key == pane,
+            })
+            .min_by_key(|(key, _)| *key != pane)
+            .map(|(_, page)| page);
+        let number = page.map(|page| page.view.id).or(from.session)?;
+        let instance = page
+            .map(|page| page.view.instance.as_str())
+            .or(self.primary_instance.as_deref())
+            .unwrap_or_default();
+        let agent = from.agent.as_deref();
+        let mut about = self
+            .summary(instance, number)
+            .map(About::of)
+            .unwrap_or_else(|| About {
+                number,
+                name: None,
+                path: None,
+                local: false,
+                program: agent.map_or_else(|| tr("Terminal"), agent_title).into(),
+                mark: Mark::of(agent, None),
+            });
+        about.local = page.is_none_or(local);
+        self.describe(instance, &mut about, cx);
+        Some(about)
     }
 
     /// Add a message to the Inbox and show it. The error is a sentence for the
@@ -787,6 +838,7 @@ impl Tabs {
             time: events::now(),
             read: muted,
             terminal: self.local_terminal(pane, cx),
+            about: self.message_about(&from, pane, cx),
             from,
             pane,
             title,

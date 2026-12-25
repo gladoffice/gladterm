@@ -7,7 +7,12 @@ use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, tr},
-    tabs::{search_window::memory, session_name, session_title, tip},
+    tabs::{
+        search_window::memory,
+        session_line::{self, line, rest},
+        session_name, session_title, tip,
+        titles::{Mark, shown_path},
+    },
     theme::Theme,
 };
 use gpui::{
@@ -849,17 +854,16 @@ impl Tabs {
         } else {
             format!("PID {}", entry.pid)
         };
-        let mark = entry
-            .agent
-            .as_deref()
-            .and_then(|name| crate::icons::agent_mark(name, 18.))
-            .or_else(|| chat.map(|c| c.harness.mark(18.)));
+        let mark = Mark::of(entry.agent.as_deref(), chat.map(|c| &c.harness.detector));
         let workspace = entry.workspace.as_deref();
         let join = |parts: &[Option<&str>]| {
             let parts: Vec<_> = parts.iter().copied().flatten().collect();
             parts.join("  ·  ")
         };
-        let subtitle = join(&[Some(filter::folder(entry)), Some(&state), workspace]);
+        let path = entry.folder().map_or_else(
+            || tr("Directory unknown").into(),
+            |path| shown_path(path, route.host().is_none()),
+        );
         let directory = filter::directory(entry);
         let description = join(&[
             entry.name.is_some().then_some(session.as_str()),
@@ -868,13 +872,6 @@ impl Tabs {
             Some(&state),
             workspace,
         ]);
-        let id = entry.id.to_string();
-        // A logo already names the program.
-        let note = join(&[
-            entry.name.is_some().then_some(id.as_str()),
-            program.filter(|_| mark.is_none()),
-        ]);
-        let label = entry.name.clone().unwrap_or(id);
         let action = match tab {
             Some(t) if Some(t) == self.current => "Current",
             Some(_) => "Switch",
@@ -892,15 +889,15 @@ impl Tabs {
             instance: list.instance.clone().into(),
             id: entry.id,
             title: title.to_owned(),
-            label,
-            note,
-            subtitle,
+            name: entry.name.clone(),
+            path,
+            state,
             description,
             action,
             status,
             color,
-            mark: mark.zip(program.map(str::to_owned)),
-            named: entry.name.is_some(),
+            mark,
+            program: program.unwrap_or_else(|| tr("Terminal")).to_owned(),
             finished: entry.exit.is_some(),
             can_end: self.can_end(tab, entry, &list.instance, cx),
             draft,
@@ -963,16 +960,16 @@ struct SessionRow {
     instance: SharedString,
     id: u64,
     title: String,
-    label: String,
-    /// The number of a named session and a program without a logo.
-    note: String,
-    subtitle: String,
+    name: Option<String>,
+    path: String,
+    /// The process, or that it has ended.
+    state: String,
     description: String,
     action: &'static str,
     status: &'static str,
     color: u32,
-    mark: Option<(Div, String)>,
-    named: bool,
+    mark: Mark,
+    program: String,
     finished: bool,
     can_end: bool,
     draft: bool,
@@ -997,15 +994,15 @@ impl SessionRow {
             instance,
             id,
             title,
-            label,
-            note,
-            subtitle,
+            name,
+            path,
+            state,
             description,
             action,
             status,
             color,
             mark,
-            named,
+            program,
             draft,
             warning,
             checked,
@@ -1027,6 +1024,18 @@ impl SessionRow {
         if draft {
             spoken = format!("{spoken} · {}", tr("Draft"));
         }
+        let draft_mark = || {
+            div()
+                .flex_none()
+                .text_color(rgb(ui.warning))
+                .child(tr("Draft"))
+        };
+        // The narrow row has no icon that could warn.
+        let muted = if narrow && warning {
+            ui.warning
+        } else {
+            ui.muted
+        };
         div()
             .id(("session-row", id))
             .role(Role::ListItem)
@@ -1074,94 +1083,29 @@ impl SessionRow {
                         }
                     })),
             )
-            .children(mark.map(|(mark, program)| {
-                div()
-                    .id(("session-program", id))
-                    .flex_none()
-                    .child(mark)
-                    .tooltip(tip(program))
-            }))
             .child(
-                div()
-                    .id(("session-name", id))
-                    .min_w_0()
-                    .flex_1()
-                    .line_height(crate::theme::pane_text(cx) + px(4.))
-                    .tooltip(tip(format!("{title}  ·  {detail}")))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .overflow_hidden()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .when(!named, |s| s.flex_none())
-                                    // The name keeps its room before the state.
-                                    .when(named && narrow, |s| {
-                                        s.flex_1().min_w(crate::theme::pane_text(cx) * 5.)
-                                    })
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(label),
-                            )
-                            .when(!(named && narrow), |s| {
-                                s.child(
-                                    div()
-                                        .min_w_0()
-                                        .flex_1()
-                                        .truncate()
-                                        .text_color(rgb(ui.muted))
-                                        .when(!narrow, |s| s.child(note)),
-                                )
-                            })
-                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
-                            .child(
-                                div()
-                                    .text_color(rgb(color))
-                                    .map(|s| {
-                                        if narrow {
-                                            s.min_w_0().truncate()
-                                        } else {
-                                            s.flex_none()
-                                        }
-                                    })
-                                    .child(status),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .text_color(rgb(if narrow && warning {
-                                ui.warning
-                            } else {
-                                ui.muted
-                            }))
-                            .child(crate::icon!("folder", 14.))
-                            .child(div().min_w_0().truncate().child(subtitle))
-                            .when(narrow && draft, |s| {
-                                s.child(
-                                    div()
-                                        .flex_none()
-                                        .text_color(rgb(ui.warning))
-                                        .child(tr("Draft")),
-                                )
-                            }),
+                session_line::logo(&mark)
+                    .id(("session-program", id))
+                    .tooltip(tip(program)),
+            )
+            .child(
+                session_line::lines(
+                    line(
+                        session_line::name(name.as_deref(), id, true, cx),
+                        session_line::path(path).text_color(rgb(muted)),
                     ),
+                    line(
+                        session_line::status((status, color)),
+                        rest(div().min_w_0().truncate().child(state)).text_color(rgb(muted)),
+                    )
+                    .children((draft && narrow).then(draft_mark)),
+                )
+                .id(("session-name", id))
+                .line_height(crate::theme::pane_text(cx) + px(4.))
+                .tooltip(tip(format!("{title}  ·  {detail}"))),
             )
             .when(!narrow, |row| {
-                row.when(draft, |s| {
-                    s.child(
-                        div()
-                            .text_size(crate::theme::pane_text(cx))
-                            .text_color(rgb(ui.warning))
-                            .child(tr("Draft")),
-                    )
-                })
-                .child(
+                row.when(draft, |s| s.child(draft_mark())).child(
                     div()
                         .id(("session-action", id))
                         .flex_none()

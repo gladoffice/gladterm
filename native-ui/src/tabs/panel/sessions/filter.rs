@@ -3,7 +3,7 @@ use super::wire::{Entry, SessionList};
 use crate::{
     i18n::{msg, tr},
     overview::State,
-    tabs::{board::status_label, launcher::acp, titles::last_part},
+    tabs::{board::status_label, launcher::acp},
 };
 use std::{borrow::Cow, collections::BTreeSet};
 
@@ -128,14 +128,6 @@ pub(super) fn directory(entry: &Entry) -> String {
     } else {
         parts.join("  ·  ")
     }
-}
-
-/// The last part of the current folder.
-pub(super) fn folder(entry: &Entry) -> &str {
-    let Some(path) = entry.folder() else {
-        return tr("Directory unknown");
-    };
-    last_part(path)
 }
 
 fn kind(agent: bool) -> &'static str {
@@ -403,22 +395,6 @@ mod tests {
     }
 
     #[test]
-    fn rows_show_the_last_folder_of_any_host() {
-        let [mut entry, ..] = entries();
-        for (path, name) in [
-            ("/home/sam/imezh", "imezh"),
-            ("/home/sam/项目/", "项目"),
-            ("/", "/"),
-            (r"/srv/a\b", r"a\b"),
-            (r"C:\Users\sam\web", "web"),
-            (r"C:\", "C:"),
-        ] {
-            entry.directory = Some(path.into());
-            assert_eq!(folder(&entry), name);
-        }
-    }
-
-    #[test]
     fn a_session_moves_to_the_project_it_is_in() {
         let mut entries = entries();
         let shop = Some(String::from("/work/shop"));
@@ -437,7 +413,6 @@ mod tests {
         assert_eq!(group(2), "/work/notes");
         assert_eq!(group(3), tr("Directory unknown"));
         assert_eq!(f.matching(&entries, "shop"), [0, 1]);
-        assert_eq!(folder(&entries[0]), "src");
         assert_eq!(
             directory(&entries[0]),
             "/work/shop/src  ·  Launch directory: /a"

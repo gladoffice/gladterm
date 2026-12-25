@@ -29,6 +29,7 @@ mod reload;
 mod restart;
 mod scroll_shot;
 mod search_window;
+mod session_line;
 mod settings_window;
 mod surface;
 mod titles;

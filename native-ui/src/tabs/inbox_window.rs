@@ -5,7 +5,10 @@ use super::{
     board::{Note, Notes, Text, status},
     child_window::{self, ChildWindow},
     palette::Bindings,
-    tip, toolbar,
+    session_line::{self, line},
+    tip,
+    titles::{Mark, shown_path},
+    toolbar,
 };
 use crate::{
     button::{button, first_stop, step, stop},
@@ -316,12 +319,10 @@ impl InboxWindow {
         let number = note.number;
         let small = pane_text(cx);
         let time = clock(note.time, SystemTime::now());
-        let title = div()
-            .when(!note.read, |s| s.font_weight(FontWeight::SEMIBOLD))
-            .child(note.title.clone());
         let unread = (!note.read).then(|| tr("Unread").to_owned());
         let mut details: Vec<_> = unread.into_iter().chain([time.clone()]).collect();
-        let (head, lines) = match &note.text {
+        let muted = |text: Div| text.text_size(small).text_color(rgb(ui.muted));
+        let (second, message) = match &note.text {
             Text::State(state) => {
                 let (text, color) = status(*state, ui);
                 let text = match state {
@@ -330,15 +331,7 @@ impl InboxWindow {
                     _ => text,
                 };
                 details.push(text.into());
-                let line = div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(small)
-                    .text_color(rgb(color))
-                    .child(crate::icon!("circle-fill", 7.))
-                    .child(text);
-                (title, vec![line])
+                (session_line::status((text, color)), None)
             }
             Text::Message {
                 origin,
@@ -350,21 +343,46 @@ impl InboxWindow {
                 details.extend(text.clone());
                 // The color of the origin marks an urgent message.
                 let color = if *urgent { ui.warning } else { ui.muted };
-                let head = div()
-                    .text_size(small)
+                let origin = div()
+                    .truncate()
                     .text_color(rgb(color))
                     .child(origin.clone());
-                let text = text.clone().map(|text| {
-                    div()
-                        .whitespace_normal()
-                        .text_size(small)
-                        .text_color(rgb(ui.muted))
-                        .child(text)
-                });
-                let lines = [title.whitespace_normal()].into_iter().chain(text);
-                (head, lines.collect())
+                let title = div()
+                    .whitespace_normal()
+                    .when(!note.read, |s| s.font_weight(FontWeight::SEMIBOLD))
+                    .child(note.title.clone());
+                let text = text
+                    .clone()
+                    .map(|text| muted(div().whitespace_normal()).child(text));
+                (origin, Some(div().child(title).children(text)))
             }
         };
+        let second = second.text_size(small);
+        let time = muted(div().flex_none().ml_auto()).child(time);
+        let about = note.about.as_ref();
+        let path = about.and_then(|about| Some(shown_path(about.path.as_ref()?, about.local)));
+        let lines = match about {
+            Some(about) => {
+                let name = about.name.as_deref();
+                session_line::lines(
+                    line(session_line::name(name, about.number, !note.read, cx), time),
+                    line(
+                        second,
+                        muted(session_line::path(path.clone().unwrap_or_default())),
+                    ),
+                )
+            }
+            // The user sent it to a pane without a terminal.
+            None => div().flex_1().min_w_0().child(line(second, time)),
+        };
+        details.extend(path);
+        let details = details.join(" · ");
+        let (mark, program) = about.map_or((&Mark::Terminal, tr("Terminal")), |about| {
+            (&about.mark, &about.program)
+        });
+        let logo = session_line::logo(mark)
+            .id(("notification-program", number))
+            .tooltip(tip(program.to_owned()));
         // The mark of the title bar. The yellow alone would fade on a light row.
         let edge = match Color(ui.field).is_light() {
             true => 0x8a5300,
@@ -378,7 +396,7 @@ impl InboxWindow {
         });
         let open = button(("open-notification", number), note.title.clone());
         let open = first_stop(open, focus, cx)
-            .aria_description(details.join(" · "))
+            .aria_description(details.clone())
             .flex_1()
             .min_w_0()
             .rounded_md()
@@ -391,16 +409,15 @@ impl InboxWindow {
                     .items_center()
                     .gap_2()
                     .child(dot)
-                    .child(head.flex_1().min_w_0().truncate())
+                    .child(logo)
                     .child(
-                        div()
-                            .flex_none()
-                            .text_size(small)
-                            .text_color(rgb(ui.muted))
-                            .child(time),
+                        lines
+                            .id(("notification-lines", number))
+                            .tooltip(tip(format!("{}  ·  {details}", note.title))),
                     ),
             )
-            .children(lines.into_iter().map(|line| line.pl_4()))
+            // Below the text beside the dot and the logo.
+            .children(message.map(|message| message.pl(px(42.))))
             .on_click(cx.listener(move |inbox, _, _, cx| inbox.open(number, cx)));
         let remove = button(
             ("remove-notification", number),

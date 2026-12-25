@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Σταματά το πρόγραμμα και διαγράφει το ιστορικό τερματικού του για όλους. Μη αποθηκευμένη εργασία μπορεί να χαθεί.",
   "This type of diagram is not supported.": "Αυτό το είδος διαγράμματος δεν υποστηρίζεται.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Αυτή η έκδοση δεν χρησιμοποιεί αυτές τις καταχωρίσεις του settings.json: {}. Παραμένουν στο αρχείο.",
-  "This view can be open only once.": "Αυτή η προβολή μπορεί να ανοίξει μόνο μία φορά.",
   "This view has nothing to save.": "Αυτή η προβολή δεν έχει τίποτα για αποθήκευση.",
   "Tip": "Συμβουλή",
   "Title": "Τίτλος",

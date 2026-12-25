@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Programa bus sustabdyta, o jos terminalo istorija pašalinta visiems naudotojams. Neįrašytas darbas gali būti prarastas.",
   "This type of diagram is not supported.": "Šio tipo diagrama nepalaikoma.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Ši versija nenaudoja šių settings.json įrašų: {}. Jie lieka faile.",
-  "This view can be open only once.": "Šis rodinys gali būti atvertas tik vieną kartą.",
   "This view has nothing to save.": "Šiame rodinyje nėra ko įrašyti.",
   "Tip": "Patarimas",
   "Title": "Pavadinimas (kūrinio)",

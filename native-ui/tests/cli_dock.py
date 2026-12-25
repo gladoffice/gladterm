@@ -103,11 +103,14 @@ def exercise(cli):
     cli.text("dock", "hide", second["name"])
     assert list(views(cli)) == [name] and cli.active() == pane
 
-    assert cli.json("dock", "toggle", "inbox")["place"] == "left"
-    assert cli.json("dock", "toggle", "inbox")["place"] == "closed"
+    assert cli.json("dock", "toggle", "sessions")["place"] == "left"
+    assert cli.json("dock", "toggle", "sessions")["place"] == "closed"
+    # The Inbox left the docks. The error names the command that opens it.
+    for command in ("show", "toggle", "hide"):
+        assert "notification open" in cli.fails(USAGE, "dock", command, "inbox")
     side = cli.json("dock", "sidebar")
     kinds = {v.split(":")[0] for stack in side["stacks"] for v in stack}
-    assert kinds == {"files", "git", "inbox", "sessions"}, side
+    assert kinds == {"files", "git", "sessions"}, side
     git = cli.json("dock", "show", "git", "--focus")
     assert git["visible"] and git["place"] == "left"
     # Files with the keyboard can change its dock, but not leave the keyboard.

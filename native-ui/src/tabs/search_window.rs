@@ -3,27 +3,23 @@
 pub(super) mod memory;
 use super::{
     Tabs,
+    child_window::{self, ChildWindow},
     find::Find,
     input_menu::{Host as _, InputMenu},
     palette::{Bindings, Palette},
-    project,
-    settings_window::centered,
-    toolbar,
+    project, toolbar,
 };
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::tr,
-    platform::{
-        shortcuts::match_step,
-        window::{TitleDrag, with_own_title_bar},
-    },
-    theme::{Preferences, Theme, ui_text},
+    platform::{shortcuts::match_step, window::TitleDrag},
+    theme::Theme,
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
     AnyWindowHandle, App, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, Keystroke,
-    Modifiers, MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
+    Modifiers, MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowHandle, div,
+    prelude::*, px, rgb,
 };
 use memory::Memory;
 use std::{path::PathBuf, rc::Rc, time::Duration};
@@ -224,8 +220,7 @@ impl Section {
 
 pub(super) struct SearchWindow {
     pub(super) main: WindowHandle<Tabs>,
-    /// A copy, because GPUI runs a view's callbacks in the window that drew it
-    /// last. Drawing this window must not read `Tabs` or its panes.
+    /// A copy, see `child_window`.
     pub(super) keys: Rc<Bindings>,
     pub(super) section: Section,
     /// The memory when the section opened, with what changed here since then.
@@ -284,19 +279,10 @@ impl Tabs {
         }
         let main = w.window_handle().downcast::<Tabs>().unwrap();
         let keys = self.keys.clone();
-        let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
-        let desired = size(px(880. + 30. * extra), px(640. + 14. * extra));
-        let bounds = centered(desired, w, cx);
-        let window = cx.open_window(
-            with_own_title_bar(WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                app_id: gladterm_control::app_id().ok().map(Into::into),
-                window_min_size: Some(size(px(680.), px(360.))),
-                kind: WindowKind::Floating,
-                ..Default::default()
-            }),
-            move |w, cx| cx.new(|cx| SearchWindow::new(main, keys, w, cx)),
-        );
+        let options = child_window::options([880., 640.], [30., 14.], [680., 360.], w, cx);
+        let window = cx.open_window(options, move |w, cx| {
+            cx.new(|cx| SearchWindow::new(main, keys, w, cx))
+        });
         cx.spawn_in(w, async move |this, cx| {
             if let Err(error) = window.await {
                 eprintln!("Cannot open the search window. {error:#}");
@@ -669,8 +655,7 @@ impl SearchWindow {
         if self.section.saving() {
             return;
         }
-        w.remove_window();
-        let _ = self.main.update(cx, |_, w, _| w.activate_window());
+        child_window::close(self.main, w, cx);
     }
 
     pub(super) fn choose(&mut self, choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
@@ -818,29 +803,15 @@ impl SearchWindow {
         true
     }
 
-    fn title_bar(&self, w: &Window, cx: &Context<Self>) -> gpui::Stateful<Div> {
-        let theme = *Theme::get(cx);
-        let ui = theme.ui();
+    fn bar(&self, w: &Window, cx: &Context<Self>) -> gpui::Stateful<Div> {
+        let ui = Theme::get(cx).ui();
         let current = self.section.mode();
-        let bar = div()
-            .h(px(crate::BAR))
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_2()
-            .pl_4()
-            .bg(rgb(theme.toolbar.0))
-            .text_color(rgb(theme.toolbar.ink(0xd9e2ef)))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|s, e, w, cx| s.drag.press(e, w, cx)),
-            )
-            .child(
-                crate::icons::search()
-                    .size(px(17.))
-                    .flex_none()
-                    .text_color(rgb(ui.link)),
-            );
+        let bar = Self::title_bar(cx).gap_2().child(
+            crate::icons::search()
+                .size(px(17.))
+                .flex_none()
+                .text_color(rgb(ui.link)),
+        );
         let bar = if let Some(current) = current {
             bar.child(
                 div()
@@ -913,31 +884,23 @@ impl SearchWindow {
     }
 }
 
+impl ChildWindow for SearchWindow {
+    fn drag(&mut self) -> &mut TitleDrag {
+        &mut self.drag
+    }
+}
+
 impl Render for SearchWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ui = Theme::get(cx).ui();
-        let root = div()
-            .size_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .font(crate::fonts::Face::Interface.current(cx))
-            .text_size(ui_text(cx))
-            .line_height(px(22.))
-            .bg(rgb(ui.panel))
-            .text_color(rgb(ui.text))
-            .track_focus(&self.focus);
+        let root = Self::root(&self.focus, cx).line_height(px(22.));
         let root = self
             .with_input_menu(root, cx)
             // Screen readers need a node for the focus of the window.
             .id("search-window")
             .role(gpui::Role::Group)
             .capture_key_down(cx.listener(Self::key))
-            .capture_any_mouse_down(cx.listener(|s, _, _, _| s.on_results = false))
-            .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))
-            .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
-        self.drag.resume(w, cx, |s| &mut s.drag);
+            .capture_any_mouse_down(cx.listener(|s, _, _, _| s.on_results = false));
+        let root = self.follow_drag(root, w, cx);
         let card = div()
             .relative()
             .flex_1()
@@ -951,9 +914,6 @@ impl Render for SearchWindow {
             Section::Project(p) => p.render(card, cx),
             Section::Commands(p) => self.render_palette(p, card, cx),
         };
-        root.child(self.title_bar(w, cx))
-            .child(content)
-            .children(toolbar::window_edges(w, cx))
-            .child(crate::platform::window::hover_end())
+        Self::edges(root.child(self.bar(w, cx)).child(content), w, cx)
     }
 }

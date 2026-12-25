@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "এতে প্রোগ্রামটি থামবে এবং তার টার্মিনাল ইতিহাস সবার জন্য মুছে যাবে। অসংরক্ষিত কাজ হারাতে পারে।",
   "This type of diagram is not supported.": "এই ধরনের ডায়াগ্রাম সমর্থিত নয়।",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "এই সংস্করণ settings.json-এর এই এন্ট্রিগুলো ব্যবহার করে না: {}। এগুলো ফাইলে থেকে যায়।",
-  "This view can be open only once.": "এই ভিউ শুধু একবারই খোলা যায়।",
   "This view has nothing to save.": "এই ভিউতে সংরক্ষণ করার মতো কিছু নেই।",
   "Tip": "পরামর্শ",
   "Title": "শিরোনাম",

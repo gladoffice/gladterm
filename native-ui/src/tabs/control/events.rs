@@ -5,7 +5,6 @@
 use super::{Answer, Order, changes::Change};
 use crate::{
     tabs::{Tabs, docks::Item},
-    views::Kind,
     wire,
 };
 use anyhow::Result;
@@ -55,7 +54,7 @@ struct Pane {
     key: u64,
     /// The local terminal in it.
     session: Option<u64>,
-    /// terminal, files, editor, git, sessions, inbox, plugin or agent.
+    /// terminal, files, editor, git, sessions, plugin or agent.
     kind: &'static str,
     size: Option<(usize, usize)>,
 }
@@ -369,7 +368,7 @@ impl Tabs {
             Pane {
                 key,
                 session: None,
-                kind: kind(item),
+                kind: item.kind(),
                 size: None,
             }
         };
@@ -384,7 +383,7 @@ impl Tabs {
             }
         };
         let docks = self.docks.slots.iter().map(|slot| {
-            let items: Vec<_> = slot.visible().map(kind).collect();
+            let items: Vec<_> = slot.visible().map(Item::kind).collect();
             (items, slot.size)
         });
         Layout {
@@ -395,18 +394,6 @@ impl Tabs {
             zoomed: self.zoomed,
             docks: format!("{:?}", docks.collect::<Vec<_>>()),
         }
-    }
-}
-
-fn kind(item: &Item) -> &'static str {
-    match item {
-        Item::Sessions(_) => "sessions",
-        Item::Inbox => "inbox",
-        Item::Builtin(Kind::Files, _) => "files",
-        Item::Builtin(Kind::Editor, _) => "editor",
-        Item::Builtin(Kind::Git, _) => "git",
-        Item::Plugin(_) => "plugin",
-        Item::Agent(..) => "agent",
     }
 }
 

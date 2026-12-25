@@ -103,7 +103,7 @@ record! {
         pub pane: u64,
         /// Position of its tab, from 1
         pub tab: usize,
-        /// terminal, files, editor, git, sessions, inbox, plugin or agent
+        /// terminal, files, editor, git, sessions, plugin or agent
         pub kind: String,
         /// Number of the terminal session
         pub session: Option<u64>,

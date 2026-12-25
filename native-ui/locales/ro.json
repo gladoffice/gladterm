@@ -1297,7 +1297,6 @@
   "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.": "Se oprește programul și se șterge pentru toată lumea istoricul lui de terminal. Munca nesalvată se poate pierde.",
   "This type of diagram is not supported.": "Acest tip de diagramă nu este acceptat.",
   "This version does not use these entries in settings.json: {}. They stay in the file.": "Această versiune nu folosește aceste intrări din settings.json: {}. Ele rămân în fișier.",
-  "This view can be open only once.": "Această vizualizare poate fi deschisă o singură dată.",
   "This view has nothing to save.": "Această vizualizare nu are nimic de salvat.",
   "Tip": "Sfat",
   "Title": "Titlu",

@@ -145,24 +145,8 @@ impl Group {
     }
 
     pub fn remap(&mut self, ids: &HashMap<u64, u64>) {
-        fn remap_tree(tree: &mut Tile, ids: &HashMap<u64, u64>) {
-            match tree {
-                Tile::Pane(id) => *id = ids[id],
-                Tile::Stack { tabs, selected } => {
-                    for id in tabs {
-                        *id = ids[id];
-                    }
-                    *selected = ids[selected];
-                }
-                Tile::Split { panes, .. } => {
-                    for child in panes.iter_mut() {
-                        remap_tree(child, ids);
-                    }
-                }
-            }
-        }
         self.selected = ids[&self.selected];
-        remap_tree(&mut self.tree, ids);
+        self.tree.remap(ids);
     }
 }
 
@@ -318,6 +302,19 @@ impl Tile {
         *self = tree;
         true
     }
+    pub fn remap(&mut self, ids: &HashMap<u64, u64>) {
+        match self {
+            Self::Pane(id) => *id = ids[id],
+            Self::Stack { tabs, selected } => {
+                for id in tabs {
+                    *id = ids[id];
+                }
+                *selected = ids[selected];
+            }
+            Self::Split { panes, .. } => panes.iter_mut().for_each(|child| child.remap(ids)),
+        }
+    }
+
     pub fn retain(self, ids: &mut HashSet<u64>) -> Option<Self> {
         self.prune(&mut |id| ids.remove(&id))
     }

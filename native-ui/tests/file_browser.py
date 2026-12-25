@@ -308,7 +308,7 @@ class FileBrowser(ProjectDesktop):
     def test_a_click_keeps_files_in_front_of_an_editor_in_the_same_stack(self):
         with self.project_window():
             hover_panes()
-            click(280, 73)  # Editor
+            click(300, 73)  # Editor
             wait("Editor covers Files", lambda: not src_folder())
             click(28, 68)
             wait("Files in front", src_folder)

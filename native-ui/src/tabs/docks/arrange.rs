@@ -15,30 +15,28 @@ pub(in crate::tabs) enum Spot {
     Tab(Option<u64>, Option<(Axis, bool)>),
 }
 
-/// The first part of a name, which is enough if a window has only one.
-fn kind(item: &Item) -> &'static str {
-    match item {
-        Item::Sessions(_) => "sessions",
-        Item::Inbox => "inbox",
-        Item::Builtin(Kind::Files, _) => "files",
-        Item::Builtin(Kind::Editor, _) => "editor",
-        Item::Builtin(Kind::Git, _) => "git",
-        Item::Plugin(_) => "plugin",
-        Item::Agent(..) => "agent",
-    }
-}
-
 impl Item {
     pub(in crate::tabs) fn number(&self) -> Option<u64> {
-        (!matches!(self, Self::Inbox | Self::Plugin(_))).then(|| self.id())
+        (!matches!(self, Self::Plugin(_))).then(|| self.id())
+    }
+
+    /// The first part of a name, which is enough if a window has only one.
+    pub(in crate::tabs) fn kind(&self) -> &'static str {
+        match self {
+            Self::Sessions(_) => "sessions",
+            Self::Builtin(Kind::Files, _) => "files",
+            Self::Builtin(Kind::Editor, _) => "editor",
+            Self::Builtin(Kind::Git, _) => "git",
+            Self::Plugin(_) => "plugin",
+            Self::Agent(..) => "agent",
+        }
     }
 
     /// The name on the command line. The number never moves to another view.
     pub(in crate::tabs) fn name(&self) -> String {
         match self {
-            Self::Inbox => kind(self).into(),
             Self::Plugin(name) => format!("plugin:{name}"),
-            _ => format!("{}:{}", kind(self), self.id()),
+            _ => format!("{}:{}", self.kind(), self.id()),
         }
     }
 }
@@ -147,7 +145,6 @@ impl Tabs {
 
     fn holds_focus(&self, item: &Item, w: &Window, cx: &App) -> bool {
         match item {
-            Item::Inbox => self.inbox_focus.contains_focused(w, cx),
             Item::Sessions(_) => *item == self.session_item() && self.sessions.focus.is_focused(w),
             _ => self.docks.panes.get(item).is_some_and(|pane| {
                 let editor = pane.view.read(cx).editor_focus();
@@ -222,7 +219,7 @@ impl Tabs {
             .filter(|item| !matches!(item, Item::Agent(..)))
             .filter(|item| {
                 item.name() == name
-                    || kind(item) == name
+                    || item.kind() == name
                     || number.is_some() && item.number() == number
             })
             .collect();
@@ -236,6 +233,12 @@ impl Tabs {
             .into());
         }
         found.pop().cloned().ok_or_else(|| {
+            if name == "inbox" {
+                return Failure::usage(
+                    "The Inbox is a window of its own. Open it with gladterm notification open.",
+                )
+                .into();
+            }
             Failure::missing(format!(
                 "No open view {name:?} in this window. See dock list."
             ))
@@ -607,7 +610,6 @@ impl Tabs {
                     "editor" => Item::Builtin(Kind::Editor, 0).fresh(),
                     "git" => Item::Builtin(Kind::Git, 0).fresh(),
                     "sessions" => Item::Sessions(0),
-                    "inbox" => Item::Inbox,
                     _ => return Err(e),
                 })
             }

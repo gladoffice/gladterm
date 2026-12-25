@@ -1616,7 +1616,7 @@
   "Go to permission question": "转到权限请求",
   "Answer an agent with the keyboard. Deny is selected first.": "用键盘答复智能体。默认先选中“拒绝”。",
   "Go to the buttons": "转到按钮",
-  "Move the keyboard to the buttons at the top, and again to those of the pane. The arrow keys and Tab move, Enter presses and Esc returns.": "把键盘移到顶部的按钮，再按一次移到窗格的按钮。方向键和Tab移动，回车键按下按钮，Esc返回。",
+  "Move the keyboard to the buttons at the top, and again to those of the pane. The arrow keys and Tab move, Enter presses and Esc returns.": "把键盘焦点移到顶部的按钮，再按一次移到窗格的按钮。方向键和Tab移动，回车键按下按钮，Esc返回。",
   "No agent is asking for permission.": "没有智能体请求权限。",
   "Add key": "添加按键",
   "Mark prompts and commands in shells": "在Shell中标记提示符和命令",

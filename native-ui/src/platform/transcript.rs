@@ -17,6 +17,7 @@ use anyhow::{Context as _, Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
 use std::{
+    collections::HashMap,
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -430,53 +431,76 @@ fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, Stri
     (!text.trim().is_empty()).then_some((path, text))
 }
 
-/// The tool calls of this process that have no result yet. They include those
-/// that wait for a permission.
-pub(crate) fn pending(group: u32) -> Vec<Call> {
-    Claude::locate(group).map_or_else(Vec::new, |claude| read_pending(&claude.log))
+/// The tool calls without a result in one transcript, as far as it was read.
+#[derive(Default)]
+struct OpenCalls {
+    offset: u64,
+    calls: Vec<Call>,
 }
 
-fn read_pending(log: &Path) -> Vec<Call> {
-    /// Subagents at work at the same time are few.
-    const AGENTS: usize = 16;
-    let mut logs = vec![log.to_owned()];
-    let folder = std::fs::read_dir(log.with_extension("").join("subagents"));
-    let mut agents: Vec<_> = folder
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|e| e == "jsonl"))
-        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .collect();
-    agents.sort();
-    logs.extend(agents.into_iter().rev().take(AGENTS).map(|(_, path)| path));
-    let mut calls = Vec::new();
-    for log in logs {
-        let mut open: Vec<Call> = Vec::new();
-        // Both kinds of rows contain this part.
-        let read = tail(&log, &mut 0, "\"tool_", |row| {
-            let blocks = row["message"]["content"].as_array();
-            for block in blocks.into_iter().flatten() {
-                if block["type"] == "tool_result" {
-                    open.retain(|call| block["tool_use_id"] != call.id.as_str());
-                }
-                if block["type"] == "tool_use"
-                    && let (Some(id), Some(name)) = (block["id"].as_str(), block["name"].as_str())
-                {
-                    open.push(Call {
-                        id: id.to_owned(),
-                        name: name.to_owned(),
-                        input: block["input"].clone(),
-                        folder: row["cwd"].as_str().unwrap_or_default().to_owned(),
-                    });
-                }
-            }
-        });
-        if read.is_ok() {
-            calls.append(&mut open);
-        }
+/// The transcripts of a session and its subagents. Each read continues where
+/// the last one ended, because agents at work write all the time.
+#[derive(Default)]
+pub(crate) struct Pending(HashMap<PathBuf, OpenCalls>);
+
+impl Pending {
+    /// The tool calls of this process that have no result yet. They include
+    /// those that wait for a permission.
+    pub fn read(&mut self, group: u32) -> Vec<Call> {
+        Claude::locate(group).map_or_else(Vec::new, |claude| self.follow(&claude.log))
     }
-    calls
+
+    fn follow(&mut self, log: &Path) -> Vec<Call> {
+        /// Subagents at work at the same time are few.
+        const AGENTS: usize = 16;
+        let mut logs = vec![log.to_owned()];
+        let folder = std::fs::read_dir(log.with_extension("").join("subagents"));
+        let mut agents: Vec<_> = folder
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|e| e == "jsonl"))
+            .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+            .collect();
+        agents.sort();
+        logs.extend(agents.into_iter().rev().take(AGENTS).map(|(_, path)| path));
+        let mut calls = Vec::new();
+        for log in logs {
+            let Ok(len) = std::fs::metadata(&log).map(|info| info.len()) else {
+                continue;
+            };
+            let seen = self.0.entry(log.clone()).or_default();
+            // Results can be in the part that is gone or too long to read.
+            if len.checked_sub(seen.offset).is_none_or(|new| new > WINDOW) {
+                *seen = OpenCalls::default();
+            }
+            let open = &mut seen.calls;
+            // Both kinds of rows contain this part.
+            let read = tail(&log, &mut seen.offset, "\"tool_", |row| {
+                let blocks = row["message"]["content"].as_array();
+                for block in blocks.into_iter().flatten() {
+                    if block["type"] == "tool_result" {
+                        open.retain(|call| block["tool_use_id"] != call.id.as_str());
+                    }
+                    if block["type"] == "tool_use"
+                        && let (Some(id), Some(name)) =
+                            (block["id"].as_str(), block["name"].as_str())
+                    {
+                        open.push(Call {
+                            id: id.to_owned(),
+                            name: name.to_owned(),
+                            input: block["input"].clone(),
+                            folder: row["cwd"].as_str().unwrap_or_default().to_owned(),
+                        });
+                    }
+                }
+            });
+            if read.is_ok() {
+                calls.extend_from_slice(open);
+            }
+        }
+        calls
+    }
 }
 
 fn names_session(name: &str, session: &str) -> bool {
@@ -809,11 +833,24 @@ mod tests {
         write(&log, &["one", "two"], "one");
         write(&agents.join("agent-a.jsonl"), &["three"], "other");
         std::fs::write(agents.join("agent-a.meta.json"), "{}").unwrap();
-        let calls = read_pending(&log);
+        let mut pending = Pending::default();
+        let calls = pending.follow(&log);
         let ids: Vec<_> = calls.iter().map(|call| call.id.as_str()).collect();
         assert_eq!(ids, ["two", "three"]);
         assert_eq!(calls[0].input["command"], "two");
         assert_eq!(calls[0].folder, "/work");
+
+        // Rows that were read are not read again, so nobody misses them.
+        let ids = |calls: Vec<Call>| calls.into_iter().map(|call| call.id).collect::<Vec<_>>();
+        let len = std::fs::metadata(&log).unwrap().len() as usize;
+        let row = serde_json::json!({"message":{"content":[
+            {"type":"tool_use","id":"four","name":"Bash","input":{}}]}});
+        std::fs::write(&log, format!("{}\n{row}\n", "x".repeat(len - 1))).unwrap();
+        assert_eq!(ids(pending.follow(&log)), ["two", "four", "three"]);
+        assert_eq!(ids(Pending::default().follow(&log)), ["four", "three"]);
+        // A shorter file is a new one.
+        write(&log, &["five"], "other");
+        assert_eq!(ids(pending.follow(&log)), ["five", "three"]);
     }
 
     #[test]

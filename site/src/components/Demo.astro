@@ -325,6 +325,7 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
+              <Button icon={RefreshCw} label={t('Refresh')} id="refresh-git" />
             </div>
             <ol class="commits">
               {commits.map(([subject, hash, date], i) => (

@@ -1,5 +1,7 @@
 //! History, commit patches and working changes share a dock and a path selection.
+mod cursor;
 mod source;
+pub(super) use cursor::Cursor;
 pub(crate) use source::GitTarget;
 pub(super) use source::repository;
 
@@ -13,7 +15,8 @@ pub(super) struct Panel {
     blame: Option<Box<source::Attribution>>,
     draft: Option<gpui::Entity<crate::chat_view::Draft>>,
     back: Option<Box<Preview>>,
-    selected: Option<String>,
+    /// The commit that was selected last in the history.
+    selected: Cursor<String>,
     loading: Option<Task<()>>,
     failure: Option<String>,
     pub(super) files: bool,
@@ -48,9 +51,33 @@ impl Panel {
     pub(super) fn clear(&mut self) {
         *self = Self {
             draft: self.draft.take(),
+            selected: std::mem::take(&mut self.selected),
             ..Default::default()
         };
     }
+
+    /// Whether the files of a patch cover it, or there is only its message.
+    pub(super) fn lists_files(&self, doc: &Document) -> bool {
+        let message = |patch: &Patch| !patch.message.is_empty();
+        self.files || doc.rows.is_empty() && doc.patch.as_deref().is_some_and(message)
+    }
+}
+
+/// A row that the keyboard can select, with what a screen reader says.
+pub(super) fn selectable(
+    row: Stateful<Div>,
+    name: impl Into<gpui::SharedString>,
+    selected: bool,
+    ui: UiColors,
+) -> Stateful<Div> {
+    row.role(gpui::Role::ListItem)
+        .aria_label(name)
+        .aria_selected(selected)
+        .when(selected, |row| {
+            row.aria_active_descendant()
+                .bg(rgb(ui.selected))
+                .child(explorer::selection_bar(ui))
+        })
 }
 
 pub(super) fn row_height(font: f32) -> f32 {
@@ -403,12 +430,10 @@ impl Views {
         let tip_text = format!("{}\n{}\n{}", row.text, row.metadata, node.refs)
             .trim_end()
             .to_owned();
-        div()
-            .id(("git-history", index))
-            .role(gpui::Role::ListItem)
-            .aria_label(row.text.clone())
+        let selected = self.git_panel.selected.is(|id| *id == commit);
+        let item = div().id(("git-history", index));
+        selectable(item, row.text.clone(), selected, ui)
             .aria_description(row.metadata.clone())
-            .aria_selected(self.git_panel.selected.as_ref() == Some(&commit))
             .flex()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -417,9 +442,6 @@ impl Views {
             .w_full()
             .items_center()
             .pr_3()
-            .when(self.git_panel.selected.as_ref() == Some(&commit), |item| {
-                item.bg(rgb(ui.selected))
-            })
             .hover(move |s| s.bg(rgb(ui.hover)))
             .child(graph(node, history.columns, ui))
             .child(
@@ -437,10 +459,12 @@ impl Views {
                     )
                     .child(div().truncate().text_color(rgb(ui.muted)).child(metadata)),
             )
-            .on_click(cx.listener(move |views, _, _, cx| {
-                views.git_panel.selected = Some(commit.clone());
-                views.change_git_view(Mode::Commit(commit.clone()), cx);
-            }))
+            .on_click(cx.listener(move |views, _, _, cx| views.open_commit(commit.clone(), cx)))
+    }
+
+    fn open_commit(&mut self, id: String, cx: &mut Context<Self>) {
+        self.git_panel.selected.set(id.clone());
+        self.change_git_view(Mode::Commit(id), cx);
     }
 
     pub(super) fn split_patch(
@@ -536,16 +560,49 @@ impl Views {
             .hover(move |s| s.bg(rgb(ui.hover)))
             .px_1()
             .rounded_sm()
+            .aria_keyshortcuts("F")
+            .tooltip(tip("F"))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(|views, _, _, cx| {
-                views.git_panel.files = !views.git_panel.files;
-                cx.notify();
-            }))
+            .on_click(cx.listener(|views, _, _, cx| views.toggle_files(cx)))
             .child(if self.git_panel.files {
                 tr("Back").to_owned()
             } else {
                 format!("{} ({})", tr("File changes"), patch.files.len())
             })
+    }
+
+    fn toggle_files(&mut self, cx: &mut Context<Self>) {
+        self.git_panel.files = !self.git_panel.files;
+        cx.notify();
+    }
+
+    /// Go to a changed file in the patch.
+    fn open_change(&mut self, index: usize, cx: &mut Context<Self>) {
+        let split = self.git_panel.split;
+        let Some(Load::Ready(Page::Preview(page))) = &mut self.page else {
+            return;
+        };
+        let details = page.details_count();
+        page.file.set(details + index);
+        // A commit without a patch has only its message.
+        let patch = page
+            .doc
+            .patch
+            .as_ref()
+            .filter(|_| !page.doc.rows.is_empty());
+        if let Some(patch) = patch
+            && let Some(change) = patch.files.get(index)
+        {
+            let row = if split {
+                patch.split_index(change.row)
+            } else {
+                change.row
+            };
+            page.scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
+            page.line.set(details + change.row);
+            self.git_panel.files = false;
+        }
+        cx.notify();
     }
 
     pub(super) fn changed_files(
@@ -561,18 +618,16 @@ impl Views {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&page.list)
             .px_2()
-            .py_1();
-        if !patch.message.is_empty() {
-            content = content.child(details(&patch.message, ui).mb_2());
-        }
-        for change in &patch.files {
-            let line = if self.git_panel.split {
-                patch.split_index(change.row)
-            } else {
-                change.row
-            };
-            let scroll = page.scroll.clone();
+            .py_1()
+            .children(details(&patch.message, &page.file, ui));
+        let message = patch.message.len();
+        for (index, change) in patch.files.iter().enumerate() {
+            let selected = page.file.is(|&row| row == message + index);
+            let item = div()
+                .id(("git-file", index))
+                .when(index == 0 && message > 0, |row| row.mt_2());
             let tone = match change.status {
                 'A' => lane_color(2, ui),
                 'D' => ui.error,
@@ -580,57 +635,55 @@ impl Views {
                 _ => ui.link,
             };
             content = content.child(
-                div()
-                    .id(("git-file", line))
-                    .role(gpui::Role::ListItem)
-                    .aria_label(format!("{} {}", change.status, change.path))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .cursor_pointer()
-                    .py_1()
-                    .px_1()
-                    .rounded_sm()
-                    .hover(move |s| s.bg(rgb(ui.hover)))
-                    .tooltip(tip(match &change.previous_path {
-                        Some(old) => format!("{old}\n{}", change.path),
-                        None => change.path.clone(),
-                    }))
-                    .child(div().text_color(rgb(tone)).child(change.status.to_string()))
-                    .when_some(change.previous_path.as_ref(), |row, old| {
-                        row.child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(rgb(ui.muted))
-                                .child(old.clone()),
-                        )
-                        .child(crate::icon!("arrow-right", 14.).text_color(rgb(ui.muted)))
-                    })
-                    .child(
+                selectable(
+                    item,
+                    format!("{} {}", change.status, change.path),
+                    selected,
+                    ui,
+                )
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .py_1()
+                .px_1()
+                .rounded_sm()
+                .hover(move |s| s.bg(rgb(ui.hover)))
+                .tooltip(tip(match &change.previous_path {
+                    Some(old) => format!("{old}\n{}", change.path),
+                    None => change.path.clone(),
+                }))
+                .child(div().text_color(rgb(tone)).child(change.status.to_string()))
+                .when_some(change.previous_path.as_ref(), |row, old| {
+                    row.child(
                         div()
-                            .min_w_0()
                             .flex_1()
+                            .min_w_0()
                             .truncate()
-                            .child(change.path.clone()),
+                            .text_color(rgb(ui.muted))
+                            .child(old.clone()),
                     )
-                    .when_some(change.path_in_project.clone(), |row, path| {
-                        row.child(
-                            browser::tool(Related::LABEL, crate::icon!("bot", 16.), ui).on_click(
-                                cx.listener(move |_, _, _, cx| {
-                                    cx.stop_propagation();
-                                    cx.emit(Related(path.clone()));
-                                }),
-                            ),
-                        )
-                    })
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |views, _, _, cx| {
-                        views.git_panel.files = false;
-                        scroll.scroll_to_item_strict(line, ScrollStrategy::Top);
-                        cx.notify();
-                    })),
+                    .child(crate::icon!("arrow-right", 14.).text_color(rgb(ui.muted)))
+                })
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .child(change.path.clone()),
+                )
+                .when_some(change.path_in_project.clone(), |row, path| {
+                    row.child(
+                        browser::tool(Related::LABEL, crate::icon!("bot", 16.), ui).on_click(
+                            cx.listener(move |_, _, _, cx| {
+                                cx.stop_propagation();
+                                cx.emit(Related(path.clone()));
+                            }),
+                        ),
+                    )
+                })
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_click(cx.listener(move |views, _, _, cx| views.open_change(index, cx))),
             );
         }
         let mut footer = status_bar(ui, cx);
@@ -650,40 +703,67 @@ impl Views {
 
 /// The fields and the message of a commit. A click copies the value of a
 /// field or a line of the message.
-pub(super) fn details(message: &[Row], ui: UiColors) -> Div {
-    let mut fields = true;
-    div()
-        .flex()
-        .flex_col()
-        .children(message.iter().enumerate().map(|(index, row)| {
-            let line = &*row.text;
-            fields &= !line.is_empty();
-            let field = line.split_once(": ").filter(|_| fields);
-            let mut value = row.copy_text();
-            if let Some((label, _)) = field {
-                value.drain(..label.len() + 2);
-            }
-            let text = StyledText::new(if line.is_empty() { " " } else { line }.to_owned());
-            div()
-                .id(("git-detail", index))
-                .w_full()
-                .whitespace_normal()
-                .child(match field {
-                    Some((label, _)) => text
-                        .with_highlights([(0..label.len() + 1, Hsla::from(rgb(ui.muted)).into())]),
-                    None => text,
+pub(super) fn details(
+    message: &[Row],
+    cursor: &Cursor<usize>,
+    ui: UiColors,
+) -> impl Iterator<Item = Stateful<Div>> {
+    let fields = field_count(message);
+    message.iter().enumerate().map(move |(index, row)| {
+        let line = &*row.text;
+        let label = field_label(row, index < fields);
+        let value = copied_value(row, label);
+        let text = StyledText::new(if line.is_empty() { " " } else { line }.to_owned());
+        let item = div()
+            .id(("git-detail", index))
+            .w_full()
+            .whitespace_normal()
+            .child(match label {
+                Some(label) => {
+                    text.with_highlights([(0..label + 1, Hsla::from(rgb(ui.muted)).into())])
+                }
+                None => text,
+            });
+        let selected = cursor.is(|&row| row == index);
+        selectable(item, line.to_owned(), selected, ui).when(!line.is_empty(), |row| {
+            row.cursor_pointer()
+                .rounded_sm()
+                .hover(move |s| s.bg(rgb(ui.hover)))
+                .tooltip(tip(tr("Copy")))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(value.clone()))
                 })
-                .when(!line.is_empty(), |row| {
-                    row.cursor_pointer()
-                        .rounded_sm()
-                        .hover(move |s| s.bg(rgb(ui.hover)))
-                        .tooltip(tip(tr("Copy")))
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(value.clone()))
-                        })
-                })
-        }))
+        })
+    })
+}
+
+/// The first empty line separates the fields from the message.
+fn field_count(message: &[Row]) -> usize {
+    message
+        .iter()
+        .position(|row| row.text.is_empty())
+        .unwrap_or(message.len())
+}
+
+/// The length of the name before the value of a field.
+fn field_label(row: &Row, field: bool) -> Option<usize> {
+    field.then(|| row.text.find(": ")).flatten()
+}
+
+fn copied_value(row: &Row, label: Option<usize>) -> String {
+    let mut value = row.copy_text();
+    if let Some(label) = label {
+        value.drain(..label + 2);
+    }
+    value
+}
+
+/// What a click on a line of the details copies.
+fn detail_value(message: &[Row], index: usize) -> Option<String> {
+    let row = message.get(index).filter(|row| !row.text.is_empty())?;
+    let label = field_label(row, index < field_count(message));
+    Some(copied_value(row, label))
 }
 
 fn reference(refs: &str) -> Option<(String, usize)> {

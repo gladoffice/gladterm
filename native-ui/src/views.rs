@@ -103,7 +103,34 @@ struct Preview {
     scroll: UniformListScrollHandle,
     /// The details of a commit above its patch.
     details: gpui::ScrollHandle,
+    /// The files of a commit, which can cover the patch.
+    list: gpui::ScrollHandle,
     copied: Option<usize>,
+    /// The selected row: first those of the message, then the patch.
+    line: git::Cursor<usize>,
+    /// The same in the list of files.
+    file: git::Cursor<usize>,
+}
+
+impl Preview {
+    fn new(doc: Document, widest: Option<usize>) -> Self {
+        Self {
+            doc,
+            widest,
+            scroll: UniformListScrollHandle::new(),
+            details: Default::default(),
+            list: Default::default(),
+            copied: None,
+            line: Default::default(),
+            file: Default::default(),
+        }
+    }
+
+    /// Rows of the message above the patch.
+    fn details_count(&self) -> usize {
+        let patch = self.doc.patch.as_ref();
+        patch.map_or(0, |patch| patch.message.len())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -484,14 +511,7 @@ impl Views {
                             let edit = views.new_editor(source, doc.inspection, None, cx);
                             Load::Ready(Page::Editor(Box::new(edit)))
                         } else {
-                            let scroll = UniformListScrollHandle::new();
-                            Load::Ready(Page::Preview(Box::new(Preview {
-                                details: Default::default(),
-                                doc,
-                                widest,
-                                scroll,
-                                copied: None,
-                            })))
+                            Load::Ready(Page::Preview(Box::new(Preview::new(doc, widest))))
                         }
                     }
                     Err(error) => Load::Message(error),
@@ -586,21 +606,33 @@ impl Views {
         } else {
             styled(row, light, colors.syntax)
         };
+        let place = page.details_count() + index;
+        let selected = page.line.is(|&line| line == place);
         item.hover(move |s| s.bg(rgb(ui.hover)))
-            .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
+            .map(|item| {
+                if kind != Kind::Git {
+                    return item.when(selected, |s| s.bg(rgb(ui.selected)));
+                }
+                let hunk = !selected && self.in_current_hunk(index, page);
+                git::selectable(item, row.text.clone(), selected, ui)
+                    .when(hunk, |s| s.child(explorer::selection_bar(ui)))
+            })
             .when(split, |s| {
                 s.w_full().overflow_hidden().tooltip(tip(row.text.clone()))
             })
             .child(div().flex_none().child(content))
-            .on_click(cx.listener(move |views, _, _, cx| {
-                if let Some(Load::Ready(Page::Preview(page))) = views.page.as_mut()
-                    && let Some(row) = page.doc.rows.get(index)
-                {
-                    cx.write_to_clipboard(ClipboardItem::new_string(row.copy_text()));
-                    page.copied = Some(index);
-                    cx.notify();
-                }
-            }))
+            .on_click(cx.listener(move |views, _, _, cx| views.copy_line(index, cx)))
+    }
+
+    fn copy_line(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(Load::Ready(Page::Preview(page))) = self.page.as_mut()
+            && let Some(row) = page.doc.rows.get(index)
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(row.copy_text()));
+            page.copied = Some(index);
+            page.line.set(page.details_count() + index);
+            cx.notify();
+        }
     }
 
     fn document(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -643,7 +675,7 @@ impl Views {
             return self.history_list(pane, page, history, ui, cx);
         }
         if let Some(patch) = &doc.patch
-            && (self.git_panel.files || (doc.rows.is_empty() && !patch.message.is_empty()))
+            && self.git_panel.lists_files(doc)
         {
             return self.changed_files(pane, patch, page, ui, cx);
         }
@@ -700,7 +732,7 @@ impl Views {
                 .py_1()
                 .border_b_1()
                 .border_color(rgb(ui.border))
-                .child(git::details(&patch.message, ui))
+                .children(git::details(&patch.message, &page.line, ui))
         }))
         .child(list)
         .children(crate::scrollbar::vertical(&page.scroll, cx))

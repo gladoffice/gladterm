@@ -219,6 +219,12 @@ impl Repo {
         Ok(())
     }
 
+    pub fn conflicts(&self) -> bool {
+        self.items
+            .first()
+            .is_some_and(|item| item.group == Group::Conflicts)
+    }
+
     pub fn patch(&self, index: usize) -> Result<(Document, Option<Hunks>), String> {
         let (text, truncated) = self.diff_text(index)?;
         let doc = patch_document(&self.root, &text, truncated, false);
@@ -325,7 +331,7 @@ impl Repo {
     }
 
     pub fn apply(&self, action: &Action) -> Result<(), String> {
-        if self.items.iter().any(|i| i.group == Group::Conflicts) {
+        if self.conflicts() {
             return Err(unsupported());
         }
         let mut cmd = command(&self.root);
@@ -669,6 +675,15 @@ mod tests {
         let both = first.replace("line 33", "changed");
         fs::write(&file, &both).unwrap();
         let repo = Repo::load(root).unwrap();
+        let (doc, hunks) = repo.patch(0).unwrap();
+        let hunks = hunks.unwrap();
+        let headings: Vec<_> = (0..doc.rows.len())
+            .filter(|&row| doc.rows[row].text.starts_with("@@ "))
+            .collect();
+        assert_eq!(hunks.first(), headings[0]);
+        assert_eq!(hunks.at(headings[0] - 1), None);
+        assert_eq!(hunks.at(headings[1] - 1), Some(headings[0]));
+        assert_eq!(hunks.at(doc.rows.len() - 1), Some(headings[1]));
         let select = hunk(&repo, Group::Changes, 1);
         repo.apply(&select).unwrap();
         assert_eq!(git_at(root, &["show", ":a b.txt"]), last);

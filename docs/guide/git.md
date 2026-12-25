@@ -18,6 +18,24 @@ A file can appear in both **Staged changes** and **Changes**. Select each entry 
 
 If a file or the index changed since you reviewed it, refresh and check the new diff. A failed operation leaves the message available to edit. Use Git in the terminal for merge conflicts, ongoing rebases, signed commits, custom hooks or clean filters. The panel refuses repositories that define hooks in their own Git configuration, and it refuses writes when Git cannot return a complete, unambiguous change list. Nested repositories, linked worktrees inside the project and changed submodules appear dimmed. Stage them in the terminal.
 
+## Use Git with the keyboard
+
+**Ctrl+Shift+G** gives the keyboard to Git. In every list, **↑** and **↓** select a row, **Page Up**, **Page Down**, **Home** and **End** move further, and **Enter** does what a click on the row does.
+
+| List | Keys |
+|---|---|
+| **History** | **Enter** opens the commit. Older commits load as you reach the end. |
+| A commit or another patch | **Enter** copies the line. **←** and **→** go to the previous and next hunk. **F** shows **File changes** or returns to the patch. |
+| **File changes** | **Enter** goes to the file in the patch. **Alt+H** opens its [related conversations](workspace.md#find-related-conversations). |
+| **Source Control** | **Enter** shows the patch of the file. **Space** stages or unstages the file. **Tab** goes to the commit message and back. |
+| A patch in **Source Control** | **Space** stages or unstages the hunk with the selected line. A line at the left edge marks the hunk. |
+| **Branches** | **Enter** asks before it switches to the branch. |
+| **Blame** | **Enter** opens the commit of the line. |
+
+**Alt+Left** returns to the list. **Esc** goes to the terminal. A field with the keyboard keeps its keys.
+
+A refresh keeps the selected commit, file or branch. If that item is gone, nothing is selected and **Enter** and **Space** do nothing until you press an arrow key.
+
 ## Stage part of a file
 
 Select a modified text file in **Changes**. Each block that starts with `@@` is a hunk. Click **Stage hunk** beside the block you want. The list reopens so you can review that part under **Staged changes** and the rest under **Changes**. Choose **Unstage hunk** in the staged patch to take just that block out of the index. Neither action edits the file on disk.

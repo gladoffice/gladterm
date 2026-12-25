@@ -1,11 +1,13 @@
 //! Actions scoped to the displayed patch, branch tip or last committed file.
 use super::*;
-use data::git::source::{Blame, blame};
+use data::git::source::blame;
 
 pub(in crate::views::git) struct Attribution {
     pub(super) path: PathBuf,
     pub(super) data: Load<Blame>,
-    scroll: UniformListScrollHandle,
+    pub(super) scroll: UniformListScrollHandle,
+    /// The selected line, from 0, and its commit.
+    pub(super) selected: Cursor<(usize, String)>,
 }
 
 impl Views {
@@ -15,13 +17,7 @@ impl Views {
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let source = self.git_panel.source.as_ref()?;
-        let hunks = source.hunks.as_ref()?.clone();
-        let index = source.patch?;
-        let repo = source.repo.as_ref()?;
-        if !hunks.contains(row) || repo.items.first()?.group == Group::Conflicts {
-            return None;
-        }
+        let (index, repo, _) = self.hunk(row).filter(|(_, _, first)| *first == row)?;
         let label = if repo.items[index].group == Group::Staged {
             "Unstage hunk"
         } else {
@@ -35,10 +31,58 @@ impl Views {
                 .text_size(crate::theme::pane_text(cx))
                 .on_click(cx.listener(move |v, _, _, cx| {
                     cx.stop_propagation();
-                    v.close_source_patch(cx);
-                    v.apply_git(Action::Hunk(index, hunks.clone(), row), cx);
+                    v.toggle_hunk(row, cx);
                 })),
         )
+    }
+
+    /// The hunk with a row of the open patch, if it can be staged alone: the
+    /// file, its repository and the first row.
+    fn hunk(&self, row: usize) -> Option<(usize, &Repo, usize)> {
+        let source = self.git_panel.source.as_ref()?;
+        let first = source.hunks.as_ref()?.at(row)?;
+        let repo = source.repo.as_deref()?;
+        (!repo.conflicts()).then_some((source.patch?, repo, first))
+    }
+
+    /// The first row of the hunk with the selected line.
+    pub(super) fn current_hunk(&self, page: &Preview) -> Option<usize> {
+        let line = page.line.get()?.checked_sub(page.details_count())?;
+        self.hunk(line).map(|(_, _, first)| first)
+    }
+
+    /// Whether Space would stage or unstage this row.
+    pub(in crate::views) fn in_current_hunk(&self, row: usize, page: &Preview) -> bool {
+        self.current_hunk(page)
+            .is_some_and(|first| self.hunk(row).is_some_and(|hunk| hunk.2 == first))
+    }
+
+    pub(super) fn toggle_hunk(&mut self, row: usize, cx: &mut Context<Self>) {
+        let Some((index, _, first)) = self.hunk(row) else {
+            return;
+        };
+        let source = self.git_panel.source.as_ref();
+        let Some(hunks) = source.and_then(|source| source.hunks.clone()) else {
+            return;
+        };
+        self.close_source_patch(cx);
+        self.apply_git(Action::Hunk(index, hunks, first), cx);
+    }
+
+    /// Ask before switching to another branch.
+    pub(super) fn choose_branch(&mut self, branch: Branch, w: &Window, cx: &mut Context<Self>) {
+        let Some(source) = &mut self.git_panel.source else {
+            return;
+        };
+        source.branch.set(branch.name.clone());
+        let current = source
+            .repo
+            .as_ref()
+            .is_some_and(|r| r.branch == branch.name);
+        if !current {
+            self.branch_dialog(Some(branch), w, cx);
+        }
+        cx.notify();
     }
 
     pub(super) fn open_branches(&mut self, cx: &mut Context<Self>) {
@@ -144,11 +188,10 @@ impl Views {
                     .map(|index| {
                         let branch = branches[index].clone();
                         let active = branch.name == repo.branch;
-                        div()
-                            .id(("git-branch", index))
-                            .role(gpui::Role::ListItem)
-                            .aria_label(branch.name.clone())
-                            .aria_selected(active)
+                        let selected = source.branch.is(|name| *name == branch.name);
+                        let row = div().id(("git-branch", index));
+                        selectable(row, branch.name.clone(), selected, ui)
+                            .when(active, |row| row.aria_toggled(gpui::Toggled::True))
                             .w_full()
                             .flex()
                             .items_center()
@@ -179,7 +222,7 @@ impl Views {
                                         branch.name
                                     )))
                                     .on_click(cx.listener(move |v, _, w, cx| {
-                                        v.branch_dialog(Some(branch.clone()), w, cx)
+                                        v.choose_branch(branch.clone(), w, cx)
                                     }))
                             })
                     })
@@ -203,6 +246,10 @@ impl Views {
     }
 
     pub(in crate::views::git) fn show_blame(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        // Loading the same file again keeps the line.
+        let before = self.git_panel.blame.take();
+        let selected = before.filter(|blame| blame.path == path);
+        let selected = selected.map_or_else(Default::default, |blame| blame.selected);
         self.git_panel.clear();
         self.file_scope = false;
         self.git = Mode::History;
@@ -230,6 +277,7 @@ impl Views {
             path,
             data: Load::Pending { _task: task },
             scroll: UniformListScrollHandle::new(),
+            selected,
         }));
         cx.notify();
     }
@@ -284,10 +332,12 @@ impl Views {
                         let (hash, text) = &data.lines[index];
                         let id = hash.clone();
                         let (by, summary) = data.commits.get(hash).cloned().unwrap_or_default();
-                        div()
-                            .id(("blame", index))
-                            .role(gpui::Role::ListItem)
-                            .aria_label(format!("{} {by}: {text}", index + 1))
+                        let selected = blame
+                            .selected
+                            .is(|(line, commit)| *line == index && commit == hash);
+                        let row = div().id(("blame", index));
+                        let name = format!("{} {by}: {text}", index + 1);
+                        selectable(row, name, selected, ui)
                             .w_full()
                             .flex()
                             .items_center()

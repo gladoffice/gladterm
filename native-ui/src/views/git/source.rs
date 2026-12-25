@@ -1,14 +1,15 @@
 //! Single-file staging and index-only commits alongside the existing patch viewer.
 mod control;
+mod keys;
 mod tools;
-use super::*;
+use super::{cursor::Place, *};
 use crate::{
     chat_view::Draft,
     tabs::dialog::{Dialog, Outcome, Prompt},
 };
 pub(crate) use control::GitTarget;
 pub(in crate::views) use control::repository;
-use data::git::source::{Action, Branch, Group, Hunks, Repo};
+use data::git::source::{Action, Blame, Branch, Group, Hunks, Item, Repo};
 use gpui::{App, Window};
 pub(super) use tools::Attribution;
 
@@ -20,6 +21,10 @@ pub(super) struct Source {
     hunks: Option<Arc<Hunks>>,
     branches: Option<Load<Vec<Branch>>>,
     scroll: UniformListScrollHandle,
+    /// The selected file. The same path can also be in another group.
+    selected: Cursor<(Group, String)>,
+    /// The name of the selected branch.
+    branch: Cursor<String>,
     committed: bool,
     writing: bool,
     stale: bool,
@@ -33,6 +38,12 @@ enum Line {
 
 impl Source {
     fn install(&mut self, repo: Repo) {
+        // The same path in another repository is another file.
+        let same = |old: &Arc<Repo>| old.root == repo.root;
+        if !self.repo.as_ref().is_some_and(same) {
+            self.selected = Cursor::default();
+            self.branch = Cursor::default();
+        }
         self.rows.clear();
         let mut start = 0;
         for files in repo.items.chunk_by(|a, b| a.group == b.group) {
@@ -43,6 +54,25 @@ impl Source {
         }
         self.repo = Some(Arc::new(repo));
     }
+
+    fn select(&mut self, index: usize) {
+        if let Some(item) = self.repo.as_ref().and_then(|repo| repo.items.get(index)) {
+            self.selected.set((item.group, item.path.clone()));
+        }
+    }
+
+    /// Git sorts the paths of each group.
+    fn place(&self, items: &[Item]) -> Option<Place> {
+        self.selected.place(items.len(), |i, (group, path)| {
+            let item = &items[i];
+            (item.group, &item.path).cmp(&(*group, path))
+        })
+    }
+}
+
+/// Whether the list can show the patch of a file.
+fn opens(item: &Item) -> bool {
+    !item.blocked && item.group != Group::Conflicts
 }
 
 impl Panel {
@@ -244,7 +274,8 @@ impl Views {
         cx.notify();
     }
 
-    fn source_patch(&mut self, index: usize, cx: &mut Context<Self>) {
+    /// Show the patch of a file. With `keys`, its first hunk is selected.
+    fn source_patch(&mut self, index: usize, keys: bool, cx: &mut Context<Self>) {
         let Some(source) = &mut self.git_panel.source else {
             return;
         };
@@ -255,6 +286,7 @@ impl Views {
             return;
         }
         source.patch = Some(index);
+        source.select(index);
         self.git_panel.failure = None;
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
@@ -266,14 +298,13 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 let page = match result {
                     Ok((doc, hunks)) => {
+                        let widest = widest_row(&doc.rows);
+                        let mut page = Preview::new(doc, widest);
+                        if keys {
+                            page.line = Cursor::new(hunks.as_ref().map(Hunks::first));
+                        }
                         v.git_panel.source.as_mut().unwrap().hunks = hunks.map(Arc::new);
-                        Load::Ready(Page::Preview(Box::new(Preview {
-                            details: Default::default(),
-                            widest: widest_row(&doc.rows),
-                            doc,
-                            scroll: UniformListScrollHandle::new(),
-                            copied: None,
-                        })))
+                        Load::Ready(Page::Preview(Box::new(page)))
                     }
                     Err(error) => Load::Message(error),
                 };
@@ -415,6 +446,11 @@ impl Views {
         cx.notify();
     }
 
+    fn toggle_file(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.close_source_patch(cx);
+        self.apply_git(Action::Toggle(index), cx);
+    }
+
     pub(super) fn source_bar(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source.as_ref().unwrap();
         let label = source
@@ -449,12 +485,7 @@ impl Views {
         .child(self.git_location(ui, cx))
         .when_some(source.patch, |bar, index| {
             let repo = source.repo.as_ref().unwrap();
-            if repo
-                .items
-                .first()
-                .is_some_and(|item| item.group != Group::Conflicts)
-                && matches!(self.page.as_ref(), Some(Load::Ready(_)))
-            {
+            if !repo.conflicts() && matches!(self.page.as_ref(), Some(Load::Ready(_))) {
                 bar.child(stage_button(index, repo.items[index].group, ui, cx))
             } else {
                 bar
@@ -483,10 +514,7 @@ impl Views {
             return content.child(note(ui, panel.failure.as_deref().unwrap_or(tr("Loading…"))));
         };
         let busy = panel.loading.is_some();
-        let conflicts = repo
-            .items
-            .first()
-            .is_some_and(|i| i.group == Group::Conflicts);
+        let conflicts = repo.conflicts();
         let can_commit =
             !busy && !conflicts && repo.items.first().is_some_and(|i| i.group == Group::Staged);
         content = content.child(
@@ -535,7 +563,9 @@ impl Views {
                                     Group::Untracked => "Untracked files",
                                     Group::Conflicts => "Merge conflicts",
                                 };
-                                row.bg(rgb(ui.panel))
+                                row.role(gpui::Role::Heading)
+                                    .aria_label(format!("{} ({count})", tr(label)))
+                                    .bg(rgb(ui.panel))
                                     .child(tr(label))
                                     .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
                             }
@@ -553,7 +583,11 @@ impl Views {
                                 } else {
                                     path.clone()
                                 };
-                                row.hover(move |s| s.bg(rgb(ui.hover)))
+                                let selected = source
+                                    .selected
+                                    .is(|(group, path)| *group == item.group && *path == item.path);
+                                selectable(row, format!("{} {path}", item.status), selected, ui)
+                                    .hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(hint))
                                     .when(item.blocked, |row| row.opacity(0.5))
                                     .child(
@@ -563,14 +597,11 @@ impl Views {
                                     .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(stage_button(index, item.group, ui, cx))
                                     })
-                                    .when(
-                                        !busy && !item.blocked && item.group != Group::Conflicts,
-                                        |row| {
-                                            row.cursor_pointer().on_click(cx.listener(
-                                                move |v, _, _, cx| v.source_patch(index, cx),
-                                            ))
-                                        },
-                                    )
+                                    .when(!busy && opens(item), |row| {
+                                        row.cursor_pointer().on_click(cx.listener(
+                                            move |v, _, _, cx| v.source_patch(index, false, cx),
+                                        ))
+                                    })
                             }
                         })
                     })
@@ -616,7 +647,34 @@ fn stage_button(index: usize, group: Group, ui: UiColors, cx: &Context<Views>) -
     };
     action.on_click(cx.listener(move |v, _, _, cx| {
         cx.stop_propagation();
-        v.close_source_patch(cx);
-        v.apply_git(Action::Toggle(index), cx);
+        v.toggle_file(index, cx);
     }))
+}
+
+#[test]
+fn a_refresh_keeps_the_selected_file_and_never_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let git = |args: &[&str]| {
+        let run = data::git::git(root).args(args).output().unwrap();
+        assert!(run.status.success(), "{run:?}");
+    };
+    git(&["init", "-q"]);
+    // An uppercase name and a folder sort by their bytes.
+    for name in ["Z", "a", "a.b", "b"] {
+        std::fs::write(root.join(name), "text").unwrap();
+    }
+    let mut source = Source::default();
+    source.install(Repo::load(root).unwrap());
+    let place = |source: &Source| source.place(&source.repo.as_ref().unwrap().items);
+    assert_eq!(place(&source), None);
+    source.select(2);
+    git(&["add", "Z"]);
+    source.install(Repo::load(root).unwrap());
+    assert_eq!(place(&source), Some(Place::At(2)));
+    // The same path in another group is another entry.
+    git(&["add", "a.b"]);
+    source.install(Repo::load(root).unwrap());
+    assert_eq!(place(&source), Some(Place::Gone(3)));
+    assert_eq!(source.repo.as_ref().unwrap().items[3].path, "b");
 }

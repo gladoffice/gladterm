@@ -8,6 +8,10 @@ edition = "2024"
 publish = false
 license = "Apache-2.0"
 
+[package.metadata.cargo-machete]
+# The code calls this crate md5.
+ignored = ["md-5"]
+
 [dependencies]
 base64 = "0.23"
 url = "2"

@@ -30,6 +30,11 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy --no-self-update
           pipx install OpenCC==1.4.1
           pipx install ruff==0.17.7
+          name=cargo-machete-v0.10.1-x86_64-unknown-linux-musl
+          curl -fsSLo machete.tar.gz "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/$name.tar.gz"
+          echo "785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5  machete.tar.gz" | sha256sum --check
+          tar -xzf machete.tar.gz -C "$RUNNER_TEMP" --strip-components=1 "$name/cargo-machete"
+          rm machete.tar.gz
 
       - name: Check formatting, scripts and generated translations
         run: |
@@ -42,6 +47,8 @@ jobs:
           python3 -m unittest tests.test_version tests.test_archive
           python3 scripts/localize.py --check
           python3 scripts/color_study.py --check
+          python3 scripts/unused_texts.py
+          "$RUNNER_TEMP/cargo-machete" .
 
       - uses: ./.github/actions/linux-tools
 

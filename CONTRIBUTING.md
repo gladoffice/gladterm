@@ -104,7 +104,7 @@ Some checks still need a person or a special machine:
 
 The [website workflow](.github/workflows/site.yml) builds the site and runs its Chromium tests after a push that changes the site, the documentation or a README file.
 
-Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
+Run `ruff check .` for Python changes. GitHub also fails on unused Rust dependencies (`cargo machete`) and on translations that no code uses (`python3 scripts/unused_texts.py`). Check feature-specific and build-script use before removing a dependency, and list a wrong report in the `Cargo.toml` of the package. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
 
 Write commits in English. Use three to six lines in the body to explain the change, checks and numerical results. In the pull request, tell reviewers how to try the change and mention any checks you could not run.
 

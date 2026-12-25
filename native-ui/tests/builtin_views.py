@@ -55,7 +55,7 @@ def src_folder(offset=0):
 
 
 def collapse_folders():
-    click(231, 103)
+    click(226, 103)
 
 
 def hex_address():
@@ -78,7 +78,7 @@ def added_row():
     # Locate an actual green '+' line in the rendered patch, not the header.
     image = screen()
     return next(
-        (y + 8 for y in range(678, 835) if image.getpixel((4, y)) == ADDED),
+        (y + 8 for y in range(728, 835) if image.getpixel((4, y)) == ADDED),
         None,
     )
 
@@ -271,23 +271,23 @@ class BuiltinViews(ProjectDesktop):
             wait(
                 "two colored merge rails",
                 lambda: (
-                    count((112, 182, 255), (1, 683, 21, 798)) > 30
-                    and count((209, 161, 255), (22, 708, 37, 798)) > 20
+                    count((112, 182, 255), (1, 733, 21, 836)) > 30
+                    and count((209, 161, 255), (22, 758, 37, 836)) > 20
                 ),
             )
-            click(96, 709)
+            click(96, 759)
             wait("first-parent diff", committed_row)
             head = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-            copy_row(200, 698, head)  # Commit, above the patch
+            copy_row(200, 748, head)  # Commit, above the patch
             x("mousemove", 936, 815, "mousedown", 1)
             x("mousemove", 936, 790, "mousemove", 936, 762, "mouseup", 1)
             x("mousemove", 450, 470)
             wait("patch bar moved the patch", lambda: not added_row())
-            copy_row(200, 698, head)  # The details stayed.
+            copy_row(200, 748, head)  # The details stayed.
             click(65, 852)  # File changes
             wait(
                 "commit message instead of patch",
-                lambda: text_at((6, 687, 95, 716)) and not added_row(),
+                lambda: text_at((6, 737, 95, 766)) and not added_row(),
             )
             x("mousemove", 450, 780, "click", "--repeat", 9, 5)
             click(58, 822)  # src/main.rs, below the details
@@ -299,7 +299,7 @@ class BuiltinViews(ProjectDesktop):
                 return next(
                     (
                         y + 8
-                        for y in range(678, 835)
+                        for y in range(728, 835)
                         if image.getpixel((4, y)) == REMOVED
                         and image.getpixel((640, y)) == ADDED
                     ),
@@ -374,14 +374,15 @@ class BuiltinViews(ProjectDesktop):
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             x("key", "ctrl+shift+g")
-            third = (10, 791, 215, 830)
-            second = (10, 738, 215, 783)
-            wait("three project commits", lambda: text_at(third))
+            first, second = (10, 738, 215, 780), (10, 788, 215, 833)
+            wait("project commits", lambda: text_at(first) and text_at(second))
+            newest = screen().crop(first).tobytes()
             click(245, 658)  # File
             wait(
-                "just two file commits", lambda: not text_at(third) and text_at(second)
+                "the newest commit of the file",
+                lambda: text_at(second) and screen().crop(first).tobytes() != newest,
             )
-            click(96, 709)
+            click(96, 759)
             y = wait("committed patch", committed_row)
             capture_view("builtin-diff")
             copy_row(52, y, "+fn committed() {}")
@@ -396,9 +397,14 @@ class BuiltinViews(ProjectDesktop):
             copy_row(52, added_row(), "+fn working() {}")
             click(30, 658)  # History
             wait(
-                "file commits restored", lambda: not text_at(third) and text_at(second)
+                "file commits restored",
+                lambda: (
+                    count(classic.SELECTED, (8, 647, 62, 668)) > 200
+                    and text_at(second)
+                    and not added_row()
+                ),
             )
-            click(96, 762)
+            click(96, 812)
             copy_row(52, wait("initial patch", committed_row), "+fn initial() {}")
             click(380, 380)
 

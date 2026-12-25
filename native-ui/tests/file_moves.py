@@ -589,7 +589,7 @@ class FileMoves(ProjectDesktop):
 
             choose(1, "cut")  # Cut src/main.rs.
             self.assertEqual(self.source.read_bytes(), original)
-            click(176, 103)  # Root actions.
+            click(200, 103)  # Root actions.
             keys("Up", "Up", "Return")  # Paste.
             moved = Path.cwd() / "main.rs"
             wait("pasted file in root", moved.exists)
@@ -666,7 +666,7 @@ class FileMoves(ProjectDesktop):
             click(92, file_row(1))
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             save(self.source, "fn first() {}")
-            click(176, 103)  # Root actions.
+            click(200, 103)  # Root actions.
             keys("Up", "Up", "Return")  # Paste.
             wait("pasted file in root", moved.exists)
             self.assertEqual(moved.read_text(), "fn first() {}")

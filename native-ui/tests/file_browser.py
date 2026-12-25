@@ -102,7 +102,7 @@ def address(path):
 
 
 def folders():
-    click(104, 143)  # The button before the path.
+    click(28, 143)  # The button before the path.
 
 
 def follow(number):
@@ -540,8 +540,8 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             new = Path.cwd() / "extra.rs"
             new.write_text("fn main() {}")
-            self.assertTrue(text_at((196, 94, 212, 110)), "visible refresh icon")
-            click(204, 103)
+            self.assertTrue(text_at((224, 135, 240, 151)), "visible refresh icon")
+            click(232, 143)
             wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
             copy_path(1, new)
             click(370, 340)
@@ -594,13 +594,13 @@ class FileBrowser(ProjectDesktop):
             address(f" ~/{sibling.relative_to(Path.home())}  ")
             wait("single sibling file", lambda: not file_visible(1))
             copy_path(0, target)
-            click(20, 143)  # Back
+            click(16, 103)  # Back
             wait("src folder", lambda: file_visible(0))
             copy_path(0, Path.cwd() / "src")
-            click(48, 143)  # Forward
+            click(42, 103)  # Forward
             wait("sibling file", lambda: file_visible(0))
             copy_path(0, target)
-            click(76, 143)  # Up
+            click(68, 103)  # Up
             wait("two project folders", lambda: file_visible(1))
             copy_path(0, Path.cwd())
             click(370, 340)
@@ -665,7 +665,7 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
-            click(177, 103)  # Create
+            click(200, 103)  # Create
             keys("Down", "Down", "Return")  # New folder
             paste("../outside")
             keys("Return")

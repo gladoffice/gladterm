@@ -139,6 +139,17 @@ def exercise():
         assert at(moved), "the folder still follows the session"
         assert not any(s["controlled"] for s in api.call("list")["sessions"])
 
+        # A searched folder is a recent one, below All, the terminal, Choose
+        # folder and both sessions. A wrong path is not.
+        kept = home / "kept"
+        kept.mkdir()
+        for folder in (kept, home / "missing"):
+            keys("ctrl+l")
+            paste(str(folder))
+            keys("Return", "sleep", 0.6)
+        choose(6)
+        wait("recent folder", lambda: at(kept))
+
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":

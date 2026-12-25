@@ -7,7 +7,7 @@ import classic
 from builtin_views import text_at
 from cli import FAILED, HOME, main
 from editor import check_draft, keys
-from flow import click, screen, title, wait, x
+from flow import at_rest, click, screen, title, wait, x
 from sessions import close_window
 
 
@@ -141,6 +141,7 @@ def loses_its_field(cli, shown, terminal):
             for view in cli.json("file", "views")["views"]
         ),
     )
+    at_rest()  # The keyboard leaves the filter when the window draws the folder.
     keys("ctrl+shift+w")
     wait("Files closed", lambda: not shown("files"))
     assert sessions(cli) == before
@@ -156,13 +157,13 @@ def asks_for_a_commit_message(cli, shown):
     (repo / "a.txt").write_text("two\n")
     before = sessions(cli)
     cli.json("git", "history", "--directory", repo, "--focus")
-    wait("commit listed", lambda: text_at((49, 685, 95, 716)))
+    wait("commit listed", lambda: text_at((49, 735, 95, 766)))
     click(286, 658)  # Source Control
     wait(
         "message field",
-        lambda: screen().getpixel((180, 706)) == classic.UI["input"],
+        lambda: screen().getpixel((180, 756)) == classic.UI["input"],
     )
-    click(75, 706)
+    click(75, 756)
     x("type", "Draft")
     # Commands never lose it silently, in a dock or in a tab.
     assert "commit message" in cli.fails(FAILED, "window", "close", "--keep")
@@ -177,7 +178,7 @@ def asks_for_a_commit_message(cli, shown):
     assert "commit message" in cli.fails(FAILED, "tab", "close", "--pane", pane)
     cli.json("dock", "move", git, "bottom", "--focus")
     wait("Git back in its dock", lambda: sessions(cli) == before and shown("git"))
-    click(75, 706)
+    click(75, 756)
     here = ("--window", cli.window)
     assert "Commit message" in cli.fails(FAILED, "restart", "window", *here)
     reset = cli.fails(FAILED, "layout", "reset", "--yes", *here)

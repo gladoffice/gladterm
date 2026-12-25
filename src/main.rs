@@ -683,8 +683,12 @@ impl Server {
                     ));
                 }
                 session.control(client, |s| {
+                    // Every agent whose terminal takes a message, not only those
+                    // that a window can follow over SSH.
                     let Some(_guard) = s
-                        .chat_events()
+                        .events
+                        .borrow()
+                        .as_ref()
                         .filter(|events| events.reader == target.program)
                         .and_then(|events| events.lock_current(revision))
                     else {

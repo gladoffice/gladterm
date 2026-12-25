@@ -29,8 +29,8 @@ use std::{
 use tokio::{process::Command, time::timeout};
 
 const PLUGIN: &str = include_str!("plugin.js");
-/// A service that starts for the first time has to unpack itself.
-/// The terminal stays empty until then, so OpenCode does not wait any longer.
+/// The terminal stays empty until the service runs, but not longer than this.
+/// Later the observer finds the service on its own.
 const START: Duration = Duration::from_secs(6);
 /// The interface that we know. Only a new major version may change it.
 const MAJOR: &str = "2.";
@@ -112,38 +112,32 @@ fn opencode(program: &Path) -> Command {
 }
 
 /// Start the service before the TUI does, so that it does not get our variable.
-async fn start_service(program: &Path) -> Result<()> {
+/// `false` means that we do not know this version.
+async fn start_service(program: PathBuf) -> bool {
     let quiet = |args: &[&str]| {
-        let mut cmd = opencode(program);
+        let mut cmd = opencode(&program);
         cmd.args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);
         cmd
     };
+    let Ok(version) = quiet(&["--version"]).output().await else {
+        return true;
+    };
     // To version 1 "service" would be the name of a folder.
-    let version = quiet(&["--version"]).output().await?;
     let version = String::from_utf8_lossy(&version.stdout);
     let number = version.trim().trim_start_matches("opencode").trim_start();
     if !number.trim_start_matches('v').starts_with(MAJOR) {
-        return Err(http::Strange.into());
+        return false;
     }
-    let mut start = quiet(&["service", "start"]);
-    // The service can keep these open, so nobody may wait for their end.
-    let status = start.stdout(Stdio::null()).status().await?;
-    if !status.success() {
-        return Err(NO_SERVICE.into());
-    }
-    Ok(())
-}
-
-/// A cause that means something to the user.
-fn readable(error: Box<dyn std::error::Error>) -> Box<dyn std::error::Error> {
-    if error.is::<http::Strange>() || error.is::<serde_json::Error>() {
-        observer::STRANGE.into()
-    } else {
-        NO_SERVICE.into()
-    }
+    // The service can keep these open, so nobody may wait for their end. If
+    // this fails, the TUI starts the service itself or tells the user why not.
+    let _ = quiet(&["service", "start"])
+        .stdout(Stdio::null())
+        .status()
+        .await;
+    true
 }
 
 /// An observer, and the variable that loads the plugin in a folder of this
@@ -167,9 +161,15 @@ async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Observe
     if !folders.ready() {
         return Err(NO_PLUGINS.into());
     }
-    if connect(&folders).await.is_err() {
-        start_service(program).await.map_err(readable)?;
-        connect(&folders).await.map_err(readable)?;
+    let known = async {
+        // On a slow computer the start goes on while the TUI already runs.
+        connect(&folders).await.is_ok()
+            || tokio::spawn(start_service(program.to_owned()))
+                .await
+                .unwrap_or(true)
+    };
+    if timeout(START, known).await == Ok(false) {
+        return Err(observer::STRANGE.into());
     }
     let plugin = dir.join("opencode");
     let files = fs::create_dir(&plugin).and_then(|()| fs::write(plugin.join("tui.js"), PLUGIN));
@@ -213,10 +213,10 @@ pub async fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<E
     let mut observer = None;
     if let Some(log) = &mut log {
         let prepared = tokio::select! {
-            prepared = timeout(START, prepare(&dir, &program, &args)) => prepared,
+            prepared = prepare(&dir, &program, &args) => prepared,
             _ = hangup.recv() => return Ok(ExitCode::FAILURE),
         };
-        match prepared.unwrap_or_else(|_| Err(NO_SERVICE.into())) {
+        match prepared {
             Ok((ready, content)) => {
                 tui.env(config::VARIABLE, content);
                 observer = Some(ready);

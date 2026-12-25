@@ -93,6 +93,18 @@ fn later(reason: impl Into<String>) -> Result<Attempt, Failure> {
     Ok(Attempt::Later(Failure::denied(reason)))
 }
 
+/// What the helper did with a command. Only a certain refusal may say so,
+/// because a script can repeat it.
+fn accepted(reply: std::io::Result<acp::Reply>) -> Result<(), Failure> {
+    match reply {
+        Ok(acp::Reply::Accepted) => Ok(()),
+        Ok(acp::Reply::Rejected(reason) | acp::Reply::Busy(reason)) => Err(Failure::denied(reason)),
+        Ok(acp::Reply::Unknown) => Err(unknown("no answer in time")),
+        Ok(_) => Err(unknown("unexpected reply")),
+        Err(e) => Err(unknown(&e.to_string())),
+    }
+}
+
 fn unknown(reason: &str) -> Failure {
     Failure::new(
         Code::Unknown,
@@ -462,7 +474,7 @@ impl Recipient {
         let reply = write.map_err(|e| failed(format!("Nothing was sent. {e}")))?;
         match reply.recv().await {
             Ok(Ok(_)) => {}
-            Ok(Err(reason)) if refused_before_writing(&reason) => {
+            Ok(Err(reason)) if refused_before_writing(&reason).is_some() => {
                 return later(
                     "The screen of the agent keeps changing, so nothing was sent. Try again later.",
                 );
@@ -510,12 +522,7 @@ impl Recipient {
         let Some((path, _)) = agent.log(&self.socket) else {
             return later("The agent is still starting.");
         };
-        match wire::acp(&path, helper, &command).await {
-            Ok(acp::Reply::Accepted) => {}
-            Ok(acp::Reply::Rejected(reason)) => return Err(Failure::denied(reason)),
-            Ok(_) => return Err(unknown("unexpected reply")),
-            Err(e) => return Err(unknown(&e.to_string())),
-        }
+        accepted(wire::acp(&path, helper, &command).await)?;
         self.reported(&text, after, 0).await;
         self.show_in_chat(after, text, cx);
         Ok(Attempt::Done(Delivered {
@@ -702,12 +709,8 @@ impl Recipient {
                             turn: log.state.prompts,
                         }
                     };
-                    match wire::acp(&path, helper, &command).await {
-                        Ok(acp::Reply::Accepted) => true,
-                        Ok(acp::Reply::Rejected(reason)) => return Err(Failure::denied(reason)),
-                        Ok(_) => return Err(unknown("unexpected reply")),
-                        Err(e) => return Err(unknown(&e.to_string())),
-                    }
+                    accepted(wire::acp(&path, helper, &command).await)?;
+                    true
                 }
                 (Detector::Native(harness), log) => {
                     if self.view(cx, View::watching)? {
@@ -742,7 +745,7 @@ impl Recipient {
                             .map_err(|e| failed(format!("Nothing was sent. {e}")))?;
                         match reply.recv().await {
                             Ok(Ok(_)) => true,
-                            Ok(Err(reason)) if refused_before_writing(&reason) => false,
+                            Ok(Err(reason)) if refused_before_writing(&reason).is_some() => false,
                             Ok(Err(reason)) => return Err(unknown(&reason)),
                             Err(_) => return Err(unknown("the connection was lost")),
                         }
@@ -778,4 +781,18 @@ impl Recipient {
             Timer::after(Duration::from_millis(200)).await;
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_certain_refusal_allows_a_script_to_repeat() {
+    use acp::Reply;
+    let code = |reply| accepted(reply).map_err(|failure| failure.code);
+    assert!(code(Ok(Reply::Accepted)).is_ok());
+    for reply in [Reply::Rejected("a".into()), Reply::Busy("b".into())] {
+        assert_eq!(code(Ok(reply)), Err(Code::Denied));
+    }
+    assert_eq!(code(Ok(Reply::Unknown)), Err(Code::Unknown));
+    let lost = std::io::ErrorKind::TimedOut.into();
+    assert_eq!(code(Err(lost)), Err(Code::Unknown));
 }

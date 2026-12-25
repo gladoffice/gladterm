@@ -36,13 +36,15 @@ const CHECK_PROMPT: &str = "F6: check the prompt or move to the end of a single 
 
 // These refusals all come before the first byte reaches the program. Any other
 // failure leaves delivery unknown and must never be tried again.
-fn refused_before_writing(reason: &str) -> bool {
-    [
-        PROMPT_CHANGED,
-        CONVERSATION_CHANGED,
-        "screen changed; review the new frame before pasting",
-    ]
-    .contains(&reason)
+// This gives the text for the user.
+fn refused_before_writing(reason: &str) -> Option<&'static str> {
+    match reason {
+        CONVERSATION_CHANGED => Some(CONVERSATION_CHANGED),
+        PROMPT_CHANGED | "screen changed; review the new frame before pasting" => {
+            Some(PROMPT_CHANGED)
+        }
+        _ => None,
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -1246,9 +1248,6 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if Instant::now() >= until {
-            return self.status(PROMPT_CHANGED, cx);
-        }
         let chat = self.chat.as_mut().unwrap();
         chat.sending = true;
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
@@ -1344,7 +1343,7 @@ impl Client {
                             chat.sent.pop_back();
                         }
                         let message = match other {
-                            Ok(acp::Reply::Rejected(message)) => message,
+                            Ok(acp::Reply::Rejected(message) | acp::Reply::Busy(message)) => message,
                             _ if chat.harness.is_opencode() => {
                                 "Delivery unknown. Check the terminal before continuing.".into()
                             }
@@ -1486,6 +1485,9 @@ impl Client {
         // announces permission requests, has to be read up to its end.
         if native.is_some() {
             if matches!(revision, Review::Log(_)) && self.review_changed(revision) {
+                if Instant::now() >= until {
+                    return self.status(CONVERSATION_CHANGED, cx);
+                }
                 return self.send_again(text, intent, session, until, window, cx);
             }
         } else if self.review_changed(revision) {
@@ -1566,9 +1568,14 @@ impl Client {
             let _ = this.update_in(cx, |this, w, cx| {
                 this.unconfirmed |= received.is_err();
                 let chat = this.chat.as_mut().unwrap();
-                if matches!(&received, Ok(Err(reason)) if refused_before_writing(reason)) {
+                if let Ok(Err(reason)) = &received
+                    && let Some(reason) = refused_before_writing(reason)
+                {
                     chat.pending = None;
                     chat.sending = false;
+                    if Instant::now() >= until {
+                        return this.status(reason, cx);
+                    }
                     return this.send_again(text, intent, session, until, w, cx);
                 }
                 if viewport && matches!(received,Ok(Ok(_))) {
@@ -1853,13 +1860,13 @@ pub(crate) mod tests {
 
     #[test]
     fn only_refusals_before_the_write_are_checked_again() {
-        assert!(refused_before_writing(PROMPT_CHANGED));
+        assert!(refused_before_writing(PROMPT_CHANGED).is_some());
         for reason in [
             "Delivery unknown. Check the terminal before continuing.",
             "Foreground application changed. Reopen Chat and check the prompt.",
             "Broken pipe (os error 32)",
         ] {
-            assert!(!refused_before_writing(reason));
+            assert!(refused_before_writing(reason).is_none());
         }
     }
 

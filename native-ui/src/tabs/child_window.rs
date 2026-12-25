@@ -58,7 +58,8 @@ pub(super) fn close(main: WindowHandle<Tabs>, w: &mut Window, cx: &mut App) {
 
 /// A button in the title bar.
 pub(super) fn action(id: &'static str, label: &'static str, cx: &App) -> Stateful<Div> {
-    let ui = Theme::get(cx).ui();
+    let theme = Theme::get(cx);
+    let ui = theme.ui_on(theme.toolbar);
     crate::button::button(id, label)
         .tooltip(toolbar::tip(label))
         .flex()

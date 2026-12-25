@@ -218,7 +218,8 @@ impl Tabs {
     }
 
     pub(super) fn render_notice(&self, notice: &Notice, cx: &Context<Self>) -> impl IntoElement {
-        let ui = Theme::get(cx).ui();
+        let theme = Theme::get(cx);
+        let ui = theme.ui_on(theme.toolbar);
         let action = |label: &'static str| {
             button(label, tr(label))
                 .flex_none()

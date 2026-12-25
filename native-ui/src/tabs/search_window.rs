@@ -804,7 +804,8 @@ impl SearchWindow {
     }
 
     fn bar(&self, w: &Window, cx: &Context<Self>) -> gpui::Stateful<Div> {
-        let ui = Theme::get(cx).ui();
+        let theme = Theme::get(cx);
+        let ui = theme.ui_on(theme.toolbar);
         let current = self.section.mode();
         let bar = Self::title_bar(cx).gap_2().child(
             crate::icons::search()
@@ -853,7 +854,8 @@ impl SearchWindow {
         current: Cmd,
         cx: &Context<Self>,
     ) -> gpui::Stateful<Div> {
-        let ui = Theme::get(cx).ui();
+        let theme = Theme::get(cx);
+        let ui = theme.ui_on(theme.toolbar);
         let active = current == mode;
         let shortcut = self.keys.label(mode);
         div()

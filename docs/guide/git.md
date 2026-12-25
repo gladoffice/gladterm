@@ -34,7 +34,7 @@ If a file or the index changed since you reviewed it, refresh and check the new 
 
 **Alt+Left** returns to the list. **Esc** goes to the terminal. A field with the keyboard keeps its keys.
 
-The first row of every Git view holds its buttons and the branch. The folder and **Refresh** stand below it. A refresh loads what the view shows again. An open patch stays open while its file has changes in that section. The selected commit, file or branch stays selected. If that item is gone, nothing is selected and **Enter** and **Space** do nothing until you press an arrow key.
+The first row of every Git view holds its buttons and the branch. The folder and **Refresh** stand below it. A refresh loads what the view shows again and keeps the side-by-side view. Until it is done, the buttons that stage or unstage are disabled. An open patch stays open while its file has changes in that section. The selected commit, file or branch stays selected. If that item is gone, nothing is selected and **Enter** and **Space** do nothing until you press an arrow key.
 
 ## Stage part of a file
 

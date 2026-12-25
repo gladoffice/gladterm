@@ -291,7 +291,9 @@ impl Views {
         if self.git_panel.source_open() {
             self.reload_source(true, cx);
         } else {
+            let (split, files) = (self.git_panel.split, self.git_panel.files);
             self.git_panel.clear();
+            (self.git_panel.split, self.git_panel.files) = (split, files);
             self.refresh(cx);
         }
     }

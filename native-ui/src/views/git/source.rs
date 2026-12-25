@@ -482,6 +482,10 @@ impl Views {
     }
 
     fn toggle_file(&mut self, index: usize, cx: &mut Context<Self>) {
+        // Keep the patch if the change cannot start yet.
+        if self.git_panel.loading.is_some() {
+            return;
+        }
         self.close_source_patch(cx);
         self.apply_git(Action::Toggle(index), cx);
     }
@@ -520,7 +524,14 @@ impl Views {
         .when_some(source.patch, |bar, index| {
             let repo = source.repo.as_ref().unwrap();
             if !repo.conflicts() && matches!(self.page.as_ref(), Some(Load::Ready(_))) {
-                bar.child(stage_button(index, repo.items[index].group, ui, cx))
+                let enabled = self.git_panel.loading.is_none();
+                bar.child(stage_button(
+                    index,
+                    repo.items[index].group,
+                    enabled,
+                    ui,
+                    cx,
+                ))
             } else {
                 bar
             }
@@ -626,7 +637,7 @@ impl Views {
                                     .child(div().min_w_0().flex_1().truncate().child(path))
                                     .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(crate::button::out_of_reach(|| {
-                                            stage_button(index, item.group, ui, cx)
+                                            stage_button(index, item.group, true, ui, cx)
                                         }))
                                     })
                                     .when(!busy && opens(item), |row| {
@@ -671,16 +682,22 @@ impl Views {
     }
 }
 
-fn stage_button(index: usize, group: Group, ui: UiColors, cx: &Context<Views>) -> Stateful<Div> {
-    let action = if group == Group::Staged {
-        browser::tool("Unstage file", crate::icon!("minus", 16.), ui)
+fn stage_button(
+    index: usize,
+    group: Group,
+    enabled: bool,
+    ui: UiColors,
+    cx: &Context<Views>,
+) -> Stateful<Div> {
+    let (label, icon) = if group == Group::Staged {
+        ("Unstage file", crate::icon!("minus", 16.))
     } else {
-        browser::tool("Stage file", crate::icon!("plus", 16.), ui)
+        ("Stage file", crate::icon!("plus", 16.))
     };
-    action.on_click(cx.listener(move |v, _, _, cx| {
+    browser::tool_if(enabled, label, icon, ui, cx, move |v, cx| {
         cx.stop_propagation();
         v.toggle_file(index, cx);
-    }))
+    })
 }
 
 #[test]

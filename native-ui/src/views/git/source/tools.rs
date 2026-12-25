@@ -29,10 +29,15 @@ impl Views {
                 .mr_2()
                 .font(crate::fonts::Face::Pane.current(cx))
                 .text_size(crate::theme::pane_text(cx))
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    cx.stop_propagation();
-                    v.toggle_hunk(row, cx);
-                })),
+                .map(|button| {
+                    if self.git_panel.loading.is_some() {
+                        return button.opacity(0.5).cursor_default();
+                    }
+                    button.on_click(cx.listener(move |v, _, _, cx| {
+                        cx.stop_propagation();
+                        v.toggle_hunk(row, cx);
+                    }))
+                }),
         )
     }
 
@@ -58,6 +63,9 @@ impl Views {
     }
 
     pub(super) fn toggle_hunk(&mut self, row: usize, cx: &mut Context<Self>) {
+        if self.git_panel.loading.is_some() {
+            return;
+        }
         let Some((index, _, first)) = self.hunk(row) else {
             return;
         };

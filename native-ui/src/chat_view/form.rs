@@ -50,6 +50,7 @@ const PLAN_CHANGED: &str = "The plan changed. Review it again.";
 enum Source {
     Claude(u32),
     Codex(PathBuf),
+    Agy(u32),
 }
 
 impl Source {
@@ -57,6 +58,7 @@ impl Source {
         match self {
             Self::Claude(group) => Records::Claude(transcript::pending(group)),
             Self::Codex(path) => Records::Codex(read_requests(&path).unwrap_or_default()),
+            Self::Agy(group) => Records::Agy(transcript::agy_pending(group)),
         }
     }
 }
@@ -346,6 +348,7 @@ impl Client {
                 let log = self.feed.as_ref()?.local_path()?;
                 Some(Source::Codex(log.with_file_name(REQUESTS)))
             }
+            Harness::Agy if chat.state.permission => Some(Source::Agy(target.group)),
             _ => None,
         }
     }
@@ -400,13 +403,10 @@ impl Client {
         chat.map_or_else(String::new, |chat| chat.harness.title.clone())
     }
 
+    /// A dialog that the screen alone proves.
     fn parse_form(&self) -> Option<Form> {
-        let chat = self.chat.as_ref()?;
-        match chat.harness.detector {
-            Detector::Native(Harness::Claude) => form::parse(&self.frame),
-            Detector::Native(Harness::Agy) => form::agy::parse(&self.frame, &chat.requests),
-            _ => None,
-        }
+        let harness = program(&self.chat.as_ref()?.harness)?;
+        (harness == Harness::Claude).then(|| form::parse(&self.frame))?
     }
 
     fn form(&mut self) -> Option<&mut FormView> {

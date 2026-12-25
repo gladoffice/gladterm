@@ -20,7 +20,7 @@ On Linux, Chat and Terminal show the same conversation of a local Google Antigra
 - **The conversation.** The program locks a file of the conversation it shows. GladTerm looks at the locks of exactly this process and reads the transcript in the same data folder. Chat follows `/new` and `/resume`. Without exactly one lock there is no Chat, and Terminal works as usual. This is so before the first message, and when another terminal has the conversation open.
 - **What appears.** Your messages, answers, tool calls with their command or file, errors and plans. Reasoning stays hidden. Antigravity saves an answer when it is complete, so Chat shows whole answers instead of streaming them. Edits show the file without a diff. On opening, Chat reads up to the last 4 MiB, and it leaves out a single entry larger than that.
 - **Sending.** GladTerm types your message into the empty prompt of an idle Antigravity and checks the screen again right before. During a turn, with a draft in the original prompt, a dialog or an unknown screen, your text stays in Chat. Messages that start with `/` or `!` belong in Terminal.
-- **Dialogs.** The approval of a command or a new file and questions with options open as [forms](#answer-questions-and-permission-requests-in-chat), if the transcript holds exactly the request on the screen. All other dialogs open as the original prompt.
+- **Dialogs.** The approval of a command or a new file and questions with options open as [forms](#answer-questions-and-permission-requests-in-chat), if the transcript holds exactly one matching request. For a permission every character must agree, and the form adds what the dialog leaves out: the folder of a command, and that a new file replaces one that exists by then. A command that leaves the sandbox or stays in the background, and a call with arguments that GladTerm does not know, open as the original prompt, like all other dialogs.
 
 The state comes from the program's own [OSC 7501 report](#status-of-agents-without-events). GladTerm was developed with the screens of version 1.6.4. On macOS and Windows no simple way tells which conversation a process holds, so `agy` has no Chat for its terminal there. A conversation [over ACP](acp-agents.md) is a separate one on every system.
 
@@ -167,6 +167,7 @@ GladTerm reads the form from the live screen and accepts only layouts it knows, 
 - A dialog that does not fit in the terminal, and text that was typed before Chat saw the dialog
 - Permission requests and plans over SSH, and every form of Codex over SSH
 - In Claude Code, an edit of several places that are not all visible, an MCP tool with a shortened description, and a command that leaves the sandbox
+- In Antigravity, a command that leaves the sandbox, a file with tabs, two equal requests at once and arguments that GladTerm does not know
 - In Codex, a command with tabs or an unusual shell, which its dialog does not name, access to a single host, changes of more than 500 lines, an MCP tool with more than three arguments, a form of an MCP server and the question whether to submit without all answers
 
 **Original prompt** in the header opens the dialog itself at any time.
@@ -302,7 +303,7 @@ sid=$(./gladterm claude --cd ~/project --detach)
 ```
 
 1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `command claude` directly skips these hooks.
-2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Return to the original screen for approvals and cancellation.
+2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. While it is collapsed, typed text goes nowhere, and the status bar says how to open it. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Return to the original screen for approvals and cancellation.
 3. Choose **Keep running** when closing the window, then reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
 ### Native commands in Chat

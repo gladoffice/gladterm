@@ -1,12 +1,15 @@
 //! Read a dialog of Antigravity. A form appears only if the dialog on
 //! the screen asks about a call that waits in the transcript, so it can show
 //! the full request. Layouts that nobody saw stay in the original prompt.
-use super::{Choice, Form, Kind, Line, choice, join, same_text};
-use crate::{
-    chat_view::check_paste,
-    platform::transcript::{Question, Request},
-    wire::Frame,
+use super::{
+    Action, Body, Change, Choice, Form, Kind, Line, Request, choice,
+    claude::Call,
+    exact::{holds, torn, visible, visible_command},
+    join, same_text,
 };
+use crate::{i18n::tr, wire::Frame};
+use serde_json::Value;
+use std::path::Path;
 
 /// Starts every option that also allows later calls.
 const ALWAYS: &str = "Yes, and always allow ";
@@ -14,7 +17,99 @@ const ALWAYS: &str = "Yes, and always allow ";
 /// only the row below the options.
 const WRITE_IN: &str = "Write-in...";
 
-pub fn parse(f: &Frame, requests: &[Request]) -> Option<Form> {
+/// What the transcript says about a call that a dialog can ask about.
+enum Asked<'a> {
+    Command {
+        command: &'a str,
+        folder: &'a str,
+    },
+    Create {
+        path: &'a str,
+        content: &'a str,
+        overwrites: bool,
+    },
+    Questions(Vec<Question<'a>>),
+}
+
+struct Question<'a> {
+    text: &'a str,
+    options: Vec<&'a str>,
+    several: bool,
+}
+
+/// None if anything in the call could change what the user allows and would
+/// not be in the form.
+fn asked(call: &Call) -> Option<Asked<'_>> {
+    let args = call.input.as_object()?;
+    // Descriptions for the user, and waits of the model.
+    const HARMLESS: [&str; 6] = [
+        "explanation",
+        "toolAction",
+        "toolSummary",
+        "waitForPreviousTools",
+        "WaitMsBeforeAsync",
+        "NotificationTimeoutSeconds",
+    ];
+    let known = |shown: &[&str], off: &[&str]| {
+        args.iter().all(|(key, value)| {
+            let key = key.as_str();
+            shown.contains(&key)
+                || HARMLESS.contains(&key)
+                // Such an option of the tool counts only when it is on.
+                || off.contains(&key) && (value.is_null() || *value == false)
+        })
+    };
+    let text = |key: &str| args.get(key)?.as_str();
+    match call.name.as_str() {
+        "run_command" if known(&["CommandLine", "Cwd"], &["IsDaemon", "BypassSandbox"]) => {
+            let folder = match args.get("Cwd") {
+                None => call.folder.as_str(),
+                Some(folder) => folder.as_str()?,
+            };
+            let command = text("CommandLine")?;
+            (Path::new(folder).is_absolute() && visible(folder) && visible_command(command))
+                .then_some(Asked::Command { command, folder })
+        }
+        "write_file"
+            if known(
+                &["Path", "Content", "Overwrite", "ArtifactMetadata"],
+                &["Append"],
+            ) =>
+        {
+            // Other metadata belongs to a plan.
+            let metadata = args.get("ArtifactMetadata");
+            let plain = metadata.is_none_or(|data| data.as_object().is_some_and(|o| o.is_empty()));
+            let overwrites = args.get("Overwrite").map_or(Some(false), Value::as_bool)?;
+            let (path, content) = (text("Path")?, text("Content")?);
+            (plain && visible(path) && visible(content)).then_some(Asked::Create {
+                path,
+                content,
+                overwrites,
+            })
+        }
+        "ask_question" if known(&["questions"], &[]) => {
+            let questions = args.get("questions")?.as_array()?.iter().map(|question| {
+                const KEYS: [&str; 3] = ["question", "options", "is_multi_select"];
+                let fields = question.as_object()?;
+                let text = question["question"].as_str()?;
+                let options = question["options"].as_array()?.iter().map(Value::as_str);
+                let options: Vec<_> = options.collect::<Option<_>>()?;
+                let known = fields.keys().all(|key| KEYS.contains(&key.as_str()))
+                    && visible(text)
+                    && options.iter().all(|option| visible(option));
+                known.then_some(Question {
+                    text,
+                    options,
+                    several: question["is_multi_select"] == true,
+                })
+            });
+            questions.collect::<Option<_>>().map(Asked::Questions)
+        }
+        _ => None,
+    }
+}
+
+pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     if f.exit.is_some() || f.offset != 0 {
         return None;
     }
@@ -41,21 +136,62 @@ pub fn parse(f: &Frame, requests: &[Request]) -> Option<Form> {
     if name.indent != 0 || !first.blank() || keys.iter().any(|line| line.indent != 2) {
         return None;
     }
-    let mut found = requests
-        .iter()
-        .filter_map(|request| match (name.text.as_str(), request) {
-            ("Command", Request::Command(command)) => run(rows, &hints, command),
-            ("Create file", Request::Create { path, content }) => {
-                create(rows, &hints, path, content)
+    let (above, labels, cursor) = options(rows, f.cols)?;
+    let tool = match name.text.as_str() {
+        "Command" => "run_command",
+        "Create file" => "write_file",
+        "Question" => "ask_question",
+        _ => return None,
+    };
+    // The dialog could mean a call that asks for more than it shows.
+    let calls = calls.iter().filter(|call| call.name == tool);
+    let calls: Vec<_> = calls
+        .map(|call| Some((call, asked(call)?)))
+        .collect::<Option<_>>()?;
+    let mut found = calls.into_iter().filter_map(|(call, asked)| {
+        let mut request = Request {
+            id: call.id.clone(),
+            about: Vec::new(),
+            folder: String::new(),
+            body: Body::Question,
+            notes: Vec::new(),
+        };
+        let mut form = match asked {
+            Asked::Command { command, folder } => {
+                request.folder = folder.to_owned();
+                request.body = Body::Text(command.trim_end().to_owned());
+                run(above, &labels, &hints, command)?
             }
-            ("Question", Request::Ask(questions)) => ask(rows, &hints, questions),
-            _ => None,
-        });
-    found.next()
+            Asked::Create {
+                path,
+                content,
+                overwrites,
+            } => {
+                request.body = Body::Changes(vec![Change {
+                    path: path.to_owned(),
+                    action: Action::Add,
+                    lines: content.lines().map(|line| format!("+{line}")).collect(),
+                }]);
+                if overwrites {
+                    request
+                        .notes
+                        .push(tr("If the file exists by then, it is replaced.").into());
+                }
+                create(above, &labels, &hints, path, content)?
+            }
+            Asked::Questions(questions) => ask(above, &labels, &hints, &questions)?,
+        };
+        form.cursor = cursor;
+        form.request = Some(request);
+        Some(form)
+    });
+    let form = found.next()?;
+    // The screen does not say which of two equal calls it means.
+    found.next().is_none().then_some(form)
 }
 
 /// The numbered options at the end, and the row of the arrow.
-fn options<'a>(rows: &'a [Line<'a>]) -> Option<(&'a [Line<'a>], Vec<String>, usize)> {
+fn options<'a>(rows: &'a [Line<'a>], cols: usize) -> Option<(&'a [Line<'a>], Vec<String>, usize)> {
     let number = |line: &Line, n: usize| {
         let text = line.text.strip_prefix(['>', ' '])?;
         text.strip_prefix(&format!(" {n}. ")).map(str::to_owned)
@@ -65,7 +201,7 @@ fn options<'a>(rows: &'a [Line<'a>]) -> Option<(&'a [Line<'a>], Vec<String>, usi
         .rposition(|line| line.indent < 3 && number(line, 1).is_some())?;
     let mut list: Vec<String> = Vec::new();
     let mut arrow = None;
-    for line in &rows[start..] {
+    for (i, line) in rows.iter().enumerate().skip(start) {
         if line.blank() {
             return None;
         }
@@ -75,45 +211,49 @@ fn options<'a>(rows: &'a [Line<'a>]) -> Option<(&'a [Line<'a>], Vec<String>, usi
         match number(line, list.len() + 1) {
             Some(label) => list.push(label),
             // A narrow window wraps a long option.
-            None if line.indent > 2 => join(list.last_mut()?, line.body()),
+            None if line.indent > 2 && !torn(&rows[i - 1], line.body(), cols.saturating_sub(8)) => {
+                join(list.last_mut()?, line.body())
+            }
             None => return None,
         }
     }
     Some((&rows[..start], list, arrow?))
 }
 
-fn permission(title: &str, question: String, labels: Vec<String>, cursor: usize) -> Option<Form> {
-    // Never offer more than the dialog, and nothing that cannot be read.
-    check_paste(&question, true).ok()?;
-    let options = labels.into_iter().map(|label| Choice {
+fn permission(title: &str, question: &str, labels: &[String]) -> Option<Form> {
+    let options = labels.iter().map(|label| Choice {
         lasting: label.starts_with(ALWAYS),
         ..choice(label)
     });
-    Some(Form {
+    labels.iter().all(|label| visible(label)).then(|| Form {
         title: title.to_owned(),
-        question,
+        question: question.to_owned(),
         options: options.collect(),
-        cursor,
         kind: Kind::Permission,
         ..Form::default()
     })
 }
 
-fn run(rows: &[Line], hints: &str, command: &str) -> Option<Form> {
-    if hints != "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command" {
-        return None;
-    }
-    let (above, labels, cursor) = options(rows)?;
+fn run(above: &[Line], labels: &[String], hints: &str, command: &str) -> Option<Form> {
+    const ASKS: &str = "Run this command?";
+    const INDENT: usize = 3;
     let [head, shown @ .., gap, ask] = above else {
         return None;
     };
-    let text: Vec<_> = shown.iter().map(Line::body).collect();
-    let known = head.text == "Requesting permission for:"
-        && shown.iter().all(|line| line.blank() || line.indent >= 3)
-        && gap.blank()
-        && ask.text == "Run this command?"
-        && same_text(&text.join("\n"), command);
-    let [yes, always @ .., no] = &labels[..] else {
+    let indented = |line: &Line| line.blank() || line.indent >= INDENT;
+    if hints != "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command"
+        || head.text != "Requesting permission for:"
+        || !shown.iter().all(indented)
+        || !gap.blank()
+        || ask.text != ASKS
+    {
+        return None;
+    }
+    let text: Vec<_> = shown
+        .iter()
+        .map(|line| line.text.get(INDENT..).unwrap_or_default())
+        .collect();
+    let [yes, always @ .., no] = labels else {
         return None;
     };
     // Each of these must be complete, as it says what is allowed from now on.
@@ -121,58 +261,50 @@ fn run(rows: &[Line], hints: &str, command: &str) -> Option<Form> {
         label.starts_with(ALWAYS)
             && (label.ends_with('\'') || label.ends_with("' (Persist to settings.json)"))
     };
-    let known =
-        known && yes == "Yes, run command" && no == "No, cancel" && always.iter().all(complete);
-    if !known {
-        return None;
-    }
-    permission("Command", command.trim_end().to_owned(), labels, cursor)
+    let known = holds(&text, command)
+        && yes == "Yes, run command"
+        && no == "No, cancel"
+        && always.iter().all(complete);
+    known.then(|| permission("Command", ASKS, labels))?
 }
 
-fn create(rows: &[Line], hints: &str, path: &str, content: &str) -> Option<Form> {
-    if hints != "↑/↓ Navigate · f full diff" {
-        return None;
-    }
-    let (above, labels, cursor) = options(rows)?;
+fn create(
+    above: &[Line],
+    labels: &[String],
+    hints: &str,
+    path: &str,
+    content: &str,
+) -> Option<Form> {
+    const ASKS: &str = "Allow creation of this file?";
     let [head, shown @ .., gap, ask] = above else {
         return None;
     };
     let lines: Vec<_> = content.lines().collect();
-    let text = |line: &Line, i: usize| {
-        let rest = line.body().strip_prefix(&(i + 1).to_string())?;
-        Some(rest.trim_start().strip_prefix('+')?.trim().to_owned())
-    };
     // A cut or wrapped line would hide a part of the file.
-    let same = shown.len() == lines.len()
-        && shown
-            .iter()
-            .zip(&lines)
-            .enumerate()
-            .all(|(i, (line, wanted))| text(line, i).as_deref() == Some(wanted.trim()));
-    let known = head.text == format!("{path}  +{}", lines.len())
-        && same
+    let same = |(i, (line, wanted)): (usize, (&Line, &&str))| {
+        let text = line.body().strip_prefix(&(i + 1).to_string());
+        let text = text.and_then(|text| text.strip_prefix("  +"));
+        let wanted = wanted.trim_end();
+        text.is_some_and(|text| match text.strip_prefix("  ") {
+            Some(text) => text == wanted,
+            None => text.is_empty() && wanted.is_empty(),
+        })
+    };
+    let known = hints == "↑/↓ Navigate · f full diff"
+        && head.text == format!("{path}  +{}", lines.len())
+        && shown.len() == lines.len()
+        && shown.iter().zip(&lines).enumerate().all(same)
         && gap.blank()
-        && ask.text == "Allow creation of this file?"
+        && ask.text == ASKS
         && labels == ["Yes, allow creation", "No, deny creation"];
-    if !known {
-        return None;
-    }
-    // Tabs would be refused as controls, and the terminal shows spaces too.
-    let content = content.trim_end().replace('\t', "    ");
-    permission(
-        "Create file",
-        format!("{path}\n\n{content}"),
-        labels,
-        cursor,
-    )
+    known.then(|| permission("Create file", ASKS, labels))?
 }
 
-fn ask(rows: &[Line], hints: &str, questions: &[Question]) -> Option<Form> {
-    let (above, mut labels, cursor) = options(rows)?;
-    let [shown @ .., gap] = above else {
+fn ask(above: &[Line], labels: &[String], hints: &str, questions: &[Question]) -> Option<Form> {
+    let ([shown @ .., gap], [labels @ .., last]) = (above, labels) else {
         return None;
     };
-    if !gap.blank() || labels.pop()? != WRITE_IN || shown.iter().any(|line| line.indent != 0) {
+    if !gap.blank() || last != WRITE_IN || shown.iter().any(|line| line.indent != 0) {
         return None;
     }
     let mut text = String::new();
@@ -219,19 +351,18 @@ fn ask(rows: &[Line], hints: &str, questions: &[Question]) -> Option<Form> {
             return None;
         }
         form.options.push(Choice {
-            label: wanted.clone(),
+            label: (*wanted).to_owned(),
             checked,
             ..Choice::default()
         });
     }
-    if form.options.is_empty() || !same_text(text, &question.text) {
+    if form.options.is_empty() || !same_text(text, question.text) {
         return None;
     }
     if count > 1 {
         form.title = place.to_owned();
     }
-    form.question.clone_from(&question.text);
-    form.cursor = cursor;
+    form.question = question.text.to_owned();
     Some(form)
 }
 
@@ -239,6 +370,7 @@ fn ask(rows: &[Line], hints: &str, questions: &[Question]) -> Option<Form> {
 pub(in crate::chat) mod tests {
     use super::super::tests::frame;
     use super::*;
+    use serde_json::json;
 
     const STATUS: &str = "\
 esc to cancel                                             Model · low · 1 needs you
@@ -267,7 +399,7 @@ Create file
 
 /work/a.txt  +2
   1  +  one
-  2  +  two
+  2  +    two
 
 Allow creation of this file?
 > 1. Yes, allow creation
@@ -300,27 +432,47 @@ Question 2/2: Which colors?
   ↑/↓ Navigate · ← Back · space Toggle · enter Submit All · esc Skip
 ";
 
-    fn requests() -> Vec<Request> {
-        let question = |text: &str, options: [&str; 2], several| Question {
-            text: text.into(),
-            options: options.map(str::to_owned).into(),
-            several,
-        };
+    fn call(id: &str, name: &str, input: Value) -> Call {
+        Call {
+            id: id.into(),
+            name: name.into(),
+            input,
+            folder: "/work".into(),
+        }
+    }
+
+    fn command(input: Value) -> Call {
+        call("c", "run_command", input)
+    }
+
+    fn calls() -> Vec<Call> {
         vec![
-            Request::Command("wc -c a.txt".into()),
-            Request::Create {
-                path: "/work/a.txt".into(),
-                content: "one\ntwo\n".into(),
-            },
-            Request::Ask(vec![
-                question("Which fruit?", ["Apple", "Pear"], false),
-                question("Which colors?", ["Red", "Green"], true),
-            ]),
+            command(
+                json!({"CommandLine":"wc -c a.txt", "WaitMsBeforeAsync":5000,
+                "toolSummary":"Count bytes"}),
+            ),
+            call(
+                "w",
+                "write_file",
+                json!({"Path":"/work/a.txt", "Content":"one\n  two\n", "Overwrite":true,
+                    "ArtifactMetadata":{}}),
+            ),
+            call(
+                "q",
+                "ask_question",
+                json!({"questions":[
+                    {"question":"Which fruit?", "options":["Apple", "Pear"], "is_multi_select":false},
+                    {"question":"Which colors?", "options":["Red", "Green"], "is_multi_select":true}]}),
+            ),
         ]
     }
 
+    fn ask_about(cols: usize, text: &str, calls: &[Call]) -> Option<Form> {
+        parse(&frame(cols, &format!("{text}{STATUS}")), calls)
+    }
+
     fn read(cols: usize, text: &str) -> Option<Form> {
-        parse(&frame(cols, &format!("{text}{STATUS}")), &requests())
+        ask_about(cols, text, &calls())
     }
 
     pub fn form(text: &str) -> Form {
@@ -335,7 +487,12 @@ Question 2/2: Which colors?
     fn a_command_shows_the_request_and_marks_what_lasts() {
         let form = form(COMMAND);
         assert_eq!((form.kind, form.cursor), (Kind::Permission, 0));
-        assert_eq!(form.question, "wc -c a.txt");
+        let request = form.request.as_ref().unwrap();
+        assert_eq!(request.body, Body::Text("wc -c a.txt".into()));
+        assert_eq!(
+            (request.id.as_str(), request.folder.as_str()),
+            ("c", "/work")
+        );
         let warns: Vec<_> = form.options.iter().map(Choice::warns).collect();
         assert_eq!(warns, [false, true, true, false]);
         assert_eq!((form.text_row(), form.start(None)), (None, 0));
@@ -347,12 +504,16 @@ Question 2/2: Which colors?
         refused(&COMMAND.replace("   wc -c a.txt", "   rm a.txt"));
         refused(&COMMAND.replace("   wc -c a.txt", "   wc -c a.t…"));
         refused(&CREATE.replace("/work/a.txt", "/work/b.txt"));
-        refused(&CREATE.replace("+  two", "+  three"));
-        refused(&CREATE.replace("  2  +  two\n", ""));
+        refused(&CREATE.replace("+    two", "+    three"));
+        refused(&CREATE.replace("  2  +    two\n", ""));
         refused(&FRUIT.replace("Pear", "Plum"));
         refused(&FRUIT.replace("1/2", "2/2"));
         refused(&COLORS.replace("[ ] ", ""));
-        assert_eq!(parse(&frame(100, &format!("{COMMAND}{STATUS}")), &[]), None);
+        // Spaces count too.
+        refused(&COMMAND.replace("   wc -c a.txt", "   wc  -c a.txt"));
+        refused(&COMMAND.replace("   wc -c a.txt", "   wc -ca.txt"));
+        refused(&CREATE.replace("+    two", "+  two"));
+        assert_eq!(ask_about(100, COMMAND, &[]), None);
     }
 
     #[test]
@@ -366,17 +527,123 @@ Question 2/2: Which colors?
         refused(&CREATE.replace("  +2", "  +2  outside workspace"));
         refused(&FRUIT.replace("Write-in...", "Other"));
         refused(&FRUIT.replace("enter Select", "enter Submit"));
-        assert_eq!(parse(&frame(100, COMMAND), &requests()), None);
+        assert_eq!(parse(&frame(100, COMMAND), &calls()), None);
         let mut scrolled = frame(100, &format!("{COMMAND}{STATUS}"));
         scrolled.offset = 1;
-        assert_eq!(parse(&scrolled, &requests()), None);
+        assert_eq!(parse(&scrolled, &calls()), None);
     }
 
     #[test]
     fn a_new_file_is_shown_with_its_content() {
         let form = form(CREATE);
-        assert_eq!(form.question, "/work/a.txt\n\none\ntwo");
+        let request = form.request.unwrap();
+        let change = Change {
+            path: "/work/a.txt".into(),
+            action: Action::Add,
+            lines: vec!["+one".into(), "+  two".into()],
+        };
+        assert_eq!(request.body, Body::Changes(vec![change]));
         assert_eq!(form.options.len(), 2);
+        // The call says that it may replace a file.
+        assert_eq!(request.notes.len(), 1);
+        let mut calls = calls();
+        for overwrite in [Some(false), None] {
+            let args = calls[1].input.as_object_mut().unwrap();
+            match overwrite {
+                Some(value) => args.insert("Overwrite".into(), value.into()),
+                None => args.remove("Overwrite"),
+            };
+            let form = ask_about(100, CREATE, &calls).unwrap();
+            assert!(form.request.unwrap().notes.is_empty());
+        }
+    }
+
+    #[test]
+    fn what_a_form_would_leave_out_stays_in_the_original_prompt() {
+        let with = |key: &str, value: Value| {
+            let mut call = command(json!({"CommandLine":"wc -c a.txt"}));
+            call.input[key] = value;
+            ask_about(100, COMMAND, &[call])
+        };
+        let folder = with("Cwd", "/other".into())
+            .unwrap()
+            .request
+            .unwrap()
+            .folder;
+        assert_eq!(folder, "/other");
+        assert!(with("BypassSandbox", false.into()).is_some());
+        for (key, value) in [
+            ("Cwd", json!("other")),
+            ("Cwd", json!("/a\u{202e}b")),
+            ("Cwd", json!(1)),
+            ("BypassSandbox", json!(true)),
+            ("IsDaemon", json!(true)),
+            ("Env", json!({"PATH":"/x"})),
+            ("Future", json!(null)),
+        ] {
+            assert_eq!(with(key, value.clone()), None, "{key}: {value}");
+        }
+        for (key, value) in [
+            ("Append", json!(true)),
+            ("Overwrite", json!("yes")),
+            ("ArtifactMetadata", json!({"Summary":"Plan"})),
+            ("Mode", json!("0777")),
+        ] {
+            let mut call = calls().remove(1);
+            call.input[key] = value;
+            assert_eq!(ask_about(100, CREATE, &[call]), None, "{key}");
+        }
+        let mut call = calls().remove(2);
+        call.input["questions"][1]["hint"] = "More".into();
+        assert_eq!(ask_about(100, FRUIT, &[call]), None);
+        // Nothing tells where the command would run.
+        let mut call = calls().remove(0);
+        call.folder.clear();
+        assert_eq!(ask_about(100, COMMAND, &[call]), None);
+    }
+
+    #[test]
+    fn two_equal_calls_are_ambiguous() {
+        let mut calls = calls();
+        let mut again = calls[0].clone();
+        again.id = "d".into();
+        calls.push(again);
+        assert_eq!(ask_about(100, COMMAND, &calls), None);
+        assert!(ask_about(100, FRUIT, &calls).is_some());
+        // The dialog would look the same for a call without the sandbox.
+        let mut open = calls[..1].to_vec();
+        open.push(command(
+            json!({"CommandLine":"wc -c a.txt", "BypassSandbox":true}),
+        ));
+        assert_eq!(ask_about(100, COMMAND, &open), None);
+        // An equal request later is another one.
+        let old = ask_about(100, COMMAND, &calls[..1]).unwrap();
+        let new = ask_about(100, COMMAND, &calls[3..]).unwrap();
+        assert!(!old.same_page(&new) && !old.same_dialog(&new));
+    }
+
+    #[test]
+    fn hidden_characters_are_never_approved() {
+        for text in ["wc\u{200b} -c a.txt", "wc \\ \n-c a.txt"] {
+            let call = command(json!({"CommandLine":text}));
+            let shown = COMMAND.replace(
+                "   wc -c a.txt",
+                &format!("   {}", text.replace('\n', "\n   ")),
+            );
+            assert_eq!(ask_about(100, &shown, &[call]), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_wrapped_command_must_be_whole() {
+        let shown = COMMAND.replace("   wc -c a.txt", "   first &&\n   second\n\n     third");
+        let calls = |text: &str| [command(json!({"CommandLine":text}))];
+        assert!(ask_about(100, &shown, &calls("first && second\n\n  third\n")).is_some());
+        assert_eq!(
+            ask_about(100, &shown, &calls("first && second\n\nthird")),
+            None
+        );
+        assert_eq!(ask_about(100, &shown, &calls("first && second")), None);
     }
 
     #[test]

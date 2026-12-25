@@ -1701,5 +1701,6 @@
   "Request changed. Check Chat before trying again.": "请求已变更。请先查看对话再重试。",
   "Waiting for the OpenCode service…": "正在等待OpenCode服务…",
   "To write your own answer, use the original prompt.": "要填写自己的答案，请使用原始输入。",
-  "No conversation to show here yet. Send a message in Terminal first.": "这里还没有可显示的对话。请先在终端中发送一条消息。"
+  "No conversation to show here yet. Send a message in Terminal first.": "这里还没有可显示的对话。请先在终端中发送一条消息。",
+  "If the file exists by then, it is replaced.": "如果文件届时已存在，将被替换。"
 }

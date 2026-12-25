@@ -193,12 +193,6 @@ impl Client {
                                         t.events(&mut reader).map(|events| (events, reader))
                                     })
                                     .await?;
-                                let requests = reader.requests();
-                                this.update(cx, |page, _| {
-                                    if let Some(chat) = &mut page.chat {
-                                        chat.requests = requests;
-                                    }
-                                })?;
                                 if last.is_some() && !queued.is_empty() {
                                     this.update(cx, |page, cx| page.confirm_queued(&queued, cx))?;
                                 }

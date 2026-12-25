@@ -12,7 +12,7 @@ use crate::i18n::tr;
 use crate::worker::{calls, notice, profile::Harness, summary};
 #[cfg(test)]
 pub(crate) use agy::tests as agy_rows;
-pub(crate) use agy::{Agy, Phase, Question, Request};
+pub(crate) use agy::{Agy, Phase, pending as agy_pending};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
@@ -288,13 +288,6 @@ pub(crate) type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 pub(crate) struct Reader {
     offset: u64,
     calls: agy::Calls,
-}
-
-impl Reader {
-    /// The calls that still wait for a result, as far as a form can show them.
-    pub fn requests(&self) -> Vec<Request> {
-        self.calls.requests()
-    }
 }
 
 /// The conversation that a program shows, as it was at one moment.

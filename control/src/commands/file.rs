@@ -375,7 +375,7 @@ commands! {
         /// Reuses the most recent view of the window or adds one. Nothing gets the keyboard
         /// without --focus. If somebody is editing in that Editor, the file opens in a tab behind.
         Open "open" Layout on Window focus -> Opened, covers [
-            "menu.files.Open", "menu.files.Mount"
+            "menu.files.Open", "menu.folder.Folder"
         ] {
             /// File or folder.
             path: FilePath = "PATH",
@@ -422,7 +422,7 @@ commands! {
             view: Option<u64> = "--view N",
         }
         /// Choose what the folder of the Files view follows.
-        Follow "follow" Layout on Window -> FilesView, covers ["menu.files.Follow"] {
+        Follow "follow" Layout on Window -> FilesView, covers ["menu.folder.Follow"] {
             /// Nothing, the active terminal or one session.
             follow: FilesFollow = "WHAT",
             /// The session, for WHAT session.
@@ -479,7 +479,7 @@ commands! {
             view: Option<u64> = "--view N",
         }
         /// Close a folder inside the Files view, or all of them.
-        Collapse "collapse" Layout on Window -> FilesView, covers ["menu.files.Collapse"] {
+        Collapse "collapse" Layout on Window -> FilesView, covers [] {
             /// Folder. Without it, close all.
             path: Option<FilePath> = "PATH",
             /// Number of a Files view.

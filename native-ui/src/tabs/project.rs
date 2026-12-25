@@ -10,7 +10,7 @@ use super::{
     search_window::{SearchWindow, Section, search_field},
 };
 use crate::{
-    chat_view::{Draft, TextEdit},
+    chat_view::Draft,
     file_index, history,
     i18n::{msg, shortcut, tr},
     platform::shortcuts::{self as keys, alt_key, match_step},
@@ -19,14 +19,14 @@ use crate::{
         replace::{Batch, Replacement},
     },
     theme::{Theme, ui_text},
-    views::{Kind, display_path, editor_views, mark_directions},
+    views::{Kind, display_path, editor_views, mark_directions, project::menu::Row as FolderRow},
 };
 use current::Current;
 use filters::Filters;
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, ClipboardItem, Context, Div, Entity, HighlightStyle, KeyDownEvent, Modifiers, MouseButton,
-    Pixels, Role, ScrollStrategy, Stateful, StyledText, Subscription, Task,
+    App, ClipboardItem, Context, Div, Entity, FocusHandle, HighlightStyle, KeyDownEvent, Modifiers,
+    MouseButton, Pixels, Role, ScrollStrategy, Stateful, StyledText, Subscription, Task,
     UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
 };
 use location::Location;
@@ -128,6 +128,9 @@ pub(super) struct Search {
     pub(super) input: Entity<Draft>,
     folder: Entity<Draft>,
     location: Location,
+    /// Where the button and the path are, and the focus of the button.
+    row: FolderRow,
+    source: FocusHandle,
     /// The conversation being searched instead of a folder.
     current: Option<Current>,
     /// The remembered choice is the current conversation, but no Chat was open.
@@ -621,6 +624,7 @@ impl Search {
 
     fn refresh(&mut self, force: bool, cx: &mut Context<SearchWindow>) {
         if self.composing(cx) {
+            self.location.menu = None;
             return;
         }
         let terms = [&self.input, &self.folder, &self.glob].map(|e| e.read(cx).text().to_owned());
@@ -630,6 +634,10 @@ impl Search {
         }
         if self.review.is_some() || self.confirm_index {
             return;
+        }
+        // Typing closes the menu. A followed folder can change below it.
+        if !force && self.terms[1] == terms[1] {
+            self.location.menu = None;
         }
         if self.terms[1] != terms[1] {
             // Only the user leaves the remembered conversation for a folder.
@@ -1007,6 +1015,8 @@ impl Search {
             input,
             folder,
             location: Location::waiting(waiting.filter(|_| related.is_none())),
+            row: Default::default(),
+            source: cx.focus_handle(),
             current: None,
             absent: false,
             glob,
@@ -1052,6 +1062,7 @@ impl SearchWindow {
         if p.composing(cx) {
             return false;
         }
+        p.location.menu = None;
         match key {
             "1" if p.scope != Scope::History && p.indexing.is_none() => {
                 p.replace = false;
@@ -1158,7 +1169,7 @@ impl SearchWindow {
         if !e.prefer_character_input
             && (self.filter_menu_key(e, w, cx)
                 || self.location_key(e, w, cx)
-                || self.filter_tab(e, w, cx))
+                || self.next_stop(e, w, cx))
         {
             cx.stop_propagation();
             return;
@@ -1237,15 +1248,8 @@ impl SearchWindow {
             && !p.rows.is_empty()
         {
             p.step(back);
-        } else if m == Modifiers::secondary_key(cx)
-            && key == "l"
-            && p.detail.is_none()
-            && p.related.is_none()
-            && p.in_folder()
-        {
-            w.focus(&p.folder.read(cx).focus.clone(), cx);
-            p.folder
-                .update(cx, |d, cx| d.edit(TextEdit::SelectAll, w, cx));
+        } else if m == Modifiers::secondary_key(cx) && key == "l" && p.can_choose_place() {
+            self.edit_location(w, cx);
         } else if key == "tab"
             && (m == Modifiers::default() || m == Modifiers::shift())
             && p.detail.is_some()
@@ -1264,30 +1268,12 @@ impl SearchWindow {
         } else if m == Modifiers::default() {
             match key {
                 "escape" if p.detail.is_some() || p.reading.is_some() => p.back(w, cx),
+                // The key that closed the menu can still be held.
+                "escape" if e.is_held => {}
                 "escape" => self.close(w, cx),
                 "f5" if !e.is_held => {
                     p.back(w, cx);
                     p.read_current(cx);
-                }
-                "tab" if p.detail.is_none() && p.related.is_none() => {
-                    let field = if p.folder.read(cx).focus.is_focused(w) {
-                        &p.input
-                    } else if p.scope == Scope::Contents
-                        && p.replace
-                        && p.input.read(cx).focus.is_focused(w)
-                    {
-                        &p.replacement
-                    } else if p.scope != Scope::History
-                        && (p.input.read(cx).focus.is_focused(w)
-                            || p.replacement.read(cx).focus.is_focused(w))
-                    {
-                        &p.glob
-                    } else if !p.in_folder() {
-                        &p.input
-                    } else {
-                        &p.folder
-                    };
-                    w.focus(&field.read(cx).focus.clone(), cx);
                 }
                 "up" | "down" if !p.rows.is_empty() => p.step(key == "up"),
                 "enter" if !e.is_held && p.replacement.read(cx).focus.is_focused(w) => {

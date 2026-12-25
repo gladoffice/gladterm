@@ -131,6 +131,28 @@ impl OscLimit {
     }
 }
 
+/// Whether text has a character without a width. Runs for all output, so skip
+/// what cannot be one by its first byte: Latin, Chinese and Korean.
+fn has_marks(mut data: &[u8]) -> bool {
+    while let Some(start) = data.iter().position(|b| !b.is_ascii()) {
+        data = &data[start..];
+        let skip = match data[0] {
+            0xc3..=0xcb => 2,
+            0xe4..=0xe9 | 0xeb | 0xec => 3,
+            _ => {
+                let first = data[..data.len().min(4)].utf8_chunks().next();
+                match first.and_then(|part| part.valid().chars().next()) {
+                    Some(ch) if ch.width() == Some(0) => return true,
+                    Some(ch) => ch.len_utf8(),
+                    None => 1,
+                }
+            }
+        };
+        data = data.get(skip..).unwrap_or_default();
+    }
+    false
+}
+
 /// Private modes where a program and its window must work together. An engine may
 /// know them, but no window of GladTerm does its part.
 const FOREIGN: [&[u8]; 5] = [b"1015", b"2031", b"2033", b"5522", b"9001"];
@@ -225,7 +247,7 @@ impl<V: Vt> Emulator<V> {
 
     /// The same text without the marks beyond `MARKS`, if it has any.
     fn limit_marks(&mut self, data: &[u8]) -> Option<Vec<u8>> {
-        if data.is_ascii() && self.piled == 0 {
+        if self.piled == 0 && !has_marks(data) {
             return None;
         }
         let mut kept: Option<Vec<u8>> = None;
@@ -932,6 +954,12 @@ impl<V: Vt> Emulator<V> {
                 self.replies.title.replace(title.trim().to_owned());
             }
             "8" if value.len()>4096=>self.ansi(b"\x1b]8;;\x07"),
+            "50" if value.starts_with("CursorShape=")=>{
+                // Konsole's older way to choose the cursor.
+                let shape=match &value[12..] {"0"=>1,"1"=>5,"2"=>3,_=>return};
+                let steady=u8::from(!self.vt.cursor_style().1);
+                self.ansi(format!("\x1b[{} q",shape+steady).as_bytes());
+            }
             _=>{
                 self.ansi(buf);
                 self.ansi(b"\x07");
@@ -1487,5 +1515,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn no_mark_is_overlooked() {
+        use unicode_width::UnicodeWidthChar;
+        for ch in '\u{80}'..=char::MAX {
+            let text = format!("a{ch}b");
+            assert_eq!(
+                super::has_marks(text.as_bytes()),
+                ch.width() == Some(0),
+                "{ch:?}"
+            );
+        }
+        assert!(super::has_marks(b"\xff\xc3\xe4\xe4\xe4\xe4 e\xcc\x81"));
     }
 }

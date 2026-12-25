@@ -1120,6 +1120,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_full_history_keeps_its_rows_at_every_width() {
+        for &engine in ENGINES {
+            for cols in [2, 7, 80, 400] {
+                let (mut screen, _) = engine.open(Size(cols, 5)).unwrap();
+                let colors: String = (0..cols / 2)
+                    .map(|x| format!("\x1b[38;2;{};{};{x}m中", x % 251, x % 7))
+                    .collect();
+                for line in 0..60 {
+                    let mut text = format!("\r\n{colors}\x1b[m");
+                    text += &"\r\n12".repeat(149);
+                    screen.advance(text.as_bytes());
+                    let history = screen.frame(1, None).unwrap().history;
+                    assert_eq!(history, (150 * (line + 1) - 4).min(HISTORY_LIMIT));
+                }
+                let frame = screen.frame(1, None).unwrap();
+                assert_eq!(frame.evicted, 9000 - 4 - 4000);
+                screen.scroll(i32::MAX);
+                assert_eq!(screen.offset(), HISTORY_LIMIT);
+                // Another width and back.
+                screen.resize(Size(cols + 1, 5)).unwrap();
+                screen.resize(Size(cols, 5)).unwrap();
+                screen.advance(&b"\r\n34".repeat(5000));
+                assert_eq!(screen.frame(1, None).unwrap().history, HISTORY_LIMIT);
+            }
+        }
+    }
+
+    #[test]
     fn scrolling_with_saturated_history_still_reuses_visible_rows() {
         for &engine in ENGINES {
             let (mut screen, _) = engine.open(Size(24, 4)).unwrap();
@@ -1393,6 +1421,14 @@ pub(crate) mod tests {
                 (6, "cursor_beam"),
             ] {
                 screen.advance(format!("\x1b[{id} q").as_bytes());
+                assert!(screen.frame(1, None).unwrap().modes.contains(&mode));
+            }
+            for (id, mode) in [
+                (0, "cursor_block"),
+                (1, "cursor_beam"),
+                (2, "cursor_underline"),
+            ] {
+                screen.advance(format!("\x1b]50;CursorShape={id}\x07").as_bytes());
                 assert!(screen.frame(1, None).unwrap().modes.contains(&mode));
             }
             screen.advance(b"\x1b[0 q");

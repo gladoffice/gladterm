@@ -117,30 +117,22 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
         return agy_input(f).map(|(row, _)| row);
     }
     let divider = |row: usize, upper: bool| {
-        let line = &f.lines[row];
         let mut col = 0;
-        for (i, run) in line.iter().enumerate() {
+        let mut text = String::new();
+        for run in &f.lines[row] {
             if run.0 != col {
                 return false;
             }
             col += run.5;
-            if run.1.chars().all(|ch| ch == '─') {
-                continue;
-            }
-            // Claude can put a padded status label just before the last
-            // stroke of the top border. The bottom border stays unbroken.
-            if !(upper
-                && i > 0
-                && i + 2 == line.len()
-                && line[i + 1].1 == "─"
-                && run.1.starts_with(' ')
-                && run.1.ends_with(' ')
-                && !run.1.trim().is_empty())
-            {
-                return false;
-            }
+            text.push_str(&run.1);
         }
-        col == f.cols
+        // Claude can put a padded status label just before the last stroke of
+        // the top border. The bottom border stays unbroken. Colors split the
+        // row differently in each version, so only the text counts.
+        let rest = text.trim_start_matches('─');
+        let label = rest.strip_prefix(' ').and_then(|s| s.strip_suffix(" ─"));
+        let labeled = label.is_some_and(|s| !s.trim().is_empty() && !s.contains('─'));
+        col == f.cols && text.starts_with('─') && (rest.is_empty() || upper && labeled)
     };
     (1..f.lines.len().saturating_sub(1)).rev().find(|&y| {
         let line = &f.lines[y];
@@ -2145,6 +2137,9 @@ pub(crate) mod tests {
                 [None; 2],
             )
         };
+        // Claude Code 2.1.357 draws the first space with the strokes.
+        f.lines[0] = vec![stroke(0, "─── "), stroke(4, "busy "), stroke(9, "─")].into();
+        assert_eq!(Harness::Claude.prompt_blocker(&f), None);
         f.lines[0] = vec![stroke(0, "───"), stroke(3, " busy "), stroke(9, "─")].into();
         assert_eq!(Harness::Claude.prompt_blocker(&f), None);
         f.cursor = None;

@@ -354,6 +354,9 @@ def saved():
     x("key", "ctrl+alt+a")
     wait("search", lambda: find(Atspi.Role.PAGE_TAB, "AI conversations"))
     settled()
+    # Without a window manager the first window would keep the focus.
+    found = x("search", "--name", "AI conversations").split()
+    x("windowfocus", "--sync", found[0])
     x("key", "ctrl+l", "ctrl+a")
     x("type", str(Path.home()))
     x("key", "Return")

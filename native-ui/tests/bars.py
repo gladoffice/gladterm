@@ -108,7 +108,7 @@ def exercise(api, wid):
         wait(f"typing in {sid}", lambda: f"\n{n * 2}\n" in text(sid))
 
     title(wid, "Session 1")
-    wait("Bash", lambda: "$ " in text(1))
+    wait("Bash", lambda: "$" in text(1))
     answers(1, 101)
 
     top_bar(wid, answers, sessions, text)

@@ -1,5 +1,6 @@
 {
-"about": "Hand-written after the hooks and transcripts of Claude Code 2.1.354 to 2.1.357. PRIVATE marks text that must never be shown. waits: a dialog is open. idle: the program takes a prompt.",
+"about": "Hand-written after the hooks and transcripts of Claude Code 2.1.354 to 2.1.357. PRIVATE marks text that must never be shown. waits: a dialog is open. answered: it closed, but no event says so yet. idle: the program takes a prompt.",
+"versions": "2.1.354 to 2.1.357",
 "cases": [
 {"name": "text and calls whose hooks finish out of order",
  "steps": [
@@ -141,7 +142,7 @@
   {"in": {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}}, "waits": true},
   {"in": {"hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "PRIVATE"}},
   {"in": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "b"}},
-  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}, "answered": true},
   {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}, "waits": false},
   {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Done."}},
   {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEDone."}, "idle": true}
@@ -182,7 +183,7 @@
   {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "ask me"}, "idle": false},
   {"in": {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
   {"in": {"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}}, "waits": true},
-  {"in": {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}, "answered": true},
   {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}, "waits": false},
   {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "You chose."}},
   {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEYou chose."}, "idle": true}
@@ -211,7 +212,7 @@
   {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "plan"}, "idle": false},
   {"in": {"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
   {"in": {"hook_event_name": "PermissionRequest", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}}, "waits": true},
-  {"in": {"hook_event_name": "PostToolUse", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}, "answered": true},
   {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}, "waits": false},
   {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Plan handled."}},
   {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEPlan handled."}, "idle": true}
@@ -495,7 +496,7 @@
   {"log": {"event": "submitted", "session_id": "s"}, "idle": false},
   {"log": {"event": "tool", "phase": "PreToolUse", "name": "Bash", "session_id": "s"}},
   {"log": {"event": "tool", "phase": "PermissionRequest", "name": "Bash", "session_id": "s"}, "waits": true},
-  {"log": {"event": "tool", "phase": "PostToolUse", "name": "Bash", "session_id": "s"}},
+  {"log": {"event": "tool", "phase": "PostToolUse", "name": "Bash", "session_id": "s"}, "answered": true},
   {"log": {"event": "hook", "name": "PostToolBatch", "session_id": "s"}, "waits": false},
   {"log": {"event": "message", "message_id": "m1", "index": 0, "delta": "Done.", "final": true, "session_id": "s"}},
   {"log": {"event": "hook", "name": "StopFailure", "session_id": "s"}, "idle": true}

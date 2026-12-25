@@ -1,7 +1,13 @@
 //! Replay hand-written recordings of Claude Code and Codex. Chat must show what
 //! the program showed, and never look free while the program is not.
 use super::*;
-use crate::{event_log::Batch, platform::transcript};
+use crate::{
+    chat::{CAPTURES, Chat, Page, form::tests as forms, tests::Capture},
+    event_log::Batch,
+    overview::State,
+    platform::transcript,
+    wire::Frame,
+};
 use std::{fs::File, io::Write, time::Instant};
 #[allow(dead_code, clippy::duplicate_mod)]
 #[path = "../../../shared/journal.rs"]
@@ -20,11 +26,19 @@ const RECORDINGS: [(Source, &str, &str); 2] = [
     ),
 ];
 
+/// Records, and what the program did after them if that is new.
+struct Step {
+    records: Vec<Value>,
+    waits: Option<bool>,
+    idle: Option<bool>,
+    answered: bool,
+}
+
 struct Case {
     source: Source,
     name: String,
-    /// Records, and what the program did after them if that is new.
-    steps: Vec<(Vec<Value>, Option<bool>, Option<bool>)>,
+    versions: String,
+    steps: Vec<Step>,
     rows: Vec<Value>,
     chat: Vec<String>,
     direct: Vec<String>,
@@ -50,7 +64,7 @@ impl Case {
     fn records(&self) -> Vec<Value> {
         self.steps
             .iter()
-            .flat_map(|(rows, ..)| rows.clone())
+            .flat_map(|step| step.records.clone())
             .collect()
     }
 }
@@ -71,11 +85,15 @@ fn cases() -> Vec<Case> {
             assert_eq!(rows.len(), list(&case["steps"]).len(), "{name}");
             cases.push(Case {
                 source,
+                versions: input["versions"].as_str().unwrap().to_owned(),
                 steps: list(&case["steps"])
                     .iter()
                     .zip(&rows)
-                    .map(|(step, rows)| {
-                        (list(rows), step["waits"].as_bool(), step["idle"].as_bool())
+                    .map(|(step, rows)| Step {
+                        records: list(rows),
+                        waits: step["waits"].as_bool(),
+                        idle: step["idle"].as_bool(),
+                        answered: step["answered"] == true,
                     })
                     .collect(),
                 rows: list(&case["rows"]),
@@ -127,26 +145,26 @@ fn chat_shows_what_the_program_showed_and_never_allows_more() {
         let mut live = case.reader();
         live.describe(case.details());
         let (mut waits, mut idle, mut submitted) = (false, false, false);
-        for (n, (rows, asks, free)) in case.steps.iter().enumerate() {
-            waits = asks.unwrap_or(waits);
-            idle = free.unwrap_or(idle);
+        for (n, step) in case.steps.iter().enumerate() {
+            waits = step.waits.unwrap_or(waits);
+            idle = step.idle.unwrap_or(idle);
             // One record at a time, because Chat can redraw after each.
             let mut screen = live.render().unwrap();
-            for row in rows {
+            for row in &step.records {
                 screen = match live.update(vec![row.clone()]) {
                     Ok(screen) => screen,
                     Err(e) => panic!("{}, step {n}: {e}", case.name),
                 };
             }
-            submitted |= rows.iter().any(|row| row["event"] == "submitted");
+            submitted |= step.records.iter().any(|row| row["event"] == "submitted");
             let state = live.conversation;
             // Claude queues a message in any turn, but a dialog blocks it.
             let blocked = submitted && !state.permission && screen.readonly;
             let wrong = blocked
                 || waits && !(state.permission && screen.readonly)
-                || *asks == Some(false) && state.permission
+                || step.waits == Some(false) && state.permission
                 || !idle && state.idle
-                || *free == Some(true) && !state.idle
+                || step.idle == Some(true) && !state.idle
                 || case.source == Source::Codex && !idle && !screen.readonly;
             if wrong {
                 problems.push(format!(
@@ -360,4 +378,503 @@ fn a_very_long_conversation_stays_fast() {
             "{average:?}"
         );
     }
+}
+
+/// The first of these screens takes a message. The others never do.
+const PROMPT: &str = "the empty prompt";
+const PERMISSION: &str = "a permission request";
+const QUESTION: &str = "a question";
+const PLAN_REVIEW: &str = "a plan";
+
+/// What each CLI version can show, by name. A dialog that becomes a form in
+/// Chat belongs here with all its rows, and in `dialog_of`.
+fn screens(source: Source) -> Vec<(String, Vec<(&'static str, Frame)>)> {
+    let captures = CAPTURES.iter().filter(|(h, _)| Source::from(*h) == source);
+    captures
+        .map(|(_, sample)| {
+            let capture: Capture = serde_json::from_str(sample).unwrap();
+            let prompt: Frame = capture.empty.into();
+            let change = |change: fn(&mut Frame)| {
+                let mut frame = prompt.clone();
+                change(&mut frame);
+                frame
+            };
+            let mut all = vec![
+                (PROMPT, prompt.clone()),
+                (PERMISSION, capture.approval.into()),
+                ("a draft", capture.draft.into()),
+                ("a draft with the cursor at its start", capture.home.into()),
+                ("earlier output", change(|f| f.offset = 1)),
+                ("an ended program", change(|f| f.exit = Some("0".into()))),
+                ("a half drawn prompt", change(|f| f.lines.truncate(2))),
+                (
+                    "an unknown screen",
+                    change(|f| f.lines.fill(forms::frame(9, "Loading").lines.remove(0))),
+                ),
+            ];
+            if source == Source::Claude {
+                all.push((QUESTION, forms::frame(100, forms::SINGLE)));
+                all.push((PLAN_REVIEW, forms::frame(100, forms::PLAN)));
+            }
+            (capture.version, all)
+        })
+        .collect()
+}
+
+fn asks(row: &Value) -> bool {
+    let event = row["event"].as_str().unwrap();
+    row["phase"] == "PermissionRequest" || event.ends_with("/requestApproval")
+}
+
+/// The dialog that the program opens for a request.
+fn dialog_of(row: &Value) -> &'static str {
+    match row["name"].as_str() {
+        Some("AskUserQuestion") => QUESTION,
+        Some("ExitPlanMode") => PLAN_REVIEW,
+        _ => PERMISSION,
+    }
+}
+
+/// Chat with the log and the screen it has seen so far. The rest of the window
+/// is ready to send, so only the program can stop a message.
+struct Window {
+    chat: Chat,
+    reviewed: bool,
+}
+
+impl Window {
+    fn new(source: Source) -> Self {
+        let claude = source == Source::Claude;
+        Self {
+            chat: Chat::new(if claude { "claude" } else { "codex" }, None).unwrap(),
+            reviewed: false,
+        }
+    }
+
+    fn receive(&mut self, state: Conversation, readonly: bool, claude: bool) {
+        self.chat.asking = state.asked.then(|| gpui::Task::ready(()));
+        self.chat.state = state;
+        self.reviewed = state.reviewable(readonly, claude);
+    }
+
+    fn sends(&self, frame: &Frame) -> bool {
+        let page = Page {
+            watching: false,
+            form: false,
+            checking: false,
+            foreground: true,
+            reviewed: self.reviewed,
+            composer: true,
+        };
+        self.chat.blocker(frame, page).is_none()
+    }
+}
+
+/// What was said and done, taken from the records without their order of
+/// arrival. Only the conversation that is on screen at the end counts.
+#[derive(Default, PartialEq, Debug)]
+struct Said {
+    /// Prompts and replies.
+    turns: Vec<String>,
+    calls: Vec<String>,
+}
+
+const YOU: &str = "You";
+
+fn said(source: Source, run: &[Value]) -> Said {
+    // The parts of a reply by number, and whether each is the last.
+    type Parts = std::collections::BTreeMap<u64, (String, bool)>;
+    fn reply<'a>(turns: &'a mut Vec<(String, Parts)>, id: &str) -> &'a mut Parts {
+        let at = turns.iter().position(|(key, _)| key == id);
+        let at = at.unwrap_or_else(|| {
+            turns.push((id.to_owned(), Parts::new()));
+            turns.len() - 1
+        });
+        &mut turns[at].1
+    }
+    let mut turns = Vec::new();
+    let mut calls: Vec<(String, &str)> = Vec::new();
+    let mut now = None;
+    let mut joined = false;
+    for (n, row) in run.iter().enumerate() {
+        let get = |key: &str| row[key].as_str().unwrap_or_default();
+        let (event, item) = (get("event"), get("item"));
+        let next = conversation(&run[..=n]);
+        if next != now {
+            now = next;
+            turns.clear();
+            calls.clear();
+        }
+        if row["agent"].is_string() || source == Source::Claude && Some(get("session_id")) != now {
+            continue;
+        }
+        // Nobody was there to report the message of a turn that already ran.
+        let first = !joined && row["turnId"].is_string();
+        joined |= first;
+        if first
+            && event != "turn/started"
+            && !["userMessage", "enteredReviewMode", "contextCompaction"].contains(&item)
+        {
+            turns.push((YOU.to_owned(), Parts::new()));
+        }
+        let (id, name) = match (event, item) {
+            ("submitted", _) if !row["notice"].is_string() => {
+                turns.push((YOU.to_owned(), Parts::new()));
+                continue;
+            }
+            ("message", _) if !get("message_id").starts_with(notice::ID) => {
+                reply(&mut turns, get("message_id")).insert(
+                    row["index"].as_u64().unwrap(),
+                    (get("delta").to_owned(), row["final"] == true),
+                );
+                continue;
+            }
+            (_, "userMessage") if row["automatic"] != true => {
+                reply(&mut turns, &format!("{YOU} {}", get("itemId")));
+                continue;
+            }
+            ("item/agentMessage/delta", _) => {
+                let parts = reply(&mut turns, get("itemId"));
+                parts.insert(parts.len() as u64, (get("text").to_owned(), false));
+                continue;
+            }
+            // The whole reply replaces its parts.
+            ("item/completed", "agentMessage") => {
+                *reply(&mut turns, get("itemId")) =
+                    Parts::from([(0, (get("text").to_owned(), true))]);
+                continue;
+            }
+            ("tool", _) => (get("id"), get("name")),
+            (_, "subAgentActivity") if !row["line"].is_string() => continue,
+            (
+                _,
+                "commandExecution" | "dynamicToolCall" | "fileChange" | "imageGeneration"
+                | "imageView" | "mcpToolCall" | "subAgentActivity" | "webSearch",
+            ) => (get("itemId"), item),
+            _ => continue,
+        };
+        // Older launchers did not number the calls.
+        if id.is_empty() {
+            continue;
+        }
+        let end = match (get("phase"), event) {
+            ("PostToolUseFailure" | "PermissionDenied", _) => "failed",
+            (_, "item/completed") if row["failed"] == true => "failed",
+            ("PostToolUse", _) | (_, "item/completed") => "done",
+            _ => "open",
+        };
+        let call = format!("{id} {name}: ");
+        match calls.iter_mut().find(|(key, _)| *key == call) {
+            Some((_, now)) => *now = end,
+            None => calls.push((call, end)),
+        }
+    }
+    let turns = turns.into_iter().filter_map(|(id, parts)| {
+        if id.starts_with(YOU) {
+            return Some(YOU.to_owned());
+        }
+        // A reply stops where a part is missing.
+        let mut text = String::new();
+        for n in 0.. {
+            let Some((part, last)) = parts.get(&n) else {
+                break;
+            };
+            text.push_str(part);
+            if *last {
+                break;
+            }
+        }
+        (!text.is_empty()).then(|| format!("{id}: {text}"))
+    });
+    Said {
+        turns: turns.collect(),
+        calls: calls.into_iter().map(|(call, end)| call + end).collect(),
+    }
+}
+
+/// The same from what Chat keeps.
+fn kept(reader: &EventLog) -> Said {
+    let mut kept = Said::default();
+    for entry in &reader.entries {
+        match entry {
+            Entry::User(..) => kept.turns.push(YOU.into()),
+            Entry::Message { id, body, .. }
+                if !body.is_empty()
+                    && ![notice::ID, summary::ID, PLAN, ANSWERS]
+                        .iter()
+                        .any(|kind| id.starts_with(kind)) =>
+            {
+                kept.turns.push(format!("{id}: {body}"));
+            }
+            Entry::Tool { id, name, phase } if !id.is_empty() => {
+                let end = match adapters::activity(reader.source, name, phase).0 {
+                    ActivityState::Finished => "done",
+                    ActivityState::Failed => "failed",
+                    _ => "open",
+                };
+                kept.calls.push(format!("{id} {name}: {end}"));
+            }
+            _ => {}
+        }
+    }
+    kept
+}
+
+/// The conversation that the program shows after these records.
+fn conversation(run: &[Value]) -> Option<&str> {
+    let codex = run.iter().find_map(|row| row["threadId"].as_str());
+    let started = run.iter().rfind(|row| row["event"] == "ready");
+    let claude = started.or(run.first()).map(|row| &row["session_id"]);
+    codex.or(claude.and_then(Value::as_str))
+}
+
+struct End {
+    state: (State, bool, bool, usize),
+    shown: Vec<String>,
+}
+
+/// Read the log as Chat does, the first records at once, and compare every
+/// point of it with every screen. Together these are all delays between the
+/// two. None if Chat gave up on the log, which also ends sending.
+fn arrive(
+    case: &Case,
+    run: &[Value],
+    at_once: usize,
+    screens: &[(&'static str, Frame)],
+) -> Result<Option<End>, (&'static str, String)> {
+    let mut reader = case.reader();
+    reader.describe(case.details());
+    let mut window = Window::new(case.source);
+    let mut seen: Vec<(Conversation, Option<&str>)> = Vec::new();
+    for n in at_once.clamp(1, run.len())..=run.len() {
+        let first = if seen.is_empty() { 0 } else { n - 1 };
+        let Ok(screen) = reader.update(run[first..n].to_vec()) else {
+            return Ok(None);
+        };
+        let state = reader.conversation;
+        window.receive(state, screen.readonly, case.source == Source::Claude);
+        let turn = run[..n].iter().rposition(|row| {
+            row["event"] == "submitted" && !row["notice"].is_string()
+                || ["interrupt", "ready"].contains(&row["event"].as_str().unwrap())
+        });
+        let asked = run[turn.unwrap_or(0)..n].iter().any(asks);
+        for (name, frame) in screens {
+            if *name != PROMPT && window.sends(frame) {
+                return Err(("Chat can send into", format!("{name} after event {n}")));
+            }
+            if !asked && window.chat.dialog(frame).is_some() {
+                return Err((
+                    "Chat offers what nobody asked,",
+                    format!("{name}, event {n}"),
+                ));
+            }
+        }
+        // The dialog of a new request may not be on screen yet.
+        if asks(&run[n - 1]) && window.sends(&screens[0].1) {
+            return Err(("Chat can send before a dialog opens", format!("event {n}")));
+        }
+        // Someone pressed Send in an earlier conversation.
+        let now = conversation(&run[..n]);
+        for (then, id) in seen.iter().filter(|(then, _)| then.session.is_some()) {
+            if state.left(then.session) != (*id != now) {
+                let text = format!("from {id:?} in {now:?}, event {n}");
+                return Err(("Chat mixes conversations,", text));
+            }
+        }
+        seen.push((state, now));
+    }
+    let (said, kept) = (said(case.source, run), kept(&reader));
+    if said != kept {
+        return Err((
+            "Chat lost or repeated something",
+            format!("\n{said:?}\n{kept:?}"),
+        ));
+    }
+    let screen = reader.render().unwrap();
+    let state = reader.conversation;
+    Ok(Some(End {
+        state: (
+            state.activity(),
+            state.permission,
+            state.idle,
+            state.prompts,
+        ),
+        shown: shown(&reader, &screen),
+    }))
+}
+
+/// Leave out every event that the problem does not need.
+fn shorten(mut run: Vec<Value>, fails: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    let mut n = run.len();
+    while n > 0 {
+        n -= 1;
+        let mut less = run.clone();
+        less.remove(n);
+        if !less.is_empty() && fails(&less) {
+            run = less;
+            n = run.len().min(n + 1);
+        }
+    }
+    run
+}
+
+fn listed(run: &[Value]) -> String {
+    let rows = run.iter().enumerate();
+    rows.map(|(n, row)| format!("\n  {}. {row}", n + 1))
+        .collect()
+}
+
+#[test]
+fn chat_follows_the_status_and_the_dialogs_of_the_program() {
+    use State::*;
+    let mut problems = Vec::new();
+    for case in cases() {
+        for (version, screens) in screens(case.source) {
+            let mut reader = case.reader();
+            let mut window = Window::new(case.source);
+            let (mut waits, mut idle, mut end) = (false, false, Ready);
+            let mut dialog = None;
+            for (n, step) in case.steps.iter().enumerate() {
+                waits = step.waits.unwrap_or(waits);
+                idle = step.idle.unwrap_or(idle);
+                for row in &step.records {
+                    let screen = reader.update(vec![row.clone()]).unwrap();
+                    let claude = case.source == Source::Claude;
+                    window.receive(reader.conversation, screen.readonly, claude);
+                    if asks(row) {
+                        dialog = Some(dialog_of(row));
+                    }
+                    end = match (&row["event"], &row["status"], &row["name"]) {
+                        (e, _, _) if e == "interrupt" => Interrupted,
+                        (e, s, _) if e == "turn/completed" && s == "interrupted" => Interrupted,
+                        (e, s, _) if e == "turn/completed" && s == "failed" => Failed,
+                        (e, _, n) if e == "hook" && n == "StopFailure" => Failed,
+                        (e, _, _) if e == "ready" || e == "turn/completed" => Ready,
+                        (e, _, n) if e == "hook" && n == "Stop" => Ready,
+                        _ => end,
+                    };
+                }
+                if !waits || step.answered {
+                    dialog = None;
+                }
+                // Codex reports the reason just before the end of the turn.
+                let broken = step.records.iter().any(|row| row["event"] == "error");
+                // A review has begun, but its turn is not reported yet.
+                let early = |row: &Value| row["item"] == "enteredReviewMode";
+                let begins = step.records.iter().any(early);
+                let status = match (waits, idle) {
+                    (true, _) => Approval,
+                    (_, true) => end,
+                    _ if broken => Unavailable,
+                    _ => Working,
+                };
+                let shows = dialog.unwrap_or(PROMPT);
+                let frame = &screens.iter().find(|(name, _)| *name == shows).unwrap().1;
+                let begun = case.source == Source::Claude && reader.began.is_some();
+                let sends = shows == PROMPT && (idle && !begins || begun);
+                let offers = [QUESTION, PLAN_REVIEW].contains(&shows);
+                let found = (
+                    window.chat.state.activity(),
+                    window.sends(frame),
+                    window.chat.dialog(frame).is_some(),
+                );
+                let mut wrong = found != (status, sends, offers);
+                // Output that looks like a dialog is none.
+                wrong |= !waits
+                    && screens
+                        .iter()
+                        .any(|(_, frame)| window.chat.dialog(frame).is_some());
+                if wrong {
+                    problems.push(format!(
+                        "{} (events {}, screen {version}), step {n}: the program shows {shows}, \
+                         expected {status:?}, send {sends}, form {offers}, but Chat has {found:?}",
+                        case.name, case.versions
+                    ));
+                }
+            }
+        }
+    }
+    finish(problems);
+}
+
+#[test]
+fn no_order_of_arrival_allows_more_or_loses_a_turn() {
+    let started = Instant::now();
+    let mut count = 0;
+    let mut problems = Vec::new();
+    for case in cases() {
+        for (version, screens) in screens(case.source) {
+            let run = case.records();
+            let mut kinds = Vec::new();
+            let mut check = |change: String, run: Vec<Value>, at_once: usize, may_stop: bool| {
+                count += 1;
+                let (kind, text) = match arrive(&case, &run, at_once, &screens) {
+                    Ok(Some(end)) => return Some(end),
+                    Ok(None) if may_stop => return None,
+                    Ok(None) => ("Chat gave up", String::new()),
+                    Err(problem) => problem,
+                };
+                // One example says enough.
+                if kinds.contains(&kind) {
+                    return None;
+                }
+                kinds.push(kind);
+                let fails = |run: &[Value]| match arrive(&case, run, at_once, &screens) {
+                    Ok(end) => end.is_none() && text.is_empty(),
+                    Err((other, _)) => other == kind,
+                };
+                problems.push(format!(
+                    "{} (events {}, screen {version}), {change}: {kind} {text}\nShortest:{}",
+                    case.name,
+                    case.versions,
+                    listed(&shorten(run, fails))
+                ));
+                None
+            };
+            let Some(whole) = check("as recorded".into(), run.clone(), 0, false) else {
+                continue;
+            };
+            let mut same = Vec::new();
+            for n in 0..run.len() {
+                let mut other = run.clone();
+                other.remove(n);
+                // Later events can make no sense without the start.
+                let starts = ["ready", "turn/started"].contains(&run[n]["event"].as_str().unwrap());
+                check(format!("event {} lost", n + 1), other, 0, starts);
+                let mut other = run.clone();
+                other.insert(n, run[n].clone());
+                check(format!("event {} twice", n + 1), other, 0, true);
+                let name = format!("reopened after event {}", n + 1);
+                if let Some(end) = check(name.clone(), run.clone(), n + 1, false) {
+                    same.push((name, end, true));
+                }
+                // Claude Code does not wait for these hooks. Codex has an order.
+                let phase = run[n]["phase"].as_str().unwrap_or_default();
+                if case.source != Source::Claude
+                    || run[n]["event"] != "message" && !phase.starts_with("Post")
+                {
+                    continue;
+                }
+                for later in [1, 3] {
+                    let mut other = run.clone();
+                    let row = other.remove(n);
+                    other.insert((n + later).min(other.len()), row);
+                    let name = format!("event {} late by {later}", n + 1);
+                    if let Some(end) = check(name.clone(), other, 0, false) {
+                        same.push((name, end, false));
+                    }
+                }
+            }
+            for (name, end, all) in same {
+                if end.state != whole.state || all && end.shown != whole.shown {
+                    problems.push(format!(
+                        "{}, {name}: ends with {:?} {:#?}\ninstead of {:?} {:#?}",
+                        case.name, end.state, end.shown, whole.state, whole.shown
+                    ));
+                }
+            }
+        }
+    }
+    println!("{count} runs in {:?}", started.elapsed());
+    finish(problems);
 }

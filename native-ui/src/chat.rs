@@ -447,6 +447,19 @@ impl Profile {
     }
 }
 
+/// What the window knows about a message besides the log and the screen.
+#[derive(Clone, Copy)]
+pub(crate) struct Page {
+    pub watching: bool,
+    pub form: bool,
+    pub checking: bool,
+    /// The program of this Chat runs in the foreground.
+    pub foreground: bool,
+    /// The log was read to a point that a write can name.
+    pub reviewed: bool,
+    pub composer: bool,
+}
+
 pub(crate) struct Chat {
     pub harness: Profile,
     pub directory: Option<String>,
@@ -463,7 +476,7 @@ pub(crate) struct Chat {
     pub sending: bool,
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
-    asking: Option<Task<()>>,
+    pub asking: Option<Task<()>>,
     /// The user asked this agent to exit.
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
@@ -541,6 +554,47 @@ impl Chat {
             && self.asking.is_none()
             && Harness::Claude.accepts_prompt(frame);
         self.state.permission && !answered
+    }
+
+    /// Why no message can be sent now. The write checks the screen and the log
+    /// once more.
+    pub fn blocker(&self, frame: &Frame, page: Page) -> Option<Blocker> {
+        let acp = self.harness.is_acp();
+        let reason = if frame.exit.is_some() {
+            "Session ended. Open a new tab."
+        } else if page.watching {
+            "Read-only. Reattach with control to send messages."
+        } else if acp && self.state.permission {
+            "Review the tool request above."
+        } else if page.form {
+            "Answer the question above first."
+        } else if self.permission_blocks(frame) {
+            "F6: review the permission request."
+        } else if self.harness.draft_only() {
+            return self.harness.prompt_blocker(frame);
+        } else if self.starting.is_some() {
+            "Wait for Codex to finish starting, then press Send."
+        } else if page.checking {
+            "Checking the draft…"
+        } else if self.sending {
+            "Waiting for submission. Check F6 before retrying."
+        } else if acp && self.live.as_ref().is_some_and(|s| s.running) {
+            "Wait for the reply or click Stop."
+        } else if acp && !self.state.idle {
+            "Connecting to ACP. Press F6 for the connection log."
+        } else if !page.foreground {
+            "F6: check the foreground app, then reload with F5."
+        } else if !page.reviewed
+            || (!self.state.idle
+                && !matches!(self.harness.detector, Detector::Native(Harness::Claude)))
+        {
+            "Waiting for the app. Check its status with F6."
+        } else if !page.composer {
+            "Ctrl+Shift+E: open the composer."
+        } else {
+            return self.harness.prompt_blocker(frame);
+        };
+        Some(Blocker::Paused(reason))
     }
 
     /// The task belongs to the window that sent the message, so its page must
@@ -845,47 +899,21 @@ impl Client {
         else {
             return Some(Blocker::Paused("Open Chat to send a message."));
         };
-        let reason = if self.frame.exit.is_some() {
-            "Session ended. Open a new tab."
-        } else if self.view.watching() {
-            "Read-only. Reattach with control to send messages."
-        } else if chat.harness.is_acp() && chat.state.permission {
-            "Review the tool request above."
-        } else if self.form_visible() {
-            "Answer the question above first."
-        } else if chat.permission_blocks(&self.frame) {
-            "F6: review the permission request."
-        } else if chat.harness.draft_only() {
-            return chat.harness.prompt_blocker(&self.frame);
-        } else if chat.starting.is_some() {
-            "Wait for Codex to finish starting, then press Send."
-        } else if checking.is_some() {
-            "Checking the draft…"
-        } else if chat.sending {
-            "Waiting for submission. Check F6 before retrying."
-        } else if chat.harness.is_acp() && chat.live.as_ref().is_some_and(|s| s.running) {
-            "Wait for the reply or click Stop."
-        } else if chat.harness.is_acp() && !chat.state.idle {
-            "Connecting to ACP. Press F6 for the connection log."
-        } else if target.as_ref().is_none_or(|t| {
-            if chat.harness.is_acp() {
-                !t.acp_helper()
-            } else {
-                t.program != chat.harness.program
-            }
-        }) {
-            "F6: check the foreground app, then reload with F5."
-        } else if review.is_none()
-            || (!chat.state.idle
-                && !matches!(chat.harness.detector, Detector::Native(Harness::Claude)))
-        {
-            "Waiting for the app. Check its status with F6."
-        } else if self.event_draft() != Some(true) {
-            "Ctrl+Shift+E: open the composer."
-        } else {
-            return chat.harness.prompt_blocker(&self.frame);
+        let page = Page {
+            watching: self.view.watching(),
+            form: self.form_visible(),
+            checking: checking.is_some(),
+            foreground: target.as_ref().is_some_and(|t| {
+                if chat.harness.is_acp() {
+                    t.acp_helper()
+                } else {
+                    t.program == chat.harness.program
+                }
+            }),
+            reviewed: review.is_some(),
+            composer: self.event_draft() == Some(true),
         };
-        Some(Blocker::Paused(reason))
+        chat.blocker(&self.frame, page)
     }
 
     pub(crate) fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1390,7 +1418,7 @@ pub(crate) const CAPTURES: [(Harness, &str); 2] = [
 ];
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::wire::Run;
 
@@ -1516,42 +1544,48 @@ pub(super) mod tests {
             ],
         }
     }
-    #[test]
-    fn recorded_cli_prompts_distinguish_typed_placeholder_text_and_approvals() {
-        #[derive(serde::Deserialize)]
-        struct Strip {
-            cols: usize,
-            cursor: Option<(usize, usize)>,
-            modes: Vec<String>,
-            wraps: Vec<usize>,
-            lines: Vec<Vec<Run>>,
-        }
-        impl Strip {
-            fn frame(self) -> Frame {
-                Frame {
-                    cols: self.cols,
-                    cursor: self.cursor,
-                    modes: self.modes,
-                    wraps: self.wraps,
-                    rows: self.lines.len(),
-                    lines: self.lines.into_iter().map(Into::into).collect(),
-                    ..idle()
-                }
+
+    #[derive(serde::Deserialize)]
+    pub(crate) struct Strip {
+        cols: usize,
+        cursor: Option<(usize, usize)>,
+        modes: Vec<String>,
+        wraps: Vec<usize>,
+        lines: Vec<Vec<Run>>,
+    }
+
+    impl From<Strip> for Frame {
+        fn from(strip: Strip) -> Self {
+            Self {
+                cols: strip.cols,
+                cursor: strip.cursor,
+                modes: strip.modes,
+                wraps: strip.wraps,
+                rows: strip.lines.len(),
+                lines: strip.lines.into_iter().map(Into::into).collect(),
+                ..idle()
             }
         }
-        #[derive(serde::Deserialize)]
-        struct Capture {
-            empty: Strip,
-            draft: Strip,
-            home: Strip,
-            approval: Strip,
-        }
+    }
+
+    /// The screens that the capture script recorded from one CLI version.
+    #[derive(serde::Deserialize)]
+    pub(crate) struct Capture {
+        pub version: String,
+        pub empty: Strip,
+        pub draft: Strip,
+        pub home: Strip,
+        pub approval: Strip,
+    }
+
+    #[test]
+    fn recorded_cli_prompts_distinguish_typed_placeholder_text_and_approvals() {
         for (h, sample) in CAPTURES {
             let capture: Capture = serde_json::from_str(sample).unwrap();
-            let empty = capture.empty.frame();
-            let draft = capture.draft.frame();
-            let home = capture.home.frame();
-            let approval = capture.approval.frame();
+            let empty = capture.empty.into();
+            let draft = capture.draft.into();
+            let home = capture.home.into();
+            let approval = capture.approval.into();
             assert_eq!(h.prompt_blocker(&empty), None, "{h:?}");
             assert_eq!(
                 h.prompt_blocker(&draft),

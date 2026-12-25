@@ -3,9 +3,9 @@
 //! dialog, which still belongs to the original program.
 use super::Draft;
 use crate::{
-    Client, Foreground, Mode, Projection,
+    Client, Foreground, Frame, Mode, Projection,
     chat::{
-        Harness,
+        Chat, Harness,
         answer::{self, CHANGED, Goal},
         form::{self, Choice, Form, Kind, TextRows},
     },
@@ -192,25 +192,28 @@ fn answer_text(text: &str) -> Result<String, &'static str> {
     Ok(line)
 }
 
-impl Client {
+impl Chat {
     /// The dialog on the screen, if Claude waits for it and every row is known.
-    fn read_form(&self) -> Option<Form> {
-        let chat = self.chat.as_ref()?;
-        if !self.in_chat()
-            || !chat.state.permission
-            || chat.harness.program != "claude"
-            || self.native_target().is_none()
-        {
+    pub(crate) fn dialog(&self, frame: &Frame) -> Option<Form> {
+        if !self.state.permission || self.harness.program != "claude" {
             return None;
         }
-        let form = form::parse(&self.frame)?;
-        let expected = match chat.state.dialog {
+        let form = form::parse(frame)?;
+        let expected = match self.state.dialog {
             None => true,
             Some(Dialog::Question) => form.kind != Kind::Plan,
             Some(Dialog::Approval) => form.kind == Kind::Plan,
             Some(Dialog::Other) => false,
         };
         expected.then_some(form)
+    }
+}
+
+impl Client {
+    fn read_form(&self) -> Option<Form> {
+        self.native_target()?;
+        let chat = self.chat.as_ref().filter(|_| self.in_chat())?;
+        chat.dialog(&self.frame)
     }
 
     fn form(&mut self) -> Option<&mut FormView> {

@@ -305,6 +305,8 @@ impl Tabs {
                 };
                 tabs.new_sessions(route, list, None, cx)
                     .map_err(|e| anyhow!(e))?;
+                // A refresh that asked the previous computer must not return.
+                tabs.sessions.load = None;
                 let item = tabs.session_item();
                 if focus {
                     tabs.open_tool(item, w, cx);

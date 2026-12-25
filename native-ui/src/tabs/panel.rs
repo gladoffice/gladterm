@@ -1485,7 +1485,8 @@ impl Tabs {
         };
         let actions = || div().flex().justify_end().items_center().gap_1();
         let controls = div()
-                .id("session-controls")
+                // A press ends on the computer that was shown when it began.
+                .id(format!("session-controls-{}", list.instance))
                 .flex()
                 .flex_col()
                 .flex_1()

@@ -922,6 +922,7 @@ fn session_heading(
     let ui = Theme::get(cx).ui();
     crate::button::button(("session-group", index), title.clone())
         .aria_expanded(!folded)
+        .aria_description(count.to_string())
         .flex()
         .items_center()
         .gap_1()

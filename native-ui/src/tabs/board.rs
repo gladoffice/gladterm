@@ -5,9 +5,11 @@ use super::{
     launcher::terminal,
 };
 use crate::{
+    button::{button, step, stop},
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
     platform::notification,
+    speech::Spoken,
     theme::{Color, Theme, UiColors},
     wire,
 };
@@ -18,7 +20,10 @@ use gladterm_control::{
     },
     permission::Caller,
 };
-use gpui::{App, Context, Div, Stateful, SystemNotification, Task, Window, div, prelude::*, rgb};
+use gpui::{
+    App, Context, Div, KeyDownEvent, Modifiers, Stateful, SystemNotification, Task, Window, div,
+    prelude::*, rgb,
+};
 use serde_json::json;
 use std::{
     collections::{HashSet, VecDeque},
@@ -667,6 +672,8 @@ impl Tabs {
         let mut root = div().size_full().flex().flex_col().p_2().gap_2();
         let notice = |text: String| {
             div()
+                .id("inbox-notice")
+                .spoken(text.clone())
                 .p_2()
                 .text_size(crate::theme::pane_text(cx))
                 .text_color(rgb(ui.muted))
@@ -705,10 +712,8 @@ impl Tabs {
             .text_size(crate::theme::pane_text(cx))
             .child(div().min_w_0().truncate().child(host.to_owned()))
             .child(
-                div()
-                    .id("Clear")
+                stop(button("Clear", tr("Clear")), cx)
                     .px_1()
-                    .cursor_pointer()
                     .text_color(rgb(ui.link))
                     .child(tr("Clear"))
                     .on_click(cx.listener(|t, _, _, cx| {
@@ -733,20 +738,20 @@ impl Tabs {
                 text
             };
             let (id, number) = (a.id, a.number);
+            let title = format!(
+                "{}  ·  {}",
+                a.title,
+                self.known_session(&board.instance, id, cx)
+            );
             rows = rows.child(
-                div()
-                    .id(("alert", i))
+                stop(button(("alert", i), title.clone()), cx)
+                    .aria_description(text)
                     .mb_1()
                     .p_2()
                     .rounded_md()
                     .bg(rgb(ui.panel))
-                    .cursor_pointer()
                     .hover(move |s| s.bg(rgb(ui.hover)))
-                    .child(div().truncate().child(format!(
-                        "{}  ·  {}",
-                        a.title,
-                        self.known_session(&board.instance, id, cx)
-                    )))
+                    .child(div().truncate().child(title))
                     .child(
                         div()
                             .flex()
@@ -768,6 +773,34 @@ impl Tabs {
         root.child(crate::scrollbar::Panel(rows))
     }
 
+    /// Move between the rows of the Inbox. GPUI presses the focused one.
+    pub(super) fn inbox_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let modifiers = e.keystroke.modifiers;
+        let plain = modifiers == Modifiers::default();
+        let back = match e.keystroke.key.as_str() {
+            "escape" if !cx.has_active_drag() => {
+                self.show(w, cx);
+                return true;
+            }
+            "up" if plain => true,
+            "down" if plain => false,
+            "tab" if plain || modifiers == Modifiers::shift() => modifiers.shift,
+            _ => return false,
+        };
+        step(back, w, cx);
+        // Past the last row the keyboard waits at the top of the list.
+        if !self.inbox_focus.contains_focused(w, cx) {
+            w.focus(&self.inbox_focus, cx);
+        }
+        cx.notify();
+        true
+    }
+
     fn render_messages(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
         let ui = Theme::get(cx).ui();
         let row = |message: &Message| {
@@ -776,13 +809,18 @@ impl Tabs {
                 Urgency::Critical => ui.warning,
                 _ => ui.muted,
             };
-            div()
-                .id(("message", number))
+            // The color of the origin marks an urgent message.
+            let urgent = message.urgency == Urgency::Critical;
+            let details = [urgent.then(|| tr("Warning").to_owned())];
+            let details = details.into_iter().flatten();
+            let details = details.chain([message.origin()]);
+            let details = details.chain(message.text.clone().map(|text| text.to_string()));
+            stop(button(("message", number), message.title.clone()), cx)
+                .aria_description(details.collect::<Vec<_>>().join(" · "))
                 .mb_1()
                 .p_2()
                 .rounded_md()
                 .bg(rgb(ui.panel))
-                .cursor_pointer()
                 .hover(move |s| s.bg(rgb(ui.hover)))
                 .child(
                     div()

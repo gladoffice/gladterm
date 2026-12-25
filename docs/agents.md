@@ -152,6 +152,8 @@ When Claude Code or Codex asks a question, wants a plan approved or requests a p
 | Space or a digit | Choose, or check a box |
 | Enter | Choose the marked row, or confirm if it is already chosen. With boxes, confirm. |
 | Left, Right | Go to the previous or next question |
+| PageUp, PageDown | Scroll the plan or the request |
+| Ctrl+Enter | Approve the plan with the text you typed, if the program offers it |
 | Esc | Leave the text field, or cancel the dialog |
 
 Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer. Codex has no page with all answers. **Submit** on its last question sends them.

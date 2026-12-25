@@ -619,6 +619,12 @@ impl Preview {
         self.height
     }
 
+    pub(crate) fn turn(&mut self, back: bool, cx: &mut Context<Self>) {
+        let page = self.list.viewport_bounds().size.height * 0.9;
+        self.list.scroll_by(if back { -page } else { page });
+        cx.notify();
+    }
+
     /// Report a new height after this frame. While drawing, a notice is lost.
     fn measure(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let last = self.visible.len().checked_sub(1);

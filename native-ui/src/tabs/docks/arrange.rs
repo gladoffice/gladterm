@@ -147,7 +147,7 @@ impl Tabs {
 
     fn holds_focus(&self, item: &Item, w: &Window, cx: &App) -> bool {
         match item {
-            Item::Inbox => self.inbox_focus.is_focused(w),
+            Item::Inbox => self.inbox_focus.contains_focused(w, cx),
             Item::Sessions(_) => *item == self.session_item() && self.sessions.focus.is_focused(w),
             _ => self.docks.panes.get(item).is_some_and(|pane| {
                 let editor = pane.view.read(cx).editor_focus();

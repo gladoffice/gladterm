@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from time import monotonic, sleep
 
 import gi
@@ -11,6 +12,7 @@ from accessibility import accessibility_bus, descendants
 from chat_links import CLI
 from crash import serve, shell, window
 from flow import wait, x
+from history_search import transcript
 from hosts import local_service
 from workspace import send
 
@@ -295,6 +297,57 @@ def hidden_tab():
     assert "only-in-tab-one" not in everything()
 
 
+def inbox():
+    """The keyboard reaches an alert, and the reader hears its session and kind."""
+
+    def alert():
+        rows = [n for n in nodes() if n.get_role() == Atspi.Role.BUTTON]
+        return next((n for n in rows if n.get_description() == "Message"), None)
+
+    send("printf '\\e]777;notify;Build;ready\\a'")
+    x("key", "ctrl+shift+m")
+    row = wait("alert", alert)
+    assert "Session" in row.get_name(), row.get_name()
+    for key, name in (("Down", "Clear"), ("Tab", row.get_name()), ("Up", "Clear")):
+        x("key", key)
+        wait(f"focus on {name}", lambda name=name: pressed_by_enter() == name)
+    x("key", "Return")
+    wait("no alerts", lambda: alert() is None)
+    x("key", "Escape")
+    wait("focus back in the terminal", lambda: focused(terminal()))
+    x("key", "ctrl+shift+m")
+
+
+def saved():
+    """The reader follows the message that the arrow keys select."""
+    rows = [
+        {
+            "type": "user",
+            "cwd": str(Path.home()),
+            "sessionId": "demo",
+            "timestamp": f"2026-01-03T11:00:0{n}Z",
+            "message": {"role": "user", "content": f"Azure message {n}"},
+        }
+        for n in range(3)
+    ]
+    transcript(Path.home() / ".claude/projects/demo/session.jsonl", *rows)
+    x("key", "ctrl+alt+a")
+    wait("search", lambda: find(Atspi.Role.PAGE_TAB, "AI conversations"))
+    settled()
+    x("key", "ctrl+l", "ctrl+a")
+    x("type", str(Path.home()))
+    x("key", "Return")
+    x("type", "message 1")
+    wait("result", lambda: find(Atspi.Role.LIST_ITEM))
+    x("key", "Return")
+    for n, key in ((1, "Down"), (2, "Up"), (1, "Escape")):
+        name = f"User: Azure message {n}"
+        row = wait(name, lambda name=name: find(Atspi.Role.LIST_ITEM, name))
+        wait(f"focus on message {n}", lambda row=row: focused(row))
+        assert "2026-01-03" in row.get_description(), row.get_description()
+        x("key", key)
+
+
 def chat():
     entry = wait("composer", lambda: find(Atspi.Role.ENTRY), timeout=50)
     wait("Chat ready", lambda: find(Atspi.Role.BUTTON, "Send"), timeout=50)
@@ -370,6 +423,8 @@ if __name__ == "__main__":
                     menu()
                     launcher()
                     hidden_tab()
+                    inbox()
+                    saved()
                 # Pasting asks first with an input method other than Fcitx.
                 os.environ["XMODIFIERS"] = "@im=none-here"
                 with window(1):

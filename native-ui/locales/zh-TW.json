@@ -1701,6 +1701,7 @@
   "F6: answer this question in Terminal.": "按F6在終端回答這個問題。",
   "F6: check the prompt in Terminal.": "按F6檢視終端中的輸入框。",
   "Invalid OpenCode event. {}": "無效的OpenCode事件。{}",
+  "Answered": "已回答",
   "Not answered": "未回答",
   "Open the main conversation in Terminal to send a message.": "要傳送訊息，請先在終端開啟主對話。",
   "OpenCode refused this. Check Terminal.": "OpenCode拒絕了此操作。請檢視終端。",

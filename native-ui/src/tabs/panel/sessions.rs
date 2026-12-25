@@ -616,7 +616,9 @@ impl Tabs {
         let Some(Sessions { picker, list, .. }) = &mut self.sessions.view else {
             return;
         };
+        // On the bars only the keys that press a button come here.
         if !w.is_window_active()
+            || crate::button::walking(w, cx)
             || crate::platform::input::types_character(e, cx)
             || picker.composing(cx)
         {

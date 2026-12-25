@@ -20,7 +20,11 @@ def exercise(desktop, folder, backing):
         click(28, 143)
         wait(
             "mounted folder row",
-            lambda: screen().getpixel((98, 285)) == classic.TOOLBAR,
+            # The label can be a path of any letters. Left of it is only the menu.
+            lambda: (
+                screen().getpixel((18, 290)) == classic.TOOLBAR
+                and text_at((25, 282, 200, 298))
+            ),
         )
         keys("Down", "End", "Return")
         # The host has a row of its own above the address.

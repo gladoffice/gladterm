@@ -53,12 +53,19 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     }
     let dialog = Dialog::read(&above[..at], f.cols)?;
     form.title = dialog.title.to_owned();
-    form.request = Some(
-        calls
-            .iter()
-            .rev()
-            .find_map(|call| dialog.request(call, &form.question))?,
-    );
+    let mut matching = calls
+        .iter()
+        .rev()
+        .filter_map(|call| Some((dialog.request(call, &form.question)?, &call.folder)));
+    let (request, folder) = matching.next()?;
+    // Agents can ask for the same in different folders, and a call that ended
+    // early can stay open. The dialog does not tell them apart.
+    if !matching.all(|(other, place)| {
+        (&other.about, &other.body, place) == (&request.about, &request.body, folder)
+    }) {
+        return None;
+    }
+    form.request = Some(request);
     // A server chooses the title and the description of its tools.
     let request = form.request.as_ref()?;
     let labels = form.options.iter().map(|option| &option.label);
@@ -701,6 +708,29 @@ mod tests {
         // An agent of the program is named in the title.
         let agent = BASH.replace("Bash command", "Bash command · from the test agent");
         assert!(show(&agent, bash("touch new.txt && echo done")).is_some());
+    }
+
+    #[test]
+    fn equal_calls_in_different_folders_are_no_form() {
+        let elsewhere = |mut call: Call| {
+            call.id = "other".into();
+            call.folder = "/work/copy".into();
+            call
+        };
+        let command = || bash("touch new.txt && echo done");
+        let mut far = edit();
+        far.input["file_path"] = "/work/copy/src/page.py".into();
+        for (text, one, other) in [
+            (BASH, command(), elsewhere(command())),
+            (EDIT, edit(), elsewhere(far)),
+        ] {
+            let ask = |calls: &[Call]| parse(&frame(48, text), calls);
+            assert!(ask(std::slice::from_ref(&other)).is_some());
+            assert!(ask(&[one.clone(), other.clone()]).is_none());
+            assert!(ask(&[other, one.clone()]).is_none());
+            // The same call again allows nothing else.
+            assert!(ask(&[one.clone(), one]).is_some());
+        }
     }
 
     #[test]

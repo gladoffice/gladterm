@@ -253,7 +253,7 @@ Use the same sections (`ui`, `terminal`, `editor`, or any combination) in both `
 
 The client applies your colors when drawing the grid. It preserves explicit RGB colors, palette indices 16–255 and colors the application sets through OSC. Queries for default colors through OSC still return the host defaults. A program that chooses a light or dark background based on those values may pick a different background from your local preference. Chat input checks and plugins still read the original frame.
 
-Older services and the experimental Ghostty backend may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the default Alacritty backend on the host. You can change colors without ending active sessions.
+Older services may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the service on the host. You can change colors without ending active sessions.
 
 From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell, a sample Chat adapter and a keyboard-only pass on an isolated X11 display with a temporary home directory.
 

@@ -4,11 +4,11 @@
 
 A shell starts in **Terminal**. When GladTerm offers a second view, the title bar shows **Chat** on the left and **Terminal** on the right. Select **Terminal** to work directly with the program.
 
-In the native window with the default engine, programs can request a steady or blinking block, underline or vertical bar cursor with DECSCUSR. They can also switch blinking on or off with private mode 12. **Always blink** in Terminal settings overrides a program's request for a steady cursor. Unfocused panes show an outline.
+In the native window, programs can request a steady or blinking block, underline or vertical bar cursor with DECSCUSR. They can also switch blinking on or off with private mode 12. **Always blink** in Terminal settings overrides a program's request for a steady cursor. Unfocused panes show an outline.
 
 The grid draws single, double, wavy, dotted and dashed underlines for programs that use them to distinguish diagnostics. A syllable or emoji can occupy more than one cell. When the cells share the same style, the grid keeps the grapheme together for rendering, selection and the block cursor, while preserving the program's column positions.
 
-The default engine keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
+The service keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
 
 ## Find a command
 
@@ -28,7 +28,7 @@ Drag from one edge of a character to the other to select just that character. Se
 
 Programs in the focused pane can copy text with OSC 52, for example when you select text in Claude Code. Vim, Neovim and tmux need their own OSC 52 option. This also works over SSH, needs no helper such as `wl-copy` and accepts up to about 768 KiB. GladTerm ignores requests from other panes, from inactive windows and from sessions you only watch. Programs can never read the clipboard. To turn this off, clear **Settings → Terminal → Let programs copy to the clipboard**. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 
-Programs that capture the mouse can receive vertical and horizontal wheel events. The default engine supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005), SGR (1006) and SGR pixels (1016). Pixels refer to cells of 9 by 19, the size that programs get when they ask. They stay the same at every font size and scale, in splits and over SSH. A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
+Programs that capture the mouse can receive vertical and horizontal wheel events. GladTerm supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005), SGR (1006) and SGR pixels (1016). Pixels refer to cells of 9 by 19, the size that programs get when they ask. They stay the same at every font size and scale, in splits and over SSH. A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
 
 | In the terminal grid | Action |
 |---|---|
@@ -68,7 +68,7 @@ Bind **Screenshot the whole view** (`screenshot.all`) in Keyboard shortcuts to s
 
 Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor, where the pencil below it lets you [crop and annotate it](workspace.md#edit-a-picture). Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. Pictures of terminals, files and diffs are as sharp as their window: at a display scale of 200% they have twice the pixels in each direction. Above 160 million pixels GladTerm uses a smaller scale, down to 100%. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
 
-Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, [restart the service](README.md#restart-after-an-update). Until then the notice reports that the session service is too old. **Select an area** works with any service.
+Scrollback export needs a session service with screenshot support. After upgrading, [restart the service](README.md#restart-after-an-update). Until then the notice reports that the session service is too old. **Select an area** works with any service.
 
 ### Save a whole file or diff
 
@@ -111,7 +111,7 @@ Enter some text from terminal output, a tab title or a PTY number. **Ctrl+Shift+
 4. **Copy line** or **Ctrl+C** copies the entire line. While text in the search field is selected and you have not moved to a match, **Ctrl+C** copies that text. **Ctrl+Shift+C** always copies the line. A watcher can search and copy but not scroll. **Esc** closes the window, removes the highlights and returns to the terminal.
 5. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options.
 
-Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [the current conversation](../agents.md#long-conversations-and-search), your messages and the replies. To search the underlying grid while in Chat, press **Ctrl+Alt+P**.
+Terminal search reads each selected screen and its retained history. The service keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. In Chat, **Ctrl+Shift+F** searches [the current conversation](../agents.md#long-conversations-and-search), your messages and the replies. To search the underlying grid while in Chat, press **Ctrl+Alt+P**.
 
 To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 
@@ -140,7 +140,7 @@ Terminal search reads the original grid and retained output. Text hidden by a Ch
 
 ## Show pictures
 
-Programs can show pictures between the text of a terminal. This works with the default engine and needs no setting.
+Programs can show pictures between the text of a terminal. This needs no setting.
 
 - **SIXEL** works with programs such as `img2sixel`, `chafa` and `gnuplot`. A picture belongs to its rows. It scrolls with them, and later text replaces what it covers. A narrower window cuts it at the edge.
 - **Kitty graphics** work with direct transfers in RGB, RGBA and PNG. Pictures can have several frames. Only pictures you can see move, and none does if the system asks for reduced motion.

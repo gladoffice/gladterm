@@ -152,10 +152,7 @@ impl Tabs {
         if !change.look && change.settings.is_empty() && before.kept == saved.options.kept {
             return Ok(result);
         }
-        let open = cx
-            .windows()
-            .into_iter()
-            .find_map(|h| h.downcast::<SettingsWindow>());
+        let open = SettingsWindow::find(cx);
         if let Some(open) = open
             && open.read(cx).is_ok_and(|s| s.editor.conflicts(&change, cx))
         {

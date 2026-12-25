@@ -490,10 +490,8 @@ impl Tabs {
                 .window()
                 .map(Into::into)
                 .ok_or_else(|| missing("Notifications")),
-            Which::Settings => cx
-                .windows()
-                .into_iter()
-                .find(|window| window.downcast::<SettingsWindow>().is_some())
+            Which::Settings => SettingsWindow::find(cx)
+                .map(Into::into)
                 .ok_or_else(|| missing("Settings")),
         }
     }

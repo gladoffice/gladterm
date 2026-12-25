@@ -19,7 +19,7 @@ use gladterm_control::commands::{
         RemoteFolder, RemoteFolders,
     },
 };
-use gpui::{App, Context, Entity, Window, WindowHandle};
+use gpui::{App, Context, Entity, Window};
 use std::collections::HashSet;
 
 /// What `host open` starts or attaches.
@@ -66,16 +66,10 @@ fn lost(client: &Entity<Client>, target: &str, cx: &App) -> Option<bool> {
     (page.route.host()?.target == target).then_some(matches!(page.mode, Mode::Disconnected))
 }
 
-fn settings(cx: &App) -> Option<WindowHandle<SettingsWindow>> {
-    cx.windows()
-        .iter()
-        .find_map(|window| window.downcast::<SettingsWindow>())
-}
-
 /// Save the list and show it in an open Settings window.
 fn save(host: &Host, forget: bool, cx: &mut App) -> Result<()> {
     let list = remote::update_profile(host, forget)?;
-    if let Some(window) = settings(cx) {
+    if let Some(window) = SettingsWindow::find(cx) {
         let _ = window.update(cx, |settings, _, cx| {
             settings.hosts.refresh(list);
             cx.notify();
@@ -173,8 +167,8 @@ impl Tabs {
                 cx,
             ),
             InWindow::Pairing {} => {
-                let shown =
-                    settings(cx).and_then(|window| Some(window.read(cx).ok()?.hosts.pairing(cx)));
+                let shown = SettingsWindow::find(cx)
+                    .and_then(|window| Some(window.read(cx).ok()?.hosts.pairing(cx)));
                 Answer::now(shown.unwrap_or(Pairing {
                     sharing: "off".into(),
                     devices: 0,

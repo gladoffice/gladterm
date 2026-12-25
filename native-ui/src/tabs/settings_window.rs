@@ -190,7 +190,7 @@ impl Tabs {
             return;
         };
         // Settings can outlive the window that opened it.
-        if let Some(settings) = windows.iter().find_map(|h| h.downcast::<SettingsWindow>())
+        if let Some(settings) = SettingsWindow::find(cx)
             && settings.window_id() != id
         {
             let _ = settings.update(cx, |s, _, cx| {

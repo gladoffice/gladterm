@@ -31,6 +31,12 @@ def text_at(bounds):
     return screen().crop(bounds).getextrema()[1][1] > 120
 
 
+def colored(bounds):
+    """Red text, such as a keyword. Its pixels are blended."""
+    colors = screen().crop(bounds).getcolors(10000)
+    return any(red > 200 and red - green > 90 for _, (red, green, _) in colors)
+
+
 def open_row(x, row):
     """Open a file from Files and go to Editor. A click alone stays in Files."""
     click(x, file_row(row))
@@ -47,9 +53,9 @@ def file_visible(index):
     return text_at((49, y - 8, 124, y + 8))
 
 
-def src_folder(offset=0):
+def src_folder(offset=0, y=0):
     # The green src icon distinguishes the project tree from terminal output.
-    y = file_row(0)
+    y += file_row(0)
     bounds = (26 + offset, y - 8, 42 + offset, y + 8)
     return count((76, 175, 80), bounds) > 20
 
@@ -70,6 +76,8 @@ def check_hex(expected):
 
 def copy_row(xpos, ypos, text):
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
+    # A busy X server can give xclip the clipboard after the click.
+    wait("prepared clipboard", lambda: clipboard() == "unchanged")
     click(xpos, ypos)
     wait(f"copied {text!r}", lambda: clipboard() == text)
 
@@ -85,9 +93,11 @@ def added_row():
 
 def committed_row(find=added_row):
     """The details of a commit take a part of this low pane. Scroll the patch."""
-    x("mousemove", 450, 768, "click", "--repeat", 5, 5)
+    x("mousemove", 450, 815, "click", "--repeat", 5, 5)
     x("mousemove", 450, 470)  # Keep the hover color off the patch.
-    return find()
+    found = find()
+    x("sleep", 0.3)  # A late frame can still move the rows.
+    return found if found == find() else None
 
 
 def capture_view(name):
@@ -278,12 +288,12 @@ class BuiltinViews(ProjectDesktop):
             click(96, 759)
             wait("first-parent diff", committed_row)
             head = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-            copy_row(200, 748, head)  # Commit, above the patch
-            x("mousemove", 936, 815, "mousedown", 1)
-            x("mousemove", 936, 790, "mousemove", 936, 762, "mouseup", 1)
+            copy_row(200, 739, head)  # Commit, above the patch
+            x("mousemove", 936, 826, "mousedown", 1)
+            x("mousemove", 936, 805, "mousemove", 936, 785, "mouseup", 1)
             x("mousemove", 450, 470)
             wait("patch bar moved the patch", lambda: not added_row())
-            copy_row(200, 748, head)  # The details stayed.
+            copy_row(200, 739, head)  # The details stayed.
             click(65, 852)  # File changes
             wait(
                 "commit message instead of patch",
@@ -330,7 +340,16 @@ class BuiltinViews(ProjectDesktop):
             open_row(142, 1)
             wait("opened source", lambda: text_at((620, 160, 930, 180)))
             click(700, 400)
-            expected = line()
+            # The change mark and the colors arrive after the text.
+            wait("change mark", lambda: count((82, 199, 123), (630, 160, 635, 180)))
+            wait("keyword color", lambda: colored((640, 160, 660, 180)))
+
+            def settled():
+                before = line()
+                x("sleep", 1)
+                return before if line() == before else None
+
+            expected = wait("finished line", settled)
             self.source.write_text(f"\n{hidden.replace(' ', '')}\n")
             wait("file read again", lambda: line() != expected)
             self.source.write_text(f"\n{hidden}\n")
@@ -341,7 +360,7 @@ class BuiltinViews(ProjectDesktop):
             x("key", "ctrl+shift+g")
             click(95, 658)  # Worktree
             x("mousemove", 450, 470)
-            y = wait("working diff", added_row)
+            y = wait("working diff", committed_row)
             copy_row(52, y, f"+{hidden}")
             click(380, 380)
 
@@ -391,7 +410,8 @@ class BuiltinViews(ProjectDesktop):
             wait(
                 "working diff",
                 lambda: (
-                    count(classic.SELECTED, (70, 647, 129, 668)) > 300 and added_row()
+                    count(classic.SELECTED, (70, 647, 129, 668)) > 300
+                    and committed_row()
                 ),
             )
             copy_row(52, added_row(), "+fn working() {}")

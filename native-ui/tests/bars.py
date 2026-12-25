@@ -155,6 +155,13 @@ def top_bar(wid, answers, sessions, text):
     send("after")
     wait("typing in cat", lambda: text(1).count("after") == 2)
     assert text(1).count("^[") == escapes, "a held Escape reached the terminal"
+    # The same goes for one that leaves the Inbox.
+    x("key", "ctrl+shift+m", "sleep", 0.5)
+    hold("Escape")
+    send("last")
+    wait("typing after the Inbox", lambda: text(1).count("last") == 2)
+    assert text(1).count("^[") == escapes, "Escape from the Inbox was repeated"
+    x("key", "ctrl+shift+m", "sleep", 0.5)
     x("key", "ctrl+c")
     answers(1, 111)
 

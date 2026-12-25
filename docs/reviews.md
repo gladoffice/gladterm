@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Fixes after the review of keyboard access and Chat
+
+| | |
+|---|---|
+| Code read | All Rust changes from `9e1b9826` to `fd2284de`: the ten fixes below, the order of the tools in **New pane**, the place in a diff that changes its layout, and labels in the border above the input of Claude Code |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | How `opencode service start` behaves with another version, whether its registration always names a process on macOS, and windows on Wayland, macOS and Windows |
+| Findings | No P0 or P1, 4 P2, read from the code. A held Escape in Inbox went on to the terminal, a held **Next tab** stopped after one step on the bars, Chat of OpenCode stayed off after one slow answer, and **New pane** could show the wrong tool. |
+| Outcome | All fixed in the next commit. The held Escape was reproduced with the old programs by a new step in `bars.py`. |
+
 ### 2026-12-25 · Keyboard access to buttons, Git lists, read alerts and the last Chat fixes
 
 | | |

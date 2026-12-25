@@ -549,8 +549,9 @@ impl Tabs {
         if inbox {
             self.docks.slots[left].insert(Item::Inbox, None);
         }
-        if let Some(shown) = shown {
-            self.docks.slots[left].select(shown);
+        let left = &mut self.docks.slots[left];
+        if let Some(shown) = shown.or_else(|| left.items.first().cloned()) {
+            left.select(shown);
         }
         self.show_dock(Side::Left, w, cx);
     }

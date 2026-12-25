@@ -928,6 +928,7 @@ impl Tabs {
         let back = match e.keystroke.key.as_str() {
             "escape" if !cx.has_active_drag() => {
                 self.show(w, cx);
+                self.swallow_held = true;
                 return true;
             }
             // The keyboard of a Mac has only Backspace. Each press removes one

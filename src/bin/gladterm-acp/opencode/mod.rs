@@ -37,6 +37,7 @@ const PLUGIN: &str = include_str!("plugin.js");
 const START: Duration = Duration::from_secs(30);
 /// After this the terminal says why it is empty.
 const QUIET: Duration = Duration::from_secs(3);
+const RETRY: Duration = Duration::from_millis(500);
 /// The interface that we know. Only a new major version may change it.
 const MAJOR: &str = "2.";
 
@@ -145,17 +146,26 @@ async fn serve(folders: &Folders, program: &Path) -> std::result::Result<(), &'s
     if !version.starts_with(MAJOR) {
         return Err(observer::STRANGE);
     }
-    let same = async || {
-        let service = connect(folders).await;
-        service.is_ok_and(|(_, running)| running == version)
+    let running = async || {
+        connect(folders)
+            .await
+            .map(|(_, running)| running == version)
     };
-    if same().await {
+    if matches!(running().await, Ok(true)) {
         return Ok(());
     }
     // The service can keep these open, so nobody may wait for their end.
     let mut start = quiet(&["service", "start"]);
-    let _ = start.stdout(Stdio::null()).status().await;
-    same().await.then_some(()).ok_or(NO_SERVICE)
+    let started = start.stdout(Stdio::null()).status().await;
+    let started = started.is_ok_and(|status| status.success());
+    // A busy computer can take longer to answer. The caller limits the time.
+    loop {
+        match running().await {
+            Ok(same) => return same.then_some(()).ok_or(NO_SERVICE),
+            Err(_) if started => sleep(RETRY).await,
+            Err(_) => return Err(NO_SERVICE),
+        }
+    }
 }
 
 /// An observer, and the variable that loads the plugin in a folder of this

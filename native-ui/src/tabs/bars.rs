@@ -294,11 +294,14 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Option<Key> {
         let mut used = self.walk_key(e, w, cx);
-        // The key that left the bars can still be held, such as Escape.
-        if used.is_none() && self.walk_used && e.is_held {
+        // The key that left the bars or a pane can still be held, such as
+        // Escape. A command such as Next tab goes on repeating.
+        let command = self.keys.lookup(&e.keystroke).map(super::Action::Run);
+        let repeats = command.is_some_and(|c| c.repeats());
+        if used.is_none() && self.swallow_held && e.is_held && !repeats {
             used = Some(Key::Used);
         }
-        self.walk_used = used.is_some();
+        self.swallow_held = used.is_some();
         used
     }
 

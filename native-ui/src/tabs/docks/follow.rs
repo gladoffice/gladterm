@@ -300,6 +300,7 @@ impl Tabs {
             // A field keeps this key.
             if leaves && self.docks.panes[item].focus.is_focused(w) {
                 self.show(w, cx);
+                self.swallow_held = true;
                 return true;
             }
             let used = views.update(cx, |v, cx| v.git_key(e, w, cx));
@@ -321,6 +322,7 @@ impl Tabs {
         }
         if key == "escape" {
             self.show(w, cx);
+            self.swallow_held = true;
             return true;
         }
         false

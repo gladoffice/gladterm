@@ -197,20 +197,55 @@ fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Mat
 /// The words after `-c`, which is how Codex starts a shell. The dialog does not
 /// name the shell, and the model can choose one, so only a usual one will do.
 fn script(words: &[String]) -> Option<String> {
-    const FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
     match words {
         [shell, flag, script] if matches!(flag.as_str(), "-c" | "-lc") => {
-            let (folder, name) = shell.rsplit_once('/')?;
-            let usual = FOLDERS.contains(&folder) && ["bash", "zsh", "sh"].contains(&name);
-            usual.then(|| script.clone())
+            usual(shell, cfg!(windows)).then(|| script.clone())
         }
+        [shell, ..] if powershell(words).is_some() && !usual(shell, cfg!(windows)) => None,
         _ => script_or_words(words),
     }
 }
 
+/// Whether this is a shell in a folder where systems keep theirs.
+fn usual(shell: &str, windows: bool) -> bool {
+    const FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
+    if windows {
+        // Found through PATH, so the name can end with `.EXE`.
+        let shell = shell.to_ascii_lowercase();
+        let version = shell
+            .strip_prefix(r"c:\program files\powershell\")
+            .and_then(|rest| rest.strip_suffix(r"\pwsh.exe"));
+        return shell == r"c:\windows\system32\windowspowershell\v1.0\powershell.exe"
+            || version.is_some_and(|name| {
+                name.starts_with(|c: char| c.is_ascii_digit()) && !name.contains(['\\', '/'])
+            });
+    }
+    shell.rsplit_once('/').is_some_and(|(folder, name)| {
+        FOLDERS.contains(&folder) && ["bash", "zsh", "sh"].contains(&name)
+    })
+}
+
+/// The words from the script of PowerShell on. Codex shows only the first.
+fn powershell(words: &[String]) -> Option<&[String]> {
+    let (shell, rest) = words.split_first()?;
+    let name = shell.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
+    if !["pwsh", "powershell"].contains(&name.split('.').next()?) {
+        return None;
+    }
+    let is = |word: &String, flags: [&str; 2]| flags.iter().any(|f| word.eq_ignore_ascii_case(f));
+    let start = rest
+        .iter()
+        .position(|word| !is(word, ["-nologo", "-noprofile"]))?;
+    let (flag, script) = rest[start..].split_first()?;
+    (is(flag, ["-command", "-c"]) && !script.is_empty()).then_some(script)
+}
+
 fn script_or_words(words: &[String]) -> Option<String> {
-    match words {
-        [_, flag, script] if flag == "-lc" => Some(script.clone()),
+    match (words, powershell(words)) {
+        ([_, flag, script], _) if flag == "-lc" => Some(script.clone()),
+        (_, Some([script])) => Some(script.clone()),
+        // PowerShell also runs the words that the dialog leaves out.
+        (_, Some(_)) => None,
         _ => shlex::try_join(words.iter().map(String::as_str)).ok(),
     }
 }
@@ -686,7 +721,7 @@ fn literal(value: &Value) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::super::tests::frame;
+    use super::super::tests::{frame, native, recorded};
     use super::*;
     use serde_json::json;
 
@@ -748,16 +783,28 @@ pub(crate) mod tests {
         Pending {
             id: 7.into(),
             method: method.into(),
-            params,
-            changes,
+            params: recorded(params),
+            changes: recorded(changes),
         }
     }
 
+    /// How Codex starts the shell of this system.
+    const SHELL: &[&str] = if cfg!(windows) {
+        &[
+            r"C:\Program Files\PowerShell\7\pwsh.EXE",
+            "-NoProfile",
+            "-Command",
+        ]
+    } else {
+        &["/bin/bash", "-lc"]
+    };
+
     pub fn run(command: &str) -> Pending {
+        let words = SHELL.iter().copied().chain([command]);
         pending(
             "item/commandExecution/requestApproval",
             json!({"environmentId":"local","reason":"Write two files?","cwd":"/work/app",
-                "command":shlex::try_join(["/bin/bash", "-lc", command]).unwrap(),
+                "command":shlex::try_join(words).unwrap(),
                 "proposedExecpolicyAmendment":["mkdir","-p"]}),
             Value::Null,
         )
@@ -788,7 +835,7 @@ pub(crate) mod tests {
         let form = show(RUN, run(COMMAND)).unwrap();
         let request = form.request.as_ref().unwrap();
         assert_eq!(request.body, Body::Text(COMMAND.into()));
-        assert_eq!(request.folder, "/work/app");
+        assert_eq!(request.folder, native("/work/app"));
         assert_eq!(
             request.about,
             ["Environment: local", "Reason: Write two files?"]
@@ -847,9 +894,51 @@ pub(crate) mod tests {
         assert!(parse(&frame(48, RUN), &[run(COMMAND), run("make")]).is_some());
         // Two requests with the same words but another folder.
         let mut other = run(COMMAND);
-        other.params["cwd"] = "/work/other".into();
+        other.params["cwd"] = native("/work/other").into();
         assert!(parse(&frame(48, RUN), &[run(COMMAND), other]).is_none());
         assert!(parse(&frame(48, RUN), &[run(COMMAND), run(COMMAND)]).is_some());
+    }
+
+    #[test]
+    fn only_a_shell_of_the_system_is_left_unnamed() {
+        for (shell, windows, known) in [
+            ("/bin/bash", false, true),
+            ("/bin/bash", true, false),
+            ("/work/bash", false, false),
+            (
+                r"C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe",
+                true,
+                true,
+            ),
+            (r"C:\Program Files\PowerShell\7\pwsh.EXE", true, true),
+            (r"C:\Program Files\PowerShell\7\pwsh.exe", false, false),
+            (r"C:\Program Files\PowerShell\7\x\pwsh.exe", true, false),
+            (r"C:\work\app\pwsh.exe", true, false),
+            ("pwsh.exe", true, false),
+        ] {
+            assert_eq!(usual(shell, windows), known, "{shell} {windows}");
+        }
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| word.to_string())
+                .collect::<Vec<_>>()
+        };
+        let shown = |list: &[&str]| script_or_words(&words(list));
+        for flags in [&["-Command"][..], &["-NoLogo", "-noprofile", "-c"]] {
+            let list = [&["pwsh.exe"], flags, &["ls 'a b'"]].concat();
+            assert_eq!(shown(&list).as_deref(), Some("ls 'a b'"));
+            // The dialog would look the same with a shell from anywhere.
+            assert_eq!(script(&words(&list)), None);
+            assert_eq!(shown(&[&list[..], &["more"]].concat()), None);
+        }
+        // Codex shows these as they are.
+        let whole = ["pwsh", "-File", "a.ps1"];
+        assert_eq!(shown(&whole).as_deref(), Some("pwsh -File a.ps1"));
+        assert_eq!(
+            shown(&["cmd.exe", "/c", "dir"]).as_deref(),
+            Some("cmd.exe /c dir")
+        );
     }
 
     #[test]
@@ -860,8 +949,8 @@ pub(crate) mod tests {
         );
         let ask = |read: Value, count: usize| {
             let mut request = run(COMMAND);
-            request.params["additionalPermissions"] = json!({"network":{"enabled":true},
-                "fileSystem":{"read":read,"write":["/work/other"],"entries":vec![0; count]}});
+            request.params["additionalPermissions"] = recorded(json!({"network":{"enabled":true},
+                "fileSystem":{"read":read,"write":["/work/other"],"entries":vec![0; count]}}));
             show(&text, request)
         };
         assert!(ask(Value::Null, 1).is_some());
@@ -885,7 +974,7 @@ pub(crate) mod tests {
         let Body::Changes(changes) = form.request.unwrap().body else {
             panic!();
         };
-        assert_eq!(changes[0].action, Action::Move("/work/app/new.txt".into()));
+        assert_eq!(changes[0].action, Action::Move(native("/work/app/new.txt")));
         assert_eq!(changes[0].lines, ["@@ -1 +1 @@", "-old", "+new"]);
         assert!(show(EDITED, edits("@@ -1 +1 @@\n-old\n+new\n")).is_none());
         let one = EDITED.replace("  Destination: /work/app/old.txt\n", "");

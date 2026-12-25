@@ -664,7 +664,7 @@ fn literal(value: &Value) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::super::tests::frame;
+    use super::super::tests::{frame, native, recorded};
     use super::*;
     use serde_json::json;
 
@@ -715,8 +715,8 @@ pub(crate) mod tests {
         Call {
             id: "call".into(),
             name: name.into(),
-            input,
-            folder: "/work/app".into(),
+            input: recorded(input),
+            folder: native("/work/app"),
         }
     }
 
@@ -764,12 +764,12 @@ pub(crate) mod tests {
     fn equal_calls_in_different_folders_are_no_form() {
         let elsewhere = |mut call: Call| {
             call.id = "other".into();
-            call.folder = "/work/copy".into();
+            call.folder = native("/work/copy");
             call
         };
         let command = || bash("touch new.txt && echo done");
         let mut far = edit();
-        far.input["file_path"] = "/work/copy/src/page.py".into();
+        far.input["file_path"] = native("/work/copy/src/page.py").into();
         for (text, one, other) in [
             (BASH, command(), elsewhere(command())),
             (EDIT, edit(), elsewhere(far)),
@@ -888,7 +888,7 @@ pub(crate) mod tests {
         let Body::Changes(changes) = &form.request.as_ref().unwrap().body else {
             panic!("{form:?}");
         };
-        assert_eq!(changes[0].path, "/work/app/src/page.py");
+        assert_eq!(changes[0].path, native("/work/app/src/page.py"));
         assert_eq!(
             changes[0].lines,
             [
@@ -905,7 +905,7 @@ pub(crate) mod tests {
             ("new_string", "return b"),
         ] {
             let mut call = edit();
-            call.input[key] = value.into();
+            call.input[key] = native(value).into();
             assert!(show(EDIT, call).is_none(), "{key}");
         }
         let more = EDIT.replace(

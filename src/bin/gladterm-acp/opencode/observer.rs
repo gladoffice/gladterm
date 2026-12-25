@@ -1272,11 +1272,13 @@ mod tests {
 
     /// An observer whose TUI shows this conversation. It has no service.
     fn observer(dir: &Path, session: &str) -> Observer {
+        std::fs::create_dir(dir.join("opencode")).unwrap();
         let folders = Folders {
             config: dir.join("config"),
             state: dir.join("state"),
         };
-        let route = Route::listen(dir).unwrap();
+        // Windows names the pipe after the folder around this one.
+        let route = Route::listen(&dir.join("opencode")).unwrap();
         let mut observer = Observer::new(dir, folders, route, Note::default()).unwrap();
         observer.shown = Some(session.into());
         observer

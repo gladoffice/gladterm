@@ -73,7 +73,9 @@ pub enum Action {
     ChatPath(PathBuf, usize, usize),
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
+    /// Go to the session of an alert in the Inbox.
     Visit(u64),
+    OpenMessage(u64),
     ZoomPane,
     Capture(gpui::EntityId),
     Open,
@@ -724,7 +726,8 @@ impl Tabs {
                 }
             }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
-            Action::Visit(id) => self.visit(id, window, cx),
+            Action::Visit(number) => self.visit(number, window, cx),
+            Action::OpenMessage(number) => self.open_message(number, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),

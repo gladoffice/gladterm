@@ -179,7 +179,7 @@ commands! {
         /// Show a tab in its window.
         ///
         /// window focus also raises the window.
-        Focus "focus" Layout on Tab -> TabPlace, covers ["menu.tab.Select", "menu.tab.Visit"] {}
+        Focus "focus" Layout on Tab -> TabPlace, covers ["menu.tab.Select", "menu.tab.Visit", "menu.tab.OpenMessage"] {}
         /// Show the next tab, after the last one the first.
         Next "next" Layout on Window -> TabPlace, covers ["tab.next"] {}
         /// Show the previous tab, before the first one the last.

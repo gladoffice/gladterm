@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · The Inbox as a window, Search as a normal window
+
+| | |
+|---|---|
+| Code read | The source changes of the Inbox window from `5699b968` to `e345da9d` outside the catalogs, with `child_window.rs`, `inbox_window.rs` and `board.rs` read whole. Search and Settings were compared with their old code. |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations and most window tests. Nothing ran in a real window on any system for the review |
+| Findings | No P0, 1 P1, 3 P2, read from the code. With an input method, opening an alert could stop before its terminal was shown and still mark the alert read. `layout restore` could open an empty window for an old Inbox, a window that failed to open said nothing, and a few guide lines were old. |
+| Outcome | All fixed in `812df77a`, `f73a2e15` and `5a57466e`. |
+
 ### 2026-12-25 · Same rows in Files and Git, recent folders, icons in Sessions and small tabs
 
 | | |

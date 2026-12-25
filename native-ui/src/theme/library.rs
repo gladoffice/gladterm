@@ -640,6 +640,13 @@ impl Library {
                 || prior
                     .as_ref()
                     .is_some_and(|(_, prior)| Family::read(&file).is_ok_and(|now| now == *prior));
+            // `load` leaves out a file that it cannot read. Keep that one.
+            if prior.is_none()
+                && let Some(l) = Layer::of_custom(id)
+                && (file.is_symlink() || file.try_exists()?)
+            {
+                read_custom(l, &file).with_context(|| msg("Fix JSON in {}", &[&file.display()]))?;
+            }
             f.write_file(&file, replace)?;
             match prior {
                 Some((_, prior)) => *prior = f.clone(),
@@ -846,6 +853,29 @@ mod tests {
         lib.write(dir)?;
         lib.retire(dir)?;
         assert_eq!(files(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_custom_theme_is_not_replaced() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let id = Layer::Ui.custom_id();
+        let file = path(dir.path(), id)?;
+        fs::write(&file, "{ my colors")?;
+        let mut lib = Library::load_from(dir.path())?;
+        assert!(lib.users.is_empty());
+        let mine = Family {
+            name: Layer::Ui.custom_name().into(),
+            ..Layer::Ui.default_family().clone()
+        };
+        lib.users.push((id.into(), mine.clone()));
+        let error = lib.write(dir.path()).unwrap_err().to_string();
+        assert!(error.contains(&*file.to_string_lossy()), "{error}");
+        assert_eq!(fs::read_to_string(&file)?, "{ my colors");
+        // Another window saved one since. The last save counts.
+        mine.write_file(&file, true)?;
+        lib.write(dir.path())?;
+        assert_eq!(lib.original.len(), 1);
         Ok(())
     }
 

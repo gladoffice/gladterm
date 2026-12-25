@@ -694,7 +694,7 @@ impl super::Tabs {
         if language {
             crate::platform::menu::translate(cx);
         }
-        let recolored = crate::wire::set_colors(&options.terminal());
+        crate::wire::set_colors(&options.terminal());
         crate::wire::set_engine(options.terminal_engine);
         cx.set_global(options);
         if icons {
@@ -738,9 +738,7 @@ impl super::Tabs {
                     if reflow {
                         page.conversation.remeasure();
                     }
-                    if recolored {
-                        page.view.tell_colors();
-                    }
+                    page.view.tell_colors();
                     page.conversation.editor.update(cx, |_, cx| cx.notify());
                     // The worker translated the titles of the rows. Read them
                     // again as F5 does, but never drop an answer on its way or

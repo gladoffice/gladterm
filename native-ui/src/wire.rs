@@ -538,13 +538,10 @@ fn refuse(done: Option<Sender<Response>>) {
 type Colors = [u32; 19];
 static COLORS: Mutex<Option<Colors>> = Mutex::new(None);
 
-/// Returns whether the colors are new.
-pub fn set_colors(theme: &crate::theme::library::Terminal) -> bool {
+pub fn set_colors(theme: &crate::theme::library::Terminal) {
     let own = [theme.foreground, theme.background, theme.cursor];
     let all = theme.ansi.iter().chain(&own).map(|color| color.0);
-    let colors = all.collect::<Vec<_>>().try_into().ok();
-    let mut known = COLORS.lock().unwrap();
-    std::mem::replace(&mut *known, colors) != colors
+    *COLORS.lock().unwrap() = all.collect::<Vec<_>>().try_into().ok();
 }
 
 fn colors() -> Option<Colors> {
@@ -588,6 +585,8 @@ pub struct Session {
     /// The agent whose original program this window started here.
     pub launched: Option<&'static str>,
     access: Access,
+    /// What the claim sent, or older ones.
+    colors: Option<Colors>,
     frame: Frame,
     control: Connection,
     frames: Connection,
@@ -1096,6 +1095,8 @@ pub struct View {
     pub instance: String,
     /// Where the session started, or a later folder once somebody looked.
     pub folder: LastFolder,
+    /// The colors that the service got from here.
+    colors: Option<Colors>,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
     _io: gpui::Task<()>,
@@ -1178,6 +1179,8 @@ impl Session {
         access: Access,
         expected: Option<&str>,
     ) -> io::Result<Session> {
+        // Before the claim reads them, so that no change is lost.
+        let colors = colors();
         let response: Answer =
             serde_json::from_slice(&control.call(&access.command(id, expected)).await?)?;
         if response.ok != Some(true) {
@@ -1209,6 +1212,7 @@ impl Session {
             id,
             socket: path.to_owned(),
             access,
+            colors,
             events: response.local_events(path),
             directory: response.directory,
             launched: None,
@@ -1233,6 +1237,7 @@ impl Session {
             directory,
             events: _,
             access,
+            colors,
             frame,
             mut control,
             frames,
@@ -1281,19 +1286,19 @@ impl Session {
                 Ok(None) => {}
             }
         });
-        (
-            View {
-                id,
-                instance,
-                access,
-                folder: Arc::new(Mutex::new(directory)),
-                commands,
-                pacing,
-                _io: task,
-            },
-            frame,
-            updates,
-        )
+        let mut view = View {
+            id,
+            instance,
+            access,
+            folder: Arc::new(Mutex::new(directory)),
+            colors,
+            commands,
+            pacing,
+            _io: task,
+        };
+        // The theme can have changed since the claim.
+        view.tell_colors();
+        (view, frame, updates)
     }
 }
 
@@ -1379,14 +1384,15 @@ impl View {
             None,
         )
     }
-    /// Tell a terminal under control what `set_colors` got.
-    pub fn tell_colors(&self) {
-        if self.access == Access::Control {
-            // Nobody waits for the answer. An older service refuses it.
-            let _ = self.request(Command::Colors {
-                id: self.id,
-                colors: colors(),
-            });
+    /// Tell a terminal under control the colors that `set_colors` got since.
+    pub fn tell_colors(&mut self) {
+        let (id, colors) = (self.id, colors());
+        // Nobody waits for the answer. An older service refuses it.
+        if self.access == Access::Control
+            && self.colors != colors
+            && self.request(Command::Colors { id, colors }).is_ok()
+        {
+            self.colors = colors;
         }
     }
     /// The user opened or removed a notification of the program.

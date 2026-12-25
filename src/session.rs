@@ -1114,13 +1114,25 @@ impl Session {
         if self.hung_up.get() || self.exit.borrow().is_some() {
             return;
         }
-        let group = self.foreground_group();
-        let notice = self.screen.borrow_mut().scheme_notice(group);
+        let group = || self.foreground_group();
+        let notice = self.screen.borrow().scheme_notice(&group);
         if let Some(notice) = notice
+            && self.reads_keys_itself()
             && let Ok(pty) = self.master()
+            && self.write_pty(&pty, notice).is_ok()
         {
-            let _ = self.write_pty(&pty, notice);
+            self.screen.borrow_mut().scheme_told()
         }
+    }
+
+    /// Whether the program in the foreground surely reads single keys itself. A
+    /// line or a prompt would show a report that nobody asked for as typed text.
+    fn reads_keys_itself(&self) -> bool {
+        let single = |pty: &Rc<Pty>| pty::collects_lines(pty.get_ref()).is_ok_and(|lines| !lines);
+        self.master().is_ok_and(|pty| single(&pty))
+            && self
+                .foreground()
+                .is_some_and(|f| !crate::process::passes_input_on(&f.program))
     }
 
     fn write_pty(&self, pty: &Pty, data: &[u8]) -> io::Result<()> {
@@ -1145,5 +1157,115 @@ impl Session {
             self.wake.notify_one();
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// The text of the terminal once it is what the test waits for.
+    async fn wait(s: &Session, ready: impl Fn(&str) -> bool) -> String {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let frame = s.poll(0, 0).await.unwrap().unwrap();
+            let row = |row: &Vec<crate::screen::Run>| -> String {
+                row.iter().map(|run| run.1.as_str()).collect()
+            };
+            let text = frame.lines.iter().map(row).collect::<Vec<_>>().join("\n");
+            if ready(text.trim_end()) {
+                return text;
+            }
+            assert!(Instant::now() < end, "{text}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn new_colors_never_type_at_a_prompt() {
+        const PYTHON: &str = r#"python3 -c '
+import os, tty, termios
+old = termios.tcgetattr(0)
+tty.setraw(0)
+os.write(1, b"\x1b[?2031hready ")
+while (data := os.read(0, 99)) != b"q":
+    os.write(1, data.replace(b"\x1b", b"<"))
+termios.tcsetattr(0, termios.TCSANOW, old)
+'"#;
+        let shell = ["/usr/bin/env", "HISTFILE=/dev/null", "PS1=$ ", "/bin/bash"];
+        let argv = [&shell[..], &["--norc", "--noprofile", "-i"]].concat();
+        let argv = argv.into_iter().map(str::to_owned).collect();
+        let launch = (Path::new("/nonexistent"), "test");
+        let test = async {
+            let s = Session::start(
+                Size(80, 24),
+                argv,
+                None,
+                None,
+                Engine::default(),
+                None,
+                launch,
+            )
+            .unwrap();
+            let color = |rgb| s.set_colors([rgb; 19]);
+            let typed = |text: &str| {
+                s.input(format!("{text}\r").into_bytes(), None, None)
+                    .unwrap()
+            };
+            color(0);
+            wait(&s, |text| text.ends_with('$')).await;
+            for command in [
+                r"printf '\033[?2031h'",
+                r"/usr/bin/printf '\033[?2031h'",
+                r"/usr/bin/printf '\033[?2031h'; read -r line",
+                PYTHON,
+            ] {
+                // Without leftovers of the round before.
+                typed("clear");
+                wait(&s, |text| text == "$").await;
+                typed(command);
+                let python = command == PYTHON;
+                if python {
+                    wait(&s, |text| text.ends_with("ready")).await;
+                    color(0xffffff);
+                    wait(&s, |text| text.ends_with("ready <[?997;2n")).await;
+                    s.input(b"q".to_vec(), None, None).unwrap();
+                }
+                let waits = command.ends_with("line");
+                if !waits {
+                    wait(&s, |text| text.ends_with('$')).await;
+                }
+                // The program can end just before or after its output is read.
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                for rgb in [0, 0xffffff, 0] {
+                    color(rgb);
+                }
+                if waits {
+                    typed("");
+                }
+                typed("echo af''ter");
+                let text = wait(&s, |text| text.contains("\nafter")).await;
+                assert!(text.contains("$ echo af''ter"), "{text}");
+                let reports = text.matches("997;").count();
+                assert_eq!(reports, usize::from(python), "{text}");
+            }
+            s.close();
+        };
+        task::LocalSet::new().run_until(test).await
+    }
+
+    #[test]
+    fn programs_that_hide_another_reader_are_known() {
+        use crate::process::passes_input_on;
+        assert!(
+            ["bash", "fish", "ssh", "sudo", "docker"]
+                .iter()
+                .all(|p| passes_input_on(p))
+        );
+        assert!(
+            !["claude", "node", "nvim", "tmux", "python3"]
+                .iter()
+                .any(|p| passes_input_on(p))
+        );
     }
 }

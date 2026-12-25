@@ -226,7 +226,7 @@ impl View<'_> {
 
     /// Whether the shell marks its commands, and whether one runs.
     pub fn runs_command(&self) -> Option<bool> {
-        self.facts.info.phase.map(|phase| phase == 'C')
+        self.facts.runs_command()
     }
 
     pub fn last_exit(&self) -> Option<i32> {

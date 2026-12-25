@@ -248,7 +248,7 @@ def transfer_themes():
         data = json.loads(exported.read_text())
         assert data["dark"]["terminal"]["background"] == "#1e1e2e"
         assert data["dark"]["editor"]["syntax"]["function"] == "#d2a8ff"
-        assert data["light"]["ui"]["background"] == "#ffffff"
+        assert data["light"]["ui"]["background"] == "#f5f6f7"
         keys("Escape")
         title(wid, "Session 1")
         assert json.loads(config.read_text()) == {"language": "en"}

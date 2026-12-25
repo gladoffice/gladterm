@@ -119,7 +119,8 @@ fn is_drawing(text: &str) -> bool {
     text.as_bytes().first().is_some_and(|b| *b >= 0xe2)
         && text.starts_with(|ch| {
             matches!(ch, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}'
-                | '\u{e0a0}'..='\u{e0d7}' | '\u{1fb00}'..='\u{1fbff}')
+                | '\u{e0a0}'..='\u{e0d7}' | '\u{1cc00}'..='\u{1cebf}'
+                | '\u{1fb00}'..='\u{1fbff}')
         })
 }
 
@@ -209,7 +210,17 @@ mod tests {
     #[test]
     fn drawings_hidden_text_and_off_keep_their_colors() {
         let mut contrast = Contrast::new(Some(7.));
-        for text in ["─", "█", "░", "⣿", "\u{e0b0}", "\u{e0a0}", "\u{1fb00}"] {
+        for text in [
+            "─",
+            "█",
+            "░",
+            "⣿",
+            "\u{e0b0}",
+            "\u{e0a0}",
+            "\u{1fb00}",
+            "\u{1cc00}",
+            "\u{1cebf}",
+        ] {
             for faint in [false, true] {
                 assert_eq!(
                     contrast.ink(text, 0xeeeeee, LIGHT, faint),

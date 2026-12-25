@@ -1055,6 +1055,7 @@ impl Tabs {
                 };
                 client.update(cx, |page, cx| {
                     page.view.access = next;
+                    page.view.tell_colors();
                     page.program_activity();
                     // A local watcher first learns about managed events on claim.
                     if next == Access::Control

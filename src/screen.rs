@@ -213,8 +213,12 @@ pub trait Screen {
     /// Remember which program follows the colors. `group` runs only for a new one.
     fn scheme_followed_by(&mut self, group: &dyn Fn() -> Option<u32>);
     /// What to tell the program in the foreground after new colors. Another
-    /// program than the one that asked would read it as typed text.
-    fn scheme_notice(&mut self, foreground: Option<u32>) -> Option<&'static [u8]>;
+    /// program than the one that asked would read it as typed text. `foreground`
+    /// runs only if there is something to tell. A suspended program misses this
+    /// and learns the next change after it continues.
+    fn scheme_notice(&self, foreground: &dyn Fn() -> Option<u32>) -> Option<&'static [u8]>;
+    /// The program got the notice.
+    fn scheme_told(&mut self);
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
     fn transcript(&self) -> io::Result<History>;
@@ -253,6 +257,13 @@ struct Facts {
     evicted: u64,
     /// Rows of the history behind a full-screen program.
     hidden: usize,
+}
+
+impl Facts {
+    /// Whether the shell marks its commands, and whether one runs.
+    fn runs_command(&self) -> Option<bool> {
+        self.info.phase.map(|phase| phase == 'C')
+    }
 }
 
 /// One terminal: an engine for the text and everything that all engines share.
@@ -339,14 +350,15 @@ impl<V: Vt> Screen for Emulator<V> {
     }
 
     fn scheme_followed_by(&mut self, group: &dyn Fn() -> Option<u32>) {
-        if let Some(listener) = &mut self.scheme {
-            listener.follow(group)
-        }
+        self.followed_by(group)
     }
 
-    fn scheme_notice(&mut self, foreground: Option<u32>) -> Option<&'static [u8]> {
-        let light = self.is_light();
-        self.scheme.as_mut()?.notice(light, foreground)
+    fn scheme_notice(&self, foreground: &dyn Fn() -> Option<u32>) -> Option<&'static [u8]> {
+        self.notice(foreground)
+    }
+
+    fn scheme_told(&mut self) {
+        self.told()
     }
 
     fn text(&mut self) -> View<'_> {

@@ -10,7 +10,10 @@ pub type Colors = [u32; 19];
 pub(super) struct Listener {
     /// What it knows, or could ask when it set the mode.
     light: bool,
-    /// Its process group, once the session has looked.
+    /// Whether the marks of the shell put it inside a command.
+    command: bool,
+    /// Its process group, once the session has looked. `None` inside if the
+    /// program may have ended before that.
     group: Option<Option<u32>>,
 }
 
@@ -19,21 +22,6 @@ fn report(light: bool) -> &'static [u8] {
         b"\x1b[?997;2n"
     } else {
         b"\x1b[?997;1n"
-    }
-}
-
-impl Listener {
-    pub fn follow(&mut self, group: &dyn Fn() -> Option<u32>) {
-        self.group.get_or_insert_with(group);
-    }
-
-    pub fn notice(&mut self, light: bool, foreground: Option<u32>) -> Option<&'static [u8]> {
-        let gone = self.group.flatten().is_some_and(|g| Some(g) != foreground);
-        if gone || self.light == light {
-            return None;
-        }
-        self.light = light;
-        Some(report(light))
     }
 }
 
@@ -75,8 +63,36 @@ impl<V: Vt> Emulator<V> {
     pub(super) fn follow_scheme(&mut self, follow: bool) {
         self.scheme = follow.then(|| Listener {
             light: self.is_light(),
+            command: self.facts.runs_command() == Some(true),
             group: None,
         })
+    }
+
+    pub(super) fn followed_by(&mut self, group: &dyn Fn() -> Option<u32>) {
+        let ended = self.facts.runs_command() == Some(false);
+        if let Some(listener) = &mut self.scheme
+            && listener.group.is_none()
+        {
+            let gone = listener.command && ended;
+            listener.group = Some(if gone { None } else { group() });
+        }
+    }
+
+    pub(super) fn notice(&self, foreground: &dyn Fn() -> Option<u32>) -> Option<&'static [u8]> {
+        let light = self.is_light();
+        let listener = self.scheme.as_ref()?;
+        let group = listener.group.flatten()?;
+        let tell = listener.light != light
+            && self.facts.runs_command() != Some(false)
+            && foreground() == Some(group);
+        tell.then(|| report(light))
+    }
+
+    pub(super) fn told(&mut self) {
+        let light = self.is_light();
+        if let Some(listener) = &mut self.scheme {
+            listener.light = light
+        }
     }
 }
 
@@ -104,7 +120,10 @@ mod tests {
                 if let Some(colors) = colors {
                     replies.colors.set(Some(colors));
                 }
-                let notice = colors.and_then(|_| screen.scheme_notice(foreground));
+                let notice = colors.and_then(|_| screen.scheme_notice(&|| foreground));
+                if notice.is_some() {
+                    screen.scheme_told();
+                }
                 screen.advance(data.as_bytes());
                 screen.scheme_followed_by(&|| foreground);
                 let answers: Vec<u8> = replies.queue.borrow_mut().drain(..).collect();
@@ -150,6 +169,31 @@ mod tests {
                 assert_eq!(run(Some(LIGHT), Some(7), ""), nothing);
                 assert_eq!(run(Some(DARK), Some(7), ""), nothing);
             }
+        }
+    }
+
+    #[test]
+    fn a_command_that_ended_gets_no_notice() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            let mut run = |colors, foreground, data: &str| {
+                screen.advance(data.as_bytes());
+                screen.scheme_followed_by(&|| foreground);
+                replies.colors.set(Some(colors));
+                screen.scheme_notice(&|| foreground).is_some()
+            };
+            let (start, end) = ("\x1b]133;C\x07\x1b[?2031h", "\x1b]133;D\x07\x1b]133;A\x07");
+            // Nobody read the terminal until the program was gone.
+            assert!(!run(LIGHT, Some(1), &format!("{start}{end}")));
+            assert!(!run(LIGHT, Some(1), "\x1b]133;C\x07"));
+            assert!(run(DARK, Some(7), start));
+            // The notice was not written, so it stays due.
+            assert!(run(DARK, Some(7), ""));
+            assert!(!run(DARK, Some(7), end));
+            // The program was suspended and continues.
+            assert!(run(DARK, Some(7), "\x1b]133;C\x07"));
+            // Without a known group nobody can tell who listens.
+            assert!(!run(LIGHT, None, "\x1b[?2031l\x1b[?2031h"));
         }
     }
 }

@@ -349,6 +349,7 @@ def inbox():
 
 def unsaved():
     """A ring and the reader show which answer Enter gives."""
+    wait("first terminal", lambda: (node := terminal()) and focused(node))
     sp.check_call([CLI[0], "editor", "show", "--focus"])
     x("type", "draft")
     settled()

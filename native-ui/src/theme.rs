@@ -596,7 +596,9 @@ impl Preferences {
         ensure!(
             self.notification_sound == sound::OFF
                 || sound::Source::named(&self.notification_sound).is_some(),
-            tr("Choose a built-in sound or the absolute path of a sound file.")
+            tr(
+                "Choose a built-in sound or the absolute path of a WAV, MP3, OGG, FLAC or AIFF file."
+            )
         );
         Ok(())
     }

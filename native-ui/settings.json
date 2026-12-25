@@ -225,7 +225,7 @@
       "type": "toggle", "value": "popup_notifications", "keywords": "alerts popups banner desktop quiet do not disturb 通知 弹窗 横幅 免打扰"
     },
     "notification_sound": {
-      "title": "Sound", "description": "Play a sound when a notification arrives. Several at once play it once. Muted sessions and the terminal in front of you stay silent.",
+      "title": "Sound", "description": "Play a sound when a notification arrives. Several at once play it once. Muted sessions and the terminal in front of you stay silent. A file of your own can be WAV, MP3, OGG, FLAC or AIFF.",
       "type": "dropdown", "value": "notification_sound", "keywords": "audio wav alert ring beep custom file play 声音 提示音 铃声 播放",
       "options": ["Off", "Marimba", "Chime", "Drop", "Glass", "Pluck", "Custom file…"]
     },

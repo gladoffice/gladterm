@@ -205,6 +205,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [event-listener](https://crates.io/crates/event-listener/5.4.2) | 5.4.2 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
 | [event-listener-strategy](https://crates.io/crates/event-listener-strategy/0.5.4) | 0.5.4 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
 | [exr](https://crates.io/crates/exr/1.74.3) | 1.74.3 | `BSD-3-Clause` | `native-ui`, `research/engines`, `research/gui` |
+| [extended](https://crates.io/crates/extended/0.1.0) | 0.1.0 | `MIT` | `native-ui` |
 | [fallible-iterator](https://crates.io/crates/fallible-iterator/0.3.0) | 0.3.0 | `MIT/Apache-2.0` | `native-ui` |
 | [fallible-streaming-iterator](https://crates.io/crates/fallible-streaming-iterator/0.1.9) | 0.1.9 | `MIT/Apache-2.0` | `native-ui` |
 | [fancy-regex](https://crates.io/crates/fancy-regex/0.14.0) | 0.14.0 | `MIT` | `research/engines` |
@@ -699,6 +700,16 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [svg_fmt](https://crates.io/crates/svg_fmt/0.4.5) | 0.4.5 | `MIT/Apache-2.0` | `native-ui`, `research/gui` |
 | [svgtypes](https://crates.io/crates/svgtypes/0.16.2) | 0.16.2 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
 | [swash](https://crates.io/crates/swash/0.2.10) | 0.2.10 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
+| [symphonia](https://crates.io/crates/symphonia/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-bundle-flac](https://crates.io/crates/symphonia-bundle-flac/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-bundle-mp3](https://crates.io/crates/symphonia-bundle-mp3/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-codec-pcm](https://crates.io/crates/symphonia-codec-pcm/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-codec-vorbis](https://crates.io/crates/symphonia-codec-vorbis/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-common](https://crates.io/crates/symphonia-common/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-core](https://crates.io/crates/symphonia-core/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-format-ogg](https://crates.io/crates/symphonia-format-ogg/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-format-riff](https://crates.io/crates/symphonia-format-riff/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
+| [symphonia-metadata](https://crates.io/crates/symphonia-metadata/0.6.1) | 0.6.1 | `MPL-2.0` | `native-ui` |
 | [syn](https://crates.io/crates/syn/1.0.109) | 1.0.109 | `MIT OR Apache-2.0` | `research/engines` |
 | [syn](https://crates.io/crates/syn/2.0.119) | 2.0.119 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui` |
 | [syn](https://crates.io/crates/syn/3.0.10) | 3.0.10 | `MIT OR Apache-2.0` | `.`, `control`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui`, `research/isolation`, `research/rules`, `research/runtime` |

@@ -84,7 +84,7 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 | Setting | JSON key | Values |
 | --- | --- | --- |
 | Pop-up notifications | `popup_notifications` | `true` (default), `false` |
-| Sound | `notification_sound` | `"marimba"` (default), `"chime"`, `"drop"`, `"glass"`, `"pluck"`, `"off"` or the absolute path of a WAV file |
+| Sound | `notification_sound` | `"marimba"` (default), `"chime"`, `"drop"`, `"glass"`, `"pluck"`, `"off"` or the absolute path of a WAV, MP3, OGG, FLAC or AIFF file |
 | Count on the app icon | `notification_badge` | `true` (default), `false`. It has an effect only on Linux. |
 
 [Desktop notifications and sound](workspace.md#desktop-notifications-and-sound) describes them. `python3 scripts/notification_sounds.py` makes the built-in sounds.

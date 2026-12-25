@@ -1,13 +1,13 @@
 //! The sound of notifications. Nothing is loaded or started while it is off.
-use crate::{i18n::msg, platform, theme::Preferences};
+use crate::{i18n::msg, platform, plugin_paths, theme::Preferences};
 use anyhow::{Error, Result, anyhow};
 use gpui::{App, AppContext as _, Global, Task};
 use std::{
-    fs::File,
-    io::Read as _,
     path::PathBuf,
     time::{Duration, Instant},
 };
+
+mod copy;
 
 pub const OFF: &str = "off";
 pub const DEFAULT: &str = "marimba";
@@ -39,21 +39,15 @@ impl Source {
         path.is_absolute().then_some(Self::File(path))
     }
 
-    /// Players such as aplay take any file for raw sound.
-    fn check(&self) -> Result<()> {
-        const LIMIT: u64 = 10 << 20;
-        let Self::File(path) = self else {
-            return Ok(());
+    /// What the players of all systems can play. It reads and writes files.
+    fn ready(self) -> Result<Self> {
+        let Self::File(path) = &self else {
+            return Ok(self);
         };
-        let sound = || {
-            // Opening a pipe would wait for its other end.
-            let about = path.metadata().ok()?;
-            let mut head = [0; 12];
-            (about.is_file() && about.len() <= LIMIT).then_some(())?;
-            File::open(path).ok()?.read_exact(&mut head).ok()?;
-            (head.starts_with(b"RIFF") && head.ends_with(b"WAVE")).then_some(())
-        };
-        sound().ok_or_else(|| self.broken())
+        let copy = plugin_paths::config_dir()
+            .map_err(Error::from)
+            .and_then(|dir| copy::of(path, &dir.join("sounds")));
+        copy.map(Self::File).map_err(|_| self.broken())
     }
 
     pub fn broken(&self) -> Error {
@@ -61,7 +55,10 @@ impl Source {
             Self::Builtin(_) => "WAV".into(),
             Self::File(path) => path.display().to_string(),
         };
-        anyhow!(msg("Cannot play {}. Choose another sound file.", &[&name]))
+        anyhow!(msg(
+            "Cannot play {}. Choose a WAV, MP3, OGG, FLAC or AIFF file.",
+            &[&name]
+        ))
     }
 }
 
@@ -74,9 +71,9 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 
 /// The sound stops when the task is dropped.
 pub fn play(source: Source, cx: &App) -> Task<Result<()>> {
-    let checked = cx.background_spawn(async move { source.check().map(|()| source) });
+    let ready = cx.background_spawn(async move { source.ready() });
     cx.spawn(async move |cx| {
-        let source = checked.await?;
+        let source = ready.await?;
         cx.update(|cx| platform::sound::play(source, cx)).await
     })
 }

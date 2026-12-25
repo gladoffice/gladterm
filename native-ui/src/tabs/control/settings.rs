@@ -233,7 +233,7 @@ fn describe(spec: &Field, kind: &str) -> String {
         ("folder", _) => " Empty is GladTerm in Pictures.".into(),
         ("sound", _) => {
             let names: Vec<_> = crate::sound::names().collect();
-            format!(" {} or the absolute path of a WAV file.", names.join(", "))
+            format!(" {} or the absolute path of such a file.", names.join(", "))
         }
         _ => String::new(),
     };

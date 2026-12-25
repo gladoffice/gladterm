@@ -4,6 +4,7 @@ Then what goes to the desktop, and the three options in Settings."""
 
 import json
 import os
+import shutil
 import subprocess as sp
 
 from cli import HOME, USAGE, main
@@ -296,17 +297,24 @@ def sounds(cli, send, first, pane):
     cli.text("cli", "activate-pane", "--pane-id", first)
 
     # A file of the user, and an agent whose terminal is not in view.
-    own = HOME / "own sound.wav"
-    own.write_bytes(b"RIFF" + bytes(4) + b"WAVE" + bytes(88))
+    own = HOME / "own sound"
+    shutil.copyfile(ROOT / "native-ui/tests/sound.mp3", own)
     cli.text("settings", "set", f"notification_sound={own}")
+    decoded = str(44 + 2 * 17640)  # 0.4 seconds, 16 bits, one channel.
     Agent(cli).ask()
-    wait("the own sound", lambda: played() == [size("chime"), "100"], timeout=20)
-    # aplay would take any file for raw sound.
+    wait("the own sound", lambda: played() == [size("chime"), decoded], timeout=20)
+    # It plays a copy.
+    own.unlink()
+    x("sleep", 1.5)
+    Agent(cli).ask()
+    heard = [size("chime"), decoded, decoded]
+    wait("the same sound", lambda: played() == heard, timeout=20)
+    # Some players would take any file for raw sound.
     own.write_bytes(bytes(4096))
     x("sleep", 1.5)
     Agent(cli).ask()
     x("sleep", 6)
-    assert played() == [size("chime"), "100"]
+    assert played() == heard
     cli.text("settings", "reset", "notification_sound", "popup_notifications")
     PLAYED.unlink()
 

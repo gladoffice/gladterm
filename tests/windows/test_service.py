@@ -645,7 +645,7 @@ class Service(unittest.TestCase):
         sid, _ = self.new("cmd.exe")
         self.wait_text(sid, "folder>")
         note = self.home / "tools/pid"
-        self.type(sid, '"%GLADTERM_CLI%" inline opencode')
+        self.type(sid, '"%GLADTERM_CLI%" inline opencode --acp')
         try:
             until(note.exists, "ACP session", 30)
         except AssertionError:
@@ -713,7 +713,7 @@ class Service(unittest.TestCase):
         self.addCleanup(stop)
         sid, _ = self.new("cmd.exe")
         self.wait_text(sid, "folder>")
-        self.type(sid, '"%GLADTERM_CLI%" inline opencode')
+        self.type(sid, '"%GLADTERM_CLI%" inline opencode --acp')
         until(opened.exists, "programs of the agent", 60)
         pids = json.loads(opened.read_text())
         self.addCleanup(lambda: subprocess.run(

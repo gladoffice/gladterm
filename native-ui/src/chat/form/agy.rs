@@ -368,7 +368,7 @@ fn ask(above: &[Line], labels: &[String], hints: &str, questions: &[Question]) -
 
 #[cfg(test)]
 pub(in crate::chat) mod tests {
-    use super::super::tests::frame;
+    use super::super::tests::{frame, native, recorded};
     use super::*;
     use serde_json::json;
 
@@ -436,8 +436,8 @@ Question 2/2: Which colors?
         Call {
             id: id.into(),
             name: name.into(),
-            input,
-            folder: "/work".into(),
+            input: recorded(input),
+            folder: native("/work"),
         }
     }
 
@@ -491,7 +491,7 @@ Question 2/2: Which colors?
         assert_eq!(request.body, Body::Text("wc -c a.txt".into()));
         assert_eq!(
             (request.id.as_str(), request.folder.as_str()),
-            ("c", "/work")
+            ("c", native("/work").as_str())
         );
         let warns: Vec<_> = form.options.iter().map(Choice::warns).collect();
         assert_eq!(warns, [false, true, true, false]);
@@ -538,7 +538,7 @@ Question 2/2: Which colors?
         let form = form(CREATE);
         let request = form.request.unwrap();
         let change = Change {
-            path: "/work/a.txt".into(),
+            path: native("/work/a.txt"),
             action: Action::Add,
             lines: vec!["+one".into(), "+  two".into()],
         };
@@ -562,19 +562,19 @@ Question 2/2: Which colors?
     fn what_a_form_would_leave_out_stays_in_the_original_prompt() {
         let with = |key: &str, value: Value| {
             let mut call = command(json!({"CommandLine":"wc -c a.txt"}));
-            call.input[key] = value;
+            call.input[key] = recorded(value);
             ask_about(100, COMMAND, &[call])
         };
-        let folder = with("Cwd", "/other".into())
+        let folder = with("Cwd", "/work/other".into())
             .unwrap()
             .request
             .unwrap()
             .folder;
-        assert_eq!(folder, "/other");
+        assert_eq!(folder, native("/work/other"));
         assert!(with("BypassSandbox", false.into()).is_some());
         for (key, value) in [
             ("Cwd", json!("other")),
-            ("Cwd", json!("/a\u{202e}b")),
+            ("Cwd", json!("/work/\u{202e}b")),
             ("Cwd", json!(1)),
             ("BypassSandbox", json!(true)),
             ("IsDaemon", json!(true)),

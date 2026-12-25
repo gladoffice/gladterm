@@ -12,14 +12,9 @@ export default Plugin.define({
     // in a tool, get what the user had.
     if (typeof own === "string") process.env.OPENCODE_CLI_CONFIG_CONTENT = own
     else delete process.env.OPENCODE_CLI_CONFIG_CONTENT
-    createEffect(() => {
-      const route = context.ui.router.current()
-      const row = {
-        pid: process.pid,
-        version: context.app.version,
-        type: route.type,
-        session: route.sessionID,
-      }
+    let again
+    const tell = (row, tries) => {
+      clearTimeout(again)
       try {
         // Without a reader this must fail and not wait.
         const { O_WRONLY, O_NONBLOCK = 0 } = fs.constants
@@ -29,7 +24,20 @@ export default Plugin.define({
         } finally {
           fs.closeSync(file)
         }
-      } catch {}
+      } catch {
+        // Windows refuses a report that follows another one at once.
+        if (process.platform === "win32" && tries) again = setTimeout(tell, 20, row, tries - 1)
+      }
+    }
+    createEffect(() => {
+      const route = context.ui.router.current()
+      const row = {
+        pid: process.pid,
+        version: context.app.version,
+        type: route.type,
+        session: route.sessionID,
+      }
+      tell(row, 10)
     })
   },
 })

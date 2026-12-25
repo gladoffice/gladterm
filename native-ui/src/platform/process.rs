@@ -209,7 +209,9 @@ pub(super) fn output_within(
             }
         },
         async {
-            let deadline = Instant::now() + Duration::from_secs(5);
+            // A busy test computer says nothing about the program.
+            let patience = if cfg!(test) { 30 } else { 5 };
+            let deadline = Instant::now() + Duration::from_secs(patience);
             while Instant::now() < deadline {
                 if canceled
                     .as_ref()

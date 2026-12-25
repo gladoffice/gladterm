@@ -133,30 +133,43 @@ impl Route {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::{io::Write, time::Duration};
 
     #[tokio::test]
     async fn only_the_first_process_reports() {
         let folder = tempfile::tempdir().unwrap();
-        let mut route = Route::listen(folder.path()).unwrap();
-        let write = |text: &str| {
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .open(folder.path().join("route"))
-                .unwrap();
-            file.write_all(text.as_bytes()).unwrap();
+        let folder = folder.path().join("opencode");
+        std::fs::create_dir(&folder).unwrap();
+        let mut route = Route::listen(&folder).unwrap();
+        let address = route.address.clone();
+        let write = async |text: &str| {
+            let open = || std::fs::OpenOptions::new().write(true).open(&address);
+            // Windows needs a moment between two reports.
+            let mut file = open();
+            for _ in 0..100 {
+                if cfg!(unix) || file.is_ok() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                file = open();
+            }
+            file.unwrap().write_all(text.as_bytes()).unwrap();
         };
-        write("{\"pid\":7,\"version\":\"2.6.6\",\"type\":\"home\"}\n");
+        write("{\"pid\":7,\"version\":\"2.6.6\",\"type\":\"home\"}\n").await;
         let row = route.next().await.unwrap();
         assert_eq!((row.kind.as_str(), row.session), ("home", None));
         assert_eq!(route.latest().await, None);
-        write("{\"pid\":8,\"version\":\"2.6.6\",\"type\":\"session\",\"session\":\"b\"}\n");
-        write("{\"pid\":7,\"version\":\"2.6.6\",\"type\":\"session\",\"session\":\"a\"}\n");
-        write("{\"pid\":7,\"version\":\"2.6.6\",\"type\":\"session\",\"session\":\"c\"}\n");
-        write("{\"pid\":7,\"version\":\"2.6.6\",\"type\":\"plugin\"}\n");
+        for row in [
+            r#"{"pid":8,"version":"2.6.6","type":"session","session":"b"}"#,
+            r#"{"pid":7,"version":"2.6.6","type":"session","session":"a"}"#,
+            r#"{"pid":7,"version":"2.6.6","type":"session","session":"c"}"#,
+            r#"{"pid":7,"version":"2.6.6","type":"plugin"}"#,
+        ] {
+            write(&format!("{row}\n")).await;
+        }
         assert_eq!(route.latest().await.unwrap().session.as_deref(), Some("c"));
     }
 }

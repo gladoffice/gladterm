@@ -104,6 +104,10 @@ fn git_base(root: &Path) -> Command {
     cmd
 }
 
+fn late() -> String {
+    tr("Git timed out. Select a single file or try a smaller repository.").into()
+}
+
 fn run(cmd: &mut Command) -> Result<(String, bool), String> {
     run_output(cmd, false)
 }
@@ -133,9 +137,7 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
                 if status.success()
                     || (diff_exit && status.code() == Some(1) && only_warnings(&err)) => {}
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
-                return Err(
-                    tr("Git timed out. Select a single file or try a smaller repository.").into(),
-                );
+                return Err(late());
             }
             _ if err.starts_with(b"fatal: not a git repository") => {
                 return Err(
@@ -276,21 +278,26 @@ pub(in crate::views) fn next_page(
 
 /// Whether the current branch has no commit yet. Git reports that with an error
 /// in its own language, so ask the references instead. A damaged reference
-/// keeps its error.
-fn unborn(root: &Path) -> bool {
-    let read = |args: &[&str]| run(git(root).args(args)).map(|(out, _)| out);
-    let Ok(branch) = read(&["symbolic-ref", "--quiet", "HEAD"]) else {
-        return false;
+/// keeps its error, and without an answer in time nobody can tell.
+fn unborn(root: &Path) -> Result<bool, String> {
+    let read = |args: &[&str]| match run(git(root).args(args)) {
+        Err(e) if e == late() => Err(e),
+        answer => Ok(answer.ok().map(|(out, _)| out)),
     };
-    read(&["rev-parse", "--verify", "--quiet", "HEAD"]).is_err()
-        && read(&["rev-parse", "--git-path", branch.trim_end()])
-            .is_ok_and(|path| !root.join(path.trim_end_matches(['\r', '\n'])).is_file())
+    let Some(branch) = read(&["symbolic-ref", "--quiet", "HEAD"])? else {
+        return Ok(false);
+    };
+    if read(&["rev-parse", "--verify", "--quiet", "HEAD"])?.is_some() {
+        return Ok(false);
+    }
+    let path = read(&["rev-parse", "--git-path", branch.trim_end()])?;
+    Ok(path.is_some_and(|path| !root.join(path.trim_end_matches(['\r', '\n'])).is_file()))
 }
 
 fn history_page(root: &Path, file: Option<&Path>, cursor: Cursor) -> Result<Document, String> {
     let output = match log(root, file, cursor.offset, Some("HEAD")) {
         // Other branches can have commits.
-        Err(_) if unborn(root) => log(root, file, cursor.offset, None),
+        Err(_) if unborn(root)? => log(root, file, cursor.offset, None),
         output => output,
     }?;
     read_log(output, cursor)
@@ -498,7 +505,7 @@ pub(super) fn diff(
     }
     let commit = revision.is_some();
     let result = patch(cmd, root, file, &[revision.unwrap_or("HEAD")], commit);
-    if result.is_err() && !commit && unborn(root) {
+    if result.is_err() && !commit && unborn(root)? {
         // Before the first commit, compare with an empty tree. Its ID depends
         // on the hash of the repository.
         let (tree, _) = run(git(root).args(["hash-object", "-t", "tree", "--stdin"]))?;

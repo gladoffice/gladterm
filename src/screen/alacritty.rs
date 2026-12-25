@@ -82,8 +82,7 @@ impl Alacritty {
     /// The library never limits the marks of a cell. A program can go back to one
     /// again and again, so count those that are there.
     fn parse(&mut self, mut data: &[u8]) {
-        let text = data.first() != Some(&27);
-        if text && has_marks(data) {
+        if has_marks(data) {
             let mut start = 0;
             for part in data.utf8_chunks() {
                 for ch in part.valid().chars() {
@@ -102,7 +101,7 @@ impl Alacritty {
         }
         self.parser.advance(&mut self.vt, data);
         // REP after a mark repeats the mark.
-        if !text && data.ends_with(b"b") && self.marks() > MARKS {
+        if data.ends_with(b"b") && self.marks() > MARKS {
             let cell = self.marked();
             let full = std::mem::take(cell);
             (cell.c, cell.fg, cell.bg, cell.flags) = (full.c, full.fg, full.bg, full.flags);

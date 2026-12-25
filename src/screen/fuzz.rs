@@ -74,6 +74,13 @@ impl Random {
                 "\x1b]9;",
                 "\x1b]9;4;",
                 "\x1b]10;",
+                "\x1b]11;",
+                "\x1b]21;",
+                "\x1b]21;background=",
+                "\x1b]50;CursorShape=",
+                "\x1b]99;",
+                "\x1b]7501;",
+                "\x1b]7577;",
                 "\x1b]52;c;",
                 "\x1b]52;p;",
                 "\x1b]104",
@@ -98,7 +105,10 @@ impl Random {
         for _ in 0..self.below(4) {
             match self.below(4) {
                 0 => out.extend(self.number().bytes()),
-                1 => out.extend(self.pick(&["?", ";", ";?", "=", ",", "/%2", "%zz"]).bytes()),
+                1 => out.extend(
+                    self.pick(&["?", ";", ";?", "=", "=?", "=1?;", ",", "/%2", "%zz"])
+                        .bytes(),
+                ),
                 2 => out.extend(
                     self.pick(&["AAAA", "/wAA", "aGk=", "中", "\u{202e}"])
                         .bytes(),
@@ -332,10 +342,6 @@ fn difference(steps: &[Step]) -> Option<(usize, String)> {
                 Step::Resize(_) if alternate => {}
                 Step::Resize(rows) => {
                     screen.advance(b"\x1b[?2026l\x1b[r\x1b[?6l\r\x1b]8;;\x07\x1b7");
-                    if *rows < replies.size.get().1 {
-                        // Elsewhere the cursor decides which rows go.
-                        screen.advance(b"\x1b[99H\x1b7")
-                    }
                     replies.size.set(Size(20, *rows));
                     screen.resize(Size(20, *rows)).unwrap()
                 }

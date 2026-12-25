@@ -1244,6 +1244,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_shorter_screen_keeps_the_prompt_and_cuts_a_menu_below_it() {
+        for &engine in ENGINES {
+            // The row of the prompt, and what stays on the screen of four rows.
+            for (y, rest, history) in [
+                (1, "one\n$ ls\nmenu 2\nmenu 3", 0),
+                (3, "one\n1\n2\n$ ls", 0),
+                (5, "2\n3\n4\n$ ls", 2),
+                (7, "4\n5\n6\n$ ls", 4),
+            ] {
+                let (mut screen, _) = engine.open(Size(20, 8)).unwrap();
+                screen.advance(b"one");
+                for i in 1..8 {
+                    let row = match i {
+                        i if i < y => i.to_string(),
+                        i if i == y => "$ ls".into(),
+                        _ => format!("\x1b[44mmenu {i}\x1b[K"),
+                    };
+                    screen.advance(format!("\r\n{row}").as_bytes());
+                }
+                screen.advance(format!("\x1b[{};5H", y + 1).as_bytes());
+                screen.resize(Size(20, 4)).unwrap();
+                let frame = screen.frame(1, None).unwrap();
+                assert_eq!(screen.look().text, rest, "{engine:?}");
+                assert_eq!(
+                    (frame.history, frame.cursor),
+                    (history, Some((4, y.min(3))))
+                );
+                screen.advance(b"!");
+                let frame = screen.frame(2, None).unwrap();
+                let ground = frame.lines[y.min(3) as usize].last().unwrap().3.0;
+                // The next text keeps its background.
+                assert_eq!(ground != frame.lines[0][0].3.0, y < 7, "{engine:?}");
+            }
+        }
+    }
+
+    #[test]
     fn scrolling_with_saturated_history_still_reuses_visible_rows() {
         for &engine in ENGINES {
             let (mut screen, _) = engine.open(Size(24, 4)).unwrap();

@@ -573,7 +573,7 @@
   "Rejoin the project": "Atgriezties projektā",
   "Recent folders": "Nesenās mapes",
   "Choose project…": "Izvēlēties projektu…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Izvēlieties nesenu projektu vai atvērta termināļa mapi, ko izmantot sadaļām Datnes un Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Izvēlieties nesenu mapi vai kādas sesijas mapi, ko izmantot sadaļām Datnes un Git.",
   "Session (PTY)": "Sesija (PTY)",
   "Fixed left dock": "Fiksēts kreisais doks",
   "Fixed right dock": "Fiksēts labais doks",

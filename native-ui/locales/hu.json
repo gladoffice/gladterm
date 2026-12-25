@@ -573,7 +573,7 @@
   "Rejoin the project": "Vissza a projekthez",
   "Recent folders": "Legutóbbi mappák",
   "Choose project…": "Projekt választása…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Válasszon a Fájlok és a Git számára egy legutóbbi projektet vagy egy nyitott terminál mappáját.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Válasszon a Fájlok és a Git számára egy legutóbbi mappát vagy egy munkamenet mappáját.",
   "Session (PTY)": "Munkamenet (PTY)",
   "Fixed left dock": "Rögzített bal oldali dokk",
   "Fixed right dock": "Rögzített jobb oldali dokk",

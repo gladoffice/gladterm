@@ -573,7 +573,7 @@
   "Rejoin the project": "بازگشت به پروژه",
   "Recent folders": "پوشه‌های اخیر",
   "Choose project…": "انتخاب پروژه…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "برای پرونده‌ها و Git یک پروژهٔ اخیر یا پوشهٔ یک پایانهٔ باز را انتخاب کنید.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "برای پرونده‌ها و Git یک پوشهٔ اخیر یا پوشهٔ یک نشست را انتخاب کنید.",
   "Session (PTY)": "نشست (PTY)",
   "Fixed left dock": "پنل ثابت سمت چپ",
   "Fixed right dock": "پنل ثابت سمت راست",

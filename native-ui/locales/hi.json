@@ -573,7 +573,7 @@
   "Rejoin the project": "प्रोजेक्ट पर लौटें",
   "Recent folders": "हाल के फ़ोल्डर",
   "Choose project…": "प्रोजेक्ट चुनें…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "फ़ाइलें और Git के लिए कोई हाल का प्रोजेक्ट या किसी खुले टर्मिनल का फ़ोल्डर चुनें।",
+  "Choose a recent folder or the folder of a session for Files and Git.": "फ़ाइलें और Git के लिए कोई हाल का फ़ोल्डर या किसी सत्र का फ़ोल्डर चुनें।",
   "Session (PTY)": "सत्र (PTY)",
   "Fixed left dock": "बाईं ओर का स्थायी डॉक",
   "Fixed right dock": "दाईं ओर का स्थायी डॉक",

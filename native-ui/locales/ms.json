@@ -573,7 +573,7 @@
   "Rejoin the project": "Kembali ke projek",
   "Recent folders": "Folder terkini",
   "Choose project…": "Pilih projek…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Pilih projek terkini atau folder terminal yang terbuka untuk Fail dan Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Pilih folder terkini atau folder sesuatu sesi untuk Fail dan Git.",
   "Session (PTY)": "Sesi (PTY)",
   "Fixed left dock": "Dok tetap di kiri",
   "Fixed right dock": "Dok tetap di kanan",

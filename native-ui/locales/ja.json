@@ -573,7 +573,7 @@
   "Rejoin the project": "プロジェクトに戻る",
   "Recent folders": "最近のフォルダー",
   "Choose project…": "プロジェクトを選択…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "「ファイル」とGitで使う最近のプロジェクト、または開いている端末のフォルダーを選んでください。",
+  "Choose a recent folder or the folder of a session for Files and Git.": "「ファイル」とGitで使う最近のフォルダー、またはセッションのフォルダーを選んでください。",
   "Session (PTY)": "セッション（PTY）",
   "Fixed left dock": "左側の固定ドック",
   "Fixed right dock": "右側の固定ドック",

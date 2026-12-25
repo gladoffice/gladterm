@@ -139,7 +139,7 @@ catalog! {
         FilesHidden "files.hidden" "Toggle hidden files" "Show or hide files whose names start with a dot." [];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
-        ChooseProject "project.choose" "Choose project…" "Choose a recent project or the folder of an open terminal for Files and Git." [];
+        ChooseProject "project.choose" "Choose project…" "Choose a recent folder or the folder of a session for Files and Git." [];
     }
     "Editor" => {
         Fold "editor.fold" "Fold" "Hide the block around the caret. Run it again for the block outside it." ["ctrl-{"];

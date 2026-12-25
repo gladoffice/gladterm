@@ -573,7 +573,7 @@
   "Rejoin the project": "Revino la proiect",
   "Recent folders": "Dosare recente",
   "Choose project…": "Alege proiectul…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Alege un proiect recent sau dosarul unui terminal deschis pentru Fișiere și Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Alege un dosar recent sau dosarul unei sesiuni pentru Fișiere și Git.",
   "Session (PTY)": "Sesiune (PTY)",
   "Fixed left dock": "Panou fix în stânga",
   "Fixed right dock": "Panou fix în dreapta",

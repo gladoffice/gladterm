@@ -573,7 +573,7 @@
   "Rejoin the project": "Grįžti į projektą",
   "Recent folders": "Naujausi aplankai",
   "Choose project…": "Pasirinkti projektą…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Pasirinkite neseną projektą arba atverto terminalo aplanką, skirtą Failams ir Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Pasirinkite naujausią aplanką arba seanso aplanką, skirtą Failams ir Git.",
   "Session (PTY)": "Seansas (PTY)",
   "Fixed left dock": "Fiksuotas kairysis dokas",
   "Fixed right dock": "Fiksuotas dešinysis dokas",

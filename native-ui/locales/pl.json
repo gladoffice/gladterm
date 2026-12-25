@@ -573,7 +573,7 @@
   "Rejoin the project": "Wróć do projektu",
   "Recent folders": "Ostatnie foldery",
   "Choose project…": "Wybierz projekt…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Wybierz ostatni projekt lub folder otwartego terminala dla paneli Pliki i Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Wybierz ostatni folder lub folder sesji dla paneli Pliki i Git.",
   "Session (PTY)": "Sesja (PTY)",
   "Fixed left dock": "Stała lewa strefa dokowania",
   "Fixed right dock": "Stała prawa strefa dokowania",

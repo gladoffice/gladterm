@@ -573,7 +573,7 @@
   "Rejoin the project": "Povratak na projekt",
   "Recent folders": "Nedavne mape",
   "Choose project…": "Odaberi projekt…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Za Datoteke i Git odaberite nedavni projekt ili mapu otvorenog terminala.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Za Datoteke i Git odaberite nedavnu mapu ili mapu neke sesije.",
   "Session (PTY)": "Sesija (PTY)",
   "Fixed left dock": "Fiksna ploča lijevo",
   "Fixed right dock": "Fiksna ploča desno",

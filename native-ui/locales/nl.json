@@ -573,7 +573,7 @@
   "Rejoin the project": "Terug naar het project",
   "Recent folders": "Recente mappen",
   "Choose project…": "Project kiezen…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "Kies een recent project of de map van een geopende terminal voor Bestanden en Git.",
+  "Choose a recent folder or the folder of a session for Files and Git.": "Kies een recente map of de map van een sessie voor Bestanden en Git.",
   "Session (PTY)": "Sessie (PTY)",
   "Fixed left dock": "Vast dock links",
   "Fixed right dock": "Vast dock rechts",

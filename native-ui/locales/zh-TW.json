@@ -573,7 +573,7 @@
   "Rejoin the project": "重新跟隨專案",
   "Recent folders": "最近的資料夾",
   "Choose project…": "選擇專案…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "為“檔案”和Git選擇最近的專案或已開啟終端的資料夾。",
+  "Choose a recent folder or the folder of a session for Files and Git.": "為“檔案”和Git選擇最近的資料夾或某個會話的資料夾。",
   "Session (PTY)": "會話（PTY）",
   "Fixed left dock": "左側固定停靠欄",
   "Fixed right dock": "右側固定停靠欄",

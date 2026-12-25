@@ -573,7 +573,7 @@
   "Rejoin the project": "প্রকল্পে ফিরুন",
   "Recent folders": "সাম্প্রতিক ফোল্ডার",
   "Choose project…": "প্রকল্প বাছুন…",
-  "Choose a recent project or the folder of an open terminal for Files and Git.": "ফাইল ও Git-এর জন্য সাম্প্রতিক কোনো প্রকল্প বা খোলা টার্মিনালের ফোল্ডার বাছুন।",
+  "Choose a recent folder or the folder of a session for Files and Git.": "ফাইল ও Git-এর জন্য সাম্প্রতিক কোনো ফোল্ডার বা কোনো সেশনের ফোল্ডার বাছুন।",
   "Session (PTY)": "সেশন (PTY)",
   "Fixed left dock": "বাঁ দিকের স্থির ডক",
   "Fixed right dock": "ডান দিকের স্থির ডক",

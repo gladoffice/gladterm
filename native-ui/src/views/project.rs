@@ -376,6 +376,14 @@ impl Views {
         used
     }
 
+    /// Open the list for a command. It has no place before the pane is drawn.
+    pub(crate) fn show_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let open = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Line(_)));
+        if !open && !self.address_composing(cx) {
+            self.open_projects(w, cx);
+        }
+    }
+
     fn open_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         // The arrow keys must reach the list, not a terminal or a message.
         let before = w.focused(cx);

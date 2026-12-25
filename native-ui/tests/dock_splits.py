@@ -4,8 +4,6 @@ import os
 from contextlib import chdir
 from pathlib import Path
 
-from tests.test_daemon import visible
-
 import classic
 from builtin_views import file_row, open_row, src_folder, text_at
 from crash import serve, window
@@ -13,6 +11,8 @@ from editor import check_draft, keys
 from flow import capture, click, count, drag, keep_sessions, terminal_active, wait, x
 from sessions import close_window
 from workspace import send, title
+
+from tests.test_daemon import visible
 
 # The buttons of narrow Files take two rows, which moves the list down.
 WRAPPED = 26

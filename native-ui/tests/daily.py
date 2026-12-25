@@ -3,7 +3,6 @@
 import json
 import os
 import signal
-import subprocess as sp
 import unittest
 from pathlib import Path
 from time import sleep

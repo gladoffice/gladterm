@@ -254,7 +254,7 @@ impl Client {
             Detector::Acp(_) | Detector::Native(crate::chat::Harness::OpenCode) => {
                 "Direct prompt  ·  tool permissions in Chat"
             }
-            Detector::Native(_) => "Guarded PTY  ·  permissions in Terminal",
+            Detector::Native(_) => "Guarded PTY  ·  permissions in Chat or Terminal",
             Detector::Exact(_) => "Single line  ·  fixed PTY prompt",
             Detector::Draft => "Draft only  ·  copy and paste in Terminal",
         };

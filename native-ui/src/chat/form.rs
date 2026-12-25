@@ -800,7 +800,9 @@ fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
         }
         let label = wrapped(rows, at, item, label, cols)?;
         options.push(Choice {
-            lasting: label.starts_with("Yes, and "),
+            // Versions word the other approvals differently. The last row takes
+            // feedback.
+            lasting: i + 1 < list.len() && label != "Yes, manually approve edits",
             ..choice(label)
         });
         at += 1 + below.len();
@@ -1129,6 +1131,15 @@ pub(super) mod tests {
         assert!(!plan.approves_with_text());
         let safe = form(&PLAN.replace("BYPASS PERMISSIONS", "auto mode"));
         assert!(safe.approves_with_text() && safe.start(None) == 1);
+        for label in [
+            "Yes, auto-accept edits",
+            "Yes, clear context and auto-accept edits",
+        ] {
+            let text = PLAN.replace("Yes, manually approve edits", label);
+            let plan = form(&text);
+            assert!(plan.options[1].warns(), "{label}");
+            assert!(!plan.options[2].warns() && plan.start(None) == 2);
+        }
         assert!(!form(SINGLE).approves_with_text());
     }
 

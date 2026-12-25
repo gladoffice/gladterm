@@ -53,9 +53,9 @@ enum Source {
 }
 
 impl Source {
-    fn read(self) -> Records {
+    fn read(self, claude: &mut transcript::Pending) -> Records {
         match self {
-            Self::Claude(group) => Records::Claude(transcript::pending(group)),
+            Self::Claude(group) => Records::Claude(claude.read(group)),
             Self::Codex(path) => Records::Codex(read_requests(&path).unwrap_or_default()),
         }
     }
@@ -77,6 +77,8 @@ fn read_requests(path: &std::path::Path) -> Option<Vec<codex::Pending>> {
 #[derive(Default)]
 pub(crate) struct Lookup {
     records: Option<Records>,
+    /// Agents in the background cause many events during one dialog.
+    claude: transcript::Pending,
     reading: Option<Task<()>>,
     tries: usize,
 }
@@ -375,12 +377,14 @@ impl Client {
             lookup.tries = 0;
         } else if lookup.reading.is_none() && lookup.tries < TRIES {
             lookup.tries += 1;
-            let read = cx.background_spawn(async move { source.read() });
+            let mut claude = std::mem::take(&mut lookup.claude);
+            let read = cx.background_spawn(async move { (source.read(&mut claude), claude) });
             lookup.reading = Some(cx.spawn_in(w, async move |this, cx| {
-                let records = read.await;
+                let (records, claude) = read.await;
                 let _ = this.update_in(cx, |this, w, cx| {
                     if let Some(chat) = &mut this.chat {
                         chat.lookup.records = Some(records);
+                        chat.lookup.claude = claude;
                     }
                     this.sync_form(w, cx);
                 });
@@ -1300,7 +1304,9 @@ async fn deliver(
     if form.request.is_some() {
         // The same words on screen can belong to a later request by now.
         let source = source.ok_or(CHANGED)?;
-        let records = cx.background_spawn(async move { source.read() }).await;
+        let records = cx
+            .background_spawn(async move { source.read(&mut Default::default()) })
+            .await;
         this.update(cx, |this, _| {
             if let Some(chat) = &mut this.chat {
                 chat.lookup.records = Some(records);

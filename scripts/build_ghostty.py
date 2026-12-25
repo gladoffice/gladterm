@@ -144,7 +144,9 @@ def main():
         parser.error(f"There is no build for {args.target}.")
     options = (
         "-Demit-lib-vt",
-        "-Doptimize=ReleaseFast",
+        # One service reads the output for all sessions. Stop at a memory error
+        # instead of going on with damaged data.
+        "-Doptimize=ReleaseSafe",
         "-Dsimd=true",
         "-Dstrip=true",
         f"-Dtarget={TARGETS[args.target]}",

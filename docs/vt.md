@@ -37,6 +37,8 @@ The [source build](../scripts/build_ghostty.py) links a static library. We also 
 
 The tiers are those of `PACKAGING-LIBGHOSTTY.md` in the 1.1.0 source. The GNU static library does not work with Microsoft's linker, for which upstream [recommends the DLL](https://lib.ghostty.org/vt/installing.html#installing-windows). GladTerm builds the library for the MSVC ABI instead. Build for macOS on a Mac. On another system the build skips a step of upstream, and Zig's slower memory functions replace those of macOS.
 
+**Safe build.** The library is built with `ReleaseSafe`. It checks bounds and overflow and stops the service at such an error, where `ReleaseFast` would go on with damaged memory. In six interleaved rounds on a busy computer, 19 MB of plain text took 0.62 s of processor time instead of 0.46 s, against 1.00 s with Alacritty. Colors and full-screen redraws showed no clear difference between the three.
+
 ## What belongs in the core
 
 - [Screen](../src/screen.rs) handles one batch of bytes at a time, synchronized update deadlines, sizing, scrollback, and visible frames. [Session](../src/session.rs) owns the PTY, process, ordered input and terminal replies, timers, revisions, and exit handling. The hot path uses one dynamic dispatch per read batch. Plugins stay outside the session loop. Each session drives one parser.
@@ -92,6 +94,7 @@ Ghostty gives each half of a flag two columns. The Rust layer hands it the priva
 | REP after a combining mark | repeats the mark | repeats the letter |
 | Shorter window on the alternate screen | keeps the upper rows | keeps the lower rows if they have text |
 | Another height with a wrap pending above the last row | rows come from the history and go at the bottom | a taller window adds empty rows, a shorter one moves rows to the history |
+| Shorter window with one or no rows in the history, after a scrolled view | keeps the prompt | can move the prompt to the history and the cursor to the first row |
 | Taller window during a full-screen program, with the cursor of the shell above its last row | brings rows of the shell back | adds empty rows below them |
 | Narrower and wider again with the cursor to the right of the text on its row | keeps the lines apart | can join the line with the next one |
 | Entering the alternate screen | fills it with the current background | leaves it blank |

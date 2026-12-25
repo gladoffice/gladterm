@@ -672,7 +672,7 @@ impl Tabs {
             read: m.read,
             source: Source::Message(m.number),
             title: m.title.clone(),
-            about: m.about.clone(),
+            about: m.about.as_ref().map(|about| self.with_name(about, cx)),
             text: Text::Message {
                 origin: m.origin(),
                 text: m.text.clone(),
@@ -681,9 +681,7 @@ impl Tabs {
         });
         let alerts = self.board.iter().flat_map(|board| {
             board.feed.alerts.iter().map(|a| {
-                let mut about = a.about.clone();
-                // The user can name a session later.
-                about.name = self.known_name(&board.instance, a.id, cx).or(about.name);
+                let about = self.with_name(&a.about, cx);
                 let session = session_name(a.id, about.name.as_deref(), about.path.as_deref());
                 Note {
                     number: a.number,
@@ -796,6 +794,7 @@ impl Tabs {
             .summary(instance, number)
             .map(About::of)
             .unwrap_or_else(|| About {
+                instance: String::new(),
                 number,
                 name: None,
                 path: None,

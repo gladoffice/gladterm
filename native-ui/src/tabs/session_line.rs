@@ -8,6 +8,8 @@ use gpui::{App, Div, FontWeight, SharedString, div, prelude::*, rgb};
 /// user reads the entry.
 #[derive(Clone, PartialEq)]
 pub(super) struct About {
+    /// The service. Another one uses the same numbers.
+    pub instance: String,
     pub number: u64,
     pub name: Option<String>,
     pub path: Option<String>,
@@ -20,6 +22,7 @@ pub(super) struct About {
 impl About {
     pub fn of(entry: &Summary) -> Self {
         Self {
+            instance: String::new(),
             number: entry.id,
             name: None,
             path: entry.directory.clone(),

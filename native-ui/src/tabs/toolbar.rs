@@ -422,11 +422,27 @@ impl Tabs {
             .aria_position_in_set(index)
             .map(|s| target_tab(s, select.clone(), window, cx))
             .when(self.view_menu.is_none(), |s| {
-                s.tooltip(tip(msg(
-                    "{}    ·    Right-click for options    ·    Middle-click to close",
-                    &[&title],
-                )))
+                let title = title.clone();
+                let page = self.pages.iter().find(|(key, _)| *key == id);
+                let page = page.map(|(_, page)| page.downgrade());
+                s.tooltip(move |w, cx| {
+                    let page = page.as_ref().and_then(|page| page.upgrade());
+                    let title = page.map_or_else(
+                        || title.to_string(),
+                        |page| page.read(cx).place_title(&title),
+                    );
+                    tip(msg(
+                        "{}    ·    Right-click for options    ·    Middle-click to close",
+                        &[&title],
+                    ))(w, cx)
+                })
             })
+            // The answer is there before the tooltip.
+            .on_hover(cx.listener(move |tabs, inside: &bool, _, cx| {
+                if *inside {
+                    tabs.learn_sessions(&[id].into(), cx);
+                }
+            }))
             .relative()
             .flex()
             .items_center()

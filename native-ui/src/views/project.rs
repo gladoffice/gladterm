@@ -87,12 +87,17 @@ fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
     recent.truncate(RECENT);
 }
 
-fn label(path: &Path, home: Option<&Path>) -> String {
-    let place = match home.and_then(|home| path.strip_prefix(home).ok()) {
+/// A path that starts at the home folder of the user, if it is below that.
+pub(crate) fn short_path(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
         Some(rest) => display_path(&Path::new("~").join(rest)),
         None => display_path(path),
-    };
-    format!("{}  ·  {place}", filename(path))
+    }
+}
+
+fn label(path: &Path, home: Option<&Path>) -> String {
+    format!("{}  ·  {}", filename(path), short_path(path, home))
 }
 
 impl Views {
@@ -491,4 +496,5 @@ fn a_project_is_listed_by_name_and_folder() {
         "shop  ·  ~/a/shop"
     );
     assert_eq!(label(Path::new("/srv/shop"), home), "shop  ·  /srv/shop");
+    assert_eq!(short_path(Path::new("/home/me"), home), "~");
 }

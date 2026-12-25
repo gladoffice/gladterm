@@ -9,12 +9,14 @@ use crate::{
     chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
     theme::{Theme, ui_text},
+    views::project::short_path,
     worker::profile::Detector,
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Window, div,
     prelude::*, rgb,
 };
+use std::path::Path;
 
 pub(super) struct Titles {
     pub(super) input: Entity<Draft>,
@@ -86,6 +88,16 @@ impl Client {
     /// The agent that runs here without Chat.
     fn terminal_agent(&self) -> Option<&'static str> {
         self.launched.or(self.recognized)
+    }
+
+    /// What the tooltip of its tab starts with.
+    pub(super) fn place_title(&self, title: &str) -> String {
+        let folder = self.view.folder.lock().unwrap().clone();
+        let home = std::env::home_dir().filter(|_| self.route.host().is_none());
+        let folder = folder.map(|path| short_path(Path::new(&path), home.as_deref()));
+        let name = self.named.clone().filter(|name| name != title);
+        let parts = [name, Some(title.to_owned()), folder];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
     }
 
     pub(super) fn session_name(&self) -> String {

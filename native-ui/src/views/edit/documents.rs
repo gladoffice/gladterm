@@ -347,6 +347,7 @@ impl Views {
             Some(Load::Ready(mut page)) => {
                 if let Page::Editor(edit) = &mut page {
                     edit.dismiss_popups();
+                    edit.mark_found(cx);
                 }
                 Some(page)
             }

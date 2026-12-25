@@ -264,7 +264,7 @@ impl Edit {
     }
 
     /// Color every match of the open Find bar in the text.
-    fn mark_found(&self, cx: &mut Context<Views>) {
+    pub(super) fn mark_found(&self, cx: &mut Context<Views>) {
         let Buffer::Code(code) = &self.buffer else {
             return;
         };
@@ -280,6 +280,7 @@ impl Edit {
             Some(Found {
                 pattern: pattern.ok()?,
                 scope: p.in_selection.then(|| p.selected.clone()),
+                revision: p.revision,
             })
         });
         code.update(cx, |draft, cx| draft.show_found(found, cx));

@@ -74,6 +74,17 @@ enum Load {
     End,
 }
 
+/// A title in one paragraph of a few lines at most.
+fn shorten(title: &str) -> String {
+    const MOST: usize = 200;
+    let words: Vec<_> = title.split_whitespace().collect();
+    let title = words.join(" ");
+    match title.char_indices().nth(MOST) {
+        Some((end, _)) => format!("{}…", &title[..end]),
+        None => title,
+    }
+}
+
 impl Conversation {
     pub fn new(
         hit: Hit,
@@ -146,7 +157,8 @@ impl Conversation {
         let times: Vec<_> = times.into_iter().flatten().cloned().collect();
         let session = &self.hit.session;
         [
-            Some(title.unwrap_or_else(|| agent.clone())),
+            // The page shows all of it, so a drag copies what it highlights.
+            Some(title.map_or_else(|| agent.clone(), |title| shorten(&title))),
             project.map(|path| path.display().to_string()),
             Some(if session.is_empty() {
                 agent
@@ -208,11 +220,11 @@ impl Conversation {
         &self,
         area: Area,
         part: Part,
-        len: usize,
+        text: &str,
     ) -> Option<(Range<usize>, HighlightStyle)> {
         let picked = self.picked.as_ref().filter(|picked| picked.area == area)?;
         // White letters read well on this blue with every theme.
-        Some((picked.within(part, len), selection_highlight(true)))
+        Some((picked.within(part, text), selection_highlight(true)))
             .filter(|(range, _)| !range.is_empty())
     }
 
@@ -396,12 +408,12 @@ impl Conversation {
         let text = StyledText::new(SharedString::from(entry.text.clone()));
         let author = self.author(entry);
         let small = |part, text: String| {
-            let picked = self.picked_in(Area::Messages, (index, part), text.len());
+            let picked = self.picked_in(Area::Messages, (index, part), &text);
             StyledText::new(text).with_highlights(picked)
         };
         let label = format!("{author}: {}", entry.text);
         let (author, time) = (small(0, author), small(1, entry.time.clone()));
-        let picked = self.picked_in(Area::Messages, (index, 2), entry.text.len());
+        let picked = self.picked_in(Area::Messages, (index, 2), &entry.text);
         let parts = [&author, &time, &text].into_iter().enumerate();
         let parts = parts.map(|(part, text)| ((index, part), text.layout().clone()));
         let parts = parts.collect();
@@ -481,7 +493,7 @@ impl Conversation {
         let [title, project, agent, times, branch, model] = self.facts();
         let mut parts = Vec::new();
         let mut words = |item, text: String| {
-            let picked = self.picked_in(Area::Session, (item, 0), text.len());
+            let picked = self.picked_in(Area::Session, (item, 0), &text);
             let text = StyledText::new(text).with_highlights(picked);
             parts.push(((item, 0), text.layout().clone()));
             text
@@ -563,7 +575,6 @@ impl Conversation {
                         .pl_2()
                         .min_w_0()
                         .flex_1()
-                        .truncate()
                         .cursor_text()
                         .font_weight(FontWeight::SEMIBOLD)
                         .children(title),

@@ -790,7 +790,10 @@ impl Draft {
                     HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
                 )
             });
-        let found = code.found.as_ref().map_or_else(Vec::new, |found| {
+        // An edit moves the text below a searched selection. Enter ends it.
+        let found = code.found.as_ref();
+        let found = found.filter(|f| f.scope.is_none() || f.revision == self.revision());
+        let found = found.map_or_else(Vec::new, |found| {
             found.within(self.file(), start_byte..end_byte, &selected)
         });
         let current = found.iter().any(|(_, current)| *current);

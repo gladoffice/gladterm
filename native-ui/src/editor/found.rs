@@ -10,6 +10,8 @@ pub(crate) struct Found {
     pub pattern: Regex,
     /// Only matches inside these bytes count.
     pub scope: Option<Range<usize>>,
+    /// The version of the text that `scope` belongs to.
+    pub revision: u64,
 }
 
 impl Found {
@@ -21,6 +23,8 @@ impl Found {
         selected: &Range<usize>,
     ) -> Vec<(Range<usize>, bool)> {
         let mut found = Vec::new();
+        // The last block ends with a space that the file does not contain.
+        let block = block.start..block.end.min(text.byte_len());
         if block.is_empty() {
             return found;
         }
@@ -71,7 +75,26 @@ mod tests {
 
     fn found(pattern: &str, scope: Option<Range<usize>>) -> Found {
         let pattern = Regex::new(pattern).unwrap();
-        Found { pattern, scope }
+        Found {
+            pattern,
+            scope,
+            revision: 0,
+        }
+    }
+
+    #[test]
+    fn the_end_of_a_file_has_no_line_of_its_own() {
+        let find = |text: &str| {
+            let block = 0..text.len() + 1;
+            found("o", None).within(&Rope::from(text), block, &(0..0))
+        };
+        assert_eq!(find("foo\n"), [(1..2, false), (2..3, false)]);
+        assert_eq!(find("\r\nfoo\r\n\r\n"), [(3..4, false), (4..5, false)]);
+        assert_eq!(find("no"), [(1..2, false)]);
+        assert!(find("").is_empty());
+        let text = "foo\n";
+        let end = found("o", None).within(&Rope::from(text), 4..5, &(0..0));
+        assert!(end.is_empty());
     }
 
     #[test]

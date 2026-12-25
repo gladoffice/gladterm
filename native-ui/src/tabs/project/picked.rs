@@ -40,12 +40,12 @@ impl Picked {
         start.0.0..=end.0.0
     }
 
-    /// The selected bytes of a part with this length.
-    pub fn within(&self, part: Part, len: usize) -> Range<usize> {
+    /// The selected bytes of a part with this text.
+    pub fn within(&self, part: Part, text: &str) -> Range<usize> {
         let local = |(at, byte): (Part, usize)| match at.cmp(&part) {
             std::cmp::Ordering::Less => 0,
-            std::cmp::Ordering::Equal => byte.min(len),
-            std::cmp::Ordering::Greater => len,
+            std::cmp::Ordering::Equal => text.floor_char_boundary(byte),
+            std::cmp::Ordering::Greater => text.len(),
         };
         local(self.anchor.min(self.head))..local(self.anchor.max(self.head))
     }
@@ -55,7 +55,7 @@ impl Picked {
         let mut text = String::new();
         let mut last = None;
         for (part, whole) in parts {
-            let chosen = &whole[self.within(part, whole.len())];
+            let chosen = &whole[self.within(part, whole)];
             if chosen.is_empty() {
                 continue;
             }

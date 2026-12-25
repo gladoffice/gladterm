@@ -638,6 +638,7 @@ impl Search {
         // Typing closes the menu. A followed folder can change below it.
         if !force && self.terms[1] == terms[1] {
             self.location.menu = None;
+            self.remember_folder(cx);
         }
         if self.terms[1] != terms[1] {
             // Only the user leaves the remembered conversation for a folder.
@@ -1137,6 +1138,7 @@ impl SearchWindow {
                     p.root.clone()
                 };
                 let hit = hit.clone();
+                p.remember_folder(cx);
                 let opened = self.main.update(cx, |tabs, w, cx| {
                     if let Some(reason) = tabs.blocked(cx) {
                         return Err(reason);
@@ -1280,6 +1282,7 @@ impl SearchWindow {
                     p.preview(w, cx);
                 }
                 "enter" if !e.is_held && p.folder.read(cx).focus.is_focused(w) => {
+                    p.remember_folder(cx);
                     w.focus(&p.input.read(cx).focus.clone(), cx)
                 }
                 "enter" if !e.is_held && p.detail.is_none() => {

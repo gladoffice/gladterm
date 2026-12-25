@@ -7,10 +7,10 @@ use crate::{
     theme::{Color, Theme},
 };
 use gpui::{
-    Anchor, App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle, Global,
-    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString,
-    Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point, prelude::*,
-    px, rgb,
+    Anchor, AnyElement, App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle,
+    Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle,
+    SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point,
+    prelude::*, px, rgb,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -39,20 +39,11 @@ pub fn row(
     cx: &App,
 ) -> Stateful<Div> {
     let mark = harness.map(|h| h.mark(17.));
-    menu_row(
-        tr(label).into(),
-        key.into(),
-        selected,
-        enabled,
-        false,
-        mark,
-        cx,
-    )
-    .id(label)
+    menu_row(tr(label), key.into(), selected, enabled, false, mark, cx).id(label)
 }
 
 pub(crate) fn menu_row(
-    label: SharedString,
+    label: impl IntoElement,
     key: SharedString,
     selected: bool,
     enabled: bool,
@@ -128,6 +119,10 @@ pub(crate) struct Actions<C> {
 
 pub(crate) struct Item<C> {
     label: SharedString,
+    /// Stands at the right end and loses its beginning if it is too long.
+    pub path: Option<SharedString>,
+    /// The tooltip and the spoken name of a row that does not show all of it.
+    pub full: Option<SharedString>,
     shortcut: SharedString,
     command: Option<C>,
     submenu: Option<Box<Actions<C>>>,
@@ -146,6 +141,8 @@ pub(crate) fn matches_shortcut(e: &KeyDownEvent, keys: &'static str) -> bool {
 }
 
 pub(crate) const MENU_MARGIN: Pixels = px(6.);
+/// Between the label of a row and its path.
+const PATH_GAP: Pixels = px(12.);
 
 #[derive(IntoElement)]
 pub(crate) struct Panel {
@@ -442,15 +439,6 @@ impl<C: Clone + 'static> Actions<C> {
         }
     }
 
-    /// Change the labels that became known after the menu opened.
-    pub(crate) fn rename(&mut self, label: impl Fn(&C) -> Option<String>) {
-        for item in &mut self.items {
-            if let Some(label) = item.command.as_ref().and_then(&label) {
-                item.label = label.into();
-            }
-        }
-    }
-
     fn opened(&self) -> Option<(usize, &Self)> {
         let i = self.open.get()?;
         Some((i, self.items.get(i)?.submenu.as_deref()?))
@@ -526,6 +514,13 @@ impl<C: Clone + 'static> Actions<C> {
         None
     }
 
+    /// Whether a path leaves room for the check of another row, so that all of
+    /// them end at the same place.
+    fn spares_check(&self, item: &Item<C>) -> bool {
+        let mut paths = self.items.iter().filter(|item| item.path.is_some());
+        item.path.is_some() && !item.checked && paths.any(|item| item.checked)
+    }
+
     /// The usual width, or more for longer labels up to a limit.
     fn fitting_width(&self, cx: &App) -> Pixels {
         let size = crate::theme::ui_text(cx);
@@ -538,12 +533,14 @@ impl<C: Clone + 'static> Actions<C> {
         let widest = self.items.iter().map(|item| {
             let marks = [
                 item.dot.is_some() || item.logo.is_some(),
-                item.checked,
+                item.checked || self.spares_check(item),
                 item.submenu.is_some(),
             ];
             let marks = marks.into_iter().filter(|shown| *shown).count();
             // The padding of row and panel, the gap before the keys and the icons.
-            measure(&item.label) + measure(&item.keys()) + px(48. + 26. * marks as f32)
+            let path = item.path.as_ref();
+            let path = path.map_or(px(0.), |path| measure(path) + PATH_GAP);
+            measure(&item.label) + path + measure(&item.keys()) + px(48. + 26. * marks as f32)
         });
         let limit = crate::theme::ui_width(cx, 460.);
         widest
@@ -652,7 +649,7 @@ impl<C: Clone + 'static> Actions<C> {
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         for (i, item) in self.items.iter().enumerate() {
             let row = menu_row(
-                item.label.clone(),
+                item.text(),
                 item.keys().into(),
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
@@ -673,7 +670,10 @@ impl<C: Clone + 'static> Actions<C> {
             )
             .id(("menu-command", i))
             .role(Role::MenuItem)
-            .aria_label(item.label.clone())
+            .aria_label(item.full.as_ref().unwrap_or(&item.label).clone())
+            .when_some(item.full.clone(), |s, full| {
+                s.tooltip(crate::tabs::menu_tip(full))
+            })
             .when(self.cursor == Some(i), |s| s.aria_active_descendant())
             .when(item.checked, |s| s.aria_toggled(Toggled::True))
             .when(item.submenu.is_some(), |s| {
@@ -681,6 +681,9 @@ impl<C: Clone + 'static> Actions<C> {
             })
             .when(item.danger, |s| s.text_color(rgb(ui.error)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
+            .when(self.spares_check(item), |s| {
+                s.child(div().flex_none().w(px(15.)).ml_2())
+            })
             .when_some(item.command.clone(), |s, action| {
                 s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action.clone()), w, cx)))
             })
@@ -753,6 +756,8 @@ impl<C> Item<C> {
     ) -> Self {
         Self {
             label: label.into(),
+            path: None,
+            full: None,
             shortcut: shortcut.into(),
             command,
             submenu: None,
@@ -762,6 +767,25 @@ impl<C> Item<C> {
             dot: None,
             logo: None,
         }
+    }
+
+    fn text(&self) -> AnyElement {
+        let Some(path) = &self.path else {
+            return self.label.clone().into_any_element();
+        };
+        div()
+            .flex()
+            .gap(PATH_GAP)
+            .child(div().flex_none().child(self.label.clone()))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_end()
+                    .child(crate::tabs::path_end(path.clone())),
+            )
+            .into_any_element()
     }
 
     fn keys(&self) -> String {

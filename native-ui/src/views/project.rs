@@ -2,15 +2,14 @@
 //! Files leads, and Git joins it unless the user gave that pane a folder of its
 //! own.
 pub(crate) mod menu;
-mod origin;
 
 use super::{
-    Follow, Kind, Load, Page, UiColors, Views, data, display_path, files_views, git_views, msg,
-    strip, tip, tr,
+    Follow, Kind, Load, Page, UiColors, Views, browser::tool_if, data, display_path, files_views,
+    git_views, msg, strip, tip, tr,
 };
-use crate::{context_menu::Actions, i18n::shortcut};
+use crate::{context_menu::Actions, i18n::shortcut, platform::files};
 use gpui::{
-    Context, Div, EventEmitter, FocusHandle, KeyDownEvent, Pixels, Stateful, Task, Window, div,
+    App, Context, Div, EventEmitter, FocusHandle, KeyDownEvent, Stateful, Task, Window, div,
     prelude::*, px, rgb,
 };
 use menu::FolderMenu;
@@ -18,9 +17,7 @@ use std::path::{Path, PathBuf};
 
 /// More than the menu shows, because it leaves out the open terminals.
 const KEPT: usize = 32;
-const SHOWN: usize = 8;
-/// What the branch and the marks beside the button and the path leave to them.
-const WIDTH: Pixels = px(116.);
+const SHOWN: usize = 10;
 
 /// A row of the menu. Tabs applies the choice to Files and Git together.
 #[derive(Clone)]
@@ -57,18 +54,19 @@ pub(super) struct Line {
     pub(super) _task: Option<Task<()>>,
 }
 
-/// Projects of all windows, the last one first.
+/// Folders that the user opened in any window and projects that a pane showed,
+/// the last one first.
 #[derive(Default)]
 struct Recent(Vec<PathBuf>);
 impl gpui::Global for Recent {}
 
-pub(crate) fn recent(cx: &gpui::App) -> Vec<PathBuf> {
+pub(crate) fn recent(cx: &App) -> Vec<PathBuf> {
     cx.try_global::<Recent>()
         .map_or_else(Vec::new, |recent| recent.0.clone())
 }
 
-/// Add the projects of a saved window behind the ones of this run.
-pub(crate) fn restore_recent(paths: Vec<PathBuf>, cx: &mut gpui::App) {
+/// Add the folders of a saved window behind the ones of this run.
+pub(crate) fn restore_recent(paths: Vec<PathBuf>, cx: &mut App) {
     let recent = &mut cx.default_global::<Recent>().0;
     for path in paths {
         if recent.len() < KEPT && path.is_absolute() && !recent.contains(&path) {
@@ -77,10 +75,39 @@ pub(crate) fn restore_recent(paths: Vec<PathBuf>, cx: &mut gpui::App) {
     }
 }
 
-fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
+fn put_first(recent: &mut Vec<PathBuf>, path: &Path) {
     recent.retain(|other| other != path);
     recent.insert(0, path.to_owned());
     recent.truncate(KEPT);
+}
+
+/// Call this only for a folder that was read. Closing the window saves the list.
+pub(super) fn remember(path: &Path, cx: &mut App) {
+    let recent = &mut cx.default_global::<Recent>().0;
+    if recent.first().is_none_or(|first| first != path) {
+        put_first(recent, path);
+    }
+}
+
+/// Remember a folder unless it cannot be read.
+pub(crate) fn remember_readable(path: PathBuf, cx: &mut App) {
+    if recent(cx).first() == Some(&path) {
+        return;
+    }
+    let read = cx.background_spawn(async move { readable(&path) });
+    cx.spawn(async move |cx| {
+        if let Ok(path) = read.await {
+            cx.update(|cx| remember(&path, cx));
+        }
+    })
+    .detach();
+}
+
+/// The real path of a folder that can be listed.
+fn readable(path: &Path) -> std::io::Result<PathBuf> {
+    let path = files::canonicalize(path)?;
+    std::fs::read_dir(&path)?;
+    Ok(path)
 }
 
 /// A path that starts at the home folder of the user, if it is below that.
@@ -97,13 +124,6 @@ impl Views {
         if self.line.link != link {
             self.line.link = link;
             cx.notify();
-        }
-    }
-
-    pub(super) fn remember_project(path: &Path, cx: &mut Context<Self>) {
-        let recent = &mut cx.default_global::<Recent>().0;
-        if recent.first().is_none_or(|first| first != path) {
-            remember(recent, path);
         }
     }
 
@@ -162,17 +182,6 @@ impl Views {
         }
     }
 
-    /// The name of a remote host stays whole. A narrow Files pane gives it a
-    /// row of its own.
-    pub(super) fn host_row(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
-        let host = self.host().filter(|_| self.host_apart())?;
-        Some(strip(ui, cx).pt_1().child(host.to_owned()))
-    }
-
-    fn host_apart(&self) -> bool {
-        self.kind == Kind::Files && self.bar_width() < px(420.)
-    }
-
     /// What the pane really follows, itself or through the project.
     fn following(&self) -> &Follow {
         match &self.follow {
@@ -214,39 +223,67 @@ impl Views {
         .when(own, |s| s.text_color(rgb(ui.warning)))
     }
 
-    /// The computer if it is another one, the button, the path and in Git the
-    /// branch.
-    pub(super) fn folder_row(
-        &self,
-        path: impl IntoElement,
-        ui: UiColors,
-        cx: &Context<Self>,
-    ) -> Div {
-        let git = self.kind == Kind::Git;
-        let host = self.host().filter(|_| !self.host_apart());
+    /// The button of the folder, the path and Refresh, below the other buttons
+    /// of Files and Git. The name of a remote host stays whole. A narrow pane
+    /// gives it a row of its own.
+    pub(super) fn path_row(&self, path: impl IntoElement, ui: UiColors, cx: &Context<Self>) -> Div {
+        let host = || {
+            self.host()
+                .map(|host| div().flex_none().child(host.to_owned()))
+        };
+        let apart = self.bar_width() < px(432.);
         let open = self.line.menu.is_some();
         let button = self.folder_button(ui, cx);
         let row = menu::folder_row(&self.line.row, open, button, Some(path));
+        let icon = crate::icon!("rotate-cw", 16.);
+        let refresh = tool_if(true, "Refresh", icon, ui, cx, Self::refresh_shown);
         div()
+            .flex_none()
             .flex()
-            .flex_1()
-            .min_w(WIDTH)
-            // Git gives a long name of a host a line of its own.
-            .when(git && host.is_some(), |s| s.flex_wrap())
-            .items_center()
-            .gap_1()
-            .children(host.map(|host| div().flex_none().child(host.to_owned())))
-            .child(row.min_w(WIDTH))
-            .children(git.then(|| self.branch(cx)).flatten().map(|branch| {
-                div()
-                    .id("git-branch")
-                    .min_w_0()
-                    .max_w(gpui::relative(0.35))
-                    .truncate()
-                    .text_color(rgb(ui.muted))
-                    .tooltip(tip(branch.clone()))
-                    .child(branch)
-            }))
+            .flex_col()
+            .children(
+                host()
+                    .filter(|_| apart)
+                    .map(|host| strip(ui, cx).pt_1().child(host)),
+            )
+            .child(
+                strip(ui, cx)
+                    .min_h(px(50.))
+                    .border_b_1()
+                    .children(host().filter(|_| !apart))
+                    .child(row)
+                    .child(refresh),
+            )
+    }
+
+    fn refresh_shown(&mut self, cx: &mut Context<Self>) {
+        if self.kind == Kind::Files {
+            self.notice = None;
+            self.refresh(cx);
+        } else {
+            self.refresh_git(cx);
+        }
+    }
+
+    /// The branch at the end of the other buttons. It takes only the room that
+    /// they leave.
+    pub(super) fn branch_label(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+        let branch = self.branch(cx)?;
+        let label = div()
+            .id("git-branch")
+            .min_w_0()
+            .truncate()
+            .text_color(rgb(ui.muted))
+            .tooltip(tip(branch.clone()))
+            .child(branch);
+        Some(
+            div()
+                .flex()
+                .flex_1()
+                .min_w(px(40.))
+                .justify_end()
+                .child(label),
+        )
     }
 
     /// Open the menu for the button, Ctrl+L and commands. Its field gets the
@@ -363,13 +400,13 @@ impl Views {
     /// Nothing changes unless the folder can be read.
     fn choose_project(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let folder = path.clone();
-        let read = cx.background_spawn(async move { std::fs::read_dir(&folder).map(drop) });
+        let read = cx.background_spawn(async move { readable(&folder) });
         self.line._task = Some(cx.spawn(async move |this, cx| {
             let result = read.await;
             let _ = this.update(cx, |v, cx| match result {
-                Ok(()) => {
-                    Self::remember_project(&path, cx);
-                    cx.emit(Choice::Folder(path));
+                Ok(folder) => {
+                    remember(&folder, cx);
+                    cx.emit(Choice::Folder(folder));
                 }
                 Err(error) => {
                     cx.default_global::<Recent>().0.retain(|p| *p != path);
@@ -383,15 +420,25 @@ impl Views {
 }
 
 #[test]
-fn recent_projects_stay_few_and_start_with_the_last_one() {
+fn recent_folders_stay_few_and_start_with_the_last_one() {
     let mut recent = Vec::new();
     for i in 0..40 {
-        remember(&mut recent, Path::new(&format!("/work/{i}")));
+        put_first(&mut recent, Path::new(&format!("/work/{i}")));
     }
-    remember(&mut recent, Path::new("/work/9"));
+    put_first(&mut recent, Path::new("/work/9"));
     assert_eq!(recent.len(), KEPT);
     assert_eq!(recent[0], Path::new("/work/9"));
     assert_eq!(recent[1], Path::new("/work/39"));
+}
+
+#[test]
+fn only_folders_that_exist_are_remembered() {
+    let temp = files::tempdir().unwrap();
+    let root = files::canonicalize(temp.path()).unwrap();
+    std::fs::write(root.join("file"), "").unwrap();
+    assert_eq!(readable(&root.join(".")).unwrap(), root);
+    assert!(readable(&root.join("file")).is_err());
+    assert!(readable(&root.join("missing")).is_err());
 }
 
 #[cfg(unix)]

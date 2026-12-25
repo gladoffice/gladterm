@@ -11,6 +11,7 @@ use crate::{
         project::{
             Choice,
             menu::{self, FolderMenu},
+            remember_readable,
         },
     },
     wire::FolderSource,
@@ -107,8 +108,26 @@ impl Search {
         self.leave_projects(cx);
         self.location = Location::default();
         match path.into_os_string().into_string() {
-            Ok(path) => self.set_location(path, cx),
+            Ok(path) => {
+                remember_readable(PathBuf::from(&path), cx);
+                self.set_location(path, cx);
+            }
             Err(_) => self.location.error = Some(tr("Enter a local folder path.").into()),
+        }
+    }
+
+    /// Remember the folder that the user searches. While a path is typed, the
+    /// folders on the way to it are searched too, so call this only later.
+    pub(super) fn remember_folder(&self, cx: &mut App) {
+        let place = &self.location;
+        if self.in_folder()
+            && self.related.is_none()
+            && place.source == Follow::Fixed
+            && place.waiting.is_none()
+            && place.error.is_none()
+            && self.root.is_absolute()
+        {
+            remember_readable(self.root.clone(), cx);
         }
     }
 

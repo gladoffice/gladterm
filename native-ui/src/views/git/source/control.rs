@@ -286,9 +286,10 @@ impl Views {
         Ok(())
     }
 
+    /// Reload what the view shows. An open patch or list of branches stays open.
     pub(in crate::views) fn refresh_git(&mut self, cx: &mut Context<Self>) {
         if self.git_panel.source_open() {
-            self.refresh_git_source(cx);
+            self.reload_source(true, cx);
         } else {
             self.git_panel.clear();
             self.refresh(cx);

@@ -74,7 +74,10 @@ macro_rules! catalog {
             },)+)+];
             pub fn spec(self) -> &'static Spec { &Self::ALL[self as usize] }
             pub const fn id(self) -> &'static str { match self { $($(Self::$variant=>$id,)+)+ } }
-            pub fn named(name:&str)->Option<Self> {match name {$($($id=>Some(Self::$variant),)+)+ _=>None}}
+            pub fn named(name:&str)->Option<Self> {match name {$($($id=>Some(Self::$variant),)+)+
+                // The name until 1.0.0-alpha.0.dev.8, in saved keys and scripts.
+                "session.inbox"=>Some(Self::Notifications),
+                _=>None}}
         }
     }
 }
@@ -118,7 +121,7 @@ catalog! {
         Promote "pane.to_tab" "Move pane to new tab" "Move the selected view to its own tab without closing it." [];
     }
     "Sessions" => {
-        Inbox "session.inbox" "Inbox" "Open or close the Inbox window." ["ctrl-shift-m"];
+        Notifications "session.notifications" "Notifications" "Open or close the Notifications window." ["ctrl-shift-m"];
         Sessions "session.list" "Sessions" "Browse sessions by project, monitor agents and manage connections." ["ctrl-shift-o"];
         Hosts "host.connect" "Connect to host" "Choose an SSH destination or return to this machine." ["ctrl-shift-h"];
         Claude "chat.claude" "New Claude Code" "Launch the original Claude Code with its local event adapter." ["ctrl-shift-a"];

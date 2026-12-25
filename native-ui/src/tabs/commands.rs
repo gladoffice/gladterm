@@ -263,8 +263,8 @@ impl Tabs {
             return Some(reason);
         }
         match cmd {
-            Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
-            | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git
+            Sessions | Hosts | Plugins | Notifications | Search | FileSearch | HistorySearch
+            | Files | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git
             | ChooseProject | Palette | Keys | Help | Settings | NewWindow | Minimize
             | Maximize | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
             | PickColor | CheckUpdates | TabMenu | PaneMenu | Buttons => {
@@ -477,7 +477,7 @@ impl Tabs {
                 self.zoomed = None;
                 self.refresh_layout(w, cx);
             }
-            Inbox => drop(self.open_inbox(true, w, cx)),
+            Notifications => drop(self.open_notifications(true, w, cx)),
             Sessions => self.browse(w, cx),
 
             Claude | Codex | OpenCode => {

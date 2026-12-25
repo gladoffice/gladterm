@@ -12,7 +12,7 @@ import gi
 from accessibility import accessibility_bus, descendants
 from chat_links import CLI
 from crash import serve, shell, window
-from flow import inbox_window, return_to_main, screen, settings_window, wait, x
+from flow import notifications_window, return_to_main, screen, settings_window, wait, x
 from history_search import transcript
 from hosts import local_service
 from workspace import send
@@ -303,10 +303,10 @@ def hidden_tab():
     assert "only-in-tab-one" not in everything()
 
 
-def inbox():
+def notifications():
     """The keyboard reaches each row, and the reader hears its state and time."""
 
-    def alert():
+    def listed():
         rows = [n for n in nodes() if "  ·  Session" in n.get_name()]
         kind = re.compile(r"(Unread · )?\d\d:\d\d · Message( · .+)?")
         return next((n for n in rows if kind.fullmatch(n.get_description())), None)
@@ -319,8 +319,8 @@ def inbox():
     main = x("getwindowfocus")
     send("printf '\\e]777;notify;Build;ready\\a'")
     x("key", "ctrl+shift+m")
-    inbox_window(main)
-    row = wait("alert", alert)
+    notifications_window(main)
+    row = wait("notification", listed)
     title = row.get_name()
     assert "Session" in title, title
     sp.check_call([CLI[0], "notification", "show", "Look here"])
@@ -348,7 +348,7 @@ def inbox():
     assert look() is None
     press("Up", "Clear read")
     x("key", "Return")
-    wait("no alerts", lambda: alert() is None)
+    wait("no notifications", lambda: listed() is None)
     x("key", "Escape")
     return_to_main(main)
     wait("focus back in the terminal", lambda: focused(terminal()))
@@ -625,7 +625,7 @@ if __name__ == "__main__":
                 with local_service(), window(cli=CLI[:1]):
                     unsaved()
                     settings()
-                    inbox()
+                    notifications()
                 # Pasting asks first with an input method other than Fcitx.
                 os.environ["XMODIFIERS"] = "@im=none-here"
                 with window(1):

@@ -111,7 +111,7 @@ impl Tabs {
         self.program_notice_opened(id, cx);
     }
 
-    /// Hide a message that leaves the Inbox.
+    /// Hide a message that leaves the list.
     pub(super) fn take_back_notification(&mut self, id: u64, cx: &mut Context<Self>) {
         if self.notice.as_ref().is_some_and(
             |notice| matches!(notice.subject, Subject::Message { number, .. } if number == id),

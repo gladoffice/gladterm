@@ -24,7 +24,7 @@ from flow import (
     count,
     drag,
     drag_to_new_window,
-    inbox_window,
+    notifications_window,
     pick,
     screen,
     visible_windows,
@@ -975,20 +975,20 @@ class Panes(unittest.TestCase):
             keys("Escape")
             x("mousemove", 700, 500)
 
-    def test_old_layout_with_inbox_panes(self):
+    def test_old_layout_with_notification_panes(self):
         with window(1) as wid:
             title(wid, "Session 1")
             wait("shell", lambda: self.size(1)[0] == 90)
             click(260, 26)
             wait("Files in the left dock", src_folder)
             before = self.size(1)
-            # The Inbox window closes with the main one.
+            # The Notifications window closes with the main one.
             x("key", "ctrl+shift+m")
-            inbox_window(wid)
+            notifications_window(wid)
             close_window(wid)
             wait("saved", self.saved.is_file)
-        # Inbox was a tool until 1.0.0-alpha.0.dev.8. Put it after Files in the
-        # left dock and alone into the right one.
+        # Notifications were a tool named Inbox until 1.0.0-alpha.0.dev.8. Put it
+        # after Files in the left dock and alone into the right one.
         layout = json.loads(self.saved.read_text())
         left, right, _ = layout["docks"]["slots"]
         left["items"].append("Inbox")

@@ -4592,7 +4592,7 @@ Other windows on top of it do not matter, but it must not be minimized.
 
 Arguments
   FILE                     PNG file or folder. Default: a new file in the folder of Settings. An agent needs the permission input to choose it.
-  --of NAME                The window with the tabs, or its search, Settings or Inbox window. Default: main. One of main, search, settings, inbox.
+  --of NAME                The window with the tabs, or its search, Settings or Notifications window. Default: main. One of main, search, settings, notifications.
   --replace                Replace FILE.
   --copy                   Also copy the picture to the clipboard.
 
@@ -4685,7 +4685,7 @@ X and Y count the pixels of screenshot window from its top left corner.
 Arguments
   X                        Pixels from the left, from 0.
   Y                        Pixels from the top, from 0.
-  --of NAME                The window with the tabs, or its search, Settings or Inbox window. Default: main. One of main, search, settings, inbox.
+  --of NAME                The window with the tabs, or its search, Settings or Notifications window. Default: main. One of main, search, settings, notifications.
 
 Options
   --window N               A window number from window list
@@ -4728,7 +4728,7 @@ Permission: read
 
 ### notification
 
-Notifications and the Inbox of a window.
+Notifications of a window, and the window that lists them.
 
 #### notification show
 
@@ -4736,7 +4736,7 @@ Notifications and the Inbox of a window.
 Usage: gladterm notification show TITLE [TEXT] [--urgency LEVEL] [OPTIONS]
 Show a notification that leads to a pane.
 
-It names its sender and appears in the window and in the Inbox. A click
+It names its sender. It appears in the window and stays in the list. A click
 selects the pane: the caller's own, or the one you choose. The desktop
 environment also shows it while the window is in the background, with
 critical always and with low never. critical stays until it is closed.
@@ -4764,14 +4764,14 @@ Permission: layout
 | JSON field | Meaning |
 |---|---|
 | `id` | Number of the notification |
-| `window` | Whether the window shows it now. The Inbox always has it |
+| `window` | Whether the window shows it now. The list always has it |
 | `system` | Whether the desktop environment was asked to show it |
 
 #### notification open
 
 ```text
 Usage: gladterm notification open [OPTIONS]
-Open the Inbox window.
+Open the Notifications window.
 
 Without --focus, a window that is already open stays where it is. The
 desktop can give the keyboard to a new window.
@@ -4788,7 +4788,7 @@ Permission: layout
 
 ```text
 Usage: gladterm notification list [--unread] [OPTIONS]
-List the notifications in the Inbox.
+List the notifications of a window.
 
 An asterisk marks unread ones. Changes of the status of other sessions
 appear within a few seconds. Use events or wait to follow them.
@@ -4839,7 +4839,7 @@ Permission: layout
 
 ```text
 Usage: gladterm notification clear [ID ...] [OPTIONS]
-Remove notifications from the Inbox.
+Remove notifications from the list.
 
 An agent needs the manage permission for those of other sessions.
 
@@ -4865,8 +4865,8 @@ Permission: layout
 Usage: gladterm notification mute [OPTIONS]
 Stop notifications of a session from asking for attention.
 
-They still arrive in the Inbox, marked as read. This lasts until the
-window closes.
+They still arrive in the list, marked as read. This lasts until the window
+closes.
 
 Options
   --current                The caller's own pane, the default inside GladTerm

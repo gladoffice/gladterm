@@ -7,7 +7,16 @@ import classic
 from builtin_views import text_at
 from cli import FAILED, HOME, main
 from editor import check_draft, keys
-from flow import at_rest, click, inbox_window, return_to_main, screen, title, wait, x
+from flow import (
+    at_rest,
+    click,
+    notifications_window,
+    return_to_main,
+    screen,
+    title,
+    wait,
+    x,
+)
 from sessions import close_window
 
 
@@ -47,21 +56,21 @@ def exercise(cli):
     keys("ctrl+a", "Delete", "ctrl+z", "ctrl+shift+z", "ctrl+z", "ctrl+s")
     wait("undo, redo and save", lambda: source.read_text() == "one\ntwo")
 
-    # Git and the Inbox window take the keyboard. Escape gives it back.
+    # Git and the Notifications window take the keyboard. Escape gives it back.
     terminal()
     keys("ctrl+shift+g")
     wait("Git opened", lambda: shown("git"))
     x("type", "touch leaked")
     keys("Return", "Escape")
     reaches_shell("after-git")
-    # The shortcut that opened the Inbox closes it as well.
+    # The shortcut that opened that window closes it as well.
     for number, key in enumerate(("Escape", "ctrl+shift+m")):
         keys("ctrl+shift+m")
-        inbox_window(wid)
+        notifications_window(wid)
         x("type", "touch leaked")
         keys("Return", key)
         return_to_main(wid)
-        reaches_shell(f"after-inbox-{number}")
+        reaches_shell(f"after-notifications-{number}")
     assert not (HOME / "leaked").exists()
 
     closes_tools(cli, shown, terminal)

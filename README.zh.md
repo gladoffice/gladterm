@@ -74,8 +74,8 @@ cargo build --release --locked
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。没有打开文件时，编辑器会显示一份可直接输入的空文档。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
-| Ctrl+Shift+M | 打开或关闭[收件箱窗口](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
-| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按项目、文件夹或工作区查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
+| Ctrl+Shift+M | 打开或关闭[通知窗口](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
+| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-notifications)，按项目、文件夹或工作区查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Alt+F | 按文件名和内容[搜索文件](docs/guide/workspace.md#search-a-project)。按**Alt+1**可只搜文件名。可按需[为文件夹建立索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
 | Ctrl+Alt+A | 搜索所选文件夹中[已保存的AI对话](docs/agents.md#search-saved-conversations)。按**Alt+A**可搜索本机所有项目。 |
 | Ctrl+Shift+F | 在当前终端中搜索，并在终端里高亮所有匹配。按↑或↓选择，用**Ctrl+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索当前对话。 |
@@ -174,7 +174,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 启动菜单首排依次是终端、Claude Code、Codex、Antigravity（`agy`）和OpenCode，其他已安装的智能体排在下方。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择打开方式，例如**OpenCode TUI**或**OpenCode ACP**。按**Ctrl+Shift+P**打开命令面板也能找到这两项。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
-[会话列表](docs/guide/workspace.md#sessions-and-inbox)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
+[会话列表](docs/guide/workspace.md#sessions-and-notifications)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 
 在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 

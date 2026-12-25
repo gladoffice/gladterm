@@ -5,7 +5,7 @@ use anyhow::Result;
 use gladterm_control::{
     commands::{
         Failure, Nothing,
-        notification::{Added, Changed, InWindow, Inbox, TEXT, TITLE, Urgency},
+        notification::{Added, Changed, InWindow, Notifications, TEXT, TITLE, Urgency},
     },
     permission::Level,
 };
@@ -57,14 +57,14 @@ impl Tabs {
             InWindow::List { unread } => {
                 let mut notifications = self.notifications(cx);
                 notifications.retain(|entry| !(unread && entry.read));
-                Answer::now(Inbox {
+                Answer::now(Notifications {
                     window: order.window,
                     notifications,
                     muted: self.muted(),
                 })
             }
             InWindow::Open {} => {
-                let opened = self.open_inbox(order.focus, w, cx);
+                let opened = self.open_notifications(order.focus, w, cx);
                 Answer::later(
                     cx.spawn(async move |_, _| opened.await.map(|()| Nothing)),
                     cx,

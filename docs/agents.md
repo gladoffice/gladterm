@@ -84,7 +84,7 @@ After scrolling up to earlier replies, click **↓ Latest** at the top of the me
 
 ### Status of agents without events
 
-Sessions, the Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
+Sessions, the Notifications window and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
 
 1. Events from Claude Code hooks, Codex, OpenCode, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
 2. A status that the program reports itself with OSC 7501.
@@ -93,9 +93,9 @@ Sessions, the Inbox and `gladterm list --details` show whether an agent works, w
 
 The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droid, Gemini, GitHub Copilot, Grok, Hermes, Kilo, Kimi, Kiro, Letta, Maki, Muse, OpenCode, Pi, Qoder and Qwen Code. They come from [herdr](https://github.com/herdrdev/herdr) with a few [additions](../src/rules). GladTerm reads the rows at the live end of the terminal, also while you scroll back.
 
-- The status is only for display and alerts. It never sends, approves or allows anything, and Chat ignores it.
+- The status is only for display and notifications. It never sends, approves or allows anything, and Chat ignores it.
 - **Ready** from the screen means that a prompt is visible. It does not prove that the work is finished.
-- Rules can miss a new version of an agent. Some agents, including OpenCode, Kilo, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. They return to **Unknown** after a turn and give no completion alert.
+- Rules can miss a new version of an agent. Some agents, including OpenCode, Kilo, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. They return to **Unknown** after a turn and give no notification of the end.
 - Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
 
 **Agents with a name only.** Other agents of the New menu open in Chat over ACP. They get their name and logo in Sessions when you start their terminal program yourself. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.

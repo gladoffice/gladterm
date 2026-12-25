@@ -18,7 +18,7 @@ const SHOWN: usize = 64;
 const PART: usize = 4096;
 /// Bytes of the identifiers in the answer to `alive`, the newest first.
 const ALIVE: usize = 1024;
-/// The Inbox accepts as many per minute from one session. Counting them here
+/// The desktop accepts as many per minute from one session. Counting them here
 /// too keeps a flood away from the windows.
 const PER_MINUTE: usize = 10;
 

@@ -105,8 +105,8 @@ def settings_window(wid, name=None):
     return child
 
 
-def inbox_window(wid):
-    return settings_window(wid, "GladTerm · Inbox")
+def notifications_window(wid):
+    return settings_window(wid, "GladTerm · Notifications")
 
 
 def click_in(child, xpos, ypos):

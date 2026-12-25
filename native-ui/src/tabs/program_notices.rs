@@ -1,5 +1,5 @@
 //! Notifications that programs send with OSC 99. The service hands them to the
-//! window that controls their terminal, and the Inbox treats them like those of
+//! window that controls their terminal, and the Notifications window treats them like those of
 //! `gladterm notification show`. One idle connection for each service is enough.
 use super::{Client, Tabs};
 use crate::wire;
@@ -41,7 +41,7 @@ struct Shown {
     session: u64,
     /// As the service counts.
     number: u64,
-    /// In the Inbox.
+    /// In the list.
     message: u64,
     report: bool,
 }
@@ -214,7 +214,7 @@ impl Tabs {
         }
     }
 
-    /// Tell programs that wait about messages that left the Inbox.
+    /// Tell programs that wait about messages that left the list.
     pub(super) fn close_program_notices(&mut self, cx: &Context<Self>) {
         if self.program_notices.shown.iter().any(|s| s.report) {
             self.sweep_program_notices(cx);

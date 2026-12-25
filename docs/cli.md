@@ -237,7 +237,7 @@ gladterm notification show "Tests failed" "2 of 40"
 gladterm notification show "Deploy finished" --pane 3 --urgency critical
 gladterm notification list --unread
 gladterm notification mute --session 4
-gladterm notification open --focus   # The Inbox window
+gladterm notification open --focus   # The Notifications window
 ```
 
 | Urgency | Desktop environment | In the window |
@@ -246,9 +246,9 @@ gladterm notification open --focus   # The Inbox window
 | `normal` | while the window is in the background | 10 seconds |
 | `critical` | always | until you close it |
 
-A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. In the Inbox it stays unread until you click it there or mark it read, because the terminal may not show what it says. An open Inbox alone does not mark it read. Without numbers, `gladterm notification clear` removes all entries, also unread ones. If the window already shows something else, such as the result of a screenshot, the notification goes only to the Inbox.
+A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. In the Notifications window it stays unread until you click it there or mark it read, because the terminal may not show what it says. Opening that window alone does not mark it read. Without numbers, `gladterm notification clear` removes all entries, also unread ones. If the window already shows something else, such as the result of a screenshot, the notification goes only to the list.
 
-A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The Inbox keeps the last 64. A muted session still reaches the Inbox, marked as read, until you unmute it or close the window. An agent can mark or clear only what it sent itself without the Manage permission.
+A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The list keeps the last 64. A muted session still reaches the list, marked as read, until you unmute it or close the window. An agent can mark or clear only what it sent itself without the Manage permission.
 
 Programs can also send notifications with OSC 9, OSC 777 and [OSC 99](guide/workspace.md#notifications-from-programs).
 

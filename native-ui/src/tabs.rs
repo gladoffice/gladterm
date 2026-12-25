@@ -4,8 +4,8 @@ mod bars;
 mod board;
 mod child_window;
 pub(crate) mod dialog;
-mod inbox_window;
 pub(crate) mod input_menu;
+mod notifications_window;
 pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;
@@ -74,7 +74,7 @@ pub enum Action {
     ChatPath(PathBuf, usize, usize),
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
-    /// Go to the session of an alert in the Inbox.
+    /// Go to the session of an alert in the Notifications window.
     Visit(u64),
     OpenMessage(u64),
     ZoomPane,
@@ -232,7 +232,7 @@ pub struct Tabs {
     /// The alerts of the other hosts that this window watched before.
     feeds: std::collections::HashMap<String, board::Activity>,
     messages: board::Messages,
-    inbox: inbox_window::Link,
+    notifications_window: notifications_window::Link,
     program_notices: program_notices::ProgramNotices,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
@@ -339,7 +339,7 @@ impl Tabs {
             board: None,
             feeds: Default::default(),
             messages: Default::default(),
-            inbox: Default::default(),
+            notifications_window: Default::default(),
             program_notices: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,

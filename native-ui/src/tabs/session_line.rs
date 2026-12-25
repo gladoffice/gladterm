@@ -1,10 +1,10 @@
-//! What a row of Sessions and one of the Inbox share: the logo of a session and
+//! What a row of Sessions and one of the Notifications window share: the logo of a session and
 //! two lines of text beside it.
 use super::{board::label, path_end, titles::Mark};
 use crate::{icon, overview::Summary, theme::Theme};
 use gpui::{App, Div, FontWeight, SharedString, div, prelude::*, rgb};
 
-/// What an entry of the Inbox keeps of its session, which can end before the
+/// What an entry of the Notifications window keeps of its session, which can end before the
 /// user reads the entry.
 #[derive(Clone, PartialEq)]
 pub(super) struct About {

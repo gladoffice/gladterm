@@ -6,7 +6,7 @@ choices! {
         Main "main",
         Search "search",
         Settings "settings",
-        Inbox "inbox",
+        Notifications "notifications",
     }
 }
 
@@ -91,7 +91,7 @@ commands! {
             /// PNG file or folder. Default: a new file in the folder of Settings. An agent needs
             /// the permission input to choose it.
             file: Option<FilePath> = "FILE",
-            /// The window with the tabs, or its search, Settings or Inbox window. Default: main.
+            /// The window with the tabs, or its search, Settings or Notifications window. Default: main.
             of: Option<Which> = "--of NAME",
             /// Replace FILE.
             replace: bool = "--replace",
@@ -132,7 +132,7 @@ commands! {
             x: u32 = "X",
             /// Pixels from the top, from 0.
             y: u32 = "Y",
-            /// The window with the tabs, or its search, Settings or Inbox window. Default: main.
+            /// The window with the tabs, or its search, Settings or Notifications window. Default: main.
             of: Option<Which> = "--of NAME",
         }
 

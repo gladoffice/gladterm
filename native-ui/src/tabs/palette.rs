@@ -175,7 +175,13 @@ fn has_key(name: &str) -> bool {
 
 impl Bindings {
     // Overrides claim their keys first. Defaults fill whatever is left.
-    fn build(entries: Entries, os: OperatingSystem) -> Self {
+    fn build(mut entries: Entries, os: OperatingSystem) -> Self {
+        let current = |id: &String| Cmd::named(id).map(|cmd| cmd.id());
+        let renamed = |id: &&String| current(id).is_some_and(|name| name != *id);
+        for old in entries.keys().filter(renamed).cloned().collect::<Vec<_>>() {
+            let (name, value) = (current(&old).unwrap(), entries.remove(&old).unwrap());
+            entries.entry(name.into()).or_insert(value);
+        }
         let mut keys = Self {
             index: HashMap::new(),
             keys: HashMap::new(),
@@ -580,7 +586,7 @@ const GUIDE: &[(&str, &str, &str)] = &[
     ),
     (
         "Review an approval",
-        "Inbox",
+        "Notifications",
         "Check the original application before deciding. Notifications never approve a request.",
     ),
     (
@@ -1451,6 +1457,15 @@ mod tests {
         assert_eq!(bound(&keys, "ctrl-pagedown"), Some(Cmd::Next));
         assert_eq!(keys.label(Cmd::Next), "Ctrl+PgDn");
         assert_eq!(keys.label(Cmd::Fold), "Ctrl+Shift+[");
+    }
+
+    #[test]
+    fn a_key_saved_for_the_inbox_opens_notifications() {
+        let keys = build(json!({"session.inbox":"ctrl-alt-y"}));
+        assert_eq!(bound(&keys, "ctrl-alt-y"), Some(Cmd::Notifications));
+        assert_eq!(keys.error, None);
+        let saved = json!({"session.notifications":"ctrl-alt-y"});
+        assert_eq!(keys.source(), saved);
     }
 
     #[test]

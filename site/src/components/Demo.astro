@@ -32,7 +32,7 @@ import {
   FolderTree,
   Zap,
   GitBranch,
-  Inbox,
+  Bell,
   ListCollapse,
   PanelLeft,
   Wrench,
@@ -87,10 +87,10 @@ const messages = {
   tools: t('Tools'),
   screenshot: t('Screenshot'),
   pickColor: t('Pick a color'),
-  inbox: t('Inbox'),
+  notifications: t('Notifications'),
   session: t('Session'),
   completed: t('Completed'),
-  unread: t('Unread alerts'),
+  unread: t('Unread notifications'),
   clean: t('Working tree clean'),
   openBash: t('Open Bash'),
   chatWithClaude: t('Chat with Claude Code'),
@@ -213,9 +213,9 @@ const previews = [
         />
         <Button
           label={`${messages.unread} (1)`}
-          icon={Inbox}
+          icon={Bell}
           size={19}
-          id="demo-inbox"
+          id="demo-notifications"
           data-unread="1"
         />
         <span class="space"></span>
@@ -525,11 +525,11 @@ const previews = [
         <div>
           <input aria-label={t('Demo action')} autocomplete="off" spellcheck="false" />
           <strong hidden></strong>
-          <button id="clear-inbox" hidden>{t('Clear')}</button>
+          <button id="clear-notifications" hidden>{t('Clear')}</button>
           <Button label={t('Dismiss')} icon={X} id="dismiss" />
         </div>
         <div class="matches"></div>
-        <template id="demo-alert">
+        <template id="demo-notification">
           <i></i>
           <DemoSession
             program="Claude Code"

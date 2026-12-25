@@ -14,7 +14,7 @@ record! {
     pub struct Added {
         /// Number of the notification
         pub id: u64,
-        /// Whether the window shows it now. The Inbox always has it
+        /// Whether the window shows it now. The list always has it
         pub window: bool,
         /// Whether the desktop environment was asked to show it
         pub system: bool,
@@ -29,7 +29,7 @@ impl Reply for Added {
 }
 
 record! {
-    /// An entry of the Inbox.
+    /// An entry of the Notifications window.
     pub struct Entry {
         /// Number of the notification
         pub id: u64,
@@ -55,8 +55,8 @@ record! {
 }
 
 record! {
-    /// The Inbox of one window.
-    pub struct Inbox {
+    /// The notifications of one window.
+    pub struct Notifications {
         /// Number of the window
         pub window: u64,
         /// One entry per notification, the newest first: id, time, read, from, session, pane, status, urgency, title, text
@@ -66,7 +66,7 @@ record! {
     }
 }
 
-impl Reply for Inbox {
+impl Reply for Notifications {
     const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
     fn text(&self) -> String {
         let number = |n: Option<u64>| n.map(|n| n.to_string()).unwrap_or_default();
@@ -114,11 +114,11 @@ pub const TITLE: usize = 80;
 pub const TEXT: usize = 500;
 
 commands! {
-    "notification" "Notifications and the Inbox of a window.";
+    "notification" "Notifications of a window, and the window that lists them.";
     window {
         /// Show a notification that leads to a pane.
         ///
-        /// It names its sender and appears in the window and in the Inbox. A click
+        /// It names its sender. It appears in the window and stays in the list. A click
         /// selects the pane: the caller's own, or the one you choose. The desktop
         /// environment also shows it while the window is in the background, with
         /// critical always and with low never. critical stays until it is closed.
@@ -133,17 +133,17 @@ commands! {
             urgency: Option<Urgency> = "--urgency LEVEL",
         }
 
-        /// Open the Inbox window.
+        /// Open the Notifications window.
         ///
         /// Without --focus, a window that is already open stays where it is. The
         /// desktop can give the keyboard to a new window.
-        Open "open" Layout on Window focus -> super::Nothing, covers ["session.inbox"] {}
+        Open "open" Layout on Window focus -> super::Nothing, covers ["session.notifications"] {}
 
-        /// List the notifications in the Inbox.
+        /// List the notifications of a window.
         ///
         /// An asterisk marks unread ones. Changes of the status of other sessions
         /// appear within a few seconds. Use events or wait to follow them.
-        List "list" Read on Window -> Inbox, covers [] {
+        List "list" Read on Window -> Notifications, covers [] {
             /// Only unread ones.
             unread: bool = "--unread",
         }
@@ -156,7 +156,7 @@ commands! {
             ids: Vec<u64> = "ID ...",
         }
 
-        /// Remove notifications from the Inbox.
+        /// Remove notifications from the list.
         ///
         /// An agent needs the manage permission for those of other sessions.
         Clear "clear" Layout on Window -> Changed, covers [] {
@@ -166,8 +166,8 @@ commands! {
 
         /// Stop notifications of a session from asking for attention.
         ///
-        /// They still arrive in the Inbox, marked as read. This lasts until the
-        /// window closes.
+        /// They still arrive in the list, marked as read. This lasts until the window
+        /// closes.
         Mute "mute" Manage on Pane -> Nothing, covers [] {}
 
         /// Let a muted session ask for attention again.

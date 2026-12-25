@@ -662,7 +662,7 @@ mod tests {
     }
 
     #[test]
-    fn an_old_layout_opens_without_its_inbox_panes() {
+    fn an_old_layout_opens_without_its_notification_panes() {
         let empty = serde_json::json!({"size":252,"items":[],"selected":null});
         let saved = |tools, dock| {
             serde_json::from_value::<Workspace>(serde_json::json!({

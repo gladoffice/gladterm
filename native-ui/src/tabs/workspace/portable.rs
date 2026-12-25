@@ -183,7 +183,7 @@ impl Layouts {
             "This layout has more than {WINDOWS} windows or {PANES} panes."
         );
         all.iter_mut().for_each(Workspace::clean);
-        // An old layout can have a window that held only the Inbox.
+        // An old layout can have a window that held only notifications.
         let mut first = true;
         all.retain(|layout| std::mem::take(&mut first) || layout.panes() > 0);
         Ok(Self(all))
@@ -660,13 +660,13 @@ mod tests {
     }
 
     #[test]
-    fn windows_that_held_only_the_inbox_are_left_out() {
+    fn windows_that_held_only_notifications_are_left_out() {
         let mut saved = layout(json!([]));
-        let mut inbox = layout(json!([]));
-        inbox["tools"] = json!([[1, "Inbox"]]);
+        let mut old = layout(json!([]));
+        old["tools"] = json!([[1, "Inbox"]]);
         let mut files = layout(json!([]));
         files["tools"] = json!([[1, {"Tool":["Files", 7]}]]);
-        saved["windows"] = json!([inbox, files]);
+        saved["windows"] = json!([old, files]);
         let layouts = Layouts::parse(saved.to_string().as_bytes()).unwrap();
         let panes: Vec<_> = layouts.0.iter().map(Workspace::panes).collect();
         assert_eq!(panes, [0, 1]);

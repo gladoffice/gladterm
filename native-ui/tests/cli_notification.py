@@ -14,7 +14,7 @@ from flow import (
     ROOT,
     capture,
     click_in,
-    inbox_window,
+    notifications_window,
     return_to_main,
     visible_windows,
     wait,
@@ -97,7 +97,7 @@ def withdrawals(cli, first, second):
     cli.text("notification", "clear", kept)
     gone(also_on_desktop)
 
-    # The terminal shows nothing of this message, so the Inbox keeps it unread.
+    # The terminal shows nothing of this message, so the list keeps it unread.
     unread, on_desktop = show("Look")
     cli.text("cli", "activate-pane", "--pane-id", first)
     gone(on_desktop)
@@ -121,13 +121,13 @@ def permission(cli, agent):
     wait("withdrawn", lambda: shown["id"] in WITHDRAWN)
 
 
-def inboxes(cli):
+def windows_of(cli):
     windows = visible_windows(cli.wid)
-    return [w for w in windows if window_name(w) == "GladTerm · Inbox"]
+    return [w for w in windows if window_name(w) == "GladTerm · Notifications"]
 
 
-def inbox_of_another_window(cli):
-    """Each main window opens an Inbox window of its own."""
+def notifications_of_another_window(cli):
+    """Each main window opens a Notifications window of its own."""
     second = cli.json("window", "new", "--window", cli.window)["window"]
     child = wait(
         "second window",
@@ -135,12 +135,12 @@ def inbox_of_another_window(cli):
     )
     for window in cli.window, second, second:
         cli.text("notification", "open", "--window", window)
-    wait("two Inbox windows", lambda: len(inboxes(cli)) == 2)
+    wait("two Notifications windows", lambda: len(windows_of(cli)) == 2)
     x("sleep", 0.5)
-    assert len(inboxes(cli)) == 2
-    for window in inboxes(cli):
+    assert len(windows_of(cli)) == 2
+    for window in windows_of(cli):
         x("windowfocus", "--sync", window, "key", "Escape")
-    wait("no Inbox window", lambda: not inboxes(cli))
+    wait("no Notifications window", lambda: not windows_of(cli))
     x("windowfocus", "--sync", child)
 
 
@@ -164,7 +164,7 @@ def raises(wid):
 
 
 def exercise(cli):
-    def inbox(*args):
+    def entries(*args):
         return cli.json("notification", "list", *args)["notifications"]
 
     first = cli.active()
@@ -176,7 +176,7 @@ def exercise(cli):
     added = cli.json("notification", "show", "Tests failed", "2 of 40", "--pane", first)
     assert added["window"] and not added["system"]
     assert cli.active() == second
-    (entry,) = inbox()
+    (entry,) = entries()
     assert entry["id"] == added["id"] and not entry["read"]
     assert (entry["title"], entry["text"]) == ("Tests failed", "2 of 40")
     assert entry["from"] is None and entry["pane"] == first
@@ -184,7 +184,7 @@ def exercise(cli):
     assert head.split()[0] == "ID" and row.startswith(f"{entry['id']}*")
 
     cli.text("notification", "mark-read", entry["id"])
-    assert inbox("--unread") == [] and inbox()[0]["read"]
+    assert entries("--unread") == [] and entries()[0]["read"]
     cli.fails(MISSING, "notification", "mark-read", 999999)
     cli.fails(MISSING, "notification", "show", "Lost", "--pane", 999)
     cli.fails(USAGE, "notification", "show", "two\nlines")
@@ -197,19 +197,19 @@ def exercise(cli):
     code, out, error = agent.run("notification", "show", "Allow this?", "--pane", first)
     assert code == 0, error
     own = int(out)
-    sent = next(entry for entry in inbox() if entry["id"] == own)
+    sent = next(entry for entry in entries() if entry["id"] == own)
     assert sent["from"] == "claude"
     assert agent.run("notification", "clear", entry["id"])[0] == DENIED
     assert agent.run("notification", "mute", "--pane", first)[0] == DENIED
     assert agent.run("notification", "clear", own)[0] == 0
-    assert [e["id"] for e in inbox()] == [entry["id"]]
+    assert [e["id"] for e in entries()] == [entry["id"]]
     codes = [agent.run("notification", "show", f"Step {i}")[0] for i in range(12)]
     assert codes[-1] == FAILED and codes.count(0) == 9, codes
 
     cli.text("notification", "clear")
-    assert inbox() == []
+    assert entries() == []
 
-    # A muted agent still reaches the Inbox, but nothing pops up.
+    # A muted agent still reaches the list, but nothing pops up.
     codex = Agent(cli.api, "codex")
     tab = cli.json("tab", "new", "--attach", codex.session)
     cli.text("notification", "mute", "--pane", tab["pane"])
@@ -219,7 +219,7 @@ def exercise(cli):
     assert code == 0, error
     quiet = json.loads(out)
     assert not quiet["window"] and not quiet["system"]
-    (entry,) = inbox()
+    (entry,) = entries()
     assert (entry["id"], entry["read"]) == (quiet["id"], True)
     cli.text("notification", "unmute", "--pane", tab["pane"])
     assert cli.json("notification", "list")["muted"] == []
@@ -244,7 +244,7 @@ def exercise(cli):
     cli.text("notification", "clear")
     withdrawals(cli, first, second)
 
-    # A question of an agent arrives without an open Inbox. No window shows it.
+    # A question of an agent arrives while no Notifications window is open.
     asking = cli.api.call(
         "spawn",
         argv=["/bin/bash", "--norc", "-i"],
@@ -262,32 +262,32 @@ def exercise(cli):
     def asked():
         return any(
             (entry["session"], entry["status"]) == (asking, "approval")
-            for entry in inbox("--unread")
+            for entry in entries("--unread")
         )
 
-    wait("alert without an open Inbox", asked)
+    wait("notification without an open Notifications window", asked)
 
-    # A click in the Inbox selects the pane in the main window. The Inbox stays.
+    # A click in that window selects the pane in the main window. The other one stays.
     cli.text("notification", "show", "Look here", "--pane", first, "--urgency", "low")
     cli.text("notification", "open", "--focus")
-    child = inbox_window(cli.wid)
+    child = notifications_window(cli.wid)
     x("sleep", 1)
-    look, alert = inbox("--unread")
-    assert (look["title"], alert["session"]) == ("Look here", asking), "still unread"
+    look, waiting = entries("--unread")
+    assert (look["title"], waiting["session"]) == ("Look here", asking), "still unread"
     assert cli.active() == second
-    capture("inbox-message")
+    capture("notifications-message")
     with raises(cli.wid):
         click_in(child, 100, 90)
         wait("pane of the message", lambda: cli.active() == first)
-    assert inboxes(cli) == [child]
-    assert [entry["id"] for entry in inbox("--unread")] == [alert["id"]]
-    assert inbox()[0]["id"] == look["id"], "the entry stays"
+    assert windows_of(cli) == [child]
+    assert [entry["id"] for entry in entries("--unread")] == [waiting["id"]]
+    assert entries()[0]["id"] == look["id"], "the entry stays"
 
     # The button of a row removes it and opens nothing.
     cli.text("cli", "activate-pane", "--pane-id", second)
     click_in(child, 532, 82)
-    wait("one entry left", lambda: [e["id"] for e in inbox()] == [alert["id"]])
-    assert cli.active() == second and not inbox()[0]["read"]
+    wait("one entry left", lambda: [e["id"] for e in entries()] == [waiting["id"]])
+    assert cli.active() == second and not entries()[0]["read"]
 
     # A held Delete removes one row. Down starts at the first one.
     for name in ("One", "Two", "Three"):
@@ -295,13 +295,13 @@ def exercise(cli):
     x("windowfocus", "--sync", child, "key", "Escape")
     return_to_main(cli.wid)
     x("key", "ctrl+shift+m")
-    inbox_window(cli.wid)
+    notifications_window(cli.wid)
     x("key", "Down")
     x("keydown", "Delete", "sleep", 1.5, "keyup", "Delete")
-    kept = [entry["title"] for entry in inbox()]
+    kept = [entry["title"] for entry in entries()]
     assert kept[:2] == ["Two", "One"] and len(kept) == 3, kept
 
-    # A row that something else removes leaves the keyboard in the Inbox.
+    # A row that something else removes leaves the keyboard in the window.
     cli.text("notification", "clear")
     x("sleep", 0.5, "type", "leaked")
     x("sleep", 0.5)
@@ -309,7 +309,7 @@ def exercise(cli):
         assert "leaked" not in cli.text("terminal", "read", "--pane", pane)
     x("key", "Escape")
     return_to_main(cli.wid)
-    inbox_of_another_window(cli)
+    notifications_of_another_window(cli)
     permission(cli, agent)
 
 

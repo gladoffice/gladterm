@@ -434,13 +434,13 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('.worktree button')).toContainText('main.rs');
   await demo.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(demo.locator('.worktree button')).toContainText('main.rs');
-  await demo.getByRole('button', { name: 'Unread alerts' }).click();
-  await expect(demo.locator('#demo-inbox')).toHaveAttribute('data-unread', '1');
+  await demo.getByRole('button', { name: 'Unread notifications' }).click();
+  await expect(demo.locator('#demo-notifications')).toHaveAttribute('data-unread', '1');
   await expect(demo.locator('.matches button')).toHaveText(/1\s*09:41\s*Completed\s*~\/atlas/);
   await expect(demo.locator('.matches button')).toHaveClass('unread');
   await demo.locator('.matches button').click();
-  await expect(demo.locator('#demo-inbox')).not.toHaveAttribute('data-unread');
-  await demo.getByRole('button', { name: 'Inbox', exact: true }).click();
+  await expect(demo.locator('#demo-notifications')).not.toHaveAttribute('data-unread');
+  await demo.getByRole('button', { name: 'Notifications', exact: true }).click();
   await expect(demo.locator('.picker')).toContainText('Completed');
   await demo.getByRole('button', { name: 'Clear' }).click();
   await expect(demo.locator('.picker')).not.toContainText('Completed');

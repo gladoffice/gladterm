@@ -56,7 +56,7 @@ function choose(prompt, options, submit, title) {
   picker.hidden = false;
   const heading = $('.picker strong');
   heading.textContent = title ?? '';
-  heading.hidden = $('#clear-inbox').hidden = !title;
+  heading.hidden = $('#clear-notifications').hidden = !title;
   query.hidden = !!title;
   query.placeholder = prompt;
   query.value = '';
@@ -72,7 +72,7 @@ function choose(prompt, options, submit, title) {
       if (content) {
         row.append(content.cloneNode(true));
         label(row, name);
-        row.classList.toggle('unread', 'unread' in inbox.dataset);
+        row.classList.toggle('unread', 'unread' in notifications.dataset);
       } else row.textContent = name;
       row.disabled = !action;
       row.onclick = () => {
@@ -112,7 +112,7 @@ function showPane(name) {
   for (const button of all('button[data-pane]')) press(button, button.dataset.pane === name);
 }
 for (const button of all('button[data-pane]')) button.onclick = () => showPane(button.dataset.pane);
-const inbox = $('#demo-inbox');
+const notifications = $('#demo-notifications');
 const sides = {
   files: $('.explorer'),
   sessions: $('.sessions'),
@@ -148,23 +148,23 @@ function sidebar(side) {
 }
 for (const b of all('[data-side]')) b.onclick = () => sidebar(b.dataset.side);
 click('pty', () => sidebar('sessions'));
-let alerts = [
+let entries = [
   [
     `Claude Code · ${messages.session} 1 · ${messages.completed} · ~/atlas`,
     () => session('agent'),
-    $('#demo-alert').content,
+    $('#demo-notification').content,
   ],
 ];
-// Opening the Inbox marks nothing read. Showing the alert's session does.
+// Opening Notifications marks nothing read. Showing the session of one does.
 function markRead() {
-  delete inbox.dataset.unread;
-  label(inbox, messages.inbox);
+  delete notifications.dataset.unread;
+  label(notifications, messages.notifications);
 }
-click('demo-inbox', () => {
-  choose(messages.inbox, alerts, null, messages.inbox);
+click('demo-notifications', () => {
+  choose(messages.notifications, entries, null, messages.notifications);
 });
-click('clear-inbox', () => {
-  alerts = [];
+click('clear-notifications', () => {
+  entries = [];
   markRead();
   results.replaceChildren();
   focus($('#dismiss'));

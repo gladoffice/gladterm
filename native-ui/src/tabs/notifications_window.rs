@@ -30,17 +30,17 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// What the main window knows about its Inbox window.
+/// What the main window knows about its Notifications window.
 #[derive(Default)]
 pub(super) enum Link {
     #[default]
     Closed,
     Opening,
-    Open(WindowHandle<InboxWindow>),
+    Open(WindowHandle<NotificationsWindow>),
 }
 
 impl Link {
-    pub(super) fn window(&self) -> Option<WindowHandle<InboxWindow>> {
+    pub(super) fn window(&self) -> Option<WindowHandle<NotificationsWindow>> {
         match self {
             Self::Open(window) => Some(*window),
             _ => None,
@@ -49,9 +49,9 @@ impl Link {
 }
 
 impl Tabs {
-    /// Open the Inbox window. `activate` also brings an open one to the front.
+    /// Open the Notifications window. `activate` also brings an open one to the front.
     /// The work goes on without the returned task.
-    pub(super) fn open_inbox(
+    pub(super) fn open_notifications(
         &mut self,
         activate: bool,
         w: &mut Window,
@@ -62,7 +62,7 @@ impl Tabs {
             self.dismiss_menu(w, cx);
             cx.notify();
         }
-        match self.inbox {
+        match self.notifications_window {
             Link::Closed => {}
             Link::Opening => return Task::ready(Ok(())),
             Link::Open(window) => {
@@ -74,7 +74,7 @@ impl Tabs {
                 return Task::ready(Ok(()));
             }
         }
-        self.inbox = Link::Opening;
+        self.notifications_window = Link::Opening;
         let main = w.window_handle().downcast::<Tabs>().unwrap();
         let keys = self.keys.clone();
         let options = WindowOptions {
@@ -82,13 +82,13 @@ impl Tabs {
             ..child_window::options([560., 600.], [24., 14.], [380., 260.], w, cx)
         };
         let window = cx.open_window(options, move |w, cx| {
-            cx.new(|cx| InboxWindow::new(main, keys, w, cx))
+            cx.new(|cx| NotificationsWindow::new(main, keys, w, cx))
         });
         let work = cx.spawn(async move |this, cx| {
             let opened = window.await.map(drop);
             if let Err(error) = &opened {
-                eprintln!("Cannot open the Inbox window. {error:#}");
-                this.update(cx, |tabs, _| tabs.inbox = Link::Closed)?;
+                eprintln!("Cannot open the Notifications window. {error:#}");
+                this.update(cx, |tabs, _| tabs.notifications_window = Link::Closed)?;
             }
             opened
         });
@@ -96,7 +96,7 @@ impl Tabs {
     }
 }
 
-pub(super) struct InboxWindow {
+pub(super) struct NotificationsWindow {
     main: WindowHandle<Tabs>,
     /// A copy, see `child_window`.
     keys: Rc<Bindings>,
@@ -108,7 +108,7 @@ pub(super) struct InboxWindow {
     drag: TitleDrag,
 }
 
-impl InboxWindow {
+impl NotificationsWindow {
     fn new(
         main: WindowHandle<Tabs>,
         keys: Rc<Bindings>,
@@ -117,10 +117,10 @@ impl InboxWindow {
     ) -> Self {
         let handle = w.window_handle().downcast::<Self>().unwrap();
         let _ = main.update(cx, |tabs, _, cx| {
-            tabs.inbox = Link::Open(handle);
+            tabs.notifications_window = Link::Open(handle);
             tabs.sync_board(cx);
         });
-        let mut inbox = Self {
+        let mut view = Self {
             main,
             keys,
             notes: Notes::default(),
@@ -132,33 +132,33 @@ impl InboxWindow {
         let Ok(tabs) = main.entity(cx) else {
             // The main window closed meanwhile.
             w.remove_window();
-            return inbox;
+            return view;
         };
-        inbox.refresh(&tabs, cx);
-        cx.observe(&tabs, |inbox, tabs, cx| inbox.refresh(&tabs, cx))
+        view.refresh(&tabs, cx);
+        cx.observe(&tabs, |view, tabs, cx| view.refresh(&tabs, cx))
             .detach();
         cx.observe_release_in(&tabs, w, |_, _, w, _| w.remove_window())
             .detach();
         // The copy holds words of the language that the user can change.
-        cx.observe_global::<Preferences>(|inbox, cx| {
-            if let Ok(tabs) = inbox.main.entity(cx) {
-                inbox.refresh(&tabs, cx);
+        cx.observe_global::<Preferences>(|view, cx| {
+            if let Ok(tabs) = view.main.entity(cx) {
+                view.refresh(&tabs, cx);
             }
         })
         .detach();
         // A row can leave by itself, also while another window is active.
-        cx.on_focus_lost(w, |inbox, w, cx| w.focus(&inbox.focus, cx))
+        cx.on_focus_lost(w, |view, w, cx| w.focus(&view.focus, cx))
             .detach();
-        cx.on_release(|inbox, cx| {
-            let _ = inbox.main.update(cx, |tabs, _, cx| {
-                tabs.inbox = Link::Closed;
+        cx.on_release(|view, cx| {
+            let _ = view.main.update(cx, |tabs, _, cx| {
+                tabs.notifications_window = Link::Closed;
                 tabs.sync_board(cx);
             });
         })
         .detach();
-        w.set_window_title(&format!("GladTerm · {}", tr("Inbox")));
-        w.focus(&inbox.focus, cx);
-        inbox
+        w.set_window_title(&format!("GladTerm · {}", tr("Notifications")));
+        w.focus(&view.focus, cx);
+        view
     }
 
     /// Runs outside of `Tabs` and outside of drawing.
@@ -214,7 +214,7 @@ impl InboxWindow {
     /// Move between the rows. GPUI presses the focused one.
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
-        let shortcut = self.keys.lookup(k) == Some(Cmd::Inbox);
+        let shortcut = self.keys.lookup(k) == Some(Cmd::Notifications);
         let plain = k.modifiers == Modifiers::default();
         let back = match k.key.as_str() {
             // The key that opened the window can still be held.
@@ -269,8 +269,8 @@ impl InboxWindow {
                     if numbers.is_empty() {
                         return crate::button::disabled(s).opacity(0.4);
                     }
-                    s.on_click(cx.listener(move |inbox, _, _, cx| {
-                        let _ = inbox.main.update(cx, |tabs, _, cx| {
+                    s.on_click(cx.listener(move |view, _, _, cx| {
+                        let _ = view.main.update(cx, |tabs, _, cx| {
                             change(tabs, &numbers, cx);
                             cx.notify();
                         });
@@ -280,7 +280,7 @@ impl InboxWindow {
         let bar = Self::title_bar(cx)
             .gap_2()
             .child(
-                crate::icon!("inbox", 17.)
+                crate::icon!("bell", 17.)
                     .flex_none()
                     .text_color(rgb(ui.link)),
             )
@@ -288,7 +288,7 @@ impl InboxWindow {
                 div()
                     .flex_none()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Inbox")),
+                    .child(tr("Notifications")),
             )
             .child(
                 div()
@@ -418,7 +418,7 @@ impl InboxWindow {
             )
             // Below the text beside the dot and the logo.
             .children(message.map(|message| message.pl(px(42.))))
-            .on_click(cx.listener(move |inbox, _, _, cx| inbox.open(number, cx)));
+            .on_click(cx.listener(move |view, _, _, cx| view.open(number, cx)));
         let remove = button(
             ("remove-notification", number),
             msg("Remove {}", &[&note.title]),
@@ -437,7 +437,7 @@ impl InboxWindow {
         .group_hover(GROUP, |s| s.opacity(1.))
         .tooltip(tip(format!("{}    Delete", tr("Remove"))))
         .child(crate::icon!("x", 14.))
-        .on_click(cx.listener(move |inbox, _, w, cx| inbox.remove(number, w, cx)));
+        .on_click(cx.listener(move |view, _, w, cx| view.remove(number, w, cx)));
         div()
             .id(("notification", number))
             .group(GROUP)
@@ -463,19 +463,19 @@ fn clock(time: f64, now: SystemTime) -> String {
     }
 }
 
-impl ChildWindow for InboxWindow {
+impl ChildWindow for NotificationsWindow {
     fn drag(&mut self) -> &mut TitleDrag {
         &mut self.drag
     }
 }
 
-impl Render for InboxWindow {
+impl Render for NotificationsWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
         let root = Self::root(&self.focus, cx)
-            .id("inbox-window")
+            .id("notifications-window")
             .role(Role::Group)
-            .aria_label(tr("Inbox"))
+            .aria_label(tr("Notifications"))
             .capture_key_down(cx.listener(Self::key));
         let root = self.follow_drag(root, w, cx);
         let list = div()
@@ -486,7 +486,7 @@ impl Render for InboxWindow {
             .overflow_y_scroll()
             .children(self.notes.notice.clone().map(|text| {
                 div()
-                    .id("inbox-notice")
+                    .id("notifications-notice")
                     .spoken(text.clone())
                     .p_2()
                     .text_color(rgb(ui.muted))

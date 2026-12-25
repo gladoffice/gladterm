@@ -140,7 +140,7 @@ fn tooltip(
     }
 }
 
-/// What fits on the Inbox button.
+/// What fits on the Notifications button.
 fn unread_label(count: usize) -> SharedString {
     match count {
         ..100 => count.to_string().into(),
@@ -780,30 +780,30 @@ impl Tabs {
                     ),
                 )
                 .child(self.tools_button(window, cx))
-                .child(self.inbox_button(window, cx))
+                .child(self.notifications_button(window, cx))
             })
             .child(div().flex_none().w(px(12.)))
     }
 
     /// The number lies over the corner, so that the icon keeps its place. It
     /// grows to the right, into the space before the window buttons.
-    fn inbox_button(&self, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
+    fn notifications_button(&self, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
         let theme = Theme::get(cx);
         let unread = self.unread_notifications();
         let label = match unread {
-            0 => tr("Inbox").to_owned(),
-            n => format!("{} ({n})", tr("Unread alerts")),
+            0 => tr("Notifications").to_owned(),
+            n => format!("{} ({n})", tr("Unread notifications")),
         };
         // The yellow alone would fade on a light title bar.
         let edge = match theme.toolbar.is_light() {
             true => 0x8a5300,
             false => theme.toolbar.0,
         };
-        strip_button("inbox", tr("Inbox"), cx)
+        strip_button("notifications", tr("Notifications"), cx)
             .aria_label(label.clone())
             .relative()
             .when(window.is_a11y_active(), |s| {
-                let shortcut = self.keys.label(Cmd::Inbox);
+                let shortcut = self.keys.label(Cmd::Notifications);
                 s.when(!shortcut.is_empty(), |s| {
                     s.aria_keyshortcuts(words(shortcut))
                 })
@@ -812,13 +812,13 @@ impl Tabs {
                 s.tooltip(tip(if unread > 0 {
                     label
                 } else {
-                    self.command_hint(Cmd::Inbox)
+                    self.command_hint(Cmd::Notifications)
                 }))
             })
-            .on_click(
-                cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::Run(Cmd::Inbox), w, cx)),
-            )
-            .child(crate::icon!("inbox", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
+            .on_click(cx.listener(|tabs, _, w, cx| {
+                tabs.choose_action(Action::Run(Cmd::Notifications), w, cx)
+            }))
+            .child(crate::icon!("bell", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
             .when(unread > 0, |s| {
                 s.child(
                     div()
@@ -1404,7 +1404,7 @@ pub(super) fn window_buttons(
 }
 
 #[test]
-fn the_inbox_button_counts_to_99() {
+fn the_notifications_button_counts_to_99() {
     let shown = [1, 9, 10, 99, 100, 128].map(unread_label);
     assert_eq!(shown, ["1", "9", "10", "99", "99+", "99+"]);
 }

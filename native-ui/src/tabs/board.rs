@@ -31,11 +31,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The Inbox keeps this many alerts and as many messages.
+/// The Notifications window keeps this many alerts and as many messages.
 const KEPT: usize = 64;
 
-/// The time between two looks at a host while Sessions or the Inbox shows it, and
-/// while it is only watched for alerts.
+/// The time between two looks at a host while Sessions or the Notifications window
+/// shows it, and while it is only watched for alerts.
 const WATCHING: Duration = Duration::from_secs(2);
 const WAITING: Duration = Duration::from_secs(5);
 
@@ -164,7 +164,7 @@ struct Alert {
     read: bool,
 }
 
-/// What the Inbox window shows, the newest first.
+/// What the Notifications window shows, the newest first.
 #[derive(Default, PartialEq)]
 pub(super) struct Notes {
     pub host: String,
@@ -290,7 +290,7 @@ pub(super) struct Board {
     local: bool,
     feed: Activity,
     error: Option<String>,
-    /// Whether Sessions is on screen or the Inbox window open.
+    /// Whether Sessions is on screen or the Notifications window open.
     visible: bool,
     _job: Task<()>,
 }
@@ -426,7 +426,7 @@ impl Tabs {
     }
 
     fn board_visible(&self) -> bool {
-        self.inbox.window().is_some() || self.sessions_visible()
+        self.notifications_window.window().is_some() || self.sessions_visible()
     }
 
     /// Watch the host of the current tab as long as the window is open.
@@ -540,7 +540,7 @@ impl Tabs {
     }
 
     /// In the active window the user sees what happened in a session whose
-    /// terminal or Chat is visible. The Inbox alone reads nothing.
+    /// terminal or Chat is visible. The Notifications window alone reads nothing.
     pub(super) fn read_visible(&mut self, cx: &mut Context<Self>) {
         if !self.focused {
             return;
@@ -658,7 +658,7 @@ impl Tabs {
         }
     }
 
-    /// What the Inbox window shows. It must not ask for this while it draws.
+    /// What the Notifications window shows. It must not ask for this while it draws.
     pub(super) fn notes(&self, cx: &App) -> Notes {
         let host = self
             .board_source(cx)
@@ -700,16 +700,16 @@ impl Tabs {
         list.sort_by_key(|note| std::cmp::Reverse(note.number));
         let notice = match &self.board {
             Some(board) if board.error.is_some() => board.error.clone(),
-            Some(board) if board.feed.snapshot.is_some() => {
-                list.is_empty().then(|| tr("No new alerts.").to_owned())
-            }
+            Some(board) if board.feed.snapshot.is_some() => list
+                .is_empty()
+                .then(|| tr("No new notifications.").to_owned()),
             _ => Some(tr("Loading sessions…").to_owned()),
         };
         Notes { host, notice, list }
     }
 
-    /// Bring this window to the front and go to what an entry is about. The Inbox
-    /// window or the desktop asks for it, so this window need not be active yet.
+    /// Bring this window to the front and go to what an entry is about. The
+    /// Notifications window or the desktop asks for it, so this window need not be active yet.
     pub(super) fn jump(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
         let active = w.is_window_active();
         w.activate_window();
@@ -810,7 +810,7 @@ impl Tabs {
         Some(about)
     }
 
-    /// Add a message to the Inbox and show it. The error is a sentence for the
+    /// Add a message to the list and show it. The error is a sentence for the
     /// sender. Returns the number, and whether the window and the system show it.
     pub(super) fn add_message(
         &mut self,
@@ -968,7 +968,7 @@ impl Tabs {
         cleared
     }
 
-    /// The Inbox for the command line, the newest entry first.
+    /// The notifications for the command line, the newest entry first.
     pub(super) fn notifications(&self, cx: &App) -> Vec<Entry> {
         let messages = self.messages.list.iter().map(|m| Entry {
             id: m.number,
@@ -1155,7 +1155,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_session_cannot_flood_the_inbox_or_silence_the_others() {
+    fn one_session_cannot_flood_the_list_or_silence_the_others() {
         let mut messages = Messages::default();
         let start = Instant::now();
         for _ in 0..Messages::PER_SESSION {
@@ -1175,7 +1175,7 @@ mod tests {
     }
 
     #[test]
-    fn inbox_ignores_replay_tracks_distinct_turns_and_drops_closed_sessions() {
+    fn the_list_ignores_replay_tracks_distinct_turns_and_drops_closed_sessions() {
         let mut feed = Activity::default();
         let mut data = Overview {
             instance: "test".into(),

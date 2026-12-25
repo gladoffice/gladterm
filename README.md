@@ -74,8 +74,8 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. Without a file, Editor starts with an empty document. |
 | Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file, or [stage individual hunks, commit, switch branches and inspect line history](docs/guide/git.md). |
-| Ctrl+Shift+M | Open or close the [Inbox window](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
-| Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by project, folder or workspace. Use [Hosts](docs/remote.md) for pairing and SSH. |
+| Ctrl+Shift+M | Open or close the [Notifications window](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
+| Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-notifications) to find agents or terminals by project, folder or workspace. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
 | Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-conversations) in the selected folder. Press **Alt+A** for all local projects. |
 | Ctrl+Shift+F | Search the current terminal and highlight every match in it. Select with **↑** or **↓**, copy the line with **Ctrl+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search the current conversation. |
@@ -174,7 +174,7 @@ In a local tab, hover over **+** or use a shortcut to open Chat in the terminal�
 
 The first row starts with Terminal, followed by Claude Code, Codex, Antigravity (`agy`) and OpenCode. Other installed agents are in the rows below. A click starts the original program in a terminal for the [22 agents that GladTerm recognizes on screen](docs/agents.md#status-of-agents-without-events). Other agents open in Chat over [ACP](docs/acp-agents.md). Right-click an agent to choose a way to open it, for example **OpenCode TUI** or **OpenCode ACP**, or find both in the command palette with **Ctrl+Shift+P**. The launcher shows only installed agents. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
-[Sessions](docs/guide/workspace.md#sessions-and-inbox) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
+[Sessions](docs/guide/workspace.md#sessions-and-notifications) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
 
 In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 

@@ -105,9 +105,9 @@ def exercise(cli):
 
     assert cli.json("dock", "toggle", "sessions")["place"] == "left"
     assert cli.json("dock", "toggle", "sessions")["place"] == "closed"
-    # The Inbox left the docks. The error names the command that opens it.
+    # The notifications left the docks. The error names the command that opens them.
     for command in ("show", "toggle", "hide"):
-        assert "notification open" in cli.fails(USAGE, "dock", command, "inbox")
+        assert "notification open" in cli.fails(USAGE, "dock", command, "notifications")
     side = cli.json("dock", "sidebar")
     kinds = {v.split(":")[0] for stack in side["stacks"] for v in stack}
     assert kinds == {"files", "git", "sessions"}, side

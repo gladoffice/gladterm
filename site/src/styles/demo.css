@@ -436,10 +436,10 @@
   &[data-session='bash'] .sessions [data-session='bash'] small {
     color: var(--text);
   }
-  #demo-inbox {
+  #demo-notifications {
     position: relative;
   }
-  #demo-inbox[data-unread]:after {
+  #demo-notifications[data-unread]:after {
     content: attr(data-unread);
     position: absolute;
     top: 0.1em;

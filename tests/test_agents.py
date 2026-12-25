@@ -33,10 +33,6 @@ for line in sys.stdin:
 """
 
 
-@unittest.skipIf(
-    os.getenv("GLADTERM_ENGINE") == "ghostty",
-    "Only the default engine reads the screen.",
-)
 class AgentStatusTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -46,7 +42,10 @@ class AgentStatusTests(unittest.TestCase):
             "XDG_RUNTIME_DIR": str(self.home),
             "PATH": PATH,
         }
-        daemon = sp.Popen([ROOT / "gladterm", "serve"], cwd=self.home, env=self.env)
+        engine = os.getenv("GLADTERM_ENGINE", "alacritty")
+        daemon = sp.Popen(
+            [ROOT / "gladterm", "serve", "--engine", engine], cwd=self.home, env=self.env
+        )
         self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
         path = self.home / f"gladterm-{os.getuid()}/control"

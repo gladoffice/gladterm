@@ -590,7 +590,6 @@ input()
             frame = change()
         self.assertNotIn("secret", visible(frame))
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_notification_report_never_types_at_a_shell_prompt(self):
         argv = ["/bin/bash", "--norc", "--noprofile", "-i"]
         self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
@@ -615,7 +614,6 @@ input()
             self.assertIn("$ echo af''ter", screen)
             self.assertEqual(screen.count("i=zz"), 1, screen)
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_notification_is_not_left_to_a_window_without_control(self):
         self.spawn(r"""
 import os, tty
@@ -745,10 +743,6 @@ input()
         screen = self.wait_for("red-")
         args = {"id": self.sid, "instance": self.rpc("list")["instance"], "seq": screen["seq"]}
         first = self.rpc("capture", **args, start=0)
-        if os.getenv("GLADTERM_ENGINE") == "ghostty":
-            self.assertIn("Alacritty", first["error"])
-            self.assertEqual(self.wait_for("red-")["offset"], 17)
-            return
         self.assertIn("red-0中", visible(first))
         self.assertEqual(first["lines"][0][0][6][0], 1)
         last = self.rpc("capture", **args, start=256)
@@ -791,9 +785,6 @@ print("received", input())
             self.type_bytes(b"still responsive\r")
             self.wait_for("reply: still responsive", exited=True)
 
-    @unittest.skipIf(
-        os.getenv("GLADTERM_ENGINE") == "ghostty", "pictures need the Alacritty backend"
-    )
     def test_slow_reader_gets_a_whole_picture(self):
         self.spawn(r"""
 data = "A" * (4 * 1024 * 1024)
@@ -885,10 +876,7 @@ input()
             frame = self.rpc("poll", id=self.sid, after=seq, wait=20)
             if "lines" in frame:
                 seq, shown = frame["seq"], visible(frame).strip()
-                # Ghostty parses an update while it arrives and shows it when
-                # that takes too long.
-                if os.getenv("GLADTERM_ENGINE") != "ghostty":
-                    self.assertIn(shown, ("before", "after"))
+                self.assertIn(shown, ("before", "after"))
         self.assertLess(slowest, 0.5)
         self.rpc("close", id=self.sid)
 
@@ -902,7 +890,6 @@ input()
             self.assertLess(time.monotonic() - start, 2)
             time.sleep(0.01)
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_input_that_waits_for_the_screen_never_reaches_the_next_program(self):
         self.spawn_long_update("""
 while not os.path.exists("go"):
@@ -935,7 +922,6 @@ os._exit(3)
         frame = self.wait_for("after", exited=True, seconds=30)
         self.assertEqual(frame["exit"], "exit status: 3")
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_commands_judge_only_a_whole_screen(self):
         self.spawn_long_update("input()")
         reading = self.cli("terminal", "read", "--json")
@@ -1510,7 +1496,6 @@ os.write(1,b"received "+first+second)
             self.wait_for("read ok", exited=True)
             controller, probe = probe, controller
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_only_the_controller_takes_copied_text_once(self):
         self.spawn(
             r"print('\x1b]52;c;aGk=\x07ready', flush=True); input()",

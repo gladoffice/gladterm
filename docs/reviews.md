@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · libghostty as the default terminal engine
+
+| | |
+|---|---|
+| Code read | `b4b6e9b6` to `94962661`, then the setting, the commands and the fixes up to `ee4954da`, in three passes |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | libghostty itself, translations, and the behavior on Windows and macOS. No real window was opened for the review |
+| Findings | First pass: 1 P0, 2 P1, 7 P2. Second pass: 1 P0 that a fix had brought in, 1 P1, 3 P2. The third pass found 3 P2. The faults were reproduced with test programs. About 9 million random steps in the library and 5 minutes of random control sequences against the service ended without a crash |
+| Outcome | Every P0 and P1 is fixed and was checked again. The last three P2 lose no text. Two are in the table of differences in [the engine document](vt.md), and the third is the name `libghostty` for `--engine` |
+
 ### 2026-12-25 · Package jobs for two Macs, window tests and small commits
 
 | | |

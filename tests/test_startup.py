@@ -31,7 +31,7 @@ class StartupTests(unittest.TestCase):
             [
                 ROOT / "target/release/gladtermd",
                 "--engine",
-                os.getenv("GLADTERM_ENGINE", "alacritty"),
+                os.getenv("GLADTERM_ENGINE", "libghostty"),
                 self.socket,
             ],
             env={"HOME": self.home, "LANG": "C.UTF-8", "PATH": PATH, **env},

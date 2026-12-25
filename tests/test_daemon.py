@@ -35,7 +35,7 @@ class DaemonTests(unittest.TestCase):
         cls.path = home.name + "/gladterm.sock"
         binary = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
         cls.server = subprocess.Popen(
-            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), cls.path],
+            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "libghostty"), cls.path],
             cwd=home.name,
             env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
@@ -139,7 +139,6 @@ open("sent", "w").close()
         owner.call("close", id=self.sid, require_control=True)
         self.assertNotIn(self.sid, [s["id"] for s in self.rpc("list")["sessions"]])
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_programs_learn_the_colors_of_the_window_in_control(self):
         # It asks before a window can attach, then shows every report.
         ask = r"""
@@ -176,6 +175,25 @@ while data := os.read(0, 4096):
             owner.call("colors", id=self.sid, colors=colors)
         owner.call("input", id=self.sid, data=list(b"end"))
         self.assertEqual(visible(self.wait_for("end")).strip(), answer + "<[?997;1nend")
+
+    def test_each_session_has_its_engine(self):
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+
+        def engine(**fields):
+            argv = [sys.executable, "-c", "input('ready')"]
+            self.sid = owner.call("spawn", argv=argv, cols=40, rows=4, **fields)["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            self.wait_for("ready")
+            output, _ = self.cli("terminal", "get", "--json").communicate(timeout=30)
+            return json.loads(output)["engine"]
+
+        default = engine()
+        self.assertEqual(engine(engine="alacritty"), "alacritty")
+        # A build without libghostty has only the other one.
+        self.assertIn(engine(engine="libghostty"), ("libghostty", "alacritty"))
+        self.assertEqual(engine(engine="unknown"), default)
+        self.assertEqual(engine(), default)
 
     def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
         self.spawn("print('ready'); input(); print('final result')")
@@ -307,7 +325,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         path = Path(home.name) / "gladterm.sock"
         binary = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
         server = subprocess.Popen(
-            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), path],
+            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "libghostty"), path],
             cwd=home.name,
             env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
@@ -628,7 +646,6 @@ input()
             frame = change()
         self.assertNotIn("secret", visible(frame))
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_notification_report_never_types_at_a_shell_prompt(self):
         argv = ["/bin/bash", "--norc", "--noprofile", "-i"]
         self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
@@ -653,7 +670,6 @@ input()
             self.assertIn("$ echo af''ter", screen)
             self.assertEqual(screen.count("i=zz"), 1, screen)
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_notification_is_not_left_to_a_window_without_control(self):
         self.spawn(r"""
 import os, tty
@@ -783,10 +799,6 @@ input()
         screen = self.wait_for("red-")
         args = {"id": self.sid, "instance": self.rpc("list")["instance"], "seq": screen["seq"]}
         first = self.rpc("capture", **args, start=0)
-        if os.getenv("GLADTERM_ENGINE") == "ghostty":
-            self.assertIn("Alacritty", first["error"])
-            self.assertEqual(self.wait_for("red-")["offset"], 17)
-            return
         self.assertIn("red-0中", visible(first))
         self.assertEqual(first["lines"][0][0][6][0], 1)
         last = self.rpc("capture", **args, start=256)
@@ -829,9 +841,6 @@ print("received", input())
             self.type_bytes(b"still responsive\r")
             self.wait_for("reply: still responsive", exited=True)
 
-    @unittest.skipIf(
-        os.getenv("GLADTERM_ENGINE") == "ghostty", "pictures need the Alacritty backend"
-    )
     def test_slow_reader_gets_a_whole_picture(self):
         self.spawn(r"""
 data = "A" * (4 * 1024 * 1024)
@@ -923,10 +932,7 @@ input()
             frame = self.rpc("poll", id=self.sid, after=seq, wait=20)
             if "lines" in frame:
                 seq, shown = frame["seq"], visible(frame).strip()
-                # Ghostty parses an update while it arrives and shows it when
-                # that takes too long.
-                if os.getenv("GLADTERM_ENGINE") != "ghostty":
-                    self.assertIn(shown, ("before", "after"))
+                self.assertIn(shown, ("before", "after"))
         self.assertLess(slowest, 0.5)
         self.rpc("close", id=self.sid)
 
@@ -940,7 +946,6 @@ input()
             self.assertLess(time.monotonic() - start, 2)
             time.sleep(0.01)
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_input_that_waits_for_the_screen_never_reaches_the_next_program(self):
         self.spawn_long_update("""
 while not os.path.exists("go"):
@@ -973,7 +978,6 @@ os._exit(3)
         frame = self.wait_for("after", exited=True, seconds=30)
         self.assertEqual(frame["exit"], "exit status: 3")
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_commands_judge_only_a_whole_screen(self):
         self.spawn_long_update("input()")
         reading = self.cli("terminal", "read", "--json")
@@ -1548,7 +1552,6 @@ os.write(1,b"received "+first+second)
             self.wait_for("read ok", exited=True)
             controller, probe = probe, controller
 
-    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
     def test_only_the_controller_takes_copied_text_once(self):
         self.spawn(
             r"print('\x1b]52;c;aGk=\x07ready', flush=True); input()",

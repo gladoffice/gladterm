@@ -2,6 +2,8 @@
 
 This follow-up to the [three-engine replay](../engines/README.md) compares two backends integrated into GladTerm. A uses alacritty_terminal 0.26.0 and vte 0.15.0. G uses libghostty-vt 1.1.0. W refers only to the previously tested zeughaus-wezterm-term 0.1.0. We traced W's behavior in the source without rebuilding it or extrapolating to other WezTerm versions.
 
+**Update.** The two backends now share the code around their engines. DECCOLM no longer changes the width of G, and the text and cursor agree in 40 of 45 recordings. `decaln_reset`, `erase_in_line`, `saved_cursor`, `saved_cursor_alt` and `selective_erasure` still differ. [What still differs](../../docs/vt.md#protocol-and-platform-limits) lists the reasons. The rest of this page describes the earlier state.
+
 **Results.** With real PTYs, A and G agreed on the final visible text and cursor in 37 of 45 recordings. The same eight recordings as in the first round showed text differences. Only three showed cursor differences. Changing just the underscores in the prompt resolved both cases with `saved_cursor` in the name. Changing just the initial column count resolved both vttest text differences.
 
 Two findings have more direct consequences for users. G can change its grid width while the application continues drawing at the original PTY width. A exported overlapping text after erasing half of a Chinese character. We fixed the latter and retested it. The results below distinguish the first run from the individual cases we reran after fixes.
@@ -13,7 +15,7 @@ For each of 45 recordings on both backends, all four chunk sizes produced the sa
 Run from the repository root on Linux x86_64 with Rust, Python 3, a C toolchain, and the dependencies used by GladTerm's Ghostty build. Skip the first two steps if you already have a release binary with both engines. We used the Arch Linux packages for the 1.1.0 shared library, Highway 1.4.0, and simdutf 9.3.3. For that build, we exported `GHOSTTY_VT_DIR=$PWD/target/vt/arch/usr` and added its `lib` subdirectory to `LD_LIBRARY_PATH`. The commands below build the same version from source by default. We did not compare the two distributions' binaries. The last step requires Xvfb, xauth, xterm, and working X fonts.
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --locked --release --features ghostty
 python3 -m research.replay.compare
 ALACRITTY_REF="$(python3 -m research.replay.compare --path)" \

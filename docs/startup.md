@@ -85,12 +85,12 @@ rmdir "$rescue"
 
 ## Verification and startup cost
 
-Follow the [dual-engine build instructions](vt.md) for a release build. Run the following commands from the repository root. The two test runs use the default engine and Ghostty in turn. The [black-box tests](../tests/test_startup.py) use a temporary home directory, real startup files, the CLI and a PTY. They cover PID preservation, reconnection, script changes, working directories and environment variables, errors, recovery, SIGPIPE and other sessions running while a script waits for input.
+Follow the [dual-engine build instructions](vt.md) for a release build. Run the following commands from the repository root. The two test runs use the default engine and Alacritty in turn. The [black-box tests](../tests/test_startup.py) use a temporary home directory, real startup files, the CLI and a PTY. They cover PID preservation, reconnection, script changes, working directories and environment variables, errors, recovery, SIGPIPE and other sessions running while a script waits for input.
 
 ```sh
 cargo build --release --locked --features ghostty --bins --example startup
 /usr/bin/python3 -B -m unittest tests.test_startup
-GLADTERM_ENGINE=ghostty /usr/bin/python3 -B -m unittest tests.test_startup
+GLADTERM_ENGINE=alacritty /usr/bin/python3 -B -m unittest tests.test_startup
 taskset -c 10,11 /usr/bin/python3 -B bench/startup.py
 ```
 

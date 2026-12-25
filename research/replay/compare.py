@@ -242,7 +242,7 @@ def main():
         return
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)
-        with daemon("alacritty", folder) as a, daemon("ghostty", folder) as g:
+        with daemon("alacritty", folder) as a, daemon("libghostty", folder) as g:
             corpus_test(a, g, folder)
             probes("A", a, folder)
             probes("G", g, folder)

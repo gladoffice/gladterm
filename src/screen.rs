@@ -1,39 +1,36 @@
+mod alacritty;
 #[cfg(test)]
 mod fuzz;
-mod graphics;
+pub(crate) mod graphics;
 pub mod notices;
 mod output;
 mod protocol;
 mod reports;
 mod scheme;
-pub use output::{At, Range, Text};
+pub(crate) mod vt;
+#[cfg(feature = "ghostty")]
+pub(crate) use output::sgr;
+pub use output::{At, Range, Text, View};
 pub use scheme::Colors;
 
 use crate::{
     overview::State,
     resume::Programs,
     rules::Look,
-    terminal::{CELL, Link, Terminal, underline},
+    terminal::{Link, Terminal, underline},
 };
-use alacritty_terminal::{
-    Term,
-    event::{Event, EventListener, WindowSize},
-    grid::{Dimensions, Grid, Row, Scroll},
-    index::{Column, Line},
-    term::{
-        Config, Osc52, TermMode as M,
-        cell::{Cell as Glyph, Flags as F},
-    },
-    vte::ansi::{ClearMode, Color, CursorShape, CursorStyle, Handler, Processor, Rgb},
-};
+use alacritty::Alacritty;
+use output::Marks;
 use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashSet, VecDeque},
     io,
+    ops::Range as Lines,
     rc::Rc,
     time::{Duration, Instant},
 };
+use vt::{Ink, Paint, Row, Shape, Vt, style};
 
 #[derive(Clone, Copy)]
 pub struct Size(pub u16, pub u16);
@@ -52,23 +49,11 @@ impl Size {
         rustix_openpty::rustix::termios::Winsize {
             ws_row: self.1,
             ws_col: self.0,
-            ws_xpixel: self.0 * CELL.0,
-            ws_ypixel: self.1 * CELL.1,
+            ws_xpixel: self.0 * crate::terminal::CELL.0,
+            ws_ypixel: self.1 * crate::terminal::CELL.1,
         }
     }
 }
-impl Dimensions for Size {
-    fn total_lines(&self) -> usize {
-        self.screen_lines()
-    }
-    fn screen_lines(&self) -> usize {
-        self.1.into()
-    }
-    fn columns(&self) -> usize {
-        self.0.into()
-    }
-}
-
 #[derive(Clone)]
 pub struct Replies {
     /// The window title, which agents use to show what they do.
@@ -77,29 +62,6 @@ pub struct Replies {
     pub size: Rc<Cell<Size>>,
     /// The colors of the window that controls the terminal, if it told them.
     pub colors: Rc<Cell<Option<Colors>>>,
-}
-
-impl EventListener for Replies {
-    fn send_event(&self, event: Event) {
-        let Size(num_cols, num_lines) = self.size.get();
-        let data = match event {
-            Event::PtyWrite(s) => s,
-            Event::Title(title) => {
-                self.title.replace(title);
-                return;
-            }
-            Event::ResetTitle => return self.title.borrow_mut().clear(),
-            Event::TextAreaSizeRequest(f) => f(WindowSize {
-                num_cols,
-                num_lines,
-                cell_width: CELL.0,
-                cell_height: CELL.1,
-            }),
-            Event::ColorRequest(i, f) => f(self.color(i)),
-            _ => return,
-        };
-        self.push(data.as_bytes());
-    }
 }
 
 impl Replies {
@@ -123,15 +85,34 @@ impl Replies {
 
 pub const MAX_PENDING: usize = 256 * 1024;
 const MAX_OFFERED: usize = 16 * 1024;
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Engine {
-    #[default]
+    #[cfg_attr(not(feature = "ghostty"), default)]
     Alacritty,
     #[cfg(feature = "ghostty")]
+    #[default]
     Ghostty,
 }
 
 impl Engine {
+    /// The engine with this name in settings.json and after `--engine`. A build
+    /// without libghostty uses Alacritty in its place.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "alacritty" => Some(Self::Alacritty),
+            "libghostty" => Some(Self::default()),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Alacritty => "alacritty",
+            #[cfg(feature = "ghostty")]
+            Self::Ghostty => "libghostty",
+        }
+    }
+
     pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),
@@ -140,9 +121,12 @@ impl Engine {
             queue: Default::default(),
         };
         let screen: Box<dyn Screen> = match self {
-            Self::Alacritty => Box::new(Alacritty::new(size, replies.clone())),
+            Self::Alacritty => Box::new(Emulator::<Alacritty>::open(size, replies.clone())?),
             #[cfg(feature = "ghostty")]
-            Self::Ghostty => Box::new(crate::ghostty::Ghostty::new(size, replies.clone())?),
+            Self::Ghostty => Box::new(Emulator::<crate::ghostty::Ghostty>::open(
+                size,
+                replies.clone(),
+            )?),
         };
         Ok((screen, replies))
     }
@@ -207,17 +191,11 @@ pub trait Screen {
             self.feed(&[])
         }
     }
-    fn activity(&self) -> Reported {
-        Reported::default()
-    }
+    fn activity(&self) -> Reported;
     /// Text for the rules that recognize what an agent does.
-    fn look(&self) -> Option<Look> {
-        None
-    }
-    fn forget_title(&mut self) {}
-    fn compact_if_idle(&mut self, _seq: u64) -> bool {
-        false
-    }
+    fn look(&self) -> Look;
+    fn forget_title(&mut self);
+    fn compact_if_idle(&mut self, seq: u64) -> bool;
     fn sync_deadline(&self) -> Option<Instant>;
     /// End a synchronized update that is still open. Takes one turn like `feed`.
     fn flush(&mut self);
@@ -225,96 +203,80 @@ pub trait Screen {
     fn scroll(&mut self, delta: i32);
     fn clear_scrollback(&mut self) -> io::Result<()>;
     /// The latest copy request nobody has taken yet.
-    fn take_copy(&mut self) -> Option<Copied> {
-        None
-    }
-    /// Numbered rows and marked commands. Only the default backend has them.
-    fn text(&mut self) -> Option<&mut Alacritty> {
-        None
-    }
+    fn take_copy(&mut self) -> Option<Copied>;
+    /// Numbered rows and marked commands.
+    fn text(&mut self) -> View<'_>;
     /// What happened since the last call.
-    fn take_changes(&mut self) -> Vec<Change> {
-        vec![]
-    }
+    fn take_changes(&mut self) -> Vec<Change>;
     /// Where programs report how to resume them.
-    fn programs(&mut self) -> Option<&mut Programs> {
-        None
-    }
+    fn programs(&mut self) -> &mut Programs;
+    /// Remember which program follows the colors. `group` runs only for a new one.
+    fn scheme_followed_by(&mut self, group: &dyn Fn() -> Option<u32>);
+    /// What to tell the program in the foreground after new colors. Another
+    /// program than the one that asked would read it as typed text. `foreground`
+    /// runs only if there is something to tell. A suspended program misses this
+    /// and learns the next change after it continues.
+    fn scheme_notice(&self, foreground: &dyn Fn() -> Option<u32>) -> Option<&'static [u8]>;
+    /// The program got the notice.
+    fn scheme_told(&mut self);
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
-    fn transcript(&self) -> io::Result<History> {
-        Err(io::Error::other(
-            "History search requires the Alacritty backend.",
-        ))
-    }
+    fn transcript(&self) -> io::Result<History>;
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
-    fn capture(&self, _seq: u64, _start: usize) -> io::Result<Frame> {
-        Err(io::Error::other(
-            "Scrollback screenshots require the Alacritty backend.",
-        ))
-    }
+    /// Rows from the oldest one on, without moving the view.
+    fn capture(&self, seq: u64, start: usize) -> io::Result<Frame>;
 }
 
 pub const HISTORY_LIMIT: usize = 4000;
 /// How long one terminal can parse before the others get their turn. Ordinary
 /// reads take far less.
 pub const TURN: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 10 });
-const RESUME_ROWS: usize = 32;
+/// A program must end a synchronized update within this time.
+const UPDATE: Duration = Duration::from_millis(150);
 
-/// vte keeps a whole OSC in memory. Without this limit, one that never ends
-/// takes all the memory of the service that owns every session.
+/// Private modes that windows know by name.
+const MODES: [(u16, &str); 9] = [
+    (1, "app_cursor"),
+    (2004, "bracketed"),
+    (1000, "mouse_click"),
+    (1002, "mouse_drag"),
+    (1003, "mouse_motion"),
+    (1006, "sgr_mouse"),
+    (1005, "utf8_mouse"),
+    (1004, "focus"),
+    (1007, "alternate_scroll"),
+];
+
+/// What the output reported besides its text, and where the rows are.
 #[derive(Default)]
-struct OscLimit {
-    /// Bytes fed to an OSC that is still open.
-    open: Option<usize>,
-    /// ESC was the last byte to change the parser state.
-    escape: bool,
+struct Facts {
+    info: Terminal,
+    reports: reports::Reports,
+    notices: notices::Notices,
+    marks: Marks,
+    evicted: u64,
+    /// Rows of the history behind a full-screen program.
+    hidden: usize,
 }
 
-impl OscLimit {
-    const BYTES: usize = 64 * 1024;
-
-    /// Returns what the parser should read. Only the rest of an oversized OSC is
-    /// dropped. Its terminator and everything after it still get through.
-    fn apply<'a>(&mut self, mut data: &'a [u8]) -> &'a [u8] {
-        let ends = |b: &u8| matches!(b, 0x07 | 0x18 | 0x1a | 0x1b);
-        if let Some(fed) = self.open {
-            let end = data.iter().position(ends);
-            if fed > Self::BYTES {
-                data = &data[end.unwrap_or(data.len())..];
-            }
-            if end.is_none() {
-                self.open = Some(fed + data.len());
-                return data;
-            }
-            self.open = None;
-        }
-        // The last ESC decides the state at the end of this read.
-        let rest = match memchr::memrchr(0x1b, data) {
-            Some(i) => &data[i + 1..],
-            None if self.escape => data,
-            None => return data,
-        };
-        // After ESC the parser runs other controls and waits for a final byte.
-        let last = rest
-            .iter()
-            .position(|b| matches!(b, 0x18 | 0x1a | 0x20..=0x7e));
-        self.escape = last.is_none();
-        if let Some(i) = last
-            && rest[i] == b']'
-            && !rest[i + 1..].iter().any(ends)
-        {
-            self.open = Some(rest.len() - i - 1);
-        }
-        data
+impl Facts {
+    /// Whether the shell marks its commands, and whether one runs.
+    fn runs_command(&self) -> Option<bool> {
+        self.info.phase.map(|phase| phase == 'C')
     }
 }
 
-pub struct Alacritty {
-    vt: Term<Replies>,
-    parser: Processor,
-    osc: OscLimit,
+/// One terminal: an engine for the text and everything that all engines share.
+struct Emulator<V: Vt> {
+    vt: V,
     scanner: protocol::Scanner,
+    /// The start of a character that a read cut.
+    cut: Vec<u8>,
+    osc: protocol::OscLimit,
+    /// Combining marks since the last other character.
+    piled: usize,
+    /// When an open synchronized update ends without its program.
+    deadline: Option<Instant>,
     /// Bytes of a synchronized update that has not ended.
     held: Vec<u8>,
     /// An update that has ended, of which `released` bytes are parsed.
@@ -323,11 +285,10 @@ pub struct Alacritty {
     /// Output that waits for another turn, behind `update`.
     later: Vec<u8>,
     turn: protocol::Turn,
-    info: Terminal,
+    facts: Facts,
     copy: Option<Copied>,
     replies: Replies,
-    reports: reports::Reports,
-    notices: notices::Notices,
+    titles: VecDeque<String>,
     programs: Programs,
     changes: Vec<Change>,
     graphics: graphics::Graphics,
@@ -335,162 +296,76 @@ pub struct Alacritty {
     progress: String,
     /// How many keyboard modes the primary and the alternate screen keep.
     keyboards: [usize; 2],
-    /// History size and top row of the primary screen when the alternate
-    /// screen opened. A new width replaces that row.
-    primary: (usize, Option<*const Glyph>),
-    /// SGR mouse reports in pixels, mode 1016. alacritty_terminal lacks it.
+    /// Top row of the primary screen when the alternate screen opened. A new
+    /// width replaces that row.
+    primary: Option<V::Mark>,
+    /// SGR mouse reports in pixels, mode 1016.
     pixel_mouse: bool,
-    /// Mode 2031, which alacritty_terminal lacks too.
+    /// Mode 2031.
     scheme: Option<scheme::Listener>,
-    evicted: u64,
     /// Set by a shell of GladTerm. Then only marks with this key count.
     mark_key: Option<Box<str>>,
-    marks: output::Marks,
     sampled_seq: u64,
-    compacted_lines: usize,
-    history_reserve: usize,
-}
-
-impl Alacritty {
-    fn new(size: Size, replies: Replies) -> Self {
-        let config = Config {
-            scrolling_history: HISTORY_LIMIT,
-            default_cursor_style: CursorStyle {
-                shape: CursorShape::HollowBlock,
-                blinking: false,
-            },
-            osc52: Osc52::Disabled,
-            kitty_keyboard: true,
-            ..Default::default()
-        };
-        Self {
-            vt: Term::new(config, &size, replies.clone()),
-            replies,
-            scanner: Default::default(),
-            held: Default::default(),
-            update: Default::default(),
-            released: 0,
-            later: Default::default(),
-            turn: Default::default(),
-            info: Default::default(),
-            copy: None,
-            reports: Default::default(),
-            notices: Default::default(),
-            programs: Default::default(),
-            changes: vec![],
-            graphics: Default::default(),
-            progress: String::new(),
-            keyboards: Default::default(),
-            primary: Default::default(),
-            pixel_mouse: false,
-            scheme: None,
-            evicted: 0,
-            mark_key: None,
-            marks: Default::default(),
-            parser: Processor::new(),
-            osc: OscLimit::default(),
-            sampled_seq: 0,
-            compacted_lines: size.1.into(),
-            history_reserve: 0,
-        }
-    }
-
-    fn color(&self, c: Color) -> FrameColor {
-        let i = match c {
-            Color::Spec(rgb) => return rgb.into(),
-            Color::Named(n) => n as usize,
-            Color::Indexed(i) => i as usize,
-        };
-        if let Some(rgb) = self.vt.colors()[i] {
-            return rgb.into();
-        }
-        let mut color = FrameColor::from(palette(i));
-        color.1 = match i {
-            0..=15 => Some(i as u8),
-            256 => Some(16),
-            257 => Some(17),
-            _ => None,
-        };
-        color
-    }
 }
 
 fn is_flag_half(ch: char) -> bool {
     ('\u{1f1e6}'..='\u{1f1ff}').contains(&ch)
 }
 
-// Render and search must handle concealed text and wide-cell spacers identically.
-fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usize)> {
-    let c = &row[Column(x)];
-    let f = c.flags;
-    // EL can erase exactly one half of a wide glyph. Preserve the
-    // vacated cell: dropping it shifts every later ASCII run.
-    if (x + 1 == cols && f.contains(F::LEADING_WIDE_CHAR_SPACER | F::WRAPLINE))
-        || (f.contains(F::WIDE_CHAR_SPACER)
-            && x > 0
-            && row[Column(x - 1)].flags.contains(F::WIDE_CHAR))
-    {
-        return None;
+impl Row {
+    /// What a cell shows. Render and search must handle concealed text and wide
+    /// characters identically.
+    fn glyph(&self, x: usize) -> Option<(char, &[char], usize)> {
+        let cell = &self.cells[x];
+        let ch = cell.ch();
+        if cell.width == 0 {
+            return None;
+        }
+        let blank = cell.has(style::HIDDEN) || ch.is_control() || graphics::cells::is_picture(ch);
+        let (ch, marks) = if blank {
+            (' ', &[][..])
+        } else {
+            (ch, self.marks(cell))
+        };
+        Some((ch, marks, cell.width.into()))
     }
-    let wide = f.contains(F::WIDE_CHAR)
-        && x + 1 < cols
-        && row[Column(x + 1)].flags.contains(F::WIDE_CHAR_SPACER);
-    let blank = f.contains(F::HIDDEN)
-        || c.c.is_control()
-        || graphics::cells::is_picture(c.c)
-        || (!wide
-            && f.intersects(F::WIDE_CHAR | F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER));
 
-    let (ch, marks) = if blank {
-        (' ', &[][..])
-    } else {
-        (c.c, c.zerowidth().unwrap_or_default())
-    };
-    Some((ch, marks, if wide { 2 } else { 1 }))
-}
-
-fn push_row(text: &mut String, row: &Row<Glyph>, cols: usize) {
-    for x in 0..cols {
-        if let Some((ch, marks, _)) = glyph(row, x, cols) {
-            text.push(ch);
-            text.extend(marks);
+    fn push_to(&self, text: &mut String) {
+        for x in 0..self.cells.len() {
+            if let Some((ch, marks, _)) = self.glyph(x) {
+                text.push(ch);
+                text.extend(marks);
+            }
         }
     }
 }
 
-// Alacritty grows an empty ring by 1,000 rows on the first scroll. Shrink
-// a blank grid to leave room for a shorter history, then move whole rows.
-// Never resize or scroll the live terminal or its alternate screen.
-fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
-    let rows = grid.screen_lines();
-    let mut next = Grid::new(rows + capacity, grid.columns(), HISTORY_LIMIT);
-    next.resize(false, rows, grid.columns());
-    for start in (0..grid.history_size()).step_by(rows) {
-        next.scroll_up(
-            &(Line(0)..Line(rows as i32)),
-            rows.min(grid.history_size() - start),
-        );
-    }
-    next.scroll_display(Scroll::Delta(grid.display_offset() as i32));
-    for y in grid.topmost_line().0..rows as i32 {
-        std::mem::swap(&mut next[Line(y)], &mut grid[Line(y)]);
-    }
-    next.cursor = std::mem::take(&mut grid.cursor);
-    next.saved_cursor = std::mem::take(&mut grid.saved_cursor);
-    *grid = next;
-}
-
-impl Screen for Alacritty {
+impl<V: Vt> Screen for Emulator<V> {
     fn take_changes(&mut self) -> Vec<Change> {
         std::mem::take(&mut self.changes)
     }
 
-    fn programs(&mut self) -> Option<&mut Programs> {
-        Some(&mut self.programs)
+    fn programs(&mut self) -> &mut Programs {
+        &mut self.programs
     }
 
-    fn text(&mut self) -> Option<&mut Alacritty> {
-        Some(self)
+    fn scheme_followed_by(&mut self, group: &dyn Fn() -> Option<u32>) {
+        self.followed_by(group)
+    }
+
+    fn scheme_notice(&self, foreground: &dyn Fn() -> Option<u32>) -> Option<&'static [u8]> {
+        self.notice(foreground)
+    }
+
+    fn scheme_told(&mut self) {
+        self.told()
+    }
+
+    fn text(&mut self) -> View<'_> {
+        View {
+            grid: &self.vt,
+            facts: &mut self.facts,
+        }
     }
 
     fn compact_if_idle(&mut self, seq: u64) -> bool {
@@ -499,34 +374,27 @@ impl Screen for Alacritty {
             return false;
         }
         let freed = self.sweep_idle(seq);
-        self.compact() || freed
+        self.vt.compact() || freed
     }
 
     fn reports_focus(&self) -> bool {
-        self.vt.mode().contains(M::FOCUS_IN_OUT)
+        self.vt.mode(1004)
     }
 
     fn transcript(&self) -> io::Result<History> {
         // Snapshot only on demand. A line carries its distance above the live
         // viewport, so a client can navigate without altering any PTY input.
-        let grid = self.vt.grid();
-        let cols = grid.columns();
+        let (history, rows) = (self.vt.history(), i32::from(self.vt.size().1));
         let mut lines = Vec::new();
         let mut wraps = Vec::new();
         let mut text = String::new();
-        let mut start = grid.history_size();
+        let mut start = history;
         let mut bytes = 0;
-        for y in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
-            let row = &grid[Line(y)];
-            push_row(&mut text, row, cols);
-            if bytes + text.len() > 4 * 1024 * 1024 {
-                return Err(io::Error::other(
-                    "History exceeds 4 MiB. Clear scrollback before searching.",
-                ));
-            }
-            if !row[Column(cols - 1)].flags.contains(F::WRAPLINE)
-                || y + 1 == grid.screen_lines() as i32
-            {
+        let mut large = false;
+        self.vt.rows(-(history as i32)..rows, &mut |y, row| {
+            row.push_to(&mut text);
+            large = bytes + text.len() > 4 * 1024 * 1024;
+            if !row.wraps || y + 1 == rows {
                 text.truncate(text.trim_end_matches(' ').len());
                 bytes += text.len();
                 lines.push((start, std::mem::take(&mut text)));
@@ -534,60 +402,58 @@ impl Screen for Alacritty {
             } else {
                 wraps.push((lines.len(), text.len()));
             }
+            !large
+        });
+        if large {
+            return Err(io::Error::other(
+                "History exceeds 4 MiB. Clear scrollback before searching.",
+            ));
         }
         Ok(History { lines, wraps })
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
-        let history = self.vt.grid().history_size();
-        let cols = self.vt.grid().columns();
-        let reflow = cols != size.columns();
-        if size.columns() < cols {
-            self.crop(size.columns());
+        let history = self.vt.history();
+        let cols = self.vt.size().0;
+        let reflow = cols != size.0;
+        let alt = self.vt.alternate();
+        if size.0 < cols && !alt && self.graphics.has_sixel() {
+            // A narrower screen wraps long rows. Cut pictures at the edge instead.
+            self.vt.crop(size.0.into());
         }
-        let top = (!reflow).then(|| self.row(0));
-        if reflow {
-            // Column reflow replaces the ring.
-            self.history_reserve = 0;
-        }
-        let rows = reflow.then(|| self.before_reflow());
-        self.vt.resize(size);
-        if !self.vt.mode().contains(M::ALT_SCREEN) {
+        let top = (!reflow).then(|| self.vt.mark(0));
+        let rows = reflow.then(|| self.text().before_reflow());
+        self.vt.resize(size)?;
+        if !alt {
             self.follow(history, top)
         } else if reflow {
-            self.primary.1 = None
+            self.primary = None
         }
         if let Some(rows) = rows {
-            self.after_reflow(rows)
+            self.text().after_reflow(rows)
         }
         Ok(())
     }
     fn scroll(&mut self, delta: i32) {
-        self.vt.scroll_display(if delta == i32::MIN {
-            Scroll::Bottom
-        } else {
-            Scroll::Delta(delta)
-        });
+        self.vt.scroll(delta)
     }
     fn take_copy(&mut self) -> Option<Copied> {
         self.copy.take()
     }
 
     fn clear_scrollback(&mut self) -> io::Result<()> {
-        if self.vt.grid().history_size() > 0 {
-            self.keep_numbers(|s| s.vt.clear_screen(ClearMode::Saved));
-            self.info.prompts.retain(|y| *y >= 0);
+        if self.vt.history() > 0 {
+            let top = self.text().top();
+            self.vt.clear_history()?;
+            self.text().keep_numbers(top);
+            self.facts.info.prompts.retain(|y| *y >= 0);
             self.graphics.clear(false, true);
             self.sweep();
-            let grid = self.vt.grid_mut();
-            grid.truncate();
-            self.compacted_lines = grid.total_lines();
-            self.history_reserve = 0;
         }
         Ok(())
     }
     fn offset(&self) -> usize {
-        self.vt.grid().display_offset()
+        self.vt.offset()
     }
     fn behind(&self) -> bool {
         !self.update.is_empty() || !self.later.is_empty()
@@ -601,63 +467,40 @@ impl Screen for Alacritty {
             return self.parse(&later);
         }
         self.graphics.begin();
-        // This is only an allocation hint. Wraps, cursor motion and partial
-        // escape sequences still go through the terminal's own scroll logic.
-        if self.history_reserve < 1000 && !self.vt.mode().contains(M::ALT_SCREEN) {
-            let grid = self.vt.grid();
-            let history = grid.history_size();
-            if history > self.history_reserve {
-                // A wrap or resize already grew the ring.
-                self.history_reserve = HISTORY_LIMIT;
-            } else {
-                let left = self.history_reserve - history + grid.screen_lines()
-                    - grid.cursor.point.line.0 as usize;
-                if data.len() >= left
-                    && let count = memchr::memchr_iter(b'\n', data).count()
-                    && count >= left
-                {
-                    let needed = self.history_reserve + count - left + 1;
-                    self.history_reserve = match needed {
-                        ..=64 => 64,
-                        65..=256 => 256,
-                        _ => 1000,
-                    };
-                    reserve_history(self.vt.grid_mut(), self.history_reserve);
-                }
-            }
-        }
+        self.vt.reserve(data);
         self.parse(data);
     }
     fn activity(&self) -> Reported {
+        let info = &self.facts.info;
         Reported {
-            program: self.info.report.as_ref().map(|r| r.state),
-            shell: self.info.phase.map(|phase| {
+            program: info.report.as_ref().map(|r| r.state),
+            shell: info.phase.map(|phase| {
                 if phase == 'C' {
                     State::Working
                 } else {
                     State::Ready
                 }
             }),
-            notice: self.reports.notice,
+            notice: self.facts.reports.notice,
         }
     }
 
-    fn look(&self) -> Option<Look> {
+    fn look(&self) -> Look {
         // The live screen, even while the view shows earlier output.
-        let grid = self.vt.grid();
         let mut text = String::new();
-        for y in 0..grid.screen_lines() as i32 {
-            push_row(&mut text, &grid[Line(y)], grid.columns());
+        self.vt.rows(0..self.vt.size().1.into(), &mut |_, row| {
+            row.push_to(&mut text);
             text.truncate(text.trim_end_matches(' ').len());
             text.push('\n');
-        }
+            true
+        });
         text.truncate(text.trim_end_matches('\n').len());
-        Some(Look {
+        Look {
             seq: 0,
             text,
             title: self.replies.title.borrow().clone(),
             progress: self.progress.clone(),
-        })
+        }
     }
 
     fn forget_title(&mut self) {
@@ -666,7 +509,7 @@ impl Screen for Alacritty {
     }
 
     fn sync_deadline(&self) -> Option<Instant> {
-        self.parser.sync_timeout().sync_timeout()
+        self.deadline
     }
 
     fn flush(&mut self) {
@@ -678,261 +521,265 @@ impl Screen for Alacritty {
     }
 
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
-        let grid = self.vt.grid();
-        self.render_rows(
-            seq,
-            exit,
-            -(grid.display_offset() as i32),
-            grid.screen_lines(),
-        )
+        let top = -(self.vt.offset() as i32);
+        Ok(self.render(seq, exit, top..top + i32::from(self.vt.size().1)))
     }
 
     fn capture(&self, seq: u64, start: usize) -> io::Result<Frame> {
-        let grid = self.vt.grid();
-        if start >= grid.total_lines() {
+        let (history, rows) = (self.vt.history(), usize::from(self.vt.size().1));
+        if start >= history + rows {
             return Err(io::Error::other(
                 "Screenshot row outside the retained history.",
             ));
         }
         // Keep individual requests small enough to yield to other PTYs.
-        let top = start as i32 - grid.history_size() as i32;
-        self.render_rows(seq, None, top, (grid.total_lines() - start).min(128))
+        let count = (history + rows - start).min(128);
+        let top = start as i32 - history as i32;
+        Ok(self.render(seq, None, top..top + count as i32))
     }
 }
 
-impl Alacritty {
-    /// Return rows that an idle grid does not need.
-    fn compact(&mut self) -> bool {
-        let alt = self.vt.mode().contains(M::ALT_SCREEN);
-        let grid = self.vt.grid_mut();
-        if alt || grid.total_lines() == self.compacted_lines {
-            return false;
+impl<V: Vt> Emulator<V> {
+    fn open(size: Size, replies: Replies) -> io::Result<Self> {
+        Ok(Self {
+            vt: V::open(size, replies.clone())?,
+            replies,
+            scanner: Default::default(),
+            cut: Default::default(),
+            osc: Default::default(),
+            piled: 0,
+            deadline: None,
+            held: Default::default(),
+            update: Default::default(),
+            released: 0,
+            later: Default::default(),
+            turn: Default::default(),
+            facts: Default::default(),
+            copy: None,
+            titles: Default::default(),
+            programs: Default::default(),
+            changes: vec![],
+            graphics: Default::default(),
+            progress: String::new(),
+            keyboards: Default::default(),
+            primary: None,
+            pixel_mouse: false,
+            scheme: None,
+            mark_key: None,
+            sampled_seq: 0,
+        })
+    }
+
+    /// `plain` is the slot of the default color: 16 for text, 17 for the ground.
+    fn color(&self, (paint, plain): (Paint, u8)) -> FrameColor {
+        let (index, slot) = match paint.ink() {
+            Ink::Rgb(rgb) => return FrameColor(rgb, None),
+            Ink::Index(i) => (i.into(), (i < 16).then_some(i)),
+            Ink::Default => (240 + usize::from(plain), Some(plain)),
+        };
+        match self.vt.color(index) {
+            Some(rgb) => FrameColor(rgb, None),
+            None => FrameColor(palette(index), slot),
         }
+    }
 
-        let history = grid.history_size();
-        let rows = grid.screen_lines();
-        if history == HISTORY_LIMIT {
-            // A full grid rotates without growing.
-            grid.truncate();
-        } else if history <= rows {
-            self.history_reserve = history + RESUME_ROWS;
-            reserve_history(grid, self.history_reserve);
-        } else {
-            return false;
+    fn modes(&self) -> Vec<&'static str> {
+        let set = MODES.iter().filter(|(number, _)| self.vt.mode(*number));
+        let mut modes: Vec<_> = set.map(|(_, name)| *name).collect();
+        if self.vt.alternate() {
+            modes.push("alt");
         }
-        self.compacted_lines = grid.total_lines();
-        true
-    }
-
-    /// Remember which program sent a notification.
-    pub fn notice_from(&mut self, number: u64, group: Option<u32>) {
-        self.notices.sent_by(number, group)
-    }
-
-    /// What to tell the program after the user opened or removed one.
-    pub fn answer_notice(&mut self, number: u64, opened: bool) -> Option<(Option<u32>, String)> {
-        self.notices.answer(number, opened)
-    }
-
-    /// No window shows the notification. Mark the session like OSC 9 does.
-    pub fn alert(&mut self) {
-        self.reports.notify(State::Unknown)
-    }
-
-    fn render_rows(
-        &self,
-        seq: u64,
-        exit: Option<String>,
-        top: i32,
-        rows: usize,
-    ) -> io::Result<Frame> {
-        let grid = self.vt.grid();
-        let m = self.vt.mode();
-        let mut modes: Vec<_> = [
-            (M::APP_CURSOR, "app_cursor"),
-            (M::ALT_SCREEN, "alt"),
-            (M::BRACKETED_PASTE, "bracketed"),
-            (M::MOUSE_REPORT_CLICK, "mouse_click"),
-            (M::MOUSE_DRAG, "mouse_drag"),
-            (M::MOUSE_MOTION, "mouse_motion"),
-            (M::SGR_MOUSE, "sgr_mouse"),
-            (M::UTF8_MOUSE, "utf8_mouse"),
-            (M::FOCUS_IN_OUT, "focus"),
-            (M::ALTERNATE_SCROLL, "alternate_scroll"),
-        ]
-        .into_iter()
-        .filter_map(|(flag, name)| m.contains(flag).then_some(name))
-        .collect();
         if self.pixel_mouse {
             modes.push("sgr_pixels");
         }
-        let style = self.vt.cursor_style();
-        if style.blinking {
+        let (shape, blinks) = self.vt.cursor_style();
+        if blinks {
             modes.push("cursor_blink");
         }
-        match style.shape {
-            CursorShape::Beam => modes.push("cursor_beam"),
-            CursorShape::Underline => modes.push("cursor_underline"),
-            CursorShape::Block => modes.push("cursor_block"),
-            CursorShape::HollowBlock | CursorShape::Hidden => {}
-        }
-        let p = grid.cursor.point;
+        modes.extend(shape.map(|shape| match shape {
+            Shape::Beam => "cursor_beam",
+            Shape::Underline => "cursor_underline",
+            Shape::Block => "cursor_block",
+        }));
+        modes
+    }
+
+    fn render(&self, seq: u64, exit: Option<String>, range: Lines<i32>) -> Frame {
+        let alt = self.vt.alternate();
+        let Size(cols, _) = self.vt.size();
+        let (top, rows) = (range.start, range.len());
         let offset = (-top).max(0) as usize;
-        let cols = grid.columns();
-        let cursor = (m.contains(M::SHOW_CURSOR) && offset == 0).then_some((p.column.0, p.line.0));
+        let cursor = (self.vt.mode(25) && offset == 0).then(|| self.vt.cursor());
         let mut wraps = vec![];
         let mut lines = Vec::with_capacity(rows);
-        let mut terminal = self.info.clone();
-        terminal.keyboard = self.keyboard();
+        let mut terminal = self.facts.info.clone();
+        terminal.keyboard = self.vt.keyboard();
         terminal.resumable = self.programs.reported();
-        if m.contains(M::ALT_SCREEN) {
+        if alt {
             terminal.prompts.clear();
         }
         for y in &mut terminal.prompts {
             *y -= top
         }
         let mut tiles = graphics::cells::Tiles::default();
-        let plain = Glyph::default();
-        let fg = self.color(plain.fg);
-        let bg = self.color(plain.bg);
+        let fg = self.color((Paint::default(), 16));
+        let bg = self.color((Paint::default(), 17));
         // Check a long address once, not for every cell of its text.
-        let (mut seen, mut refused) = (None, false);
-        for y in 0..rows {
-            let row = &grid[Line(top + y as i32)];
-            if row[..].iter().all(|c| {
-                c.flags.is_empty()
-                    && c.extra.is_none()
-                    && c.fg == plain.fg
-                    && c.bg == plain.bg
-                    && (' '..='~').contains(&c.c)
-            }) {
-                let end = if bg.1 == Some(17) {
-                    row[..]
-                        .iter()
-                        .rposition(|c| c.c != ' ')
-                        .map_or(0, |i| i + 1)
-                } else {
-                    cols
-                };
-                if end == 0 {
-                    lines.push(Vec::new());
-                } else {
-                    let text = row[..].iter().take(end).map(|c| c.c).collect();
-                    lines.push(vec![(0, text, fg, bg, 0, end)]);
+        let (mut seen, mut refused) = (String::new(), false);
+        self.vt.rows(range, &mut |line, row| {
+            let y = (line - top) as usize;
+            lines.push(match self.plain(row, bg) {
+                Some(text) if text.is_empty() => vec![],
+                Some(text) => {
+                    let width = text.len();
+                    vec![(0, text, fg, bg, 0, width)]
                 }
-                continue;
-            }
-            if row[Column(cols - 1)].flags.contains(F::WRAPLINE) {
-                wraps.push(y);
-            }
-            let mut line: Vec<Run> = vec![];
-            let mut previous = None;
-            for x in 0..cols {
-                let c = &row[Column(x)];
-                let f = c.flags;
-                let Some((ch, marks, width)) = glyph(row, x, cols) else {
-                    continue;
-                };
-                if !f.contains(F::HIDDEN)
-                    && let Some(h) = c.hyperlink()
-                {
-                    let uri = h.uri();
-                    let same = seen.as_ref() == Some(&h);
-                    refused &= same;
-                    let web = uri.starts_with("https://") || uri.starts_with("http://");
-                    if let Some(last) = terminal.links.last_mut()
-                        && last.row == y
-                        && last.end == x
-                        && (same || last.uri == uri)
-                    {
-                        last.end += width;
-                    } else if web && uri.len() <= 4096 && terminal.links.len() < 256 && !refused {
-                        refused = !reports::clean(uri);
-                        if !refused {
+                None => {
+                    if row.wraps {
+                        wraps.push(y);
+                    }
+                    for (x, cell) in row.cells.iter().enumerate() {
+                        if graphics::cells::is_picture(cell.ch()) {
+                            tiles.add(cell, row.marks(cell), x, y);
+                        }
+                        // Only Ghostty gives the cells of a SIXEL picture a link.
+                        let hidden =
+                            cell.has(style::HIDDEN) || graphics::cells::sixel_id(cell).is_some();
+                        if cell.link == 0 || cell.width == 0 || hidden {
+                            continue;
+                        }
+                        let uri = &row.links[usize::from(cell.link) - 1];
+                        let same = seen == *uri;
+                        let end = x + usize::from(cell.width);
+                        if let Some(last) = terminal.links.last_mut()
+                            && (last.row, last.end) == (y, x)
+                            && last.uri == *uri
+                        {
+                            last.end = end;
+                            continue;
+                        }
+                        if !same {
+                            let web = uri.starts_with("https://") || uri.starts_with("http://");
+                            refused = !web || uri.len() > 4096 || !reports::clean(uri);
+                            seen.clone_from(uri);
+                        }
+                        if !refused && terminal.links.len() < 256 {
                             terminal.links.push(Link {
                                 row: y,
                                 start: x,
-                                end: x + width,
-                                uri: uri.to_owned(),
+                                end,
+                                uri: uri.clone(),
                             });
                         }
                     }
-                    seen = Some(h);
+                    self.runs(row)
                 }
-                // The color of a picture cell is a number, not a color.
-                let ink = if graphics::cells::is_picture(c.c) {
-                    tiles.add(c, x, y);
-                    plain.fg
-                } else {
-                    c.fg
-                };
-                let (fg, bg) = if f.contains(F::INVERSE) {
-                    (c.bg, ink)
-                } else {
-                    (ink, c.bg)
-                };
-                let decoration = match f & F::ALL_UNDERLINES {
-                    F::UNDERLINE => underline::SINGLE,
-                    F::DOUBLE_UNDERLINE => underline::DOUBLE,
-                    F::UNDERCURL => underline::CURLY,
-                    F::DOTTED_UNDERLINE => underline::DOTTED,
-                    F::DASHED_UNDERLINE => underline::DASHED,
-                    _ => 0,
-                };
-                let style = u8::from(f.contains(F::BOLD))
-                    + 2 * u8::from(f.contains(F::ITALIC))
-                    + decoration
-                    + 8 * u8::from(f.contains(F::STRIKEOUT))
-                    + 16 * u8::from(f.contains(F::DIM));
-                let key = (fg, bg, style);
-                let simple = ch.is_ascii() && width == 1 && marks.is_empty();
-                if is_flag_half(ch)
-                    && let Some(last) = line.last_mut()
-                    && last.0 + 1 == x
-                    && last.5 == 1
-                    && last.1.chars().all(is_flag_half)
-                {
-                    // Two regional indicators make one flag across two cells.
-                    last.1.push(ch);
-                    last.5 = 2;
-                } else if simple && previous == Some(key) {
-                    let last = line.last_mut().unwrap();
-                    last.1.push(ch);
-                    last.5 += 1;
-                } else {
-                    let mut text = ch.to_string();
-                    text.extend(marks);
-                    line.push((x, text, self.color(fg), self.color(bg), style, width));
-                }
-                previous = simple.then_some(key);
-            }
-            trim_line(&mut line, wraps.last() == Some(&y), Some(17));
-            lines.push(line);
-        }
-        let alt = m.contains(M::ALT_SCREEN);
+            });
+            true
+        });
         let pictures = self.graphics.visible(alt, -top, rows, tiles, &mut terminal);
-        Ok(Frame {
+        Frame {
             terminal,
             pictures,
             seq,
-            cols,
+            cols: cols.into(),
             rows,
             offset,
-            history: grid.history_size(),
-            evicted: self.evicted,
+            history: self.vt.history(),
+            evicted: self.facts.evicted,
             cursor,
-            modes,
+            modes: self.modes(),
             lines,
             wraps,
             exit,
-        })
+        }
+    }
+
+    /// The text of a row that has only ASCII and no style.
+    fn plain(&self, row: &Row, bg: FrameColor) -> Option<String> {
+        let plain = vt::Cell {
+            width: 1,
+            ..Default::default()
+        };
+        if row.wraps
+            || !row
+                .cells
+                .iter()
+                .all(|c| matches!(c.ch, 0 | 0x20..0x7f) && vt::Cell { ch: 0, ..*c } == plain)
+        {
+            return None;
+        }
+        let end = if bg.1 == Some(17) {
+            let last = row.cells.iter().rposition(|c| c.ch > 32);
+            last.map_or(0, |i| i + 1)
+        } else {
+            row.cells.len()
+        };
+        Some(row.cells[..end].iter().map(vt::Cell::ch).collect())
+    }
+
+    fn runs(&self, row: &Row) -> Vec<Run> {
+        let mut line: Vec<Run> = vec![];
+        let mut previous = None;
+        for (x, cell) in row.cells.iter().enumerate() {
+            let Some((ch, marks, width)) = row.glyph(x) else {
+                continue;
+            };
+            // The color of a picture cell is a number, not a color.
+            let ink = if graphics::cells::is_picture(cell.ch()) {
+                Paint::default()
+            } else {
+                cell.fg
+            };
+            let (mut fg, mut bg) = ((ink, 16), (cell.bg, 17));
+            if cell.has(style::INVERSE) {
+                std::mem::swap(&mut fg, &mut bg);
+            }
+            let decoration = match (cell.style & style::UNDERLINE) >> 8 {
+                0 => 0,
+                2 => underline::DOUBLE,
+                3 => underline::CURLY,
+                4 => underline::DOTTED,
+                5 => underline::DASHED,
+                _ => underline::SINGLE,
+            };
+            let flags = u8::from(cell.has(style::BOLD))
+                + 2 * u8::from(cell.has(style::ITALIC))
+                + decoration
+                + 8 * u8::from(cell.has(style::STRIKE))
+                + 16 * u8::from(cell.has(style::DIM));
+            let key = (fg, bg, flags);
+            let simple = ch.is_ascii() && width == 1 && marks.is_empty();
+            if is_flag_half(ch)
+                && width == 1
+                && let Some(last) = line.last_mut()
+                && last.0 + 1 == x
+                && last.5 == 1
+                && last.1.chars().all(is_flag_half)
+            {
+                // Two regional indicators make one flag across two cells.
+                last.1.push(ch);
+                last.5 = 2;
+            } else if simple && previous == Some(key) {
+                let last = line.last_mut().unwrap();
+                last.1.push(ch);
+                last.5 += 1;
+            } else {
+                let mut text = ch.to_string();
+                text.extend(marks);
+                line.push((x, text, self.color(fg), self.color(bg), flags, width));
+            }
+            previous = simple.then_some(key);
+        }
+        trim_line(&mut line, row.wraps);
+        line
     }
 }
 
-pub fn trim_line(line: &mut Vec<Run>, wraps: bool, default_slot: Option<u8>) {
+fn trim_line(line: &mut Vec<Run>, wraps: bool) {
     if let Some((_, s, _, bg, 0, w)) = line.last_mut()
         && !wraps
-        && bg.1 == default_slot
+        && bg.1 == Some(17)
         && bg.0 == [0x10, 0x15, 0x1e]
         && s.is_ascii()
     {
@@ -949,12 +796,6 @@ pub fn trim_line(line: &mut Vec<Run>, wraps: bool, default_slot: Option<u8>) {
 // Explicit RGB and program overrides must keep their actual colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameColor(pub [u8; 3], pub Option<u8>);
-
-impl From<Rgb> for FrameColor {
-    fn from(c: Rgb) -> Self {
-        Self([c.r, c.g, c.b], None)
-    }
-}
 
 impl Serialize for FrameColor {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -1112,7 +953,7 @@ impl Frame {
     }
 }
 
-pub fn palette(i: usize) -> Rgb {
+pub fn palette(i: usize) -> [u8; 3] {
     let val = match i {
         0..=15 => [
             0x1e2634, 0xf77d87, 0x68d5a5, 0xf2c57c, 0x82aaff, 0xca9bf8, 0x68d4de, 0xd9e2ef,
@@ -1121,28 +962,20 @@ pub fn palette(i: usize) -> Rgb {
         16..=231 => {
             let n = i - 16;
             let v = |index: usize| [0, 95, 135, 175, 215, 255][index % 6];
-            return Rgb {
-                r: v(n / 36),
-                g: v(n / 6),
-                b: v(n),
-            };
+            return [v(n / 36), v(n / 6), v(n)];
         }
         232..=255 => (8 + (i - 232) * 10) * 0x10101,
         257 => 0x10151e,
         _ => 0xd9e2ef,
     };
-    Rgb {
-        r: (val >> 16) as u8,
-        g: (val >> 8) as u8,
-        b: val as u8,
-    }
+    [(val >> 16) as u8, (val >> 8) as u8, val as u8]
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    const ENGINES: &[Engine] = &[
+    pub const ENGINES: &[Engine] = &[
         Engine::Alacritty,
         #[cfg(feature = "ghostty")]
         Engine::Ghostty,
@@ -1175,124 +1008,63 @@ mod tests {
 
     #[test]
     fn an_endless_osc_is_bounded_and_later_output_survives() {
-        const READ: usize = 16 * 1024;
-        for end in ["\x07", "\x1b\\", "\x18"] {
-            let mut limit = OscLimit::default();
-            assert_eq!(limit.apply(b"a\x1b"), b"a\x1b");
-            let mut fed = limit.apply(b"]0;").len();
-            for _ in 0..64 {
-                fed += limit.apply(&[b'x'; READ]).len();
-            }
-            assert!(fed <= OscLimit::BYTES + READ + 3);
-            let tail = format!("xx{end}visible");
-            assert_eq!(limit.apply(tail.as_bytes()), &tail.as_bytes()[2..]);
-            // Plain text never counts as part of a finished OSC.
+        for &engine in ENGINES {
+            const READ: usize = 16 * 1024;
+            let mut screen = engine.open(Size(12, 2)).unwrap().0;
+            screen.advance(b"\x1b]0;");
             for _ in 0..8 {
-                assert_eq!(limit.apply(&[b'y'; READ]).len(), READ);
+                screen.advance(&[b'x'; READ]);
             }
+            screen.advance(b"\x1b\\done");
+            let frame = screen.frame(1, None).unwrap();
+            assert_eq!(frame.lines[0][0].1, "done");
         }
-
-        // Splitting the input anywhere must not change what the parser reads.
-        let input = b"a\x1b]0;title\x07b\x1b]8;;http://x\x1b\\c\x1b[1m\x1b\r]2;t\x1b[0md";
-        for at in 0..input.len() {
-            let mut limit = OscLimit::default();
-            let (a, b) = input.split_at(at);
-            assert_eq!([limit.apply(a), limit.apply(b)].concat(), input);
-            assert!(limit.open.is_none() && !limit.escape);
-        }
-
-        let mut screen = Engine::Alacritty.open(Size(12, 2)).unwrap().0;
-        screen.advance(b"\x1b]0;");
-        for _ in 0..8 {
-            screen.advance(&[b'x'; READ]);
-        }
-        screen.advance(b"\x1b\\done");
-        let frame = screen.frame(1, None).unwrap();
-        assert_eq!(frame.lines[0][0].1, "done");
     }
 
     #[test]
     fn short_history_grows_without_losing_scrolled_text_or_saved_cursor() {
-        let open = || Engine::Alacritty.open(Size(10, 3)).unwrap().0;
-        let (mut lines, mut batch) = (open(), open());
-        for screen in [&mut lines, &mut batch] {
-            screen.advance(b"abc\x1b7\r\nnext\r\nlast");
-        }
-        for i in [3, 60, 12, 190, 800] {
-            let data = "中e\u{301}\x1b[1;32mtext\x1b[0m\r\n".repeat(i);
-            batch.advance(data.as_bytes());
-            for byte in data.as_bytes() {
-                lines.advance(&[*byte]);
+        for &engine in ENGINES {
+            let open = || engine.open(Size(10, 3)).unwrap().0;
+            let (mut lines, mut batch) = (open(), open());
+            for screen in [&mut lines, &mut batch] {
+                screen.advance(b"abc\x1b7\r\nnext\r\nlast");
             }
-            lines.scroll(2);
-            batch.scroll(2);
-            assert_eq!(lines.frame(1, None).unwrap(), batch.frame(1, None).unwrap());
-            assert_eq!(lines.transcript().unwrap(), batch.transcript().unwrap());
-        }
-        for screen in [&mut lines, &mut batch] {
-            screen.scroll(i32::MIN);
-            screen.advance(b"\x1b8!");
-            assert_eq!(screen.frame(1, None).unwrap().cursor, Some((4, 0)));
+            for i in [3, 60, 12, 190, 800] {
+                let data = "中e\u{301}\x1b[1;32mtext\x1b[0m\r\n".repeat(i);
+                batch.advance(data.as_bytes());
+                for byte in data.as_bytes() {
+                    lines.advance(&[*byte]);
+                }
+                lines.scroll(2);
+                batch.scroll(2);
+                assert_eq!(lines.frame(1, None).unwrap(), batch.frame(1, None).unwrap());
+                assert_eq!(lines.transcript().unwrap(), batch.transcript().unwrap());
+            }
+            for screen in [&mut lines, &mut batch] {
+                screen.scroll(i32::MIN);
+                screen.advance(b"\x1b8!");
+                assert_eq!(screen.frame(1, None).unwrap().cursor, Some((4, 0)));
+            }
         }
     }
 
     #[test]
     fn idle_compaction_preserves_scrollback_reflow_and_pending_input() {
-        let open = || Engine::Alacritty.open(Size(8, 3)).unwrap().0;
-        let (mut original, mut compact) = (open(), open());
-        for screen in [&mut original, &mut compact] {
-            screen.advance("中e\u{301}1234567\r\nnext\r\nlast\r\n\x1b[3".as_bytes());
-            screen.scroll(2);
-        }
-        assert_eq!(compact.offset(), 2);
-        assert!(!compact.compact_if_idle(1));
-        assert!(!compact.compact_if_idle(2));
-        assert!(compact.compact_if_idle(2));
-        assert!(!compact.compact_if_idle(2));
-        let mut compare = |step: fn(&mut dyn Screen)| {
-            step(&mut *original);
-            step(&mut *compact);
-            assert_eq!(
-                compact.frame(1, None).unwrap(),
-                original.frame(1, None).unwrap()
-            );
-            assert_eq!(
-                compact.transcript().unwrap(),
-                original.transcript().unwrap()
-            );
-        };
-        compare(|_| {});
-        compare(|s| s.advance(b"1mred\r\n"));
-        compare(|s| s.resize(Size(6, 4)).unwrap());
-        compare(|s| s.scroll(i32::MIN));
-    }
-
-    #[test]
-    fn resumed_output_keeps_saved_cursor_and_deferred_wrap() {
-        for rows in [1, 4] {
-            let open = || Engine::Alacritty.open(Size(8, rows)).unwrap().0;
+        for &engine in ENGINES {
+            let open = || engine.open(Size(8, 3)).unwrap().0;
             let (mut original, mut compact) = (open(), open());
             for screen in [&mut original, &mut compact] {
-                for i in 1..2 * rows {
-                    screen.advance(format!("line {i}\r\n").as_bytes());
-                }
-                // Save a styled cursor, then stop on the right margin with wrap pending.
-                screen.advance(b"\x1b[32mab\x1b7\x1b[0m123456");
-                screen.scroll(i32::MAX);
+                screen.advance("中e\u{301}1234567\r\nnext\r\nlast\r\n\x1b[3".as_bytes());
+                screen.scroll(2);
             }
-            assert_eq!(compact.offset(), usize::from(rows));
+            assert_eq!(compact.offset(), 2);
             assert!(!compact.compact_if_idle(1));
-            assert!(compact.compact_if_idle(1));
-            for data in [
-                b"X".as_slice(),
-                b"\x1b8R",
-                b"\x1b[?1049hTUI\x1b[?1049l",
-                &b"\r\nmore".repeat(RESUME_ROWS + 1),
-            ] {
-                for screen in [&mut original, &mut compact] {
-                    screen.advance(data);
-                    screen.scroll(i32::MIN);
-                }
+            assert!(!compact.compact_if_idle(2));
+            assert!(compact.compact_if_idle(2));
+            assert!(!compact.compact_if_idle(2));
+            let mut compare = |step: fn(&mut dyn Screen)| {
+                step(&mut *original);
+                step(&mut *compact);
                 assert_eq!(
                     compact.frame(1, None).unwrap(),
                     original.frame(1, None).unwrap()
@@ -1301,6 +1073,50 @@ mod tests {
                     compact.transcript().unwrap(),
                     original.transcript().unwrap()
                 );
+            };
+            compare(|_| {});
+            compare(|s| s.advance(b"1mred\r\n"));
+            compare(|s| s.resize(Size(6, 4)).unwrap());
+            compare(|s| s.scroll(i32::MIN));
+        }
+    }
+
+    #[test]
+    fn resumed_output_keeps_saved_cursor_and_deferred_wrap() {
+        for &engine in ENGINES {
+            for rows in [1, 4] {
+                let open = || engine.open(Size(8, rows)).unwrap().0;
+                let (mut original, mut compact) = (open(), open());
+                for screen in [&mut original, &mut compact] {
+                    for i in 1..2 * rows {
+                        screen.advance(format!("line {i}\r\n").as_bytes());
+                    }
+                    // Save a styled cursor, then stop on the right margin with wrap pending.
+                    screen.advance(b"\x1b[32mab\x1b7\x1b[0m123456");
+                    screen.scroll(i32::MAX);
+                }
+                assert_eq!(compact.offset(), usize::from(rows));
+                assert!(!compact.compact_if_idle(1));
+                assert!(compact.compact_if_idle(1));
+                for data in [
+                    b"X".as_slice(),
+                    b"\x1b8R",
+                    b"\x1b[?1049hTUI\x1b[?1049l",
+                    &b"\r\nmore".repeat(33),
+                ] {
+                    for screen in [&mut original, &mut compact] {
+                        screen.advance(data);
+                        screen.scroll(i32::MIN);
+                    }
+                    assert_eq!(
+                        compact.frame(1, None).unwrap(),
+                        original.frame(1, None).unwrap()
+                    );
+                    assert_eq!(
+                        compact.transcript().unwrap(),
+                        original.transcript().unwrap()
+                    );
+                }
             }
         }
     }
@@ -1326,88 +1142,202 @@ mod tests {
 
     #[test]
     fn scroll_reuses_exact_rows_until_resize_and_never_reuses_edits() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
-        screen.advance("one\r\n\x1b[31m二\x1b[m\r\nthree\r\nfour".as_bytes());
-        let first = screen.frame(1, None).unwrap();
-        screen.advance(b"\r\nfive\x1b[2;1H!");
-        let second = screen.frame(2, None).unwrap();
-        let rows = |frame: &Frame, base: &Frame, refs| {
-            let bytes = frame.encode(Some(base), refs, true, false, None).unwrap();
-            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            value["lines"].take()
-        };
-        let moved = rows(&second, &first, true);
-        assert_eq!(moved[0], 1);
-        assert_eq!(moved[1][0][1], "!hree");
-        assert_eq!(moved[2], 3);
-        assert_eq!(moved[3][0][1], "five");
-        assert_eq!(rows(&second, &first, false)[0][0][1], "二");
-        screen.scroll(1);
-        let third = screen.frame(3, None).unwrap();
-        assert_eq!(rows(&third, &second, true)[1], 0);
-        screen.resize(Size(12, 4)).unwrap();
-        let resized = screen.frame(4, None).unwrap();
-        assert!(
-            rows(&resized, &third, true)
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(serde_json::Value::is_array)
-        );
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            screen.advance("one\r\n\x1b[31m二\x1b[m\r\nthree\r\nfour".as_bytes());
+            let first = screen.frame(1, None).unwrap();
+            screen.advance(b"\r\nfive\x1b[2;1H!");
+            let second = screen.frame(2, None).unwrap();
+            let rows = |frame: &Frame, base: &Frame, refs| {
+                let bytes = frame.encode(Some(base), refs, true, false, None).unwrap();
+                let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                value["lines"].take()
+            };
+            let moved = rows(&second, &first, true);
+            assert_eq!(moved[0], 1);
+            assert_eq!(moved[1][0][1], "!hree");
+            assert_eq!(moved[2], 3);
+            assert_eq!(moved[3][0][1], "five");
+            assert_eq!(rows(&second, &first, false)[0][0][1], "二");
+            screen.scroll(1);
+            let third = screen.frame(3, None).unwrap();
+            assert_eq!(rows(&third, &second, true)[1], 0);
+            screen.resize(Size(12, 4)).unwrap();
+            let resized = screen.frame(4, None).unwrap();
+            assert!(
+                rows(&resized, &third, true)
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(serde_json::Value::is_array)
+            );
+        }
+    }
+
+    #[test]
+    fn a_full_history_keeps_its_rows_at_every_width() {
+        for &engine in ENGINES {
+            for cols in [2, 7, 80, 400] {
+                let (mut screen, _) = engine.open(Size(cols, 5)).unwrap();
+                let colors: String = (0..cols / 2)
+                    .map(|x| format!("\x1b[38;2;{};{};{x}m中", x % 251, x % 7))
+                    .collect();
+                for line in 0..60 {
+                    let mut text = format!("\r\n{colors}\x1b[m");
+                    text += &"\r\n12".repeat(149);
+                    screen.advance(text.as_bytes());
+                    let history = screen.frame(1, None).unwrap().history;
+                    assert_eq!(history, (150 * (line + 1) - 4).min(HISTORY_LIMIT));
+                }
+                let frame = screen.frame(1, None).unwrap();
+                assert_eq!(frame.evicted, 9000 - 4 - 4000);
+                screen.scroll(i32::MAX);
+                assert_eq!(screen.offset(), HISTORY_LIMIT);
+                // Another width and back.
+                screen.resize(Size(cols + 1, 5)).unwrap();
+                screen.resize(Size(cols, 5)).unwrap();
+                screen.advance(&b"\r\n34".repeat(5000));
+                assert_eq!(screen.frame(1, None).unwrap().history, HISTORY_LIMIT);
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrower_screen_keeps_a_full_history() {
+        for &engine in ENGINES {
+            for (wide, narrow) in [(80, 79), (80, 40), (80, 10), (120, 2), (400, 5)] {
+                let (mut screen, _) = engine.open(Size(wide, 24)).unwrap();
+                let line = |n: usize| format!("{n:04}{}\r\n", "x".repeat(usize::from(wide) - 4));
+                screen.advance((0..6000).map(line).collect::<String>().as_bytes());
+                screen.resize(Size(narrow, 24)).unwrap();
+                let history = screen.frame(1, None).unwrap().history;
+                assert_eq!(history, HISTORY_LIMIT, "{engine:?}: {wide} to {narrow}");
+                let text = screen.transcript().unwrap().lines;
+                let kept = HISTORY_LIMIT / usize::from(wide.div_ceil(narrow));
+                let last: String = text.iter().map(|(_, line)| &line[..]).collect();
+                let last = last.trim_end();
+                assert!(last.len() >= (kept - 1) * usize::from(wide));
+                for n in 6000 - kept.min(100) + 1..6000 {
+                    assert!(last.contains(line(n).trim_end()), "{engine:?}: {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_taller_screen_brings_rows_back_and_keeps_the_cursor() {
+        for &engine in ENGINES {
+            // Another width changes nothing here, because all rows are short.
+            for cols in [20, 30, 15] {
+                let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+                screen.advance(b"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\x1b[2;2r\x1b[?6h\x1b[2;3H");
+                for (rows, history, y) in [(6, 1, 3), (10, 0, 4)] {
+                    screen.resize(Size(cols, rows)).unwrap();
+                    let frame = screen.frame(1, None).unwrap();
+                    assert_eq!((frame.history, frame.cursor), (history, Some((2, y))));
+                }
+                assert_eq!(screen.look().text, "1\n2\n3\n4\n5\n6\n7");
+                screen.advance(b"!");
+                assert_eq!(screen.look().text, "1\n2\n3\n4\n5 !\n6\n7");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shorter_screen_keeps_the_prompt_and_cuts_a_menu_below_it() {
+        for &engine in ENGINES {
+            // The row of the prompt, and what stays on the screen of four rows.
+            for (y, rest, history) in [
+                (1, "one\n$ ls\nmenu 2\nmenu 3", 0),
+                (3, "one\n1\n2\n$ ls", 0),
+                (5, "2\n3\n4\n$ ls", 2),
+                (7, "4\n5\n6\n$ ls", 4),
+            ] {
+                let (mut screen, _) = engine.open(Size(20, 8)).unwrap();
+                screen.advance(b"one");
+                for i in 1..8 {
+                    let row = match i {
+                        i if i < y => i.to_string(),
+                        i if i == y => "$ ls".into(),
+                        _ => format!("\x1b[44mmenu {i}\x1b[K"),
+                    };
+                    screen.advance(format!("\r\n{row}").as_bytes());
+                }
+                screen.advance(format!("\x1b[{};5H", y + 1).as_bytes());
+                screen.resize(Size(20, 4)).unwrap();
+                let frame = screen.frame(1, None).unwrap();
+                assert_eq!(screen.look().text, rest, "{engine:?}");
+                assert_eq!(
+                    (frame.history, frame.cursor),
+                    (history, Some((4, y.min(3))))
+                );
+                screen.advance(b"!");
+                let frame = screen.frame(2, None).unwrap();
+                let ground = frame.lines[y.min(3) as usize].last().unwrap().3.0;
+                // The next text keeps its background.
+                assert_eq!(ground != frame.lines[0][0].3.0, y < 7, "{engine:?}");
+            }
+        }
     }
 
     #[test]
     fn scrolling_with_saturated_history_still_reuses_visible_rows() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(24, 4)).unwrap();
-        screen.advance(&vec![b'\n'; HISTORY_LIMIT + 4]);
-        screen.advance(b"one\r\ntwo\r\nthree\r\nfour");
-        let first = screen.frame(1, None).unwrap();
-        screen.advance(b"\r\nfive\r\nsix");
-        let next = screen.frame(2, None).unwrap();
-        assert_eq!(next.history, first.history);
-        let bytes = next.encode(Some(&first), true, false, false, None).unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(value["lines"][0], 2);
-        assert_eq!(value["lines"][1], 3);
-        assert_eq!(value["lines"][2][0][1], "five");
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(24, 4)).unwrap();
+            screen.advance(&vec![b'\n'; HISTORY_LIMIT + 4]);
+            screen.advance(b"one\r\ntwo\r\nthree\r\nfour");
+            let first = screen.frame(1, None).unwrap();
+            screen.advance(b"\r\nfive\r\nsix");
+            let next = screen.frame(2, None).unwrap();
+            assert_eq!(next.history, first.history);
+            let bytes = next.encode(Some(&first), true, false, false, None).unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(value["lines"][0], 2);
+            assert_eq!(value["lines"][1], 3);
+            assert_eq!(value["lines"][2][0][1], "five");
+        }
     }
 
     #[test]
     fn only_theme_clients_get_colour_sources_and_only_for_recolourable_slots() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
-        screen.advance(b"X\x1b[31mA\x1b[38;2;247;125;135mB\x1b[0;7mC\x1b[0;48;2;16;21;30m  ");
-        let f = screen.frame(1, None).unwrap();
-        let encode = |palette| {
-            serde_json::from_slice::<serde_json::Value>(
-                &f.encode(None, false, palette, false, None).unwrap(),
-            )
-            .unwrap()
-        };
-        let plain = encode(false);
-        assert_eq!(plain["lines"][0][0].as_array().unwrap().len(), 6);
-        let themed = encode(true);
-        let line = &themed["lines"][0];
-        assert_eq!(line[0][6], serde_json::json!([16, 17]));
-        assert_eq!(line[1][2], line[2][2]);
-        assert_eq!(line[1][6], serde_json::json!([1, 17]));
-        assert_eq!(line[2][6], serde_json::json!([null, 17]));
-        assert_eq!(line[3][6], serde_json::json!([17, 16]));
-        assert_eq!(line[4][1], "  ");
-        assert_eq!(line[4][6], serde_json::json!([16, null]));
-        screen.advance(b"\x1b]4;1;#f77d87\x07");
-        let f = screen.frame(2, None).unwrap();
-        assert_eq!(f.lines[0][1].2.1, None);
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 2)).unwrap();
+            screen.advance(b"X\x1b[31mA\x1b[38;2;247;125;135mB\x1b[0;7mC\x1b[0;48;2;16;21;30m  ");
+            let f = screen.frame(1, None).unwrap();
+            let encode = |palette| {
+                serde_json::from_slice::<serde_json::Value>(
+                    &f.encode(None, false, palette, false, None).unwrap(),
+                )
+                .unwrap()
+            };
+            let plain = encode(false);
+            assert_eq!(plain["lines"][0][0].as_array().unwrap().len(), 6);
+            let themed = encode(true);
+            let line = &themed["lines"][0];
+            assert_eq!(line[0][6], serde_json::json!([16, 17]));
+            assert_eq!(line[1][2], line[2][2]);
+            assert_eq!(line[1][6], serde_json::json!([1, 17]));
+            assert_eq!(line[2][6], serde_json::json!([null, 17]));
+            assert_eq!(line[3][6], serde_json::json!([17, 16]));
+            assert_eq!(line[4][1], "  ");
+            assert_eq!(line[4][6], serde_json::json!([16, null]));
+            screen.advance(b"\x1b]4;1;#f77d87\x07");
+            let f = screen.frame(2, None).unwrap();
+            assert_eq!(f.lines[0][1].2.1, None);
+        }
     }
 
     #[test]
     fn dim_placeholder_and_user_input_stay_distinct() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
-        screen.advance(b"\x1b[2mHint\x1b[22mHint");
-        let f = screen.frame(1, None).unwrap();
-        let runs = &f.lines[0];
-        assert_eq!(runs[0].1, runs[1].1);
-        assert_eq!(runs[0].4, 16);
-        assert_eq!(runs[1].4, 0);
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 2)).unwrap();
+            screen.advance(b"\x1b[2mHint\x1b[22mHint");
+            let f = screen.frame(1, None).unwrap();
+            let runs = &f.lines[0];
+            assert_eq!(runs[0].1, runs[1].1);
+            assert_eq!(runs[0].4, 16);
+            assert_eq!(runs[1].4, 0);
+        }
     }
 
     #[test]
@@ -1459,50 +1389,68 @@ mod tests {
     }
     #[test]
     fn a_character_cut_by_a_read_keeps_the_text_after_it() {
-        let data = "п д é中\n".as_bytes();
-        for split in 0..data.len() {
-            let (mut screen, _) = Engine::Alacritty.open(Size(12, 2)).unwrap();
-            screen.advance(&data[..split]);
-            screen.advance(&data[split..]);
-            let frame = screen.frame(1, None).unwrap();
-            let text: String = frame.lines[0].iter().map(|run| &*run.1).collect();
-            assert_eq!((text.as_str(), frame.cursor), ("п д é中", Some((7, 1))));
+        for &engine in ENGINES {
+            let data = "п д é中\n".as_bytes();
+            for split in 0..data.len() {
+                let (mut screen, _) = engine.open(Size(12, 2)).unwrap();
+                screen.advance(&data[..split]);
+                screen.advance(&data[split..]);
+                let frame = screen.frame(1, None).unwrap();
+                let text: String = frame.lines[0].iter().map(|run| &*run.1).collect();
+                assert_eq!((text.as_str(), frame.cursor), ("п д é中", Some((7, 1))));
+            }
         }
     }
 
     #[test]
     fn scrolling_below_fixed_rows_keeps_an_earlier_view() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(8, 4)).unwrap();
-        screen.advance(b"1\r\n2\r\n3\r\n4\r\n5\r\n6");
-        screen.scroll(1);
-        let view = screen.frame(1, None).unwrap().lines;
-        screen.advance(b"\x1b[2;4r\x1b[4;1H");
-        screen.advance(&b"\n".repeat(9000));
-        assert_eq!(screen.offset(), 1);
-        assert_eq!(screen.frame(1, None).unwrap().lines[0], view[0]);
-        screen.advance(b"\x1b[r\x1b[4;1H\n");
-        assert_eq!(screen.offset(), 2);
-        assert_eq!(screen.frame(1, None).unwrap().lines[0], view[0]);
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(8, 4)).unwrap();
+            screen.advance(b"1\r\n2\r\n3\r\n4\r\n5\r\n6");
+            screen.scroll(1);
+            let view = screen.frame(1, None).unwrap().lines;
+            screen.advance(b"\x1b[2;4r\x1b[4;1H");
+            screen.advance(&b"\n".repeat(9000));
+            assert_eq!(screen.offset(), 1);
+            assert_eq!(screen.frame(1, None).unwrap().lines[0], view[0]);
+            screen.advance(b"\x1b[r\x1b[4;1H\n");
+            assert_eq!(screen.offset(), 2);
+            assert_eq!(screen.frame(1, None).unwrap().lines[0], view[0]);
+        }
     }
 
     #[test]
     fn regional_indicators_pair_into_flags() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(12, 2)).unwrap();
-        screen.advance("\u{1f1e8}\u{1f1f3}\u{1f1fa}\u{1f1f8}\u{1f1ef}|".as_bytes());
-        let frame = screen.frame(1, None).unwrap();
-        let runs: Vec<_> = frame.lines[0]
-            .iter()
-            .map(|run| (run.0, run.1.as_str(), run.5))
-            .collect();
-        assert_eq!(
-            runs,
-            [
-                (0, "\u{1f1e8}\u{1f1f3}", 2),
-                (2, "\u{1f1fa}\u{1f1f8}", 2),
-                (4, "\u{1f1ef}", 1),
-                (5, "|", 1),
-            ]
-        );
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(12, 2)).unwrap();
+            screen.advance("\u{1f1e8}\u{1f1f3}\u{1f1fa}\u{1f1f8}\u{1f1ef}|".as_bytes());
+            let frame = screen.frame(1, None).unwrap();
+            let runs: Vec<_> = frame.lines[0]
+                .iter()
+                .map(|run| (run.0, run.1.as_str(), run.5))
+                .collect();
+            assert_eq!(
+                runs,
+                [
+                    (0, "\u{1f1e8}\u{1f1f3}", 2),
+                    (2, "\u{1f1fa}\u{1f1f8}", 2),
+                    (4, "\u{1f1ef}", 1),
+                    (5, "|", 1),
+                ]
+            );
+        }
+    }
+
+    #[cfg(feature = "ghostty")]
+    #[test]
+    fn whole_clusters_take_two_columns_in_mode_2027() {
+        let (mut screen, _) = Engine::Ghostty.open(Size(12, 2)).unwrap();
+        for mode in ["", "\x1b[?2027h"] {
+            let text = format!("\x1bc{mode}\u{1f1e8}\u{1f1f3}\x1b[2b|\u{1f1fa}");
+            screen.advance(text.as_bytes());
+            let line = &screen.frame(1, None).unwrap().lines[0];
+            assert_eq!((line[0].1.as_str(), line[0].5), ("\u{1f1e8}\u{1f1f3}", 2));
+        }
     }
 
     #[test]
@@ -1520,91 +1468,107 @@ mod tests {
     }
     #[test]
     fn pixel_mouse_replaces_the_other_encodings_and_answers_queries() {
-        let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
-        let mut read = |bytes: &[u8]| {
-            screen.advance(bytes);
-            let modes = screen.frame(1, None).unwrap().modes;
-            let encodings = ["utf8_mouse", "sgr_mouse", "sgr_pixels"];
-            encodings
-                .into_iter()
-                .filter(|m| modes.contains(m))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(read(b"\x1b[?1003;1006;1016h"), ["sgr_pixels"]);
-        assert_eq!(read(b"\x1b[?1016$p\x1b[?1006$p"), ["sgr_pixels"]);
-        assert_eq!(read(b"\x1b[?1006l\x1b[?25l"), ["sgr_pixels"]);
-        assert_eq!(read(b"\x1b[?1006h\x1b[?1016$p"), ["sgr_mouse"]);
-        assert_eq!(read(b"\x1b[?1016l"), ["sgr_mouse"]);
-        assert_eq!(read(b"\x1b[?1016h\x1b[?1005h"), ["utf8_mouse"]);
-        assert_eq!(read(b"\x1b[?1016h\x1b[?1016l"), [""; 0]);
-        assert_eq!(read(b"\x1b[?1016;1006h"), ["sgr_mouse"]);
-        assert_eq!(read(b"\x1b[?1016h\x1bc"), [""; 0]);
-        // Programs divide the size in pixels by the cells of the grid.
-        read(b"\x1b[14t");
-        assert_eq!(
-            replies.queue.borrow_mut().make_contiguous(),
-            b"\x1b[?1016;1$y\x1b[?1006;2$y\x1b[?1016;2$y\x1b[4;76;180t"
-        );
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 4)).unwrap();
+            let mut read = |bytes: &[u8]| {
+                screen.advance(bytes);
+                let modes = screen.frame(1, None).unwrap().modes;
+                let encodings = ["utf8_mouse", "sgr_mouse", "sgr_pixels"];
+                encodings
+                    .into_iter()
+                    .filter(|m| modes.contains(m))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(read(b"\x1b[?1003;1006;1016h"), ["sgr_pixels"]);
+            assert_eq!(read(b"\x1b[?1016$p\x1b[?1006$p"), ["sgr_pixels"]);
+            assert_eq!(read(b"\x1b[?1006l\x1b[?25l"), ["sgr_pixels"]);
+            assert_eq!(read(b"\x1b[?1006h\x1b[?1016$p"), ["sgr_mouse"]);
+            assert_eq!(read(b"\x1b[?1016l"), ["sgr_mouse"]);
+            assert_eq!(read(b"\x1b[?1016h\x1b[?1005h"), ["utf8_mouse"]);
+            assert_eq!(read(b"\x1b[?1016h\x1b[?1016l"), [""; 0]);
+            assert_eq!(read(b"\x1b[?1016;1006h"), ["sgr_mouse"]);
+            assert_eq!(read(b"\x1b[?1016h\x1bc"), [""; 0]);
+            // Programs divide the size in pixels by the cells of the grid.
+            read(b"\x1b[14t");
+            assert_eq!(
+                replies.queue.borrow_mut().make_contiguous(),
+                b"\x1b[?1016;1$y\x1b[?1006;2$y\x1b[?1016;2$y\x1b[4;76;180t"
+            );
+        }
     }
 
     #[test]
     fn terminal_mouse_encoding_and_cursor_blink_follow_private_modes_and_reset() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
-        let mut read = |s: &[u8]| {
-            screen.advance(s);
-            screen.frame(1, None).unwrap().modes
-        };
-        let modes = read(b"\x1b[?1002h\x1b[?1005h\x1b[5 q");
-        for mode in ["mouse_drag", "utf8_mouse", "cursor_beam", "cursor_blink"] {
-            assert!(modes.contains(&mode));
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 2)).unwrap();
+            let mut read = |s: &[u8]| {
+                screen.advance(s);
+                screen.frame(1, None).unwrap().modes
+            };
+            let modes = read(b"\x1b[?1002h\x1b[?1005h\x1b[5 q");
+            for mode in ["mouse_drag", "utf8_mouse", "cursor_beam", "cursor_blink"] {
+                assert!(modes.contains(&mode));
+            }
+            let modes = read(b"\x1b[?1006h\x1b[?12l");
+            assert!(modes.contains(&"sgr_mouse"));
+            assert!(modes.contains(&"cursor_beam"));
+            assert!(!modes.contains(&"utf8_mouse"));
+            assert!(!modes.contains(&"cursor_blink"));
+            assert!(read(b"\x1b[?12h").contains(&"cursor_blink"));
+            let modes = read(b"\x1bc");
+            assert!(!modes.contains(&"cursor_blink"));
+            assert!(!modes.contains(&"sgr_mouse"));
         }
-        let modes = read(b"\x1b[?1006h\x1b[?12l");
-        assert!(modes.contains(&"sgr_mouse"));
-        assert!(modes.contains(&"cursor_beam"));
-        assert!(!modes.contains(&"utf8_mouse"));
-        assert!(!modes.contains(&"cursor_blink"));
-        assert!(read(b"\x1b[?12h").contains(&"cursor_blink"));
-        let modes = read(b"\x1bc");
-        assert!(!modes.contains(&"cursor_blink"));
-        assert!(!modes.contains(&"sgr_mouse"));
     }
 
     #[test]
     fn sgr_underline_variants_split_runs_without_losing_other_styles() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
-        screen.advance(b"\x1b[1;4mA\x1b[4:2mB\x1b[4:3mC\x1b[4:4mD\x1b[4:5mE\x1b[24mF\x1b[m");
-        let frame = screen.frame(1, None).unwrap();
-        let runs = frame.lines[0]
-            .iter()
-            .map(|r| (r.1.as_str(), r.4))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            runs,
-            [
-                ("A", 5),
-                ("B", 37),
-                ("C", 69),
-                ("D", 101),
-                ("E", 133),
-                ("F", 1)
-            ]
-        );
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 2)).unwrap();
+            screen.advance(b"\x1b[1;4mA\x1b[4:2mB\x1b[4:3mC\x1b[4:4mD\x1b[4:5mE\x1b[24mF\x1b[m");
+            let frame = screen.frame(1, None).unwrap();
+            let runs = frame.lines[0]
+                .iter()
+                .map(|r| (r.1.as_str(), r.4))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                runs,
+                [
+                    ("A", 5),
+                    ("B", 37),
+                    ("C", 69),
+                    ("D", 101),
+                    ("E", 133),
+                    ("F", 1)
+                ]
+            );
+        }
     }
 
     #[test]
     fn cursor_shape_follows_the_program_and_resets_to_the_default() {
-        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
-        let defaults = screen.frame(0, None).unwrap().modes;
-        for (id, mode) in [
-            (2, "cursor_block"),
-            (3, "cursor_underline"),
-            (6, "cursor_beam"),
-        ] {
-            screen.advance(format!("\x1b[{id} q").as_bytes());
-            assert!(screen.frame(1, None).unwrap().modes.contains(&mode));
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 2)).unwrap();
+            let defaults = screen.frame(0, None).unwrap().modes;
+            for (id, mode) in [
+                (2, "cursor_block"),
+                (3, "cursor_underline"),
+                (6, "cursor_beam"),
+            ] {
+                screen.advance(format!("\x1b[{id} q").as_bytes());
+                assert!(screen.frame(1, None).unwrap().modes.contains(&mode));
+            }
+            for (id, mode) in [
+                (0, "cursor_block"),
+                (1, "cursor_beam"),
+                (2, "cursor_underline"),
+            ] {
+                screen.advance(format!("\x1b]50;CursorShape={id}\x07").as_bytes());
+                assert!(screen.frame(1, None).unwrap().modes.contains(&mode));
+            }
+            screen.advance(b"\x1b[0 q");
+            assert_eq!(screen.frame(1, None).unwrap().modes, defaults);
         }
-        screen.advance(b"\x1b[0 q");
-        assert_eq!(screen.frame(1, None).unwrap().modes, defaults);
     }
 
     #[test]
@@ -1620,20 +1584,22 @@ mod tests {
 
     #[test]
     fn history_joins_soft_wraps_and_never_moves_the_view_or_reveals_hidden_text() {
-        let (mut s, _) = Engine::Alacritty.open(Size(6, 2)).unwrap();
-        s.advance("abcde中e\u{301}f\r\n\x1b[8msecret\x1b[0m\r\nbottom".as_bytes());
-        let before = s.frame(1, None).unwrap();
-        let history = s.transcript().unwrap();
-        assert_eq!(history.wraps, [(0, 5)]);
-        assert_eq!(
-            history.lines,
-            [
-                (2, "abcde中e\u{301}f".into()),
-                (0, String::new()),
-                (0, "bottom".into())
-            ]
-        );
-        assert_eq!(before, s.frame(1, None).unwrap());
+        for &engine in ENGINES {
+            let (mut s, _) = engine.open(Size(6, 2)).unwrap();
+            s.advance("abcde中e\u{301}f\r\n\x1b[8msecret\x1b[0m\r\nbottom".as_bytes());
+            let before = s.frame(1, None).unwrap();
+            let history = s.transcript().unwrap();
+            assert_eq!(history.wraps, [(0, 5)]);
+            assert_eq!(
+                history.lines,
+                [
+                    (2, "abcde中e\u{301}f".into()),
+                    (0, String::new()),
+                    (0, "bottom".into())
+                ]
+            );
+            assert_eq!(before, s.frame(1, None).unwrap());
+        }
     }
 
     #[test]

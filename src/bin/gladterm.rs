@@ -57,7 +57,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   Local launches start the service when needed. --socket disables auto-start.
   /FILE ...             Open files or a folder by their absolute paths, like gladterm edit
   --version, -V         Print the GladTerm version
-  serve [--engine alacritty|ghostty]
+  serve [--engine libghostty|alacritty]
   mobile [--control]    SSH forced command for the phone app. Read only by default.
   stop                  Stop the local service only when no sessions remain
   list [--details|--json]
@@ -195,7 +195,7 @@ fn unknown(args: &[String]) -> Failure {
         "stop" | "join" | "-h" | "--help" => &[],
         "list" => &["--details", "--json"],
         "mobile" => &["--control"],
-        "serve" => &["--engine", "alacritty", "ghostty"],
+        "serve" => &["--engine", "libghostty", "alacritty"],
         "share" => &["--pipe"],
         "close" if rest.is_empty() => {
             return Failure::usage("gladterm close needs a session number. See gladterm list.");
@@ -823,26 +823,20 @@ fn run(args: &[String]) -> Result<()> {
             Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())
         }
         ("serve", []) | ("serve", [_, _]) => {
-            let engine = match rest {
-                [] => "alacritty",
-                [opt, name]
-                    if opt == "--engine" && matches!(name.as_str(), "alacritty" | "ghostty") =>
-                {
-                    name
-                }
-                _ => {
-                    return Err(Failure::usage(
-                        "Use serve --engine alacritty or serve --engine ghostty",
-                    )
-                    .into());
-                }
-            };
+            if let [opt, name] = rest
+                && !(opt == "--engine" && matches!(name.as_str(), "libghostty" | "alacritty"))
+            {
+                return Err(Failure::usage(
+                    "Use serve --engine libghostty or serve --engine alacritty",
+                )
+                .into());
+            }
             check_volume(bin)?;
             if local {
                 private_dir(&runtime)?;
             }
             let mut service = Command::new(bin.join(program_name("gladtermd")));
-            service.args(["--engine", engine]).arg(socket);
+            service.args(rest).arg(socket);
             Err(exec(&mut service).into())
         }
         ("stop", []) if !local => {

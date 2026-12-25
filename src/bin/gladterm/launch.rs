@@ -226,6 +226,10 @@ impl<'a> Launch<'a> {
 
     fn request(&self, bin: &Path, local: bool) -> Result<Value> {
         let mut request = json!({"op":"spawn", "cols":100, "rows":40});
+        let config = crate::plugin_paths::config_dir().ok();
+        if let Some(name) = config.and_then(|dir| gladterm_control::terminal_engine(&dir)) {
+            request["engine"] = json!(name);
+        }
         let mut argv = Vec::new();
         if let Some(name) = self.workspace {
             request["workspace"] = json!(name);

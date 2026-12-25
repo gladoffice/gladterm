@@ -111,6 +111,9 @@ def collect(output, target):
         groups[path.read_text().strip()].append(
             f"Launcher and file artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"
         )
+    groups[(ROOT / "licenses/libghostty-vt.txt").read_text().strip()].append(
+        "Terminal engine: libghostty-vt and what it links (see NOTICE.md)"
+    )
     groups[(ROOT / "licenses/Ghostty-MIT.txt").read_text().strip()].append(
         "Order of the Git branch symbols: native-ui/src/grid/blocks.rs (see NOTICE.md)"
     )

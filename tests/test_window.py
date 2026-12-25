@@ -45,7 +45,7 @@ class WindowTests(unittest.TestCase):
             [
                 ROOT / "target/release/gladtermd",
                 "--engine",
-                os.getenv("GLADTERM_ENGINE", "alacritty"),
+                os.getenv("GLADTERM_ENGINE", "libghostty"),
                 path,
             ],
             cwd=home,

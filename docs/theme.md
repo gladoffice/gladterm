@@ -159,6 +159,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "cursor_shape": "solid_block",
   "always_blink": false,
   "minimum_contrast": "4.5",
+  "terminal_engine": "libghostty",
   "right_click_copy_paste": false,
   "ctrl_v_paste": false,
   "ctrl_c_copy": false,
@@ -272,7 +273,7 @@ Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, a
 
 ### Limits of older services
 
-Older services and the experimental Ghostty backend may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the default Alacritty backend on the host. You can change colors without ending active sessions.
+Older services may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the service on the host. You can change colors without ending active sessions.
 
 From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell, a sample Chat adapter and a keyboard-only pass on an isolated X11 display with a temporary home directory.
 

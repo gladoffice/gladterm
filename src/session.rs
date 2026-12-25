@@ -5,8 +5,7 @@ use crate::{
     process::CANONICAL_LINE,
     pty::{self, Child, Inline, Master, Pty},
     screen::{
-        Alacritty, Change, Colors, Engine, Frame, MAX_PENDING, Replies, Screen, Size,
-        notices::Notice,
+        Change, Colors, Engine, Frame, MAX_PENDING, Replies, Screen, Size, View, notices::Notice,
     },
 };
 use gladterm_control::{commands::Failure, file, program_name};
@@ -210,6 +209,7 @@ pub struct Session {
     pub pid: u32,
     pub cwd: Option<PathBuf>,
     pub workspace: Option<String>,
+    pub engine: Engine,
     pub name: RefCell<Option<String>>,
     pub events: RefCell<Option<Events>>,
     controller: RefCell<Weak<Client>>,
@@ -255,9 +255,9 @@ impl Session {
         let events = feed
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
-        let token = match screen.programs() {
-            Some(_) if crate::agents::may_report(&argv) => crate::resume::token()?,
-            _ => None,
+        let token = match crate::agents::may_report(&argv) {
+            true => crate::resume::token()?,
+            false => None,
         };
         let (pty, mut child) = open(
             size,
@@ -268,13 +268,14 @@ impl Session {
             token.as_deref(),
         )?;
         let pty = Rc::new(pty);
-        if let (Some(programs), Some(token)) = (screen.programs(), token) {
-            programs.open(token, child.id().unwrap());
+        if let Some(token) = token {
+            screen.programs().open(token, child.id().unwrap());
         }
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
             cwd,
             workspace,
+            engine,
             name: RefCell::default(),
             events: RefCell::new(events),
             controller: RefCell::default(),
@@ -363,7 +364,7 @@ impl Session {
         if self.exit.borrow().is_some() {
             return None;
         }
-        self.screen.borrow_mut().programs()?.current()
+        self.screen.borrow_mut().programs().current()
     }
 
     /// Tell the listeners of `gladterm events`. `data` runs only if there are any.
@@ -544,9 +545,7 @@ impl Session {
         let changes = {
             let mut screen = self.screen.borrow_mut();
             draw(&mut **screen);
-            if let Some(vt) = screen.text() {
-                vt.scheme_followed_by(|| self.foreground_group())
-            }
+            screen.scheme_followed_by(&|| self.foreground_group());
             screen.take_changes()
         };
         for change in changes {
@@ -570,10 +569,10 @@ impl Session {
         let listens = self.notices.get().is_some_and(|all| all.include(owner));
         if listens && self.tell_windows("notice", || serde_json::json!(notice)) {
             let group = self.foreground_group();
-            let _ = self.state(|vt| vt.notice_from(number, group));
+            self.state(|vt| vt.notice_from(number, group));
             return;
         }
-        let _ = self.state(Alacritty::alert);
+        self.state(|vt| vt.alert());
         let _ = self.answer_notice(number, false);
     }
 
@@ -594,14 +593,14 @@ impl Session {
     /// program, so nobody gets it. An interactive shell would read it as typed
     /// text at its prompt.
     pub fn answer_notice(&self, number: u64, opened: bool) -> io::Result<()> {
-        let answer = self.state(|vt| vt.answer_notice(number, opened))?;
+        let answer = self.state(|vt| vt.answer_notice(number, opened));
         let Some((group, report)) = answer else {
             return Ok(());
         };
         if self.hung_up.get()
             || self.exit.borrow().is_some()
             || group.is_some_and(|group| Some(group) != self.foreground_group())
-            || self.state(|vt| vt.runs_command())? == Some(false)
+            || self.state(|vt| vt.runs_command()) == Some(false)
             || self
                 .foreground()
                 .is_some_and(|f| crate::process::is_interactive_shell(f.group, &f.program))
@@ -759,7 +758,7 @@ impl Session {
         if self.behind() {
             return None;
         }
-        let mut look = self.screen.borrow().look()?;
+        let mut look = self.screen.borrow().look();
         look.seq = self.seq.get();
         Some(look)
     }
@@ -878,18 +877,16 @@ impl Session {
 
     /// Numbered rows and marked commands of the whole screen. After `settled`
     /// it always is.
-    pub fn text<T>(&self, read: impl FnOnce(&mut Alacritty) -> T) -> io::Result<T> {
+    pub fn text<T>(&self, read: impl FnOnce(&mut View) -> T) -> io::Result<T> {
         if self.behind() {
             return Err(io::Error::other("Screen update in progress. Try again."));
         }
-        self.state(read)
+        Ok(self.state(read))
     }
 
     /// The same for what does not depend on the text.
-    fn state<T>(&self, read: impl FnOnce(&mut Alacritty) -> T) -> io::Result<T> {
-        self.screen.borrow_mut().text().map(read).ok_or_else(|| {
-            io::Error::other("Reading text needs the Alacritty backend of the service.")
-        })
+    fn state<T>(&self, read: impl FnOnce(&mut View) -> T) -> T {
+        read(&mut self.screen.borrow_mut().text())
     }
 
     pub fn size(&self) -> Size {
@@ -1116,12 +1113,14 @@ impl Session {
         if self.hung_up.get() || self.exit.borrow().is_some() {
             return;
         }
-        if let Ok(Some(notice)) = self.state(|vt| vt.scheme_notice(|| self.foreground_group()))
+        let group = || self.foreground_group();
+        let notice = self.screen.borrow().scheme_notice(&group);
+        if let Some(notice) = notice
             && self.reads_keys_itself()
             && let Ok(pty) = self.master()
             && self.write_pty(&pty, notice).is_ok()
         {
-            let _ = self.state(Alacritty::scheme_told);
+            self.screen.borrow_mut().scheme_told()
         }
     }
 
@@ -1202,7 +1201,7 @@ termios.tcsetattr(0, termios.TCSANOW, old)
                 argv,
                 None,
                 None,
-                Engine::Alacritty,
+                Engine::default(),
                 None,
                 launch,
             )

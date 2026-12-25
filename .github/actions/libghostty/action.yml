@@ -1,0 +1,43 @@
+name: Build libghostty-vt
+description: Build the terminal engine for a Rust target, or take it from the cache.
+inputs:
+  target:
+    description: Rust target, by default the runner
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Name the target
+      id: target
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        echo "name=${TARGET:-$(rustc -vV | sed -n 's/^host: //p')}" >> "$GITHUB_OUTPUT"
+
+    # Like the Rust cache, only for branches. A release builds everything.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref_type == 'branch'
+      id: cache
+      with:
+        path: target/vt/${{ steps.target.outputs.name }}
+        key: libghostty-${{ runner.os }}-${{ steps.target.outputs.name }}-${{ hashFiles('scripts/build_ghostty.py') }}
+
+    - name: Build libghostty-vt
+      shell: bash
+      env:
+        PYTHONUTF8: 1
+        TARGET: ${{ steps.target.outputs.name }}
+      run: |
+        python=python3
+        if [[ $RUNNER_OS == Windows ]]; then python=python; fi
+        "$python" scripts/build_ghostty.py "$TARGET"
+
+    # Now, because the Rust cache removes this folder at the end of the job.
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref_type == 'branch' && steps.cache.outputs.cache-hit != 'true'
+      # Two jobs can build the same library. The first one saves it.
+      continue-on-error: true
+      with:
+        path: target/vt/${{ steps.target.outputs.name }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}

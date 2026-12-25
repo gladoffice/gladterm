@@ -3,14 +3,17 @@ on:
   push:
     branches: [main, 'feature/win-*', integrate/beta]
     paths:
+      - .github/actions/libghostty/**
       - .github/actions/windows-rights/**
       - .github/workflows/windows.yml
       - Cargo.*
       - build.rs
       - control/**
+      - native/**
       - native-ui/**
       - pair/**
       - plugins/**
+      - scripts/build_ghostty.py
       - scripts/version.py
       - shared/**
       - shell/**
@@ -57,12 +60,14 @@ jobs:
             control
             pair
           cache-on-failure: true
+      - uses: ./.github/actions/libghostty
       - name: Check the code
         if: matrix.check == 'clippy'
         run: |
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          for package in . control pair; do
+          cargo clippy --locked --features ghostty --all-targets --keep-going -- -D warnings
+          for package in control pair; do
             cargo clippy --locked --manifest-path "$package/Cargo.toml" --all-targets --keep-going -- -D warnings
           done
           exit "${failed:-0}"
@@ -71,13 +76,14 @@ jobs:
         run: |
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          for package in . control pair; do
+          cargo test --locked --features ghostty --no-fail-fast
+          for package in control pair; do
             cargo test --locked --manifest-path "$package/Cargo.toml" --no-fail-fast
           done
           exit "${failed:-0}"
       - name: Use real consoles
         if: matrix.check == 'consoles'
-        run: cargo build --release --locked && python tests/windows/test_service.py
+        run: cargo build --release --locked --features ghostty && python tests/windows/test_service.py
 
   desktop:
     strategy:
@@ -97,7 +103,7 @@ jobs:
         id: programs
         with:
           path: target/programs
-          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native-ui/**', 'pair/**', 'plugins/**', 'shared/**', 'shell/**', 'vendor/**') }}
+          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'pair/**', 'plugins/**', 'scripts/build_ghostty.py', 'shared/**', 'shell/**', 'vendor/**') }}
       - if: steps.programs.outputs.cache-hit != 'true'
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
       - if: steps.programs.outputs.cache-hit != 'true'
@@ -107,10 +113,12 @@ jobs:
             .
             native-ui
           cache-on-failure: true
+      - if: steps.programs.outputs.cache-hit != 'true'
+        uses: ./.github/actions/libghostty
       - name: Build the programs
         if: steps.programs.outputs.cache-hit != 'true'
         run: |
-          cargo build --release --locked
+          cargo build --release --locked --features ghostty
           cargo build --release --locked --manifest-path native-ui/Cargo.toml
           mkdir -p target/programs
           cp target/release/glad*.exe native-ui/target/release/glad*.exe target/programs

@@ -15,7 +15,7 @@ use crate::{
         settings_window::{self, SettingsWindow},
     },
     theme::{
-        Appearance, ClosePolicy, CursorShape, MinimumContrast, Preferences,
+        Appearance, ClosePolicy, CursorShape, MinimumContrast, Preferences, TerminalEngine,
         file_icons::Library as Icons,
         library::{FOLLOW, Layer, Library},
     },
@@ -168,6 +168,7 @@ impl Saved {
             Control::Cjk => ("choice", names(&Cjk::ALL)),
             Control::CursorShape => ("choice", names(&CursorShape::ALL)),
             Control::MinimumContrast => ("choice", names(&MinimumContrast::ALL)),
+            Control::TerminalEngine => ("choice", names(&TerminalEngine::ALL)),
             Control::AgentLayout
             | Control::AgentRead
             | Control::AgentInput

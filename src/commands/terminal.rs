@@ -5,7 +5,7 @@ use crate::{
     Server, activity,
     input::{self, Event, Key, Modes},
     process,
-    screen::{Alacritty, At, Range, Size, Text},
+    screen::{At, Range, Size, Text, View},
     session::{Foreground, Session, soon},
     valid_label,
 };
@@ -288,7 +288,7 @@ struct Limit {
 }
 
 /// Collect the lines of a range. `gap` says that the caller missed rows.
-fn collect(session: u64, vt: &mut Alacritty, mut range: Range, limit: Limit, gap: bool) -> Output {
+fn collect(session: u64, vt: &mut View, mut range: Range, limit: Limit, gap: bool) -> Output {
     let place = vt.place();
     if range.from.0 < place.first {
         range.from = (place.first, 0);
@@ -351,7 +351,7 @@ fn collect(session: u64, vt: &mut Alacritty, mut range: Range, limit: Limit, gap
 impl Ended {
     /// The output of a command, by its marks or everything after `position`.
     fn output(&self, id: u64, session: &Session, position: u64, lines: Option<usize>) -> Output {
-        let read = |vt: &mut Alacritty| {
+        let read = |vt: &mut View| {
             let (from, to, gap) = match self.output {
                 Some((from, to)) if from.0 != 0 && to.0 != 0 => {
                     (from, to, from.0 < vt.place().first)
@@ -1049,8 +1049,12 @@ impl Server {
                 // Nobody gives up on this command, and a network folder can
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
+                // Commands name no engine, so read the settings here.
+                let config = crate::startup::config_dir();
+                let chosen = config.and_then(|dir| gladterm_control::terminal_engine(&dir));
+                let engine = self.engine(chosen.as_deref());
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, size, None, deadline)
+                    .spawn(argv, cwd, workspace, (size, engine), None, deadline)
                     .await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
@@ -1317,6 +1321,7 @@ impl Server {
             controlled: summary.controlled,
             directory: summary.directory,
             current_directory: current,
+            engine: session.engine.name().into(),
             cols,
             rows,
             cursor_row: place.map(|p| p.cursor.0),

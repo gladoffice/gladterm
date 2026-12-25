@@ -31,6 +31,7 @@ Until step 4, these features do not work or are incomplete: new pictures and not
 ### What behaves differently
 
 - **Colors.** The default color scheme is Graphite Gray instead of Classic Black. You see it if you never saved Settings. To return, choose **Classic Black** in **Settings → Appearance**.
+- **Terminal engine.** New sessions use [libghostty](vt.md) instead of Alacritty to interpret the output of programs. In our tests it needed about half the memory. If a program looks wrong, choose **Alacritty** in **Settings → Terminal → Terminal engine** and open a new session. Running sessions keep their engine.
 - **Keys.** **Ctrl+Shift+N** opens a window, **Ctrl+Alt+Shift+T** reopens a tab, **Ctrl+Alt+Shift+N** and **Ctrl+Alt+Shift+P** open the **+** and **New pane** menus, **Ctrl+Alt+G** goes to the question of an agent, and **Ctrl+Alt+J** goes to the buttons. Programs in a terminal no longer receive these keys. Change them in [Keyboard shortcuts](guide/configuration.md#keyboard-shortcuts).
 - **Agents in the + menu.** A click on Antigravity, OpenCode and other recognized agents starts their terminal program instead of a conversation over ACP. OpenCode, and Antigravity on Linux, show that same conversation in Chat. Right-click for ACP.
 - **Removed launchers.** The **JSON**, **SDK** and **RPC** buttons and the commands `gladterm run claude --headless`, `gladterm run claude --sdk` and `gladterm run codex --headless` are gone. Start Claude Code or Codex and press **F6** for Chat.

@@ -305,9 +305,9 @@ GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/ag
 native-ui/tests/run.sh native-ui/tests/remote_agents.py codex "$(command -v codex)"  # Or claude. Also needs the OpenSSH fixture
 native-ui/tests/run.sh native-ui/tests/pair.py  # Needs zbarimg and a private IPv4 LAN. See docs/remote.md
 native-ui/tests/run.sh native-ui/tests/ime_wayland.py  # Needs Sway, Fcitx5 and Rime. See docs/ime.md
-# Build a Ghostty-enabled service as described in docs/vt.md.
-GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
-GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh native-ui/tests/workspace.py --scale
+# Build a service with libghostty as described in docs/vt.md.
+native-ui/tests/run.sh native-ui/tests/tabs.py --scale
+taskset -c 0,2,4,6 native-ui/tests/run.sh native-ui/tests/workspace.py --scale
 ./native-ui/build.sh --example shape_cache
 native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/examples/shape_cache","shape_cache")'
 ```

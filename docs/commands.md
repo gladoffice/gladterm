@@ -1565,7 +1565,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: session, instance, pid, program, agent, state, name, title, workspace, controlled, directory, current_directory, cols, rows, cursor_row, cursor_col, first_row, screen_row, last_row, scrolled, alternate, shell, last_exit_code, ended
+JSON fields: session, instance, pid, program, agent, state, name, title, workspace, controlled, directory, current_directory, engine, cols, rows, cursor_row, cursor_col, first_row, screen_row, last_row, scrolled, alternate, shell, last_exit_code, ended
 
 Permission: layout
 ```
@@ -1584,6 +1584,7 @@ Permission: layout
 | `controlled` | Whether a window or another client controls the terminal |
 | `directory` | Folder in which the session started |
 | `current_directory` | Folder of the shell now |
+| `engine` | Engine that interprets the output, `libghostty` or `alacritty` |
 | `cols` | Columns |
 | `rows` | Rows of the screen |
 | `cursor_row` | Row number of the cursor |

@@ -220,7 +220,7 @@ export const sections = [
       [
         'vt',
         'Terminal engine',
-        'Review early terminal engine benchmarks and the trade-offs between Alacritty and libghostty-vt for multiple interactive sessions.',
+        'Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.',
       ],
       [
         'conclusions',

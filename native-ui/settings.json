@@ -45,7 +45,7 @@
       "rows": [
         { "items": ["right_click_copy_paste", "ctrl_v_paste", "ctrl_c_copy"], "wrap": true },
         { "items": ["wheel_lines"], "top": 8 },
-        { "items": ["cursor_shape"], "top": 8 },
+        { "items": ["cursor_shape", "terminal_engine"], "wrap": true, "top": 8 },
         { "items": ["always_blink", "minimum_contrast"], "wrap": true, "top": 8 },
         { "items": ["program_copy", "shell_marks"], "wrap": true, "top": 8 },
         { "divider": true, "top": 10 },
@@ -148,6 +148,11 @@
       "title": "Minimum contrast", "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
       "type": "choice", "value": "minimum_contrast", "options": ["Off", "3", "4.5", "7"],
       "keywords": "readable legible gray dim faint text color wcag accessibility light background 对比度 可读 灰色 文字 颜色 无障碍"
+    },
+    "terminal_engine": {
+      "title": "Terminal engine", "description": "Choose which engine interprets the output of programs. New sessions use it. Running sessions keep theirs.",
+      "type": "choice", "value": "terminal_engine", "options": ["libghostty", "Alacritty"],
+      "keywords": "ghostty libghostty-vt emulator parser vt 终端引擎 内核 解析 仿真"
     },
     "close_tab": {
       "title": "When closing a tab or pane", "description": "Choose whether to detach or end running sessions when closing a tab or pane.",

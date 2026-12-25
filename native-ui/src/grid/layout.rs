@@ -34,8 +34,8 @@ pub(super) fn snap(area: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 }
 
 /// Pictures of the symbols with many parts, by character, size in device
-/// pixels and size of a cell before rounding. The atlas of the window keeps the rasterized ones, like
-/// glyphs, and asks for the source when it has none.
+/// pixels and size of a cell before rounding. The atlas of the window keeps the
+/// rasterized ones, like glyphs, and asks for the source when it has none.
 #[derive(Default)]
 struct Pictures(RefCell<HashMap<PictureKey, Picture>>);
 type PictureKey = (char, [i32; 2], [u32; 2]);

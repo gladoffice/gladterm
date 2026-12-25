@@ -275,12 +275,12 @@ GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧
 
 ### 手动运行服务
 
-需要查看日志或设置专用环境时，在独立终端运行`./gladterm serve`。默认引擎为Alacritty。要试用libghostty-vt 1.1.0，请先查看[引擎环境要求](docs/vt.md)，再改用以下命令。
+需要查看日志或设置专用环境时，在独立终端运行`./gladterm serve`。安装包内含libghostty和Alacritty两个终端引擎，可在设置的**终端引擎**中为新会话选择。直接执行`cargo build`只包含Alacritty。要加入libghostty，请先查看[环境要求](docs/vt.md#build-for-other-targets)，再执行以下命令。
 
 ```sh
-scripts/build-ghostty.sh
+scripts/build_ghostty.py
 cargo build --release --locked --features ghostty
-./gladterm serve --engine ghostty
+./gladterm serve
 ```
 
 保持服务运行，在另一个终端执行`./gladterm`。GPUI网格随窗口缩放。可选的GTK对照客户端使用固定的初始网格，只显示一个会话。安装`python3-gi`、`python3-gi-cairo`和`gir1.2-gtk-3.0`后，可给`open`或`attach`加上`--ui gtk`。

@@ -2,9 +2,13 @@
 //! cause a host file or shared memory read. Nothing here decodes pixels: the
 //! window does that on the thread that reads its frames.
 mod animation;
-pub(super) mod cells;
+pub(crate) mod cells;
 
-use super::{Alacritty, Column, Dimensions, Glyph, Handler, Line, M, Size, protocol::STEP};
+use super::{
+    Emulator, Size,
+    protocol::STEP,
+    vt::{Strip, Vt},
+};
 use crate::{
     sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
     terminal::{self, Placement, SIXEL, Terminal, View},
@@ -333,7 +337,7 @@ impl Graphics {
         !self.shown.is_empty()
     }
 
-    fn has_sixel(&self) -> bool {
+    pub fn has_sixel(&self) -> bool {
         self.files.iter().any(|f| f.format == SIXEL)
     }
 
@@ -586,7 +590,7 @@ impl Graphics {
     }
 }
 
-impl Alacritty {
+impl<V: Vt> Emulator<V> {
     /// Drop SIXEL pictures that no cell shows any more. This reads the whole
     /// history, so do it only for an idle terminal or to make room.
     pub(super) fn sweep(&mut self) -> bool {
@@ -597,21 +601,21 @@ impl Alacritty {
         {
             self.graphics.searches += 1;
         }
-        let alt = self.vt.mode().contains(M::ALT_SCREEN);
-        let grid = self.vt.grid();
+        let alt = self.vt.alternate();
         let mut found: Vec<u32> = Vec::new();
-        for y in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
-            for cell in &grid[Line(y)][..] {
-                if cells::is_picture(cell.c)
-                    && let Some(mark) = cells::read(cell, None).filter(|mark| mark.sixel)
-                    && !found.contains(&mark.id)
+        let lines = -(self.vt.history() as i32)..self.vt.size().1.into();
+        self.vt.rows(lines, &mut |_, row| {
+            for cell in &row.cells {
+                if let Some(id) = cells::sixel_id(cell)
+                    && !found.contains(&id)
                 {
-                    found.push(mark.id);
-                    if found.len() > FILES {
-                        return false;
-                    }
+                    found.push(id);
                 }
             }
+            found.len() <= FILES
+        });
+        if found.len() > FILES {
+            return false;
         }
         let files = &mut self.graphics.files;
         let count = files.len();
@@ -627,30 +631,13 @@ impl Alacritty {
         std::mem::replace(&mut self.graphics.swept, seq) != seq && self.sweep()
     }
 
-    /// A narrower screen wraps long rows. Cut pictures at the edge instead.
-    pub(super) fn crop(&mut self, cols: usize) {
-        if self.vt.mode().contains(M::ALT_SCREEN) || !self.graphics.has_sixel() {
-            return;
-        }
-        let grid = self.vt.grid_mut();
-        for y in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
-            for cell in &mut grid[Line(y)][Column(cols)..] {
-                if cells::is_picture(cell.c)
-                    && cells::read(cell, None).is_some_and(|mark| mark.sixel)
-                {
-                    *cell = Glyph::default();
-                }
-            }
-        }
-    }
-
     /// Show the SIXEL picture in `P1;P2;P3q…`. Like text, it lives in cells.
     pub(super) fn sixel(&mut self, data: &[u8]) {
         self.turn.work += STEP;
         let Some(shape) = sixel::measure(data) else {
             return;
         };
-        let alt = self.vt.mode().contains(M::ALT_SCREEN);
+        let alt = self.vt.alternate();
         let fixed = self.graphics.fixed;
         // Line breaks inside the data mean nothing.
         let text = data
@@ -670,19 +657,24 @@ impl Alacritty {
             motion: None,
         };
         let (cols, rows) = picture.cells();
-        let grid = self.vt.grid_mut();
-        let bg = grid.cursor.template.bg;
-        let (screen, columns) = (grid.screen_lines() as i32, grid.columns());
+        let Size(columns, screen) = self.vt.size();
         let (x, mut y) = if fixed {
             (0, 0)
         } else {
-            grid.cursor.input_needs_wrap = false;
-            (grid.cursor.point.column.0, grid.cursor.point.line.0)
+            if self.vt.wrap_pending() {
+                // This move ends at the edge, where the cursor already is.
+                self.ansi(b"\x1b[C");
+            }
+            self.vt.cursor()
         };
-        let cols_seen = cols.min(columns - x);
+        let cols_seen = cols.min(usize::from(columns) - x);
         if cols > 0 && rows > 0 {
             // A video draws each picture over the one before. Free that now.
-            let first = cells::read(&grid[Line(y)][Column(x)], None);
+            let mut first = None;
+            self.vt.rows(y..y + 1, &mut |_, row| {
+                first = cells::read(&row.cells[x], row.marks(&row.cells[x]), None);
+                false
+            });
             let covered = first.filter(|m| m.sixel && (m.row, m.col) == (0, 0));
             if let Some(mark) = covered {
                 self.graphics.files.retain(|f| {
@@ -698,23 +690,21 @@ impl Alacritty {
             for row in 0..rows {
                 if row > 0 && fixed {
                     y += 1;
-                    if y == screen {
+                    if y == i32::from(screen) {
                         break;
                     }
                 } else if row > 0 {
                     self.ansi(b"\x1bD");
-                    y = self.vt.grid().cursor.point.line.0;
+                    y = self.vt.cursor().1;
                 }
-                let template = cells::row(key, row as u32, bg);
-                let line = &mut self.vt.grid_mut()[Line(y)];
-                for col in 0..cols_seen {
-                    let cell = &mut line[Column(x + col)];
-                    let old = cell.bg;
-                    *cell = cells::column(&template, col as u32);
-                    if keep {
-                        cell.bg = old;
-                    }
-                }
+                self.vt.draw(Strip {
+                    line: y,
+                    x,
+                    cols: cols_seen,
+                    id: cells::id(key),
+                    row: row as u32,
+                    keep,
+                });
             }
         }
         if fixed {
@@ -730,7 +720,7 @@ impl Alacritty {
             self.ansi(format!("\x1b[{}A", drawn - row).as_bytes());
         }
         if self.graphics.beside {
-            self.vt.move_forward(cols);
+            self.ansi(format!("\x1b[{}C", cols.max(1)).as_bytes());
         }
     }
 
@@ -811,11 +801,9 @@ impl Alacritty {
         } else {
             data
         };
-        let alt = self.vt.mode().contains(M::ALT_SCREEN);
+        let alt = self.vt.alternate();
         if args.action() == "d" {
-            let point = self.vt.grid().cursor.point;
-            self.graphics
-                .remove(&args, alt, (point.column.0, point.line.0));
+            self.graphics.remove(&args, alt, self.vt.cursor());
             return;
         }
         let result = self.transfer(&args, data, alt);
@@ -912,11 +900,11 @@ impl Alacritty {
             return Ok((id, None));
         }
         let Size(ncols, nrows) = self.replies.size.get();
-        let cursor = self.vt.grid().cursor.point;
+        let (x, y) = self.vt.cursor();
         let view = Placement {
             key,
-            x: cursor.column.0,
-            y: cursor.line.0,
+            x,
+            y,
             cols,
             rows,
             z: args.int("z"),
@@ -942,19 +930,10 @@ impl Alacritty {
         self.graphics.collect();
         if args.num("C") == 0 {
             let down = rows.min(nrows as usize).saturating_sub(1);
-            let before = self.vt.grid().cursor.point.line.0;
-            let history = self.vt.grid().history_size();
-            let top = self.row(0);
             for _ in 0..down {
-                self.vt.linefeed()
+                self.ansi(b"\x1bD")
             }
-            if !alt {
-                let risen = self.risen(top, 0);
-                self.count_evicted(history, risen)
-            }
-            let shift = down as i32 + before - self.vt.grid().cursor.point.line.0;
-            self.shift(shift, self.vt.grid().history_size());
-            self.vt.move_forward(cols.min(ncols as usize));
+            self.ansi(format!("\x1b[{}C", cols.min(ncols.into())).as_bytes());
         }
         Ok((id, None))
     }

@@ -229,13 +229,24 @@ pub fn in_appimage_cache(bin: &std::path::Path) -> bool {
         .is_some_and(|dir| dir.ends_with("gladterm/appimage"))
 }
 
-/// Whether shells mark prompts and commands. A setting of the desktop in this
-/// folder, on unless somebody turned it off.
+/// One setting of the desktop in this folder, if the file can be read.
+fn setting(config: &std::path::Path, key: &str) -> Option<serde_json::Value> {
+    let bytes = std::fs::read(config.join("settings.json")).ok()?;
+    let mut settings: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    Some(settings.get_mut(key)?.take())
+}
+
+/// Whether shells mark prompts and commands, on unless somebody turned it off.
 pub fn shell_marks(config: &std::path::Path) -> bool {
-    std::fs::read(config.join("settings.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .is_none_or(|settings| settings["shell_marks"] != false)
+    setting(config, "shell_marks").is_none_or(|on| on != false)
+}
+
+/// The engine for new sessions. Without one the service chooses.
+pub fn terminal_engine(config: &std::path::Path) -> Option<String> {
+    match setting(config, "terminal_engine")? {
+        serde_json::Value::String(name) => Some(name),
+        _ => None,
+    }
 }
 
 pub fn markdown() -> String {
@@ -280,6 +291,21 @@ mod tests {
         ] {
             std::fs::write(config.path().join("settings.json"), text).unwrap();
             assert_eq!(shell_marks(config.path()), on, "{text}");
+        }
+    }
+    #[test]
+    fn only_a_readable_name_chooses_the_engine() {
+        let config = tempfile::tempdir().unwrap();
+        assert_eq!(terminal_engine(config.path()), None);
+        for (text, name) in [
+            ("{", None),
+            ("[]", None),
+            ("{}", None),
+            (r#"{"terminal_engine":1}"#, None),
+            (r#"{"terminal_engine":"alacritty"}"#, Some("alacritty")),
+        ] {
+            std::fs::write(config.path().join("settings.json"), text).unwrap();
+            assert_eq!(terminal_engine(config.path()).as_deref(), name, "{text}");
         }
     }
     #[test]

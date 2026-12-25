@@ -9,7 +9,7 @@ from soak import FRONT, PAINTER, SHELL, TARGET
 
 
 def probe(label, command):
-    with server(TARGET / "release/gladtermd", "ghostty") as (c, pid, _):
+    with server(TARGET / "release/gladtermd", "libghostty") as (c, pid, _):
         job = c.call(op="spawn", argv=SHELL + ["-c", command], cols=100, rows=24)
         sid = job["id"]
         frame = c.see(sid, "ready>")
@@ -40,7 +40,7 @@ def painters():
     with ExitStack() as stack:
         jobs = []
         for label in ("echo", "-echo"):
-            c, pid, _ = stack.enter_context(server(TARGET / "release/gladtermd", "ghostty"))
+            c, pid, _ = stack.enter_context(server(TARGET / "release/gladtermd", "libghostty"))
             argv = SHELL + [
                 "-c",
                 f'stty {label}; exec /usr/bin/python3 -IS -c "$1"',

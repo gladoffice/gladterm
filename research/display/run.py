@@ -485,7 +485,7 @@ argv = {"/bin/bash","--noprofile","--norc","-i"}
             process(
                 ROOT / "target/release/gladtermd",
                 "--engine",
-                "ghostty",
+                "libghostty",
                 path,
                 cwd=home,
                 env=env,

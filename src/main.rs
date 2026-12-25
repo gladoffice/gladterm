@@ -70,6 +70,9 @@ enum Request {
         events: Option<String>,
         #[serde(default)]
         colors: Option<Colors>,
+        /// The choice in the settings of the window. The service ignores names
+        /// that it does not know.
+        engine: Option<String>,
     },
     List {
         #[serde(default)]
@@ -221,6 +224,7 @@ fn valid_label(text: &str) -> bool {
 struct Server {
     instance: String,
     socket: PathBuf,
+    /// For sessions of clients that name none.
     engine: Engine,
     /// What the latest window in control told. New sessions start with it.
     colors: Cell<Option<Colors>>,
@@ -321,13 +325,18 @@ impl Server {
             .ok_or_else(|| io::Error::other(gladterm_control::commands::UNKNOWN_SESSION))
     }
 
+    /// The engine with this name, or the default of this service.
+    fn engine(&self, name: Option<&str>) -> Engine {
+        name.and_then(Engine::named).unwrap_or(self.engine)
+    }
+
     /// Start a session. Returns its number and process.
     async fn spawn(
         &self,
         mut argv: Vec<String>,
         cwd: Option<PathBuf>,
         workspace: Option<String>,
-        size: Size,
+        (size, engine): (Size, Engine),
         events: Option<String>,
         deadline: Instant,
     ) -> io::Result<(u64, u32)> {
@@ -354,7 +363,7 @@ impl Server {
             argv,
             cwd,
             workspace,
-            self.engine,
+            engine,
             events.map(|reader| (self.socket.parent().unwrap(), reader)),
             (&self.socket, &format!("{}:{id}", self.instance)),
         )?;
@@ -490,6 +499,7 @@ impl Server {
                 rows,
                 events,
                 colors,
+                engine,
             } => {
                 writer()?;
                 self.check_instance(instance)?;
@@ -509,8 +519,16 @@ impl Server {
                     (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
+                let engine = self.engine(engine.as_deref());
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, Size(cols, rows), events, deadline)
+                    .spawn(
+                        argv,
+                        cwd,
+                        workspace,
+                        (Size(cols, rows), engine),
+                        events,
+                        deadline,
+                    )
                     .await?;
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
@@ -943,12 +961,15 @@ fn main() -> io::Result<()> {
     let (engine, path) = match args.as_slice() {
         [opt, path, argv @ ..] if opt == "--startup" => startup::run(path.as_ref(), argv),
         [path] => (Engine::default(), path),
-        [opt, name, path] if opt == "--engine" && name == "alacritty" => (Engine::Alacritty, path),
-        #[cfg(feature = "ghostty")]
-        [opt, name, path] if opt == "--engine" && name == "ghostty" => (Engine::Ghostty, path),
+        [opt, name, path]
+            if opt == "--engine"
+                && let Some(engine) = name.to_str().and_then(Engine::named) =>
+        {
+            (engine, path)
+        }
         _ => {
             return Err(io::Error::other(
-                "gladtermd [--engine alacritty|ghostty] SOCKET (ghostty requires --features ghostty)",
+                "gladtermd [--engine libghostty|alacritty] SOCKET",
             ));
         }
     };

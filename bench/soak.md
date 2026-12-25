@@ -4,7 +4,7 @@
 
 ## Starting and stopping a run
 
-Build the default release from the repository root, then choose the two-cycle smoke test or the 8-hour run. For Ghostty, follow the [VT build instructions](../docs/vt.md) to build a release with both engines and append `--engine ghostty` to the driver command.
+Build the default release from the repository root, then choose the two-cycle smoke test or the 8-hour run. For Ghostty, follow the [VT build instructions](../docs/vt.md) to build a release with both engines and append `--engine libghostty` to the driver command.
 
 ```sh
 cargo build --locked --release

@@ -488,7 +488,7 @@ Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the 
 
 | Command | Effect |
 |---|---|
-| `serve [--engine ENGINE]` | Run the service in the foreground. Default `alacritty`. The optional `ghostty` engine needs a [separate build](vt.md). |
+| `serve [--engine ENGINE]` | Run the service in the foreground. `ENGINE` is `libghostty` (default) or `alacritty` and counts only for sessions without a [**Terminal engine** setting](guide/configuration.md), such as those of older windows. A [build without libghostty](vt.md) always uses Alacritty. |
 | `stop` | Stop the default local service only when no retained sessions remain. |
 | `list` | List session IDs, PIDs, exit state and control status. |
 | `list --details` | Show program, state, control status and project. |

@@ -14,6 +14,6 @@ trap 'rm -rf "$tmp"' EXIT
 # Pass only the path, never a user's config, credentials or session bus.
 env -i HOME="$tmp" XDG_RUNTIME_DIR="$tmp" PATH="$PATH" LANG=C.UTF-8 \
     NO_AT_BRIDGE=1 GDK_BACKEND=x11 GTK_IM_MODULE=gtk-im-context-simple \
-    GLADTERM_ENGINE="${GLADTERM_ENGINE:-alacritty}" GLADTERM_CAPTURE="${GLADTERM_CAPTURE:-}" \
+    GLADTERM_ENGINE="${GLADTERM_ENGINE:-libghostty}" GLADTERM_CAPTURE="${GLADTERM_CAPTURE:-}" \
     GLADTERM_CLAUDE="${GLADTERM_CLAUDE:-}" \
     "${system[@]}" -W ignore::DeprecationWarning -m unittest "${@:-discover}" -v

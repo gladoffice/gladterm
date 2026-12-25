@@ -548,6 +548,13 @@ fn colors() -> Option<Colors> {
     *COLORS.lock().unwrap()
 }
 
+static ENGINE: Mutex<Option<crate::theme::TerminalEngine>> = Mutex::new(None);
+
+/// For the sessions that this process starts from now on.
+pub fn set_engine(engine: crate::theme::TerminalEngine) {
+    *ENGINE.lock().unwrap() = Some(engine);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -1105,12 +1112,13 @@ impl Session {
         events: Option<&str>,
         cwd: Option<&str>,
     ) -> io::Result<Session> {
+        let engine = *ENGINE.lock().unwrap();
         let mut control = Connection::open(path).await?;
         let reply = control
             .call(&json!({
                 "op":"spawn", "instance":instance, "argv":argv, "cols":cols, "rows":rows,
                 "cwd":cwd, "cwd_from":parent.filter(|_|cwd.is_none()), "events":events,
-                "colors":colors()
+                "colors":colors(), "engine":engine
             }))
             .await
             .map_err(unconfirmed)?;

@@ -12,7 +12,7 @@ fi
 # Port 0 refuses update checks. A test can serve its own release instead.
 env -i GLADTERM_NATIVE_TEST=1 HOME="$home" XDG_RUNTIME_DIR="$home" PYTHONPATH="$PWD" XDG_SESSION_TYPE=x11 \
     LP_NUM_THREADS=3 VK_DRIVER_FILES="${VK_DRIVER_FILES:-$icd.json}" \
-    PATH="$PWD/target/x11/usr/bin:$PATH" LANG=C.UTF-8 GLADTERM_ENGINE="${GLADTERM_ENGINE:-alacritty}" \
+    PATH="$PWD/target/x11/usr/bin:$PATH" LANG=C.UTF-8 GLADTERM_ENGINE="${GLADTERM_ENGINE:-libghostty}" \
     GLADTERM_CLAUDE="${GLADTERM_CLAUDE:-}" GLADTERM_CAPTURE="${GLADTERM_CAPTURE:-}" \
     GLADTERM_UPDATE_PORT=0 \
     xvfb-run -a -s '-screen 0 1600x1100x24' /usr/bin/python3 "$@"

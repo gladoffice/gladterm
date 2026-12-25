@@ -91,7 +91,7 @@ function choose(prompt, options, submit, title) {
       const rows = [query, ...all('.matches button:enabled')].filter((row) => !row.hidden);
       rows[
         (rows.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
-      ].focus();
+      ]?.focus();
     }
   };
   filter();

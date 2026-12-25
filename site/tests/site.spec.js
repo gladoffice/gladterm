@@ -433,6 +433,7 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('.picker')).toContainText('Completed');
   await demo.getByRole('button', { name: 'Clear' }).click();
   await expect(demo.locator('.picker')).not.toContainText('Completed');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   await expect(demo.locator('.picker')).toBeHidden();
   await demo.getByRole('button', { name: 'Tools' }).click();

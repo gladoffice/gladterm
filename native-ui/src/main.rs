@@ -1091,6 +1091,7 @@ fn run() -> Result<()> {
     // Repeat the check in the user's language to explain any default colors.
     let theme_error = preferences.load_themes();
     let notices = [error, preferences.kept_notice(), theme_error];
+    wire::set_colors(&preferences.terminal());
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(

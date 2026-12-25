@@ -685,6 +685,7 @@ impl super::Tabs {
         if language {
             crate::platform::menu::translate(cx);
         }
+        let recolored = crate::wire::set_colors(&options.terminal());
         cx.set_global(options);
         if icons {
             Icons::install(cx);
@@ -726,6 +727,9 @@ impl super::Tabs {
                     }
                     if reflow {
                         page.conversation.remeasure();
+                    }
+                    if recolored {
+                        page.view.tell_colors();
                     }
                     page.conversation.editor.update(cx, |_, cx| cx.notify());
                     // The worker translated the titles of the rows. Read them

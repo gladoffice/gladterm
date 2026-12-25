@@ -54,6 +54,59 @@ pub fn is_interactive_shell(pid: u32, program: &str) -> bool {
     true
 }
 
+/// Whether this program may hand its input to another one that nobody here can
+/// see. After the other one is gone, a prompt can be waiting there.
+pub fn passes_input_on(program: &str) -> bool {
+    const SHELLS: &[&str] = &[
+        "sh",
+        "bash",
+        "dash",
+        "ash",
+        "busybox",
+        "zsh",
+        "fish",
+        "ksh",
+        "ksh93",
+        "mksh",
+        "yash",
+        "csh",
+        "tcsh",
+        "nu",
+        "elvish",
+        "xonsh",
+        "cmd",
+        "powershell",
+        "pwsh",
+    ];
+    const RELAYS: &[&str] = &[
+        "ssh",
+        "autossh",
+        "sshpass",
+        "mosh-client",
+        "et",
+        "telnet",
+        "docker",
+        "podman",
+        "podman-remote",
+        "nerdctl",
+        "kubectl",
+        "oc",
+        "incus",
+        "lxc",
+        "lxc-attach",
+        "machinectl",
+        "wsl",
+        "adb",
+        "sudo",
+        "su",
+        "doas",
+        "run0",
+        "script",
+        "expect",
+    ];
+    SHELLS.contains(&program) || RELAYS.contains(&program)
+}
+
 /// A shell can own the foreground while a background job or script is running.
 /// Only skip the warning for a sleeping interactive leader with no children.
 #[cfg(unix)]

@@ -260,6 +260,8 @@ Programs can ask for the terminal's colors with OSC 4 (colors 0–15), 10, 11 an
 
 `CSI ? 996 n` asks whether the terminal is dark (`CSI ? 997 ; 1 n`) or light (`CSI ? 997 ; 2 n`). A program that sets private mode 2031 gets the same report whenever that changes. The answer follows from the background color in OSC 11. A program that only asks at its start keeps its theme until you restart it.
 
+GladTerm sends this report only to the program that set the mode, while it is in the foreground and reads single keys. If that is uncertain, it sends nothing, because the report would appear as typed text at a prompt. So shells get no reports, and neither do programs behind `ssh`, `docker`, `sudo` or a shell script. They still get an answer whenever they ask. A program that you suspended misses a change and learns the next one after it continues.
+
 This needs a current window and a current service. An older service keeps answering with its dark colors, and so does the experimental Ghostty backend.
 
 ### Minimum contrast

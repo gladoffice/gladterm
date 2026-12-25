@@ -2,7 +2,7 @@
 //! the program showed, and never look free while the program is not.
 use super::*;
 use crate::{
-    chat::{CAPTURES, Chat, Page, form::tests as forms, tests::Capture},
+    chat::{CAPTURES, Chat, Page, deliver::log_blocker, form::tests as forms, tests::Capture},
     event_log::Batch,
     overview::State,
     platform::transcript,
@@ -779,6 +779,9 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                     window.chat.dialog(frame).is_some(),
                 );
                 let mut wrong = found != (status, sends, offers);
+                // A command that sends to an agent never overtakes a request.
+                let claude = case.source == Source::Claude;
+                wrong |= waits && log_blocker(&window.chat.state, claude).is_none();
                 // Output that looks like a dialog is none.
                 wrong |= !waits
                     && screens

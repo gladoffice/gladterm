@@ -144,7 +144,8 @@ impl Tabs {
             .collect::<Option<Vec<_>>>()
         {
             let selected = members.iter().position(|&id| id == key).unwrap();
-            return self.tool_header(None, items, selected, scroll.read(cx), cx);
+            let scroll = scroll.read(cx).clone();
+            return self.tool_header(None, items, selected, &scroll, w, cx);
         }
         let mut row = div()
             .id(("pane-tabs", key))
@@ -221,8 +222,7 @@ impl Tabs {
                 .child(header.mark().icon())
                 .child(div().flex_1().min_w_0().truncate().child(title.clone()))
                 .child(
-                    div()
-                        .id(("close-pane-tab", id))
+                    crate::button::reach(div().id(("close-pane-tab", id)))
                         .role(Role::Button)
                         .aria_label(close)
                         .aria_description(title.clone())
@@ -245,7 +245,16 @@ impl Tabs {
                         }))
                         .child(crate::icon!("x", 14.)),
                 );
-            row = row.child(draggable(tab, Source::View(id), title));
+            let tab = draggable(tab, Source::View(id), title);
+            let strip = scroll.read(cx).clone();
+            row = row.child(super::bars::reach_tab(
+                tab,
+                ("pane-stop", id),
+                index,
+                &strip,
+                w,
+                cx,
+            ));
         }
         div().flex_none().h(px(STRIP)).bg(rgb(ui.panel)).child(row)
     }

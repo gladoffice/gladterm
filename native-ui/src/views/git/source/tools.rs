@@ -28,7 +28,7 @@ impl Views {
             "Stage hunk"
         };
         Some(
-            button(ui, label, true)
+            crate::button::out_of_reach(|| button(ui, label, true))
                 .h(crate::theme::pane_text(cx) + px(4.))
                 .mr_2()
                 .font(crate::fonts::Face::Pane.current(cx))

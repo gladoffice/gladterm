@@ -246,8 +246,7 @@ impl Render for PluginView {
                         !view.busy && view.page.as_ref().is_ok_and(|p| Rc::ptr_eq(p, &source))
                     };
                     let action = || {
-                        div()
-                            .id(("view-action", i))
+                        crate::button::reach(div().id(("view-action", i)))
                             .cursor_pointer()
                             .rounded_md()
                             .px_3()
@@ -349,8 +348,7 @@ impl Render for PluginView {
                             }),
                     )
                     .child(
-                        div()
-                            .id("reload-view")
+                        crate::button::reach(div().id("reload-view"))
                             .role(gpui::Role::Button)
                             .aria_label("Reload")
                             .px_3()

@@ -705,8 +705,9 @@ impl Tabs {
             .text_size(crate::theme::pane_text(cx))
             .child(div().min_w_0().truncate().child(host.to_owned()))
             .child(
-                div()
-                    .id("Clear")
+                crate::button::reach(div().id("Clear"))
+                    .role(gpui::Role::Button)
+                    .aria_label(tr("Clear"))
                     .px_1()
                     .cursor_pointer()
                     .text_color(rgb(ui.link))

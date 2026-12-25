@@ -1,11 +1,13 @@
-"""Reach the buttons of the window with the keyboard. AT-SPI names the focused one."""
+"""Reach the buttons of the window and its panes with the keyboard. AT-SPI names the focused one."""
 
 import os
+import subprocess as sp
 from time import sleep
 
 import classic
 from accessibility import accessibility_bus, descendants
 from cli import APP, HOME, main
+from editor import clipboard
 from flow import screen, wait, x
 from workspace import send, title
 
@@ -18,6 +20,11 @@ from gi.repository import Atspi, GLib  # noqa: E402
 
 STOPS = Atspi.Role.BUTTON, Atspi.Role.TOGGLE_BUTTON, Atspi.Role.PAGE_TAB
 SHORTCUT = "ctrl+alt+j"
+WHO = {
+    f"GIT_{role}_{key}": value
+    for role in ("AUTHOR", "COMMITTER")
+    for key, value in (("NAME", "Demo"), ("EMAIL", "demo@example.org"))
+}
 
 
 def focused():
@@ -54,6 +61,34 @@ def walk(name, key="Tab", limit=60):
     raise AssertionError(f"{name} is not among {seen}")
 
 
+def button(name):
+    """Whether a button with this name is in the window."""
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        nodes = descendants(Atspi.get_desktop(0))
+        return any(n.get_name() == name and n.get_role() in STOPS for n in nodes)
+    except GLib.Error as error:
+        if error.domain != "atspi_error":
+            raise
+        return False
+
+
+def to_pane():
+    """Go to the top and on to the pane that has the keyboard."""
+    x("key", SHORTCUT)
+    on("GladTerm settings")
+    x("key", SHORTCUT)
+    wait("a button of the pane", lambda: focused() not in (None, "GladTerm settings"))
+
+
+def in_files():
+    """Whether the keys go to Files, whose Ctrl+L selects the address."""
+    sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+    x("key", "ctrl+l", "ctrl+a", "ctrl+c")
+    return clipboard() == str(HOME)
+
+
 def ring_on_logo():
     # The ring lies inside the left edge of the button.
     return screen().getpixel((11, 26)) == classic.TEXT
@@ -77,6 +112,8 @@ def exercise(api, wid):
     answers(1, 101)
 
     top_bar(wid, answers, sessions, text)
+    files(answers)
+    git(answers, text)
 
 
 def top_bar(wid, answers, sessions, text):
@@ -140,6 +177,72 @@ def top_bar(wid, answers, sessions, text):
     answers(2, 107)
 
 
+def files(answers):
+    # This terminal has no buttons of its own, so the top is next.
+    x("key", SHORTCUT)
+    on("GladTerm settings")
+    x("key", "Right")
+    wait("next stop", lambda: focused() not in (None, "GladTerm settings"))
+    x("key", SHORTCUT)
+    on("GladTerm settings")
+    x("key", "Escape")
+    answers(2, 108)
+
+    x("key", "ctrl+shift+b")
+    wait("keyboard in Files", in_files)
+    to_pane()
+    x("key", SHORTCUT)
+    on("GladTerm settings")
+    x("key", "Escape")
+    wait("Files after Escape", in_files)
+
+    # The view menu takes the arrow keys and returns to Files.
+    to_pane()
+    walk("Change the view")
+    x("key", "Return")
+    wait("menu", lambda: focused() is None)
+    sleep(0.4)
+    x("key", "Escape")
+    wait("Files after its menu", in_files)
+
+    # A button that stays keeps the ring.
+    to_pane()
+    walk("Refresh")
+    x("key", "space")
+    sleep(0.5)
+    on("Refresh")
+
+    # Close the pane that had the keyboard.
+    walk("Close view")
+    x("key", "Return")
+    wait("Files closed", lambda: not button("Change the view"))
+    answers(2, 109)
+
+
+def git(answers, text):
+    x("key", "ctrl+shift+g")
+    wait("Git", lambda: button("Source Control"))
+    to_pane()
+    walk("Source Control")
+    x("key", "Return")
+    wait("Source Control", lambda: button("Branches"))
+    walk("Branches")
+    # This button gives way to Back. The ring moves to another one.
+    x("key", "Return")
+    wait("branches", lambda: button("Back"))
+    wait("a ring", focused)
+    x("type", "lost")
+    walk("Back")
+    x("key", "Return")
+    wait("Source Control again", lambda: button("Branches"))
+    wait("a ring", focused)
+    walk("Close view")
+    x("key", "Return")
+    wait("Git closed", lambda: not button("Source Control"))
+    answers(2, 110)
+    assert "lost" not in text(2)
+
+
 def run(cli):
     try:
         exercise(cli.api, cli.wid)
@@ -153,6 +256,9 @@ if __name__ == "__main__":
         raise SystemExit("Run via native-ui/tests/run.sh on a private display")
     # Never start an agent that is installed on this computer.
     os.environ["PATH"] = f"{HOME}:{APP.parent}/target/x11/usr/bin:/usr/bin:/bin"
+    (HOME / "file.txt").write_text("text\n")
+    for command in (["init", "-qb", "main"], ["add", "file.txt"], ["commit", "-qm", "One"]):
+        sp.run(["git", "-C", HOME, *command], check=True, env=os.environ | WHO)
     bus = accessibility_bus()
     Atspi.init()
     try:

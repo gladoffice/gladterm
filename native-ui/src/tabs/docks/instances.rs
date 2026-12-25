@@ -388,7 +388,8 @@ impl Tabs {
             let gone = w
                 .focused(cx)
                 .is_some_and(|focus| out.blurred == focus && !focus.is_rendered(w));
-            if gone && pane.is_rendered(w) {
+            // On the bars the next button follows, see `tabs::bars`.
+            if gone && pane.is_rendered(w) && !crate::button::walking(w, cx) {
                 w.focus(&pane, cx);
             }
         }));

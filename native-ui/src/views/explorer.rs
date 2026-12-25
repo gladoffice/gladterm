@@ -802,14 +802,15 @@ impl Views {
                 let label = tr("Change the view");
                 s.tooltip(tip(format!("{label}   {}", shortcut(VIEW))))
             });
-        button.on_mouse_down(
+        let button = button.on_mouse_down(
             MouseButton::Left,
             cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
                 v.look_menu(e.position, cx);
             }),
-        )
+        );
+        button.map(Self::by_key(cx, |v, at, _, cx| v.look_menu(at, cx)))
     }
 
     pub(crate) fn toggle_hidden(&mut self, cx: &mut Context<Self>) {

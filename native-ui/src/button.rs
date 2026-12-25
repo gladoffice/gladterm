@@ -2,8 +2,8 @@
 //! Callers own size, colors and whether a press may take keyboard focus.
 use crate::{platform::shortcuts::words, theme::Theme};
 use gpui::{
-    App, BoxShadow, Div, ElementId, FocusHandle, Global, MouseButton, Rgba, Role, SharedString,
-    Stateful, Window, WindowId, div, prelude::*, px, rgb,
+    App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Global, MouseButton, Pixels, Point,
+    Rgba, Role, SharedString, Stateful, Window, WindowId, div, prelude::*, px, rgb,
 };
 use std::{cell::Cell, collections::HashMap};
 
@@ -55,6 +55,22 @@ pub fn out_of_reach<T>(draw: impl FnOnce() -> T) -> T {
     drawn
 }
 
+/// Let a button that opens its menu on the press of the mouse also answer Enter
+/// and Space. The menu starts below it.
+pub fn on_key_press(
+    button: Stateful<Div>,
+    press: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    if !reaching() {
+        return button;
+    }
+    button.on_click(move |e, w, cx| {
+        if matches!(e, ClickEvent::Keyboard(_)) {
+            press(e.position(), w, cx);
+        }
+    })
+}
+
 /// What had the keyboard in a window before it went to the bars.
 #[derive(Default)]
 struct Origins(HashMap<WindowId, FocusHandle>);
@@ -66,6 +82,12 @@ pub fn set_origin(window: WindowId, origin: Option<FocusHandle>, cx: &mut App) {
         Some(origin) => origins.insert(window, origin),
         None => origins.remove(&window),
     };
+}
+
+/// Whether the keyboard is on the bars of this window.
+pub fn walking(w: &Window, cx: &App) -> bool {
+    let origins = cx.try_global::<Origins>();
+    origins.is_some_and(|origins| origins.0.contains_key(&w.window_handle().window_id()))
 }
 
 /// The view that gets the keyboard back when a menu or dialog closes. A button

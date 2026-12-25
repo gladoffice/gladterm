@@ -160,8 +160,7 @@ fn page_number(
     cx: &Context<Views>,
 ) -> AnyElement {
     let Some(field) = &viewport.page_field else {
-        return div()
-            .id("pdf-page")
+        return crate::button::reach(div().id("pdf-page"))
             .role(gpui::Role::Button)
             .aria_label(msg("Page {} of {}", &[&page, &total]))
             .cursor_text()

@@ -660,9 +660,9 @@ impl Render for Tabs {
                         .border_color(rgb(theme.accent.0)),
                 );
             }
+            let place = rect.element().id(("pane", id));
             root = root.child(
-                rect.element()
-                    .id(("pane", id))
+                self.pane_bar(place, self.tools.get(&id), Some(id))
                     .child(self.drop_area(id, rect, pane, cx)),
             );
         }

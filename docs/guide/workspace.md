@@ -35,10 +35,11 @@ A tab color is a light tint with a line along the bottom of the tab. It suits li
 
 ### Press buttons with the keyboard
 
-**Ctrl+Alt+J** moves the keyboard to the bar at the top of the window: the logo, tabs, **+**, **New pane**, search, tools, Inbox and the switch between Chat and Terminal. A ring marks the button with the keyboard.
+**Ctrl+Alt+J** moves the keyboard to the bar at the top of the window: the logo, tabs, **+**, **New pane**, search, tools, Inbox and the switch between Chat and Terminal. A ring marks the button with the keyboard. Press the shortcut again for the buttons of the pane you left, such as Files, Git, Editor, Chat, Sessions or Inbox, and once more to return to the top. A pane without buttons is skipped.
 
 - **Tab**, **Shift+Tab** and the arrow keys move between the buttons.
 - **Enter** or **Space** presses the button. A held key presses only once.
+- Lists of files, commits and sessions keep their own arrow keys. The buttons inside their rows are left out.
 - **Esc** returns to where you were. Shortcuts of the window also work.
 
 While a button has the ring, a terminal receives nothing you type. The shortcut does nothing during an unfinished composition of an input method. If the terminal that you left ends, the keyboard stays at the top until you choose a tab. To use another key, change **Go to the buttons** in [Keyboard shortcuts](configuration.md#keyboard-shortcuts).

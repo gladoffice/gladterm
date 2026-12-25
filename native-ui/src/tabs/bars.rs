@@ -1,7 +1,8 @@
 //! Reach the buttons of the window with the keyboard. In a terminal every key
 //! belongs to the program, so one shortcut takes the keyboard to the bar at the
-//! top. Until it leaves, the shared [`button`](crate::button) is a stop, and the
-//! keys only move, press or return. Nothing of this exists at other times.
+//! top, and again to those of the pane that had it. Until it leaves, the shared
+//! [`button`](crate::button) is a stop, and the keys only move, press or return.
+//! Nothing of this exists at other times.
 use super::{Action, Mode, Tabs, docks::Item};
 use crate::{
     button::{keyboard, reaching, ring, ring_color, set_origin, set_reach, step},
@@ -20,7 +21,10 @@ const CLOSING: Duration = Duration::from_secs(5);
 
 pub(super) struct Walk {
     window: WindowId,
-    bar: FocusHandle,
+    /// The bar at the top of the window, and the pane that the user left.
+    top: FocusHandle,
+    pane: FocusHandle,
+    in_pane: bool,
     /// The button that has the keyboard, or the bar itself.
     at: FocusHandle,
     left: Left,
@@ -41,6 +45,12 @@ pub(super) enum Key {
     Used,
     /// GPUI presses the button.
     Press,
+}
+
+impl Walk {
+    fn bar(&self) -> &FocusHandle {
+        if self.in_pane { &self.pane } else { &self.top }
+    }
 }
 
 impl Tabs {
@@ -89,11 +99,13 @@ impl Tabs {
             Some(origin.unwrap_or_else(|| self.panel_focus.clone())),
             cx,
         );
-        let bar = cx.focus_handle();
+        let top = cx.focus_handle();
         self.walk = Some(Walk {
             window,
-            at: bar.clone(),
-            bar,
+            at: top.clone(),
+            top,
+            pane: cx.focus_handle(),
+            in_pane: false,
             left,
             pressed: None,
             _lost: cx.on_focus_lost(w, |_, w, cx| {
@@ -101,11 +113,11 @@ impl Tabs {
                 cx.defer_in(w, Self::stop_is_gone);
             }),
         });
-        self.enter_bar(w, cx);
+        self.enter_bar(false, w, cx);
         // The buttons are no stops before the next frame.
         cx.on_next_frame(w, |_, w, cx| {
             cx.on_next_frame(w, |tabs, w, cx| {
-                if tabs.walk.as_ref().is_some_and(|walk| walk.at == walk.bar) {
+                if tabs.walk.as_ref().is_some_and(|walk| walk.at == walk.top) {
                     tabs.step_bar(false, w, cx);
                 }
             });
@@ -113,9 +125,10 @@ impl Tabs {
     }
 
     /// Give the keyboard to the bar as a whole, where Enter does nothing.
-    fn enter_bar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    fn enter_bar(&mut self, pane: bool, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(walk) = &mut self.walk {
-            walk.at = walk.bar.clone();
+            walk.in_pane = pane;
+            walk.at = walk.bar().clone();
             walk.pressed = None;
             w.focus(&walk.at, cx);
             cx.notify();
@@ -135,7 +148,7 @@ impl Tabs {
             let Some(now) = now.filter(|now| first.as_ref() != Some(now)) else {
                 break;
             };
-            if walk.bar.contains(&now, w) {
+            if walk.bar().contains(&now, w) {
                 walk.at = now;
                 walk.pressed = None;
                 cx.notify();
@@ -171,7 +184,7 @@ impl Tabs {
         if origin.is_none() && !self.left_exists() && self.active_page().is_some() {
             // The terminal is gone. What the user types must not reach the one
             // that took its place, so the user chooses a tab here.
-            return self.enter_bar(w, cx);
+            return self.enter_bar(false, w, cx);
         }
         self.end_walk(cx);
         cx.notify();
@@ -190,8 +203,12 @@ impl Tabs {
         let Some(walk) = &self.walk else {
             return;
         };
-        if walk.at.is_focused(w) && !walk.at.is_rendered(w) {
-            self.enter_bar(w, cx);
+        if !walk.at.is_focused(w) || walk.at.is_rendered(w) {
+            return;
+        }
+        self.enter_bar(walk.in_pane, w, cx);
+        if !self.step_bar(false, w, cx) {
+            self.enter_bar(false, w, cx);
             self.step_bar(false, w, cx);
         }
     }
@@ -245,7 +262,8 @@ impl Tabs {
                 w.focus(&walk.at, cx);
             } else {
                 // Its button vanished in the last frame.
-                self.enter_bar(w, cx);
+                let pane = walk.in_pane;
+                self.enter_bar(pane, w, cx);
                 cx.defer_in(w, |tabs, w, cx| _ = tabs.step_bar(false, w, cx));
             }
         }
@@ -277,7 +295,7 @@ impl Tabs {
         let shift = k.modifiers == Modifiers::shift();
         match k.key.as_str() {
             "enter" | "space" if plain => {
-                if !e.is_held && walk.at != walk.bar {
+                if !e.is_held && walk.at != *walk.bar() {
                     walk.pressed = Some(Instant::now());
                     return Some(Key::Press);
                 }
@@ -300,9 +318,14 @@ impl Tabs {
         Some(Key::Used)
     }
 
+    /// Go to the pane, or back to the top. A pane without buttons is skipped.
     fn next_bar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.enter_bar(w, cx);
-        self.step_bar(false, w, cx);
+        let pane = self.walk.as_ref().is_some_and(|walk| !walk.in_pane);
+        self.enter_bar(pane, w, cx);
+        if !self.step_bar(false, w, cx) && pane {
+            self.enter_bar(false, w, cx);
+            self.step_bar(false, w, cx);
+        }
     }
 
     /// A shortcut of the window works as if the keyboard had never left. Any
@@ -337,10 +360,28 @@ impl Tabs {
         match &self.walk {
             Some(walk) => bar
                 .role(Role::Toolbar)
-                .track_focus(&walk.bar)
+                .track_focus(&walk.top)
                 .focus(|s| ring(s, cx)),
             None => bar,
         }
+    }
+
+    /// Mark the pane that the user left, which shows this tool or terminal.
+    pub(super) fn pane_bar(
+        &self,
+        pane: Stateful<Div>,
+        tool: Option<&Item>,
+        key: Option<u64>,
+    ) -> Stateful<Div> {
+        let Some(walk) = &self.walk else {
+            return pane;
+        };
+        let left = match &walk.left {
+            Left::Tool(item) => tool == Some(item),
+            Left::Terminal(id) => tool.is_none() && key == Some(*id),
+            Left::Nothing => false,
+        };
+        pane.when(left, |pane| pane.track_focus(&walk.pane))
     }
 }
 

@@ -74,31 +74,38 @@ impl Edit {
                 self.document.encoding.get() == encoding
             };
             list = list.child(
-                context_menu::row(encoding.label(), "", active, true, None, cx)
-                    .role(gpui::Role::Button)
-                    .aria_label(encoding.label())
-                    .when(active, |row| row.child(crate::icon!("check", 15.)))
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        w.focus(&v.editor_focus, cx);
-                        let Some(edit) = v.editor_mut() else { return };
-                        edit.encoding_open = false;
-                        if reopen {
-                            if v.guard_edit(cx).is_none() {
-                                v.reload_document(crate::views::View::Encoded(encoding), cx);
-                            }
-                        } else {
-                            let document = &edit.document;
-                            document.rewrite.set(consents(
-                                encoding,
-                                document.encoding.replace(encoding),
-                                document.rewrite.get(),
-                                edit.error.as_deref(),
-                            ));
-                            edit.document.emit(super::shared::Update::Encoding, cx);
-                            edit.error = None;
+                crate::button::reach(context_menu::row(
+                    encoding.label(),
+                    "",
+                    active,
+                    true,
+                    None,
+                    cx,
+                ))
+                .role(gpui::Role::Button)
+                .aria_label(encoding.label())
+                .when(active, |row| row.child(crate::icon!("check", 15.)))
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    w.focus(&v.editor_focus, cx);
+                    let Some(edit) = v.editor_mut() else { return };
+                    edit.encoding_open = false;
+                    if reopen {
+                        if v.guard_edit(cx).is_none() {
+                            v.reload_document(crate::views::View::Encoded(encoding), cx);
                         }
-                        cx.notify();
-                    })),
+                    } else {
+                        let document = &edit.document;
+                        document.rewrite.set(consents(
+                            encoding,
+                            document.encoding.replace(encoding),
+                            document.rewrite.get(),
+                            edit.error.as_deref(),
+                        ));
+                        edit.document.emit(super::shared::Update::Encoding, cx);
+                        edit.error = None;
+                    }
+                    cx.notify();
+                })),
             );
         }
         pane.child(

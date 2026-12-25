@@ -186,7 +186,7 @@ catalog! {
         TabMenu "launcher.tab" "New tab menu" "Choose what to open and where." ["ctrl-alt-shift-n"];
         PaneMenu "launcher.pane" "New pane menu" "Choose what to open and where." ["ctrl-alt-shift-p"];
         Permission "permission.focus" "Go to permission question" "Answer an agent with the keyboard. Deny is selected first." ["ctrl-alt-g"];
-        Buttons "buttons.focus" "Go to the buttons" "Move the keyboard to the buttons at the top. The arrow keys and Tab move, Enter presses and Esc returns." ["ctrl-alt-j"];
+        Buttons "buttons.focus" "Go to the buttons" "Move the keyboard to the buttons at the top, and again to those of the pane. The arrow keys and Tab move, Enter presses and Esc returns." ["ctrl-alt-j"];
         CheckUpdates "updates.check" "Check for updates" "Ask GitHub for the latest release." [];
     }
 }

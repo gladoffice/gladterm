@@ -219,6 +219,12 @@ impl Client {
                         {
                             state.dialog = t.dialog();
                             state.permission |= state.dialog.is_some();
+                            // As with a log, keys for the last dialog must not
+                            // reach a new one.
+                            state.asked |= match &last {
+                                Some(Review::Transcript(old)) => t.asks_since(old),
+                                _ => false,
+                            };
                             update.reply.readonly |= state.permission;
                             if let Session::Agy(agy) = &**t {
                                 note_agy(state, agy);

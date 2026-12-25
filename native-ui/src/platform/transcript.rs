@@ -337,6 +337,12 @@ impl Session {
         }
     }
 
+    /// Whether Claude opened a dialog after this earlier look. The screen says
+    /// so for Antigravity.
+    pub fn asks_since(&self, old: &Self) -> bool {
+        matches!(self, Self::Claude(_)) && self.dialog().is_some() && self.dialog() != old.dialog()
+    }
+
     /// Whether a message can be sent before the turn ends.
     pub fn can_queue(&self, reader: &Reader) -> bool {
         match self {
@@ -1060,6 +1066,7 @@ mod tests {
         let log = folder.path().join("f00.jsonl");
         std::fs::write(&log, "").unwrap();
         let stamp = Revision::new(&log.metadata().unwrap());
+        let mut before: Option<Session> = None;
         for (status, waiting_for, dialog) in [
             ("waiting", "input needed", Some(Dialog::Question)),
             ("waiting", "permission prompt", Some(Dialog::Approval)),
@@ -1075,6 +1082,12 @@ mod tests {
                 waiting_for: waiting_for.into(),
             };
             assert_eq!(claude.dialog(), dialog, "{status} {waiting_for}");
+            let now = Session::Claude(claude);
+            assert!(!now.asks_since(&now));
+            if let Some(old) = &before {
+                assert_eq!(now.asks_since(old), dialog.is_some());
+            }
+            before = Some(now);
         }
     }
 

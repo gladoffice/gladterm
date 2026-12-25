@@ -6,6 +6,8 @@ typeset -f _gladterm_chat >/dev/null && return 0
 # and unknown options belong to the stock CLI, without a GladTerm observer.
 _gladterm_interactive() {
     [[ $# == 1 ]] && return 0
+    # The launcher itself knows which options OpenCode needs alone.
+    [[ $1 == opencode && $2 == -* ]] && return 0
     [[ $1 == codex ]] || return 1
     shift
     while (( $# )); do
@@ -29,8 +31,9 @@ _gladterm_chat() {
         if [[ $# == 1 ]]; then
             command "$cli" inline "$1"
         else
+            local program=$1
             shift
-            command "$cli" inline codex -- "$@"
+            command "$cli" inline "$program" -- "$@"
         fi
     else
         command "$@"
@@ -43,4 +46,7 @@ if ! alias claude >/dev/null 2>&1 && ! typeset -f claude >/dev/null; then
 fi
 if ! alias codex >/dev/null 2>&1 && ! typeset -f codex >/dev/null; then
     function codex { _gladterm_chat codex "$@"; }
+fi
+if ! alias opencode >/dev/null 2>&1 && ! typeset -f opencode >/dev/null; then
+    function opencode { _gladterm_chat opencode "$@"; }
 fi

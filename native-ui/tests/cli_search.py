@@ -122,6 +122,8 @@ def conversations(cli):
     assert cli.json(*find, "violet", "--directory", HOME / "else")["matches"] == []
     for one, other in (
         (("--agent", "claude"), ("--agent", "codex")),
+        (("--agent", "claude"), ("--agent", "opencode")),
+        (("--agent", "claude"), ("--agent", "agy")),
         (("--speaker", "user"), ("--speaker", "assistant")),
         (("--conversation", "DEMO"), ("--conversation", "session")),
     ):

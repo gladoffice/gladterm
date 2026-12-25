@@ -228,7 +228,7 @@ impl Views {
                 }
                 if let Ok(repo) = &result {
                     v.show_repository(&repo.root, cx);
-                    v.set_head(repo.branch.clone());
+                    v.set_head(repo.branch.clone(), cx);
                 }
                 let source = v.git_panel.source.as_mut().unwrap();
                 match result {

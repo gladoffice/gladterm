@@ -1,24 +1,51 @@
 //! Read a dialog of Claude Code from the live screen. The parser accepts only
 //! layouts it knows completely. For everything else Chat shows the original
 //! prompt, so no guess can reach the program.
+pub mod agy;
+pub mod claude;
+pub mod codex;
+mod exact;
+
 use crate::wire::{Frame, Run};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The row that takes typed text, before the user types.
 pub const TYPE_ELSE: &str = "Type something else";
 pub const TELL_CLAUDE: &str = "Tell Claude what to change";
+/// Such a row looks as if nobody had typed.
+pub const PLACEHOLDERS: [&str; 5] = [
+    TYPE_ELSE,
+    TELL_CLAUDE,
+    claude::DIFFERENTLY[0],
+    claude::DIFFERENTLY[1],
+    codex::NOTES,
+];
 const TICK: &str = "✔";
 /// Claude wraps a few columns before the right edge. A word that ends inside
 /// this margin says nothing about whether the line was wrapped.
 const MARGIN: usize = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Kind {
+    #[default]
     Single,
     Multiple,
     /// The answers of several questions before they are sent.
     Submit,
     Plan,
+    /// Whether the program may do what `request` says.
+    Permission,
+}
+
+/// Whether the last option takes text of the user.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Own {
+    #[default]
+    Never,
+    /// Typing starts in the row itself. The option is nothing without text.
+    Needed,
+    /// Tab opens a field for text, which can also stay closed.
+    Extra,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,16 +59,79 @@ pub struct Choice {
     pub label: String,
     pub detail: String,
     pub checked: bool,
+    /// It allows more than this one time.
+    pub lasting: bool,
 }
 
 impl Choice {
     /// Claude writes this name in capitals because nothing asks again.
-    pub fn warns(&self) -> bool {
+    fn bypasses(&self) -> bool {
         self.label.contains("BYPASS PERMISSIONS")
+    }
+
+    pub fn warns(&self) -> bool {
+        self.lasting || self.bypasses()
     }
 }
 
+/// What a program wants to do, in its own records and on its screen alike.
 #[derive(Clone, Debug, PartialEq)]
+pub struct Request {
+    pub id: String,
+    /// Such as the description of a command or the reason for it.
+    pub about: Vec<String>,
+    /// Where it happens, if the dialog does not say so.
+    pub folder: String,
+    pub body: Body,
+    /// Remarks of the program below the request.
+    pub notes: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Body {
+    /// A command, an address or the arguments of a tool.
+    Text(String),
+    Changes(Vec<Change>),
+    /// A plan as Markdown.
+    Plan(String),
+    /// The question and its options say everything.
+    Question,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Edit,
+    Add,
+    Delete,
+    Move(String),
+}
+
+/// The change of one file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    pub path: String,
+    pub action: Action,
+    /// The first character is `+`, `-`, a space or the `@` of a hunk.
+    pub lines: Vec<String>,
+}
+
+/// What a program recorded about the requests that wait for an answer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Records {
+    Claude(Vec<claude::Call>),
+    Codex(Vec<codex::Pending>),
+}
+
+impl Records {
+    pub fn parse(&self, f: &Frame) -> Option<Form> {
+        match self {
+            Self::Claude(calls) => claude::parse(f, calls),
+            Self::Codex(requests) => codex::parse(f, requests),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Form {
     pub kind: Kind,
     pub title: String,
@@ -52,6 +142,12 @@ pub struct Form {
     pub options: Vec<Choice>,
     /// The option with the arrow, or the row below the options.
     pub cursor: usize,
+    pub own: Own,
+    /// The field for extra text is open.
+    pub open: bool,
+    /// The field takes text as a paste. After fast keys Codex reads Enter as a
+    /// line break.
+    pub pastes: bool,
     /// The last option holds text of the user.
     pub typed: bool,
     /// The row below several choices: Next or Submit.
@@ -64,12 +160,14 @@ pub struct Form {
     pub approve: String,
     /// The arrow keys change the tab now.
     pub switches: bool,
+    /// Only a form that needs no other evidence than the screen lacks it.
+    pub request: Option<Request>,
 }
 
 impl Form {
     /// The option that takes typed text.
     pub fn text_row(&self) -> Option<usize> {
-        (self.kind != Kind::Submit).then(|| self.options.len() - 1)
+        (self.own != Own::Never).then(|| self.options.len() - 1)
     }
 
     /// Whether both show the same page, whatever is chosen on it.
@@ -80,6 +178,7 @@ impl Form {
         let mut answers = self.answers.iter().zip(&other.answers);
         self.kind == other.kind
             && self.title == other.title
+            && self.request == other.request
             && self.tab == other.tab
             && self.tabs.len() == other.tabs.len()
             && same_text(&self.question, &other.question)
@@ -107,13 +206,17 @@ impl Form {
     pub fn same_dialog(&self, other: &Self) -> bool {
         let labels =
             |form: &Self| -> Vec<_> { form.tabs.iter().map(|t| t.label.clone()).collect() };
-        self.same_page(other) || !self.tabs.is_empty() && labels(self) == labels(other)
+        let id = |form: &Self| form.request.as_ref().map(|request| request.id.clone());
+        self.same_page(other)
+            || !self.tabs.is_empty() && labels(self) == labels(other) && id(self) == id(other)
     }
 
     /// Whether Shift+Tab can be offered. Nobody knows which permissions it
     /// leaves behind when the dialog could also switch them off.
     pub fn approves_with_text(&self) -> bool {
-        self.kind == Kind::Plan && !self.options.iter().any(Choice::warns)
+        self.kind == Kind::Plan
+            && self.own != Own::Never
+            && !self.options.iter().any(Choice::bypasses)
     }
 
     /// The row where the keyboard starts: the chosen one, but never a warning.
@@ -335,19 +438,9 @@ fn ask(body: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
     }
     let name = head.body().strip_prefix("Ask ")?;
     let mut form = Form {
-        kind: Kind::Single,
-        title: String::new(),
-        tabs: Vec::new(),
-        tab: 0,
-        question: String::new(),
-        options: Vec::new(),
-        cursor: 0,
-        typed: false,
-        finish: String::new(),
-        answers: Vec::new(),
-        file: String::new(),
-        approve: String::new(),
+        own: Own::Needed,
         switches: footer.switches,
+        ..Form::default()
     };
     if let Some(title) = name.strip_prefix("· ") {
         form.title = title.trim().to_owned();
@@ -444,8 +537,7 @@ impl<'a> Item<'a> {
             .find_map(|(mark, checked)| Some((text.strip_prefix(mark)?, checked)));
         let label = boxed.map_or(text, |(label, _)| label);
         let column = base + 2 + digits + 2 + if boxed.is_some() { 4 } else { 0 };
-        // Spaces inside could be a second column, such as a preview.
-        (!label.starts_with(' ') && plain(label)).then_some(Self {
+        (!label.starts_with(' ')).then_some(Self {
             number,
             arrow,
             checked: boxed.map(|(_, checked)| checked),
@@ -470,6 +562,16 @@ fn arrow<'a>(line: &'a Line, base: usize) -> Option<(bool, &'a str)> {
 
 /// Split the rows of a list into numbered items and the rows below each.
 fn items<'a>(rows: &'a [Line<'a>], base: usize) -> Option<Vec<(Item<'a>, &'a [Line<'a>])>> {
+    let list = numbered(rows, base)?;
+    // Spaces inside could be a second column, such as a preview.
+    let fits = list.iter().all(|(item, below)| {
+        let aligned = |line: &Line| line.indent == item.column && plain(line.body());
+        plain(item.label) && below.iter().all(aligned)
+    });
+    fits.then_some(list)
+}
+
+fn numbered<'a>(rows: &'a [Line<'a>], base: usize) -> Option<Vec<(Item<'a>, &'a [Line<'a>])>> {
     let mut starts = Vec::new();
     for (i, line) in rows.iter().enumerate() {
         if let Some(item) = Item::read(line, base) {
@@ -477,7 +579,7 @@ fn items<'a>(rows: &'a [Line<'a>], base: usize) -> Option<Vec<(Item<'a>, &'a [Li
                 return None;
             }
             starts.push((i, item));
-        } else if starts.is_empty() || line.blank() || !plain(line.body()) {
+        } else if starts.is_empty() || line.blank() {
             return None;
         }
     }
@@ -488,10 +590,7 @@ fn items<'a>(rows: &'a [Line<'a>], base: usize) -> Option<Vec<(Item<'a>, &'a [Li
         .zip(ends)
         .map(|((i, item), end)| (item, &rows[i + 1..end]))
         .collect();
-    let aligned = list
-        .iter()
-        .all(|(item, below)| below.iter().all(|line| line.indent == item.column));
-    (list.len() > 1 && aligned).then_some(list)
+    (list.len() > 1).then_some(list)
 }
 
 /// The label of a row that wrapped, for rows that never have a description.
@@ -575,8 +674,8 @@ fn choices(form: &mut Form, rows: &[Line], toggles: bool, cols: usize) -> Option
             form.typed = label != TYPE_ELSE;
             Choice {
                 label,
-                detail: String::new(),
                 checked,
+                ..Choice::default()
             }
         } else {
             // A full row can go on below. Then nothing tells the label from
@@ -590,6 +689,7 @@ fn choices(form: &mut Form, rows: &[Line], toggles: bool, cols: usize) -> Option
                 label: label.to_owned(),
                 detail: paragraph(below.iter().map(|line| (line, line.body())), cols),
                 checked,
+                ..Choice::default()
             }
         };
         if choice.label.is_empty() {
@@ -641,6 +741,7 @@ fn submit(mut form: Form, rows: &[Line], cols: usize) -> Option<Form> {
         return None;
     }
     form.kind = Kind::Submit;
+    form.own = Own::Never;
     form.cursor = one_arrow(&list)?;
     form.options = labels.into_iter().map(choice).collect();
     Some(form)
@@ -697,24 +798,24 @@ fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
                 join(&mut approve, line.body());
             }
         }
-        options.push(choice(wrapped(rows, at, item, label, cols)?));
+        let label = wrapped(rows, at, item, label, cols)?;
+        options.push(Choice {
+            lasting: label.starts_with("Yes, and "),
+            ..choice(label)
+        });
         at += 1 + below.len();
     }
     let typed = options.last()?.label != TELL_CLAUDE;
     Some(Form {
         kind: Kind::Plan,
-        title: String::new(),
-        tabs: Vec::new(),
-        tab: 0,
         question: paragraph(question.iter().map(|line| (line, line.body())), cols),
         options,
         cursor,
+        own: Own::Needed,
         typed,
-        finish: String::new(),
-        answers: Vec::new(),
         file,
         approve,
-        switches: false,
+        ..Form::default()
     })
 }
 
@@ -754,7 +855,8 @@ pub(crate) mod tests {
         let rule = |mark: char, width| mark.to_string().repeat(width);
         let text = text
             .replace("[RULE]", &rule('─', cols))
-            .replace("[PLAN]", &format!("  {}", rule('─', cols - 4)));
+            .replace("[PLAN]", &format!("  {}", rule('─', cols - 4)))
+            .replace("[CUT]", &rule('╌', cols));
         let lines: Vec<_> = text.lines().map(|text| line(text).into()).collect();
         Frame {
             cols,
@@ -1026,7 +1128,7 @@ pub(crate) mod tests {
         assert_eq!((plan.start(None), plan.start(Some(2))), (1, 2));
         assert!(!plan.approves_with_text());
         let safe = form(&PLAN.replace("BYPASS PERMISSIONS", "auto mode"));
-        assert!(safe.approves_with_text() && safe.start(None) == 0);
+        assert!(safe.approves_with_text() && safe.start(None) == 1);
         assert!(!form(SINGLE).approves_with_text());
     }
 

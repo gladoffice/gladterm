@@ -72,12 +72,8 @@ def failure_mark():
 @contextmanager
 def chat_window():
     with window(cli=[*CLI, "attach", "1"]) as wid:
-        try:
-            wait("managed Chat on attach", chat_active)
-            yield wid
-        except Exception:
-            screen().save("native-ui/target/failed-long-chat.png")
-            raise
+        wait("managed Chat on attach", chat_active)
+        yield wid
 
 
 def exercise(api):

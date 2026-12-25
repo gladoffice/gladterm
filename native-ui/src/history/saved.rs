@@ -7,6 +7,7 @@ use gladterm_control::Conversation;
 const HEAD: u64 = 1024 * 1024;
 
 pub struct Saved {
+    pub agent: Agent,
     pub conversation: Conversation,
     pub transcript: Transcript,
 }
@@ -14,34 +15,45 @@ pub struct Saved {
 impl Saved {
     /// None for a subagent or a file without a conversation.
     fn new(source: &Source) -> Option<Self> {
-        let mut file = source.open().ok()?;
-        let (harness, id, directory) = match source.agent {
+        let (agent, id, directory) = match source.agent {
             Agent::Claude => {
                 let id = source.file.file_stem()?.to_str()?.to_owned();
-                let directory = BufReader::new(file.take(HEAD))
+                let directory = BufReader::new(source.file().ok()?.take(HEAD))
                     .split(b'\n')
                     .map_while(Result::ok)
                     .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
                     .find_map(|row| row["cwd"].as_str().map(PathBuf::from))?;
-                (Harness::Claude, id, directory)
+                (source.agent.program().to_owned(), id, directory)
             }
             Agent::Codex => {
-                let header = codex_header(&mut file).ok()?;
+                let header = codex_header(&mut source.open().ok()?).ok()?;
                 if header["source"]["subagent"] != Value::Null {
                     return None;
                 }
                 let directory = header["cwd"].as_str()?.into();
-                (Harness::Codex, header["id"].as_str()?.into(), directory)
+                let id = header["id"].as_str()?.into();
+                (source.agent.program().to_owned(), id, directory)
+            }
+            // Only Chat over ACP continues these.
+            Agent::OpenCode | Agent::Antigravity => {
+                let known = source.known.as_ref().filter(|known| !known.subagent)?;
+                let agent = format!("acp:{}", source.agent.program());
+                (
+                    agent,
+                    source.session()?.into(),
+                    known.folders.first()?.clone(),
+                )
             }
         };
         let conversation = Conversation {
-            agent: harness.program().into(),
+            agent,
             id,
             argv: vec![],
             directory,
             launcher: true,
         };
         conversation.valid().then(|| Self {
+            agent: source.agent,
             conversation,
             transcript: Transcript::Saved(source.clone()),
         })
@@ -61,24 +73,31 @@ impl Saved {
     }
 }
 
-fn all(harness: Option<Harness>, cancelled: &AtomicBool) -> Vec<Source> {
-    let (claude, codex) = homes();
-    let claude = claude.filter(|_| harness != Some(Harness::Codex));
-    let codex = codex.filter(|_| harness != Some(Harness::Claude));
+fn all(agent: Option<Agent>, cancelled: &AtomicBool) -> (Vec<Source>, Option<Problem>) {
+    let homes = Homes::new();
+    let homes = match agent {
+        Some(agent) => homes.only(agent),
+        None => homes,
+    };
     let mut report = Report::default();
-    sources(claude.as_deref(), codex.as_deref(), cancelled, &mut report)
+    (sources(&homes, cancelled, &mut report), report.problem)
 }
 
-/// The most recently changed conversations first, read one at a time.
+/// The most recently changed conversations first, read one at a time. Also
+/// tells why those of an agent are missing.
 pub fn list<'a>(
-    harness: Option<Harness>,
+    agent: Option<Agent>,
     root: Option<&'a Path>,
     cancelled: &AtomicBool,
-) -> impl Iterator<Item = Saved> + use<'a> {
-    all(harness, cancelled)
+) -> (impl Iterator<Item = Saved> + use<'a>, Option<Problem>) {
+    let (sources, problem) = all(agent, cancelled);
+    let list = sources
         .into_iter()
         .filter_map(|source| Saved::new(&source))
-        .filter(move |saved| root.is_none_or(|root| saved.conversation.directory.starts_with(root)))
+        .filter(move |saved| {
+            root.is_none_or(|root| saved.conversation.directory.starts_with(root))
+        });
+    (list, problem)
 }
 
 /// Find conversations by their exact IDs with one look at the folders.
@@ -87,11 +106,12 @@ pub fn find(ids: &[&str], cancelled: &AtomicBool) -> Vec<Saved> {
         return vec![];
     }
     all(None, cancelled)
+        .0
         .into_iter()
         .filter(|source| {
             // Codex puts the date in front of the ID.
-            let name = source.file.file_stem().and_then(|name| name.to_str());
-            name.is_some_and(|name| ids.iter().any(|id| name.ends_with(id)))
+            let name = source.name();
+            ids.iter().any(|id| name.ends_with(id))
         })
         .filter_map(|source| Saved::new(&source))
         .filter(|saved| ids.contains(&saved.conversation.id.as_str()))

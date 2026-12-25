@@ -4,6 +4,7 @@ use super::acp;
 use crate::{
     agents::{Agent, acp_label},
     i18n::tr,
+    opencode_config::Folders,
 };
 use gladterm_control::{AgentPath, commands::agent::InstalledAgent};
 
@@ -12,7 +13,7 @@ use gladterm_control::{AgentPath, commands::agent::InstalledAgent};
 const PROGRAMS: &[(&str, &str)] = &[
     ("claude", "Claude Code"),
     ("codex", "Codex"),
-    ("agy", "Google Antigravity"),
+    ("agy", "Antigravity"),
     ("opencode", "OpenCode"),
     ("amp", "Amp"),
     ("cline", "Cline"),
@@ -49,10 +50,12 @@ pub fn only(name: &str) -> bool {
     !matches!(name, "claude" | "codex") && known(name) && !acp::known(name)
 }
 
-/// What starts this program. Claude Code and Codex also send events.
+/// What starts this program. These also send events.
 pub fn reader(program: &str) -> String {
     match program {
         "claude" | "codex" => program.into(),
+        // Without Chat if nobody can tell which plugins the user has.
+        "opencode" if Folders::detect().is_some_and(|folders| folders.ready()) => program.into(),
         _ => format!("tui:{program}"),
     }
 }
@@ -226,7 +229,7 @@ mod tests {
             .collect();
         let expected = [
             ("Claude Code", "claude acp:claude-agent-acp"),
-            ("Google Antigravity", "tui:agy acp:agy"),
+            ("Antigravity", "tui:agy acp:agy"),
             ("Amp", "tui:amp acp:amp-acp"),
             ("goose", "acp:goose"),
             ("pi ACP", "acp:pi-acp"),
@@ -235,7 +238,7 @@ mod tests {
         assert_eq!(found, expected.map(|(name, r)| (name, r.to_owned())));
         assert_eq!(
             tiles[1].hint(),
-            "Google Antigravity TUI    agy\nRight-click for more ways to open"
+            "Antigravity TUI    agy\nRight-click for more ways to open"
         );
         assert_eq!(tiles[3].hint(), "goose ACP    goose acp");
     }

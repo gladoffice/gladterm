@@ -100,7 +100,7 @@ Choose **Pick a color** in the Tools menu, then click any point on your screens.
 
 Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
-Click the magnifying glass or press **Ctrl+Shift+F** or **Ctrl+Alt+P** to search. Search opens in its own window, one for each main window. Move it aside to keep the terminals in view. Hover over the magnifying glass to choose a section directly. In the search window, **Ctrl+Tab** cycles through **Terminal**, [File](workspace.md#search-a-project), [AI conversations](../agents.md#search-saved-claude-code-and-codex-messages), **Commands** and **Help**. Text that you type to find stays when you switch between the first three. The **×** in a field clears it, and **Ctrl+Z** brings the text back.
+Click the magnifying glass or press **Ctrl+Shift+F** or **Ctrl+Alt+P** to search. Search opens in its own window, one for each main window. Move it aside to keep the terminals in view. Hover over the magnifying glass to choose a section directly. In the search window, **Ctrl+Tab** cycles through **Terminal**, [File](workspace.md#search-a-project), [AI conversations](../agents.md#search-saved-conversations), **Commands** and **Help**. Text that you type to find stays when you switch between the first three. The **×** in a field clears it, and **Ctrl+Z** brings the text back.
 
 Enter some text from terminal output, a tab title or a PTY number. **Ctrl+Shift+F** starts with the current terminal. [Check more sessions](#choose-sessions) to search them together. While **Terminal** is open, the terminals highlight every match on their screens and the selected one stands out.
 
@@ -158,9 +158,11 @@ On X11, Fcitx5 can report when the input method is inactive. Hidden candidates o
 
 ## Chat
 
-Run `claude` or `codex` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation.
+Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation.
 
-A recognized ACP program such as OpenCode or Google Antigravity has no such switch, because GladTerm cannot show its conversation in Chat. To start another conversation with the same agent, right-click its tab and choose **New ACP conversation**, or find it in the command palette. It opens in a new tab in the same folder. Your program keeps running in its own tab.
+[OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Antigravity (`agy`) after your first message. Chat shows each of its answers when it is complete, and edits without a diff. See [Antigravity in its terminal](../agents.md#antigravity-in-its-terminal).
+
+Another recognized ACP program has no such switch, because GladTerm cannot show its conversation in Chat. To start another conversation with the same agent, right-click its tab and choose **New ACP conversation**, or find it in the command palette. It opens in a new tab in the same folder. Your program keeps running in its own tab.
 
 A conversation over ACP has a **Connection log** in the same menu and in the command palette. **F6** switches between Chat and the log. **Return to Chat** in the title bar also closes the log.
 

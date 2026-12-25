@@ -11,7 +11,7 @@ use crate::{
     },
     feed::Log,
     grid,
-    history::{Entry, Reader, Role, Transcript, saved},
+    history::{self, Entry, Reader, Role, Transcript, saved},
     overview::State,
     tabs::{
         Quiet, Tabs,
@@ -71,10 +71,12 @@ fn seconds(limit: Option<f64>) -> Result<Option<Duration>, Failure> {
         .transpose()
 }
 
-fn harness(program: Program) -> Harness {
+pub(super) fn saved_agent(program: Program) -> history::Agent {
     match program {
-        Program::Claude => Harness::Claude,
-        Program::Codex => Harness::Codex,
+        Program::Claude => history::Agent::Claude,
+        Program::Codex => history::Agent::Codex,
+        Program::OpenCode => history::Agent::OpenCode,
+        Program::Antigravity => history::Agent::Antigravity,
     }
 }
 
@@ -84,7 +86,7 @@ fn conversation(agent: &wire::Agent, socket: &str) -> Option<gladterm_control::C
         Some((log, reader)) => Check::Note(log.parent()?.to_owned(), reader),
         None => {
             let name = agent.agent.clone()?;
-            Harness::lookup(&name)?;
+            Harness::followed(&name)?;
             Check::Process(agent.target()?.group, name)
         }
     };
@@ -403,7 +405,8 @@ impl Tabs {
                 async move {
                     let root = directory.map(|dir| PathBuf::from(dir.0));
                     let limit = limit.unwrap_or(20);
-                    let mut list = saved::list(agent.map(harness), root.as_deref(), &RUNNING);
+                    let agent = agent.map(saved_agent);
+                    let (mut list, problem) = saved::list(agent, root.as_deref(), &RUNNING);
                     let conversations = list
                         .by_ref()
                         .take(limit)
@@ -411,7 +414,7 @@ impl Tabs {
                             let info = saved.info(&RUNNING);
                             SavedConversation {
                                 conversation: saved.conversation.id,
-                                agent: saved.conversation.agent,
+                                agent: saved.agent.program().into(),
                                 title: info.title,
                                 directory: Some(saved.conversation.directory.display().to_string()),
                                 started: info.started,
@@ -422,6 +425,7 @@ impl Tabs {
                     Ok(SavedList {
                         conversations,
                         more: list.next().is_some(),
+                        warning: problem.map(|problem| problem.to_string()),
                     })
                 },
                 cx,
@@ -440,7 +444,7 @@ impl Tabs {
                         let saved = find_saved(&conversation)?;
                         choice.read(
                             saved.transcript,
-                            saved.conversation.agent,
+                            saved.agent.program().into(),
                             Some(conversation),
                         )
                     },
@@ -589,9 +593,11 @@ impl Tabs {
             let known = {
                 let agent = agent.clone();
                 let find = async move {
-                    let id = conversation(&agent, &socket)?.id;
-                    let saved = saved::find(&[&id], &RUNNING).pop();
-                    Some((id, saved))
+                    let conversation = conversation(&agent, &socket)?;
+                    // Chat over ACP has the newest messages itself.
+                    let native = conversation.acp().is_none();
+                    let saved = native.then(|| saved::find(&[&conversation.id], &RUNNING).pop());
+                    Some((conversation.id, saved.flatten()))
                 };
                 cx.background_spawn(find).await
             };
@@ -722,7 +728,7 @@ impl Tabs {
             return Err(Failure::missing(format!("There is no folder {dir}.")).into());
         }
         if let Some(model) = &model {
-            if Harness::lookup(&name).is_none() {
+            if Harness::followed(&name).is_none() {
                 return Err(Failure::usage("Only claude and codex accept --model.").into());
             }
             // It becomes an argument of the original program.
@@ -774,14 +780,15 @@ fn installed() -> InstalledList {
 fn find_saved(id: &str) -> Result<saved::Saved, Failure> {
     saved::find(&[id], &RUNNING).pop().ok_or_else(|| {
         Failure::missing(format!(
-            "No saved conversation {id:?} of Claude Code or Codex. See agent conversations."
+            "No saved conversation {id:?} of Claude Code, Codex, OpenCode or Antigravity. See agent conversations."
         ))
     })
 }
 
 /// The answer to the last prompt in the file of the conversation.
 fn last_reply(agent: &wire::Agent, socket: &str) -> Option<String> {
-    let id = conversation(agent, socket)?.id;
+    let conversation = conversation(agent, socket)?;
+    let id = Some(conversation).filter(|saved| saved.acp().is_none())?.id;
     let saved = saved::find(&[&id], &RUNNING).pop()?;
     let page = Reader::whole(saved.transcript).older(None, &RUNNING).ok()?;
     page.entries

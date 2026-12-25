@@ -3,6 +3,8 @@
 pub mod acp;
 #[path = "agent.rs"]
 mod agent;
+#[path = "../../shared/opencode.rs"]
+mod opencode;
 pub(crate) use agent::{ANSWERS, PLAN, calls, notice, summary};
 #[path = "worker/hooks.rs"]
 mod hooks;
@@ -248,8 +250,11 @@ type Updates = Receiver<Result<Update, String>>;
 
 impl Worker {
     pub fn start(plugin: &str) -> io::Result<(Self, Updates)> {
-        let native = profile::Harness::lookup(plugin);
-        let live = profile::acp_name(plugin).is_some();
+        // Chat can follow Antigravity, but no launcher starts it.
+        let native =
+            profile::Harness::lookup(plugin).or_else(|| profile::Harness::in_terminal(plugin));
+        let live =
+            native == Some(profile::Harness::OpenCode) || profile::acp_name(plugin).is_some();
         let stopped = Arc::new(AtomicBool::new(false));
         let cancelled = stopped.clone();
         let plugin = plugin.to_owned();
@@ -329,7 +334,7 @@ impl Worker {
                                 .and_then(|n| n.to_str())
                                 .and_then(|s| s.strip_suffix(".chat.lua"))
                                 .unwrap_or_else(|| profile::acp_name(&plugin).unwrap_or(&plugin));
-                            if adapter.is_some() && profile::Harness::lookup(name).is_some() {
+                            if adapter.is_some() && profile::Harness::followed(name).is_some() {
                                 return Err(format!("The hook name {name} is reserved. Rename this .chat.lua adapter."));
                             }
                             agent.hooks = hooks::Chain::load(name, cancelled.clone())

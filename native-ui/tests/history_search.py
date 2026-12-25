@@ -1,14 +1,15 @@
-"""Find an old Claude prompt by CJK substring and expand scope to an archived Codex reply."""
+"""Find an old Claude prompt by CJK substring and expand scope to other agents."""
 
 import json
 import os
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 
 import classic
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import RESULTS, capture, click, count, paste, sleep, title, wait, x
+from flow import RESULTS, capture, click, count, drag, paste, sleep, title, wait, x
 
 
 def transcript(path, *rows):
@@ -16,10 +17,38 @@ def transcript(path, *rows):
     path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
+def opencode(home, folder, text, time):
+    """A database that OpenCode still has open, with one prompt."""
+    path = home / ".local/share/opencode/opencode.db"
+    path.parent.mkdir(parents=True)
+    database = sqlite3.connect(path)
+    database.executescript("""
+        PRAGMA journal_mode = WAL;
+        CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, title TEXT,
+            time_updated INTEGER);
+        CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER,
+            time_created INTEGER, time_updated INTEGER, data TEXT);
+        CREATE TABLE session_part (message_id TEXT, ordinal INTEGER, type TEXT,
+            time_updated INTEGER, data TEXT);
+    """)
+    time = int(datetime.fromisoformat(time).timestamp() * 1000)
+    data = json.dumps({"text": text, "time": {"created": time}})
+    database.execute(
+        "INSERT INTO session_v2 VALUES ('ses_demo', NULL, ?, 'Demo', ?)",
+        (str(folder), time),
+    )
+    database.execute(
+        "INSERT INTO session_message VALUES ('msg', 'ses_demo', 'user', 1, ?, ?, ?)",
+        (time, time, data),
+    )
+    database.commit()
+    return database
+
+
 def said(author, text, timestamp=None):
     """The text that a session page copies for one message."""
     if not timestamp:
-        return f"{author}: {text}"
+        return f"{author}:\n{text}"
     time = datetime.fromisoformat(timestamp).astimezone()
     return f"{author} ({time:%Y-%m-%d %H:%M:%S}):\n{text}"
 
@@ -103,6 +132,19 @@ def exercise():
             },
         },
     )
+    times = ("2026-01-02T10:00:00Z", "2026-01-02T11:00:00Z")
+    database = opencode(home, project, "azure lantern", times[0])
+    antigravity = home / ".gemini/antigravity-cli/brain/demo"
+    transcript(
+        antigravity / ".system_generated/logs/transcript_full.jsonl",
+        {
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": times[1],
+            "thinking": "azure thought",
+            "content": "azure harbor",
+        },
+    )
 
     with serve() as (_, api):
         shell(api)
@@ -136,6 +178,21 @@ def exercise():
             copied_result("\n\n".join(line(n) for n in (2, 4, 5)))
             click(400, 305 + 60)
             copied_result(line(1))
+            # The mouse selects exact text, within a message, across two and above.
+            x("mousemove", 100, 381, "click", "--repeat", 3, "--delay", 60, 1)
+            copied_result(filler[1]["message"]["content"], "ctrl+c")
+            drag(60, 381, 500, 441)
+            capture("conversation-text")
+            author, text = line(2).split(":\n")
+            second = author.replace("(", "").replace(")", "")
+            first = filler[1]["message"]["content"]
+            copied_result(f"{first}\n\n{second}\n{text}", "ctrl+c")
+            drag(108, 196, 700, 231)
+            facts = f"{project.name}\n{project}\nClaude Code · Session ID demo-session"
+            copied_result(facts, "ctrl+c")
+            # A click selects a whole message again.
+            click(400, 305 + 60)
+            copied_result(line(1))
             keys("Escape", "alt+a")
             copied_result(answer.replace("\n", " "))
             keys("Return")
@@ -143,10 +200,26 @@ def exercise():
             keys("Escape", "ctrl+a")
             paste("检查进度")
             copied_result(follow_up)
-            # The index has both transcripts and is private. It finds a message
+            # OpenCode and Antigravity, with their names in the copies.
+            keys("ctrl+a")
+            paste("azure")
+            copied_result("azure harbor")
+            keys("Return")
+            copied_result(said("Antigravity", "azure harbor", times[1]))
+            keys("Escape", "Down")
+            copied_result("azure lantern")
+            keys("Return")
+            copied_result(said("User", "azure lantern", times[0]))
+            capture("conversation-opencode")
+            keys("Escape")
+            files = sorted(f.name for f in home.glob(".local/share/opencode/*"))
+            names = ["opencode.db", "opencode.db-shm", "opencode.db-wal"]
+            assert files == names, files
+            database.close()
+            # The index has all transcripts and is private. It finds a message
             # that the CLI adds later.
             index = home / ".local/state/gladterm/conversation-index"
-            wait("index both", lambda: len(list(index.glob("*.messages"))) == 2)
+            wait("index all", lambda: len(list(index.glob("*.messages"))) == 4)
             assert index.stat().st_mode & 0o777 == 0o700
             assert all(
                 f.stat().st_mode & 0o777 == 0o600 for f in index.glob("*.messages")

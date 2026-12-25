@@ -215,7 +215,7 @@ def inline(api, provider):
     pid = session()["pid"]
     send("PS1=inline-shell; original=$$; echo $((7*9))")
     wait("shell variable set", lambda: "\n63\n" in visible(frame()))
-    send(f'"{CLI[0]}" inline opencode')
+    send(f'"{CLI[0]}" inline opencode --acp')
     wait_ready()
     assert session()["agent"] == "opencode"
     x("type", "Stream")
@@ -230,7 +230,7 @@ def inline(api, provider):
     wait("ready after cancellation", ready)
     click(725, 74)  # Exit ACP
     back(1)
-    send(f'"{CLI[0]}" inline opencode')
+    send(f'"{CLI[0]}" inline opencode --acp')
     wait_ready()
     x("key", "F6")
     wait("diagnostics", lambda: not ready())

@@ -45,7 +45,7 @@ Click **New pane** next to **+** to add **Files**, **Sessions**, **Git** and **I
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
+2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel.
 
@@ -273,7 +273,7 @@ Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or 
 
 Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. Both open in the main window and [the search window](terminal.md#scroll-and-find) stays. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 
-To search [saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
+To search [saved messages of Claude Code, Codex, OpenCode and Antigravity](../agents.md#search-saved-conversations), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
 
 File searches stay on the selected filesystem. Choose a mounted folder directly to search it. GladTerm skips symbolic links and `.git` entries. Content search reads UTF-8 and BOM-marked UTF-16, skips binary data and reports incomplete scans if a file cannot be read or a single line exceeds 32 MiB.
 
@@ -336,7 +336,7 @@ The current line is highlighted across the text area, including wrapped rows and
 | Control | How to use it |
 |---|---|
 | Line and column | Click the position or press **Ctrl+G**. Enter a line number starting at 1 and press **Enter** to move to its start. |
-| Find | Click the magnifying glass or press **Ctrl+F**. A single-line selection fills the search field. Search matches exact text including case by default. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W**, or **Regex** with **Alt+R**. Select text before opening Find and press **Alt+L** to limit the search to that selection. **Enter** or **F3** selects the next match. **Shift+Enter** or **Shift+F3** selects the previous one. Search wraps. **Esc** returns to the editor with the match selected. |
+| Find | Click the magnifying glass or press **Ctrl+F**. A single-line selection fills the search field. All matches are highlighted while you type, and the current one stands out. Search matches exact text including case by default. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W**, or **Regex** with **Alt+R**. Select text before opening Find and press **Alt+L** to limit the search to that selection. **Enter** or **F3** selects the next match. **Shift+Enter** or **Shift+F3** selects the previous one. Search wraps. **Esc** returns to the editor with the match selected. |
 | Replace | Press **Ctrl+H**. Enter a search pattern and press **Tab** to move to the replacement. **Enter** there replaces the current or next match. **Ctrl+Alt+Enter** replaces all matches in one undo step. Regex searches run line by line and support capture references such as `$1`. Press **Esc** to return to the editor and **Ctrl+S** to save. |
 | Wrap lines | Press **Alt+Z**, click the wrap icon beside Find or right-click text and choose **Wrap lines**. The highlighted icon means wrapping is on (the default). Turn it off to scroll horizontally with fixed line numbers. All three controls immediately save the same **Wrap lines in text editor** preference found in **Fonts & layout**. Wrapping never adds line breaks to the file. |
 | Language | Click the language or press **Ctrl+Shift+Y**. Search by name or extension, select with the arrow keys and press **Enter**. **Auto** uses the filename or a script's interpreter. **Text** turns highlighting off. The choice applies only to the current editor. |
@@ -425,14 +425,16 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Change the project of Files and Git
 
-The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git.
+The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git. For a linked worktree the tooltip adds, for example, **worktree of shop**, and for a submodule or another repository inside one **inside shop**.
 
-Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. Use the arrow keys and **Enter**, or **Esc** to change nothing.
+Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. From anywhere else, run **Choose project…** in the command palette (**Ctrl+Shift+P**). It opens Files if the window has neither pane. Use the arrow keys and **Enter**, or **Esc** to change nothing.
 
 - **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
 - **Choose folder…** opens the folder dialog of your desktop.
 - **Recent projects** lists the last eight projects. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
 - **Open terminals** lists the current folders of the sessions on this computer, read when you open the list.
+
+Both lists name what a worktree or an inner repository belongs to. GladTerm reads this from the `.git` file and the parent folders without starting Git. It leaves the note out on network and other slow mounts.
 
 The Files pane you used last leads, even from a tab behind Git. Git in **Auto** mode goes with it. Without a Files pane, the choice applies to Git alone.
 
@@ -486,7 +488,7 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 - **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
 - **Category** separates recognized agents from other terminal sessions.
-- **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Google Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
+- **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
 - **Status** groups by reported activity, such as **Working** or **Needs approval**. A session can move to another group as its state changes.
 
 ### Start or find an agent
@@ -499,7 +501,7 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 ### Read notifications
 
-Click the **Inbox** button after **Tools** in the title bar. A yellow dot on it means unread alerts. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
+Click the **Inbox** button after **Tools** in the title bar. A yellow mark on it shows the number of unread alerts and messages, up to **99+**. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
 
 Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert of a session that is visible in the active window counts as read, and showing a session marks its alerts read. An alert read in one window is also read in the other windows of the application. A [message](../cli.md#notifications) also leaves your desktop when you read or clear it, or go to its terminal. Check each request against the live session before acting.
 

@@ -24,7 +24,7 @@ Replacing the installed files does not update a running service or window. A new
 4. A session number is only valid together with the service instance that issued it.
 5. The grid owns the cursor, selection and mouse coordinates. Chat has a separate layout built from events, never from screen text.
 6. The original program decides about sign-in, approvals and submission. After a lost reply, GladTerm never repeats a write.
-7. The status of an agent in Sessions comes from its events, then its own OSC 7501 report, then [screen rules](agents.md#status-of-agents-without-events), or it is unknown. It is for display and alerts. Chat decides about sending from its own events and never reads it.
+7. The status of an agent in Sessions comes from its events, then its own OSC 7501 report, then [screen rules](agents.md#status-of-agents-without-events), or it is unknown. It is for display and alerts. Chat decides about sending from its own events. Only for Antigravity, whose transcript has no state, it also reads the OSC 7501 report, and the empty prompt on the screen must agree.
 8. The host that runs a session resolves its paths and programs, also over [SSH](remote.md).
 
 ## A key press and its frame

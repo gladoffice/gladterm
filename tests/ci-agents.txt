@@ -22,6 +22,8 @@
 5 native-ui/tests/run.sh native-ui/tests/remote_chat.py claude target/agents/claude
 2 native-ui/tests/run.sh native-ui/tests/remote_agents.py codex target/agents/codex
 4 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/agent_workspaces.py
+8 native-ui/tests/run.sh native-ui/tests/opencode_chat.py
+8 native-ui/tests/run.sh native-ui/tests/opencode_chat.py --inline
 3 native-ui/tests/run.sh tests/opencode_acp.py
 6 native-ui/tests/run.sh tests/opencode_acp.py --inline
 3 native-ui/tests/run.sh tests/opencode_acp.py --reattach

@@ -118,10 +118,10 @@ pub(super) fn command(
     }
     let builtin = Harness::lookup(plugin);
     let acp = crate::worker::profile::acp_name(plugin).and_then(acp::resolve);
-    let name = if acp.is_some() {
-        "acp"
-    } else {
-        builtin.map_or("adapter", Harness::program)
+    let name = match builtin {
+        _ if acp.is_some() => "acp",
+        Some(Harness::OpenCode) => "acp",
+        builtin => builtin.map_or("adapter", Harness::program),
     };
     let helper = launchers
         .ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?
@@ -136,7 +136,11 @@ pub(super) fn command(
         .into_os_string()
         .into_string()
         .map_err(|_| io::Error::other("Use a UTF-8 install directory."))?;
-    let mut argv = vec![helper, ".".into()];
+    let mut argv = vec![helper];
+    if builtin == Some(Harness::OpenCode) {
+        argv.push("--opencode".into());
+    }
+    argv.push(".".into());
     let (program, title, args, events) = if let Some(agent) = acp {
         (agent.program, agent.name, agent.args, plugin.to_owned())
     } else if let Some(h) = builtin {

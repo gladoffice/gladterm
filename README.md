@@ -77,7 +77,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
-| Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-claude-code-and-codex-messages) in the selected folder. Press **Alt+A** for all local projects. |
+| Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-conversations) in the selected folder. Press **Alt+A** for all local projects. |
 | Ctrl+Shift+F | Search the current terminal and highlight every match in it. Select with **↑** or **↓**, copy the line with **Ctrl+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search the current conversation. |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
@@ -166,13 +166,13 @@ The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `-
 
 To search saved [ACP session titles and IDs](docs/agents.md#continuing-a-saved-acp-conversation) in this project, run `gladterm run agy --acp --list-sessions "release notes"`. Substitute any agent that supports session listing.
 
-Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Bash or Zsh pane, type `claude` or `codex`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. For `opencode`, `agy`, `dsh` and other recognized ACP programs, right-click the tab and choose **New ACP conversation** to start a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
+Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Bash or Zsh pane, type `claude`, `codex` or `opencode`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. On Linux this also works for [`agy`](docs/agents.md#antigravity-in-its-terminal) after your first message. For `dsh` and other recognized ACP programs, right-click the tab and choose **New ACP conversation** to start a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
 
-The left **Chat** button and right **Terminal** button switch views of the same running Claude Code or Codex process. The Bash and Zsh shortcuts isolate agent input from shell input at launch. Switching views creates no PTY. Without the shortcuts, Chat uses a verified local Claude transcript when available. Otherwise it shows the current TUI output and keeps the original input target.
+The left **Chat** button and right **Terminal** button switch views of the same running Claude Code, Codex, [OpenCode](docs/agents.md#opencode-in-chat) or (on Linux) Antigravity process. The Bash and Zsh shortcuts isolate agent input from shell input at launch. Switching views creates no PTY. Without the shortcuts, Chat uses a verified local Claude transcript when available. Otherwise it shows the current TUI output and keeps the original input target.
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the terminal’s current working directory. Your existing program and draft stay in their pane.
 
-The first row starts with Terminal, followed by Claude Code, Codex, Google Antigravity (`agy`) and OpenCode. Other installed agents are in the rows below. A click starts the original program in a terminal for the [22 agents that GladTerm recognizes on screen](docs/agents.md#status-of-agents-without-events). Other agents open in Chat over [ACP](docs/acp-agents.md). Right-click an agent to choose **Open in Terminal** or **Open in Chat (ACP)**, or find both in the command palette with **Ctrl+Shift+P**. The launcher shows only installed agents. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
+The first row starts with Terminal, followed by Claude Code, Codex, Antigravity (`agy`) and OpenCode. Other installed agents are in the rows below. A click starts the original program in a terminal for the [22 agents that GladTerm recognizes on screen](docs/agents.md#status-of-agents-without-events). Other agents open in Chat over [ACP](docs/acp-agents.md). Right-click an agent to choose a way to open it, for example **OpenCode TUI** or **OpenCode ACP**, or find both in the command palette with **Ctrl+Shift+P**. The launcher shows only installed agents. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
 [Sessions](docs/guide/workspace.md#sessions-and-inbox) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
 
@@ -186,7 +186,7 @@ In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. 
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** and click **OpenCode**. Right-click for Chat | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#opencode-in-chat) | Hover over **+** and click **OpenCode**. Press **F6** for Chat | `./gladterm run opencode --native` |
 
 To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.
 
@@ -196,11 +196,11 @@ The Claude Code and Codex launchers connect to local session events. Claude Code
 - **Find in conversation** (**Ctrl+Shift+F**) searches [your messages and the replies](docs/agents.md#long-conversations-and-search) of the current Chat. To search the original screens and retained scrollback, press **Ctrl+Alt+P**.
 - **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
 - Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or use the copy icon for code, URLs and paths. [Click links](docs/agents.md#open-links-and-files) to open the browser or reveal local files in Files and Editor. Tables wider than eight columns or containing images or HTML keep their text layout.
-- Claude Code and Codex Chat show [what the agent is doing](docs/agents.md#follow-what-the-agent-is-doing) in one line, then what it did, such as *Ran 3 commands, read 2 files*. Click the line to list the calls.
+- Claude Code, Codex and OpenCode Chat show [what the agent is doing](docs/agents.md#follow-what-the-agent-is-doing) in one line, then what it did, such as *Ran 3 commands, read 2 files*. Click the line to list the calls.
 - After a restart of the service or computer, Claude Code, Codex and supported ACP agents [continue their conversations](docs/agents.md#continuing-after-a-restart) when you open their tabs.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 - For agents that support [saved ACP sessions](docs/agents.md#continuing-a-saved-acp-conversation), use `./gladterm run agy --acp --list-sessions` in your project and `./gladterm run agy --acp --resume ID` to continue a conversation. Replace `agy` with the installed agent.
-- Press **Ctrl+Alt+A** to find a [saved conversation](docs/agents.md#search-saved-claude-code-and-codex-messages) and **Enter** to read its whole session from that message. Copying text from several messages names each speaker.
+- Press **Ctrl+Alt+A** to find a [saved conversation](docs/agents.md#search-saved-conversations) and **Enter** to read its whole session from that message. Copying text from several messages names each speaker.
 
 For the original CLI without managed observers, use `./gladterm open -- codex` or `./gladterm open -- claude`. You can start other installed programs the same way, such as `./gladterm open -- vim`. Applications keep their own sign-in and permission flows.
 

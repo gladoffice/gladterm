@@ -1,6 +1,6 @@
 //! Turn an answer from Chat into single keys for the dialog on screen. Each
 //! step names what must be visible before the next key can be sent.
-use super::form::{Form, Kind, TELL_CLAUDE, TYPE_ELSE, same_text};
+use super::form::{Form, Kind, Own, PLACEHOLDERS, same_text};
 
 const UP: &[u8] = b"\x1b[A";
 const DOWN: &[u8] = b"\x1b[B";
@@ -9,6 +9,7 @@ const LEFT: &[u8] = b"\x1b[D";
 const ENTER: &[u8] = b"\r";
 const SPACE: &[u8] = b" ";
 const ESCAPE: &[u8] = b"\x1b";
+const TAB: &[u8] = b"\t";
 const SHIFT_TAB: &[u8] = b"\x1b[Z";
 
 pub const CHANGED: &str = "The question changed. Check the original prompt.";
@@ -49,6 +50,7 @@ fn same_state(a: &Form, b: &Form) -> bool {
     a.same_page(b)
         && a.cursor == b.cursor
         && a.typed == b.typed
+        && a.open == b.open
         && a.options
             .iter()
             .zip(&b.options)
@@ -74,12 +76,20 @@ impl Then {
 /// The next key on the way to the goal. None when it is reached.
 pub fn next(form: &Form, goal: &Goal) -> Result<Option<Step>, &'static str> {
     let step = match goal {
+        // Escape does not close every permission dialog. Its last option refuses.
+        Goal::Cancel if form.kind == Kind::Permission => {
+            go(form, form.options.len() - 1).unwrap_or_else(|| leave(ENTER))
+        }
         Goal::Cancel => leave(ESCAPE),
         Goal::Tab(tab) if form.tab == *tab => return Ok(None),
         Goal::Tab(tab) => switch(form, *tab)?,
         Goal::Choose(i) => {
             if *i >= form.options.len() || form.kind == Kind::Multiple {
                 return Err(CHANGED);
+            }
+            // The arrows and Enter belong to an open field.
+            if form.open {
+                return Err(HOLDS_TEXT);
             }
             go(form, *i).unwrap_or_else(|| leave(ENTER))
         }
@@ -124,6 +134,9 @@ fn switch(form: &Form, tab: usize) -> Result<Step, &'static str> {
     if tab >= form.tabs.len() {
         return Err(CHANGED);
     }
+    if form.open {
+        return Err(HOLDS_TEXT);
+    }
     if !form.switches {
         // In the text row the arrows move the caret, and the button below it
         // does not offer to switch.
@@ -156,10 +169,18 @@ fn write(form: &Form, text: &str) -> Result<Option<Step>, &'static str> {
     if same {
         return Ok(None);
     }
-    if text.is_empty() || [TYPE_ELSE, TELL_CLAUDE].contains(&text) {
+    if text.is_empty() || PLACEHOLDERS.contains(&text) {
         return Err("Type your answer first.");
     }
-    Ok(Some(page(text.as_bytes(), form, |form| {
+    if form.own == Own::Extra && !form.open {
+        return Ok(Some(page(TAB, form, |form| form.open = true)));
+    }
+    let keys = if form.pastes {
+        format!("\x1b[200~{text}\x1b[201~")
+    } else {
+        text.to_owned()
+    };
+    Ok(Some(page(keys.as_bytes(), form, |form| {
         form.typed = true;
         form.options[row].label = text.into();
         // Claude checks the box as soon as there is text.
@@ -168,7 +189,7 @@ fn write(form: &Form, text: &str) -> Result<Option<Step>, &'static str> {
 }
 
 fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'static str> {
-    let last = form.options.len() - 1;
+    let last = form.text_row().unwrap_or(form.options.len());
     if form.kind != Kind::Multiple || checked.len() != last {
         return Err(CHANGED);
     }
@@ -176,6 +197,15 @@ fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'sta
     if let Some(i) = differs {
         return Ok(go(form, i)
             .unwrap_or_else(|| page(SPACE, form, |form| form.options[i].checked ^= true)));
+    }
+    if form.own == Own::Never {
+        // Enter confirms on every option, but the row below them can open a
+        // field for text.
+        return match (text, form.cursor < last) {
+            (Some(_), _) => Err(CHANGED),
+            (None, true) => Ok(leave(ENTER)),
+            (None, false) => Ok(go(form, last - 1).unwrap()),
+        };
     }
     match text {
         // The arrow has already left the row for the button below it.
@@ -197,7 +227,11 @@ fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'sta
 
 #[cfg(test)]
 mod tests {
-    use super::super::form::tests::{MULTIPLE, PLAN, SINGLE, SUBMIT, TABS, form};
+    use super::super::form::{
+        TYPE_ELSE,
+        agy::tests as agy,
+        tests::{MULTIPLE, PLAN, SINGLE, SUBMIT, TABS, form},
+    };
     use super::*;
 
     /// Play a program that reacts as each step expects. Returns all keys.
@@ -261,12 +295,37 @@ mod tests {
     }
 
     #[test]
+    fn dialogs_of_antigravity_are_confirmed_on_an_option() {
+        let command = || agy::form(agy::COMMAND);
+        assert_eq!(play(command(), &Goal::Choose(0)), ["\r"]);
+        assert_eq!(play(command(), &Goal::Cancel), ["^[B", "^[B", "^[B", "\r"]);
+        let colors = || agy::form(agy::COLORS);
+        let fill = |checked: [bool; 2]| Goal::Fill {
+            checked: checked.into(),
+            text: None,
+        };
+        assert_eq!(play(colors(), &fill([true, true])), ["^[B", " ", "\r"]);
+        assert_eq!(play(colors(), &fill([true, false])), ["\r"]);
+        assert_eq!(play(colors(), &Goal::Cancel), ["^"]);
+        let mut below = colors();
+        below.cursor = 2;
+        assert_eq!(play(below.clone(), &fill([true, false])), ["^[A", "\r"]);
+        let text = Goal::Fill {
+            checked: vec![true, false],
+            text: Some("Blue".into()),
+        };
+        assert_eq!(next(&below, &text), Err(CHANGED));
+        assert_eq!(next(&below, &Goal::Text("Blue".into())), Err(CHANGED));
+    }
+
+    #[test]
     fn a_tab_is_reached_from_the_button_below_the_list() {
         let mut now = form(TABS);
         (now.cursor, now.switches) = (now.options.len(), false);
         let step = next(&now, &Goal::Tab(1)).unwrap().unwrap();
         assert_eq!(step.keys, UP);
         now.kind = Kind::Submit;
+        now.own = Own::Never;
         assert_eq!(next(&now, &Goal::Tab(1)), Err(CHANGED));
     }
 
@@ -291,5 +350,29 @@ mod tests {
         assert!(!Then::Leave.reached(&before, Some(&after)));
         assert!(Then::Leave.reached(&before, None));
         assert!(Then::Leave.reached(&before, Some(&form(MULTIPLE))));
+    }
+
+    #[test]
+    fn a_message_for_a_refusal_needs_an_open_field() {
+        let mut ask = form(SINGLE);
+        ask.kind = Kind::Permission;
+        ask.own = Own::Extra;
+        let text = || Goal::Text("Use blue".into());
+        assert_eq!(
+            play(ask.clone(), &text()),
+            ["^[B", "^[B", "\t", "Use blue", "\r"]
+        );
+        let mut pasted = ask.clone();
+        pasted.pastes = true;
+        assert_eq!(play(pasted, &text())[3], "^[200~Use blue^[201~");
+        // Without a message the row is a choice like the others.
+        assert_eq!(play(ask.clone(), &Goal::Choose(2)), ["^[B", "^[B", "\r"]);
+        ask.cursor = 2;
+        ask.open = true;
+        assert_eq!(play(ask.clone(), &text()), ["Use blue", "\r"]);
+        assert_eq!(next(&ask, &Goal::Choose(0)), Err(HOLDS_TEXT));
+        for name in crate::chat::form::PLACEHOLDERS {
+            assert!(next(&ask, &Goal::Text(name.into())).is_err());
+        }
     }
 }

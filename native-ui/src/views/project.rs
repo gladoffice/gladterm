@@ -1,6 +1,8 @@
 //! The address row of Files and Git names the computer, the project and the
 //! branch. Its list changes the project of the window: Files leads, and Git
 //! joins it unless the user gave that pane a folder of its own.
+mod origin;
+
 use super::{
     Follow, Kind, Load, Page, UiColors, Views,
     browser::{Action, Menu},
@@ -88,11 +90,22 @@ fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
 }
 
 fn label(path: &Path, home: Option<&Path>) -> String {
-    let place = match home.and_then(|home| path.strip_prefix(home).ok()) {
+    format!("{}  ·  {}", filename(path), place(path, home))
+}
+
+/// The label of a project in the list. The path comes last, as it can be cut.
+fn row(path: &Path, home: Option<&Path>, cx: &gpui::App) -> String {
+    match origin::text(path, cx) {
+        Some(origin) => format!("{}  ·  {origin}  ·  {}", filename(path), place(path, home)),
+        None => label(path, home),
+    }
+}
+
+fn place(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
         Some(rest) => display_path(&Path::new("~").join(rest)),
         None => display_path(path),
-    };
-    format!("{}  ·  {place}", filename(path))
+    }
 }
 
 impl Views {
@@ -120,12 +133,31 @@ impl Views {
         }
     }
 
-    pub(super) fn set_head(&mut self, branch: String) {
+    pub(super) fn set_head(&mut self, branch: String, cx: &mut Context<Self>) {
         self.line.head = Some((self.root.clone(), branch));
+        Self::learn_origin(&self.root, cx);
+    }
+
+    /// The tooltip names what this repository belongs to.
+    pub(super) fn learn_origin(repo: &Path, cx: &mut Context<Self>) {
+        origin::learn([repo.to_owned()], cx);
+    }
+
+    fn origins_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(menu) = &mut self.menu
+            && matches!(menu.place, Place::Line(_))
+        {
+            let home = std::env::home_dir();
+            menu.actions.rename(|action| match action {
+                Action::Project(Choice::Folder(path)) => Some(row(path, home.as_deref(), cx)),
+                _ => None,
+            });
+        }
+        cx.notify();
     }
 
     /// The history names the branch at the commit that is checked out.
-    pub(super) fn head_from_history(&mut self) {
+    pub(super) fn head_from_history(&mut self, cx: &mut Context<Self>) {
         let head = match &self.page {
             Some(Load::Ready(Page::Preview(page))) => page.doc.history.as_ref().and_then(|h| {
                 h.graph
@@ -135,7 +167,8 @@ impl Views {
             _ => None,
         };
         if let Some(branch) = head {
-            self.set_head(branch.to_owned());
+            let branch = branch.to_owned();
+            self.set_head(branch, cx);
         }
     }
 
@@ -193,7 +226,11 @@ impl Views {
         let hint = self
             .own_hint()
             .unwrap_or(tr("Choose the project for Files and Git"));
-        (names.join(" / "), hint)
+        let mut names = names.join(" / ");
+        if let Some(origin) = origin::text(self.project(), cx) {
+            names = format!("{names}  ·  {origin}");
+        }
+        (names, hint)
     }
 
     fn project_tip(&self, cx: &Context<Self>) -> String {
@@ -339,6 +376,14 @@ impl Views {
         used
     }
 
+    /// Open the list for a command. It has no place before the pane is drawn.
+    pub(crate) fn show_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let open = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Line(_)));
+        if !open && !self.address_composing(cx) {
+            self.open_projects(w, cx);
+        }
+    }
+
     fn open_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         // The arrow keys must reach the list, not a terminal or a message.
         let before = w.focused(cx);
@@ -366,21 +411,24 @@ impl Views {
         actions.push(tr("Choose folder…"), "", Some(Action::PickProject));
         let home = std::env::home_dir();
         let current = self.project().to_owned();
-        let group =
-            move |actions: &mut Actions<Action>, title: &'static str, paths: Vec<PathBuf>| {
-                if paths.is_empty() {
-                    return;
-                }
-                actions.push(tr(title), "", None).divider = true;
-                for path in paths {
-                    let checked = path == current;
-                    let name = label(&path, home.as_deref());
-                    actions
-                        .push(name, "", Some(Action::Project(Choice::Folder(path))))
-                        .checked = checked;
-                }
-            };
-        group(&mut actions, "Recent projects", recent(cx));
+        let group = move |actions: &mut Actions<Action>,
+                          title: &'static str,
+                          paths: Vec<PathBuf>,
+                          cx: &mut Context<Self>| {
+            if paths.is_empty() {
+                return;
+            }
+            origin::learn(paths.iter().cloned(), cx);
+            actions.push(tr(title), "", None).divider = true;
+            for path in paths {
+                let checked = path == current;
+                let name = row(&path, home.as_deref(), cx);
+                actions
+                    .push(name, "", Some(Action::Project(Choice::Folder(path))))
+                    .checked = checked;
+            }
+        };
+        group(&mut actions, "Recent projects", recent(cx), cx);
         // Read the folders once, when the list opens.
         let loading = self.local_service.clone().map(|socket| {
             let folders = cx.background_spawn(async move {
@@ -404,7 +452,7 @@ impl Views {
                         return;
                     };
                     match folders {
-                        Some(folders) => group(&mut menu.actions, "Open terminals", folders),
+                        Some(folders) => group(&mut menu.actions, "Open terminals", folders, cx),
                         None => {
                             let error = tr("Connection lost. Check the session list.");
                             menu.actions.push(error, "", None);

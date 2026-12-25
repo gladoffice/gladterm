@@ -116,11 +116,7 @@ pub(crate) const OPENCODE: Preset = preset!("opencode", "OpenCode", ["acp"]);
 
 pub const AGENTS: &[Preset] = &[
     preset!("amp-acp", "Amp", []),
-    preset!(
-        "agy",
-        "Google Antigravity",
-        ["acp", "--process-per-session"]
-    ),
+    preset!("agy", "Antigravity", ["acp", "--process-per-session"]),
     preset!("auggie", "Auggie CLI", ["--acp"]),
     preset!("autohand", "Autohand Code", ["--acp"]),
     preset!("bob", "Bob", ["acp"]),
@@ -217,7 +213,7 @@ mod tests {
             [
                 "Claude Code",
                 "Codex",
-                "Google Antigravity",
+                "Antigravity",
                 "OpenCode",
                 "Gemini CLI",
                 "pi",
@@ -237,15 +233,12 @@ mod tests {
             "DeepSeek Harness ACP    dsh --profile acp"
         );
         let agents = entries();
-        let google: Vec<_> = agents
-            .iter()
-            .filter(|a| a.name == "Google Antigravity")
-            .collect();
+        let google: Vec<_> = agents.iter().filter(|a| a.name == "Antigravity").collect();
         assert_eq!(google.len(), 1);
         assert_eq!(google[0].id, "agy");
         assert_eq!(
             google[0].hint(),
-            "Google Antigravity ACP    agy acp --process-per-session"
+            "Antigravity ACP    agy acp --process-per-session"
         );
         let freehand = resolve("freehand").unwrap();
         assert_eq!(freehand.hint(), "Freehand ACP    freehand acp");

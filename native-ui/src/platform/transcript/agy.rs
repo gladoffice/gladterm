@@ -1,0 +1,585 @@
+//! The conversation in a terminal of Antigravity. The program locks
+//! `presence/ID.lock` in its data folder as long as it shows a conversation.
+//! The lock names the folder too, wherever the user keeps it.
+use super::*;
+use crate::platform::process;
+use serde_json::Value;
+use std::collections::VecDeque;
+
+/// A larger file cannot stand in a dialog that Chat can check.
+const CONTENT: usize = 64 * 1024;
+
+/// What the program reports about itself with OSC 7501. Its screen decides
+/// whether a request is a dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Unknown,
+    /// The prompt takes a message.
+    Free,
+    Working,
+    /// The turn failed. The prompt takes a message.
+    Failed,
+    Asks(Dialog),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Agy {
+    lock: PathBuf,
+    log: PathBuf,
+    /// Where the program runs.
+    folder: String,
+    /// None before the first message.
+    revision: Option<Revision>,
+    phase: Phase,
+}
+
+/// What a dialog can ask about, from the call in the transcript.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    Command(String),
+    Create { path: String, content: String },
+    Ask(Vec<Question>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Question {
+    pub text: String,
+    pub options: Vec<String>,
+    pub several: bool,
+}
+
+/// `DATA/presence/ID.lock` leads to the transcript of the conversation.
+fn transcript(lock: &Path) -> Option<PathBuf> {
+    let id = lock.file_name()?.to_str()?.strip_suffix(".lock")?;
+    let folder = lock.parent()?;
+    let known = folder.file_name()? == "presence"
+        && id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        });
+    known.then(|| {
+        folder
+            .with_file_name("brain")
+            .join(id)
+            .join(".system_generated")
+            .join("logs")
+            .join("transcript_full.jsonl")
+    })
+}
+
+/// The only lock of a conversation that this process holds.
+fn lock(group: u32) -> Option<PathBuf> {
+    let locks = process::locked_files(group, |path| transcript(path).is_some()).ok()?;
+    <[_; 1]>::try_from(locks).ok().map(|[lock]| lock)
+}
+
+impl Agy {
+    pub fn locate(group: u32, phase: Phase) -> Option<Self> {
+        let folder = process::working_directory(group).unwrap_or_default();
+        Self::open(lock(group)?, folder.to_string_lossy().into_owned(), phase)
+    }
+
+    fn open(lock: PathBuf, folder: String, phase: Phase) -> Option<Self> {
+        let log = transcript(&lock)?;
+        let revision = files::link_info(&log).ok().map(|m| Revision::new(&m));
+        // A link could lead to another conversation.
+        if revision.is_some() && std::fs::canonicalize(&log).ok()? != log {
+            return None;
+        }
+        Some(Self {
+            lock,
+            log,
+            folder,
+            revision,
+            phase,
+        })
+    }
+
+    /// Whether the process shows this conversation right now.
+    pub fn shown_by(&self, group: u32) -> bool {
+        lock(group).as_ref() == Some(&self.lock)
+    }
+
+    pub fn id(&self) -> &str {
+        self.lock
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    pub fn same_session(&self, other: &Self) -> bool {
+        self.lock == other.lock
+    }
+
+    pub fn current(&self) -> bool {
+        self.revision == files::link_info(&self.log).ok().map(|m| Revision::new(&m))
+    }
+
+    pub fn dialog(&self) -> Option<Dialog> {
+        match self.phase {
+            Phase::Asks(dialog) => Some(dialog),
+            _ => None,
+        }
+    }
+
+    pub fn events(&self, reader: &mut Reader) -> Result<Batch> {
+        let mut batch = Batch::default();
+        if let Some(revision) = self.revision {
+            let Reader { offset, calls } = reader;
+            if revision.bytes.saturating_sub(*offset) > WINDOW {
+                // Their results may be among the rows that are left out.
+                calls.settle(&mut batch);
+            }
+            rows(&self.log, revision.bytes, offset, |row, offset| {
+                calls.read(row, offset, &self.folder, &mut batch);
+            })?;
+        }
+        let free = matches!(self.phase, Phase::Free | Phase::Failed);
+        batch.0.push(
+            if free && self.revision.is_none_or(|r| r.bytes == reader.offset) {
+                Event::Idle
+            } else {
+                Event::Busy
+            },
+        );
+        Ok(batch)
+    }
+}
+
+struct Call {
+    id: String,
+    name: String,
+    input: Value,
+}
+
+/// The calls without a result. A result names no call and follows their order.
+#[derive(Default)]
+pub(super) struct Calls(VecDeque<Call>);
+
+impl Calls {
+    pub fn requests(&self) -> Vec<Request> {
+        self.0.iter().filter_map(Call::request).collect()
+    }
+
+    fn read(&mut self, row: &Value, offset: u64, folder: &str, batch: &mut Batch) {
+        let content = row["content"].as_str().unwrap_or_default();
+        let failed = row["status"] == "ERROR";
+        let mut say = |id: String, text: String| {
+            if !text.trim().is_empty() {
+                batch.0.push(Event::Message { id, text });
+            }
+        };
+        let status = format!("{}{offset}", notice::STATUS);
+        match row["type"].as_str().unwrap_or_default() {
+            "USER_INPUT" if row["source"] == "USER_EXPLICIT" => {
+                self.settle(batch);
+                let text = typed(content).to_owned();
+                if !text.is_empty() {
+                    batch.0.push(Event::Submitted { text: Some(text) });
+                }
+            }
+            "PLANNER_RESPONSE" => {
+                say(offset.to_string(), content.to_owned());
+                if row["status"] == "CANCELED" {
+                    say(status, tr("Interrupted").into());
+                } else if failed {
+                    say(status, reason(row));
+                }
+                // The model goes on only after all results.
+                self.settle(batch);
+                let calls = row["tool_calls"].as_array().into_iter().flatten();
+                for (i, call) in calls.enumerate() {
+                    let Some(name) = call["name"].as_str().filter(|name| !name.is_empty()) else {
+                        continue;
+                    };
+                    let call = Call {
+                        id: format!("{offset}-{i}"),
+                        name: name.into(),
+                        input: call["args"].clone(),
+                    };
+                    let detail = calls::agy(name, &call.input, folder);
+                    call.event("PreToolUse", detail, batch);
+                    self.0.push_back(call);
+                }
+            }
+            "GENERIC" => {
+                if let Some(call) = self.0.pop_front() {
+                    call.finish(row, batch);
+                }
+            }
+            // Older rows stay in the file. The summary is for the model.
+            "CHECKPOINT" => say(
+                format!("{}{offset}", notice::EVENT),
+                tr("Context compacted").into(),
+            ),
+            // Not from the user, such as a message of a subagent.
+            "SYSTEM_MESSAGE" | "USER_INPUT" => {}
+            _ if failed => say(status, reason(row)),
+            _ => {}
+        }
+    }
+
+    /// Calls whose result never came are over as well.
+    fn settle(&mut self, batch: &mut Batch) {
+        for mut call in self.0.drain(..) {
+            call.name.clear();
+            call.event("PostToolUse", calls::Detail::default(), batch);
+        }
+    }
+}
+
+impl Call {
+    fn event(&self, phase: &str, detail: calls::Detail, batch: &mut Batch) {
+        batch.0.push(Event::Tool {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            phase: phase.into(),
+        });
+        batch.1.push((self.id.clone(), detail));
+    }
+
+    fn finish(&self, row: &Value, batch: &mut Batch) {
+        let failed =
+            row["status"] == "ERROR" || row["exit_code"].as_i64().is_some_and(|code| code != 0);
+        if failed {
+            // What follows a refusal tells the model what to do next.
+            let reason = reason(row);
+            let reason = if reason.contains("user denied permission") {
+                ""
+            } else {
+                &reason
+            };
+            self.event("PostToolUseFailure", calls::Detail::failed(reason), batch);
+        } else if self.name == "ask_question" {
+            let text = output(row["content"].as_str().unwrap_or_default());
+            let detail = calls::agy_answers(&self.input, text);
+            self.event("PostToolUse", detail, batch);
+        } else {
+            self.event("PostToolUse", calls::Detail::default(), batch);
+        }
+    }
+
+    fn request(&self) -> Option<Request> {
+        let text = |key: &str| {
+            let text = self.input[key].as_str()?;
+            (text.len() <= CONTENT).then(|| text.to_owned())
+        };
+        match self.name.as_str() {
+            "run_command" => text("CommandLine").map(Request::Command),
+            "write_file" => Some(Request::Create {
+                path: text("Path")?,
+                content: text("Content")?,
+            }),
+            "ask_question" => {
+                let questions = self.input["questions"].as_array()?.iter();
+                let questions = questions.map(|question| {
+                    let options = question["options"].as_array()?.iter();
+                    Some(Question {
+                        text: question["question"].as_str()?.to_owned(),
+                        options: options
+                            .map(|option| option.as_str().map(str::to_owned))
+                            .collect::<Option<_>>()?,
+                        several: question["is_multi_select"] == true,
+                    })
+                });
+                questions.collect::<Option<_>>().map(Request::Ask)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The text of the user, without what the program adds for the model.
+fn typed(content: &str) -> &str {
+    content
+        .strip_prefix("<USER_REQUEST>")
+        .and_then(|text| Some(text.rsplit_once("</USER_REQUEST>")?.0))
+        .unwrap_or(content)
+        .trim_matches('\n')
+}
+
+/// A result starts with the times of the call.
+fn output(content: &str) -> &str {
+    let mut text = content;
+    while text.starts_with("Created At: ") || text.starts_with("Completed At: ") {
+        text = text.split_once('\n').map_or("", |(_, rest)| rest);
+    }
+    text.trim()
+}
+
+/// The first line of an error.
+fn reason(row: &Value) -> String {
+    let error = row["error"].as_str().filter(|text| !text.trim().is_empty());
+    let text = output(error.or(row["content"].as_str()).unwrap_or_default());
+    let text = text
+        .strip_prefix("Encountered error in step execution: ")
+        .unwrap_or(text);
+    calls::clip(text.lines().next().unwrap_or_default(), calls::LINE)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const ID: &str = "0c1d2e3f-0000-4000-8000-000000000001";
+
+    pub fn user(text: &str) -> Value {
+        let content = format!(
+            "<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nTime\n</ADDITIONAL_METADATA>"
+        );
+        json!({"source":"USER_EXPLICIT", "type":"USER_INPUT", "status":"DONE", "content":content})
+    }
+
+    pub fn answer(text: &str, calls: Value) -> Value {
+        json!({"source":"MODEL", "type":"PLANNER_RESPONSE", "status":"DONE", "content":text,
+            "thinking":"SECRET", "tool_calls":calls})
+    }
+
+    pub fn result(text: &str) -> Value {
+        let content = format!("Created At: 1\nCompleted At: 2\n{text}");
+        json!({"source":"MODEL", "type":"GENERIC", "status":"DONE", "content":content, "exit_code":0})
+    }
+
+    /// A data folder with one conversation.
+    struct Data(tempfile::TempDir);
+
+    impl Data {
+        fn new() -> Self {
+            let home = tempfile::tempdir().unwrap();
+            let root = home.path().canonicalize().unwrap();
+            std::fs::create_dir(root.join("presence")).unwrap();
+            let data = Self(home);
+            let log = transcript(&data.lock()).unwrap();
+            std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+            data
+        }
+
+        fn lock(&self) -> PathBuf {
+            let root = self.0.path().canonicalize().unwrap();
+            root.join("presence").join(format!("{ID}.lock"))
+        }
+
+        fn write(&self, text: &str) {
+            std::fs::write(transcript(&self.lock()).unwrap(), text).unwrap();
+        }
+
+        fn open(&self, phase: Phase) -> Option<Agy> {
+            Agy::open(self.lock(), "/work".into(), phase)
+        }
+    }
+
+    /// Read a transcript that grows by some rows at a time, for tests of Chat.
+    pub fn replay(rows: &[Value], step: usize) -> Vec<Batch> {
+        let data = Data::new();
+        let mut reader = Reader::default();
+        let mut text = String::new();
+        rows.chunks(step)
+            .map(|rows| {
+                text.extend(rows.iter().map(|row| format!("{row}\n")));
+                data.write(&text);
+                let agy = data.open(Phase::Free).unwrap();
+                agy.events(&mut reader).unwrap()
+            })
+            .collect()
+    }
+
+    fn events(rows: &[Value]) -> Vec<Event> {
+        replay(rows, rows.len()).remove(0).0
+    }
+
+    #[test]
+    fn a_lock_leads_to_its_own_transcript_in_any_data_folder() {
+        let path = format!("/x/data/presence/{ID}.lock");
+        assert_eq!(
+            transcript(Path::new(&path)).unwrap(),
+            Path::new(&format!(
+                "/x/data/brain/{ID}/.system_generated/logs/transcript_full.jsonl"
+            ))
+        );
+        for other in [
+            path.replace("presence", "other"),
+            path.replace(".lock", ".lock (deleted)"),
+            path.replace(".lock", ""),
+            path.replace("0c1d", "../d"),
+            path.replace("0c1d2e3f-", "0c1d2e3f0"),
+        ] {
+            assert_eq!(transcript(Path::new(&other)), None, "{other}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn exactly_one_held_lock_names_the_conversation() {
+        let data = Data::new();
+        let me = std::process::id();
+        let other = data.lock().with_file_name(format!("{}2.lock", &ID[..35]));
+        let first = std::fs::File::create(data.lock()).unwrap();
+        // An open file proves nothing.
+        assert_eq!(Agy::locate(me, Phase::Free), None);
+        first.lock().unwrap();
+        let agy = Agy::locate(me, Phase::Free).unwrap();
+        assert!(agy.id() == ID && agy.revision.is_none() && agy.shown_by(me));
+        let second = std::fs::File::create(&other).unwrap();
+        second.lock().unwrap();
+        assert_eq!(Agy::locate(me, Phase::Free), None);
+        // /new moves on to another one.
+        drop(first);
+        let next = Agy::locate(me, Phase::Free).unwrap();
+        assert!(!agy.shown_by(me) && !next.same_session(&agy));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_another_conversation_is_never_read() {
+        let data = Data::new();
+        data.write("{}\n");
+        assert!(data.open(Phase::Free).is_some());
+        let logs = transcript(&data.lock()).unwrap();
+        let logs = logs.parent().unwrap().to_owned();
+        let moved = logs.with_file_name("moved");
+        std::fs::rename(&logs, &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, &logs).unwrap();
+        assert_eq!(data.open(Phase::Free), None);
+    }
+
+    #[test]
+    fn messages_come_without_metadata_thoughts_and_notes_for_the_model() {
+        let rows = [
+            user("Two\nlines"),
+            json!({"source":"SYSTEM", "type":"SYSTEM_MESSAGE", "content":"NOTE"}),
+            json!({"source":"SYSTEM", "type":"USER_INPUT", "content":"NOTE"}),
+            json!({"source":"MODEL", "type":"FUTURE", "content":"NOTE"}),
+            answer("Done", json!(null)),
+            json!({"type":"CHECKPOINT", "source":"SYSTEM", "content":"NOTE"}),
+        ];
+        let events = events(&rows);
+        let text = format!("{events:?}");
+        assert!(!text.contains("NOTE") && !text.contains("SECRET") && !text.contains("Time"));
+        let [
+            Event::Submitted { text: Some(sent) },
+            Event::Message { text: reply, .. },
+            Event::Message { id, .. },
+            Event::Idle,
+        ] = &events[..]
+        else {
+            panic!("{events:?}");
+        };
+        assert_eq!((sent.as_str(), reply.as_str()), ("Two\nlines", "Done"));
+        assert!(id.starts_with(notice::EVENT));
+    }
+
+    #[test]
+    fn a_result_belongs_to_the_oldest_open_call() {
+        let command = |line: &str| json!({"name":"run_command", "args":{"CommandLine":line}});
+        let mut second = result("Command exited with code 2.\n\nCommand output:\nno");
+        second["exit_code"] = 2.into();
+        let mut denied = result("");
+        denied["status"] = "ERROR".into();
+        denied["error"] = "user denied permission to run command:\nc".into();
+        let rows = [
+            answer("", json!([command("a"), command("b")])),
+            result("Command exited with code 0."),
+            second,
+            answer("", json!([command("c")])),
+            denied,
+            answer("", json!([command("d")])),
+            answer("End", json!(null)),
+        ];
+        for step in 1..=rows.len() {
+            let mut last = std::collections::BTreeMap::new();
+            for event in replay(&rows, step).into_iter().flat_map(|batch| batch.0) {
+                if let Event::Tool { id, phase, .. } = event {
+                    last.insert(id, phase);
+                }
+            }
+            let mut phases: Vec<_> = last.into_values().collect();
+            phases.sort();
+            let failed = "PostToolUseFailure";
+            assert_eq!(phases, ["PostToolUse", "PostToolUse", failed, failed]);
+        }
+    }
+
+    #[test]
+    fn open_calls_are_what_a_dialog_can_ask_about() {
+        let data = Data::new();
+        let ask = json!({"questions":[{"question":"Which?", "options":["A", "B"], "is_multi_select":true}]});
+        let calls = json!([
+            {"name":"write_file", "args":{"Path":"/work/a", "Content":"x\n"}},
+            {"name":"ask_question", "args":ask},
+            {"name":"other", "args":{}},
+        ]);
+        let mut text = format!("{}\n", answer("", calls));
+        let mut reader = Reader::default();
+        data.write(&text);
+        let waiting = data.open(Phase::Asks(Dialog::Question)).unwrap();
+        assert_eq!(waiting.dialog(), Some(Dialog::Question));
+        waiting.events(&mut reader).unwrap();
+        let question = Question {
+            text: "Which?".into(),
+            options: vec!["A".into(), "B".into()],
+            several: true,
+        };
+        let create = Request::Create {
+            path: "/work/a".into(),
+            content: "x\n".into(),
+        };
+        assert_eq!(
+            reader.requests(),
+            [create, Request::Ask(vec![question.clone()])]
+        );
+        text += &format!("{}\n", result("Created file."));
+        data.write(&text);
+        assert!(!waiting.current());
+        let next = data.open(Phase::Working).unwrap();
+        next.events(&mut reader).unwrap();
+        assert_eq!(reader.requests(), [Request::Ask(vec![question])]);
+    }
+
+    #[test]
+    fn half_a_row_waits_and_keeps_the_prompt_closed() {
+        let data = Data::new();
+        let row = format!("{}\n", user("Hello"));
+        let mut reader = Reader::default();
+        data.write(&row[..20]);
+        let half = data.open(Phase::Free).unwrap();
+        let (events, ..) = half.events(&mut reader).unwrap();
+        assert!(matches!(events[..], [Event::Busy]));
+        data.write(&row);
+        let whole = data.open(Phase::Free).unwrap();
+        let (events, ..) = whole.events(&mut reader).unwrap();
+        assert!(matches!(events[..], [Event::Submitted { .. }, Event::Idle]));
+        // A shorter file is another one.
+        data.write("");
+        let cut = data.open(Phase::Free).unwrap();
+        assert!(cut.events(&mut reader).is_err());
+    }
+
+    #[test]
+    fn a_huge_row_is_left_out_with_its_calls() {
+        let data = Data::new();
+        let call = json!([{"name":"run_command", "args":{"CommandLine":"a"}}]);
+        let mut text = format!("{}\n", answer("", call));
+        let mut reader = Reader::default();
+        data.write(&text);
+        let agy = data.open(Phase::Working).unwrap();
+        agy.events(&mut reader).unwrap();
+        assert_eq!(reader.requests().len(), 1);
+        text += &format!("{}\n", result(&"x".repeat(5 * 1024 * 1024)));
+        text += &format!("{}\n", answer("After", json!(null)));
+        data.write(&text);
+        let agy = data.open(Phase::Free).unwrap();
+        let (events, ..) = agy.events(&mut reader).unwrap();
+        assert!(reader.requests().is_empty());
+        let texts = events.iter().filter_map(|event| match event {
+            Event::Message { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        assert_eq!(texts.collect::<Vec<_>>(), ["After"]);
+    }
+}

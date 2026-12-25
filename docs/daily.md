@@ -50,7 +50,7 @@ In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without
 
 If **New Codex** shows formatted replies but typing `codex` shows a copy of the terminal in Chat, run `type codex` in a fresh default shell. The [shell shortcut](agents.md#bash-and-zsh-shortcuts) should be a function. After an upgrade, an older service can still be launching shells without the shortcut. [Update the service](#update-or-remove) when you are ready to close your sessions. In the meantime, **New Codex** starts a separate managed conversation.
 
-For `opencode` and other recognized ACP programs, right-click the tab and choose **New ACP conversation** to open a separate conversation in a new tab. To launch ACP directly in the current shell, run `gladterm-daily inline opencode`. Choose **Exit ACP** with an empty draft when idle.
+Typing `opencode` opens [its TUI with Chat](agents.md#opencode-in-chat). For other recognized ACP programs, right-click the tab and choose **New ACP conversation** to open a separate conversation in a new tab. To launch ACP directly in the current shell, run `gladterm-daily inline opencode --acp`. Choose **Exit ACP** with an empty draft when idle.
 
 Existing aliases and functions take priority for Claude Code and Codex. Supported Codex options keep structured Chat. Subcommands, other arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
 

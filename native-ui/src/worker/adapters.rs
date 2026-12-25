@@ -81,7 +81,7 @@ impl EventLog {
         match source {
             Source::Claude => self.claude(name, &r)?,
             Source::Codex => self.codex(name, &r)?,
-            Source::Adapter => unreachable!(),
+            Source::Adapter | Source::OpenCode | Source::Agy => unreachable!(),
             Source::Acp => self.acp(&r["params"]["update"])?,
         }
         Ok(())
@@ -636,6 +636,119 @@ impl EventLog {
         Ok(())
     }
 
+    pub(super) fn opencode_event(
+        &mut self,
+        event: super::super::opencode::Event,
+    ) -> Result<(), String> {
+        use super::super::opencode::Event as Wire;
+        self.source = Some(Source::OpenCode);
+        let live = self.live.as_mut().unwrap();
+        match event {
+            Wire::View {
+                view,
+                session,
+                readonly,
+            } => {
+                *live = Live {
+                    view,
+                    readonly,
+                    ..Live::default()
+                };
+                // Numbers of prompts and entries go on, so nothing that this
+                // window sent can appear in the other conversation.
+                self.discard(self.entries.len());
+                self.approvals.clear();
+                self.set_session(session);
+                self.status = "Connecting…";
+            }
+            Wire::Earlier => self.event_line(tr("Earlier messages are in Terminal")),
+            Wire::Said(text) => self.apply(Event::Submitted { text: Some(text) })?,
+            Wire::Submitted {
+                view,
+                session,
+                text,
+            } => {
+                live.view = view;
+                live.ready = true;
+                live.running = true;
+                live.issue = None;
+                self.set_session(Some(session));
+                self.apply(Event::Submitted { text: Some(text) })?;
+            }
+            Wire::Queue(items) => live.queue = items,
+            Wire::Ready | Wire::Working => {
+                live.running = event == Wire::Working;
+                self.status = if live.running { "Working" } else { "Ready" };
+                if !std::mem::replace(&mut live.ready, true) {
+                    // Nobody knows when the messages before this view came.
+                    self.timed = self.end();
+                }
+            }
+            Wire::Status(info) => live.metrics = Some(info.into()),
+            Wire::Text { id, text } => self.apply(Event::MessageDelta { id, text })?,
+            Wire::Reply { id, text } => self.apply(Event::Message { id, text })?,
+            Wire::Tool(tool) => {
+                // The user can run a command between two turns.
+                let quiet = (!live.running).then_some(self.status);
+                self.describe(vec![(tool.id.clone(), calls::Detail::opencode(&tool))]);
+                self.apply(Event::Tool {
+                    id: tool.id,
+                    name: tool.name,
+                    phase: tool.status,
+                })?;
+                self.status = quiet.unwrap_or(self.status);
+            }
+            Wire::Note(text) => self.event_line(&text),
+            Wire::Compacted => self.event_line(tr("Context compacted")),
+            Wire::Interrupted => self.status_line(tr("Interrupted")),
+            Wire::Notice(text) => self.status_line(&text),
+            Wire::Permission(key) => self.apply(Event::Permission {
+                id: key.to_string(),
+            })?,
+            Wire::Resolved(key) => self.apply(Event::Resolved {
+                id: key.to_string(),
+            })?,
+            Wire::Finished(reason) => {
+                live.running = false;
+                live.queue.clear();
+                // An interruption ends a reply without its last part.
+                for entry in &mut self.entries {
+                    if let Entry::Message { next, display, .. } = entry
+                        && next.take().is_some()
+                    {
+                        *display = None;
+                    }
+                }
+                self.status = match reason.as_str() {
+                    "cancelled" => {
+                        self.status_line(tr("Interrupted"));
+                        "Interrupted"
+                    }
+                    "failed" => {
+                        self.status_line(tr("Failed"));
+                        "Failed"
+                    }
+                    _ => "Ready",
+                };
+            }
+            Wire::Issue(text) => {
+                live.running = false;
+                live.issue = Some(tr(&text).into());
+                self.approvals.clear();
+                self.status = "Check Terminal";
+            }
+        }
+        let live = self.live.as_ref().unwrap();
+        self.conversation.idle =
+            self.approvals.is_empty() && live.ready && !live.running && live.issue.is_none();
+        Ok(())
+    }
+
+    fn set_session(&mut self, session: Option<String>) {
+        self.conversation.session = session.as_deref().map(SessionKey::new);
+        self.session = session;
+    }
+
     fn acp(&mut self, u: &Value) -> Result<(), String> {
         self.status = "Session updates";
         match field(u, "sessionUpdate")? {
@@ -676,26 +789,36 @@ pub(super) fn activity<'a>(
     let state = match (source, phase) {
         (Some(Source::Codex), "Started") => Started,
         (Some(Source::Codex), "Finished")
-        | (Some(Source::Claude), "PostToolUse" | SETTLED)
-        | (Some(Source::Acp | Source::Adapter), "completed") => Finished,
-        (Some(Source::Claude), "PreToolUse") | (Some(Source::Acp | Source::Adapter), "pending") => {
-            Pending
-        }
+        | (Some(Source::Claude | Source::Agy), "PostToolUse" | SETTLED)
+        | (Some(Source::Acp | Source::Adapter | Source::OpenCode), "completed") => Finished,
+        (Some(Source::Claude | Source::Agy), "PreToolUse")
+        | (Some(Source::Acp | Source::Adapter | Source::OpenCode), "pending") => Pending,
         (Some(Source::Claude), "PermissionRequest" | ASKED) => Attention,
         (Some(Source::Codex), "Failed")
-        | (Some(Source::Claude), "PostToolUseFailure" | "PermissionDenied")
-        | (Some(Source::Acp | Source::Adapter), "failed") => Failed,
-        (Some(Source::Acp | Source::Adapter), "in_progress") => Running,
+        | (Some(Source::Claude | Source::Agy), "PostToolUseFailure" | "PermissionDenied")
+        | (Some(Source::Acp | Source::Adapter | Source::OpenCode), "failed") => Failed,
+        (Some(Source::Acp | Source::Adapter | Source::OpenCode), "in_progress") => Running,
         _ => Unknown,
     };
     let title = match (source, name) {
-        (Some(Source::Codex), "commandExecution") => tr("Shell command"),
-        (Some(Source::Codex), "fileChange") => tr("File changes"),
+        (Some(Source::Codex), "commandExecution") | (Some(Source::Agy), "run_command") => {
+            tr("Shell command")
+        }
+        (Some(Source::Codex), "fileChange") | (Some(Source::Agy), "edit_file" | "write_file") => {
+            tr("File changes")
+        }
         (Some(Source::Codex), "mcpToolCall") => tr("MCP tool"),
         (Some(Source::Codex), "dynamicToolCall") => tr("Tool"),
-        (Some(Source::Codex), "webSearch") => tr("Web search"),
+        (Some(Source::Codex), "webSearch") | (Some(Source::Agy), "search_web") => tr("Web search"),
         (Some(Source::Codex), "imageView" | "imageGeneration") => tr("Image"),
-        (Some(Source::Codex), "subAgentActivity") => tr("Agent"),
+        (Some(Source::Codex), "subAgentActivity") | (Some(Source::Agy), "invoke_subagent") => {
+            tr("Agent")
+        }
+        (Some(Source::Agy), "ask_question") => tr("Questions"),
+        (Some(Source::OpenCode), "shell") => tr("Shell command"),
+        (Some(Source::OpenCode), "subagent") => tr("Agent"),
+        (Some(Source::OpenCode), "websearch") => tr("Web search"),
+        (Some(Source::OpenCode), "question") => tr("Question"),
         (_, name) if crate::worker::caption(name, 120) => name,
         _ => tr("Tool event"),
     };

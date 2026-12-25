@@ -689,8 +689,9 @@ impl Palette {
                 .filter(|s| {
                     let (title, group) = self.labels(s);
                     hits(format!(
-                        "{title} {group} {} {}",
+                        "{title} {group} {} {} {}",
                         s.action.id(),
+                        other_words(s.action),
                         keys.search_text(s.action, usize::MAX)
                     ))
                 })
@@ -705,13 +706,28 @@ impl Palette {
                 .agents
                 .iter()
                 .enumerate()
-                .filter(|(_, (name, _))| hits(format!("{} {name}", tr("Agent"))))
+                .filter(|(_, (name, _))| {
+                    // Many people know it as Google Antigravity.
+                    let maker = match name.starts_with("Antigravity") {
+                        true => "Google",
+                        false => "",
+                    };
+                    hits(format!("{} {maker} {name}", tr("Agent")))
+                })
                 .map(|(i, _)| Row::Agent(i));
             commands.chain(views).chain(agents).collect()
         };
         self.selected = 0;
         self.keyboard_cursor = false;
         self.scroll.scroll_to_item(0);
+    }
+}
+
+/// What people may type for an action beside its name.
+fn other_words(cmd: Cmd) -> String {
+    match cmd {
+        Cmd::ChooseProject => format!("open folder {}", tr("Open folder")),
+        _ => String::new(),
     }
 }
 

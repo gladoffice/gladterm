@@ -291,7 +291,7 @@ native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/workspace.py
 # These need no further packages or CLIs.
-for test in acp_status appearance automation chat_earlier chat_forms chat_recovery clear_scrollback colors conflict \
+for test in acp_status agy_chat appearance automation chat_earlier chat_forms chat_recovery clear_scrollback colors conflict \
     end_all end_tab floating font_selection ime_paste inline_reconnect kept_drafts language \
     launch_acp launch_menu long_chat palette panel_close project_recipe search_memory search_scope \
     session_picker session_scale sessions_replaced symlink_project ui_scale window_events; do

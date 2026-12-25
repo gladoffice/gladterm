@@ -64,7 +64,9 @@ codex --remote unix://
 codex --yolo exec hello
 codex --model
 opencode
+opencode --session ses_1
 opencode acp
+command opencode
 claude --model 'two words' '' '*'
 codex exec 'a;b'
 claude </dev/null
@@ -118,8 +120,10 @@ SH
 <codex><--remote><unix://>
 <codex><--yolo><exec><hello>
 <codex><--model>
-<opencode>
+<gladterm><inline><opencode>
+<gladterm><inline><opencode><--><--session><ses_1>
 <opencode><acp>
+<opencode>
 <claude><--model><two words><><*>
 <codex><exec><a;b>
 <claude>

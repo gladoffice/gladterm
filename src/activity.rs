@@ -149,7 +149,9 @@ impl Reader {
             "observer/error" | "observer/changed" => self.finish(Unavailable),
             "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
-            "turn/started" => self.state = Working,
+            "turn/started" | "working" => self.state = Working,
+            // The TUI shows another conversation, or nobody can tell which.
+            "view" | "issue" => self.finish(Unknown),
             "submitted" => {
                 self.pending.clear();
                 self.state = Working;
@@ -195,6 +197,7 @@ impl Reader {
             "finished" => self.finish(match e["data"].as_str() {
                 Some("end_turn") => Completed,
                 Some("cancelled" | "max_tokens" | "max_turn_requests" | "refusal") => Interrupted,
+                Some("failed") => Failed,
                 _ => Unknown,
             }),
             "failed" | "error" => self.finish(Failed),
@@ -234,7 +237,7 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
         .map(|e| e.reader.as_str())
         .unwrap_or_default();
     let managed = match reader {
-        "claude" | "codex" => Some(reader),
+        "claude" | "codex" | "opencode" => Some(reader),
         _ => reader.strip_prefix("acp:"),
     };
     let recognized = foreground.and_then(|job| session.agent(job));
@@ -484,6 +487,30 @@ mod tests {
     }
 
     #[test]
+    fn another_view_of_opencode_starts_without_the_old_state() {
+        let (tracker, mut file) = log();
+        for (row, expected) in [
+            (
+                r#"{"event":"view","data":{"view":1,"session":"a"}}"#,
+                Unknown,
+            ),
+            (r#"{"event":"working"}"#, Working),
+            (r#"{"event":"permission","data":1}"#, Approval),
+            (
+                r#"{"event":"view","data":{"view":2,"session":"b"}}"#,
+                Unknown,
+            ),
+            (r#"{"event":"ready"}"#, Ready),
+            (r#"{"event":"submitted","data":{"view":2}}"#, Working),
+            (r#"{"event":"finished","data":"failed"}"#, Failed),
+            (r#"{"event":"issue","data":"gone"}"#, Unknown),
+        ] {
+            writeln!(file, "{row}").unwrap();
+            assert_eq!(tracker.read().0, expected, "{row}");
+        }
+    }
+
+    #[test]
     fn replayed_programs_never_look_free_while_they_are_not() {
         for (cases, journals) in [
             (
@@ -493,6 +520,10 @@ mod tests {
             (
                 include_str!("../native-ui/tests/chat_replay/codex.json"),
                 include_str!("../native-ui/tests/chat_replay/codex-journal.json"),
+            ),
+            (
+                include_str!("../native-ui/tests/chat_replay/opencode.json"),
+                include_str!("../native-ui/tests/chat_replay/opencode-journal.json"),
             ),
         ] {
             let cases: Value = serde_json::from_str(cases).unwrap();

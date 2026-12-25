@@ -67,7 +67,7 @@ fn checked_name(path: &str) -> Result<(&str, Kind)> {
         .context(tr("Specify a plugin file."))?;
     if let Some(id) = name.strip_suffix(".chat.lua") {
         ensure!(
-            crate::chat::Harness::lookup(id).is_none(),
+            crate::chat::Harness::followed(id).is_none(),
             msg(
                 "The hook name {} is reserved. Choose another .chat.lua filename.",
                 &[&id]

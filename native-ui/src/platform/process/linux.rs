@@ -2,7 +2,7 @@
 use std::{
     fs, io,
     os::unix::{fs::MetadataExt, process::CommandExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{self, Command},
 };
 
@@ -75,6 +75,40 @@ pub fn started_at(pid: u32, recorded: &str) -> bool {
     start().unwrap_or(false)
 }
 
+/// The open files that `wanted` accepts and on which exactly this process holds
+/// an exclusive flock. Another process that only has one open does not count.
+pub fn locked_files(pid: u32, wanted: impl Fn(&Path) -> bool) -> io::Result<Vec<PathBuf>> {
+    let folder = PathBuf::from(format!("/proc/{pid}"));
+    let mut files = Vec::new();
+    for file in fs::read_dir(folder.join("fd"))? {
+        let file = file?;
+        // Some files close while this looks at the others.
+        let Ok(path) = fs::read_link(file.path()) else {
+            continue;
+        };
+        if wanted(&path)
+            && !files.contains(&path)
+            && fs::read_to_string(folder.join("fdinfo").join(file.file_name()))
+                .is_ok_and(|info| holds_lock(&info, pid))
+        {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+/// `lock: 1: FLOCK ADVISORY WRITE 4711 00:2d:815 0 EOF`
+fn holds_lock(info: &str, pid: u32) -> bool {
+    info.lines()
+        .filter_map(|line| line.strip_prefix("lock:"))
+        .any(|line| {
+            let mut words = line.split_whitespace().skip(1);
+            words.next() == Some("FLOCK")
+                && words.nth(1) == Some("WRITE")
+                && words.next().and_then(|word| word.parse().ok()) == Some(pid)
+        })
+}
+
 /// The running programs, for a search that must not miss one. Tests use a
 /// folder of their own.
 pub struct Processes(PathBuf);
@@ -85,7 +119,7 @@ impl Processes {
     }
 
     #[cfg(test)]
-    pub fn in_folder(proc: &std::path::Path) -> Self {
+    pub fn in_folder(proc: &Path) -> Self {
         Self(proc.into())
     }
 
@@ -184,4 +218,27 @@ impl Processes {
         }
         Ok(files)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_process_that_holds_the_lock_counts() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let find = |pid| locked_files(pid, |path| path == file.path()).unwrap();
+    assert!(find(process::id()).is_empty());
+    file.as_file().lock().unwrap();
+    assert_eq!(find(process::id()), [file.path()]);
+    let mut child = Command::new("sleep")
+        .arg("9")
+        .stdin(file.reopen().unwrap())
+        .spawn()
+        .unwrap();
+    assert!(find(child.id()).is_empty());
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    let line = "lock:\t1: FLOCK  ADVISORY  WRITE 4711 00:2d:815 0 EOF\n";
+    assert!(holds_lock(line, 4711) && !holds_lock(line, 815));
+    assert!(!holds_lock(&line.replace("WRITE", "READ "), 4711));
+    assert!(!holds_lock(&line.replace("FLOCK", "POSIX"), 4711));
 }

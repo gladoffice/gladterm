@@ -411,6 +411,15 @@ impl<C: Clone + 'static> Actions<C> {
         }
     }
 
+    /// Change the labels that became known after the menu opened.
+    pub(crate) fn rename(&mut self, label: impl Fn(&C) -> Option<String>) {
+        for item in &mut self.items {
+            if let Some(label) = item.command.as_ref().and_then(&label) {
+                item.label = label.into();
+            }
+        }
+    }
+
     fn opened(&self) -> Option<(usize, &Self)> {
         let i = self.open.get()?;
         Some((i, self.items.get(i)?.submenu.as_deref()?))

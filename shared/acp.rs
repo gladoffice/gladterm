@@ -1,22 +1,75 @@
 //! Private boundary between one managed ACP process and the local Chat.
 //! Only the helper speaks JSON-RPC. A transcript cannot answer an approval.
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
-    Prompt { after: usize, text: String },
-    Cancel { turn: usize },
-    Exit { turn: usize },
-    Inspect { key: u64 },
-    Decide { key: u64, allow: bool },
+    Prompt {
+        after: usize,
+        text: String,
+    },
+    Cancel {
+        turn: usize,
+    },
+    Exit {
+        turn: usize,
+    },
+    Inspect {
+        key: u64,
+    },
+    Decide {
+        key: u64,
+        allow: bool,
+    },
+    /// Only for the TUI of OpenCode, where others can change the conversation.
+    /// `view` is the number of the view that the user saw.
+    Send {
+        view: usize,
+        text: String,
+    },
+    Stop {
+        view: usize,
+    },
+    /// Without answers the question is dismissed.
+    Answer {
+        key: u64,
+        answers: Option<Map<String, Value>>,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Reply {
     Accepted,
     Review(Review),
+    Question(Question),
     Rejected(String),
+}
+
+/// Questions that the agent asks together. One answer settles them all.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct Question {
+    pub key: u64,
+    pub fields: Vec<Field>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct Field {
+    pub key: String,
+    pub title: String,
+    pub text: String,
+    pub options: Vec<Choice>,
+    pub several: bool,
+    /// The user can type another answer.
+    pub custom: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct Choice {
+    pub value: Value,
+    pub label: String,
+    pub detail: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

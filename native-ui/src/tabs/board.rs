@@ -493,7 +493,7 @@ impl Tabs {
 
     /// What the title bar shows of the board: unread alerts and the state of
     /// each terminal.
-    fn marks(&self, cx: &App) -> (bool, Vec<Option<State>>) {
+    fn marks(&self, cx: &App) -> (usize, Vec<Option<State>>) {
         let state = |(_, page): &(u64, gpui::Entity<super::Client>)| self.state_of(page.read(cx));
         let states = self.pages.iter().map(state).collect();
         (self.unread_notifications(), states)
@@ -801,13 +801,10 @@ impl Tabs {
         self.messages.list.iter().map(row).collect()
     }
 
-    /// Whether a message or an alert of the watched host is unread.
-    pub(super) fn unread_notifications(&self) -> bool {
-        self.messages.list.iter().any(|m| !m.read)
-            || self
-                .board
-                .as_ref()
-                .is_some_and(|b| b.feed.alerts.iter().any(|a| !a.read))
+    /// The number of unread messages, and of unread alerts of the watched host.
+    pub(super) fn unread_notifications(&self) -> usize {
+        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
+        self.messages.list.iter().filter(|m| !m.read).count() + alerts.filter(|a| !a.read).count()
     }
 
     /// Tell listeners about alerts that are newer than `last`. Those of muted

@@ -182,14 +182,14 @@ def exercise(api):
             assert count(APPROVAL, LOGO) == 0
             marked = screen()
             left, top, right, bottom = wait("dot on the Inbox button", dot)
-            assert right - left < 14 and bottom - top < 14, "one dot"
-            button = (left + right) // 2 - 10
+            assert right - left < 16 and bottom - top < 16, "one digit"
+            button = (left + right) // 2 - 8
             click(button, 26)
             x("mousemove", 700, 500)  # Leave the button inside the window.
             wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
             assert count(APPROVAL, alerts) == 0, "one alert per session"
             wait("dot gone", lambda: not dot())
-            icon = (button - 12, 24, button + 12, 40)
+            icon = (button - 12, 26, button + 12, 40)
             same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()
             assert same, "the icon stays in place"
 

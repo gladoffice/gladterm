@@ -16,7 +16,7 @@ pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, exchange, lost_reply, note_active, runtime_dir, stream,
 };
-pub use conversation::{Conversation, Note, plain_program};
+pub use conversation::{Conversation, Note, REQUESTS, plain_program};
 #[cfg(windows)]
 pub use platform::{
     ELEVATED_CODE, batch, find_program, ignore_interrupts, keep_handles, program_command,
@@ -139,6 +139,7 @@ catalog! {
         FilesHidden "files.hidden" "Toggle hidden files" "Show or hide files whose names start with a dot." [];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
+        ChooseProject "project.choose" "Choose project…" "Choose a recent project or the folder of an open terminal for Files and Git." [];
     }
     "Editor" => {
         Fold "editor.fold" "Fold" "Hide the block around the caret. Run it again for the block outside it." ["ctrl-{"];

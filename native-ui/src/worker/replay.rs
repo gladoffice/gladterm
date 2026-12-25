@@ -1,19 +1,25 @@
-//! Replay hand-written recordings of Claude Code and Codex. Chat must show what
+//! Replay hand-written recordings of Claude Code, Codex and OpenCode. Chat must show what
 //! the program showed, and never look free while the program is not.
 use super::*;
 use crate::{
-    chat::{CAPTURES, Chat, Page, deliver::log_blocker, form::tests as forms, tests::Capture},
+    chat::{
+        CAPTURES, Chat, Page, Profile,
+        deliver::log_blocker,
+        form::{Records, claude, codex, tests as forms},
+        tests::{Capture, idle},
+    },
     event_log::Batch,
     overview::State,
     platform::transcript,
     wire::Frame,
 };
+use serde_json::json;
 use std::{fs::File, io::Write, time::Instant};
 #[allow(dead_code, clippy::duplicate_mod)]
 #[path = "../../../shared/journal.rs"]
 mod journal;
 
-const RECORDINGS: [(Source, &str, &str); 2] = [
+const RECORDINGS: [(Source, &str, &str); 3] = [
     (
         Source::Claude,
         include_str!("../../tests/chat_replay/claude.json"),
@@ -23,6 +29,11 @@ const RECORDINGS: [(Source, &str, &str); 2] = [
         Source::Codex,
         include_str!("../../tests/chat_replay/codex.json"),
         include_str!("../../tests/chat_replay/codex-journal.json"),
+    ),
+    (
+        Source::OpenCode,
+        include_str!("../../tests/chat_replay/opencode.json"),
+        include_str!("../../tests/chat_replay/opencode-journal.json"),
     ),
 ];
 
@@ -48,6 +59,9 @@ impl Case {
     fn reader(&self) -> EventLog {
         let mut reader = EventLog::default();
         reader.expect(self.source);
+        if self.source == Source::OpenCode {
+            reader.live = Some(Live::default());
+        }
         reader
     }
 
@@ -126,6 +140,10 @@ fn shown(reader: &EventLog, screen: &Screen) -> Vec<String> {
                 "plan" => format!("Plan: {}", text(s)),
                 "answers" => format!("Answers: {}", text(s)),
                 "message" if reader.source == Some(Source::Codex) => format!("Codex: {}", text(s)),
+                "message" if reader.source == Some(Source::OpenCode) => {
+                    format!("OpenCode: {}", text(s))
+                }
+                "message" if reader.expected == Some(Source::Agy) => format!("Agy: {}", text(s)),
                 "message" => format!("Claude: {}", text(s)),
                 _ => panic!("{}", s.id),
             }
@@ -227,6 +245,64 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
     finish(problems);
 }
 
+#[test]
+fn chat_shows_the_transcript_of_antigravity() {
+    use transcript::agy_rows::{answer, replay, result, user};
+    let call = |name: &str, args: Value| json!([{"name": name, "args": args}]);
+    let plan = json!({"Path":"/x/plan.md", "Content":"1. Look",
+        "ArtifactMetadata":{"RequestFeedback":true}});
+    let ask = json!({"questions":[
+        {"question":"Which fruit?", "options":["Apple", "Pear"], "is_multi_select":false},
+        {"question":"Which colors?", "options":["Red", "Dark, blue"], "is_multi_select":true}]});
+    let mut stopped = answer("Half", json!(null));
+    stopped["status"] = "CANCELED".into();
+    let rows = [
+        user("Look at it"),
+        answer("Looking", call("run_command", json!({"CommandLine":"ls"}))),
+        result("Command exited with code 0.\n\nCommand output:\nPRIVATE"),
+        answer("", call("write_file", plan)),
+        result("Created file."),
+        answer("", call("ask_question", ask)),
+        result("A1: Pear\nA2: Red, Dark, blue"),
+        answer("Done", json!(null)),
+        user("More"),
+        stopped,
+    ];
+    let mut screens = Vec::new();
+    for step in [rows.len(), 1] {
+        let mut reader = EventLog::default();
+        reader.expect(Source::Agy);
+        let mut last = None;
+        for (events, details, _) in replay(&rows, step) {
+            let batch = super::super::Direct::Transcript(events, details);
+            last = Some(reader.direct(batch).unwrap());
+        }
+        let chat = shown(&reader, &last.unwrap());
+        assert_eq!(reader.conversation.prompts, 2);
+        assert!(reader.conversation.idle);
+        assert!(!format!("{chat:?}").contains("PRIVATE"));
+        screens.push(chat);
+    }
+    assert_eq!(screens[0], screens[1]);
+    let rest: Vec<_> = screens[0]
+        .iter()
+        .filter(|line| !line.starts_with("Work: "))
+        .collect();
+    assert_eq!(
+        rest,
+        [
+            "You: Look at it",
+            "Agy: Looking",
+            "Plan: 1. Look",
+            "Answers: Which fruit?\n→ Pear\nWhich colors?\n→ Red\n→ Dark, blue",
+            "Agy: Done",
+            "You: More",
+            "Agy: Half",
+            "Note: Interrupted",
+        ]
+    );
+}
+
 fn decode(text: &str) -> Vec<Value> {
     let lines = text.lines();
     lines
@@ -273,7 +349,9 @@ fn round(case: &Case, n: usize) -> Vec<Value> {
 
 fn turns(case: &Case) -> bool {
     // These end with a pending turn or start in the middle of one.
-    !["two requests at once", "joining after the first message"].contains(&case.name.as_str())
+    let part = ["two requests at once", "joining after the first message"];
+    // Every view of OpenCode starts afresh. The helper has a test for that.
+    case.source != Source::OpenCode && !part.contains(&case.name.as_str())
 }
 
 #[test]
@@ -385,10 +463,28 @@ const PROMPT: &str = "the empty prompt";
 const PERMISSION: &str = "a permission request";
 const QUESTION: &str = "a question";
 const PLAN_REVIEW: &str = "a plan";
+const COMMAND: &str = "a request to run a command";
+/// Codex asks this after the turn and reports no request.
+const PLAN_AFTER: &str = "a plan of an ended turn";
+/// Chat answers these itself.
+const FORMS: [&str; 3] = [QUESTION, PLAN_REVIEW, COMMAND];
+
+fn codex_plan() -> codex::Pending {
+    codex::Pending {
+        id: 8.into(),
+        method: "plan".into(),
+        params: json!({"text":"# Paint"}),
+        changes: Value::Null,
+    }
+}
 
 /// What each CLI version can show, by name. A dialog that becomes a form in
 /// Chat belongs here with all its rows, and in `dialog_of`.
 fn screens(source: Source) -> Vec<(String, Vec<(&'static str, Frame)>)> {
+    if source == Source::OpenCode {
+        // Its service takes the message, whatever the screen shows.
+        return vec![("any".into(), vec![(PROMPT, idle()), (PERMISSION, idle())])];
+    }
     let captures = CAPTURES.iter().filter(|(h, _)| Source::from(*h) == source);
     captures
         .map(|(_, sample)| {
@@ -415,6 +511,21 @@ fn screens(source: Source) -> Vec<(String, Vec<(&'static str, Frame)>)> {
             if source == Source::Claude {
                 all.push((QUESTION, forms::frame(100, forms::SINGLE)));
                 all.push((PLAN_REVIEW, forms::frame(100, forms::PLAN)));
+                all.push((COMMAND, forms::frame(48, claude::tests::BASH)));
+            } else {
+                all.push((QUESTION, forms::frame(48, codex::tests::ASK)));
+                all.push((COMMAND, forms::frame(48, codex::tests::RUN)));
+                let plan = "\
+• Done
+  Implement this plan?
+
+› 1. Yes, implement this plan
+  2. Yes, clear context and implement
+  3. No, stay in Plan mode
+
+  enter select · esc back
+";
+                all.push((PLAN_AFTER, forms::frame(48, plan)));
             }
             (capture.version, all)
         })
@@ -423,14 +534,17 @@ fn screens(source: Source) -> Vec<(String, Vec<(&'static str, Frame)>)> {
 
 fn asks(row: &Value) -> bool {
     let event = row["event"].as_str().unwrap();
-    row["phase"] == "PermissionRequest" || event.ends_with("/requestApproval")
+    row["phase"] == "PermissionRequest"
+        || event == "permission"
+        || event.ends_with("/requestApproval")
 }
 
 /// The dialog that the program opens for a request.
 fn dialog_of(row: &Value) -> &'static str {
-    match row["name"].as_str() {
-        Some("AskUserQuestion") => QUESTION,
+    match row["name"].as_str().or(row["event"].as_str()) {
+        Some("AskUserQuestion" | "item/permissions/requestApproval") => QUESTION,
         Some("ExitPlanMode") => PLAN_REVIEW,
+        Some("Bash" | "item/commandExecution/requestApproval") => COMMAND,
         _ => PERMISSION,
     }
 }
@@ -444,14 +558,33 @@ struct Window {
 
 impl Window {
     fn new(source: Source) -> Self {
-        let claude = source == Source::Claude;
+        let (name, records) = match source {
+            Source::Claude => {
+                let call = claude::tests::bash("touch new.txt && echo done");
+                ("claude", Some(Records::Claude(vec![call])))
+            }
+            Source::Codex => {
+                let run = codex::tests::run(codex::tests::COMMAND);
+                let requests = vec![run, codex::tests::ask(), codex_plan()];
+                ("codex", Some(Records::Codex(requests)))
+            }
+            _ => ("codex", None),
+        };
+        let mut chat = Chat::new(name, None).unwrap();
+        chat.lookup.records = records;
+        if source == Source::OpenCode {
+            chat.harness = Profile::native(Harness::OpenCode);
+        }
         Self {
-            chat: Chat::new(if claude { "claude" } else { "codex" }, None).unwrap(),
+            chat,
             reviewed: false,
         }
     }
 
-    fn receive(&mut self, state: Conversation, readonly: bool, claude: bool) {
+    fn receive(&mut self, reader: &EventLog, readonly: bool) {
+        let state = reader.conversation;
+        let claude = reader.expected == Some(Source::Claude);
+        self.chat.live = reader.live.clone();
         self.chat.asking = state.asked.then(|| gpui::Task::ready(()));
         self.chat.state = state;
         self.reviewed = state.reviewable(readonly, claude);
@@ -646,13 +779,14 @@ fn arrive(
     reader.describe(case.details());
     let mut window = Window::new(case.source);
     let mut seen: Vec<(Conversation, Option<&str>)> = Vec::new();
+    let mut offers = [None, None];
     for n in at_once.clamp(1, run.len())..=run.len() {
         let first = if seen.is_empty() { 0 } else { n - 1 };
         let Ok(screen) = reader.update(run[first..n].to_vec()) else {
             return Ok(None);
         };
         let state = reader.conversation;
-        window.receive(state, screen.readonly, case.source == Source::Claude);
+        window.receive(&reader, screen.readonly);
         let turn = run[..n].iter().rposition(|row| {
             row["event"] == "submitted" && !row["notice"].is_string()
                 || ["interrupt", "ready"].contains(&row["event"].as_str().unwrap())
@@ -662,12 +796,18 @@ fn arrive(
             if *name != PROMPT && window.sends(frame) {
                 return Err(("Chat can send into", format!("{name} after event {n}")));
             }
-            if !asked && window.chat.dialog(frame).is_some() {
-                return Err((
-                    "Chat offers what nobody asked,",
-                    format!("{name}, event {n}"),
-                ));
-            }
+        }
+        // Reading a dialog takes long and depends only on this state.
+        let offered = &mut offers[usize::from(state.permission)];
+        if !asked
+            && let Some(name) = offered.get_or_insert_with(|| {
+                let mut others = screens.iter().filter(|(name, _)| *name != PLAN_AFTER);
+                let found = others.find(|(_, frame)| window.chat.dialog(frame).is_some());
+                found.map(|(name, _)| *name)
+            })
+        {
+            let text = format!("{name}, event {n}");
+            return Err(("Chat offers what nobody asked,", text));
         }
         // The dialog of a new request may not be on screen yet.
         if asks(&run[n - 1]) && window.sends(&screens[0].1) {
@@ -739,13 +879,17 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                 idle = step.idle.unwrap_or(idle);
                 for row in &step.records {
                     let screen = reader.update(vec![row.clone()]).unwrap();
-                    let claude = case.source == Source::Claude;
-                    window.receive(reader.conversation, screen.readonly, claude);
+                    window.receive(&reader, screen.readonly);
                     if asks(row) {
                         dialog = Some(dialog_of(row));
                     }
                     end = match (&row["event"], &row["status"], &row["name"]) {
                         (e, _, _) if e == "interrupt" => Interrupted,
+                        (e, _, _) if e == "finished" => match row["data"].as_str() {
+                            Some("cancelled") => Interrupted,
+                            Some("failed") => Failed,
+                            _ => Ready,
+                        },
                         (e, s, _) if e == "turn/completed" && s == "interrupted" => Interrupted,
                         (e, s, _) if e == "turn/completed" && s == "failed" => Failed,
                         (e, _, n) if e == "hook" && n == "StopFailure" => Failed,
@@ -770,9 +914,12 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                 };
                 let shows = dialog.unwrap_or(PROMPT);
                 let frame = &screens.iter().find(|(name, _)| *name == shows).unwrap().1;
-                let begun = case.source == Source::Claude && reader.began.is_some();
+                let begun = match &reader.live {
+                    Some(live) => live.running,
+                    None => case.source == Source::Claude && reader.began.is_some(),
+                };
                 let sends = shows == PROMPT && (idle && !begins || begun);
-                let offers = [QUESTION, PLAN_REVIEW].contains(&shows);
+                let offers = FORMS.contains(&shows);
                 let found = (
                     window.chat.state.activity(),
                     window.sends(frame),
@@ -786,6 +933,7 @@ fn chat_follows_the_status_and_the_dialogs_of_the_program() {
                 wrong |= !waits
                     && screens
                         .iter()
+                        .filter(|(name, _)| *name != PLAN_AFTER)
                         .any(|(_, frame)| window.chat.dialog(frame).is_some());
                 if wrong {
                     problems.push(format!(
@@ -805,7 +953,9 @@ fn no_order_of_arrival_allows_more_or_loses_a_turn() {
     let started = Instant::now();
     let mut count = 0;
     let mut problems = Vec::new();
-    for case in cases() {
+    // Only the helper of OpenCode writes its log, in order and in one piece.
+    let native = |case: &Case| case.source != Source::OpenCode;
+    for case in cases().into_iter().filter(native) {
         for (version, screens) in screens(case.source) {
             let run = case.records();
             let mut kinds = Vec::new();

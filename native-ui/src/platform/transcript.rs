@@ -1,12 +1,18 @@
-//! Claude Code advertises one interactive session per process. Never choose a
-//! transcript by recency or directory alone, even if only one file is present.
+//! Claude Code advertises one interactive session per process, and Antigravity
+//! locks its conversation. Never choose a transcript by recency or directory
+//! alone, even if only one file is present.
+mod agy;
 use super::{
     files::{self, Inspect, MetadataExt, open_no_follow},
     log::Revision,
     process::started_at,
 };
+use crate::chat::form::claude::Call;
 use crate::i18n::tr;
-use crate::worker::{calls, notice, summary};
+use crate::worker::{calls, notice, profile::Harness, summary};
+#[cfg(test)]
+pub(crate) use agy::tests as agy_rows;
+pub(crate) use agy::{Agy, Phase, Question, Request};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
@@ -16,9 +22,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// What Claude Code writes about its interactive session.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Session {
+struct Advert {
     pid: u32,
     proc_start: String,
     session_id: String,
@@ -28,7 +35,7 @@ struct Session {
     waiting_for: String,
 }
 
-/// What a waiting Claude asks for.
+/// What a waiting agent asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     Question,
@@ -214,7 +221,7 @@ fn tail(
     if info.len() < *offset {
         *offset = 0;
     }
-    let start = (*offset).max(info.len().saturating_sub(4 * 1024 * 1024));
+    let start = (*offset).max(info.len().saturating_sub(WINDOW));
     file.seek(SeekFrom::Start(start))?;
     let mut reader = BufReader::new(file.take(info.len() - start));
     if start > *offset {
@@ -276,6 +283,118 @@ impl Calls {
 /// New events, what the calls in them do and queued prompts.
 pub(crate) type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 
+/// What was already read of a transcript.
+#[derive(Default)]
+pub(crate) struct Reader {
+    offset: u64,
+    calls: agy::Calls,
+}
+
+impl Reader {
+    /// The calls that still wait for a result, as far as a form can show them.
+    pub fn requests(&self) -> Vec<Request> {
+        self.calls.requests()
+    }
+}
+
+/// The conversation that a program shows, as it was at one moment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Session {
+    Claude(Claude),
+    Agy(Agy),
+}
+
+impl Session {
+    /// The conversation of exactly this process.
+    pub fn locate(harness: Harness, group: u32, phase: Phase) -> Option<Self> {
+        match harness {
+            Harness::Claude => Claude::locate(group).map(Self::Claude),
+            Harness::Agy => Agy::locate(group, phase).map(Self::Agy),
+            Harness::Codex | Harness::OpenCode => None,
+        }
+    }
+
+    pub fn source(&self) -> &'static str {
+        match self {
+            Self::Claude(_) => "Claude Code · JSONL",
+            Self::Agy(_) => "Antigravity CLI · JSONL",
+        }
+    }
+
+    pub fn same_session(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Claude(a), Self::Claude(b)) => a.log == b.log,
+            (Self::Agy(a), Self::Agy(b)) => a.same_session(b),
+            _ => false,
+        }
+    }
+
+    pub fn current(&self) -> bool {
+        match self {
+            Self::Claude(claude) => claude.current(),
+            Self::Agy(agy) => agy.current(),
+        }
+    }
+
+    pub fn dialog(&self) -> Option<Dialog> {
+        match self {
+            Self::Claude(claude) => claude.dialog(),
+            Self::Agy(agy) => agy.dialog(),
+        }
+    }
+
+    /// Whether a message can be sent before the turn ends.
+    pub fn can_queue(&self, reader: &Reader) -> bool {
+        match self {
+            Self::Claude(claude) => claude.can_queue(reader.offset),
+            // Nothing but the screen would show a waiting message.
+            Self::Agy(_) => false,
+        }
+    }
+
+    pub fn events(&self, reader: &mut Reader) -> Result<Batch> {
+        match self {
+            Self::Claude(claude) => claude.events(&mut reader.offset),
+            Self::Agy(agy) => agy.events(reader),
+        }
+    }
+}
+
+/// The most that one look at a transcript reads. A longer row is left out.
+const WINDOW: u64 = 4 * 1024 * 1024;
+
+/// Read the rows that are complete before `end` and were not read yet. Keep
+/// only recent history on first attachment.
+fn rows(
+    log: &Path,
+    end: u64,
+    offset: &mut u64,
+    mut each: impl FnMut(&serde_json::Value, u64),
+) -> Result<()> {
+    let mut file = open_no_follow(log)?;
+    let info = file.info()?;
+    ensure!(
+        info.is_file() && end >= *offset,
+        "Conversation changed. Check the latest message before sending."
+    );
+    let start = (*offset).max(end.saturating_sub(WINDOW));
+    file.seek(SeekFrom::Start(start))?;
+    let mut reader = BufReader::new(file.take(end - start));
+    if start > *offset {
+        *offset = start + reader.skip_until(b'\n')? as u64;
+    }
+    let mut buf = Vec::new();
+    while reader.read_until(b'\n', &mut buf)? != 0 && buf.ends_with(b"\n") {
+        *offset += buf.len() as u64;
+        // A process that was killed can leave half a row, to which the next
+        // one appends. The original programs skip such a row too.
+        let row = serde_json::from_slice(&buf).unwrap_or(serde_json::Value::Null);
+        each(&row, *offset);
+        buf.clear();
+    }
+    Ok(())
+}
+
 fn claude_home() -> Option<PathBuf> {
     env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
@@ -309,6 +428,55 @@ fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, Stri
     let mut text = String::new();
     file.take(LIMIT).read_to_string(&mut text).ok()?;
     (!text.trim().is_empty()).then_some((path, text))
+}
+
+/// The tool calls of this process that have no result yet. They include those
+/// that wait for a permission.
+pub(crate) fn pending(group: u32) -> Vec<Call> {
+    Claude::locate(group).map_or_else(Vec::new, |claude| read_pending(&claude.log))
+}
+
+fn read_pending(log: &Path) -> Vec<Call> {
+    /// Subagents at work at the same time are few.
+    const AGENTS: usize = 16;
+    let mut logs = vec![log.to_owned()];
+    let folder = std::fs::read_dir(log.with_extension("").join("subagents"));
+    let mut agents: Vec<_> = folder
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|e| e == "jsonl"))
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .collect();
+    agents.sort();
+    logs.extend(agents.into_iter().rev().take(AGENTS).map(|(_, path)| path));
+    let mut calls = Vec::new();
+    for log in logs {
+        let mut open: Vec<Call> = Vec::new();
+        // Both kinds of rows contain this part.
+        let read = tail(&log, &mut 0, "\"tool_", |row| {
+            let blocks = row["message"]["content"].as_array();
+            for block in blocks.into_iter().flatten() {
+                if block["type"] == "tool_result" {
+                    open.retain(|call| block["tool_use_id"] != call.id.as_str());
+                }
+                if block["type"] == "tool_use"
+                    && let (Some(id), Some(name)) = (block["id"].as_str(), block["name"].as_str())
+                {
+                    open.push(Call {
+                        id: id.to_owned(),
+                        name: name.to_owned(),
+                        input: block["input"].clone(),
+                        folder: row["cwd"].as_str().unwrap_or_default().to_owned(),
+                    });
+                }
+            }
+        });
+        if read.is_ok() {
+            calls.append(&mut open);
+        }
+    }
+    calls
 }
 
 fn names_session(name: &str, session: &str) -> bool {
@@ -384,7 +552,7 @@ impl Claude {
         if !meta.is_file() {
             return None;
         }
-        let info: Session = serde_json::from_reader(file.take(65536)).ok()?;
+        let info: Advert = serde_json::from_reader(file.take(65536)).ok()?;
         if info.pid != group
             || !started_at(group, &info.proc_start)
             || info.session_id.is_empty()
@@ -432,10 +600,6 @@ impl Claude {
             .unwrap_or_default()
     }
 
-    pub fn same_session(&self, other: &Self) -> bool {
-        self.log == other.log
-    }
-
     /// "shell" means that the turn is over and a background command still runs.
     /// The prompt is as free as without one.
     fn idle(&self) -> bool {
@@ -462,47 +626,26 @@ impl Claude {
         let mut details = Vec::new();
         let mut queued = Vec::new();
         if let Some(revision) = self.revision {
-            let mut file = open_no_follow(&self.log)?;
-            let info = file.info()?;
-            ensure!(
-                info.is_file() && revision.bytes >= *offset,
-                "Conversation changed. Check the latest message before sending."
-            );
-            // Keep only recent history on first attachment. Older transcript
-            // data, tool output and model context never enter the UI.
-            let start = (*offset).max(revision.bytes.saturating_sub(4 * 1024 * 1024));
-            file.seek(SeekFrom::Start(start))?;
-            let mut reader = BufReader::new(file.take(revision.bytes - start));
-            if start > *offset {
-                *offset = start + reader.skip_until(b'\n')? as u64;
-            }
-            let mut buf = Vec::new();
-            while reader.read_until(b'\n', &mut buf)? != 0 {
-                if !buf.ends_with(b"\n") {
-                    break;
-                }
-                *offset += buf.len() as u64;
-                // A process that was killed can leave half a row, to which the
-                // next one appends. Claude Code skips such a row too.
-                let row = serde_json::from_slice(&buf).unwrap_or(serde_json::Value::Null);
+            // Older transcript data, tool output and model context never enter
+            // the UI.
+            rows(&self.log, revision.bytes, offset, |row, offset| {
                 if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
                     queued.extend(row["content"].as_str().map(str::to_owned));
-                } else if let Some(text) = summary::text(&row) {
+                } else if let Some(text) = summary::text(row) {
                     events.push(Event::Message {
                         id: format!("{}{offset}", summary::ID),
                         text,
                     });
                 } else {
-                    events.extend(message(&row, *offset));
-                    for (event, detail) in calls::claude(&row) {
+                    events.extend(message(row, offset));
+                    for (event, detail) in calls::claude(row) {
                         if let Event::Tool { id, .. } = &event {
                             details.push((id.clone(), detail));
                         }
                         events.push(event);
                     }
                 }
-                buf.clear();
-            }
+            })?;
         }
         events.push(
             if self.idle() && self.revision.is_none_or(|r| r.bytes == *offset) {
@@ -640,6 +783,37 @@ mod tests {
         assert_eq!(step("remove", Some("two")), ["two"]);
         assert_eq!(step("remove", Some("unknown")), ["two"]);
         assert!(step("popAll", Some("two")).is_empty());
+    }
+
+    #[test]
+    fn a_call_waits_until_its_result() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let agents = home.path().join("f00/subagents");
+        std::fs::create_dir_all(&agents).unwrap();
+        let write = |path: &Path, ids: &[&str], done: &str| {
+            let calls: Vec<_> = ids
+                .iter()
+                .map(|id| {
+                    serde_json::json!({"type":"tool_use","id":id,"name":"Bash",
+                        "input":{"command":id}})
+                })
+                .collect();
+            let rows = [
+                serde_json::json!({"cwd":"/work","message":{"content":calls}}),
+                serde_json::json!({"message":{"content":[
+                    {"type":"tool_result","tool_use_id":done}]}}),
+            ];
+            std::fs::write(path, rows.map(|row| format!("{row}\n")).concat()).unwrap();
+        };
+        write(&log, &["one", "two"], "one");
+        write(&agents.join("agent-a.jsonl"), &["three"], "other");
+        std::fs::write(agents.join("agent-a.meta.json"), "{}").unwrap();
+        let calls = read_pending(&log);
+        let ids: Vec<_> = calls.iter().map(|call| call.id.as_str()).collect();
+        assert_eq!(ids, ["two", "three"]);
+        assert_eq!(calls[0].input["command"], "two");
+        assert_eq!(calls[0].folder, "/work");
     }
 
     #[test]

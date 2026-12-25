@@ -92,25 +92,26 @@ impl Pending {
         let reject = once("reject_once");
         // Preserve the full operation, agent's own option labels and scope.
         // Do not truncate a command, or mistake a title alone for details.
-        let mut detail = String::new();
+        let detail = if super::status::from_child(call) {
+            "OpenCode child session. Review the child and operation below."
+        } else {
+            ""
+        };
         let mut fields = Vec::new();
-        if super::status::from_child(call) {
-            detail.push_str("OpenCode child session. Review the child and operation below.");
-        }
         for (field, label) in [
             ("command", "Command"),
             ("cwd", "Directory"),
             ("file_path", "File"),
         ] {
             if let Some(text) = call["rawInput"][field].as_str() {
-                fields.push((label.to_owned(), readable(text)));
+                fields.push((label.to_owned(), text.to_owned()));
             }
         }
         for entry in [allow, reject].into_iter().flatten() {
-            fields.push((entry.kind.clone(), readable(&entry.name)));
+            fields.push((entry.kind.clone(), entry.name.clone()));
         }
         let full = serde_json::to_string_pretty(call).ok()?;
-        fields.push(("Full request".into(), readable(&full)));
+        fields.push(("Full request".into(), full));
         let described = ["rawInput", "locations", "content"]
             .iter()
             .any(|k| match &call[k] {
@@ -119,26 +120,9 @@ impl Pending {
                 Value::String(v) => !v.trim().is_empty(),
                 _ => false,
             });
-        let length: usize = fields.iter().map(|(_, text)| text.chars().count()).sum();
-        let safe = length <= LONGEST && !fields.iter().any(|(_, text)| text.contains(reorders));
-        let can_allow = allow.is_some() && described && safe;
-        if !safe {
-            fields.clear();
-            detail = "Cannot safely display this request. Reject it or stop the turn.".into();
-        } else if !can_allow {
-            if !detail.is_empty() {
-                detail.push('\n');
-            }
-            detail.push_str("No clear one-time operation. Reject it or stop the turn.");
-        }
         Some(Self {
             rpc,
-            review: Review {
-                key,
-                detail,
-                fields,
-                can_allow,
-            },
+            review: review(key, detail, fields, allow.is_some() && described),
             allow: allow.map(|o| o.id.clone()),
             reject: reject.map(|o| o.id.clone()),
         })
@@ -151,6 +135,34 @@ impl Pending {
             self.reject.as_ref()
         };
         outcome(&self.rpc, option)
+    }
+}
+
+/// Show a request in full, or refuse to allow it. `clear` means that it names
+/// one operation.
+pub fn review(key: u64, detail: &str, fields: Vec<(String, String)>, clear: bool) -> Review {
+    let mut fields: Vec<_> = fields
+        .into_iter()
+        .map(|(label, text)| (label, readable(&text)))
+        .collect();
+    let mut detail = detail.to_owned();
+    let length: usize = fields.iter().map(|(_, text)| text.chars().count()).sum();
+    let safe = length <= LONGEST && !fields.iter().any(|(_, text)| text.contains(reorders));
+    let can_allow = clear && safe;
+    if !safe {
+        fields.clear();
+        detail = "Cannot safely display this request. Reject it or stop the turn.".into();
+    } else if !can_allow {
+        if !detail.is_empty() {
+            detail.push('\n');
+        }
+        detail.push_str("No clear one-time operation. Reject it or stop the turn.");
+    }
+    Review {
+        key,
+        detail,
+        fields,
+        can_allow,
     }
 }
 

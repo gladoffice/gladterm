@@ -2196,7 +2196,8 @@ Permission: input
 Usage: gladterm agent resume ID [--split SIDE] [--beside PANE] [--detached] [--closed-elsewhere] [OPTIONS]
 Continue a saved conversation in a new tab, a split or without a pane.
 
-Refused if the conversation is already open in another program.
+Refused if the conversation is already open in another program. For opencode and
+agy this opens Chat over ACP.
 
 Arguments
   ID                       ID from agent conversations.
@@ -2225,12 +2226,12 @@ Permission: input
 
 ```text
 Usage: gladterm agent conversations [--agent NAME] [--directory DIR] [--limit N] [OPTIONS]
-List the saved conversations of Claude Code and Codex.
+List the saved conversations of Claude Code, Codex, OpenCode and Antigravity.
 
 Find one by its text with gladterm search conversations.
 
 Arguments
-  --agent NAME             Only of this program. One of claude, codex.
+  --agent NAME             Only of this program. One of claude, codex, opencode, agy.
   --directory DIR          Only in this folder and below.
   --limit N                How many. Default: 20.
 
@@ -2238,7 +2239,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: conversations, more
+JSON fields: conversations, more, warning
 
 Permission: read
 ```
@@ -2247,12 +2248,13 @@ Permission: read
 |---|---|
 | `conversations` | Newest first: conversation, agent, title, directory, started, updated |
 | `more` | Whether --limit left out older ones |
+| `warning` | Why those of an agent are missing |
 
 #### agent show
 
 ```text
 Usage: gladterm agent show ID [--message N] [--from N] [--to N] [--last N] [--find TEXT] [OPTIONS]
-Read a saved conversation of Claude Code or Codex.
+Read a saved conversation of one of these agents.
 
 Prints it from the start without other options.
 
@@ -4264,14 +4266,14 @@ Permission: read
 
 ```text
 Usage: gladterm search conversations QUERY [--directory DIR] [--agent NAME] [--speaker NAME] [--time PERIOD] [--conversation ID] [--case] [--word] [--regex] [--limit N] [OPTIONS]
-Search saved conversations of Claude Code and Codex.
+Search saved conversations of Claude Code, Codex, OpenCode and Antigravity.
 
 Open a result with: gladterm search window --conversation ID --at N.
 
 Arguments
   QUERY                    Text to find.
   --directory DIR          Only conversations of this folder and below. Default: all.
-  --agent NAME             Only of this program. One of claude, codex.
+  --agent NAME             Only of this program. One of claude, codex, opencode, agy.
   --speaker NAME           Only messages that the user or the assistant wrote. One of user, assistant.
   --time PERIOD            Only messages of today or of the last 7 days, 30 days or 12 months. One of today, week, month, year.
   --conversation ID        Only the conversation with this ID. Its beginning is enough.
@@ -4284,7 +4286,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: matches, skipped, truncated
+JSON fields: matches, skipped, truncated, warning
 
 Permission: read
 ```
@@ -4294,6 +4296,7 @@ Permission: read
 | `matches` | Newest message first: agent, conversation, speaker, time, directory, at, text |
 | `skipped` | Number of files and records that could not be read |
 | `truncated` | Whether --limit left out matches |
+| `warning` | Why the results have nothing of an agent |
 
 #### search edits
 
@@ -4311,7 +4314,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: matches, skipped, truncated
+JSON fields: matches, skipped, truncated, warning
 
 Permission: read
 ```
@@ -4321,6 +4324,7 @@ Permission: read
 | `matches` | Newest message first: agent, conversation, speaker, time, directory, at, text |
 | `skipped` | Number of files and records that could not be read |
 | `truncated` | Whether --limit left out matches |
+| `warning` | Why the results have nothing of an agent |
 
 #### search go
 

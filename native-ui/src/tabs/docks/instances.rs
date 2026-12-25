@@ -404,6 +404,38 @@ impl Tabs {
         );
     }
 
+    /// Open the list of projects in Files or Git, whichever is in view and was
+    /// used last. Files opens when the window has neither.
+    pub(in crate::tabs) fn show_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let has_list = |item: &Item| matches!(item, Item::Builtin(Kind::Files | Kind::Git, _));
+        let shown = self.focused_tool(w, cx).filter(has_list).or_else(|| {
+            self.recent()
+                .find(|item| has_list(item) && self.tool_visible(item))
+                .cloned()
+        });
+        if let Some(pane) = shown.and_then(|item| self.docks.panes.get(&item)) {
+            let view = pane.view.clone();
+            return view.update(cx, |v, cx| v.show_projects(w, cx));
+        }
+        let item = self
+            .existing(Kind::Files)
+            .or_else(|| self.existing(Kind::Git))
+            .unwrap_or_else(|| self.builtin(Kind::Files));
+        self.open_tool(item.clone(), w, cx);
+        // The list lies below the address row, which the next frame draws.
+        cx.on_next_frame(w, move |_, w, cx| {
+            cx.on_next_frame(w, move |tabs, w, cx| {
+                if tabs.panel.is_none()
+                    && tabs.tool_visible(&item)
+                    && let Some(pane) = tabs.docks.panes.get(&item)
+                {
+                    let view = pane.view.clone();
+                    view.update(cx, |v, cx| v.show_projects(w, cx));
+                }
+            });
+        });
+    }
+
     /// The Files pane that shows something the user asked for.
     pub(super) fn shown_files(&self) -> Item {
         self.recent()

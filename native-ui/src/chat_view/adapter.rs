@@ -8,10 +8,28 @@ use crate::{
     Mode, Projection,
     chat::Blocker,
     i18n::{msg, tr},
-    theme::{Preferences, Theme},
+    theme::{Preferences, Theme, UiColors},
     worker::{acp, profile::Detector},
 };
 use gpui::{Context, Div, FontWeight, MouseButton, accesskit::Live, div, prelude::*, px, rgb};
+
+/// A request for a permission looks the same from every program.
+pub(super) fn permission_colors(ui: UiColors) -> UiColors {
+    UiColors {
+        warning: 0xffc690,
+        panel: 0x241f20,
+        control: 0x352c2d,
+        border: 0x92613c,
+        selected: 0x43342f,
+        hover: 0x514042,
+        text: 0xeee4d9,
+        muted: 0xc2b1a3,
+        accent: 0xfac18a,
+        on_accent: 0x151b26,
+        accent_hover: 0xffd5aa,
+        ..ui
+    }
+}
 
 impl acp::Status {
     fn context(&self) -> Option<(u64, u64, f32)> {
@@ -79,7 +97,7 @@ impl acp::Status {
 impl Client {
     pub(super) fn acp_status(&self, cx: &Context<Self>) -> Option<gpui::Stateful<Div>> {
         let chat = self.chat.as_ref()?;
-        if !chat.harness.is_acp() {
+        if !chat.harness.has_helper() {
             return None;
         }
         let live = chat.live.as_ref()?;
@@ -212,8 +230,8 @@ impl Client {
         };
         let name = &self.feed.as_ref().unwrap().plugin;
         let source = if self.direct_group().is_some() {
-            if matches!(review, Some(crate::feed::Review::Transcript(_))) {
-                "Claude Code · JSONL".into()
+            if let Some(crate::feed::Review::Transcript(session)) = review {
+                session.source().into()
             } else {
                 tr("Terminal").into()
             }
@@ -223,6 +241,8 @@ impl Client {
             tr("Claude Code hooks").into()
         } else if name == "codex" {
             "Codex app-server".into()
+        } else if h.is_opencode() {
+            "OpenCode API  ·  /api/event".into()
         } else {
             std::path::Path::new(name)
                 .file_name()
@@ -231,7 +251,9 @@ impl Client {
                 .into_owned()
         };
         let delivery = match &h.detector {
-            Detector::Acp(_) => "Direct prompt  ·  tool permissions in Chat",
+            Detector::Acp(_) | Detector::Native(crate::chat::Harness::OpenCode) => {
+                "Direct prompt  ·  tool permissions in Chat"
+            }
             Detector::Native(_) => "Guarded PTY  ·  permissions in Terminal",
             Detector::Exact(_) => "Single line  ·  fixed PTY prompt",
             Detector::Draft => "Draft only  ·  copy and paste in Terminal",
@@ -360,18 +382,43 @@ impl Client {
         panel.child(crate::scrollbar::Panel(details))
     }
 
+    /// What a program asks to do, in the font of the terminal.
+    pub(super) fn request_details(
+        &self,
+        key: u64,
+        spoken: String,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let line = crate::theme::terminal_text(cx) + px(5.);
+        // Even a low pane shows two lines above the answers.
+        let height = px((self.area.unwrap().h * 0.28).min(210.)).max(line * 2.);
+        div()
+            .id(("request", key))
+            .spoken(spoken)
+            .max_h(height)
+            .pr_3()
+            .overflow_y_scroll()
+            .text_color(rgb(ui.text))
+            .font(crate::fonts::Face::Terminal.current(cx))
+            .text_size(crate::theme::terminal_text(cx))
+            .line_height(line)
+            .whitespace_normal()
+    }
+
     pub(super) fn permission_panel(
         &self,
         p: &acp::Review,
         cx: &Context<Self>,
     ) -> gpui::Stateful<Div> {
         let key = p.key;
+        let ui = permission_colors(Theme::get(cx).ui());
         let control = |label, allow| {
             action(cx, label)
-                .text_color(rgb(if allow { 0x151b26 } else { 0xf5c1a0 }))
-                .bg(rgb(if allow { 0xfac18a } else { 0x352c2d }))
+                .text_color(rgb(if allow { ui.on_accent } else { 0xf5c1a0 }))
+                .bg(rgb(if allow { ui.accent } else { ui.control }))
                 .hover(|s| {
-                    s.bg(rgb(if allow { 0xffd5aa } else { 0x514042 }))
+                    s.bg(rgb(if allow { ui.accent_hover } else { ui.hover }))
                         .text_color(rgb(if allow { 0x0f172a } else { 0xffffff }))
                 })
                 .on_click(cx.listener(move |client, event: &gpui::ClickEvent, w, cx| {
@@ -386,26 +433,14 @@ impl Client {
                     }
                 }))
         };
-        let line = crate::theme::terminal_text(cx) + px(5.);
-        // Even a low pane shows two lines above the answers.
-        let height = px((self.area.unwrap().h * 0.28).min(210.)).max(line * 2.);
         // Twelve characters and a gap.
         let column = crate::theme::terminal_text(cx) * 8.;
         let mut spoken = p.detail.clone();
         for (label, value) in &p.fields {
             spoken.push_str(&format!("\n{label} {value}"));
         }
-        let details = div()
-            .id(("request", key))
-            .spoken(spoken)
-            .max_h(height)
-            .pr_3()
-            .overflow_y_scroll()
-            .text_color(rgb(0xeee4d9))
-            .font(crate::fonts::Face::Terminal.current(cx))
-            .text_size(crate::theme::terminal_text(cx))
-            .line_height(line)
-            .whitespace_normal()
+        let details = self
+            .request_details(key, spoken, ui, cx)
             .when(!p.detail.is_empty(), |s| s.child(p.detail.clone()))
             // A wrapped value stays in its column. It cannot look like a label.
             .children(p.fields.iter().map(|(label, value)| {
@@ -425,14 +460,7 @@ impl Client {
             .id(("permission", key))
             .role(gpui::Role::AlertDialog)
             .aria_label(title)
-            .flex_none()
-            .mx_3()
-            .mb_2()
-            .p_3()
-            .rounded_lg()
-            .border_1()
-            .border_color(rgb(0x92613c))
-            .bg(rgb(0x241f20))
+            .map(|s| super::form::card(s, ui))
             .child(
                 div()
                     .id("permission-title")
@@ -440,7 +468,7 @@ impl Client {
                     .announced(Live::Assertive)
                     .text_size(crate::theme::ui_text(cx))
                     .mb_1()
-                    .text_color(rgb(0xffc690))
+                    .text_color(rgb(ui.warning))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
@@ -458,7 +486,7 @@ impl Client {
                             .truncate()
                             .flex_1()
                             .text_size(crate::theme::ui_text(cx))
-                            .text_color(rgb(0xc2b1a3))
+                            .text_color(rgb(ui.muted))
                             .child(tr("Scroll to review the full request")),
                     )
                     .child(control("Reject", false))

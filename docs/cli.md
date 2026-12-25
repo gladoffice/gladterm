@@ -181,7 +181,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-`agent resume` refuses a conversation that is open in another program, because two programs can damage it. If GladTerm cannot tell, close the other program and add `--closed-elsewhere`.
+`agent resume` refuses a conversation that is open in another program, because two programs can damage it. If GladTerm cannot tell, close the other program and add `--closed-elsewhere`. A conversation of OpenCode or Antigravity continues in Chat over ACP.
 
 ## Files, Editor and Git
 

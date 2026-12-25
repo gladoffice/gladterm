@@ -1,8 +1,8 @@
 //! Open or attach a session. Parse the arguments, check the combination, then
 //! spawn on the session host and hand this process over to the desktop client.
 use super::{
-    HELP, Result, acp_arguments, call, client, desktop_shell, local_window, lua_adapter, overview,
-    resume_id, session_id, start_local, wrong_arguments,
+    HELP, Result, acp_arguments, acp_program, call, client, desktop_shell, local_window,
+    lua_adapter, overview, resume_id, session_id, start_local, wrong_arguments,
 };
 use gladterm_control::{exec, hand_over, program_name};
 use serde_json::{Value, json};
@@ -242,6 +242,9 @@ impl<'a> Launch<'a> {
             let cwd = self.project.clone().map_or_else(env::current_dir, Ok)?;
             request["cwd"] = serde_json::to_value(&cwd)?;
             argv.push(serde_json::to_value(launcher)?);
+            if reader == "opencode" {
+                argv.push(json!("--opencode"));
+            }
             if let Some(id) = self.resume {
                 argv.extend([json!("--resume"), json!(id)]);
             }
@@ -275,6 +278,12 @@ impl<'a> Launch<'a> {
                 .map(serde_json::to_value)
                 .collect::<std::result::Result<_, _>>()?;
             return Ok(("acp", format!("acp:{name}"), extra));
+        }
+        if self.mode == Some(Mode::Native) && name == "opencode" {
+            let program = serde_json::to_value(acp_program(name)?)?;
+            let args = self.args.iter().cloned().map(Value::String);
+            let extra = std::iter::once(program).chain(args).collect();
+            return Ok(("acp", name.to_owned(), extra));
         }
         let built_in = self.action != "run"
             || self.mode == Some(Mode::Native) && matches!(name, "claude" | "codex");

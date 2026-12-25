@@ -72,7 +72,7 @@ impl Choice {
     fn label(self) -> &'static str {
         match self {
             Self::Agent(None) => tr("All agents"),
-            Self::Agent(Some(agent)) => agent.harness().title(),
+            Self::Agent(Some(agent)) => agent.title(),
             Self::Sender(None) => tr("All senders"),
             Self::Sender(Some(sender)) => sender_name(sender),
             Self::Time(period) => match period {
@@ -87,7 +87,7 @@ impl Choice {
 
     fn icon(self) -> Div {
         match self {
-            Self::Agent(Some(agent)) => agent.harness().mark(16.),
+            Self::Agent(Some(agent)) => agent.detector().mark(16.),
             Self::Agent(None) => crate::icon!("bot", 16.),
             Self::Sender(_) => crate::icon!("circle-user-round", 16.),
             Self::Time(_) => crate::icon!("clock", 16.),

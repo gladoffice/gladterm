@@ -18,7 +18,7 @@ import codex_chat
 from crash import window
 from flow import CLI, wait, x
 
-from tests.opencode_acp import copy_last_code
+from tests.opencode_acp import copy_last_code, ready
 
 
 def configure(name, project, port):
@@ -66,14 +66,14 @@ def main(name):
             try:
                 wait("daemon", (folder / "control").is_socket)
                 with window(cli=[CLI[0], "run", name, "--acp", "--cd", project]):
-                    wait("Chat ready", codex_chat.ready)
+                    wait("Chat ready", ready)
                     log = next(folder.glob("events-*/events.jsonl"))
                     x("type", prompt)
                     x("key", "Return")
                     wait(
                         "Prompt received", lambda: any(prompt in req for req in inputs)
                     )
-                    wait("Chat ready after reply", codex_chat.ready)
+                    wait("Chat ready after reply", ready)
                     if name == "claude":
                         copy_last_code(expected)
                     else:

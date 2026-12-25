@@ -2,7 +2,7 @@
 use super::{Answer, Order, settings::found};
 use crate::{
     file_index::manager::{self, Action as Index, Catalog},
-    history::{self, Agent, Filter, Role},
+    history::{self, Filter, Role},
     platform::{files, process},
     project_search,
     tabs::{
@@ -21,7 +21,6 @@ use gladterm_control::{
     Action as Cmd,
     commands::{
         Code, Failure, FilePath,
-        agent::Program,
         search::{
             ConversationHit, ConversationHits, FileHit, FileHits, InWindow, IndexInfo, IndexList,
             Period, Section, Shown, Speaker, State, TerminalHit, TerminalHits,
@@ -383,12 +382,7 @@ fn conversations(
         .into_iter()
         .take_while(|hit| budget.take(hit.excerpt.text.len()))
         .map(|hit| ConversationHit {
-            agent: if hit.agent == "Codex" {
-                "codex"
-            } else {
-                "claude"
-            }
-            .into(),
+            agent: hit.saved_by().map_or("", |agent| agent.program()).into(),
             speaker: match hit.role {
                 Role::User => "user",
                 Role::Assistant => "assistant",
@@ -405,6 +399,7 @@ fn conversations(
         matches,
         skipped: report.skipped,
         truncated: report.limited || budget.truncated,
+        warning: report.problem.map(|problem| problem.to_string()),
     })
 }
 
@@ -555,10 +550,7 @@ impl Tabs {
                     whole_word: word,
                     regex,
                     filter: Filter {
-                        agent: agent.map(|agent| match agent {
-                            Program::Claude => Agent::Claude,
-                            Program::Codex => Agent::Codex,
-                        }),
+                        agent: agent.map(super::agent::saved_agent),
                         role: speaker.map(|speaker| match speaker {
                             Speaker::User => Role::User,
                             Speaker::Assistant => Role::Assistant,

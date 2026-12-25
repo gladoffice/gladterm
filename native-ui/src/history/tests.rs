@@ -1,5 +1,4 @@
 use super::{index::Builder, *};
-use crate::chat::Harness;
 use serde_json::json;
 use std::io::Write;
 
@@ -11,6 +10,16 @@ fn log(home: &Path, path: &str, rows: &[Value]) -> PathBuf {
         writeln!(file, "{row}").unwrap();
     }
     path
+}
+
+fn homes(home: &Path) -> Homes {
+    let home = |path: &str| Some(home.join(path));
+    Homes {
+        claude: home(".claude"),
+        codex: home(".codex"),
+        opencode: home(".local/share/opencode"),
+        antigravity: home(".gemini/antigravity-cli"),
+    }
 }
 
 fn query(text: &str) -> Query {
@@ -57,8 +66,7 @@ fn same_with_index(home: &Path, target: &Target) -> (Vec<Hit>, usize) {
                 hits.push(hit);
                 true
             },
-            Some(&home.join(".claude")),
-            Some(&home.join(".codex")),
+            &homes(home),
             index,
         );
         ((hits, report.skipped), report.unindexed)
@@ -191,8 +199,7 @@ fn skips_large_records_and_reports_incomplete_results() {
             rows.push(hit.excerpt.text);
             true
         },
-        Some(&home.path().join(".claude")),
-        None,
+        &homes(home.path()),
         None,
     );
     assert_eq!(same_with_index(home.path(), &target("match", None)).1, 1);
@@ -258,19 +265,12 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
             cancel.store(true, Ordering::Relaxed);
             true
         },
-        Some(&home.join(".claude")),
-        None,
+        &homes(home),
         None,
     );
     assert_eq!(count, 1);
-    let report = target("query", None).search_roots(
-        usize::MAX,
-        &cancel,
-        |_| panic!(),
-        Some(&home.join(".claude")),
-        None,
-        None,
-    );
+    let report =
+        target("query", None).search_roots(usize::MAX, &cancel, |_| panic!(), &homes(home), None);
     assert_eq!(report.scanned, 0);
 }
 
@@ -443,12 +443,11 @@ fn finds_the_transcript_of_exactly_this_session() {
             session: session.into(),
             ..Held::default()
         };
-        let (claude, codex) = (home.join(".claude"), home.join(".codex"));
-        Transcript::find_in(held, Some(&claude), Some(&codex))
+        Transcript::find_in(held, homes(home))
     };
     for (native, file) in [
-        (Harness::Claude, "-work/0a1b.jsonl"),
-        (Harness::Codex, "2026/01/03/rollout-2026-0a1b.jsonl"),
+        (Agent::Claude, "-work/0a1b.jsonl"),
+        (Agent::Codex, "2026/01/03/rollout-2026-0a1b.jsonl"),
     ] {
         let transcript = find(Some(native), "0a1b");
         let Transcript::Saved(source) = &transcript else {
@@ -510,11 +509,11 @@ fn lists_every_line_of_a_conversation_newest_first() {
         ],
     );
     let session = Held {
-        native: Some(Harness::Claude),
+        native: Some(Agent::Claude),
         session: "session".into(),
         ..Held::default()
     };
-    let saved = Transcript::find_in(session, Some(&home.path().join(".claude")), None);
+    let saved = Transcript::find_in(session, homes(home.path()));
     assert!(matches!(saved, Transcript::Saved(_)));
     for transcript in [held, saved] {
         let lines = |query: &Query| -> Vec<_> {
@@ -622,11 +621,11 @@ fn codex_sessions_have_names_and_leave_subagents_out() {
 
     // The session shown in Chat counts even if another agent started it.
     let held = Held {
-        native: Some(Harness::Codex),
+        native: Some(Agent::Codex),
         session: "child".into(),
         ..Held::default()
     };
-    let child = Transcript::find_in(held, None, Some(&home.join(".codex")));
+    let child = Transcript::find_in(held, homes(home));
     assert!(matches!(child, Transcript::Saved(_)));
     let hits = list(&child, &query("find me"));
     assert_eq!(hits.len(), 1);
@@ -700,8 +699,7 @@ fn newest(home: &Path, text: &str, filter: Filter, limit: usize) -> (Vec<String>
                 newest_first(&mut hits, limit, |hit| hit.time);
                 true
             },
-            Some(&home.join(".claude")),
-            Some(&home.join(".codex")),
+            &homes(home),
             index,
         );
         let texts = hits.into_iter().map(|hit| hit.excerpt.text).collect();
@@ -762,8 +760,7 @@ fn a_full_list_ends_the_search_at_older_files() {
             limit,
             &AtomicBool::new(false),
             |_| true,
-            Some(&home.join(".claude")),
-            Some(&home.join(".codex")),
+            &homes(home),
             None,
         );
         report.scanned
@@ -877,12 +874,11 @@ fn a_conversation_filters_its_senders_and_times() {
     overlapping(home);
     let saved = Transcript::find_in(
         Held {
-            native: Some(Harness::Claude),
+            native: Some(Agent::Claude),
             session: "2fe4e906-4d6e-4074-9824-da73b5b8eb74".into(),
             ..Held::default()
         },
-        Some(&home.join(".claude")),
-        None,
+        homes(home),
     );
     let message = |prompt, text: &str, time: Option<&str>| Message {
         prompt,
@@ -1138,10 +1134,16 @@ fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
     // Another profile can share the folder. Its transcript still exists.
     let shared = Some(home.join("index"));
     let never = AtomicBool::new(false);
-    target("a", None).search_roots(usize::MAX, &never, |_| true, None, None, shared.clone());
+    target("a", None).search_roots(
+        usize::MAX,
+        &never,
+        |_| true,
+        &Homes::default(),
+        shared.clone(),
+    );
     assert_eq!(index_files(home).len(), 3);
     fs::remove_file(other).unwrap();
-    target("a", None).search_roots(usize::MAX, &never, |_| true, None, None, shared);
+    target("a", None).search_roots(usize::MAX, &never, |_| true, &Homes::default(), shared);
     assert_eq!(index_files(home).len(), 2);
 }
 
@@ -1176,7 +1178,6 @@ fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
     let never = AtomicBool::new(false);
     let search = |index: PathBuf, cancelled: &AtomicBool| {
         let mut count = 0;
-        let claude = home.join(".claude");
         target("针", None).search_roots(
             usize::MAX,
             cancelled,
@@ -1184,8 +1185,7 @@ fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
                 count += 1;
                 true
             },
-            Some(&claude),
-            None,
+            &homes(home),
             Some(index),
         );
         count
@@ -1196,8 +1196,7 @@ fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
     assert_eq!(search(blocked, &never), 2);
 
     // Several windows at the same time.
-    let claude = home.join(".claude");
-    let sources = sources(Some(&claude), None, &never, &mut Report::default());
+    let sources = sources(&homes(home), &never, &mut Report::default());
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
@@ -1238,8 +1237,7 @@ fn an_edit_of_the_indexed_part_is_found_when_the_transcript_grows() {
                 count += 1;
                 true
             },
-            Some(&home.join(".claude")),
-            None,
+            &homes(home),
             Some(home.join("index")),
         );
         (count, report.unindexed)
@@ -1282,9 +1280,8 @@ fn a_transcript_without_room_gets_its_whole_index_later() {
     let name = ".claude/projects/demo/s.jsonl";
     log(home, name, &rows);
     let source = || {
-        let claude = home.join(".claude");
         let never = AtomicBool::new(false);
-        sources(Some(&claude), None, &never, &mut Report::default()).remove(0)
+        sources(&homes(home), &never, &mut Report::default()).remove(0)
     };
     let mut full = Builder::open(home.join("index")).unwrap();
     full.limit = 10;
@@ -1333,9 +1330,8 @@ fn a_full_index_keeps_the_most_recent_transcripts() {
         file.set_modified(day(n)).unwrap();
     };
     let list = || {
-        let claude = home.join(".claude");
         let never = AtomicBool::new(false);
-        sources(Some(&claude), None, &never, &mut Report::default())
+        sources(&homes(home), &never, &mut Report::default())
     };
     // Which transcripts have their text in the index, by day.
     let indexed = || {
@@ -1374,7 +1370,6 @@ fn a_full_index_keeps_the_most_recent_transcripts() {
     assert_eq!(indexed(), [3, 4, 5]);
     let hits = || {
         let mut hits = 0;
-        let claude = home.join(".claude");
         let report = target("word", None).search_roots(
             usize::MAX,
             &AtomicBool::new(false),
@@ -1382,8 +1377,7 @@ fn a_full_index_keeps_the_most_recent_transcripts() {
                 hits += 1;
                 true
             },
-            Some(&claude),
-            None,
+            &homes(home),
             Some(home.join("index")),
         );
         (hits, report.unindexed.len())
@@ -1412,7 +1406,6 @@ fn a_search_never_waits_for_the_index_and_typing_does_not_stop_it() {
     let home = home.path();
     let row = json!({"type":"user","message":{"content":"some words"}});
     log(home, ".claude/projects/demo/s.jsonl", &vec![row; 3000]);
-    let claude = home.join(".claude");
     let folder = home.join("index");
     let search = |cancel_after: usize| {
         let cancelled = AtomicBool::new(false);
@@ -1426,8 +1419,7 @@ fn a_search_never_waits_for_the_index_and_typing_does_not_stop_it() {
                 cancelled.store(hits == cancel_after, Ordering::Relaxed);
                 true
             },
-            Some(&claude),
-            None,
+            &homes(home),
             Some(folder.clone()),
         );
         (hits, report.unindexed)
@@ -1454,4 +1446,524 @@ fn a_search_never_waits_for_the_index_and_typing_does_not_stop_it() {
 fn an_empty_query_in_a_conversation_needs_no_index() {
     assert!(transcript::index_folder(&query("")).is_none());
     assert!(transcript::index_folder(&query(" ")).is_some());
+}
+
+/// A database like the one of OpenCode, with neutral contents.
+struct OpenCode(rusqlite::Connection);
+
+/// 2026-01-03T11:00:00Z in milliseconds.
+const START: i64 = 1_767_438_000_000;
+
+impl OpenCode {
+    fn new(home: &Path) -> Self {
+        let folder = home.join(".local/share/opencode");
+        fs::create_dir_all(&folder).unwrap();
+        let database = rusqlite::Connection::open(folder.join("opencode.db")).unwrap();
+        database
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT,
+                    directory TEXT NOT NULL, title TEXT, time_updated INTEGER NOT NULL);
+                CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
+                    type TEXT NOT NULL, seq INTEGER NOT NULL, time_created INTEGER NOT NULL,
+                    time_updated INTEGER NOT NULL, data TEXT NOT NULL);
+                CREATE UNIQUE INDEX a ON session_message (session_id, seq);
+                CREATE INDEX b ON session_message (session_id, time_created, id);
+                CREATE TABLE session_part (message_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+                    type TEXT NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL,
+                    PRIMARY KEY (message_id, ordinal));",
+            )
+            .unwrap();
+        Self(database)
+    }
+
+    fn session(&self, id: &str, folder: &str, parent: Option<&str>) {
+        self.0
+            .execute(
+                "INSERT INTO session_v2 VALUES (?1, ?2, ?3, 'Title of ' || ?1, ?4)",
+                rusqlite::params![id, parent, folder, START],
+            )
+            .unwrap();
+    }
+
+    /// Each message is one second newer than the one before it.
+    fn add(&self, session: &str, number: i64, kind: &str, mut data: Value) {
+        let time = START + 1000 * number;
+        data["time"]["created"] = time.into();
+        self.0
+            .execute(
+                "INSERT INTO session_message VALUES (?1 || ?2, ?1, ?3, ?2, ?4, ?4, ?5)",
+                rusqlite::params![session, number, kind, time, data.to_string()],
+            )
+            .unwrap();
+    }
+
+    fn part(&self, session: &str, number: i64, ordinal: i64, data: Value) {
+        self.0
+            .execute(
+                "INSERT INTO session_part VALUES (?1 || ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![
+                    session,
+                    number,
+                    ordinal,
+                    data["type"].as_str(),
+                    START,
+                    data.to_string()
+                ],
+            )
+            .unwrap();
+    }
+
+    fn user(&self, session: &str, number: i64, text: &str) {
+        self.add(session, number, "user", json!({"text":text}));
+    }
+
+    fn reply(&self, session: &str, number: i64, text: &str) {
+        let content = json!([{"type":"reasoning","text":"hidden"},{"type":"text","text":text}]);
+        let data = json!({"content":content,"model":{"id":"model-test"},"time":{"completed":1}});
+        self.add(session, number, "assistant", data);
+    }
+}
+
+fn opencode_files(home: &Path) -> Vec<(String, u64)> {
+    let entries = fs::read_dir(home.join(".local/share/opencode")).unwrap();
+    let mut files = entries
+        .map(|entry| entry.unwrap())
+        .map(|entry| {
+            let name = entry.file_name().into_string().unwrap();
+            (name, entry.metadata().unwrap().len())
+        })
+        .collect::<Vec<_>>();
+    files.sort();
+    files
+}
+
+fn only(agent: Agent) -> Filter {
+    Filter {
+        agent: Some(agent),
+        ..Filter::default()
+    }
+}
+
+#[test]
+fn finds_prompts_and_replies_of_opencode() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let database = OpenCode::new(home);
+    database.session("ses_one", "/work/project", None);
+    database.user("ses_one", 1, "修复窗口 word");
+    let tool = |name: &str, input: Value| json!({"type":"tool","name":name,"state":{"input":input,"output":"hidden word"}});
+    let edits = json!([
+        tool("write", json!({"filePath":"src/a.rs"})),
+        tool("edit", json!({"path":"/work/project/src/b.rs"})),
+        tool("read", json!({"path":"/work/project/src/c.rs"}))
+    ]);
+    let done = json!({"completed":1});
+    database.add(
+        "ses_one",
+        3,
+        "assistant",
+        json!({"content":edits,"time":done}),
+    );
+    database.add("ses_one", 4, "synthetic", json!({"text":"hidden word"}));
+    database.reply("ses_one", 5, "first word\nlast");
+    // Newer versions keep the parts in rows of their own.
+    database.user("ses_one", 7, "next word");
+    let data = json!({"content":[],"model":{"id":"newer-model"},"time":done});
+    database.add("ses_one", 8, "assistant", data);
+    database.part("ses_one", 8, 1, json!({"type":"text","text":"second word"}));
+    database.part(
+        "ses_one",
+        8,
+        0,
+        json!({"type":"reasoning","text":"hidden word"}),
+    );
+    database.part("ses_one", 8, 2, json!({"type":"text","text":"third word"}));
+    database.session("ses_two", "/work/project", Some("ses_one"));
+    database.user("ses_two", 1, "word for a subagent");
+    database.session("ses_six", "/other", None);
+    database.user("ses_six", 9, "word elsewhere");
+
+    let texts = |hits: Vec<Hit>| {
+        let texts = hits.iter().map(|hit| hit.excerpt.text.clone());
+        texts.collect::<Vec<_>>()
+    };
+    let project = [
+        "second word third word",
+        "next word",
+        "first word last",
+        "修复窗口 word",
+    ];
+    let hits = find(home, "WORD", Some(Path::new("/work")));
+    assert_eq!(texts(hits.clone()), project);
+    assert!(find(home, "hidden", None).is_empty());
+    assert_eq!(find(home, "word", None).len(), 5);
+    let hit = &hits[3];
+    assert_eq!((&*hit.agent, hit.role), ("OpenCode", Role::User));
+    assert_eq!(hit.session, "ses_one");
+    assert_eq!(hit.timestamp, "2026-01-03T11:00:01Z");
+    assert_eq!(hit.cwd.as_deref(), Some(Path::new("/work/project")));
+    assert_eq!(hit.saved_by().unwrap().program(), "opencode");
+    for hit in &hits {
+        let Transcript::Saved(source) = &hit.transcript else {
+            panic!("not saved");
+        };
+        let again = locate::read(source, "ses_one", Some(hit.at())).unwrap();
+        assert_eq!(read(&again).unwrap(), read(hit).unwrap());
+        assert!(locate::read(source, "ses_one", Some(4)).is_err());
+    }
+
+    // The filters, without a query also every line.
+    let session = |id: &str| Filter {
+        session: id.into(),
+        ..only(Agent::OpenCode)
+    };
+    assert_eq!(newest(home, "word", session("SES_O"), 9).0, project);
+    assert_eq!(
+        newest(home, "", session("ses_six"), 9).0,
+        ["word elsewhere"]
+    );
+    let since = Filter {
+        since: Some("2026-01-03T11:00:07Z".parse().unwrap()),
+        role: Some(Role::User),
+        ..Filter::default()
+    };
+    let recent = ["word elsewhere", "next word"];
+    assert_eq!(newest(home, "word", since, 9).0, recent);
+    assert!(newest(home, "word", only(Agent::Codex), 9).0.is_empty());
+
+    // An edit leads to the prompt before it.
+    let related = |path: &str| texts(lookup(home, Target::Related(Path::new(path))));
+    assert_eq!(related("/work/project/src/a.rs"), ["修复窗口 word"]);
+    assert_eq!(related("/work/project/src/b.rs"), ["修复窗口 word"]);
+    assert!(related("/work/project/src/c.rs").is_empty());
+
+    let never = AtomicBool::new(false);
+    let (reader, page) = Reader::open(&hits[1], None, &never).unwrap();
+    assert_eq!(page.entries.len(), 2);
+    let before = reader.older(page.before, &never).unwrap();
+    assert_eq!(before.entries.len(), 2);
+    let info = reader.info(&never).unwrap();
+    assert_eq!(info.title.as_deref(), Some("Title of ses_one"));
+    assert_eq!(info.model.as_deref(), Some("newer-model"));
+    assert_eq!(info.started, Some(local_time("2026-01-03T11:00:01Z")));
+    assert_eq!(info.updated, Some(local_time("2026-01-03T11:00:08Z")));
+
+    // Chat finds its session by the exact ID, also one of a subagent.
+    let held = |id: &str| Held {
+        native: Agent::over_acp("opencode"),
+        session: id.into(),
+        ..Held::default()
+    };
+    let child = Transcript::find_in(held("ses_two"), homes(home));
+    assert_eq!(list(&child, &query("")).len(), 1);
+    let unknown = Transcript::find_in(held("ses_"), homes(home));
+    assert!(matches!(unknown, Transcript::Held(_)));
+}
+
+#[test]
+fn a_database_of_opencode_is_read_without_a_trace() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let database = OpenCode::new(home);
+    database.session("ses_one", "/work", None);
+    database.user("ses_one", 1, "first word");
+    // OpenCode is in the middle of a change.
+    database.0.execute_batch("BEGIN IMMEDIATE").unwrap();
+    database.user("ses_one", 2, "second word");
+    let files = opencode_files(home);
+    assert_eq!(files.len(), 3);
+    assert_eq!(find(home, "word", None).len(), 1);
+    assert_eq!(opencode_files(home), files);
+    database.0.execute_batch("COMMIT").unwrap();
+    assert_eq!(find(home, "word", None).len(), 2);
+    // Its log can be empty while it runs.
+    database
+        .0
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        .unwrap();
+    assert_eq!(find(home, "word", None).len(), 2);
+    database.user("ses_one", 3, "third word");
+    assert_eq!(find(home, "word", None).len(), 3);
+
+    // It removes its log at the end, and no search creates one.
+    drop(database);
+    let path = home.join(".local/share/opencode/opencode.db");
+    let before = fs::read(&path).unwrap();
+    assert_eq!(opencode_files(home).len(), 1);
+    assert_eq!(find(home, "word", None).len(), 3);
+    assert_eq!(opencode_files(home).len(), 1);
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn an_unknown_or_busy_database_is_named_and_hides_no_other_agent() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let row = json!({"type":"user","message":{"content":"some word"}});
+    log(home, ".claude/projects/demo/s.jsonl", &[row]);
+    let search = |filter: Filter| {
+        let query = Query {
+            filter,
+            ..query("word")
+        };
+        let mut hits = 0;
+        let report = Target::text(&query, None, false).unwrap().search_roots(
+            usize::MAX,
+            &AtomicBool::new(false),
+            |_| {
+                hits += 1;
+                true
+            },
+            &homes(home),
+            None,
+        );
+        assert_eq!(report.skipped, 0);
+        (hits, report.problem.map(|problem| problem.to_string()))
+    };
+    let database = OpenCode::new(home);
+    assert_eq!(search(Filter::default()), (1, None));
+    let rename = "ALTER TABLE session_v2 RENAME TO session_v3";
+    database.0.execute_batch(rename).unwrap();
+    let unknown = "GladTerm does not know the format of the OpenCode history.";
+    assert_eq!(search(Filter::default()), (1, Some(unknown.into())));
+    assert_eq!(search(only(Agent::OpenCode)), (0, Some(unknown.into())));
+    assert_eq!(search(only(Agent::Claude)), (1, None));
+
+    let exclusive = "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;
+        CREATE TABLE other (id); COMMIT;";
+    drop(database);
+    let database = OpenCode(
+        rusqlite::Connection::open(home.join(".local/share/opencode/opencode.db")).unwrap(),
+    );
+    database.0.execute_batch(exclusive).unwrap();
+    let start = std::time::Instant::now();
+    let busy = "The OpenCode history cannot be read right now. Try again.";
+    assert_eq!(search(Filter::default()), (1, Some(busy.into())));
+    assert!(start.elapsed().as_secs() < 10);
+    drop(database);
+
+    fs::write(
+        home.join(".local/share/opencode/opencode.db"),
+        "text ".repeat(1000),
+    )
+    .unwrap();
+    assert_eq!(search(Filter::default()), (1, Some(unknown.into())));
+}
+
+#[test]
+fn an_index_follows_every_change_in_a_database() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let database = OpenCode::new(home);
+    for session in ["ses_a", "ses_b"] {
+        database.session(session, "/work", None);
+        for number in 1..=40 {
+            database.user(session, 2 * number, "窗口 word");
+            database.reply(session, 2 * number + 1, "answer word");
+        }
+    }
+    let count = |text: &str| find(home, text, None).len();
+    assert_eq!(count("word"), 160);
+    let first = index_files(home);
+    assert_eq!(first.len(), 2);
+    assert_eq!(count("answer"), 80);
+    assert_eq!(index_files(home), first, "nothing changed");
+
+    // A small addition is read from the database, a larger one is indexed.
+    database.user("ses_a", 100, "added word");
+    assert_eq!(count("added"), 1);
+    assert_eq!(index_files(home), first);
+    database.user("ses_a", 101, &"added ".repeat(400));
+    assert_eq!(count("added"), 2);
+    let second = index_files(home);
+    assert_ne!(second, first);
+
+    // A reply grows in place until it is complete.
+    let part = |text: &str| json!({"type":"text","text":text});
+    database.add("ses_a", 102, "assistant", json!({"content":[]}));
+    database.part("ses_a", 102, 0, part("partial"));
+    assert_eq!(count("partial"), 1);
+    let change = |sql: &str| assert!(database.0.execute(sql, []).unwrap() > 0);
+    change(
+        "UPDATE session_part SET time_updated = time_updated + 1,
+        data = replace(data, 'partial', 'finished')",
+    );
+    assert_eq!((count("partial"), count("finished")), (0, 1));
+
+    // A change in the indexed part, also one of the same length.
+    change(
+        "UPDATE session_message SET time_updated = time_updated + 1,
+        data = replace(data, 'answer', 'result') WHERE id = 'ses_b5'",
+    );
+    assert_eq!((count("answer"), count("result")), (79, 1));
+    change("DELETE FROM session_message WHERE id = 'ses_b5'");
+    assert_eq!((count("answer"), count("result")), (79, 0));
+    for (_, index) in index_files(home) {
+        assert!(!index.windows(6).any(|part| part == b"result"));
+    }
+
+    // A deleted session loses its index, but not if nobody can tell.
+    change("DELETE FROM session_message WHERE session_id = 'ses_b'");
+    change("DELETE FROM session_v2 WHERE id = 'ses_b'");
+    let never = AtomicBool::new(false);
+    let index = || Some(home.join("index"));
+    target("a", None).search_roots(9, &never, |_| true, &Homes::default(), index());
+    assert_eq!(index_files(home).len(), 2);
+    count("word");
+    assert_eq!(index_files(home).len(), 1);
+}
+
+#[test]
+fn a_large_database_is_read_in_small_steps() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let database = OpenCode::new(home);
+    database.0.execute_batch("BEGIN").unwrap();
+    let output = "output ".repeat(500);
+    for session in 0..200 {
+        let id = format!("ses_{session:03}");
+        database.session(&id, "/work", None);
+        for number in 0..40 {
+            // The sessions follow each other in time.
+            let place = 1000 * session + number;
+            if number % 2 == 0 {
+                database.user(&id, place, "some word");
+            } else {
+                let tool = json!([{"type":"tool","name":"read","state":{"output":output}}]);
+                let data = json!({"content":tool,"time":{"completed":1}});
+                database.add(&id, place, "assistant", data);
+            }
+        }
+    }
+    database.0.execute_batch("COMMIT").unwrap();
+    let cancelled = AtomicBool::new(false);
+    let search = |limit, cancel_after| {
+        let mut hits = 0;
+        let report = target("word", None).search_roots(
+            limit,
+            &cancelled,
+            |_| {
+                hits += 1;
+                cancelled.store(hits == cancel_after, Ordering::Relaxed);
+                true
+            },
+            &homes(home),
+            None,
+        );
+        (hits, report.scanned)
+    };
+    // A full list needs no older session.
+    assert_eq!(search(25, 0), (25, 2));
+    assert_eq!(search(usize::MAX, 0), (4000, 200));
+    // The next letter ends the search at once.
+    assert_eq!(search(usize::MAX, 1).0, 1);
+}
+
+#[test]
+fn finds_prompts_and_replies_of_antigravity() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let write = |id: &str, rows: &[Value]| {
+        let folder = ".gemini/antigravity-cli/brain";
+        let file = format!("{folder}/{id}/.system_generated/logs/transcript_full.jsonl");
+        log(home, &file, rows)
+    };
+    let time = |second: u8| format!("2026-01-03T11:00:{second:02}Z");
+    let user = |second: u8, text: &str| {
+        let text = format!(
+            "<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nhidden word\n</ADDITIONAL_METADATA>"
+        );
+        json!({"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":time(second),"content":text})
+    };
+    let reply = |second: u8, text: &str| {
+        json!({"source":"MODEL","type":"PLANNER_RESPONSE","created_at":time(second),
+            "model":"model-test","content":text,"thinking":"hidden word"})
+    };
+    let system = json!({"source":"SYSTEM","type":"SYSTEM_MESSAGE","content":"hidden word"});
+    let call = json!({"source":"MODEL","type":"PLANNER_RESPONSE","created_at":time(2),
+        "thinking":"hidden word","tool_calls":[
+            {"name":"write_file","args":{"Path":"/work/two/a.rs","Content":"hidden word"}},
+            {"name":"read_file","args":{"Path":"/work/two/b.rs"}}]});
+    let result = json!({"source":"MODEL","type":"GENERIC","content":"hidden word"});
+    let one = "11111111-0000-4000-8000-000000000000";
+    write(
+        one,
+        &[
+            user(1, "修复窗口 word"),
+            call,
+            result,
+            reply(3, "done word"),
+            system.clone(),
+        ],
+    );
+    write("child", &[system.clone(), reply(4, "word of a subagent")]);
+    write("listed-child", &[user(5, "word for a subagent")]);
+    write(
+        "unlisted-child",
+        &[system, reply(6, "word of another subagent")],
+    );
+
+    // Without the database there is no folder.
+    let hits = find(home, "word", None);
+    assert_eq!(hits.len(), 3);
+    assert!(hits.iter().all(|hit| hit.cwd.is_none()));
+    let summaries = home.join(".gemini/antigravity-cli/conversation_summaries.db");
+    let database = rusqlite::Connection::open(summaries).unwrap();
+    database
+        .execute_batch(
+            r#"PRAGMA journal_mode = WAL;
+            CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL, workspace_uris TEXT NOT NULL,
+                parent_conversation_id TEXT NOT NULL, nesting_depth INTEGER NOT NULL);
+            INSERT INTO conversation_summaries VALUES
+                ('11111111-0000-4000-8000-000000000000', 'A title',
+                    '["file:///work/one%20place","file:///work/two"]', '', 0),
+                ('child', '', '["file:///work/two"]', 'parent', 1),
+                ('listed-child', '', '["file:///work/two"]', 'parent', 1);"#,
+        )
+        .unwrap();
+    // The folders are paths of this system.
+    #[cfg(unix)]
+    {
+        for folder in ["/work/one place", "/work/two"] {
+            let hits = find(home, "word", Some(Path::new(folder)));
+            assert_eq!(hits.len(), 2);
+            assert_eq!(hits[0].cwd.as_deref(), Some(Path::new("/work/one place")));
+        }
+        assert!(find(home, "word", Some(Path::new("/work/three"))).is_empty());
+        let related = |path: &str| lookup(home, Target::Related(Path::new(path)));
+        let prompt = read(&related("/work/two/a.rs")[0]).unwrap();
+        assert_eq!(prompt, "修复窗口 word");
+        assert!(related("/work/two/b.rs").is_empty());
+    }
+    let hits = find(home, "word", None);
+    let texts = hits
+        .iter()
+        .map(|hit| read(hit).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(texts, ["done word", "修复窗口 word"]);
+    assert_eq!(&*hits[0].agent, "Antigravity");
+    assert_eq!((hits[0].role, hits[1].role), (Role::Assistant, Role::User));
+    assert_eq!((&*hits[1].session, &*hits[1].timestamp), (one, &*time(1)));
+    assert_eq!(hits[1].saved_by().unwrap().program(), "agy");
+    assert!(find(home, "hidden", None).is_empty());
+    let beginning = Filter {
+        session: "11111111".into(),
+        ..only(Agent::Antigravity)
+    };
+    assert_eq!(newest(home, "word", beginning, 9).0, texts);
+
+    let never = AtomicBool::new(false);
+    let held = Held {
+        native: Agent::over_acp("agy"),
+        session: one.into(),
+        ..Held::default()
+    };
+    let transcript = Transcript::find_in(held, homes(home));
+    assert_eq!(list(&transcript, &query("")).len(), 2);
+    let info = Reader::whole(transcript).info(&never).unwrap();
+    assert_eq!(info.title.as_deref(), Some("A title"));
+    assert_eq!(info.model.as_deref(), Some("model-test"));
+    assert_eq!(info.updated, Some(time(3)));
 }

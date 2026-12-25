@@ -4,37 +4,50 @@
 
 In a fresh local shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
-- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
-- Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
-- For a direct ACP session in the current shell, run `gladterm inline opencode`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
+- Type `claude`, `codex` or `opencode` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
+- On Linux, run `agy` and send a first message. **Chat** then shows the [conversation of this terminal](#antigravity-in-its-terminal).
+- Run `codebuddy`, `qodercli`, `dsh` or another recognized [ACP program](acp-agents.md). Right-click its tab and choose **New ACP conversation**, or find it in the command palette, to start a separate conversation in a new tab using the foreground program's working directory. History, input and approvals stay in the original TUI, which keeps running in its own tab.
+- For a direct ACP session in the current shell, run `gladterm inline opencode --acp`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
-The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. ACP programs and ACP conversations have no such switch.
+The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right. Other ACP programs and ACP conversations have no such switch.
 
 If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. It reads up to the last 4 MiB on attachment. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
 
+### Antigravity in its terminal
+
+On Linux, Chat and Terminal show the same conversation of a local Google Antigravity CLI, whether you started `agy` from the **+** menu or typed it in a shell. GladTerm installs no hooks and changes none of its files.
+
+- **The conversation.** The program locks a file of the conversation it shows. GladTerm looks at the locks of exactly this process and reads the transcript in the same data folder. Chat follows `/new` and `/resume`. Without exactly one lock there is no Chat, and Terminal works as usual. This is so before the first message, and when another terminal has the conversation open.
+- **What appears.** Your messages, answers, tool calls with their command or file, errors and plans. Reasoning stays hidden. Antigravity saves an answer when it is complete, so Chat shows whole answers instead of streaming them. Edits show the file without a diff. On opening, Chat reads up to the last 4 MiB, and it leaves out a single entry larger than that.
+- **Sending.** GladTerm types your message into the empty prompt of an idle Antigravity and checks the screen again right before. During a turn, with a draft in the original prompt, a dialog or an unknown screen, your text stays in Chat. Messages that start with `/` or `!` belong in Terminal.
+- **Dialogs.** The approval of a command or a new file and questions with options open as [forms](#answer-questions-and-permission-requests-in-chat), if the transcript holds exactly the request on the screen. All other dialogs open as the original prompt.
+
+The state comes from the program's own [OSC 7501 report](#status-of-agents-without-events). GladTerm was developed with the screens of version 1.6.4. On macOS and Windows no simple way tells which conversation a process holds, so `agy` has no Chat for its terminal there. A conversation [over ACP](acp-agents.md) is a separate one on every system.
+
 ### Bash and Zsh shortcuts
 
-The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines functions for Claude Code and Codex. Bash reads your .bashrc. Zsh installs the helper at the first prompt. GladTerm leaves your dotfiles and PATH unchanged.
+The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines functions for Claude Code, Codex and OpenCode. Bash reads your .bashrc. Zsh installs the helper at the first prompt. GladTerm leaves your dotfiles and PATH unchanged.
 
-- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude` or `codex` wins. A wrapper that calls the bare name may itself call the shortcut.
+- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude`, `codex` or `opencode` wins. A wrapper that calls the bare name may itself call the shortcut.
 - Codex also uses the same private event stream as **New Codex** when you pass only interactive model, sandbox, approval or search options. Supported options are `-m`/`--model`, `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--search`, `--yolo` and `--dangerously-bypass-approvals-and-sandbox`. GladTerm passes your options to the TUI unchanged. The last two disable Codex safeguards and are never added automatically.
-- Other arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude` or `command codex` for direct execution. If startup fails, check the error in Terminal before trying again.
+- OpenCode gets [Chat](#opencode-in-chat) without arguments and with `--continue`, `--session`, `--prompt` and `--auto`. Its subcommands and other options run as usual.
+- Other arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude`, `command codex` or `command opencode` for direct execution. If startup fails, check the error in Terminal before trying again.
 - Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
 - Use a daemon and shell of the same version. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
 
 Each agent has one icon, even if its terminal program and its ACP adapter are separate programs, such as `amp` and `amp-acp`.
 
 | Installed | Click | Right-click |
 |---|---|---|
-| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code and Codex also have Chat of the same session | For example **Codex TUI** |
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code, Codex and OpenCode also have Chat of the same session | For example **Codex TUI** |
 | An [ACP command](acp-agents.md) of one of them as well | The same | For example **OpenCode TUI** or **OpenCode ACP** |
 | Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | For example **goose ACP** |
 
-The terminal program starts without arguments, and GladTerm does not change its settings. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode TUI**. **New OpenCode** there still opens Chat over ACP.
+The terminal program starts without arguments, and GladTerm does not change your settings files. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode TUI**. **New OpenCode** there still opens Chat over ACP.
 
 Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
 
@@ -56,7 +69,7 @@ Click the status next to the agent name to see how GladTerm receives events and 
 
 ### Follow what the agent is doing
 
-In Claude Code and Codex, Chat shows a run of tool calls as one line, much like the original program.
+In Claude Code, Codex and OpenCode, Chat shows a run of tool calls as one line, much like the original program.
 
 - While the agent works, the line says what it is doing now, such as *Reading the test results…*. This is the agent's own progress update, or the description, command or path of its latest call.
 - When it moves on, the line becomes a count, such as *Ran 3 commands, read 2 files, launched 1 agent*. Edits add the number of added and removed lines. A single call keeps its own line.
@@ -73,7 +86,7 @@ After scrolling up to earlier replies, click **↓ Latest** at the top of the me
 
 Sessions, Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
 
-1. Events from Claude Code hooks, Codex, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
+1. Events from Claude Code hooks, Codex, OpenCode, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
 2. A status that the program reports itself with OSC 7501.
 3. Rules that recognize what the agent shows on its screen, in its window title or as progress.
 4. Otherwise the status is **Unknown**.
@@ -129,9 +142,9 @@ A click on a file name opens it in Editor. An archive, such as `backup.zip`, is 
 
 For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. GladTerm checks the target only when you click. Remote paths are never opened as local files.
 
-### Answer questions of Claude Code in Chat
+### Answer questions and permission requests in Chat
 
-When Claude Code asks a question or wants a plan approved, Chat shows its dialog as a form above your draft. This works in sessions from the launcher and in a Claude that you started in a shell. Click a choice or press **Tab** in an empty composer to reach the form.
+When Claude Code or Codex asks a question, wants a plan approved or requests a permission, Chat shows its dialog as a form above your draft. This works in local sessions from the launcher and in an agent that you started in a shell. Questions of [Antigravity](#antigravity-in-its-terminal) and its approval of a command or a new file appear in the same way. Click a choice or press **Tab** in an empty composer to reach the form.
 
 | Key | In the form |
 | --- | --- |
@@ -141,11 +154,22 @@ When Claude Code asks a question or wants a plan approved, Chat shows its dialog
 | Left, Right | Go to the previous or next question |
 | Esc | Leave the text field, or cancel the dialog |
 
-Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer.
+Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer. Codex has no page with all answers. **Submit** on its last question sends them.
 
-A plan approval shows the plan from `plans` in Claude's configuration folder, but only the file that the dialog names. If the name ends with a session, it must be this one. If a narrow window cuts the path, only a name with this session counts. Otherwise the dialog stays in the original prompt. Nothing is chosen in advance, and the choice that turns off all further permission prompts has a warning. Text under the last choice goes to Claude as feedback and rejects the plan. If you typed text, **Approve with this feedback** can approve the plan instead. It is not offered while the dialog has the choice without further prompts. A plan with HTML, front matter, footnotes, link definitions, notes beside the language of a code block or surplus table cells appears as source text, because a preview would leave out parts of it. GladTerm reads the file again before it sends an answer and asks you to review a changed plan.
+A permission request shows the whole command, change, address or tool call with the reason and remarks of the program. GladTerm compares the dialog on the screen with what the program recorded about the pending call. Every character must agree, or the original prompt appears instead. The same happens if the dialog leaves something out, if a tool call has fields that the dialog does not mention, or if the text contains characters that a terminal hides. Nothing is chosen in advance. The choices keep the words of the program, including shortcuts that only work in its own dialog. A warning marks each choice that allows more than this one time. In Claude Code, text under **No** tells Claude what to do instead. Codex has no such field. After **No** it waits for your next message. For Codex, the form also names the working directory, which its dialog leaves out.
 
-GladTerm reads the form from the live screen and accepts only layouts it knows, based on Claude Code 2.1.358. Other dialogs, such as the approval of a command, a dialog that does not fit in the terminal, text that was typed before Chat saw the dialog, and plans over SSH stay in the original prompt. **Original prompt** in the header opens the dialog itself at any time.
+In a form of Antigravity, options that allow more than this one call have the color of a warning. To write your own answer to its question or to change a command, use the original prompt. Canceling an approval chooses its last option, **No**.
+
+A plan approval of Claude shows the plan from `plans` in Claude's configuration folder, but only the file that the dialog names. If the name ends with a session, it must be this one. If a narrow window cuts the path, only a name with this session counts. Otherwise the dialog stays in the original prompt. Nothing is chosen in advance, and the choice that turns off all further permission prompts has a warning. Text under the last choice goes to Claude as feedback and rejects the plan. If you typed text, **Approve with this feedback** can approve the plan instead. It is not offered while the dialog has the choice without further prompts. A plan with HTML, front matter, footnotes, link definitions, notes beside the language of a code block or surplus table cells appears as source text, because a preview would leave out parts of it. GladTerm reads the file again before it sends an answer and asks you to review a changed plan.
+
+GladTerm reads the form from the live screen and accepts only layouts it knows, based on Claude Code 2.1.358, Codex 0.180.0 and Antigravity 1.6.4. These stay in the original prompt:
+
+- A dialog that does not fit in the terminal, and text that was typed before Chat saw the dialog
+- Permission requests and plans over SSH, and every form of Codex over SSH
+- In Claude Code, an edit of several places that are not all visible, an MCP tool with a shortened description, and a command that leaves the sandbox
+- In Codex, a command with tabs or an unusual shell, which its dialog does not name, access to a single host, changes of more than 500 lines, an MCP tool with more than three arguments, a form of an MCP server and the question whether to submit without all answers
+
+**Original prompt** in the header opens the dialog itself at any time.
 
 ### Use the original prompt inside Chat
 
@@ -219,7 +243,7 @@ An agent can switch to another conversation in its own list, so its command line
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed `claude` or `codex` in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed `claude`, `codex` or `opencode` in a shell. The pane keeps the last screen when the agent exits. OpenCode comes back if it started with [Chat](#opencode-in-chat). Terminal programs that do not report how to resume them, such as Gemini CLI, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 
@@ -244,7 +268,7 @@ The window layout stores the reported arguments and folder. The same rules apply
 
 **What gets saved**
 
-Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. For each call it also contains the one line that Chat shows, cut to 160 characters: the command or the names of the files it reads, the paths of changed files with the number of added and removed lines, a search query, an image path, the server and tool name of an MCP call or the path of a new agent. It keeps the steps of the current plan at the same length and up to 320 characters of a final error. These lines can contain sensitive information, such as a password in a command. The log omits prompt text, command output, the text of changes, MCP arguments and approval details, although replies can repeat sensitive information. Logging continues when you close Chat or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
+Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. For each call it also contains the one line that Chat shows, cut to 160 characters: the command or the names of the files it reads, the paths of changed files with the number of added and removed lines, a search query, an image path, the server and tool name of an MCP call or the path of a new agent. It keeps the steps of the current plan at the same length and up to 320 characters of a final error. These lines can contain sensitive information, such as a password in a command. The log omits prompt text, command output, the text of changes, MCP arguments and approval details, although replies can repeat sensitive information. While Codex waits for an answer, `requests.json` (0600) in the same directory holds the request with its command or changes for the [form in Chat](#answer-questions-and-permission-requests-in-chat). The observer removes each request after its answer, and a plan when the next turn starts. Logging continues when you close Chat or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
 
 **When you can send**
 
@@ -303,7 +327,7 @@ In a local session, Chat lists prompts that Claude has not read yet as **Queued*
 
 If you withdraw a queued follow-up in the original Claude Code prompt and edit it, Chat can mark the withdrawn text **Not sent**. The replacement is a separate submission. If the queue state is uncertain, check the original with **F6** before sending again.
 
-A new permission request pauses terminal input. Click the original prompt to handle the request yourself. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
+A new permission request pauses terminal input. Answer it in the [form](#answer-questions-and-permission-requests-in-chat) or click the original prompt to handle it there. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
 
 After `/resume` or `/clear` in the original Claude Code, Chat follows the new conversation. It drops the messages of the previous one from view, keeps your draft and shows **Session started**. A message that is not written yet when the conversation changes is not sent. Messages from before the change are in the [history](#long-conversations-and-search). A session that started with an older GladTerm needs a new tab for this. Another program that reports to the same journal never replaces the conversation. Chat stops with a message instead.
 
@@ -330,30 +354,55 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py
 native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 ```
 
+## OpenCode in Chat
+
+Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in the **+** menu, type `opencode` in a default Bash or Zsh shell, or run `gladterm run opencode --native`. Press **F6** to switch.
+
+- **Conversations.** Chat follows `/new`, `/sessions` and other switches in the TUI. It shows the last 100 messages of a conversation that was there before, up to 512 KiB. The conversation of a subagent is read-only. Chat does not show reasoning.
+- **Sending.** A message goes to the conversation that the TUI shows. If you switched in the meantime, GladTerm keeps the draft and tells you. During a turn the message waits in the queue of OpenCode. On the home screen GladTerm types the first message into the empty prompt, because OpenCode creates the conversation from there. Nothing is sent twice.
+- **Commands.** Use Terminal for `/` and `!` commands.
+- **Requests.** Permission requests and questions, including those of subagents, appear in both views. The first answer counts, and the other view closes the request. **Allow** in Chat allows a request once. Use Terminal for a permanent rule and for questions that Chat cannot show in full.
+
+**How it works.** OpenCode runs a service on this computer for all its windows. GladTerm finds it through the private `service.json` of OpenCode, accepts only a loopback address and keeps the password in memory. A small [plugin](../src/bin/gladterm-acp/opencode/plugin.js) tells GladTerm which conversation the TUI shows. GladTerm passes it to this one process in `OPENCODE_CLI_CONFIG_CONTENT`, together with the plugins from your `cli.json`, and writes nothing to your configuration.
+
+**Without Chat.** OpenCode then starts unchanged:
+
+- with `--standalone`, `--server`, a folder or an option that GladTerm does not know
+- if GladTerm cannot read or merge the plugins in `cli.json` or in your own `OPENCODE_CLI_CONFIG_CONTENT`, for example a path with `~` or a substitution
+- with `command opencode`, in Fish, PowerShell or another shell, or if `opencode` is your own alias or function
+- on SSH hosts, and on Windows if you type `opencode` in a shell
+- if it started before you updated GladTerm
+
+If the service is off or OpenCode is not version 2, Chat says so in one line and Terminal keeps working. OpenCode calls its interfaces experimental, so a new version can have the same effect.
+
+**What gets saved.** The private `events.jsonl` (0600) of the session holds your messages, the replies and one line for each call, such as a command or a path. It omits reasoning, tool results and the contents of permission requests. It disappears with the session. OpenCode manages its own history.
+
 ## Long conversations and search
 
 In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Clear the query to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
-Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation, search covers only the messages that Chat still holds in memory. Older ones are not found.
+Chat itself shows up to the last 200 lines, without counting blank ones. Scroll up with the wheel, the scrollbar, **Page Up** or, after a click in the messages, **Home**, and earlier messages load above while the text you read stays where it is. This reaches up to 2,000 lines of what Chat still holds in memory. Going back to the end removes the additional lines, unless a selection covers some of the messages. Above the oldest line, **Find earlier messages** opens the same search for the rest. In an ACP conversation with another agent than OpenCode or Antigravity, search covers only the messages that Chat still holds in memory. Older ones are not found.
 
 - Use **↑**, **↓**, **F3** and **Shift+F3** to select a line and **Ctrl+Shift+C** to copy it.
-- Press **Enter** or click to open the [session page](#search-saved-claude-code-and-codex-messages) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.
+- Press **Enter** or click to open the [session page](#search-saved-conversations) at that message, with the matches highlighted. **Ctrl+C** or **Ctrl+Shift+C** there copies every selected message.
 - Press **F5** to include newer messages and **Esc** to return to the draft.
 - To search a folder or all projects instead, open the list below the query with **Alt+Down**.
 
-For a Claude Code or Codex session on this computer, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
+For a session on this computer with Claude Code, Codex, OpenCode or Antigravity, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
 
-ACP agents and sessions over SSH have no transcript here. The same applies if the file is missing. Search then reads the messages Chat holds, after display hooks run. The page shows all of them, without a time for messages that arrived before this Chat opened. Prompts sent outside this tab have no text to search. Chat holds up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+Other ACP agents, Claude Code and Codex over ACP, and sessions over SSH have no transcript here. The same applies if the file is missing. Search then reads the messages Chat holds, after display hooks run. The page shows all of them, without a time for messages that arrived before this Chat opened. Prompts sent outside this tab have no text to search. Chat holds up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 
 To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can also include text hidden by Chat display hooks.
 
-The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
+The built-in Claude Code, Codex, OpenCode and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
 
 A record can be at most 1 MiB including its newline. The journal has a 16 MiB ceiling with space reserved for an error. If a turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
 
 The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) share this format only for managed sessions. Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
 
-### Search saved Claude Code and Codex messages
+### Search saved conversations
+
+The search covers the histories of Claude Code, Codex, OpenCode and Antigravity (`agy`), including ACP sessions of these four that the agent saves in the same place. Each agent decides where its history lives. Other ACP agents have their own formats and are not searched.
 
 Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W** and **Regex** with **Alt+R**.
 
@@ -366,18 +415,29 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 - A search of the **Current conversation** has the filters for sender and time.
 - Each result shows the logo of its agent, its local time to the second and the first part of its session ID. Hover over it for the name of the agent and the full ID. A search of all projects also names the project.
 - Use **↑** and **↓** to select a result and **Ctrl+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
-- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy**, **Ctrl+C** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.
+- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy**, **Ctrl+C** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. To copy only some text, drag over it, in the messages or in the information at the top. Double-click selects a word and triple-click a whole message. Then the same keys copy exactly that text. **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 
-The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+The desktop reads these files on demand.
 
-**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools and Codex's apply_patch, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
+| Agent | Files | Variable |
+|---|---|---|
+| Claude Code | `~/.claude/projects` | `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` | `CODEX_HOME` |
+| OpenCode 2 | `~/.local/share/opencode/opencode.db` | `XDG_DATA_HOME` |
+| Antigravity | `~/.gemini/antigravity-cli/brain`, with titles and folders from `conversation_summaries.db` | |
+
+GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
+
+ Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+
+**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
 These searches contact no remote services and never start an agent, resume a session or execute a recorded command.
 
 #### The local index of conversations
 
-The first search reads the transcripts directly. Afterwards, a background thread with low priority copies the prompts and replies of each transcript it read into a private index, so that later searches read little more than that. Results are the same with and without it, because every result still comes from the transcript. The index also lists the paths of requested edits for **Related conversations**. Only a search with some text starts this work. Closing the search window stops it after the current transcript. GladTerm indexes new and changed transcripts again. It adds the new part of a transcript that grew after it checks that the indexed part is the same.
+The first search reads the transcripts directly. Afterwards, a background thread with low priority copies the prompts and replies of each transcript it read into a private index, so that later searches read little more than that. Results are the same with and without it, because every result still comes from the transcript. The index also lists the paths of requested edits for **Related conversations**. Only a search with some text starts this work. Closing the search window stops it after the current transcript. GladTerm indexes new and changed transcripts again. It adds the new part of a transcript that grew after it checks that the indexed part is the same. Each OpenCode session counts as one transcript.
 
 - **It contains conversation text.** The copy is not encrypted and never leaves this computer. Only your account can open the folder. On Windows, the folder relies on the protection of your user profile.
 - **Location.** `$XDG_STATE_HOME/gladterm/conversation-index/`, by default `~/.local/state/gladterm/conversation-index/` on Linux and macOS and `%LOCALAPPDATA%\gladterm\conversation-index\` on Windows. A second profile has its own folder.
@@ -406,11 +466,11 @@ Use a local window to open a new [ACP v1](https://agentclientprotocol.com/protoc
 
 The Claude Agent SDK runs inside the external bridge. GladTerm does not bundle it. Starting an ACP bridge creates a separate process. To keep working in an existing Claude Code or Codex terminal, use **F6** in that terminal.
 
-The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
+The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or `gladterm run opencode --native`.
 
 ### Continuing a saved ACP conversation
 
-From the same directory where the agent worked, ask for its saved conversations. For example, with Google Antigravity installed and signed in, run the following command.
+From the same directory where the agent worked, ask for its saved conversations. For example, with Antigravity installed and signed in, run the following command.
 
 ```sh
 gladterm run agy --acp --list-sessions

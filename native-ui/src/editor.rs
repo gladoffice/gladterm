@@ -16,6 +16,8 @@ mod code;
 mod comment;
 #[path = "editor/fold.rs"]
 mod fold;
+#[path = "editor/found.rs"]
+mod found;
 #[path = "editor/motion.rs"]
 mod motion;
 #[path = "editor/multi.rs"]
@@ -36,6 +38,7 @@ mod viewport;
 mod wrap;
 pub(crate) use code::Snapshot;
 pub(crate) use fold::Folding;
+pub(crate) use found::Found;
 use motion::Motion;
 pub(crate) use stage::Stage;
 use storage::Text;

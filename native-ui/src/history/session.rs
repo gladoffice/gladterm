@@ -150,38 +150,23 @@ impl Reader {
     fn entry(&self, agent: Agent, bytes: &[u8]) -> Option<Entry> {
         let row = serde_json::from_slice::<Value>(bytes).ok()?;
         let (role, text) = message(agent, &row)?;
-        Some(self.show(role, text, row["timestamp"].as_str().unwrap_or_default()))
+        Some(self.show(role, text, &timestamp(agent, &row)))
     }
 
     /// Messages from the record at this offset on.
-    pub fn newer(&self, mut at: u64, cancelled: &AtomicBool) -> io::Result<Page> {
+    pub fn newer(&self, at: u64, cancelled: &AtomicBool) -> io::Result<Page> {
         let source = match &self.transcript {
             Transcript::Saved(source) => source,
             Transcript::Held(held) => return Ok(self.held(held)),
         };
-        let mut file = BufReader::with_capacity(64 * 1024, source.open()?);
-        file.seek(SeekFrom::Start(at))?;
         let mut page = Page::default();
-        let mut line = Vec::new();
-        while !cancelled.load(Ordering::Relaxed) {
-            if page.full() {
-                page.next = Some(at);
-                break;
-            }
-            line.clear();
-            let read = (&mut file)
-                .take(RECORD_LIMIT as u64)
-                .read_until(b'\n', &mut line)?;
-            if read == 0 {
-                break;
-            }
-            at += read as u64;
-            if read == RECORD_LIMIT && line.last() != Some(&b'\n') {
-                at += file.skip_until(b'\n')? as u64;
-            } else if let Some(entry) = self.entry(source.agent, &line) {
+        source.open()?.newer(at, cancelled, |next, bytes| {
+            if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
                 page.push(entry);
             }
-        }
+            page.next = page.full().then_some(next);
+            page.next.is_none()
+        })?;
         Ok(page)
     }
 
@@ -191,12 +176,10 @@ impl Reader {
             Transcript::Saved(source) => source,
             Transcript::Held(held) => return Ok(self.held(held)),
         };
-        let mut file = source.open()?;
-        let end = end.map_or_else(|| file.metadata().map(|meta| meta.len()), Ok)?;
+        let mut log = source.open()?;
+        let all = 0..end.map_or_else(|| log.end(), Ok)?;
         let mut page = Page::default();
-        let mut buffer = vec![0; 64 * 1024];
-        let all = 0..end;
-        visit_recent(&mut file, all, &mut buffer, cancelled, |offset, bytes| {
+        log.recent(all, &mut Scratch::default(), cancelled, |offset, bytes| {
             if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
                 page.push(entry);
             }
@@ -223,55 +206,66 @@ impl Reader {
                 });
             }
         };
-        let mut file = source.open()?;
-        let mut info = Info::default();
+        let mut log = source.open()?;
+        let known = source.known.as_ref();
+        let mut info = Info {
+            title: known.and_then(|known| known.title.clone()),
+            ..Info::default()
+        };
+        let time = |row: &Value| {
+            Some(timestamp(source.agent, row))
+                .filter(|time| !time.is_empty())
+                .map(|time| (self.time)(&time))
+        };
         let text = |value: &Value| value.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-        for line in BufReader::new((&mut file).take(RECORD_LIMIT as u64)).split(b'\n') {
-            let Ok(row) = serde_json::from_slice::<Value>(&line?) else {
-                continue;
-            };
+        log.newer(0, cancelled, |next, bytes| {
+            let row = bytes.and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok());
+            let row = row.unwrap_or_default();
             if row["type"] == "session_meta" {
                 info.branch = text(&row["payload"]["git"]["branch"]);
                 info.title = row["payload"]["id"]
                     .as_str()
                     .and_then(|id| source.codex_title(id));
             }
-            info.started = row["timestamp"].as_str().map(self.time);
-            if info.started.is_some() || cancelled.load(Ordering::Relaxed) {
-                break;
-            }
-        }
-        let end = file.metadata()?.len();
-        let mut buffer = vec![0; 64 * 1024];
-        let codex = matches!(source.agent, Agent::Codex);
-        let all = 0..end;
-        visit_recent(&mut file, all, &mut buffer, cancelled, |offset, bytes| {
-            if let Some(bytes) = bytes
-                && let Ok(row) = serde_json::from_slice::<Value>(bytes)
-            {
-                let model = if codex {
-                    &row["payload"]["model"]
-                } else {
-                    &row["message"]["model"]
-                };
-                info.model = info
-                    .model
-                    .take()
-                    .or_else(|| text(model).filter(|name| !name.starts_with('<')));
-                info.branch = info.branch.take().or_else(|| text(&row["gitBranch"]));
-                info.title = info
-                    .title
-                    .take()
-                    .or_else(|| text(&row["customTitle"]))
-                    .or_else(|| text(&row["aiTitle"]));
-                if info.updated.is_none() {
-                    info.updated = row["timestamp"].as_str().map(self.time);
-                }
-            }
-            let found = info.updated.is_some() && info.model.is_some();
-            let named = codex || info.title.is_some() && info.branch.is_some();
-            !(found && named) && end - offset < INFO_BYTES
+            info.started = time(&row);
+            info.started.is_none() && next < RECORD_LIMIT as u64
         })?;
+        let end = log.end()?;
+        log.recent(
+            0..end,
+            &mut Scratch::default(),
+            cancelled,
+            |offset, bytes| {
+                if let Some(bytes) = bytes
+                    && let Ok(row) = serde_json::from_slice::<Value>(bytes)
+                {
+                    let model = match source.agent {
+                        Agent::Claude => &row["message"]["model"],
+                        Agent::Codex => &row["payload"]["model"],
+                        Agent::OpenCode => &row["data"]["model"]["id"],
+                        Agent::Antigravity => &row["model"],
+                    };
+                    info.model = info
+                        .model
+                        .take()
+                        .or_else(|| text(model).filter(|name| !name.starts_with('<')));
+                    info.branch = info.branch.take().or_else(|| text(&row["gitBranch"]));
+                    info.title = info
+                        .title
+                        .take()
+                        .or_else(|| text(&row["customTitle"]))
+                        .or_else(|| text(&row["aiTitle"]));
+                    if info.updated.is_none() {
+                        info.updated = time(&row);
+                    }
+                }
+                let found = info.updated.is_some() && info.model.is_some();
+                // Only Claude Code repeats these through the file.
+                let named =
+                    source.agent != Agent::Claude || info.title.is_some() && info.branch.is_some();
+                !(found && named) && end - offset < INFO_BYTES
+            },
+        )?;
         Ok(info)
     }
 }

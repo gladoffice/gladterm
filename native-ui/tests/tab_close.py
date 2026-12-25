@@ -180,19 +180,19 @@ def exercise(api, wid):
     wait("Files selected first", lambda: screen().getpixel((24, 85))[2] > 220)
     x("key", "ctrl+l", "ctrl+c")
     wait("fixed root without a terminal", lambda: clipboard() == "/")
-    x("mousemove", 187, 68, "click", 2)
-    wait("Inbox removed", lambda: screen().crop((172, 57, 205, 80)).getcolors(1))
-    click(69, 68)
-    wait("Git in the second tab", lambda: screen().getpixel((69, 85)) == classic.ACCENT)
+    x("mousemove", 123, 68, "click", 2)
+    wait("Inbox removed", lambda: screen().crop((108, 57, 138, 80)).getcolors(1))
+    click(55, 68)
+    wait("Git in the second tab", lambda: screen().getpixel((55, 85)) == classic.ACCENT)
     click(362, 68)
-    wait("Git removed", lambda: screen().crop((131, 57, 160, 80)).getcolors(1))
+    wait("Git removed", lambda: screen().crop((74, 57, 104, 80)).getcolors(1))
     click(24, 68)
     wait("Files selected again", lambda: screen().getpixel((24, 85)) == classic.ACCENT)
     click(362, 68)
     x("mousemove", 650, 700)
     wait(
         "Files tab removed from the sidebar",
-        lambda: screen().crop((82, 56, 128, 86)).getcolors(1),
+        lambda: screen().crop((40, 56, 70, 86)).getcolors(1),
     )
     wait(
         "one pinned tool beside the start page",

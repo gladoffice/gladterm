@@ -110,9 +110,9 @@ def exercise(api, wid):
     send("cd ../second")
     click(153, 143)
     wait("Files follows cd", lambda: at("second"))
-    x("mousemove", 187, 68, "click", 2)  # Close Inbox and Git first.
-    wait("Inbox removed", lambda: screen().crop((172, 57, 205, 80)).getcolors(1))
-    x("mousemove", 68, 68, "click", 2)
+    x("mousemove", 123, 68, "click", 2)  # Close Inbox and Git first.
+    wait("Inbox removed", lambda: screen().crop((108, 57, 138, 80)).getcolors(1))
+    x("mousemove", 55, 68, "click", 2)
     click(364, 68)
     title(wid, "Sessions")
     x("key", "Escape")

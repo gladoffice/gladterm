@@ -16,11 +16,11 @@ from tests.test_daemon import visible
 
 
 def editor_beside_files(left):
-    # Check the highlighted first line below the heading. A Files tab's close button
-    # alone can light up this part of the header before the divider moves.
+    # Check the highlighted first line below the icon. A button of Files alone can
+    # light up this part of the header before the divider moves.
     return (
         src_folder()
-        and text_at((left + 7, 59, left + 68, 78))
+        and text_at((left + 7, 59, left + 35, 78))
         and count(classic.CURRENT_LINE, (left + 44, 145, left + 126, 166)) > 800
     )
 
@@ -44,15 +44,15 @@ def exercise(api):
         send("n=14")
         click(260, 26)
         wait("Files selected in the left dock", src_folder)
-        x("mousemove", 187, 68, "click", 2)  # Close Inbox to leave room for headers.
+        x("mousemove", 123, 68, "click", 2)  # Close Inbox to leave room for headers.
         open_row(58, 1)
         check_draft(readme.read_text())
         x("type", "edited")
-        drag(615, 68, 295, 390)  # Move Editor to the right edge of Files.
+        drag(602, 68, 295, 390)  # Move Editor to the right edge of Files.
         wait("Editor now beside Files", lambda: editor_beside_files(283))
         keys("ctrl+s")
         wait("Editor saved from the moved pane", lambda: readme.read_text() == "edited")
-        drag(124, 68, 123, 784)  # Sessions below Files, alongside Editor.
+        drag(89, 68, 123, 784)  # Sessions below Files, alongside Editor.
         title(wid, "Sessions")
         # The window title can change before the new split has hit targets.
         wait(
@@ -140,10 +140,10 @@ def exercise(api):
         )
         click(335, 155)
         check_draft("edited")
-        drag(36, 471, 95, 254)
+        drag(21, 471, 95, 254)
         wait(
             "Sessions stacked over Files",
-            lambda: not src_folder() and text_at((82, 59, 121, 78)),
+            lambda: not src_folder() and text_at((44, 59, 66, 78)),
         )
         click(28, 68)
         wait("Files comes back to the front", src_folder)

@@ -142,7 +142,9 @@ def inbox_of_another_window(cli):
             x("sleep", 0.5)
             click(368, 26)
             wait("Inbox in front", lambda: found(cli.window) == [True])
-            wanted = rf"ClientMessage .* window {int(cli.wid):#x},\n.*_NET_ACTIVE_WINDOW"
+            wanted = (
+                rf"ClientMessage .* window {int(cli.wid):#x},\n.*_NET_ACTIVE_WINDOW"
+            )
             wait("window activated", lambda: re.search(wanted, log.read_text()))
         finally:
             requests.terminate()
@@ -272,6 +274,22 @@ def exercise(cli):
     click(276, 145)
     wait("one entry left", lambda: [e["id"] for e in inbox()] == [alert["id"]])
     assert cli.active() == second and not inbox()[0]["read"]
+
+    # A held Delete removes one row. The rows stand behind both buttons.
+    for name in ("One", "Two", "Three"):
+        cli.text("notification", "show", name, "--urgency", "low")
+    x("key", "ctrl+shift+m", "ctrl+shift+m", "sleep", 0.5)
+    x("key", "Down", "Down", "Down")
+    x("keydown", "Delete", "sleep", 1.5, "keyup", "Delete")
+    kept = [entry["title"] for entry in inbox()]
+    assert kept[:2] == ["Two", "One"] and len(kept) == 3, kept
+
+    # A row that something else removes leaves the keyboard in the Inbox.
+    cli.text("notification", "clear")
+    x("sleep", 0.5, "type", "leaked")
+    x("sleep", 0.5)
+    for pane in (first, second):
+        assert "leaked" not in cli.text("terminal", "read", "--pane", pane)
     inbox_of_another_window(cli)
     permission(cli, agent)
 

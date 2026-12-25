@@ -310,12 +310,13 @@ def inbox():
         rows = [n for n in nodes() if n.get_name() == "Look here"]
         return next((n for n in rows if " · " in n.get_description()), None)
 
+    wait("terminal", lambda: (node := terminal()) and focused(node))
     send("printf '\\e]777;notify;Build;ready\\a'")
     x("key", "ctrl+shift+m")
     row = wait("alert", alert)
     title = row.get_name()
     assert "Session" in title, title
-    sp.check_call([*CLI, "notification", "show", "Look here"])
+    sp.check_call([CLI[0], "notification", "show", "Look here"])
     unread = wait("unread message", look).get_description()
     assert unread.startswith("Unread · "), unread
 
@@ -479,14 +480,16 @@ if __name__ == "__main__":
                     menu()
                     launcher()
                     hidden_tab()
-                    inbox()
                     saved()
+                with window(1):
+                    git_list()
+                # Only a window of the local service takes commands.
+                with local_service(), window(cli=CLI[:1]):
+                    inbox()
                 # Pasting asks first with an input method other than Fcitx.
                 os.environ["XMODIFIERS"] = "@im=none-here"
                 with window(1):
                     paste_review()
-                with window(1):
-                    git_list()
     finally:
         Atspi.exit()
         bus.down()

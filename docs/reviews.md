@@ -34,7 +34,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Two Claude Opus 5.6 reviewers that had written none of it, one for Chat and one for the rest |
 | Not reviewed | Translations, `chat_forms.py`, `opencode_chat.py`, Windows pipes, input methods on Windows and macOS, and the behavior of the real OpenCode under its dialogs. Large files such as `chat.rs`, `board.rs` and `preferences.rs` were read only around the changes. |
 | Findings | No P0 or P1, 10 P2, all read from the code. Examples: a held Escape on a button went on to the terminal, a held Delete emptied Inbox, Tab in a draft could enter a form that had just appeared, and a stream of OpenCode that ends at once was opened again without a limit. |
-| Outcome | OUTCOME |
+| Outcome | All ten were right and are fixed in `e24c4846`, `dbba4be6`, `7a446385`, `a6f687a7` and `34449ae1`. For the held Escape, the old programs sent 42 of them to the terminal. The service of OpenCode was seen to inherit a setting of one session before the fix. |
 
 ### 2026-12-25 · Fixes after the reviews of forms, OpenCode and Sessions
 

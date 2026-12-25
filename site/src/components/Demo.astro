@@ -33,6 +33,7 @@ import {
   Zap,
   GitBranch,
   Bell,
+  BellRing,
   ListCollapse,
   PanelLeft,
   Wrench,
@@ -213,11 +214,12 @@ const previews = [
         />
         <Button
           label={`${messages.unread} (1)`}
-          icon={Bell}
-          size={19}
           id="demo-notifications"
           data-unread="1"
-        />
+        >
+          <Icon icon={Bell} size={19} />
+          <Icon icon={BellRing} size={19} />
+        </Button>
         <span class="space"></span>
         <button id="demo-zoom">{messages.zoom}</button>
         <Button label={messages.useLightColors} id="demo-colors">

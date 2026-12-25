@@ -59,6 +59,8 @@
   [hidden],
   &[data-color='dark'] #demo-colors svg + svg,
   &[data-color='light'] #demo-colors svg:first-child,
+  #demo-notifications[data-unread] svg:first-child,
+  #demo-notifications:not([data-unread]) svg + svg,
   &:not(.maximized) #demo-max svg + svg,
   &.maximized #demo-max svg:first-child,
   &[data-view='terminal'] .hints,
@@ -442,18 +444,18 @@
   #demo-notifications[data-unread]:after {
     content: attr(data-unread);
     position: absolute;
-    top: 0.1em;
-    left: 1.6em;
+    top: -0.15em;
+    left: 1.9em;
     box-sizing: border-box;
-    min-width: calc(1.35em + 2px);
+    min-width: calc(1.2em + 2px);
     padding: 0 0.25em;
     border: 1px solid light-dark(#8a5300, transparent);
     border-radius: 1em;
     background: #ffbb65;
     color: #241900;
-    font-size: 0.7rem;
+    font-size: 0.65rem;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.2;
     text-align: center;
   }
   .git {

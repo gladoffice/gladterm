@@ -785,8 +785,8 @@ impl Tabs {
             .child(div().flex_none().w(px(12.)))
     }
 
-    /// The number lies over the corner, so that the icon keeps its place. It
-    /// grows to the right, into the space before the window buttons.
+    /// The number lies over a corner that leaves the bell in sight. It grows to
+    /// the right, into the space before the window buttons.
     fn notifications_button(&self, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
         let theme = Theme::get(cx);
         let unread = self.unread_notifications();
@@ -818,16 +818,22 @@ impl Tabs {
             .on_click(cx.listener(|tabs, _, w, cx| {
                 tabs.choose_action(Action::Run(Cmd::Notifications), w, cx)
             }))
-            .child(crate::icon!("bell", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
+            .child(
+                match unread {
+                    0 => crate::icon!("bell", 20.),
+                    _ => crate::icon!("bell-ring", 20.),
+                }
+                .text_color(rgb(theme.toolbar.ink(0xc5d5e9))),
+            )
             .when(unread > 0, |s| {
                 s.child(
                     div()
                         .absolute()
-                        .top(px(-1.))
-                        .left(px(16.))
-                        .h(px(16.))
-                        .min_w(px(16.))
-                        .px(px(3.))
+                        .top(px(-3.))
+                        .left(px(19.))
+                        .h(px(14.))
+                        .min_w(px(14.))
+                        .px(px(2.))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -837,7 +843,7 @@ impl Tabs {
                         .bg(rgb(0xffbb65))
                         .text_color(rgb(0x241900))
                         .text_size(px(10.))
-                        .line_height(px(14.))
+                        .line_height(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(unread_label(unread)),
                 )

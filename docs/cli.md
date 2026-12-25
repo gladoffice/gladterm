@@ -107,7 +107,7 @@ gladterm pane close --pane 3 --end
 
 ## Docks
 
-`gladterm dock list` names every Files, Editor, Git, Sessions, Inbox and plugin view, such as `files:5`. The name stays the same when the view moves within its window. The number is also the `--view N` of the commands for files. `files` alone works while the window has only one.
+`gladterm dock list` names every Files, Editor, Git, Sessions and plugin view, such as `files:5`. The name stays the same when the view moves within its window. The number is also the `--view N` of the commands for files. `files` alone works while the window has only one.
 
 ```sh
 gladterm dock show files

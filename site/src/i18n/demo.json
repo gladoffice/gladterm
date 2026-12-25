@@ -651,7 +651,6 @@
   "Unread alerts": ["Alertes non lues", "Alertas sin leer", "有未读提醒", "未読の通知があります", "읽지 않은 알림"],
   "Working tree clean": ["Arbre de travail propre", "Árbol de trabajo limpio", "工作树干净", "作業ツリーに変更はありません", "작업 트리에 변경 사항 없음"],
   "Worktree": ["Arbre de travail", "Árbol de trabajo", "工作树", "ワークツリー", "작업 트리"],
-  "This host": ["Cet hôte", "Este host", "当前主机", "このホスト", "이 호스트"],
   "Clear": ["Effacer", "Borrar", "清空", "クリア", "지우기"],
   "Completed": ["Terminé", "Completado", "已完成", "完了済み", "완료"]
 }

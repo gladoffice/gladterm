@@ -299,20 +299,9 @@
     height: 100%;
   }
   .pane-head [data-side] {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
     border-radius: 0;
     height: 100%;
-    padding: 0 0.42em;
-  }
-  /* A long name of the last tab gives way first, then the others do. */
-  .pane-head [data-side] {
-    flex-shrink: 1;
-    min-width: 1.6em;
-  }
-  .pane-head [data-side]:last-child {
-    flex-shrink: 1000;
+    padding: 0 0.6em;
   }
   .pane-head [data-side][aria-pressed='true'] {
     color: var(--text);
@@ -460,8 +449,7 @@
     line-height: 1.35;
     text-align: center;
   }
-  .git,
-  .inbox {
+  .git {
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -506,19 +494,6 @@
   .worktree button {
     color: var(--gold);
     white-space: pre;
-  }
-  .inbox > button {
-    display: grid;
-    justify-content: start;
-    justify-items: start;
-    gap: 0.2em;
-    width: calc(100% - 1em);
-    margin: 0 0.5em;
-    padding: 0.5em;
-    background: var(--status);
-  }
-  .inbox > button small {
-    color: var(--green);
   }
   .tree button > svg {
     color: var(--muted);
@@ -865,10 +840,14 @@
     border-radius: 10px;
     box-shadow: 0 10px 38px #0007;
   }
-  .picker input {
+  .picker input,
+  .picker strong {
     flex: 1;
     padding: 0.55em;
     border-radius: 5px;
+  }
+  .picker strong {
+    font-size: 1em;
   }
   .matches {
     max-height: 17em;
@@ -896,7 +875,6 @@
 }
 @media (max-width: 1020px) {
   #tour .screen {
-    /* Keep the names of all four docks readable. */
     --files: 30%;
     --editor: 29%;
     .agent-status {

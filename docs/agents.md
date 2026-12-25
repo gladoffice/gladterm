@@ -84,7 +84,7 @@ After scrolling up to earlier replies, click **↓ Latest** at the top of the me
 
 ### Status of agents without events
 
-Sessions, Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
+Sessions, the Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
 
 1. Events from Claude Code hooks, Codex, OpenCode, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
 2. A status that the program reports itself with OSC 7501.

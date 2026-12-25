@@ -10,6 +10,7 @@ use gpui::{
     App, Bounds, Context, Div, FocusHandle, MouseButton, Pixels, Size, Stateful, Window,
     WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, rgb, size,
 };
+use std::time::Duration;
 
 /// Bounds for another window over the middle of this one, kept on its display.
 pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
@@ -48,12 +49,41 @@ pub(super) fn options(
 
 /// Close this window and return to the main one.
 pub(super) fn close(main: WindowHandle<Tabs>, w: &mut Window, cx: &mut App) {
-    w.remove_window();
     let _ = main.update(cx, |tabs, w, _| {
         // Escape can still be held when the keyboard arrives there.
         tabs.swallow_held = true;
         w.activate_window();
     });
+    leave(main, w, cx);
+}
+
+/// Remove this window after it asked for the main one. On Wayland, GNOME restores
+/// a minimized window only while the window that asks still exists. An empty one
+/// stays for that moment, so that the view here ends at once everywhere.
+pub(super) fn leave(main: WindowHandle<Tabs>, w: &mut Window, cx: &mut App) {
+    if cx.compositor_name() != "Wayland" {
+        return w.remove_window();
+    }
+    w.replace_root(cx, |_, _| Leaving);
+    w.spawn(cx, async move |cx| {
+        // Some desktops refuse to move the keyboard.
+        for _ in 0..20 {
+            async_io::Timer::after(Duration::from_millis(15)).await;
+            if cx.update(|_, cx| main.is_active(cx)).ok().flatten() != Some(false) {
+                break;
+            }
+        }
+        let _ = cx.update(|w, _| w.remove_window());
+    })
+    .detach();
+}
+
+struct Leaving;
+
+impl Render for Leaving {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().bg(rgb(Theme::get(cx).ui().panel))
+    }
 }
 
 /// A button in the title bar.

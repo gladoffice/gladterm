@@ -107,7 +107,7 @@ Permission: layout
 
 ```text
 Usage: gladterm window focus [OPTIONS]
-Raise a window and give it the keyboard, also after minimizing.
+Raise a window. Some Wayland desktops only mark it as wanting attention.
 
 Options
   --window N               A window number from window list
@@ -156,7 +156,7 @@ Permission: layout
 
 ```text
 Usage: gladterm window minimize [OPTIONS]
-Minimize a window. window focus brings it back.
+Minimize a window. window focus brings it back where the desktop allows it.
 
 Options
   --window N               A window number from window list

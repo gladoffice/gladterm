@@ -299,7 +299,12 @@ impl Tabs {
 
 impl SettingsWindow {
     pub(super) fn find(cx: &App) -> Option<WindowHandle<Self>> {
-        cx.windows().into_iter().find_map(|h| h.downcast())
+        let mut windows = cx.windows().into_iter();
+        // One that is about to close has another view.
+        windows.find_map(|h| {
+            h.downcast()
+                .filter(|h: &WindowHandle<Self>| h.read(cx).is_ok())
+        })
     }
 
     pub(super) fn local(&self, cx: &App) -> bool {
@@ -325,7 +330,7 @@ impl SettingsWindow {
             true
         });
         if matches!(opened, Ok(true)) {
-            w.remove_window();
+            child_window::leave(self.main, w, cx);
         }
     }
 

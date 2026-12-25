@@ -157,7 +157,7 @@ commands! {
             /// Lose unsaved files and drafts. Asks for permission.
             discard: bool = "--discard",
         }
-        /// Raise a window and give it the keyboard, also after minimizing.
+        /// Raise a window. Some Wayland desktops only mark it as wanting attention.
         Focus "focus" Layout on Window -> super::Nothing, covers [] {}
         /// Set the title of a window or restore the automatic one.
         Rename "rename" Layout on Window -> super::Nothing, covers [] {
@@ -175,7 +175,7 @@ commands! {
             /// At least 360.
             height: Option<u32> = "--height N",
         }
-        /// Minimize a window. window focus brings it back.
+        /// Minimize a window. window focus brings it back where the desktop allows it.
         Minimize "minimize" Layout on Window -> super::Nothing, covers ["window.minimize"] {}
         /// Maximize a window or restore its size.
         Maximize "maximize" Layout on Window -> super::Nothing, covers ["window.maximize"] {

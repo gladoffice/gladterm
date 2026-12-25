@@ -670,10 +670,10 @@ impl SearchWindow {
             let _ = self.main.update(cx, |tabs, w, cx| tabs.find(w, cx));
             return;
         }
-        w.remove_window();
         let _ = self
             .main
             .update(cx, |tabs, w, cx| tabs.run_when_active(choice, w, cx));
+        child_window::leave(self.main, w, cx);
     }
 
     fn pages(&self, cx: &App) -> Vec<Entity<crate::Client>> {

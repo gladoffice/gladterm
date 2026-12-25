@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Same rows in Files and Git, recent folders, icons in Sessions and small tabs
+
+| | |
+|---|---|
+| Code read | The Rust, script, documentation and website changes from `5699b968` to `d83fef04`: the two rows of Files and of every Git view, recent folders, icons in Sessions, small tabs with only an icon and spoken refusals. Six files of the folder and Git code were read whole. |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Most window tests, most catalogs, the Chinese guide. Nothing ran on a real SSH host, with a screen reader or on Windows and macOS for the review |
+| Findings | No P0 or P1, 6 P2, read from the code. Staging during a refresh did nothing without a word. Git remembered a folder that it had refused to open. A mounted folder was listed twice. Refresh of a commit dropped the split view. The guide described icons that some panes did not have, and the demo threw an error in an empty Inbox. |
+| Outcome | All six fixed in `e2dd85bf`, `ed10e979`, `2bac32a6` and `5295c17f`. |
+
 ### 2026-12-25 · Fixes of the folder menu, for Windows and from trying the candidate
 
 | | |

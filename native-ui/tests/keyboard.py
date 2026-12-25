@@ -96,8 +96,14 @@ def exercise(api, wid):
     x("key", "Escape")
     wait("Files after a dialog", in_files)
 
-    # The review of a paste starts on Cancel.
+    # The Menu key opens the context menu of the selected entry.
     row = sorted(p.name for p in HOME.iterdir() if p.is_dir()).index("aaa")
+    choose(row, "name", folder=True)
+    wait("name copied", lambda: clipboard() == "aaa")
+    keys("Menu", *["Down"] * 5, "Return")
+    wait("path copied", lambda: clipboard() == str(HOME / "aaa"))
+
+    # The review of a paste starts on Cancel.
     choose(row, "cd", folder=True)
     wait("review", review)
     screen().save("native-ui/target/keyboard-review.png")

@@ -273,12 +273,11 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.inbox_focus.contains_focused(w, cx) {
+            return self.inbox_key(e, w, cx);
+        }
         let key = &e.keystroke.key;
         let leaves = key == "escape" && !cx.has_active_drag();
-        if leaves && self.inbox_focus.is_focused(w) {
-            self.show(w, cx);
-            return true;
-        }
         let Some((item, views)) = self.docks.panes.iter().find_map(|(item, p)| {
             (matches!(item, Item::Builtin(Kind::Files | Kind::Git, _))
                 && p.focus.contains_focused(w, cx))

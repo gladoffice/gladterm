@@ -387,6 +387,15 @@ impl Views {
             }
             return true;
         }
+        if plain && key == "menu" || shift && key == "f10" {
+            if !e.is_held {
+                let mut rows = self.tree.iter().map(|(_, item)| item);
+                let entry = rows.find(|item| Some(&item.path) == self.selection.as_ref());
+                let entry = entry.map(|item| item.as_ref().clone());
+                self.entry_menu(entry, self.below_bar(), cx);
+            }
+            return true;
+        }
         for (keys, step) in [
             ("Alt+Left", "left"),
             ("Alt+Right", "right"),

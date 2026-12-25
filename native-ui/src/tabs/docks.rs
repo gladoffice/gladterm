@@ -1154,7 +1154,9 @@ impl Tabs {
         context.add(item.name());
         root.key_context(context)
             .when(matches!(item, Item::Inbox), |root| {
-                root.track_focus(&self.inbox_focus)
+                root.role(gpui::Role::Group)
+                    .aria_label(tr("Inbox"))
+                    .track_focus(&self.inbox_focus)
             })
             .when(
                 matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),

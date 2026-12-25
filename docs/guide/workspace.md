@@ -128,7 +128,7 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 | [Git](#inspect-git-changes) | **Ctrl+Shift+G** |
 | [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
-These shortcuts move the keyboard to the view. **Ctrl+Shift+M** also hides a visible Inbox. **Esc** in Files, Git or Inbox returns to the terminal.
+These shortcuts move the keyboard to the view. **Ctrl+Shift+M** also hides a visible Inbox. **Esc** in Files, Git or Inbox returns to the terminal. In Inbox, **Up**, **Down** and **Tab** move between the rows and **Enter** opens one.
 
 The shortcuts of the window work from every view. A view keeps the keys that it uses itself, such as **Ctrl+Shift+N** for a new folder in Files. Click the terminal first to use the window shortcut for such a key.
 
@@ -225,6 +225,7 @@ Use **Up** and **Down** to select an entry without opening it. **Right** opens a
 | Show or hide hidden files | **Ctrl+H** |
 | Filter names | **Ctrl+F** |
 | Choose the view or sort | **Alt+V** |
+| Open the context menu of the selected entry | **Menu** or **Shift+F10** |
 | Duplicate | **Ctrl+D** |
 | Show properties | **Alt+Enter** |
 | Find AI conversations related to one file | **Alt+H** |

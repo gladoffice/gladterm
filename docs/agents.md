@@ -412,9 +412,9 @@ The search covers the histories of Claude Code, Codex, OpenCode and Antigravity 
 
 Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W** and **Regex** with **Alt+R**.
 
-- Press **Alt+Down** or click the button below the query to choose what to search: the **Current conversation** while the active tab shows one in Chat, **All projects** or a folder.
-- Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
-- **Alt+A** switches between all local projects and the selected folder. The next search [remembers](guide/terminal.md#what-search-remembers) your choice and the filters.
+- Click the button below the query or press **Alt+Down** to choose what to search: **All** local projects, the **Current conversation** while the active tab shows one in Chat, or a folder from the [same menu as in Files](guide/workspace.md#change-the-project-of-files-and-git). Results include conversations from subfolders.
+- With **All** or the **Current conversation**, the button takes the place of the path. Choose the checked row again to return to the last folder, or press **Ctrl+L** to enter a path.
+- **Alt+A** switches between **All** and the last folder. The next search [remembers](guide/terminal.md#what-search-remembers) your choice and the filters.
 - The newest messages come first, across all agents and sessions. Results of older files can still arrive below and between them. The row that you selected stays selected. If there are more than 2,000 results, the list keeps the newest.
 - Below the folder, choose an agent, a sender and a time to see only those messages. A filter in use is highlighted and shows its choice. **Tab** and **Shift+Tab** move through the fields and filters, **Enter** or **Space** opens a filter.
 - Enter a **Session ID** or its beginning, such as `2fe4e906`, to search only that session. Without a query, this lists every line of its prompts and replies. The chosen folder still applies, so press **Alt+A** if the session belongs to another project.

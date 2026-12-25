@@ -164,13 +164,13 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The [address row of Files and Git](#change-the-project-of-files-and-git) names the computer, or the host of a [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. For a [mounted remote folder](remote.md#open-a-mounted-remote-folder), the name of the host stands before the path. Hover over the path to read all of it. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
-- Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Spaces and line breaks around a pasted path are ignored, also in Editor. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
+- Click the path or press **Ctrl+L** inside Files. This also opens the [folder menu](#change-the-project-of-files-and-git), which closes when you type. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Spaces and line breaks around a pasted path are ignored, also in Editor. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
 - Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. A failed navigation leaves the current tree intact. Correct the address and press **Enter** again, or click elsewhere to restore it.
-- Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself. Click a file to show it in Editor. The keyboard stays in Files, so **Delete**, **F2** or **Ctrl+C** act on the selected file and typed text never reaches the document. Double-click it, press **Enter** or choose **Open in Editor** to go to Editor. If Editor is a tab behind this Files pane, or in another tab of the window, a click prepares the document there and Files stays in front. Click a folder to expand it. **Copy file tree** in a folder’s menu [copies its structure as text](#copy-a-file-tree). In **Fixed folder** mode, right-click and choose **Set as root folder** or press **Enter** to make it the root of this tree. The shell stays in its current directory. While following a terminal, the command is **Open folder** and switches to **Fixed folder**.
+- Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself. Click a file to show it in Editor. The keyboard stays in Files, so **Delete**, **F2** or **Ctrl+C** act on the selected file and typed text never reaches the document. Double-click it, press **Enter** or choose **Open in Editor** to go to Editor. If Editor is a tab behind this Files pane, or in another tab of the window, a click prepares the document there and Files stays in front. Click a folder to expand it. **Copy file tree** in a folder’s menu [copies its structure as text](#copy-a-file-tree). Right-click a folder and choose **Set as root folder** or press **Enter** to make it the root of this tree. The shell stays in its current directory. While Files follows a terminal, the command is **Open folder**, and Files stops following.
 - Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Right-click blank space in the tree or click **Create** above the address to act on the root folder, even if the tree is empty or a subfolder is selected. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
 - Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the stem is selected so the extension stays intact. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. GladTerm keeps the editor on the new path and never replaces an existing entry.
 - Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. Right-click blank space and choose **Paste** to paste into the current root. Files panes in the same GladTerm process share a clipboard, even across windows. Cut leaves the original in place until Paste succeeds. Pasting cut folders asks first. Copying many small files to a network drive takes longer, because GladTerm waits until the drive has stored each one.
@@ -189,7 +189,7 @@ Large folders show an initial batch while Files finishes sorting the full list i
 
 #### Icons, list and details
 
-Click the view button to the right of the terminal menu above the address, or press **Alt+V** in the file tree to use its menu with the arrow keys, **Enter** and **Esc**. The button shows the icon of the current view. The command palette finds the views as **Files as icons**, **Files as a list** and **Files as a table**.
+Click the view button above the address, or press **Alt+V** in the file tree to use its menu with the arrow keys, **Enter** and **Esc**. The button shows the icon of the current view. The command palette finds the views as **Files as icons**, **Files as a list** and **Files as a table**.
 
 - **List view** is the tree. It reads only names, unless you sort by something else.
 - **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.
@@ -207,7 +207,7 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 
 #### Copy a file tree
 
-Point at the menu button at the right end of the Files toolbar, click it or press **Alt+M** in Files. **Copy file tree** copies the root folder. **Collapse all folders** appears while a subfolder is expanded. To copy another folder, right-click it and choose **Copy file tree**.
+Click **Copy file tree** above the address to copy the root folder. To copy another folder, right-click it and choose **Copy file tree**. The button **Collapse all folders** at the right end closes every open subfolder.
 
 The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It includes hidden entries, even while Files hides them, but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
 
@@ -255,19 +255,21 @@ GladTerm looks through local Claude Code and Codex histories for edit requests t
 
 #### Choose an editor for a file tree
 
-In **Files**, click the editor icon to the right of the terminal selector. **Most recent editor** opens files in the last editor you used, creating one if needed. To keep two file trees independent, choose a specific editor for each tree. With several editors open, match their numbers to the pane or tab headers. The list also shows their current filenames.
+In **Files**, click the editor icon above the address. **Most recent editor** opens files in the last editor you used, creating one if needed. To keep two file trees independent, choose a specific editor for each tree. With several editors open, match their numbers to the pane or tab headers. The list also shows their current filenames.
 
 You can choose an editor in another window in the same process. Moving that editor keeps its link. Closing it returns the tree to **Most recent editor**. Separate app processes have separate editor lists.
 
 #### Follow a terminal
 
-When you use **New pane** to open Files from a local terminal, the tree follows that specific session’s working directory. It keeps following that session when you switch tabs or open Files in a new window. With no terminal selected, **New pane** and **Show sidebar** start at `/` (the system drive on Windows) in **Fixed folder** mode. Moving an already open Files pane preserves its source. Use the menu above the address to change it.
+When you use **New pane** to open Files from a local terminal, the tree follows that specific session’s working directory. It keeps following that session when you switch tabs or open Files in a new window. With no terminal selected, **New pane** and **Show sidebar** start at `/` (the system drive on Windows). Moving an already open Files pane keeps what it follows.
 
-| Mode | Behavior |
+The icon before the path shows this. Click it to open the [folder menu](#change-the-project-of-files-and-git) and change it.
+
+| Icon | Behavior |
 |---|---|
-| **Fixed folder** | Switching tabs and running `cd` leave the tree alone. Manual navigation returns to this mode. |
-| **Active terminal in this window** | Switch folders when you focus a different local terminal tab or split in this window. |
-| **Session** | Choose any running session on the same local service by number, including sessions in other windows and detached sessions. Files keeps following it until the session ends or you change the source. |
+| Pin | The folder is fixed. Switching tabs and running `cd` leave it alone. Going to another folder in Files also fixes it. |
+| Terminal | **Active terminal in this window.** The folder changes when you focus a different local terminal tab or split in this window. |
+| Terminal with a number | One of the **Open terminals**, by its session number. It can be in another window or detached. Files follows it until the session ends or you change the choice. Then the last folder stays. |
 
 Open the menu again to see newly started sessions. Following a session only reads its working directory. It leaves the shell detached or under its existing controller. **Change terminal directory** still targets the selected terminal in the Files window.
 
@@ -277,7 +279,7 @@ Follow mode checks the working directory of the program in the foreground once a
 
 Press **Ctrl+Alt+F** to open **File**. Type a name or some text. GladTerm lists matching files and folders first, then matching lines inside files. Press **Alt+1** to toggle **Search filenames only**. Try `src/main` for a relative path or `*.rs` for a filename pattern.
 
-Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or a path starting with `~/`. Press **Tab** to return to the query. The folder menu lets you keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Typing a path or picking a folder switches back to **Fixed folder**. The first search takes this choice from the Files pane you used last. After that, **File** and **AI conversations** each [remember their own](terminal.md#what-search-remembers). To search [all indexed folders](index.md), press **Alt+A**. Press it again to return to one folder.
+Click the path or press **Ctrl+L** to open the [same folder menu as in Files](#change-the-project-of-files-and-git), or type an absolute path or one starting with `~/`. Here the choice changes only Search. The first search takes the folder, or the terminal to follow, from the Files pane you used last. After that, **File** and **AI conversations** each [remember their own](terminal.md#what-search-remembers). To search [all indexed folders](index.md), press **Alt+A**. Press it again to return to one folder.
 
 - Use **Alt+C** to match case, **Alt+W** for whole words and **Alt+R** for regular expressions. Narrow the results with **File pattern**, for example `*.md` or `src/**/*.{js,ts}`.
 - **Alt+H** includes hidden files and **Alt+I** includes files excluded by ignore rules. You may need both for a hidden, ignored file.
@@ -360,7 +362,7 @@ The encoding menu offers UTF-8, UTF-16LE and UTF-16BE with or without a byte ord
 Point at the menu button at the right end of the address bar, click it or press **Alt+M** in Editor. Choose a command with the arrow keys and **Enter**, or press **Esc** to close the menu. The commands work for every file in Editor, including images, PDFs and files without a preview.
 
 - **Open with default app** opens the file outside of GladTerm. The other app reads the file on disk, so save your edits first.
-- **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it switches to **Fixed folder** at the root of the file’s Git repository, or at its parent folder outside a repository. Hidden and ignored files appear like any other. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
+- **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it stops following a terminal and shows the root of the file’s Git repository, or the parent folder outside a repository. Hidden and ignored files appear like any other. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
 - **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
 
 #### Read Markdown
@@ -438,32 +440,32 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Change the project of Files and Git
 
-The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git. For a linked worktree the tooltip adds, for example, **worktree of shop**, and for a submodule or another repository inside one **inside shop**.
+The button before the path shows what the folder follows: a [terminal or nothing](#follow-a-terminal). Click the button or the path, or press **Ctrl+L** in the pane, to open the folder menu. From anywhere else, run **Choose project…** in the command palette (**Ctrl+Shift+P**). It opens Files if the window has neither pane.
 
-Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. From anywhere else, run **Choose project…** in the command palette (**Ctrl+Shift+P**). It opens Files if the window has neither pane. Use the arrow keys and **Enter**, or **Esc** to change nothing.
+Type to edit the path instead. The menu closes, and **Enter** goes to the folder. To choose from the menu, press **Down**, then use the arrow keys and **Enter**. **Esc** closes the menu, and a second **Esc** leaves the field.
 
 - **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
 - **Choose folder…** opens the folder dialog of your desktop.
-- **Recent projects** lists the last eight projects. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
-- **Open terminals** lists the current folders of the sessions on this computer, read when you open the list.
+- **Open terminals** lists the running sessions on this computer with their folders. Choose one to follow that session.
+- **Mounted remote folders** appear only in Files.
+- **Other recent projects** lists up to eight projects that no open terminal is in. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
 
-Both lists name what a worktree or an inner repository belongs to. GladTerm reads this from the `.git` file and the parent folders without starting Git. It leaves the note out on network and other slow mounts.
+A check marks the terminal that the folder follows. Choose it again to stay in the current folder. A recent project also names what a worktree or an inner repository belongs to, for example **worktree of shop** or **inside shop**. GladTerm reads this from the `.git` file and the parent folders without starting Git. It leaves the note out on network and other slow mounts.
 
-The Files pane you used last leads, even from a tab behind Git. Git in **Auto** mode goes with it. Without a Files pane, the choice applies to Git alone.
+A choice in the menu changes Files and Git together. The Files pane you used last leads, even from a tab behind Git. Without a Files pane, the choice applies to Git alone.
 
-A Git pane with any other [source](#inspect-git-changes) stays where it is. Its source button turns orange, with **Own folder** beside the icon if there is room. Open the list and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the ones that do not lead show their source in orange. Click one to make its folder the project.
+A Git pane can have a [folder of its own](#inspect-git-changes). Its button is then orange. Open the menu and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the buttons of those that do not lead are orange. Click in one to make its folder the project.
 
 Changing the project leaves unsaved files alone. A Git pane with an unfinished commit message keeps its repository, message and staged files, and turns into a pane with its own folder. Finish or clear the message, then choose **Rejoin the project**.
 
 ### Inspect Git changes
 
-Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. By default, **Auto** follows the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal.
+Press **Ctrl+Shift+G** to open **Git**. It shows the folder of the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal. The branch stands at the right of the path. Hover over it to read a long name.
 
-- Click the icon beside the path to follow a specific Files pane, the active terminal in this window, or a running local session. Files panes in other windows of this process are marked **Another window**.
-- Press **Ctrl+L** in Git, enter a folder and press **Enter** to pin the repository. You can also choose **Fixed folder** to stay here. Choose **Auto** to resume following.
+- To keep this pane in another repository, press **Ctrl+L** in Git, type a folder and press **Enter**. Files stays where it is. Choose **Rejoin the project** in the folder menu to return.
 - Moving between subfolders of the same working tree keeps the selected commit and scroll position. To inspect a single file, open it in **Files** and choose **File** in Git.
 
-Before [staging or committing](git.md), check the path and branch. The address always names the repository that the buttons change. In a nested repository, a submodule or a linked worktree, that is the inner one. If a folder loses its own repository, **Refresh** moves the address to the outer one. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose the source again.
+Before [staging or committing](git.md), check the path and branch. The address always names the repository that the buttons change. In a nested repository, a submodule or a linked worktree, that is the inner one. If a folder loses its own repository, **Refresh** moves the address to the outer one. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose **Rejoin the project**.
 
 1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Times are in your time zone. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
 2. Click a commit to read its patch. Above it are the full ID, the parents, the author, the committer, both dates with their recorded time zones and the whole message. Scroll them if they are long. They stop after 200 lines. Click a field to copy its value or a line of the message to copy it. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.

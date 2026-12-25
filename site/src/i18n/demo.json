@@ -223,13 +223,12 @@
   ],
   "Ready": ["Prêt", "Listo", "就绪", "準備完了", "준비됨"],
   "Open": ["Ouverte", "Abierta", "已打开", "開いています", "열림"],
-  "Fixed folder": ["Dossier fixe", "Carpeta fija", "固定文件夹", "固定フォルダー", "고정 폴더"],
-  "Editor folder": [
-    "Dossier du fichier actif",
-    "Carpeta del archivo activo",
-    "跟随当前文件目录",
-    "開いているファイルの場所",
-    "현재 파일 위치 따름"
+  "Copy file tree": [
+    "Copier l’arborescence des fichiers",
+    "Copiar árbol de archivos",
+    "复制文件树",
+    "ファイルツリーをコピー",
+    "파일 트리 복사"
   ],
   "New demo file": [
     "Nouveau fichier de démo",
@@ -238,12 +237,12 @@
     "デモファイルを新規作成",
     "새 데모 파일"
   ],
-  "Collapse folders": [
-    "Replier les dossiers",
-    "Contraer carpetas",
-    "折叠文件夹",
-    "フォルダーを折りたたむ",
-    "폴더 접기"
+  "Collapse all folders": [
+    "Replier tous les dossiers",
+    "Contraer todas las carpetas",
+    "折叠所有文件夹",
+    "すべてのフォルダーを折りたたむ",
+    "모든 폴더 접기"
   ],
   "Refresh file tree": [
     "Actualiser l’arborescence",

@@ -13,7 +13,7 @@ Automatic updates are optional. Press **Alt+A** in **Settings → Search** to to
 
 ## Search one folder
 
-Use **Ctrl+L** in **File** to enter a folder, use **Open folder** to pick one, or select a terminal to follow. Live search is the default. **Search index** (**Alt+X**) uses a saved index. **Build index** (**Alt+B**) and **Delete index** (**Alt+D**) apply to the name index when **Search filenames only** is checked and the content index otherwise. Building indexes the whole selected folder regardless of the current query or file pattern.
+Click the path in **File** or press **Ctrl+L** to type a folder or [choose one from the menu](workspace.md#search-a-project). Live search is the default. **Search index** (**Alt+X**) uses a saved index. **Build index** (**Alt+B**) and **Delete index** (**Alt+D**) apply to the name index when **Search filenames only** is checked and the content index otherwise. Building indexes the whole selected folder regardless of the current query or file pattern.
 
 Use **Cancel** to stop a build. Closing the search window or changing folders cancels its pending build. Canceling a manual rebuild leaves the previous index intact. Indexes survive an app restart.
 

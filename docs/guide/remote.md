@@ -43,7 +43,7 @@ Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as 
    sshfs -o ro myhost:/srv/project "$HOME/work-project"
    ```
 
-2. In GladTerm, open **Files** with **Ctrl+Shift+B**. Open the location menu above the address and choose a location under **Mounted remote folders**. GladTerm lists current mounts when you open the menu. If the folder is missing, press **Ctrl+L** in Files and enter its local mount path. The folder stays fixed when you switch terminals.
+2. In GladTerm, open **Files** with **Ctrl+Shift+B**. Click the path and choose a location under **Mounted remote folders**. GladTerm lists current mounts when you open the menu. If the folder is missing, type its local mount path instead. The folder stays fixed when you switch terminals.
 3. Press **Ctrl+Alt+F** for [project search](workspace.md#search-a-project). Check the folder, especially if you have multiple Files panes. Press **Alt+1** to search only names. Press **Enter** on a result to open it. Start inside the mount because a search of its parent skips other filesystems.
 4. Select a file to open it in Editor. To save edits, mount with write access (omit `-o ro` when mounting). The account and filesystem must allow safe replacement, including creating a temporary file and renaming it. If saving fails, keep the draft open and copy your changes before disconnecting.
 5. Save your changes, move Files to a local folder and close documents from the mount. Eject the location in GNOME Files, or unmount the SSHFS example on the desktop.

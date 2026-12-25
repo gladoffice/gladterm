@@ -65,7 +65,6 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     selected = current,
     hex = false;
   let root = '',
-    follow = false,
     position = 0;
   const visited = [''];
   const parent = (key) => key.split('/').slice(0, -1).join('/');
@@ -97,7 +96,11 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
         5 + 14 * (key.split('/').length - (root ? root.split('/').length : 0) - 1) + 'px';
       if (row.getAttribute('aria-expanded') === 'false') covered.push(key);
     }
-    $('#tree-root').textContent = '~/atlas' + (root ? '/' + root : '');
+    for (const field of all('.address[data-folder]'))
+      field.textContent = '~/atlas' + (root ? '/' + root : '');
+    $('#collapse').disabled = !folders().some(
+      (row) => !row.hidden && row.getAttribute('aria-expanded') === 'true',
+    );
     $('#tree-back').disabled = position === 0;
     $('#tree-forward').disabled = position === visited.length - 1;
     $('#tree-up').disabled = !root;
@@ -112,16 +115,25 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   click('tree-back', () => navigate(visited[--position], false));
   click('tree-forward', () => navigate(visited[++position], false));
   click('tree-up', () => navigate(parent(root)));
-  click('tree-root', () =>
-    choose(
-      messages.chooseFolder,
-      ['', ...folders().map(path)].map((key) => ['~/atlas/' + key, () => navigate(key)]),
-    ),
-  );
-  click('folder-mode', () => {
-    follow = !follow;
-    $('#folder-mode span').textContent = follow ? messages.editorFolder : messages.fixedFolder;
-    if (follow) navigate(parent(path(current)));
+  for (const control of all('[data-folder]'))
+    control.onclick = () =>
+      choose(
+        messages.chooseFolder,
+        ['', ...folders().map(path)].map((key) => ['~/atlas/' + key, () => navigate(key)]),
+      );
+  click('copy-tree', async () => {
+    const names = rows()
+      .filter((row) => !root || path(row).startsWith(root + '/'))
+      .map((row) => {
+        const parts = path(row).slice(root ? root.length + 1 : 0).split('/');
+        return '    '.repeat(parts.length - 1) + parts.at(-1);
+      });
+    try {
+      await navigator.clipboard.writeText(names.join('\n'));
+      $('#permissions').textContent = messages.copied;
+    } catch {
+      // The browser can refuse access to the clipboard.
+    }
   });
   click('collapse', () => {
     for (const row of folders()) row.setAttribute('aria-expanded', 'false');
@@ -196,8 +208,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   }
   function open(row) {
     current = row;
-    if (follow) navigate(parent(path(row)));
-    else if (root && !path(row).startsWith(root + '/')) navigate('');
+    if (root && !path(row).startsWith(root + '/')) navigate('');
     for (const dir of folders())
       if (path(row).startsWith(path(dir) + '/')) dir.setAttribute('aria-expanded', 'true');
     info(row);

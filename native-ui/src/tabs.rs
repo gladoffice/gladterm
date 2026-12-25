@@ -221,6 +221,8 @@ pub struct Tabs {
     docks: Docks,
     /// The keyboard is on the buttons of a bar.
     walk: Option<bars::Walk>,
+    /// The bars used the last key. It can outlast the walk.
+    walk_used: bool,
     incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
     /// The alerts of the other hosts that this window watched before.
@@ -328,6 +330,7 @@ impl Tabs {
             keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
             walk: None,
+            walk_used: false,
             incoming: None,
             board: None,
             feeds: Default::default(),

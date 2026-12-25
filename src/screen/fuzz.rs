@@ -217,3 +217,178 @@ fn malformed_output_never_breaks_the_screen() {
         }
     }
 }
+
+/// What both engines do in the same way. The differences that remain are in
+/// docs/vt.md.
+#[cfg(feature = "ghostty")]
+#[derive(Clone, Debug)]
+enum Step {
+    Output(String),
+    /// Open or leave the alternate screen.
+    Switch,
+    Resize(u16),
+    Scroll(i32),
+    Clear,
+    Flush,
+    Idle,
+}
+
+#[cfg(feature = "ghostty")]
+impl Step {
+    /// The engines treat the half of a wide character differently, so `wide`
+    /// text comes without styles, links and commands that can cut it.
+    fn random(random: &mut Random, wide: bool) -> Self {
+        let n = random.below(9);
+        let one = |random: &mut Random, from: &[&str]| from[random.below(from.len())].to_owned();
+        Self::Output(match random.below(36) {
+            0..=6 => {
+                let other = if wide { "中文" } else { "e\u{301}" };
+                let words = ["one ", "two", other, "\r\t", "0123456789", "   "];
+                one(random, &words).repeat(1 + random.below(3))
+            }
+            7..=9 => "\r\n".repeat(1 + random.below(4)),
+            10 => format!("\x1b[{n};{}H", random.below(24)),
+            11 => format!("\x1b[{n}") + &one(random, &["C", "D", "G", "d"]),
+            12 => {
+                let above = if wide { "\r" } else { "\x1b[4H\x1b[1J" };
+                one(random, &["\r\x1b[J", above, "\x1b[99Hx\x1b[2J"])
+            }
+            13 => one(random, &["\x1b[9G\x1b[K", "\r\x1b[2K"]),
+            14 => one(random, &["\r\x1bD", "\x1bE", "\r\x1bM"]),
+            15 => one(random, &["\x1b]8;;\x07\x1b7", "\x1b]8;;\x07\x1b8"]),
+            16 => format!("\x1b[{n}") + &one(random, &["L\r", "S", "T"]),
+            17 => format!("\x1b[2H\x1b[{n}M\r"),
+            18 => one(random, &["\x1b[r", "\x1b[2;4r", "\x1b[1;4r"]),
+            19 => {
+                let modes = ["25", "2026", "3", "1002", "1006", "2004"];
+                format!("\x1b[?{}", one(random, &modes)) + &one(random, &["h", "l"])
+            }
+            20 => format!("\x1b]133;{}\x07", one(random, &["A", "B", "C", "D;1"])),
+            21 => {
+                let titles = ["\x1b[22t", "\x1b[23t", "\x1b]2;t\x07", "\x1b]0;u\x07"];
+                one(random, &titles)
+            }
+            22 => one(random, &["\x1b[6n", "\x1b[c", "\x1b[18t", "\x1b[3J"]),
+            23 => {
+                // The cursor stays on its row, inside the scroll region.
+                let width = 9 * n + 9;
+                format!("\x1bPq\"1;1;{width};12#1;2;9;0;0!{width}~\x1b\\")
+            }
+            24 => {
+                let rows = 1 + random.below(4);
+                format!("\x1b_Ga=T,f=24,s=1,v=1,c={},r={rows};AAAA\x1b\\", n + 1)
+            }
+            25 => return Self::Switch,
+            26 => return Self::Resize(4 + random.below(9) as u16),
+            27 => return Self::Scroll(random.below(20) as i32 - 6),
+            28 => return if n == 0 { Self::Clear } else { Self::Idle },
+            29 => return Self::Flush,
+            _ if wide => "one".into(),
+            30 | 31 => {
+                let styles = "0 1 2 3 7 8 9 4 4:3 24 31 42 95 38;5;200 48;2;1;2;3 39 49 27 22";
+                let styles: Vec<_> = styles.split(' ').collect();
+                format!("\x1b[{}m", one(random, &styles))
+            }
+            32 => {
+                let links = ["", "http://a.b", "https://c.d/e"];
+                format!("\x1b]8;;{}\x07", one(random, &links))
+            }
+            33 => {
+                let colors = ["4;1;#123456", "104", "11;#010203", "111", "10;?", "4;1;?"];
+                format!("\x1b]{}\x07", one(random, &colors))
+            }
+            34 => format!("\r\x1b[{n}") + &one(random, &["@", "P", "X"]),
+            _ => "\r\x1b[2K\x1b[?7l0123456789012345678901234\x1b[?7h\r".into(),
+        })
+    }
+}
+
+/// The first step with a difference between the engines.
+#[cfg(feature = "ghostty")]
+fn difference(steps: &[Step]) -> Option<(usize, String)> {
+    let mut alternate = false;
+    let size = Size(20, 6);
+    let mut screens = [Engine::Alacritty, Engine::Ghostty].map(|e| e.open(size).unwrap());
+    for (i, step) in steps.iter().enumerate() {
+        if matches!(step, Step::Switch) {
+            alternate = !alternate
+        }
+        let [a, b] = screens.each_mut().map(|(screen, replies)| {
+            match step {
+                Step::Output(output) => screen.advance(output.as_bytes()),
+                Step::Switch => {
+                    let end = if alternate { 'h' } else { 'l' };
+                    let reset = "\x1b[m\x1b]8;;\x07";
+                    screen.advance(format!("{reset}\x1b[?1049{end}\x1b7").as_bytes())
+                }
+                Step::Resize(_) if alternate => {}
+                Step::Resize(rows) => {
+                    // Elsewhere the cursor decides which rows go or come.
+                    screen.advance(b"\x1b[?2026l\x1b[r\x1b[?6l\x1b[99H\x1b]8;;\x07\x1b7");
+                    replies.size.set(Size(20, *rows));
+                    screen.resize(Size(20, *rows)).unwrap()
+                }
+                Step::Scroll(delta) => screen.scroll(*delta),
+                Step::Clear => screen.clear_scrollback().unwrap(),
+                Step::Flush => {
+                    screen.flush();
+                    screen.advance(b"")
+                }
+                Step::Idle => _ = screen.compact_if_idle(0),
+            }
+            let mut place = screen.text().place();
+            let mut frame = screen.frame(1, None).unwrap();
+            let mut lines = std::mem::take(&mut frame.lines);
+            // The engines forget at different times that a row wraps.
+            frame.wraps.clear();
+            place.line = 0;
+            for line in &mut lines {
+                let mut runs = usize::MAX;
+                while std::mem::replace(&mut runs, line.len()) != line.len() {
+                    trim_line(line, false)
+                }
+            }
+            let queue: Vec<u8> = replies.queue.take().into();
+            let changes = screen.take_changes();
+            ((frame, place, changes, queue), lines)
+        });
+        if a != b {
+            let [a, b] = [a, b].map(|(seen, lines)| {
+                let lines: String = lines.iter().map(|l| format!("\n{l:?}")).collect();
+                format!("{seen:#?}{lines}")
+            });
+            let lines = a.lines().zip(b.lines()).filter(|(a, b)| a != b);
+            let lines: Vec<_> = lines.map(|(a, b)| format!("\nA {a}\nG {b}")).collect();
+            return Some((i, lines.concat()));
+        }
+    }
+    None
+}
+
+#[cfg(feature = "ghostty")]
+#[test]
+fn both_engines_show_ordinary_output_alike() {
+    let seeds = std::env::var("SEEDS").map_or(60, |seeds| seeds.parse().unwrap());
+    let mut wrong = 0;
+    for seed in 0..seeds {
+        let mut random = Random(seed);
+        let mut steps: Vec<_> = (0..200)
+            .map(|_| Step::random(&mut random, seed % 2 == 0))
+            .collect();
+        let Some((last, _)) = difference(&steps) else {
+            continue;
+        };
+        steps.truncate(last + 1);
+        // Leave only the steps that matter.
+        for i in (0..steps.len()).rev() {
+            let step = steps.remove(i);
+            if difference(&steps).is_none() {
+                steps.insert(i, step);
+            }
+        }
+        let (_, difference) = difference(&steps).unwrap();
+        eprintln!("seed {seed}: {steps:?}{difference}\n");
+        wrong += 1;
+    }
+    assert_eq!(wrong, 0);
+}

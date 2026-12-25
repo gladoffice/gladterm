@@ -131,7 +131,11 @@ impl Ghostty {
     fn refresh(&self) {
         let mut info = Info::default();
         unsafe { gladtermvt_info(self.vt, &mut info) }
-        self.info.set(info);
+        if self.info.replace(info).offset > 0 && info.offset == 0 {
+            // The view stood on a row that is on the screen now. Follow the
+            // output again.
+            unsafe { gladtermvt_view(self.vt, 0) }
+        }
     }
 
     fn feed(&self, data: &[u8]) {
@@ -167,7 +171,7 @@ impl Ghostty {
             _ => return None,
         };
         let info = self.info.get();
-        let (y, last) = (i32::from(info.y), i32::from(info.rows) - 1);
+        let y = i32::from(info.y);
         if !info.alternate && (op != b'M' || y > 0) {
             return None;
         }
@@ -178,9 +182,6 @@ impl Ghostty {
             count.parse::<u16>().ok()?.max(1).into()
         };
         let (top, bottom) = self.margins();
-        if op == b'S' && (top, bottom) == (0, last) {
-            return None;
-        }
         let inside = (top..=bottom).contains(&y);
         let (from, by): (i32, i32) = match op {
             b'R' if y == top => (top, 1),
@@ -320,8 +321,8 @@ impl Grid for Ghostty {
 
 impl Vt for Ghostty {
     type Mark = Rc<Tracked>;
-    /// Not `CSI 2 J`, which would erase the text.
-    const CLEAR: &[u8] = b"\x1b[22J";
+    /// `CSI 2 J` alone would erase the text, but it also colors the ground.
+    const CLEAR: &[u8] = b"\x1b[22J\x1b[2J";
 
     fn open(size: Size, replies: Replies) -> io::Result<Self> {
         let effects = Rc::new(Effects {
@@ -455,6 +456,10 @@ impl Vt for Ghostty {
             self.colors
                 .extend(colors.map(|(color, set)| set.then_some(*color)));
         }
+    }
+
+    fn move_to(&mut self, (x, y): (usize, i32)) {
+        self.plainly(&format!("\x1b[{};{}H", y + 1, x + 1))
     }
 
     // Only output can change cells, so print the characters of the picture and

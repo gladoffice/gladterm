@@ -47,7 +47,7 @@ pub(crate) fn sixel(col: u32) -> char {
     char::from_u32(SIXEL + col).unwrap_or(' ')
 }
 
-pub(super) fn sixel_id(cell: &Cell) -> Option<u32> {
+pub(in crate::screen) fn sixel_id(cell: &Cell) -> Option<u32> {
     let sixel = is_picture(cell.ch()) && cell.ch() != PLACEHOLDER;
     sixel.then(|| cell.fg.number())
 }

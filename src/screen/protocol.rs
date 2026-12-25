@@ -198,14 +198,28 @@ impl<V: Vt> Emulator<V> {
         // Text scrolls at most one row per byte. The old top row must still
         // be in the history afterwards. The alternate screen has none, so
         // pictures there can only follow less than one screen at a time.
-        let rows = if self.graphics.active() && self.vt.alternate() {
+        // One command stays whole.
+        let command = match data {
+            [27, b'[', params @ .., _] => params.iter().all(|b| matches!(b, 0x20..0x40)),
+            [27, _] => true,
+            _ => false,
+        };
+        let rows = if self.graphics.active() && self.vt.alternate() && !command {
             usize::from(self.vt.size().1 - 1).max(1)
         } else {
             HISTORY_LIMIT
         };
         let text = self.limit_marks(data);
-        for part in text.as_deref().unwrap_or(data).chunks(rows) {
-            self.write_part(part)
+        let mut rest = text.as_deref().unwrap_or(data);
+        while !rest.is_empty() {
+            let mut end = rest.len().min(rows);
+            // A character moves at most one row, like a byte.
+            let most = rest.len().min(rows + 3);
+            while end < most && matches!(rest[end], 0x80..=0xbf) {
+                end += 1
+            }
+            self.write_part(&rest[..end]);
+            rest = &rest[end..];
         }
     }
 
@@ -556,8 +570,14 @@ impl<V: Vt> Emulator<V> {
                     self.ansi(data);
                     self.text().keep_numbers(top);
                     self.sweep();
+                } else if alt {
+                    self.ansi(data)
                 } else {
-                    self.ansi(if alt { data } else { V::CLEAR })
+                    let cursor = self.vt.cursor();
+                    self.ansi(V::CLEAR);
+                    if self.vt.cursor() != cursor {
+                        self.vt.move_to(cursor)
+                    }
                 }
             }
             // A VT220 with SIXEL and ANSI colors.
@@ -598,6 +618,10 @@ impl<V: Vt> Emulator<V> {
             [.., b't'] if self.title_stack(&text) => {}
             [.., b'b'] => self.repeat(&text),
             [.., b'u'] if !self.count_keyboard_modes(&text) => {}
+            // Zero means one here, but not for Ghostty.
+            [b'0', end @ (b'@' | b'L' | b'M' | b'P' | b'S' | b'T' | b'X')] => {
+                self.ansi(&[27, b'[', *end])
+            }
             _ => self.ansi(data),
         }
     }

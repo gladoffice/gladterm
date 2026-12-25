@@ -587,7 +587,10 @@ impl<V: Vt> Emulator<V> {
                         if graphics::cells::is_picture(cell.ch()) {
                             tiles.add(cell, row.marks(cell), x, y);
                         }
-                        if cell.link == 0 || cell.width == 0 || cell.has(style::HIDDEN) {
+                        // Only Ghostty gives the cells of a SIXEL picture a link.
+                        let hidden =
+                            cell.has(style::HIDDEN) || graphics::cells::sixel_id(cell).is_some();
+                        if cell.link == 0 || cell.width == 0 || hidden {
                             continue;
                         }
                         let uri = &row.links[usize::from(cell.link) - 1];

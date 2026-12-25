@@ -74,7 +74,7 @@ impl Cell {
     }
     /// Whether the cell looks and reads like one that nobody wrote to.
     pub fn is_blank(&self) -> bool {
-        matches!(self.ch, 0 | 32)
+        matches!(self.ch, 0 | 9 | 32)
             && self.width == 1
             && (self.marks, self.link, self.under) == (0, 0, Paint::default())
     }
@@ -170,6 +170,8 @@ pub trait Vt: Grid + Sized {
     fn color(&self, index: usize) -> Option<[u8; 3]>;
     /// A command has changed colors.
     fn recolored(&mut self) {}
+    /// Undo what `CLEAR` did to the cursor.
+    fn move_to(&mut self, _cursor: (usize, i32)) {}
     fn draw(&mut self, strip: Strip);
     /// Remove cells of SIXEL pictures from this column on.
     fn crop(&mut self, cols: usize);

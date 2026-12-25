@@ -15,9 +15,12 @@ use gpui::{
 };
 use std::time::{Duration, Instant};
 
-/// How long the keyboard may still follow a button that closed the pane which
-/// the user left. Later it was not the button.
-const CLOSING: Duration = Duration::from_secs(5);
+/// How long the keyboard may follow a pressed button to another place. Later
+/// it was not the button that moved it.
+const FOLLOW: Duration = Duration::from_secs(5);
+/// A press that was meant for a button that vanished does not count for the one
+/// that got the ring instead.
+const SETTLE: Duration = Duration::from_millis(400);
 
 pub(super) struct Walk {
     window: WindowId,
@@ -30,6 +33,8 @@ pub(super) struct Walk {
     left: Left,
     /// The user pressed this button, which may take the keyboard elsewhere.
     pressed: Option<Instant>,
+    /// The ring came here by itself, because its button vanished.
+    moved: Option<Instant>,
     _lost: Subscription,
 }
 
@@ -108,6 +113,7 @@ impl Tabs {
             in_pane: false,
             left,
             pressed: None,
+            moved: None,
             _lost: cx.on_focus_lost(w, |_, w, cx| {
                 // Focus that moves while GPUI draws would show only later.
                 cx.defer_in(w, Self::stop_is_gone);
@@ -151,6 +157,7 @@ impl Tabs {
             if walk.bar().contains(&now, w) {
                 walk.at = now;
                 walk.pressed = None;
+                walk.moved = None;
                 cx.notify();
                 return true;
             }
@@ -206,10 +213,19 @@ impl Tabs {
         if !walk.at.is_focused(w) || walk.at.is_rendered(w) {
             return;
         }
-        self.enter_bar(walk.in_pane, w, cx);
+        self.replace_stop(w, cx);
+    }
+
+    /// Move the ring from a button that vanished to the first one of its bar.
+    fn replace_stop(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let pane = self.walk.as_ref().is_some_and(|walk| walk.in_pane);
+        self.enter_bar(pane, w, cx);
         if !self.step_bar(false, w, cx) {
             self.enter_bar(false, w, cx);
             self.step_bar(false, w, cx);
+        }
+        if let Some(walk) = &mut self.walk {
+            walk.moved = Some(Instant::now());
         }
     }
 
@@ -251,10 +267,7 @@ impl Tabs {
             return false;
         }
         if !here {
-            let sent = walk
-                .pressed
-                .is_some_and(|at| self.left_exists() || at.elapsed() < CLOSING);
-            if sent {
+            if walk.pressed.is_some_and(|at| at.elapsed() < FOLLOW) {
                 self.end_walk(cx);
                 return false;
             }
@@ -264,7 +277,7 @@ impl Tabs {
                 // Its button vanished in the last frame.
                 let pane = walk.in_pane;
                 self.enter_bar(pane, w, cx);
-                cx.defer_in(w, |tabs, w, cx| _ = tabs.step_bar(false, w, cx));
+                cx.defer_in(w, Self::replace_stop);
             }
         }
         set_reach(Some(ring_color(cx)));
@@ -275,6 +288,21 @@ impl Tabs {
     /// does not go there. This runs before the views, so that no key reaches a
     /// program or a list.
     pub(super) fn bar_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Key> {
+        let mut used = self.walk_key(e, w, cx);
+        // The key that left the bars can still be held, such as Escape.
+        if used.is_none() && self.walk_used && e.is_held {
+            used = Some(Key::Used);
+        }
+        self.walk_used = used.is_some();
+        used
+    }
+
+    fn walk_key(
         &mut self,
         e: &KeyDownEvent,
         w: &mut Window,
@@ -295,7 +323,12 @@ impl Tabs {
         let shift = k.modifiers == Modifiers::shift();
         match k.key.as_str() {
             "enter" | "space" if plain => {
-                if !e.is_held && walk.at != *walk.bar() {
+                if e.is_held {
+                    // GPUI presses the button once the key is up.
+                    walk.pressed = walk.pressed.map(|_| Instant::now());
+                } else if walk.at != *walk.bar()
+                    && walk.moved.is_none_or(|at| at.elapsed() > SETTLE)
+                {
                     walk.pressed = Some(Instant::now());
                     return Some(Key::Press);
                 }

@@ -61,6 +61,10 @@ def walk(name, key="Tab", limit=60):
     raise AssertionError(f"{name} is not among {seen}")
 
 
+def hold(key):
+    x("keydown", key, "sleep", 1.5, "keyup", key)
+
+
 def button(name):
     """Whether a button with this name is in the window."""
     while GLib.MainContext.default().iteration(False):
@@ -136,6 +140,24 @@ def top_bar(wid, answers, sessions, text):
     answers(1, 102)
     assert "leaked" not in text(1)
 
+    # A held Escape leaves once. Its repeats do not reach the program.
+    send("cat -v")
+    hold("Escape")
+    wait("Escape repeats in the terminal", lambda: text(1).count("^[") > 2)
+    x("key", "Return")
+    send("before")
+    wait("cat printed it", lambda: text(1).count("\nbefore") == 2)
+    escapes = text(1).count("^[")
+    x("key", SHORTCUT)
+    on("GladTerm settings")
+    hold("Escape")
+    wait("no button has the keyboard", lambda: focused() is None)
+    send("after")
+    wait("typing in cat", lambda: text(1).count("after") == 2)
+    assert text(1).count("^[") == escapes, "a held Escape reached the terminal"
+    x("key", "ctrl+c")
+    answers(1, 111)
+
     # Press the logo. Settings returns the keyboard to the terminal.
     x("key", SHORTCUT)
     on("GladTerm settings")
@@ -148,7 +170,7 @@ def top_bar(wid, answers, sessions, text):
     # A held Enter presses once.
     x("key", SHORTCUT)
     walk("New tab")
-    x("keydown", "Return", "sleep", 1.5, "keyup", "Return")
+    hold("Return")
     title(wid, "Session 2")
     answers(2, 104)
     assert len(sessions()) == 2
@@ -230,10 +252,12 @@ def git(answers, text):
     x("key", "Return")
     wait("Source Control", lambda: button("Branches"))
     walk("Branches")
-    # This button gives way to Back. The ring moves to another one.
-    x("key", "Return")
+    # This button gives way to Back. The ring moves to another one, which a
+    # second press that comes at once does not press.
+    x("key", "Return", "sleep", 0.15, "key", "Return")
     wait("branches", lambda: button("Back"))
-    wait("a ring", focused)
+    sleep(0.6)
+    assert focused(), "the second press took the keyboard from the bar"
     x("type", "lost")
     walk("Back")
     x("key", "Return")
@@ -260,7 +284,11 @@ if __name__ == "__main__":
     # Never start an agent that is installed on this computer.
     os.environ["PATH"] = f"{HOME}:{APP.parent}/target/x11/usr/bin:/usr/bin:/bin"
     (HOME / "file.txt").write_text("text\n")
-    for command in (["init", "-qb", "main"], ["add", "file.txt"], ["commit", "-qm", "One"]):
+    for command in (
+        ["init", "-qb", "main"],
+        ["add", "file.txt"],
+        ["commit", "-qm", "One"],
+    ):
         sp.run(["git", "-C", HOME, *command], check=True, env=os.environ | WHO)
     bus = accessibility_bus()
     Atspi.init()

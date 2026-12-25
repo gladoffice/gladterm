@@ -166,7 +166,7 @@ The release has a disk image for Intel and one for Apple silicon, for macOS 11 o
 
 - **It is not signed by Apple.** The application is not notarized, so macOS blocks its first launch until you [allow it](macos.md#open-an-application-that-is-not-notarized).
 - **Install with Homebrew.** `brew install --cask gladoffice/tap/gladterm` picks the version for your processor. macOS still blocks the first launch.
-- **It is barely tested.** Automated tests ran only on GitHub's Intel Macs with macOS 15, and one person tried it on macOS 11. The Apple silicon version has never been started on a Mac.
+- **It is barely tested.** Automated tests ran only on GitHub's Macs with macOS 15, and one person tried the Intel version on macOS 11. Nobody has used the Apple silicon version by hand yet.
 - **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard). Menus and hints show shortcuts with the usual Mac symbols, such as ⇧⌘P.
 - **Some features are missing**, such as **Scroll select**, GladTerm Daily, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
 
@@ -195,7 +195,7 @@ We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-tes
 - The options of the [command line](cli.md) and the names in `--json` can still change.
 - **Scroll select** is experimental. Check the joined picture.
 - Pairing over a local network was tested only on one Linux computer, not between two devices. A Cloudflare Tunnel was not tested.
-- **macOS:** tested automatically on Intel with macOS 15 and by one person on macOS 11. The Apple silicon version has never been started. Input methods, SSH hosts, pairing and real agents were not tested. See the [limitations](macos.md#limitations).
+- **macOS:** tested automatically with macOS 15 on both CPUs and by one person on an Intel Mac with macOS 11. Input methods, SSH hosts, pairing and real agents were not tested. See the [limitations](macos.md#limitations).
 - **Windows:** Windows 10, screen readers, SSH hosts and real agents were not tested. Do not use remote hosts on a computer that others use at the same time. See the [limitations](windows.md#limitations).
 - An alias or function named `claude` or `codex` takes precedence over GladTerm's integration. Codex supports [some options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass it. Chat can then show only recent messages or the visible screen. Check the original program before you send something again.
 - Install shells and agent programs separately. The packages contain no phone app, and there is no hosted connection service. See [remote setup](remote.md).

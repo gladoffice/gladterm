@@ -20,7 +20,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run github:gladoffice/gladterm` to try GladTerm or `nix profile add github:gladoffice/gladterm` to install it. Both methods use the published Linux binaries.
 
-**On a Mac?** The release also has an early, unsigned preview for macOS 11 or later. Only macOS 11 and 15 on Intel were tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
+**On a Mac?** The release also has an early, unsigned preview for macOS 11 or later. It was tested on macOS 11 and 15 with Intel, and with Apple silicon only on GitHub's Macs. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
 
 **On Windows 11?** There is a new preview for x64 and ARM64 with an installer and a portable ZIP. It has hardly been tried on real computers. The installer is not signed, so SmartScreen warns about an unknown publisher. Follow [GladTerm on Windows](docs/windows.md) to check and open it, and read what is missing.
 

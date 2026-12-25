@@ -120,6 +120,9 @@ pub struct Conversation {
 pub struct SessionKey(u64);
 
 impl SessionKey {
+    /// Stands for the conversation that the first message will create.
+    pub const FIRST: Self = Self(0);
+
     pub fn new(id: &str) -> Self {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut hasher = DefaultHasher::new();

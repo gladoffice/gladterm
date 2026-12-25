@@ -101,6 +101,11 @@ impl Agy {
         })
     }
 
+    /// Whether the program still has no conversation, whatever its screen shows.
+    pub fn starts(group: u32) -> bool {
+        lock(group).is_none() && unused(group)
+    }
+
     /// Whether the process shows this conversation right now.
     pub fn shown_by(&self, group: u32, phase: Phase) -> bool {
         match (&self.lock, lock(group)) {

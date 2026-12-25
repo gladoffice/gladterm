@@ -987,8 +987,9 @@ impl Client {
             chat.starting = None;
         }
         // Another conversation in the same terminal has its own numbers. Nothing
-        // in it can confirm what was sent before.
-        let moved = direct && chat.state.left(state.session) && {
+        // in it can confirm what was sent before, except the message that made it.
+        let first = chat.state.session == Some(SessionKey::FIRST);
+        let moved = direct && !first && chat.state.left(state.session) && {
             chat.sent.clear();
             chat.pending = None;
             std::mem::take(&mut chat.sending)

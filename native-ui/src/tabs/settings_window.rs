@@ -292,9 +292,10 @@ impl Tabs {
                             sections: Default::default(),
                         };
                         open(&mut s, w, cx);
-                        // A pressed button can disappear with its row or page.
+                        // A pressed button can disappear with its row or page, also
+                        // while another window is active. Keys need a new place.
                         cx.on_focus_lost(w, |s, w, cx| {
-                            if s.dialog.is_none() && w.is_window_active() {
+                            if s.dialog.is_none() {
                                 w.focus(&s.focus, cx);
                             }
                         })

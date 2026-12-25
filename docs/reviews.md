@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Window colors for programs, minimum contrast, one Custom theme
+
+| | |
+|---|---|
+| Code read | The answers to color questions and the reports about dark and light (`1cc0bc92` to `4f251d9a`), Custom colors (`13ff007c`, `77ef299c`), the fixes after the last two reviews, the gray background of Graphite Gray and a transcript test. Then the fixes of this review. |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations, website CSS, ConPTY with mode 2031 and most window tests. Nothing ran on Windows or macOS for the review |
+| Findings | 1 P0, no P1, 6 P2. The P0 was reproduced with Bash outside GladTerm: a report about dark or light could be typed into a shell after a short program had turned the mode on. A damaged Custom file was replaced without a word, octants and text over pictures got wrong colors, and a theme change during a connection was lost. |
+| Outcome | All fixed in `1c77f65a` and `04198c80`. The second look found that an update of a running `ssh` hid its name. The next commit fixes that. An interactive program such as `python` can still get a report that its child asked for, and `docs/theme.md` says so. |
+
 ### 2026-12-25 · The Inbox as a window, Search as a normal window
 
 | | |

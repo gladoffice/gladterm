@@ -1,6 +1,11 @@
 //! Process details from procfs.
 use super::Identity;
-use std::{fs, os::unix::fs::MetadataExt, path::PathBuf};
+use std::{
+    ffi::OsStr,
+    fs,
+    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+    path::PathBuf,
+};
 
 /// N_TTY discards the rest of a longer line even if the application sees an
 /// apparently complete line echoed.
@@ -11,7 +16,15 @@ pub fn directory(pid: u32) -> Option<PathBuf> {
 }
 
 pub fn executable(pid: u32) -> Option<PathBuf> {
-    fs::read_link(format!("/proc/{pid}/exe")).ok()
+    fs::read_link(format!("/proc/{pid}/exe")).ok().map(replaced)
+}
+
+/// The kernel marks the path of a program that an update has replaced.
+fn replaced(path: PathBuf) -> PathBuf {
+    match path.as_os_str().as_bytes().strip_suffix(b" (deleted)") {
+        Some(path) => OsStr::from_bytes(path).into(),
+        None => path,
+    }
 }
 
 /// Every argument including the program name.

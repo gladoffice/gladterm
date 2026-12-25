@@ -10,6 +10,7 @@ from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from classic import ACCENT
 from crash import window
 from flow import CLI, ROOT, chat_active, screen, terminal_active, wait, x
 from workspace import send
@@ -86,9 +87,17 @@ def exercise(api, sid, project, provider, log):
     def raw():
         return visible(api.call("poll", id=sid, after=0, wait=0))
 
-    def rows(name):
+    def rows(*names):
         lines = log().read_text().splitlines()
-        return [row for row in map(json.loads, lines) if row["event"] == name]
+        return [row for row in map(json.loads, lines) if row["event"] in names]
+
+    def session():
+        return rows("view", "submitted")[-1]["data"]["session"]
+
+    def recorded(text):
+        # Chat can find a first message in the new conversation already.
+        messages = [row["data"] for row in rows("said", "submitted")]
+        return text in [m if isinstance(m, str) else m["text"] for m in messages]
 
     def state():
         sessions = api.call("overview")["sessions"]
@@ -120,12 +129,12 @@ def exercise(api, sid, project, provider, log):
     x("type", "colors")
     x("key", "Return")
     wait("first message", lambda: provider.prompts == ["Two\ncolors"])
-    wait("finished", lambda: len(rows("finished")) == 1)
+    wait("recorded", lambda: recorded("Two\ncolors"))
     wait("the same conversation in Terminal", lambda: "reply 1" in raw())
     wait_ready()
     copy_last_code("reply 1")
     assert state() == "ready"
-    first = rows("submitted")[-1]["data"]["session"]
+    first = session()
 
     # A message during a turn waits in the queue of OpenCode.
     x("type", "slow")
@@ -149,6 +158,8 @@ def exercise(api, sid, project, provider, log):
     assert (project / "approve.txt").read_text() == "authorized"
 
     def choose():
+        # The keys must not arrive before the question does.
+        wait("question", lambda: action(ACCENT, 490, 690))
         x("key", "Tab", "2", "Return")
 
     ask("ask", choose)
@@ -160,7 +171,7 @@ def exercise(api, sid, project, provider, log):
     x("type", "/new")
     wait("command", lambda: "/new" in raw())
     x("key", "Return")
-    wait("new view", lambda: rows("view")[-1]["data"]["session"] is None)
+    wait("new view", lambda: session() is None)
     wait("empty prompt", lambda: "Ask anything" in raw())
     x("key", "F6")
     wait("Chat", chat_active)
@@ -168,8 +179,8 @@ def exercise(api, sid, project, provider, log):
     x("type", "again")
     x("key", "Return")
     wait("message in the new conversation", lambda: provider.prompts[-1] == "again")
-    wait("recorded", lambda: rows("submitted")[-1]["data"]["text"] == "again")
-    assert rows("submitted")[-1]["data"]["session"] != first
+    wait("recorded", lambda: recorded("again"))
+    assert session() not in (None, first)
     wait("reply in Terminal", lambda: f"reply {len(provider.prompts)}" in raw())
     copy_last_code(f"reply {len(provider.prompts)}")
     screen().save(ROOT / "native-ui/target/chat-opencode-tui.png")

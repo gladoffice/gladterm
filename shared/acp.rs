@@ -32,6 +32,8 @@ pub enum Command {
     Stop {
         view: usize,
     },
+    /// The user reloaded Chat, so look for the service of OpenCode again.
+    Refresh,
     /// Without answers the question is dismissed.
     Answer {
         key: u64,
@@ -44,7 +46,12 @@ pub enum Reply {
     Accepted,
     Review(Review),
     Question(Question),
+    /// Nothing happened, and a repetition makes no sense.
     Rejected(String),
+    /// Nothing happened, because the helper had no time.
+    Busy(String),
+    /// It may have happened. Never repeat it.
+    Unknown,
 }
 
 /// Questions that the agent asks together. One answer settles them all.

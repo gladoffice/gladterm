@@ -1,5 +1,6 @@
 """Black-box PTY tests. Build target/release/gladtermd before running."""
 
+import contextlib
 import fcntl
 import json
 import os
@@ -373,6 +374,35 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
         )
         result = visible(self.wait_for("got new", exited=True))
         self.assertNotIn("old", result)
+
+    def test_the_home_screen_of_opencode_takes_a_message(self):
+        app = Path(self.path).parent / "opencode"
+        shutil.copy("/bin/bash", app)
+        self.addCleanup(app.unlink)
+        argv = [str(app), "-c", 'echo ready; read line; echo "got $line"']
+        spawned = self.rpc("spawn", argv=argv, events="opencode", cols=80, rows=8)
+        self.sid = spawned["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        frame = self.wait_for("ready")
+        with contextlib.closing(Connection(self.path)) as api:
+            key = {"id": self.sid, "instance": spawned["instance"]}
+            log = Path(self.path).parent / api.call("claim", **key)["events"] / "events.jsonl"
+            info = log.stat()
+            changed = divmod(info.st_ctime_ns, 10**9)
+            api.call(
+                "chat_input",
+                **key,
+                target=self.rpc("foreground", id=self.sid)["target"],
+                expected=frame["seq"],
+                revision={
+                    "device": info.st_dev,
+                    "inode": info.st_ino,
+                    "bytes": info.st_size,
+                    "changed": changed,
+                },
+                data=list(b"hello\n"),
+            )
+        self.wait_for("got hello", exited=True)
 
     def test_overview_keeps_last_notice_and_refreshes_other_sessions_during_chat_writes(self):
         def managed():

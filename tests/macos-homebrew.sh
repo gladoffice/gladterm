@@ -8,9 +8,11 @@ dist=$(cd "${1:?Pass the folder with both images and their checksums}" && pwd)
 cd "$(dirname "$0")/.."
 out=$(mkdir -p "${2:?Pass a folder for pictures}" && cd "$2" && pwd)
 work=$(mktemp -d /private/tmp/gb.XXXXXX)
-image=$(ls "$dist"/*-macos-x86_64.dmg)
+arch=$(uname -m)
+arch=${arch/arm64/aarch64}
+image=$(ls "$dist"/*-macos-"$arch".dmg)
 version=${image##*/gladterm-}
-version=${version%-macos-x86_64.dmg}
+version=${version%-macos-"$arch".dmg}
 next=99.0.0-beta.1
 failed=0
 app=/Applications/GladTerm.app

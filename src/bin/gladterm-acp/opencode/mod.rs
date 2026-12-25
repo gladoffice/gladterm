@@ -26,12 +26,17 @@ use std::{
     process::{ExitCode, Stdio},
     time::Duration,
 };
-use tokio::{process::Command, time::timeout};
+use tokio::{
+    process::Command,
+    time::{sleep, timeout},
+};
 
 const PLUGIN: &str = include_str!("plugin.js");
-/// The terminal stays empty until the service runs, but not longer than this.
-/// Later the observer finds the service on its own.
-const START: Duration = Duration::from_secs(6);
+/// The TUI needs the service too, and a cold start took 13 seconds on a busy
+/// computer. Without a service in this time OpenCode runs without Chat.
+const START: Duration = Duration::from_secs(30);
+/// After this the terminal says why it is empty.
+const QUIET: Duration = Duration::from_secs(3);
 /// The interface that we know. Only a new major version may change it.
 const MAJOR: &str = "2.";
 
@@ -62,6 +67,8 @@ struct Registration {
     version: String,
     url: String,
     password: String,
+    #[cfg(target_os = "macos")]
+    pid: libc::pid_t,
 }
 
 /// Find the running service. The file holds the password, so it must be ours
@@ -86,6 +93,12 @@ fn registered(folders: &Folders) -> Result<Service> {
     if !found.version.starts_with(MAJOR) {
         return Err(http::Strange.into());
     }
+    // Linux knows who listens. Here at least the process must be there and ours.
+    #[cfg(target_os = "macos")]
+    // SAFETY: signal 0 only checks the process.
+    if found.pid <= 0 || unsafe { libc::kill(found.pid, 0) } != 0 {
+        return Err(NO_SERVICE.into());
+    }
     Service::new(&found.url, &found.password).ok_or_else(|| NO_SERVICE.into())
 }
 
@@ -94,14 +107,14 @@ struct Info {
     version: String,
 }
 
-/// The running service, if it is one that we know.
-async fn connect(folders: &Folders) -> Result<Service> {
+/// The running service and its version, if it is one that we know.
+async fn connect(folders: &Folders) -> Result<(Service, String)> {
     let service = registered(folders)?;
     let info: Info = service.get("/api/info").await?;
     if !info.version.starts_with(MAJOR) {
         return Err(http::Strange.into());
     }
-    Ok(service)
+    Ok((service, info.version))
 }
 
 fn opencode(program: &Path) -> Command {
@@ -111,33 +124,38 @@ fn opencode(program: &Path) -> Command {
     cmd
 }
 
-/// Start the service before the TUI does, so that it does not get our variable.
-/// `false` means that we do not know this version.
-async fn start_service(program: PathBuf) -> bool {
+/// Make sure that a service runs which the TUI keeps. A service that the TUI
+/// starts, also in place of one with another version, would inherit our variable
+/// and pass it on to all windows.
+async fn serve(folders: &Folders, program: &Path) -> std::result::Result<(), &'static str> {
     let quiet = |args: &[&str]| {
-        let mut cmd = opencode(&program);
+        let mut cmd = opencode(program);
         cmd.args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);
         cmd
     };
-    let Ok(version) = quiet(&["--version"]).output().await else {
-        return true;
-    };
+    let output = quiet(&["--version"]).output().await;
+    let output = output.map_err(|_| NO_SERVICE)?.stdout;
+    let version = String::from_utf8_lossy(&output);
+    let version = version.trim().trim_start_matches("opencode").trim_start();
+    let version = version.trim_start_matches('v');
     // To version 1 "service" would be the name of a folder.
-    let version = String::from_utf8_lossy(&version.stdout);
-    let number = version.trim().trim_start_matches("opencode").trim_start();
-    if !number.trim_start_matches('v').starts_with(MAJOR) {
-        return false;
+    if !version.starts_with(MAJOR) {
+        return Err(observer::STRANGE);
     }
-    // The service can keep these open, so nobody may wait for their end. If
-    // this fails, the TUI starts the service itself or tells the user why not.
-    let _ = quiet(&["service", "start"])
-        .stdout(Stdio::null())
-        .status()
-        .await;
-    true
+    let same = async || {
+        let service = connect(folders).await;
+        service.is_ok_and(|(_, running)| running == version)
+    };
+    if same().await {
+        return Ok(());
+    }
+    // The service can keep these open, so nobody may wait for their end.
+    let mut start = quiet(&["service", "start"]);
+    let _ = start.stdout(Stdio::null()).status().await;
+    same().await.then_some(()).ok_or(NO_SERVICE)
 }
 
 /// An observer, and the variable that loads the plugin in a folder of this
@@ -161,15 +179,14 @@ async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Observe
     if !folders.ready() {
         return Err(NO_PLUGINS.into());
     }
-    let known = async {
-        // On a slow computer the start goes on while the TUI already runs.
-        connect(&folders).await.is_ok()
-            || tokio::spawn(start_service(program.to_owned()))
-                .await
-                .unwrap_or(true)
+    let notice = async {
+        sleep(QUIET).await;
+        eprintln!("Waiting for the OpenCode service…");
+        std::future::pending().await
     };
-    if timeout(START, known).await == Ok(false) {
-        return Err(observer::STRANGE.into());
+    tokio::select! {
+        running = timeout(START, serve(&folders, program)) => running.map_err(|_| NO_SERVICE)??,
+        () = notice => {}
     }
     let plugin = dir.join("opencode");
     let files = fs::create_dir(&plugin).and_then(|()| fs::write(plugin.join("tui.js"), PLUGIN));

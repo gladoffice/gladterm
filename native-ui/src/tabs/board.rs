@@ -765,7 +765,46 @@ impl Tabs {
                 json!({"id":alert.number, "session":session, "status":alert.state})
             });
         }
+        let new = board.feed.alerts.iter().filter(|a| a.number > last);
+        let numbers: Vec<_> = new.map(|a| a.number).collect();
+        if !numbers.is_empty() {
+            Self::ask_about(board.path.clone(), numbers, cx);
+        }
         self.sync_read(cx);
+    }
+
+    /// Ask a service once for the names and current folders of the sessions in
+    /// new entries. After its end a session keeps the folder that was known.
+    fn ask_about(path: String, numbers: Vec<u64>, cx: &mut Context<Self>) {
+        // Like the watch, this must not keep an SSH tunnel alive.
+        cx.spawn(async move |this, cx| {
+            let socket = path.clone();
+            let list = cx.background_spawn(async move { wire::SessionList::named(&socket).await });
+            let Ok(list) = list.await else { return };
+            let _ = this.update(cx, |tabs, cx| {
+                let mut pages = tabs.pages.iter().map(|(_, page)| &page.read(cx).route);
+                if let Some(route) = pages.find(|route| route.path() == path).cloned() {
+                    tabs.note_sessions(&route, &list, cx);
+                }
+                let messages = tabs.messages.list.iter_mut();
+                let messages = messages.filter_map(|m| Some((m.number, m.about.as_mut()?)));
+                let alerts = tabs.board.iter_mut().flat_map(|b| &mut b.feed.alerts);
+                let alerts = alerts.map(|a| (a.number, &mut a.about));
+                for (number, about) in messages.chain(alerts) {
+                    if numbers.contains(&number)
+                        && about.instance == list.instance
+                        && let Some(entry) = list.index_of(about.number).map(|i| &list.entries[i])
+                    {
+                        about.name.clone_from(&entry.name);
+                        if entry.current.is_some() {
+                            about.path.clone_from(&entry.current);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The local terminal in a pane, as service and session.
@@ -865,6 +904,12 @@ impl Tabs {
             let title = format!("{} · {}", message.origin(), message.title);
             let text = message.text.clone().unwrap_or_default();
             show_in_system(format!("{TAG}{number}"), title, text, cx);
+        }
+        if let Some(about) = &message.about {
+            let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
+            let page = pages.find(|page| page.view.instance == about.instance);
+            let path = page.map_or(self.primary.path(), |page| page.route.path());
+            Self::ask_about(path.into(), vec![number], cx);
         }
         self.messages.list.push_front(message);
         if self.messages.list.len() > KEPT

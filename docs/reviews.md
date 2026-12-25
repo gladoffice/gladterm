@@ -26,6 +26,26 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Package jobs for two Macs, window tests and small commits
+
+| | |
+|---|---|
+| Code read | The commits between the previous entry and `752f1d04` that no other entry names: the macOS package jobs and their way into a release, the name of a replaced program (`90916e5f`), the pointer on small tabs, the corrected window tests, the demo and two documentation commits |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Attestation, publishing, Homebrew and notarization were only read, since no tag has run them with this layout. About 25 of the 41 languages of the one new text |
+| Findings | No P0 or P1, 7 P2: a short time limit for notarization, an upgrade test from dev.7 instead of dev.8, no test for the replaced program, one weaker window test, a Swedish text and a sentence of the guide |
+| Outcome | Six fixed in `d6dbc747`. A window test of an older package run by its number stays impossible until those packages expire |
+
+### 2026-12-25 · Lines, blocks and symbols that the grid draws itself
+
+| | |
+|---|---|
+| Code read | `8fcef40c` to `51ae1265`, then the fixes in `3896d9b2` |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Shaders of macOS and Windows. The reviewer opened no window, the author's window test ran separately on Linux |
+| Findings | No P0, 1 P1, 5 P2. Dots of Braille differed between neighbors at some font sizes with fractional scaling. Three thin blocks vanished in the smallest cells, and half-strength triangles were too dark. The shapes of all 1,090 symbols and their arithmetic were checked with a program |
+| Outcome | All fixed in `3896d9b2`, and the second look confirmed each fix |
+
 ### 2026-12-25 · Window colors for programs, minimum contrast, one Custom theme
 
 | | |

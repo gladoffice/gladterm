@@ -102,6 +102,7 @@ fn page_name(page: settings_window::Page) -> Page {
         From::Plugins => Page::Plugins,
         From::Keys => Page::Keys,
         From::Terminal => Page::Terminal,
+        From::Notifications => Page::Notifications,
         From::Search => Page::Search,
         From::Tools => Page::Tools,
         From::Permissions => Page::Permissions,
@@ -175,6 +176,7 @@ impl Saved {
             | Control::AgentManage => ("choice", names(&Rule::ALL)),
             Control::CloseTab | Control::CloseWindow => ("choice", names(&ClosePolicy::ALL)),
             Control::ScreenshotFolder => ("folder", vec![]),
+            Control::NotificationSound => ("sound", vec![]),
             _ => match self.defaults[entry.key] {
                 Value::Bool(_) => ("boolean", names_of_bool()),
                 Value::Number(_) => ("integer", vec![]),
@@ -229,6 +231,10 @@ fn describe(spec: &Field, kind: &str) -> String {
         ("font", _) => " See gladterm settings fonts.".into(),
         ("fonts", _) => " Up to two names with a comma, empty for automatic.".into(),
         ("folder", _) => " Empty is GladTerm in Pictures.".into(),
+        ("sound", _) => {
+            let names: Vec<_> = crate::sound::names().collect();
+            format!(" {} or the absolute path of a WAV file.", names.join(", "))
+        }
         _ => String::new(),
     };
     format!("{}{more}", spec.description)
@@ -279,6 +285,18 @@ fn value(setting: &Setting, text: &str) -> Result<Value, Failure> {
         "folder" => {
             if !text.is_empty() && !(Path::new(text).is_absolute() && Path::new(text).is_dir()) {
                 return wrong("the absolute path of an existing folder".into());
+            }
+            text.into()
+        }
+        "sound" => {
+            if !crate::sound::names().any(|name| name == text)
+                && !(Path::new(text).is_absolute() && Path::new(text).is_file())
+            {
+                let names: Vec<_> = crate::sound::names().collect();
+                return wrong(format!(
+                    "{} or the absolute path of an existing file",
+                    names.join(", ")
+                ));
             }
             text.into()
         }
@@ -938,6 +956,7 @@ mod tests {
         assert_eq!(read("font_fallbacks", "A, B").unwrap(), json!(["A", "B"]));
         assert_eq!(read("font_fallbacks", "").unwrap(), json!(["", ""]));
         assert_eq!(read("cjk", "jp").unwrap(), json!("jp"));
+        assert_eq!(read("notification_sound", "off").unwrap(), json!("off"));
         for (name, text) in [
             ("font_size", "9"),
             ("font_size", "300"),
@@ -946,6 +965,7 @@ mod tests {
             ("terminal_theme", "none"),
             ("cursor_shape", "round"),
             ("screenshot_folder", "Pictures"),
+            ("notification_sound", "chime.wav"),
         ] {
             assert!(read(name, text).is_err(), "{name}={text}");
         }

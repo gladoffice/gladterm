@@ -6,6 +6,7 @@ mod kept;
 pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
+use crate::sound;
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
@@ -315,6 +316,12 @@ pub struct Preferences {
     /// Read by the launcher of a new Bash or Zsh, not by the desktop.
     pub shell_marks: bool,
     pub wheel_lines: u8,
+    /// Popups only. The Notifications window collects them in any case.
+    pub popup_notifications: bool,
+    /// See `sound::Source::named`.
+    pub notification_sound: String,
+    /// Linux docks count what the desktop keeps in its list.
+    pub notification_badge: bool,
     pub screenshot_folder: String,
     pub check_updates: bool,
     // The service reads these too, see `gladterm_control::permission::Policy`.
@@ -422,6 +429,9 @@ impl Default for Preferences {
             program_copy: true,
             shell_marks: true,
             wheel_lines: 3,
+            popup_notifications: true,
+            notification_sound: sound::OFF.into(),
+            notification_badge: true,
             screenshot_folder: String::new(),
             check_updates: true,
             agent_layout: policy.layout,
@@ -582,6 +592,11 @@ impl Preferences {
         ensure!(
             (10..=32).contains(&self.editor_size),
             tr("Choose an editor font size from 10 to 32 px.")
+        );
+        ensure!(
+            self.notification_sound == sound::OFF
+                || sound::Source::named(&self.notification_sound).is_some(),
+            tr("Choose a built-in sound or the absolute path of a sound file.")
         );
         Ok(())
     }

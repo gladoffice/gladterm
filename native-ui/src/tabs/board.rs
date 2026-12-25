@@ -6,14 +6,15 @@ use super::{
     launcher::terminal,
     session_line::About,
     session_name,
-    titles::Mark,
+    titles::{Mark, shown_path},
 };
 use crate::{
     Handoff,
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
     platform::notification,
-    theme::{Color, UiColors},
+    sound,
+    theme::{Color, Preferences, UiColors},
     wire,
 };
 use gladterm_control::{
@@ -52,15 +53,23 @@ impl ReadAlerts {
             .any(|(i, id, event)| *id == alert.id && *event == alert.event && i == instance)
     }
 
-    fn add(&mut self, instance: &str, alert: &Alert) {
-        if !self.contains(instance, alert) {
+    /// Returns whether it is new.
+    fn add(&mut self, instance: &str, alert: &Alert) -> bool {
+        let new = !self.contains(instance, alert);
+        if new {
             self.0.push_back((instance.into(), alert.id, alert.event));
         }
         if self.0.len() > 4 * KEPT {
             self.0.pop_front();
         }
+        new
     }
 }
+
+/// Alerts that any window has announced. The others collect the same ones.
+#[derive(Default)]
+struct Announced(ReadAlerts);
+impl gpui::Global for Announced {}
 
 /// The offset of the notice of the service with the state shown for it, or
 /// nothing for the end of the program.
@@ -120,6 +129,11 @@ pub(super) struct Messages {
     /// When which session sent something in the last minute.
     recent: VecDeque<(Option<u64>, Instant)>,
     muted: HashSet<(String, u64)>,
+    /// Sessions whose alert this window shows on the desktop, as service and
+    /// session.
+    popups: Vec<(String, u64)>,
+    /// The desktop shows how many alerts arrived together.
+    group: bool,
 }
 
 impl Messages {
@@ -161,6 +175,8 @@ struct Alert {
     title: String,
     about: About,
     state: State,
+    /// Whether an agent ran in the session.
+    agent: bool,
     read: bool,
 }
 
@@ -267,6 +283,7 @@ impl Activity {
                 title: label(entry).to_owned(),
                 about: About::of(entry),
                 state: event.map_or(State::Exited, |(_, state)| state),
+                agent: entry.agent.is_some() || previous.is_some_and(|s| s.agent.is_some()),
                 read: false,
             });
             self.alerts.truncate(KEPT);
@@ -316,6 +333,15 @@ pub(super) fn status_label(state: State) -> &'static str {
         Unavailable => "Check adapter",
         Interrupted => "Interrupted",
     })
+}
+
+/// What happened in the session of an alert.
+pub(super) fn alert_label(state: State) -> &'static str {
+    match state {
+        State::Unknown => tr("Message"),
+        State::Approval => tr("Approval requested"),
+        _ => status_label(state),
+    }
 }
 
 pub(crate) fn status(state: State, ui: UiColors) -> (&'static str, u32) {
@@ -507,8 +533,10 @@ impl Tabs {
                 let refresh = list.is_some_and(|list| list_changed(list, &data));
                 let recovered = board.error.take().is_some();
                 let last = board.feed.alerts.front().map_or(0, |a| a.number);
+                // What waited before this window opened is no news.
+                let news = board.feed.snapshot.is_some();
                 let changed = board.feed.accept(data) || recovered;
-                self.report_alerts(last, cx);
+                self.report_alerts(last, news, cx);
                 self.read_visible(cx);
                 let changed = self.sync_activity(cx) || changed;
                 named = self.sync_agents(cx);
@@ -610,6 +638,7 @@ impl Tabs {
             }
         }
         if !read.is_empty() {
+            self.withdraw_popups(cx);
             self.changed("notification.read", || json!({"ids":read}));
             cx.notify();
         }
@@ -740,8 +769,8 @@ impl Tabs {
     }
 
     /// Tell listeners about alerts that are newer than `last`. Those of muted
-    /// sessions do not count as unread.
-    fn report_alerts(&mut self, last: u64, cx: &mut Context<Self>) {
+    /// sessions do not count as unread. The user hears of `news`.
+    fn report_alerts(&mut self, last: u64, news: bool, cx: &mut Context<Self>) {
         let Some(mut board) = self.board.take() else {
             return;
         };
@@ -768,20 +797,30 @@ impl Tabs {
         let new = board.feed.alerts.iter().filter(|a| a.number > last);
         let numbers: Vec<_> = new.map(|a| a.number).collect();
         if !numbers.is_empty() {
-            Self::ask_about(board.path.clone(), numbers, cx);
+            Self::ask_about(board.path.clone(), numbers, news, cx);
         }
         self.sync_read(cx);
+        self.withdraw_popups(cx);
     }
 
     /// Ask a service once for the names and current folders of the sessions in
     /// new entries. After its end a session keeps the folder that was known.
-    fn ask_about(path: String, numbers: Vec<u64>, cx: &mut Context<Self>) {
+    /// With that, `news` can go to the desktop.
+    fn ask_about(path: String, numbers: Vec<u64>, news: bool, cx: &mut Context<Self>) {
         // Like the watch, this must not keep an SSH tunnel alive.
         cx.spawn(async move |this, cx| {
             let socket = path.clone();
             let list = cx.background_spawn(async move { wire::SessionList::named(&socket).await });
-            let Ok(list) = list.await else { return };
+            let list = list.await;
+            // Before this window is in the middle of an update.
+            let seen = cx.update(|cx| if news { seen_sessions(cx) } else { vec![] });
             let _ = this.update(cx, |tabs, cx| {
+                let Ok(list) = list else {
+                    if news {
+                        tabs.announce(&numbers, None, &seen, cx);
+                    }
+                    return;
+                };
                 let mut pages = tabs.pages.iter().map(|(_, page)| &page.read(cx).route);
                 if let Some(route) = pages.find(|route| route.path() == path).cloned() {
                     tabs.note_sessions(&route, &list, cx);
@@ -801,10 +840,105 @@ impl Tabs {
                         }
                     }
                 }
+                if news {
+                    tabs.announce(&numbers, Some(&list), &seen, cx);
+                }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// Tell the user about alerts with a sound, and on the desktop while another
+    /// program is in front. Nobody needs a hint about a terminal in `seen`.
+    fn announce(
+        &mut self,
+        numbers: &[u64],
+        list: Option<&wire::SessionList>,
+        seen: &[(String, u64)],
+        cx: &mut Context<Self>,
+    ) {
+        /// More than these become one.
+        const SINGLE: usize = 3;
+        let popups = cx.global::<Preferences>().popup_notifications;
+        let Some(board) = &self.board else { return };
+        if !popups && !sound::is_on(cx) {
+            return;
+        }
+        let instance = &board.instance;
+        let failed = |id| {
+            let entry = list.and_then(|list| Some(&list.entries[list.index_of(id)?]));
+            let exit = entry.and_then(|entry| entry.exit.as_deref());
+            exit.is_some_and(|exit| exit != "exit status: 0")
+        };
+        let mut new = Vec::new();
+        for alert in board.feed.alerts.iter().rev() {
+            if alert.read
+                || !numbers.contains(&alert.number)
+                || seen.iter().any(|(i, id)| *id == alert.id && i == instance)
+                // Closing a shell is no news.
+                || alert.event.is_none() && !alert.agent && !failed(alert.id)
+            {
+                continue;
+            }
+            if cx.default_global::<Announced>().0.add(instance, alert) {
+                let about = &alert.about;
+                let number = about.number.to_string();
+                let name = about.name.as_ref().unwrap_or(&number);
+                let title = format!("{} · {name}", about.program);
+                let mut text = alert_label(alert.state).to_owned();
+                if let Some(path) = &about.path {
+                    text = format!("{text} · {}", shown_path(path, about.local));
+                }
+                new.push((alert.id, title, text));
+            }
+        }
+        if new.is_empty() {
+            return;
+        }
+        let instance = instance.clone();
+        sound::ring(cx);
+        if !popups || cx.active_window().is_some() {
+            return;
+        }
+        if new.len() > SINGLE {
+            // The entry that an older popup shows is gone.
+            self.messages.popups.retain(|(i, id)| {
+                let old = *i == instance && new.iter().any(|(new, ..)| new == id);
+                if old {
+                    notification::withdraw(&session_tag(i, *id), cx);
+                }
+                !old
+            });
+            self.messages.group = true;
+            let title = msg("{} new notifications", &[&new.len()]);
+            return show_in_system(GROUP.into(), title, String::new(), cx);
+        }
+        for (id, title, text) in new {
+            show_in_system(session_tag(&instance, id), title, text, cx);
+            let popup = (instance.clone(), id);
+            if !self.messages.popups.contains(&popup) {
+                self.messages.popups.push(popup);
+            }
+        }
+    }
+
+    /// Take back from the desktop what is read or gone, and the number of new
+    /// alerts once the user is here.
+    pub(super) fn withdraw_popups(&mut self, cx: &mut App) {
+        if self.messages.group && (self.focused || self.unread_notifications() == 0) {
+            self.messages.group = false;
+            notification::withdraw(GROUP, cx);
+        }
+        let Some(board) = &self.board else { return };
+        self.messages.popups.retain(|(instance, id)| {
+            let mut alerts = board.feed.alerts.iter();
+            let keep = *instance != board.instance || alerts.any(|a| a.id == *id && !a.read);
+            if !keep {
+                notification::withdraw(&session_tag(instance, *id), cx);
+            }
+            keep
+        });
     }
 
     /// The local terminal in a pane, as service and session.
@@ -861,13 +995,7 @@ impl Tabs {
                 "Too many notifications. Wait {seconds} seconds and combine them."
             ));
         }
-        let muted = from.session.is_some_and(|session| {
-            let sender = self.pages.iter().find_map(|(key, _)| {
-                self.local_terminal(*key, cx)
-                    .filter(|(_, id)| *id == session)
-            });
-            sender.is_some_and(|terminal| self.messages.muted.contains(&terminal))
-        });
+        let muted = from.session.is_some_and(|id| self.is_muted(id, cx));
         let number = next_number();
         let mut message = Message {
             number,
@@ -892,8 +1020,14 @@ impl Tabs {
                 "from":message.from.session, "urgency":urgency, "text":text,
             })
         });
-        let shown = !muted && self.show_notification(&message, cx);
-        let system = !muted
+        // Like the desktop, the sound leaves out what matters little.
+        let looking = w.is_window_active() && self.pane_visible(pane);
+        if !muted && !looking && urgency != Urgency::Low {
+            sound::ring(cx);
+        }
+        let popup = !muted && cx.global::<Preferences>().popup_notifications;
+        let shown = popup && self.show_notification(&message, cx);
+        let system = popup
             && match urgency {
                 Urgency::Low => false,
                 Urgency::Normal => !w.is_window_active(),
@@ -909,7 +1043,7 @@ impl Tabs {
             let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
             let page = pages.find(|page| page.view.instance == about.instance);
             let path = page.map_or(self.primary.path(), |page| page.route.path());
-            Self::ask_about(path.into(), vec![number], cx);
+            Self::ask_about(path.into(), vec![number], false, cx);
         }
         self.messages.list.push_front(message);
         if self.messages.list.len() > KEPT
@@ -972,6 +1106,7 @@ impl Tabs {
             }
         }
         if !changed.is_empty() {
+            self.withdraw_popups(cx);
             self.changed("notification.read", || json!({"ids":changed}));
         }
         changed
@@ -981,6 +1116,12 @@ impl Tabs {
     pub(super) fn withdraw_messages(&mut self, cx: &mut App) {
         for message in &mut self.messages.list {
             message.withdraw(cx);
+        }
+        for (instance, id) in self.messages.popups.drain(..) {
+            notification::withdraw(&session_tag(&instance, id), cx);
+        }
+        if std::mem::take(&mut self.messages.group) {
+            notification::withdraw(GROUP, cx);
         }
     }
 
@@ -1073,6 +1214,15 @@ impl Tabs {
         true
     }
 
+    /// Whether the user muted this local session.
+    pub(super) fn is_muted(&self, session: u64, cx: &App) -> bool {
+        let sender = self.pages.iter().find_map(|(key, _)| {
+            self.local_terminal(*key, cx)
+                .filter(|(_, id)| *id == session)
+        });
+        sender.is_some_and(|terminal| self.messages.muted.contains(&terminal))
+    }
+
     pub(super) fn muted(&self) -> Vec<u64> {
         let mut muted: Vec<_> = self.messages.muted.iter().map(|(_, id)| *id).collect();
         muted.sort_unstable();
@@ -1159,6 +1309,27 @@ impl Tabs {
 }
 
 const TAG: &str = "gladterm-message-";
+const SESSION: &str = "gladterm-session-";
+/// The number of alerts that arrived together.
+const GROUP: &str = "gladterm-group";
+
+/// A newer alert of the session takes the place of the older one.
+fn session_tag(instance: &str, id: u64) -> String {
+    format!("{SESSION}{id}-{instance}")
+}
+
+/// The sessions on screen in the active window, as service and session.
+fn seen_sessions(cx: &App) -> Vec<(String, u64)> {
+    let windows = cx.windows().into_iter();
+    let windows = windows.filter_map(|window| window.downcast::<Tabs>());
+    let active = windows
+        .filter_map(|window| window.read(cx).ok())
+        .find(|tabs| tabs.focused);
+    let Some(tabs) = active else { return vec![] };
+    let pages = tabs.pages.iter().filter(|(key, _)| tabs.pane_visible(*key));
+    let views = pages.map(|(_, page)| &page.read(cx).view);
+    views.map(|view| (view.instance.clone(), view.id)).collect()
+}
 
 /// Show something on the desktop. A click opens the message with this tag.
 pub(super) fn show_in_system(tag: String, title: String, body: String, cx: &mut App) {
@@ -1168,10 +1339,20 @@ pub(super) fn show_in_system(tag: String, title: String, body: String, cx: &mut 
         body: body.into(),
         actions: vec![],
     };
-    notification::show(notification, open_from_system, cx);
+    let badge = cx.global::<Preferences>().notification_badge;
+    notification::show(notification, badge, open_from_system, cx);
 }
 
 fn open_from_system(tag: &str, cx: &mut App) {
+    if tag == GROUP {
+        return open_group(cx);
+    }
+    if let Some((id, instance)) = tag.strip_prefix(SESSION).and_then(|t| t.split_once('-')) {
+        if let Ok(id) = id.parse() {
+            open_session(instance, id, cx);
+        }
+        return;
+    }
     let Some(number) = tag.strip_prefix(TAG).and_then(|n| n.parse().ok()) else {
         return;
     };
@@ -1189,6 +1370,38 @@ fn open_from_system(tag: &str, cx: &mut App) {
         if matches!(found, Ok(true)) {
             break;
         }
+    }
+}
+
+/// Go to the session of an alert in the window that has its terminal, or in one
+/// that can open it.
+fn open_session(instance: &str, id: u64, cx: &mut App) {
+    let windows = cx.windows().into_iter();
+    let windows = windows.filter_map(|window| window.downcast::<Tabs>());
+    let found = windows.filter_map(|window| {
+        let tabs = window.read(cx).ok()?;
+        let board = tabs.board.as_ref().filter(|b| b.instance == instance)?;
+        let number = board.feed.alerts.iter().find(|a| a.id == id)?.number;
+        let has_it = tabs.pages.iter().any(|(_, page)| {
+            let view = &page.read(cx).view;
+            view.id == id && view.instance == instance
+        });
+        Some((has_it, window, number))
+    });
+    if let Some((_, window, number)) = found.max_by_key(|(has_it, ..)| *has_it) {
+        let _ = window.update(cx, |tabs, w, cx| tabs.jump(number, w, cx));
+    }
+}
+
+/// Show the list of the window that announced several alerts.
+fn open_group(cx: &mut App) {
+    let windows = cx.windows().into_iter();
+    let mut windows = windows.filter_map(|window| window.downcast::<Tabs>());
+    if let Some(window) = windows.find(|w| w.read(cx).is_ok_and(|tabs| tabs.messages.group)) {
+        let _ = window.update(cx, |tabs, w, cx| {
+            drop(tabs.open_notifications(true, w, cx));
+            tabs.messages.group = false;
+        });
     }
 }
 

@@ -391,7 +391,7 @@ def settings():
         box = find(Atspi.Role.CHECK_BOX)
         return box and focused(box)
 
-    x("key", "ctrl+0")
+    x("key", "ctrl+0", "ctrl+Tab")
     wait("Tools", lambda: find(Atspi.Role.BUTTON, "Choose folder…"))
     press("Tab", "Choose folder…")
     x("key", "ctrl+8")
@@ -399,7 +399,7 @@ def settings():
     x("key", "Tab")
     wait("focus on a check box", check_box)
     # The next pages have no list of their controls.
-    x("key", "ctrl+9")
+    x("key", "ctrl+0")
     wait("Search", lambda: find(Atspi.Role.BUTTON, "Add folder…"))
     press("Tab", "Refresh")
     x("key", "Tab")

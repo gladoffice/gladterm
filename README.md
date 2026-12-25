@@ -64,7 +64,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts, with [several keys for one action](docs/guide/configuration.md#keyboard-shortcuts) if you like, or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Notifications, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Shift+N | Open a new window with a shell in the folder of the last active terminal. In Files, it creates a folder. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |

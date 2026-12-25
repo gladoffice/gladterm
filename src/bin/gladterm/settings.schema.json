@@ -572,6 +572,24 @@
       "description": "When End sessions is the default, ask first if a program may still be running.",
       "default": true
     },
+    "popup_notifications": {
+      "type": "boolean",
+      "title": "Pop-up notifications",
+      "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The Notifications window collects them either way.",
+      "default": true
+    },
+    "notification_sound": {
+      "type": "string",
+      "title": "Sound",
+      "description": "Play a sound when a notification arrives. Several at once play it once. Muted sessions and the terminal in front of you stay silent. off, chime, drop, glass, marimba, pluck or the absolute path of a WAV file.",
+      "default": "off"
+    },
+    "notification_badge": {
+      "type": "boolean",
+      "title": "Count on the app icon",
+      "description": "Docks such as that of Ubuntu count the notifications in the notification list of the desktop. When this is off, notifications leave that list as soon as their popup closes.",
+      "default": true
+    },
     "screenshot_folder": {
       "type": "string",
       "title": "Screenshot folder",

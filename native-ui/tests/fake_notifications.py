@@ -28,6 +28,7 @@ class Notifications(dbus.service.Object):
     def Notify(self, app, replaces, icon, title, body, actions, hints, timeout):
         self.last += 1
         shown = {"id": self.last, "title": title, "body": body}
+        shown["transient"] = bool(hints.get("transient", False))
         print(json.dumps(shown), flush=True)
         click = self.folder / "click"
         if click.exists():

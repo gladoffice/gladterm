@@ -16,7 +16,8 @@ const PATH: &str = "/org/freedesktop/Notifications";
 const DEFAULT: &str = "default";
 
 enum Order {
-    Show(SystemNotification),
+    /// And whether it stays in the list of the desktop after its popup.
+    Show(SystemNotification, bool),
     Withdraw(SharedString),
     /// Withdraw all. The sender drops when that is done.
     End(Sender<()>),
@@ -26,8 +27,14 @@ struct Desktop(Sender<Order>);
 impl Global for Desktop {}
 
 /// `opened` gets the tag of a notification that the user clicks. The first call
-/// decides which function that is.
-pub fn show(notification: SystemNotification, opened: fn(&str, &mut App), cx: &mut App) {
+/// decides which function that is. Docks count what stays in the list of the
+/// desktop, so without `badge` nothing does.
+pub fn show(
+    notification: SystemNotification,
+    badge: bool,
+    opened: fn(&str, &mut App),
+    cx: &mut App,
+) {
     if !cx.has_global::<Desktop>() {
         let (sender, orders) = async_channel::unbounded();
         let (clicks, clicked) = async_channel::unbounded::<SharedString>();
@@ -48,7 +55,7 @@ pub fn show(notification: SystemNotification, opened: fn(&str, &mut App), cx: &m
         .detach();
         cx.set_global(Desktop(sender));
     }
-    order(Order::Show(notification), cx);
+    order(Order::Show(notification, badge), cx);
 }
 
 pub fn withdraw(tag: &str, cx: &mut App) {
@@ -64,7 +71,7 @@ fn order(order: Order, cx: &App) {
 /// Show a message of `gladterm` that nobody would see otherwise.
 pub async fn notify(message: &str) -> zbus::Result<()> {
     let bus = Connection::session().await?;
-    let body = body("GladTerm", "gladterm", "GladTerm", message, &[]);
+    let body = body("GladTerm", "gladterm", "GladTerm", message, &[], true);
     bus.call_method(Some(NAME), PATH, Some(NAME), "Notify", &body)
         .await?;
     Ok(())
@@ -76,13 +83,17 @@ fn body<'a>(
     title: &'a str,
     text: &str,
     actions: &'a [&'a str],
+    keep: bool,
 ) -> impl serde::Serialize + DynamicType + use<'a> {
     // Most desktops read the text as markup, including links.
     let text = text
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
-    let hints = HashMap::<&str, Value>::new();
+    let mut hints = HashMap::<&str, Value>::new();
+    if !keep {
+        hints.insert("transient", true.into());
+    }
     (app, 0_u32, icon, title, text, actions, hints, -1_i32)
 }
 
@@ -90,8 +101,8 @@ fn body<'a>(
 /// connection was lost.
 async fn serve(orders: Receiver<Order>, clicks: Sender<SharedString>) {
     while let Ok(order) = orders.recv().await {
-        if let Order::Show(first) = order
-            && let Err(e) = follow(first, &orders, &clicks).await
+        if let Order::Show(..) = order
+            && let Err(e) = follow(order, &orders, &clicks).await
         {
             eprintln!("Desktop notifications unavailable. {e}");
         }
@@ -104,7 +115,7 @@ enum Next {
 }
 
 async fn follow(
-    first: SystemNotification,
+    first: Order,
     orders: &Receiver<Order>,
     clicks: &Sender<SharedString>,
 ) -> zbus::Result<()> {
@@ -125,15 +136,19 @@ async fn follow(
     let app = app.file_name().unwrap_or_default().to_string_lossy();
     let mut notices = Notices::default();
     let mut ending = None;
-    let mut next = Next::Order(Order::Show(first));
+    let mut next = Next::Order(first);
     loop {
         match next {
-            Next::Order(Order::Show(notice)) => {
+            Next::Order(Order::Show(notice, keep)) => {
+                // The new one takes the place of the old one with its tag.
+                if let Some(place) = notices.withdraw(&notice.tag) {
+                    close(&bus, place).await?;
+                }
                 let actions = [DEFAULT, DEFAULT];
                 let call = Message::method_call(PATH, "Notify")?
                     .destination(NAME)?
                     .interface(NAME)?
-                    .build(&body(&app, "", &notice.title, &notice.body, &actions))?;
+                    .build(&body(&app, "", &notice.title, &notice.body, &actions, keep))?;
                 notices.asked(notice.tag, call.primary_header().serial_num());
                 bus.send(&call).await?;
             }

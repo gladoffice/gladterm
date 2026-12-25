@@ -1,9 +1,30 @@
-"""Notifications that a program sends with OSC 99, and the replies it gets."""
+"""Notifications that a program sends with OSC 99, and the replies it gets.
 
+Then what goes to the desktop, and the three options in Settings."""
+
+import json
 import os
+import subprocess as sp
 
-from cli import HOME, main
-from flow import capture, notifications_window, return_to_main, wait, x
+from cli import HOME, USAGE, main
+from cli_notification import DESKTOP, SHOWN, WITHDRAWN, desktop, nothing_shown
+from flow import (
+    ROOT,
+    capture,
+    notifications_window,
+    return_to_main,
+    settings_window,
+    wait,
+    x,
+)
+
+SETTINGS = HOME / ".config/gladterm/settings.json"
+PLAYED = HOME / "played"
+# Notes the size of what it plays, and refuses what is no WAV file.
+PLAYER = f"""#!/bin/bash
+wc -c < "$1" >> {PLAYED}
+[[ $(head -c 4 "$1") = RIFF ]]
+"""
 
 # Writes what the test puts into a pipe and keeps everything that it receives.
 PROGRAM = """
@@ -108,7 +129,196 @@ def exercise(cli):
     send("i=7;Quiet")
     wait("Quiet", lambda: texts()[0] == ("Quiet", None))
     assert entries()[0]["read"]
+    cli.text("notification", "unmute", "--pane", pane)
+
+    cli.text("notification", "clear")
+    sessions_on_the_desktop(cli, entries)
+    sounds(cli, send, first, pane)
+    settings_page(cli)
+
+
+class Agent:
+    """A session that reports the events of Claude Code."""
+
+    def __init__(self, cli):
+        known = set(HOME.rglob("events-*/events.jsonl"))
+        self.id = cli.api.call(
+            "spawn",
+            argv=["/bin/bash", "--norc", "-i"],
+            events="claude",
+            cwd=str(HOME),
+            cols=80,
+            rows=24,
+        )["id"]
+        (self.log,) = set(HOME.rglob("events-*/events.jsonl")) - known
+
+    def report(self, *events):
+        with self.log.open("a") as out:
+            out.writelines(json.dumps(event) + "\n" for event in events)
+
+    def ask(self):
+        question = {"event": "tool", "phase": "PermissionRequest", "name": "Read"}
+        self.report({"event": "submitted"}, question)
+
+    def finish(self):
+        self.report({"event": "submitted"}, {"event": "hook", "name": "Stop"})
+
+
+def leave():
+    """Another program has the keyboard. Xvfb has no window for that."""
+    root = sp.check_output(["xwininfo", "-root"], text=True)
+    x("windowfocus", root.split("Window id: ")[1].split()[0], "sleep", 0.5)
+
+
+def sessions_on_the_desktop(cli, entries):
+    def gone(shown):
+        wait("withdrawn", lambda: shown["id"] in WITHDRAWN)
+
+    def listed(session):
+        return any(entry["session"] == session for entry in entries())
+
+    # While the user looks at GladTerm, the list is enough.
+    agent = Agent(cli)
+    agent.ask()
+    wait("the question", lambda: listed(agent.id))
+    nothing_shown()
+
+    leave()
+    agent.finish()
+    done = SHOWN.get(timeout=20)
+    assert done["title"] == f"Claude Code · {agent.id}"
+    assert done["body"] == "Completed · ~" and not done["transient"], done
+
+    # The next one takes the place of the last, and reading it removes it.
+    agent.ask()
+    asks = SHOWN.get(timeout=20)
+    assert asks["body"] == "Approval requested · ~", asks
+    gone(done)
+    assert asks["id"] not in WITHDRAWN
+    cli.text("notification", "mark-read")
+    gone(asks)
+
+    # Closing a shell is no news, unless something went wrong.
+    for command, failed in ("exit", False), ("exit 3", True):
+        shell = cli.api.call(
+            "spawn", argv=["/bin/bash", "--norc", "-i"], cwd=str(HOME), cols=80, rows=24
+        )["id"]
+        x("sleep", 6)
+        cli.api.call("input", id=shell, data=list(f"{command}\r".encode()))
+        if failed:
+            ended = SHOWN.get(timeout=20)
+            assert ended["title"].endswith(f" · {shell}"), ended
+            assert ended["body"].startswith("Exited"), ended
+        else:
+            wait("the end of the shell", lambda shell=shell: listed(shell))
+            nothing_shown()
+
+    # Many at once become one, which leaves when the user comes back.
+    agents = [Agent(cli) for _ in range(4)]
+    for other in agents:
+        other.ask()
+    many = SHOWN.get(timeout=20)
+    assert many["title"] == "4 new notifications", many
+    nothing_shown()
+    x("windowfocus", "--sync", cli.wid)
+    gone(many)
+    cli.text("notification", "clear")
+
+    # Off means no popup anywhere. The list still gets everything.
+    cli.text("settings", "set", "popup_notifications=false")
+    leave()
+    agent.finish()
+    wait("the list", lambda: listed(agent.id))
+    send = ("notification", "show", "Hidden", "--urgency", "critical")
+    added = cli.json(*send)
+    assert not added["window"] and not added["system"]
+    assert entries()[0]["title"] == "Hidden"
+    nothing_shown()
+    cli.text("notification", "clear")
+
+    # Without the badge nothing stays in the list of the desktop.
+    cli.text("settings", "set", "popup_notifications=true", "notification_badge=false")
+    agent.ask()
+    assert SHOWN.get(timeout=20)["transient"]
+    cli.text("settings", "reset", "notification_badge")
+    cli.text("notification", "clear")
+
+    # A click goes to the terminal, as in the list.
+    (DESKTOP / "click").touch()
+    agent.finish()
+    assert SHOWN.get(timeout=20)["body"] == "Completed · ~"
+
+    def session():
+        panes = cli.json("pane", "list")["panes"]
+        return next(pane["session"] for pane in panes if pane["active"])
+
+    wait("the terminal of the notification", lambda: session() == agent.id)
+    x("windowfocus", "--sync", cli.wid)
+    cli.text("notification", "clear")
+
+
+def played():
+    return PLAYED.read_text().split() if PLAYED.exists() else []
+
+
+def size(name):
+    return str((ROOT / f"assets/sounds/{name}.wav").stat().st_size)
+
+
+def sounds(cli, send, first, pane):
+    assert played() == [], "the sound is off by default"
+    cli.fails(USAGE, "settings", "set", "notification_sound=bell.wav")
+    # Popups and sound do not depend on each other.
+    cli.text("settings", "set", "notification_sound=chime", "popup_notifications=false")
+    assert played() == [], "changing the setting elsewhere plays nothing"
+    cli.text("cli", "activate-pane", "--pane-id", first)
+
+    # One sound for those that arrive together.
+    send("i=10;One", "i=11;Two", "i=12;Three")
+    wait("the sound", lambda: played() == [size("chime")])
+    x("sleep", 1.5)
+    assert played() == [size("chime")]
+
+    # None for a muted session or for the terminal in front.
+    cli.text("notification", "mute", "--pane", pane)
+    send("i=13;Muted")
+    x("sleep", 1.5)
+    cli.text("notification", "unmute", "--pane", pane)
+    cli.text("cli", "activate-pane", "--pane-id", pane)
+    send("i=14;Seen")
+    x("sleep", 1.5)
+    assert played() == [size("chime")]
+    cli.text("cli", "activate-pane", "--pane-id", first)
+
+    # A file of the user, and an agent whose terminal is not in view.
+    own = HOME / "own sound.wav"
+    own.write_bytes(b"RIFF" + bytes(96))
+    cli.text("settings", "set", f"notification_sound={own}")
+    Agent(cli).ask()
+    wait("the own sound", lambda: played() == [size("chime"), "100"], timeout=20)
+    cli.text("settings", "reset", "notification_sound", "popup_notifications")
+    PLAYED.unlink()
+
+
+def settings_page(cli):
+    """Choosing a sound plays it, and so does the button beside it."""
+    cli.text("settings", "open", "notifications", "--focus")
+    child = settings_window(cli.wid)
+    x("key", "Tab", "Tab", "Return", "sleep", 0.3, "key", "Down", "Return")
+    wait("the chosen sound", lambda: played() == [size("chime")])
+    x("key", "Tab", "Return")
+    wait("the button", lambda: played() == [size("chime")] * 2)
+    capture("notification-settings")
+    x("windowfocus", "--sync", child, "key", "ctrl+s")
+    return_to_main(cli.wid)
+    assert json.loads(SETTINGS.read_text())["notification_sound"] == "chime"
 
 
 if __name__ == "__main__":
-    main(exercise)
+    player = HOME / "bin/pw-play"
+    player.parent.mkdir()
+    player.write_text(PLAYER)
+    player.chmod(0o755)
+    os.environ["PATH"] = f"{player.parent}:{os.environ['PATH']}"
+    with desktop():
+        main(exercise)

@@ -305,8 +305,15 @@ impl Tabs {
             // Each window can have a question.
             let window = w.window_handle().window_id().as_u64();
             let tag = format!("gladterm-permission-{window}");
-            show_in_system(tag.clone(), tr(title).into(), body, cx);
-            system = Some(tag);
+            let muted = matches!(&subject, Subject::Permission(question)
+                if question.caller.session.is_some_and(|id| self.is_muted(id, cx)));
+            if !muted {
+                crate::sound::ring(cx);
+            }
+            if cx.global::<Preferences>().popup_notifications {
+                show_in_system(tag.clone(), tr(title).into(), body, cx);
+                system = Some(tag);
+            }
         }
         if let Subject::Permission(question) = &subject {
             let sessions = [question.caller.session, question.session];

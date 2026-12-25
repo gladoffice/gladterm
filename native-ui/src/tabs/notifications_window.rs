@@ -2,7 +2,7 @@
 //! copy of what `board` collects and exists only while it is open.
 use super::{
     Tabs,
-    board::{Note, Notes, Text, status},
+    board::{Note, Notes, Text, alert_label, status},
     child_window::{self, ChildWindow},
     palette::Bindings,
     session_line::{self, line},
@@ -13,7 +13,6 @@ use super::{
 use crate::{
     button::{button, first_stop, step, stop},
     i18n::{msg, tr},
-    overview::State,
     platform::window::TitleDrag,
     speech::Spoken,
     theme::{Color, Preferences, Theme, pane_text},
@@ -325,12 +324,7 @@ impl NotificationsWindow {
         let muted = |text: Div| text.text_size(small).text_color(rgb(ui.muted));
         let (second, message) = match &note.text {
             Text::State(state) => {
-                let (text, color) = status(*state, ui);
-                let text = match state {
-                    State::Unknown => tr("Message"),
-                    State::Approval => tr("Approval requested"),
-                    _ => text,
-                };
+                let (text, color) = (alert_label(*state), status(*state, ui).1);
                 details.push(text.into());
                 (session_line::status((text, color)), None)
             }

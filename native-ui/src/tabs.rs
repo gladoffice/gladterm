@@ -398,6 +398,7 @@ impl Tabs {
             }
             tabs.see_messages(cx);
             tabs.read_visible(cx);
+            tabs.withdraw_popups(cx);
             tabs.changed(
                 "window.focused",
                 || serde_json::json!({ "focused": focused }),

@@ -44,6 +44,7 @@ pub enum Icon {
     Plug,
     Keyboard,
     Terminal,
+    Bell,
     Search,
     Wrench,
     Shield,
@@ -160,6 +161,7 @@ impl Section {
                 ScreenshotFolder => {
                     order.extend([ScreenshotFolder, ScreenshotReset].map(|id| (id, i)))
                 }
+                NotificationSound => order.extend([NotificationSound, PlaySound].map(|id| (id, i))),
                 _ => order.push((c, i)),
             }
         }

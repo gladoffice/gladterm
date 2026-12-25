@@ -43,7 +43,7 @@ def note_wraps(wid):
         return sum(b and not a for a, b in zip([False, *text], text))
 
     settings(wid)
-    x("key", "ctrl+0", "ctrl+Tab")  # Tools, then Agent permissions
+    x("key", "ctrl+0", *["ctrl+Tab"] * 3)  # Search, Tools, Agent permissions
     # The title, None and at least two lines of the note.
     wait("wrapped note", lambda: lines() >= 4)
     screen().save(ROOT / "native-ui/target/settings-permissions.png")
@@ -368,7 +368,7 @@ def exercise(api):
         child = title(wid, "Settings")
         x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
         # The last section scrolls into view above Reset all.
-        x("key", "ctrl+0", "ctrl+Tab", "ctrl+Tab")
+        x("key", "ctrl+0", *["ctrl+Tab"] * 3)
         wait("last section", lambda: count((69, 57, 94), (8, 75, 160, 355)) > 800)
         x("key", "ctrl+3", "ctrl+c")
         wait(

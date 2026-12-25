@@ -13,6 +13,7 @@ choices! {
         Plugins "plugins",
         Keys "keys",
         Terminal "terminal",
+        Notifications "notifications",
         Search "search",
         Tools "tools",
         Permissions "permissions",
@@ -38,7 +39,7 @@ record! {
         pub label: String,
         /// What it does
         pub description: String,
-        /// boolean, integer, choice, theme, icons, font, fonts or folder
+        /// boolean, integer, choice, theme, icons, font, fonts, folder or sound
         pub kind: String,
         /// Allowed values. Empty if there is no fixed list
         pub values: Vec<String>,

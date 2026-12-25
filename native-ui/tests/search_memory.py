@@ -134,7 +134,7 @@ def exercise():
 
             keys("ctrl+comma")
             title(wid, "Settings")
-            keys("ctrl+9")
+            keys("ctrl+0")
             wait_for_form("9")
             keys("alt+r")
             for section in ("terminal", "files", "conversations"):

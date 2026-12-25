@@ -62,6 +62,14 @@
         { "items": ["confirm_running"], "top": 8 }
       ]
     },
+    {
+      "id": "notifications", "title": "Notifications", "icon": "bell",
+      "rows": [
+        { "items": ["popup_notifications"] },
+        { "items": ["notification_sound"], "top": 8 },
+        { "items": ["notification_badge"], "top": 8 }
+      ]
+    },
     { "id": "search", "title": "Search", "icon": "search", "rows": [{ "items": ["indexes"] }] },
     { "id": "tools", "title": "Tools", "icon": "wrench", "rows": [{ "items": ["screenshot_folder"] }] },
     {
@@ -211,6 +219,19 @@
     "default_sidebar": {
       "title": "Show Sessions and Files by default", "description": "Open both tools on the left when starting without a saved layout or resetting the layout.",
       "type": "checkbox", "value": "default_sidebar", "keywords": "startup sidebar dock panes 启动 左栏 边栏 会话 文件"
+    },
+    "popup_notifications": {
+      "title": "Pop-up notifications", "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The Notifications window collects them either way.",
+      "type": "toggle", "value": "popup_notifications", "keywords": "alerts popups banner desktop quiet do not disturb 通知 弹窗 横幅 免打扰"
+    },
+    "notification_sound": {
+      "title": "Sound", "description": "Play a sound when a notification arrives. Several at once play it once. Muted sessions and the terminal in front of you stay silent.",
+      "type": "dropdown", "value": "notification_sound", "keywords": "audio wav alert ring beep custom file play 声音 提示音 铃声 播放",
+      "options": ["Off", "Chime", "Drop", "Glass", "Marimba", "Pluck", "Custom file…"]
+    },
+    "notification_badge": {
+      "title": "Count on the app icon", "description": "Docks such as that of Ubuntu count the notifications in the notification list of the desktop. When this is off, notifications leave that list as soon as their popup closes.",
+      "type": "toggle", "value": "notification_badge", "keywords": "badge number dock taskbar launcher tray gnome ubuntu kde 角标 数字 程序坞 任务栏"
     },
     "screenshot_folder": {
       "title": "Screenshot folder", "description": "Choose where screenshots are saved.",

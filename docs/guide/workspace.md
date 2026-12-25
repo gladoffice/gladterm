@@ -518,7 +518,7 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 ### Read notifications
 
-Click the **Notifications** button after **Tools** in the title bar, press **Ctrl+Shift+M** or use the command palette. A yellow mark on the button shows the number of unread notifications, up to **99+**. The list opens in its own window, one for each main window, with the notifications of that window. You can move, resize and maximize it. If it is already open, the button and the shortcut bring it to the front. To close it, press the shortcut or **Esc** in that window or click its **×**. It also closes with its main window. Minimizing the main window leaves it open.
+Click the **Notifications** button after **Tools** in the title bar, press **Ctrl+Shift+M** or use the command palette. While something is unread, the bell on the button rings and a yellow mark shows the number, up to **99+**. The list opens in its own window, one for each main window, with the notifications of that window. You can move, resize and maximize it. If it is already open, the button and the shortcut bring it to the front. To close it, press the shortcut or **Esc** in that window or click its **×**. It also closes with its main window. Minimizing the main window leaves it open.
 
 In the list, **Down** goes to the first row, **Up** and **Down** move between the rows, **Home** and **End** go to the first and last one and **Tab** also reaches the buttons above. **Enter** opens a row and **Delete** removes it.
 
@@ -528,6 +528,16 @@ A notification appears when an agent completes a turn, fails, is interrupted, or
 
 Each window collects notifications for the host of its current tab, even while the Notifications window is closed. It looks every two seconds while Sessions or the Notifications window is visible, otherwise every five seconds. When a window opens, a session that already waits for you appears there. Earlier completions do not. A window keeps those of up to 64 sessions per host. They are still there when you return to a tab of that host. A remote host is watched only while one of its tabs is current. Nothing is collected once the application closes.
 
+#### Desktop notifications and sound
+
+While another program is in front, a new notification of a session also goes to your desktop. The title names the agent or program and the session, for example **Claude Code · 12**, and the text says what happened and in which folder. It never contains text from the terminal or the conversation. A click goes to that terminal. A newer desktop notification of the same session replaces the older one, and it leaves the desktop once you read it, go to the terminal or close the window. More than three that arrive together become one with their number, and a click on that one opens the Notifications window. The desktop gets nothing for muted sessions or for those that already waited when the window opened. A program that exits is only worth one if it failed or an agent ran in it.
+
+**Settings → Notifications** has three options:
+
+- **Pop-up notifications** turns off the desktop notifications and those that pop up in the window. The Notifications window and the number on its button go on collecting. A permission question still appears in the window, because an agent waits for it.
+- **Sound** is off at first. Choose one of five built-in sounds or a WAV file of your own. Choosing one plays it, and the button beside it plays it again. It sounds at most once a second and once for notifications that arrive together. Unlike a desktop notification, it also sounds while GladTerm is in front, unless you are looking at that terminal. It does not depend on the first option. Muted sessions and messages of low urgency stay silent. On Linux the sound needs `pw-play`, `paplay` or `aplay`. Other formats than WAV work on macOS, and on Linux if that program can play them.
+- **Count on the app icon** exists only on Linux. Docks such as the one of Ubuntu count what is in the notification list of the desktop. Without this option, GladTerm asks the desktop to keep its notifications out of that list. You then cannot find them there after their pop-up has closed, only in the Notifications window. The dock can still count a notification while its pop-up is visible.
+
 #### Notifications from programs
 
 A program can send a notification with the [Kitty protocol](https://sw.kovidgoyal.net/kitty/desktop-notifications/), OSC 99:
@@ -536,7 +546,7 @@ A program can send a notification with the [Kitty protocol](https://sw.kovidgoya
 printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
 ```
 
-It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in the list and, if the window is in the background, on your desktop. The first line always names the terminal, so a program cannot pose as GladTerm. Going to the terminal marks it read. A session can send 10 a minute. `gladterm notification mute` works for terminals on this computer. All sessions over SSH share the limits of one. A click only selects the pane. If the program asked for it, it learns that you opened or removed the notification, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
+It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in the list and, if the window is in the background, on your [desktop](#desktop-notifications-and-sound). The first line always names the terminal, so a program cannot pose as GladTerm. Going to the terminal marks it read. A session can send 10 a minute. `gladterm notification mute` works for terminals on this computer. All sessions over SSH share the limits of one. A click only selects the pane. If the program asked for it, it learns that you opened or removed the notification, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
 
 This works for terminals that a window controls, also over SSH. Otherwise, the session gets an entry in the Notifications window without the text, as with OSC 9 and OSC 777. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 

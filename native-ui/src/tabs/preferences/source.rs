@@ -300,6 +300,7 @@ impl SettingsWindow {
             Page::Appearance
             | Page::Language
             | Page::Terminal
+            | Page::Notifications
             | Page::Permissions
             | Page::Tools
             | Page::Fonts => {

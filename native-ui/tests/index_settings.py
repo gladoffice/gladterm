@@ -38,7 +38,7 @@ def exercise():
             paste("Excluded folders")
             keys("Return")
         else:
-            keys("ctrl+9")
+            keys("ctrl+0")
         wait_for_form("9")
         wait(
             "folder controls",

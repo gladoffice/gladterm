@@ -112,7 +112,7 @@ impl SettingsWindow {
         for section in &CATALOG.pages {
             let page = section.id;
             let heading = &section.title;
-            for (control, i) in section.fields() {
+            for (control, i) in section.fields().filter(|(id, _)| id.available()) {
                 let spec = control.spec();
                 let mut context = format!(
                     "{} {} {} {} {} {} {} {}",

@@ -161,7 +161,7 @@ The [12 WezTerm window events](https://wezterm.org/config/lua/window-events/inde
 | [`new-tab-button-click`](https://wezterm.org/config/lua/window-events/new-tab-button-click.html) | Bind `tab.new` or use a launch script. No click interception. |
 | [`update-status`](https://wezterm.org/config/lua/window-events/update-status.html), [`update-right-status`](https://wezterm.org/config/lua/window-events/update-right-status.html) | Return `status` for a short label on wide windows. Updates follow events without a periodic timer. |
 | [`open-uri`](https://wezterm.org/config/lua/window-events/open-uri.html) | Ctrl-click an HTTP or HTTPS hyperlink. There is no global URI opener override. |
-| [`bell`](https://wezterm.org/config/lua/window-events/bell.html) | No user callback for the terminal bell. The activity inbox is a separate source of notifications. |
+| [`bell`](https://wezterm.org/config/lua/window-events/bell.html) | No user callback for the terminal bell. [Notifications](guide/workspace.md#read-notifications) are separate. |
 | [`user-var-changed`](https://wezterm.org/config/lua/window-events/user-var-changed.html) | Use [semantic events](extensions/chat.md#semantic-events) in Chat for cooperating programs. No pane variable change subscription. |
 | [`window-config-reloaded`](https://wezterm.org/config/lua/window-events/window-config-reloaded.html) | Save Settings or run `gladterm plugin reload window-events` to reload the Lua file. The new state receives `window-config-reloaded`. |
 | [`window-focus-changed`](https://wezterm.org/config/lua/window-events/window-focus-changed.html) | Check `e.focused` on `window-focus-changed` or any other update. |

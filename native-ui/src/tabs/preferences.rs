@@ -26,6 +26,7 @@ use crate::{
     grid::Metrics,
     i18n::{Language, msg, set_language, shortcut, tr},
     platform::shortcuts::{self as keys, alt_key},
+    sound,
     theme::{
         Appearance, ClosePolicy, Color, CursorShape, MinimumContrast, Preferences, TerminalEngine,
         Theme, UiColors,
@@ -34,7 +35,7 @@ use crate::{
 };
 use gpui::{
     App, Context, Div, ElementId, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
-    Stateful, Subscription, TextSystem, Window, div, prelude::*, px, rgb,
+    Stateful, Subscription, Task, TextSystem, Window, div, prelude::*, px, rgb,
 };
 use std::ops::RangeInclusive;
 
@@ -60,6 +61,7 @@ enum Menu {
     Theme(Layer),
     Icons,
     Cursor,
+    Sound,
     Closing(Control),
     Rule(Control),
     Color,
@@ -99,6 +101,10 @@ pub(super) enum Control {
     RememberWindow,
     DefaultSidebar,
     ResetLayout,
+    PopupNotifications,
+    NotificationSound,
+    PlaySound,
+    NotificationBadge,
     ScreenshotFolder,
     ScreenshotReset,
     RightClickCopyPaste,
@@ -181,8 +187,13 @@ impl Control {
         })
     }
 
+    /// GladTerm shows a number on its icon only through the docks of Linux.
+    pub(super) fn available(self) -> bool {
+        self != Self::NotificationBadge || cfg!(target_os = "linux")
+    }
+
     fn visible(self, face: Option<Face>) -> bool {
-        self.font_role().is_none_or(|role| Some(role) == face)
+        self.available() && self.font_role().is_none_or(|role| Some(role) == face)
     }
 
     fn name(self) -> &'static str {
@@ -219,6 +230,7 @@ impl Menu {
             Self::Icons => Control::FileIcons,
             Self::Closing(c) | Self::Rule(c) => c,
             Self::Cursor => Control::CursorShape,
+            Self::Sound => Control::NotificationSound,
             Self::Color => Control::Target,
         }
     }
@@ -229,6 +241,7 @@ impl Menu {
             Self::Closing(_) => ClosePolicy::ALL.len(),
             Self::Rule(_) => Rule::ALL.len(),
             Self::Cursor => CursorShape::ALL.len(),
+            Self::Sound => sound::names().count() + 1,
             Self::Color => p.layer.len(),
         }
     }
@@ -252,6 +265,12 @@ impl Menu {
             Self::Closing(_) => Some(p.options.close_window as usize),
             Self::Rule(c) => p.options.rule(c).map(|rule| rule as usize),
             Self::Cursor => Some(p.options.cursor_shape as usize),
+            // The last item stands for all files.
+            Self::Sound => {
+                let mut names = sound::names();
+                let at = names.position(|name| name == p.options.notification_sound);
+                at.or(Some(self.len(p) - 1))
+            }
             Self::Color => Some(p.selected),
         }
     }
@@ -289,6 +308,8 @@ pub(super) struct Editor {
     scroll: gpui::ScrollHandle,
     _inputs: Vec<Subscription>,
     error: Option<String>,
+    /// The sound to hear in Settings.
+    playing: Option<Task<()>>,
 }
 
 fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<Draft> {
@@ -474,6 +495,7 @@ impl Editor {
         order.retain(|(id, _)| match id {
             Control::AgentPermissions => !self.options.agent_permissions.is_empty(),
             Control::ScreenshotReset => !self.options.screenshot_folder.is_empty(),
+            Control::PlaySound => self.options.notification_sound != sound::OFF,
             _ => id.visible(self.face),
         });
         let at = |control: Control| order.iter().position(|&(c, _)| c == control);
@@ -516,6 +538,8 @@ impl Editor {
             Control::CtrlVPaste => (p.ctrl_v_paste.into(), 2),
             Control::CtrlCCopy => (p.ctrl_c_copy.into(), 2),
             Control::ProgramCopy => (p.program_copy.into(), 2),
+            Control::PopupNotifications => (p.popup_notifications.into(), 2),
+            Control::NotificationBadge => (p.notification_badge.into(), 2),
             Control::ShellMarks => (p.shell_marks.into(), 2),
             Control::CheckUpdates => (p.check_updates.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
@@ -580,6 +604,8 @@ impl Editor {
             Control::CtrlVPaste => self.options.ctrl_v_paste = i == 1,
             Control::CtrlCCopy => self.options.ctrl_c_copy = i == 1,
             Control::ProgramCopy => self.options.program_copy = i == 1,
+            Control::PopupNotifications => self.options.popup_notifications = i == 1,
+            Control::NotificationBadge => self.options.notification_badge = i == 1,
             Control::ShellMarks => self.options.shell_marks = i == 1,
             Control::CheckUpdates => self.options.check_updates = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
@@ -856,6 +882,7 @@ impl SettingsWindow {
             scroll: gpui::ScrollHandle::new(),
             _inputs: inputs,
             error,
+            playing: None,
         }
     }
 
@@ -881,6 +908,7 @@ impl SettingsWindow {
             Page::Appearance
                 | Page::Language
                 | Page::Terminal
+                | Page::Notifications
                 | Page::Permissions
                 | Page::Tools
                 | Page::Fonts
@@ -988,12 +1016,23 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn choose_screenshot_folder(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    /// Pick a folder or a file for a setting.
+    fn choose_path(
+        folder: bool,
+        apply: fn(&mut Editor, String, &mut Context<Self>),
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let prompt = if folder {
+            "Choose folder…"
+        } else {
+            "Custom file…"
+        };
         let picker = cx.prompt_for_paths(gpui::PathPromptOptions {
-            directories: true,
-            files: false,
+            directories: folder,
+            files: !folder,
             multiple: false,
-            prompt: Some(tr("Choose folder…").into()),
+            prompt: Some(tr(prompt).into()),
         });
         cx.spawn_in(w, async move |this, cx| {
             let picked = async {
@@ -1010,9 +1049,8 @@ impl SettingsWindow {
                 let p = &mut settings.editor;
                 match picked {
                     Ok(Some(path)) => {
-                        p.options.screenshot_folder = path;
-                        p.chosen(Control::ScreenshotFolder);
                         p.error = None;
+                        apply(p, path, cx);
                     }
                     Ok(None) => return,
                     Err(e) => p.error = Some(e.to_string()),
@@ -1028,7 +1066,17 @@ impl SettingsWindow {
             Control::ResetLayout => {
                 self.ask_reset_layout(self.editor.options.default_sidebar, w, cx)
             }
-            Control::ScreenshotFolder => self.choose_screenshot_folder(w, cx),
+            Control::ScreenshotFolder => Self::choose_path(
+                true,
+                |p, path, _| {
+                    p.options.screenshot_folder = path;
+                    p.chosen(Control::ScreenshotFolder);
+                },
+                w,
+                cx,
+            ),
+            Control::NotificationSound => self.open_dropdown(Menu::Sound, w, cx),
+            Control::PlaySound => self.editor.play_sound(cx),
             Control::ScreenshotReset => {
                 self.editor.options.screenshot_folder.clear();
                 self.editor.chosen(Control::ScreenshotFolder);
@@ -1072,6 +1120,7 @@ impl SettingsWindow {
                     match page {
                         Page::Language
                         | Page::Terminal
+                        | Page::Notifications
                         | Page::Permissions
                         | Page::Tools
                         | Page::About => {
@@ -1770,12 +1819,40 @@ impl Editor {
                 self.chosen(Control::CursorShape);
                 self.options.cursor_shape = CursorShape::ALL[index];
             }
+            Menu::Sound => match sound::names().nth(index) {
+                Some(name) => self.choose_sound(name.into(), cx),
+                None => SettingsWindow::choose_path(false, Editor::choose_sound, w, cx),
+            },
             Menu::Color => {
                 self.preview = self.layer.preview(index);
                 self.choose(index, w, cx);
             }
         }
     }
+
+    fn choose_sound(&mut self, sound: String, cx: &mut Context<SettingsWindow>) {
+        self.options.notification_sound = sound;
+        self.chosen(Control::NotificationSound);
+        self.play_sound(cx);
+    }
+
+    fn play_sound(&mut self, cx: &mut Context<SettingsWindow>) {
+        self.error = None;
+        let source = sound::Source::named(&self.options.notification_sound);
+        self.playing = source.map(|source| {
+            let playing = crate::platform::sound::play(source, cx);
+            cx.spawn(async move |this, cx| {
+                if let Err(e) = playing.await {
+                    let _ = this.update(cx, |settings, cx| {
+                        settings.editor.error = Some(e.to_string());
+                        cx.notify();
+                    });
+                }
+            })
+        });
+        cx.notify();
+    }
+
     fn dropdown(&self, menu: Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let current = menu.current(self);
@@ -1786,6 +1863,7 @@ impl Editor {
             Menu::Icons => (Control::FileIcons.name(), ""),
             Menu::Closing(c) | Menu::Rule(c) => (c.name(), ""),
             Menu::Cursor => ("Cursor shape", ""),
+            Menu::Sound => (Control::NotificationSound.name(), ""),
             Menu::Color => ("Color target", "Alt+2"),
         };
         let item = |name: String, color: Color, index: Option<usize>| {
@@ -1810,7 +1888,10 @@ impl Editor {
             };
             row()
                 .when(
-                    !matches!(menu, Menu::Closing(_) | Menu::Rule(_) | Menu::Icons),
+                    !matches!(
+                        menu,
+                        Menu::Closing(_) | Menu::Rule(_) | Menu::Icons | Menu::Sound
+                    ),
                     |r| r.child(preview),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(name))
@@ -1821,7 +1902,7 @@ impl Editor {
                 self.icon_library.list().nth(i).unwrap().1.to_owned(),
                 Color(ui.text),
             ),
-            Menu::Closing(_) | Menu::Rule(_) | Menu::Cursor => (
+            Menu::Closing(_) | Menu::Rule(_) | Menu::Cursor | Menu::Sound => (
                 tr(&menu.control().spec().options[i]).to_owned(),
                 Color(ui.text),
             ),
@@ -1832,6 +1913,11 @@ impl Editor {
             }
         };
         let (name, color) = match current {
+            Some(i) if menu == Menu::Sound && i + 1 == menu.len(self) => {
+                let path = std::path::Path::new(&self.options.notification_sound);
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                (name.to_string_lossy().into_owned(), Color(ui.text))
+            }
             Some(i) if !matches!(menu,Menu::Theme(l) if self.modified(l)) => option(i),
             _ => (tr("Custom").to_owned(), self.options.colors().accent),
         };
@@ -1999,6 +2085,26 @@ impl Editor {
         match spec.widget {
             Widget::Colors => self.theme_field(c, cx),
             Widget::Icons => self.icon_field(cx),
+            Widget::Dropdown if c == Control::NotificationSound => {
+                let play = button(cx, ui, tr("Play"))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .h(px(35.))
+                    .child(crate::icon!("play", 14.));
+                row()
+                    .flex_1()
+                    .flex_wrap()
+                    .items_end()
+                    .child(
+                        self.dropdown(Menu::Sound, cx)
+                            .min_w(crate::theme::ui_width(cx, 180.))
+                            .max_w(crate::theme::ui_width(cx, 260.)),
+                    )
+                    .when(self.options.notification_sound != sound::OFF, |s| {
+                        s.child(self.command(Control::PlaySound, play, cx))
+                    })
+            }
             Widget::Dropdown => self
                 .dropdown(
                     match c {

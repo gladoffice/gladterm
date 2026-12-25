@@ -6,7 +6,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 | Settings page | Local storage |
 | --- | --- |
-| Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions, About | `settings.json` |
+| Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions, About | `settings.json` |
 | Custom color palettes | `themes/*.gladtheme.json`, `themes/custom-*.json` |
 | Imported file icon themes | `icons/*.gladicons` |
 | Keyboard shortcuts | `keys.json` |
@@ -79,6 +79,16 @@ The service checks for an idle interactive shell and looks for child processes, 
 
 With **End sessions** as the default, GladTerm asks once with **Cancel** selected if any affected session might still be busy. Confirmed idle shells close without a prompt. Turning off **Confirm before automatically ending sessions** skips this protection for automatic closes.
 
+## Notifications
+
+| Setting | JSON key | Values |
+| --- | --- | --- |
+| Pop-up notifications | `popup_notifications` | `true` (default), `false` |
+| Sound | `notification_sound` | `"off"` (default), `"chime"`, `"drop"`, `"glass"`, `"marimba"`, `"pluck"` or the absolute path of a sound file |
+| Count on the app icon | `notification_badge` | `true` (default), `false`. It has an effect only on Linux. |
+
+[Desktop notifications and sound](workspace.md#desktop-notifications-and-sound) describes them. `python3 scripts/notification_sounds.py` makes the built-in sounds.
+
 ## Agent permissions
 
 **Settings → Agent permissions** decides what recognized agents may do with the [command line](../cli.md#permissions-of-agents). Your own commands are not affected, except that nobody can type into a terminal whose agent waits for an approval.
@@ -103,11 +113,12 @@ In Settings, press **Ctrl+2** to open **Language**. Choose an [interface languag
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Search. **Ctrl+0** opens Tools. Agent permissions and About have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. The list of agents in ACP is one stop, in which **↑/↓** choose an agent and **Enter** opens it. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Notifications. **Ctrl+0** opens Search. Tools, Agent permissions and About have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. The list of agents in ACP is one stop, in which **↑/↓** choose an agent and **Enter** opens it. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. The editor follows the terminal by default. **Always use scheme background** gives both panes the window background and preserves the theme text colors. Turn it off to see each theme’s own background. [Compare the pairs offline](../color-study.html). **Edit colors** (Alt+8) [imports and exports](../theme.md#save-and-exchange-colors) themes from VS Code, Zed, iTerm2, Ghostty and other apps. **File icon theme** changes the icons in Files and Editor and [imports VS Code icon extensions](../theme.md#file-icon-themes). Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
-- **Search** (Ctrl+9) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. **Reset** (Alt+R) forgets the [last inputs and filters](terminal.md#what-search-remembers) of the search window. Changes take effect immediately.
-- **Tools** (Ctrl+0) sets the folder for [screenshots](terminal.md#save-a-screenshot).
+- **Notifications** (Ctrl+9) has [pop-ups, a sound and the count on the app icon](workspace.md#desktop-notifications-and-sound).
+- **Search** (Ctrl+0) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. **Reset** (Alt+R) forgets the [last inputs and filters](terminal.md#what-search-remembers) of the search window. Changes take effect immediately.
+- **Tools** sets the folder for [screenshots](terminal.md#save-a-screenshot).
 - **About** shows your installed version and links to the homepage, documentation and GitHub repository. Select the version number to open the releases page in your browser. **Check for updates** controls the [daily check for a newer release](README.md#update-notices), and **Check now** asks right away. The JSON key is `check_updates` (a boolean, on by default). **Restart window** and **Restart service** [start the installed version](README.md#restart-after-an-update). A note tells you when the running service is not the installed one.
 - In **Terminal** (Ctrl+8), adjust **Wheel lines** and optionally enable **Right-click to copy or paste**. **Shift+right-click** opens the menu.
 - Choose **Cursor shape** in Terminal. **Solid block** uses the terminal background for the character under the cursor. **Hollow block** and **Vertical bar** leave the character unchanged. Programs can override the shape or hide the cursor. **Always blink** is off by default and only affects the focused terminal. The JSON keys are `cursor_shape` (`solid_block`, `hollow_block` or `vertical_bar`) and `always_blink` (a boolean).
@@ -116,7 +127,7 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
 - In Fonts & layout, select a role, open the font list and type to search bundled and installed families. Use a fixed-width family for **Terminal**. Add optional second and third families in fallback order. Adjust **Font size (px)** and **Ligatures** separately for Terminal, Editor, Global UI, Tool panes, Chat, Input, Status bar and Chat statusline. The Editor font and size apply to text files and to the offsets, bytes and characters in hex views. Use **Alt+2** for Editor, **Alt+3** for Global UI, **Alt+4** for Tool panes, **Alt+7** for Status bar and **Alt+8** for Chat statusline on the Fonts page. The **Wrap lines in text editor** switch controls soft wrapping in text files and the Settings JSON editor. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
 
-**Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
+**Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions and About to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -124,7 +135,7 @@ Press **Ctrl+F** and type in the sidebar to filter all pages by label, descripti
 
 ### Edit settings.json
 
-In Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions or About, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
+In Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions or About, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
 For larger draft text and full-width Chat, set these fields in `settings.json`.
 

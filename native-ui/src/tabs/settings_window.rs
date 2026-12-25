@@ -40,6 +40,7 @@ pub(super) enum Page {
     Plugins,
     Keys,
     Terminal,
+    Notifications,
     Permissions,
     Search,
     Tools,
@@ -71,6 +72,7 @@ impl Page {
             Icon::Search => {
                 crate::icons::symbol("search", include_bytes!("../../../assets/search.svg"), 18.)
             }
+            Icon::Bell => crate::icon!("bell", 18.),
             Icon::Shield => crate::icon!("shield-check", 18.),
             Icon::Wrench => crate::icon!("wrench", 18.),
             Icon::Info => crate::icon!("info", 18.),
@@ -371,6 +373,7 @@ impl SettingsWindow {
             Page::Appearance
             | Page::Language
             | Page::Terminal
+            | Page::Notifications
             | Page::Tools
             | Page::Permissions
             | Page::Plugins

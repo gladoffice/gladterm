@@ -1,6 +1,6 @@
 # Index file names and contents
 
-Open **Settings → Search** (**Ctrl+9** in Settings) to choose which folders to index. GladTerm lists mounted local filesystems. It scans only folders you choose.
+Open **Settings → Search** (**Ctrl+0** in Settings) to choose which folders to index. GladTerm lists mounted local filesystems. It scans only folders you choose.
 
 1. Select a disk or partition, use **Add folder…** (**Alt+O**), or copy an absolute path and press **Ctrl+V**. Use **F5** to refresh the list after mounting a drive.
 2. Select **File names** (**Alt+1**) or **File contents** (**Alt+2**). The indexes are independent. Choose **Build index** (**Alt+B**). For a content index, check the folder and privacy warning and confirm with **Y** or decline with **Esc**.

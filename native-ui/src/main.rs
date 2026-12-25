@@ -41,6 +41,7 @@ mod svg;
 mod scrollbar;
 #[path = "../../shared/sixel.rs"]
 mod sixel;
+mod sound;
 mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;

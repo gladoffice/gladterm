@@ -101,9 +101,10 @@ def exercise():
                 sleep(0.3)
                 x("windowraise", joining, "windowfocus", joining)
                 sleep(0.3)
+                # Each network of this computer has a button of the same color.
                 wait(
                     "disconnected viewer",
-                    lambda: count(classic.CONTROL, (227, 268, 870, 368)) < 10000,
+                    lambda: count(classic.CONTROL, (227, 268, 870, 368)) < 20000,
                 )
                 print(
                     "Decoded QR, matched invitation, viewed one of two sessions and revoked sharing."

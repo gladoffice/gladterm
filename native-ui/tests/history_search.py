@@ -71,7 +71,8 @@ def select(key, row):
 
 def exercise():
     home = Path.home()
-    project = home / "demo"
+    # Long enough that the dates always take a row of their own on the page.
+    project = home / "demo-project"
     project.mkdir()
     prompt = "Earlier question\n请修复窗口缩放后的光标偏移"
     follow_up = "继续检查进度"

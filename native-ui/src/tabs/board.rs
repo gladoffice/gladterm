@@ -801,6 +801,7 @@ impl Tabs {
         type Change = fn(&mut Tabs, &[u64], &mut Context<Tabs>) -> Vec<u64>;
         let action = |label: &'static str, icon: Div, entries: Vec<u64>, change: Change| {
             stop(button(label, tr(label)), cx)
+                .tab_stop(!entries.is_empty())
                 .flex_none()
                 .size(px(26.))
                 .flex()
@@ -863,6 +864,7 @@ impl Tabs {
         let rows = rows.into_iter().map(|row| row.render(w, cx));
         let list = div()
             .id("alerts")
+            .track_scroll(&self.inbox_scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -938,12 +940,35 @@ impl Tabs {
             {
                 return e.is_held || self.remove_focused(w, cx);
             }
+            "home" | "end" if plain && !self.row_order().is_empty() => false,
             "up" if plain => true,
             "down" if plain => false,
             "tab" if plain || modifiers == Modifiers::shift() => modifiers.shift,
             _ => return false,
         };
-        step(back, w, cx);
+        let rows = self.row_order();
+        let focused = |w: &Window| {
+            let mut rows = rows.iter();
+            rows.position(|(_, row)| row.get().is_some_and(|row| row.is_focused(w)))
+        };
+        let row = match e.keystroke.key.as_str() {
+            "home" => rows.first(),
+            "end" => rows.last(),
+            "down" if focused(w).is_none() => rows.first(),
+            _ => None,
+        };
+        match row.and_then(|(_, row)| row.get()) {
+            Some(row) => w.focus(row, cx),
+            None => step(back, w, cx),
+        }
+        if let Some(i) = focused(w) {
+            // A notice can stand above the rows.
+            let above = self
+                .inbox_scroll
+                .children_count()
+                .saturating_sub(rows.len());
+            self.inbox_scroll.scroll_to_item(above + i);
+        }
         // Past the last row the keyboard waits at the top of the list.
         if !self.inbox_focus.contains_focused(w, cx) {
             w.focus(&self.inbox_focus, cx);

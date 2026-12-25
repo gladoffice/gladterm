@@ -275,11 +275,11 @@ def exercise(cli):
     wait("one entry left", lambda: [e["id"] for e in inbox()] == [alert["id"]])
     assert cli.active() == second and not inbox()[0]["read"]
 
-    # A held Delete removes one row. The rows stand behind both buttons.
+    # A held Delete removes one row. Down starts at the first one.
     for name in ("One", "Two", "Three"):
         cli.text("notification", "show", name, "--urgency", "low")
     x("key", "ctrl+shift+m", "ctrl+shift+m", "sleep", 0.5)
-    x("key", "Down", "Down", "Down")
+    x("key", "Down")
     x("keydown", "Delete", "sleep", 1.5, "keyup", "Delete")
     kept = [entry["title"] for entry in inbox()]
     assert kept[:2] == ["Two", "One"] and len(kept) == 3, kept

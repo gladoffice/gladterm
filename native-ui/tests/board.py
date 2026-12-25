@@ -195,7 +195,7 @@ def exercise(api):
             wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
             assert count(APPROVAL, status) == 0, "one alert per session"
             assert dot(), "still unread"
-            x("key", "Down", "Return")  # Mark all read.
+            x("key", "Tab", "Return")  # Mark all read.
             wait("dot gone", lambda: not dot())
             icon = (button - 12, 26, button + 12, 40)
             same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()
@@ -207,7 +207,7 @@ def exercise(api):
             assert count(COMPLETED, alerts) > 8
 
             # The keyboard follows the row to the next alert of the session.
-            x("key", "Down", "Down", "Down")
+            x("key", "Down")
             event(event="submitted")
             event(event="tool", phase="PermissionRequest", name="AskUserQuestion")
             wait("replaced alert", lambda: count(APPROVAL, status) > 8)

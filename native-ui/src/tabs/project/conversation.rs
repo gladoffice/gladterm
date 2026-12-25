@@ -557,7 +557,10 @@ impl Conversation {
                     })),
                 )
                 .child(selectable(
+                    // A drag often begins just before the first letter.
                     div()
+                        .neg_ml_2()
+                        .pl_2()
                         .min_w_0()
                         .flex_1()
                         .truncate()

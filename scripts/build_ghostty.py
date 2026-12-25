@@ -69,14 +69,11 @@ def unpack(name, checksum):
         archive.extractall(VT, filter="data")
 
 
-def static_only():
-    """Leave out the shared library, which would double the time."""
-    file = VT / SOURCE / "build.zig"
+def patch(file, old, new):
     text = file.read_text("utf-8")
-    line = "if (install_lib_vt) shared.install(b.getInstallStep());"
-    if text.count(line) != 1:
-        raise SystemExit(f"Review how {file} installs the shared library.")
-    file.write_text(text.replace(line, ""), "utf-8", newline="\n")
+    if text.count(old) != 1:
+        raise SystemExit(f"{file} has changed. Review its patch in {__file__}.")
+    file.write_text(text.replace(old, new), "utf-8", newline="\n")
 
 
 def zig():
@@ -93,6 +90,14 @@ def zig():
         subprocess.run(
             (sys.executable, "-m", "pip", *command.split(), folder, "-r", wanted),
             check=True,
+        )
+        # Zig 0.17.1 cannot compile its stack traces for a static ReleaseSafe
+        # library on Windows ARM64, where functions have an alignment.
+        load = "try si.loadNtdllProc(@tagName(proc))"
+        patch(
+            folder / "ziglang/lib/std/debug/SelfInfo/Windows.zig",
+            f"@ptrCast({load})",
+            f"@ptrCast(@alignCast({load}))",
         )
     return path
 
@@ -169,7 +174,12 @@ def main():
     VT.mkdir(parents=True, exist_ok=True)
     for name, checksum in ARCHIVES.items():
         unpack(name, checksum)
-    static_only()
+    # Leave out the shared library, which would double the time.
+    patch(
+        VT / SOURCE / "build.zig",
+        "if (install_lib_vt) shared.install(b.getInstallStep());",
+        "",
+    )
     subprocess.run(
         (
             zig(),

@@ -980,7 +980,8 @@ impl Find {
                 let text = StyledText::new(shown.clone()).with_highlights(highlights);
                 self.row(index, cx)
                     .aria_label(shown.clone())
-                    .said_when(index == self.selected, shown)
+                    // The first result would interrupt typing.
+                    .said_when(self.navigated && index == self.selected, shown)
                     .when_some(self.source(&snap.id).filter(|_| named), |row, source| {
                         let label = &source.label;
                         row.aria_description(label.clone()).child(

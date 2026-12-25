@@ -151,7 +151,7 @@ impl Find {
         .join(" · ");
         self.row(index, cx)
             .aria_label(pane.title.clone())
-            .said_when(index == self.selected, pane.title.clone())
+            .said_when(self.navigated && index == self.selected, pane.title.clone())
             .aria_description(detail.clone())
             .child(
                 div()

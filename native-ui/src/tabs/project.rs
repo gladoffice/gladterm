@@ -1431,7 +1431,8 @@ impl Search {
             .role(Role::ListBoxOption)
             .aria_label(spoken.clone())
             .aria_selected(self.selected == index)
-            .said_when(self.selected == index, spoken)
+            // The first result would interrupt typing.
+            .said_when(self.chosen && self.selected == index, spoken)
             .h(self.row_height(cx))
             .w_full()
             .flex()

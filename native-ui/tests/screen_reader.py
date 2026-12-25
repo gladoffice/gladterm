@@ -71,11 +71,11 @@ def drain():
         pass
 
 
-def nodes():
+def nodes(root=None):
     drain()
     # A repaint can remove a node while this reads it.
     try:
-        return list(descendants(Atspi.get_desktop(0)))
+        return list(descendants(root or Atspi.get_desktop(0)))
     except GLib.Error:
         return []
 
@@ -103,8 +103,13 @@ def clip(value):
 
 
 def focused(node):
-    node.clear_cache()
-    return node.get_state_set().contains(Atspi.StateType.FOCUSED)
+    if node is None:
+        return False
+    try:
+        node.clear_cache()
+        return node.get_state_set().contains(Atspi.StateType.FOCUSED)
+    except GLib.Error:
+        return False
 
 
 # The places of a menu are toggles.
@@ -521,7 +526,7 @@ def sessions(api):
     walk("All types")
     x("key", "space")
     options = wait("types", lambda: find(Atspi.Role.LIST_BOX, "All types"))
-    wait("focus on a type", lambda: any(focused(n) for n in descendants(options)))
+    wait("focus on a type", lambda: any(focused(n) for n in nodes(options)))
     x("key", "Escape")
     wait("types closed", lambda: find(Atspi.Role.LIST_BOX, "All types") is None)
     before = len(api.call("list")["sessions"])

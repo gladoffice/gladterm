@@ -640,6 +640,7 @@ impl<C: Clone + 'static> Actions<C> {
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
+        let error = Theme::get(cx).ui_on(Color(ui.popup)).error;
         let mut panel = popup(cx).id(id).role(Role::Menu).occlude();
         let opened = self.opened();
         // The row with the cursor lies in the submenu once the keys went there.
@@ -684,7 +685,7 @@ impl<C: Clone + 'static> Actions<C> {
             .when(item.submenu.is_some(), |s| {
                 s.aria_expanded(opened.is_some_and(|(row, _)| row == i))
             })
-            .when(item.danger, |s| s.text_color(rgb(ui.error)))
+            .when(item.danger, |s| s.text_color(rgb(error)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
             .when(self.spares_check(item), |s| {
                 s.child(div().flex_none().w(px(15.)).ml_2())

@@ -182,4 +182,6 @@ jobs:
           exit "${failed:-0}"
       - name: Test the desktop
         if: always()
+        # The job limit would lose the log. The tests take four minutes.
+        timeout-minutes: 20
         run: cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast

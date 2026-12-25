@@ -1068,6 +1068,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let log = folder.path().join("f00.jsonl");
         let mut before: Option<Session> = None;
+        let mut time = std::time::UNIX_EPOCH;
         for (status, waiting_for, dialog) in [
             ("waiting", "input needed", Some(Dialog::Question)),
             ("waiting", "permission prompt", Some(Dialog::Approval)),
@@ -1075,16 +1076,13 @@ mod tests {
             ("waiting", "", Some(Dialog::Other)),
             ("busy", "input needed", None),
         ] {
-            // Two writes in a row can have the same time. Windows counts it in
-            // steps of up to 16 ms, but no two dialogs open in one of them.
-            let stamp = loop {
-                std::fs::write(&log, "").unwrap();
-                let stamp = Revision::new(&log.metadata().unwrap());
-                if !matches!(&before, Some(Session::Claude(old)) if old.stamp == stamp) {
-                    break stamp;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            };
+            // Two writes in a row can have the same time, two dialogs never do.
+            time += std::time::Duration::from_secs(1);
+            std::fs::File::create(&log)
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
+            let stamp = Revision::new(&log.metadata().unwrap());
             let claude = Claude {
                 session: log.clone(),
                 stamp,

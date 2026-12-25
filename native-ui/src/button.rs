@@ -5,7 +5,11 @@ use gpui::{
     App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Global, MouseButton, Pixels, Point,
     Rgba, Role, SharedString, Stateful, Window, WindowId, div, prelude::*, px, rgb,
 };
-use std::{cell::Cell, collections::HashMap};
+use std::{cell::Cell, collections::HashMap, time::Duration};
+
+/// A press that was meant for something below or before what just appeared does
+/// not count.
+pub const SETTLE: Duration = Duration::from_millis(400);
 
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
     reach(

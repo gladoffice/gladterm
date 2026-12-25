@@ -4,7 +4,7 @@
 use super::Tabs;
 use crate::tabs::launcher::terminal;
 use crate::{
-    button::{button, ring},
+    button::{SETTLE, button, ring},
     context_menu::popup,
     i18n::{msg, tr},
     platform::notification,
@@ -25,14 +25,8 @@ use gpui::{
     Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, div, prelude::*, px,
     relative, rgb,
 };
-use std::{
-    cell::Cell,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{cell::Cell, rc::Rc, time::Instant};
 
-/// A press that was meant for something below the new card does not count.
-const SETTLE: Duration = Duration::from_millis(400);
 /// More questions than this at once are refused, so that no program can keep
 /// the user busy.
 const WAITING: usize = 16;
@@ -934,7 +928,7 @@ mod tests {
         questions.settle(&question(Level::Read), Choice::Session);
         assert!(questions.settled(&question(Level::Read), since).is_some());
         assert!(questions.settled(&question(Level::Input), since).is_none());
-        let later = Instant::now() + Duration::from_secs(1);
+        let later = Instant::now() + 2 * SETTLE;
         assert!(questions.settled(&question(Level::Read), later).is_none());
     }
 }

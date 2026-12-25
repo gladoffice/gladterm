@@ -761,7 +761,9 @@ impl Client {
                     && !self.composing(cx)
                     && !self.conversation.editor.read(cx).completing() =>
             {
-                self.focus_form(window, cx)
+                if !e.is_held {
+                    self.enter_form(window, cx);
+                }
             }
             _ if self.in_chat()
                 && k.modifiers == gpui::Modifiers::default()

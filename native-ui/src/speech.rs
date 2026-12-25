@@ -489,7 +489,7 @@ pub struct Speech {
 }
 
 impl Speech {
-    fn say(&mut self, text: String) {
+    pub(super) fn say(&mut self, text: String) {
         self.count += 1;
         self.said = Some((self.count, text));
     }

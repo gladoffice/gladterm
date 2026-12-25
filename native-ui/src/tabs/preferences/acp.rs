@@ -123,9 +123,8 @@ impl Form {
 
     /// The row that the arrow keys start from.
     fn current(&self) -> usize {
-        let agents = acp::entries();
         let selected = || {
-            agents
+            acp::entries()
                 .iter()
                 .position(|a| Some(&a.id) == self.selected.as_ref())
         };

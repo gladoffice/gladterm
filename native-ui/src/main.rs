@@ -191,6 +191,11 @@ impl Client {
     }
 
     fn refuse(&mut self, reason: &'static str, cx: &mut Context<Self>) {
+        // A held key repeats its refusal.
+        let shown = self.refusal.as_ref().is_some_and(|(old, _)| *old == reason);
+        if let Some(speech) = self.speech.as_mut().filter(|_| !shown) {
+            speech.say(tr(reason).to_owned());
+        }
         let expiry = cx.spawn(async |this, cx| {
             async_io::Timer::after(std::time::Duration::from_secs(10)).await;
             let _ = this.update(cx, |page, cx| {

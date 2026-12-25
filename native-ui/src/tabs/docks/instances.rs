@@ -318,6 +318,8 @@ impl Tabs {
             cx.subscribe_in(&view, w, |tabs, _, _: &ReturnFocus, w, cx| {
                 if tabs.panel.is_none() {
                     tabs.show(w, cx);
+                    // Only Escape comes here. Its repeats are not for the terminal.
+                    tabs.swallow_held = true;
                 }
             }),
             cx.subscribe_in(&view, w, |tabs, view, k: &Kind, w, cx| {

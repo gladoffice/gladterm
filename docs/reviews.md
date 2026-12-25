@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Fixes of the folder menu, for Windows and from trying the candidate
+
+| | |
+|---|---|
+| Code read | All Rust, JavaScript, script and documentation changes from `b7f5db39` to `5699b968`: the folder menu, PowerShell commands of Codex as forms, the start and the pipe of OpenCode, the keyboard in Settings, the Inbox and the unsaved question, narrow windows and menu widths |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | Translations and most window test code. The source of Codex was not opened. Nothing ran on Windows or macOS for the review |
+| Findings | No P0 or P1, 2 P2, read from the code. A screen reader no longer heard why a command was refused, and a held Escape in a folder path reached the terminal. The second one was older. |
+| Outcome | Both fixed in the next commit. |
+
 ### 2026-12-25 · One folder menu for Files, Git and Search
 
 | | |

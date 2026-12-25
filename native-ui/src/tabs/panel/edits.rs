@@ -1,6 +1,6 @@
 //! Hold the requested operation until the editor is safe to leave.
 use super::{Panel, Tabs, msg, tr};
-use crate::{theme::Theme, views::Views};
+use crate::{button::ring, theme::Theme, views::Views};
 use gpui::{
     Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Window, div,
     prelude::*, rgb,
@@ -276,12 +276,7 @@ impl Tabs {
                     .gap_2()
                     .children(ACTIONS.into_iter().enumerate().map(|(i, label)| {
                         super::super::picker::button(ui, label)
-                            .border_2()
-                            .border_color(if prompt.focus == i {
-                                rgb(ui.link)
-                            } else {
-                                gpui::rgba(0)
-                            })
+                            .when(prompt.focus == i, |b| ring(b, cx).aria_active_descendant())
                             .when(i == 1, |b| b.text_color(rgb(ui.error)))
                             .when(i == 1 && prompt.next.discards, |b| {
                                 b.tooltip(crate::tabs::tip(tr(

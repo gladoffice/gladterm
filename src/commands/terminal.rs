@@ -1050,7 +1050,7 @@ impl Server {
                 // take long to connect.
                 let deadline = Instant::now() + Duration::from_secs(60);
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, size, None, deadline)
+                    .spawn(argv, cwd, workspace, (size, self.engine), None, deadline)
                     .await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
@@ -1317,6 +1317,7 @@ impl Server {
             controlled: summary.controlled,
             directory: summary.directory,
             current_directory: current,
+            engine: session.engine.name().into(),
             cols,
             rows,
             cursor_row: place.map(|p| p.cursor.0),

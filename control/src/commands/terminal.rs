@@ -80,6 +80,8 @@ record! {
         pub directory: Option<String>,
         /// Folder of the shell now
         pub current_directory: Option<String>,
+        /// Engine that interprets the output, `libghostty` or `alacritty`
+        pub engine: String,
         /// Columns
         pub cols: u16,
         /// Rows of the screen

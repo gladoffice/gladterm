@@ -1,15 +1,43 @@
 """Drive terminal mouse tracking and rendering through real PTY programs."""
 
+import json
 import os
+import subprocess as sp
 import unittest
 from pathlib import Path
 
 import classic
-from flow import Desktop, screen, wait, x
+from flow import CLI, Desktop, screen, wait, x
 
 
-@unittest.skipUnless(os.environ.get("GLADTERM_ENGINE") == "alacritty", "default engine")
 class GridModes(Desktop):
+    def test_the_chosen_engine_counts_for_new_sessions(self):
+        def engines():
+            """What runs beside `cat`, from the oldest session on."""
+            ids = [s["id"] for s in self.api.call("list")["sessions"]]
+            get = [*CLI, "terminal", "get", "--json", "--session"]
+            return [
+                json.loads(sp.check_output([*get, str(i)], timeout=10))["engine"]
+                for i in ids
+                if i != self.sid
+            ]
+
+        settings = Path.home() / ".config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(settings.unlink)
+        self.start("cat")
+        expected = []
+        for engine in ("alacritty", "libghostty"):
+            chosen = {"close_window": "keep", "terminal_engine": engine}
+            settings.write_text(json.dumps(chosen))
+            expected.append(engine)
+            with self.window():
+                x("key", "ctrl+shift+t")
+                wait(engine, lambda: engines() == expected)
+        for session in self.api.call("list")["sessions"]:
+            if session["id"] != self.sid:
+                self.api.call("close", id=session["id"])
+
     def mouse_capture(self, mode):
         self.start(
             "sh",

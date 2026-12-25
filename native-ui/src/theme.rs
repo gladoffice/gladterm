@@ -221,6 +221,18 @@ impl MinimumContrast {
     }
 }
 
+/// Which engine of the service interprets the output of a new session.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TerminalEngine {
+    LibGhostty,
+    Alacritty,
+}
+
+impl TerminalEngine {
+    pub const ALL: [Self; 2] = [Self::LibGhostty, Self::Alacritty];
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClosePolicy {
@@ -282,6 +294,7 @@ pub struct Preferences {
     pub cursor_shape: CursorShape,
     pub always_blink: bool,
     pub minimum_contrast: MinimumContrast,
+    pub terminal_engine: TerminalEngine,
     pub close_tab: ClosePolicy,
     pub close_window: ClosePolicy,
     pub confirm_running: bool,
@@ -389,6 +402,7 @@ impl Default for Preferences {
             cursor_shape: CursorShape::SolidBlock,
             always_blink: false,
             minimum_contrast: MinimumContrast::Medium,
+            terminal_engine: TerminalEngine::LibGhostty,
             close_tab: ClosePolicy::Ask,
             close_window: ClosePolicy::Ask,
             confirm_running: true,

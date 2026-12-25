@@ -298,7 +298,7 @@ def paired(binary):
     # Short, interleaved batches reduce bias when the CPU changes clocks mid-run.
     with ExitStack() as stack:
         servers = {}
-        for engine in ("alacritty", "ghostty"):
+        for engine in ("alacritty", "libghostty"):
             c, pid, home = stack.enter_context(server(binary, engine))
             sessions = bench.spawn(c, pid, 1, idle=False)
             readers(c, sessions, home)
@@ -427,14 +427,14 @@ def main():
     if args.paired:
         return paired(args.bin.resolve())
     if args.reclaim:
-        for engine in ("alacritty", "ghostty"):
+        for engine in ("alacritty", "libghostty"):
             reclaim(args.bin.resolve(), engine)
         return
     if args.input:
-        for engine in ("alacritty", "ghostty"):
+        for engine in ("alacritty", "libghostty"):
             input_probe(args.bin.resolve(), engine)
         return
-    for index, engine in enumerate(("alacritty", "ghostty", "ghostty", "alacritty")):
+    for index, engine in enumerate(("alacritty", "libghostty", "libghostty", "alacritty")):
         experiment = foreground if args.foreground else trial
         experiment(args.bin.resolve(), engine, index >= 2)
 

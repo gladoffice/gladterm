@@ -26,7 +26,8 @@ use crate::{
     i18n::{Language, msg, set_language, shortcut, tr},
     platform::shortcuts::{self as keys, alt_key},
     theme::{
-        Appearance, ClosePolicy, Color, CursorShape, MinimumContrast, Preferences, Theme, UiColors,
+        Appearance, ClosePolicy, Color, CursorShape, MinimumContrast, Preferences, TerminalEngine,
+        Theme, UiColors,
     },
     update::Updates,
 };
@@ -82,6 +83,7 @@ pub(super) enum Control {
     CursorShape,
     AlwaysBlink,
     MinimumContrast,
+    TerminalEngine,
     CloseTab,
     CloseWindow,
     AgentLayout,
@@ -524,6 +526,7 @@ impl Editor {
             Control::Width => (p.full_width.into(), 2),
             Control::Wrap => (p.editor_wrap.into(), 2),
             Control::MinimumContrast => (p.minimum_contrast as usize, MinimumContrast::ALL.len()),
+            Control::TerminalEngine => (p.terminal_engine as usize, TerminalEngine::ALL.len()),
             Control::Cjk => (p.cjk as usize, Cjk::ALL.len()),
             _ => return None,
         })
@@ -586,6 +589,7 @@ impl Editor {
             Control::Width => self.options.full_width = i == 1,
             Control::Wrap => self.options.editor_wrap = i == 1,
             Control::MinimumContrast => self.options.minimum_contrast = MinimumContrast::ALL[i],
+            Control::TerminalEngine => self.options.terminal_engine = TerminalEngine::ALL[i],
             Control::Cjk => self.options.cjk = Cjk::ALL[i],
             _ => {}
         }
@@ -691,6 +695,7 @@ impl super::Tabs {
             crate::platform::menu::translate(cx);
         }
         let recolored = crate::wire::set_colors(&options.terminal());
+        crate::wire::set_engine(options.terminal_engine);
         cx.set_global(options);
         if icons {
             Icons::install(cx);

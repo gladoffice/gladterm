@@ -1,6 +1,8 @@
 # Phase 2 · Choosing a terminal engine in live sessions
 
-**Recommendation.** For an MVP supporting 30–50 everyday sessions, prioritize a controlled trial of the libghostty-vt 1.1 series. Alacritty remains the default in the prototype. Its empty sessions use less memory, it requires only the Rust toolchain, and it provides a baseline for behavior and performance. With both engines built, run `./gladterm serve --engine ghostty` to select Ghostty. The service chooses the engine at startup. Running sessions keep their original engine and state.
+**Decision.** All packages contain libghostty-vt 1.1 and Alacritty, and libghostty is the default. **Terminal engine** in Settings (`terminal_engine` in `settings.json`) chooses the engine of new sessions. The window sends it with each `spawn` request, so one service can run sessions of both kinds, and a session keeps its engine until it ends. For requests without a known name, such as those of `gladterm open` or an older window, the service uses its own default, which only `gladterm serve --engine NAME` changes. `gladterm terminal get --json` names the engine of a session.
+
+libghostty needs Zig, which a script downloads, so it is the Cargo feature `ghostty` and off by default. `cargo build` works with the Rust toolchain alone. Such a build runs every session with Alacritty, whatever the settings say. Settings always offers both.
 
 **What drove the decision.** Both engines support the current Bash, Vim, Claude theme selection, input review, and failure recovery workflows. Memory use after repeated scrolling in live sessions, CJK cell widths, and handling of terminal control sequences matter more for GladTerm than raw byte throughput. Ghostty has an advantage on the first two. A common frame format cannot hide all differences, particularly when an application changes the column count. [Packages for every platform](#build-for-other-targets) contain both engines.
 
@@ -16,8 +18,8 @@ ALACRITTY_REF="$(python3 -m research.replay.compare --path)" \
   cargo test --locked --release --features ghostty chunks:: -- --ignored
 python3 -m research.replay.compare
 GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_ENGINE=alacritty tests/run.sh
-GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_ENGINE=ghostty tests/run.sh
-./gladterm serve --engine ghostty
+GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_ENGINE=libghostty tests/run.sh
+./gladterm serve
 ```
 
 The [source build](../scripts/build_ghostty.py) links a static library. We also [tested the Arch shared library](../scripts/fetch-ghostty-arch.sh) of the same version on this machine. To use it, run that script and prefix the Cargo commands above with `GHOSTTY_VT_DIR="$PWD/target/vt/arch/usr"`. This embeds an absolute local library path and is suitable only for local experiments. Timings from different packaging configurations are not directly comparable. The default `cargo build --release --locked` requires neither Zig nor an external C library and skips research dependency downloads.
@@ -140,7 +142,7 @@ Two Phase 6 counterexamples reproduced on both engines. Both fixes are in the [s
 ```sh
 cargo build --locked --release --features ghostty
 GLADTERM_ENGINE=alacritty /usr/bin/python3 -m unittest -v tests.test_daemon
-GLADTERM_ENGINE=ghostty /usr/bin/python3 -m unittest -v tests.test_daemon
+GLADTERM_ENGINE=libghostty /usr/bin/python3 -m unittest -v tests.test_daemon
 ```
 
 All 20 [daemon black-box tests](../tests/test_daemon.py) passed on each engine. Two of the 4 new tests verify that redirected output finishes writing and that explicit close reaps the process. The other two check actual file contents after a long line is rejected and after long input is accepted in raw mode.

@@ -82,11 +82,10 @@ class Protocols(Desktop):
                     and screen().getpixel((21, 65)) == classic.CURSOR
                 ),
             )
-            if os.environ["GLADTERM_ENGINE"] != "ghostty":
-                os.write(fd, b"\x1b[2 q")
-                wait("program requests a block", lambda: cursor_width() == 8)
-                os.write(fd, b"\x1b[0 q")
-                wait("reset returns to the chosen beam", lambda: cursor_width() == 2)
+            os.write(fd, b"\x1b[2 q")
+            wait("program requests a block", lambda: cursor_width() == 8)
+            os.write(fd, b"\x1b[0 q")
+            wait("reset returns to the chosen beam", lambda: cursor_width() == 2)
 
             open_terminal_page()
             click(236, 374)
@@ -101,8 +100,6 @@ class Protocols(Desktop):
             wait("solid block restored", lambda: cursor_width() == 8)
 
     def test_select_multicell_cluster(self):
-        if os.environ["GLADTERM_ENGINE"] == "ghostty":
-            self.skipTest("Alacritty assigns four columns to this emoji")
         self.start("sh", "-ec", "printf 'A👩‍💻门éZ'; exec cat >/dev/null")
         with self.window():
             wait("emoji", lambda: "👩‍💻" in self.raw())
@@ -123,8 +120,6 @@ class Protocols(Desktop):
             wait("entire emoji", lambda: clipboard() == "👩‍💻".encode())
 
     def test_cursor_shape_follows_the_application_after_wide_text(self):
-        if os.environ["GLADTERM_ENGINE"] == "ghostty":
-            self.skipTest("Alacritty cursor style reporting")
         self.start(
             "sh",
             "-ec",

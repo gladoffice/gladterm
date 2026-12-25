@@ -66,4 +66,4 @@ def measure(engine):
 if __name__ == "__main__":
     report("start", load=os.getloadavg(), cores=sorted(os.sched_getaffinity(0)))
     measure("alacritty")
-    measure("ghostty")
+    measure("libghostty")

@@ -275,12 +275,12 @@ To uninstall, stop the service when ready and run `./scripts/install.sh --uninst
 
 ### Run the service manually
 
-Run `./gladterm serve` in a separate terminal for logs or a dedicated environment. Alacritty is the default engine. To try libghostty-vt 1.1.0, check the [engine requirements](docs/vt.md) and use these commands instead.
+Run `./gladterm serve` in a separate terminal for logs or a dedicated environment. The packages contain two terminal engines, libghostty and Alacritty, and **Terminal engine** in Settings chooses one for new sessions. A plain `cargo build` contains only Alacritty. To add libghostty, check the [requirements](docs/vt.md#build-for-other-targets) and use these commands.
 
 ```sh
 scripts/build_ghostty.py
 cargo build --release --locked --features ghostty
-./gladterm serve --engine ghostty
+./gladterm serve
 ```
 
 Leave the service running and use `./gladterm` in another terminal. The GPUI grid resizes with the window. The optional GTK comparison client displays one session at its initial grid size. Install `python3-gi`, `python3-gi-cairo` and `gir1.2-gtk-3.0` and use `--ui gtk` with `open` or `attach`.

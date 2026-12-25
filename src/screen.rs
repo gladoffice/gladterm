@@ -87,13 +87,32 @@ pub const MAX_PENDING: usize = 256 * 1024;
 const MAX_OFFERED: usize = 16 * 1024;
 #[derive(Clone, Copy, Default)]
 pub enum Engine {
-    #[default]
+    #[cfg_attr(not(feature = "ghostty"), default)]
     Alacritty,
     #[cfg(feature = "ghostty")]
+    #[default]
     Ghostty,
 }
 
 impl Engine {
+    /// The engine with this name in settings.json and after `--engine`. A build
+    /// without libghostty uses Alacritty in its place.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "alacritty" => Some(Self::Alacritty),
+            "libghostty" => Some(Self::default()),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Alacritty => "alacritty",
+            #[cfg(feature = "ghostty")]
+            Self::Ghostty => "libghostty",
+        }
+    }
+
     pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),

@@ -88,7 +88,7 @@ xdotool key Return
 check_shell 391
 stop
 # The package contains both terminal engines.
-start --engine ghostty
+start --engine alacritty
 xdotool type --delay 25 'echo $((19*29))'
 xdotool key Return
 check_shell 551

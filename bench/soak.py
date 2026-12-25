@@ -351,7 +351,7 @@ def run(log, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--engine", choices=("alacritty", "ghostty"), default="alacritty"
+        "--engine", choices=("alacritty", "libghostty"), default="alacritty"
     )
     parser.add_argument("--seconds", type=int, default=28800)
     parser.add_argument("--period", type=int, default=60)

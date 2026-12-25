@@ -201,7 +201,7 @@ class LauncherTests(unittest.TestCase):
 
     def start_server(self, **options):
         daemon = sp.Popen(
-            [ROOT / "gladterm", "serve", "--engine", os.getenv("GLADTERM_ENGINE", "alacritty")],
+            [ROOT / "gladterm", "serve", "--engine", os.getenv("GLADTERM_ENGINE", "libghostty")],
             cwd=self.home,
             env=self.env,
             **options,

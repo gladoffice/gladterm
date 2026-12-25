@@ -32,7 +32,7 @@ _arguments -A '-*' \
 
 view=('--ui:desktop:(gpui gtk)')
 case $words[1] in
-  serve) _arguments '--engine:engine:(alacritty ghostty)' ;;
+  serve) _arguments '--engine:engine:(libghostty alacritty)' ;;
   mobile) _arguments '--control' ;;
   list) _arguments '(-)'{--details,--json} ;;
   explain) _arguments '--screen' '1:session ID:' ;;

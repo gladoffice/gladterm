@@ -56,7 +56,7 @@ _gladterm() {
             done ;;
         actions) options=(--json --markdown --help) ;;
         serve)
-            if [[ ${1-} == --engine ]]; then options=(alacritty ghostty); shift
+            if [[ ${1-} == --engine ]]; then options=(libghostty alacritty); shift
             else options=(--engine); fi ;;
         plugin)
             options=(list install remove replay)

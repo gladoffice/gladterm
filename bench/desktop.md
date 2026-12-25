@@ -277,8 +277,8 @@ Another test pinned the revised build, the original build, and WezTerm to CPUs 1
 Run from the repository root with a Ghostty-enabled daemon and the [native client test dependencies](../native-ui/README.md#checks). The [driver](tabs.py) accepts `--ui` and `--daemon` to select binaries for comparison. The application does not load this script during normal use.
 
 ```sh
-GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh bench/tabs.py
-GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh bench/tabs.py --styles --tabs 50
+GLADTERM_ENGINE=libghostty taskset -c 0,2,4,6 native-ui/tests/run.sh bench/tabs.py
+GLADTERM_ENGINE=libghostty taskset -c 0,2,4,6 native-ui/tests/run.sh bench/tabs.py --styles --tabs 50
 ```
 
 On an i7-12700H with Xvfb and Mesa software rendering, the driver uses keyboard shortcuts to go from 1 to 50 to 100 interactive Bash sessions. Each PTY is 100×40. The driver waits for the prompt and lets the system settle, measures 2 seconds at idle, and checks foreground keystrokes against the resulting pixels.

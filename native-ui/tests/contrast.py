@@ -1,7 +1,6 @@
 """Programs in a light window learn its colors, and their gray text is readable."""
 
 import json
-import os
 import subprocess as sp
 import sys
 import unittest
@@ -30,7 +29,6 @@ def reported(rgb):
     ).encode()
 
 
-@unittest.skipUnless(os.environ.get("GLADTERM_ENGINE") == "alacritty", "default engine")
 class Contrast(Desktop):
     def settings(self, **values):
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)

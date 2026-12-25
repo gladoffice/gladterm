@@ -35,7 +35,7 @@ class DaemonTests(unittest.TestCase):
         cls.path = home.name + "/gladterm.sock"
         binary = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
         cls.server = subprocess.Popen(
-            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), cls.path],
+            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "libghostty"), cls.path],
             cwd=home.name,
             env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
@@ -176,6 +176,25 @@ while data := os.read(0, 4096):
         owner.call("input", id=self.sid, data=list(b"end"))
         self.assertEqual(visible(self.wait_for("end")).strip(), answer + "<[?997;1nend")
 
+    def test_each_session_has_its_engine(self):
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+
+        def engine(**fields):
+            argv = [sys.executable, "-c", "input('ready')"]
+            self.sid = owner.call("spawn", argv=argv, cols=40, rows=4, **fields)["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            self.wait_for("ready")
+            output, _ = self.cli("terminal", "get", "--json").communicate(timeout=30)
+            return json.loads(output)["engine"]
+
+        default = engine()
+        self.assertEqual(engine(engine="alacritty"), "alacritty")
+        # A build without libghostty has only the other one.
+        self.assertIn(engine(engine="libghostty"), ("libghostty", "alacritty"))
+        self.assertEqual(engine(engine="unknown"), default)
+        self.assertEqual(engine(), default)
+
     def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
         self.spawn("print('ready'); input(); print('final result')")
         self.wait_for("ready")
@@ -306,7 +325,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         path = Path(home.name) / "gladterm.sock"
         binary = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
         server = subprocess.Popen(
-            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), path],
+            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "libghostty"), path],
             cwd=home.name,
             env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )

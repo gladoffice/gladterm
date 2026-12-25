@@ -42,7 +42,7 @@ class AgentStatusTests(unittest.TestCase):
             "XDG_RUNTIME_DIR": str(self.home),
             "PATH": PATH,
         }
-        engine = os.getenv("GLADTERM_ENGINE", "alacritty")
+        engine = os.getenv("GLADTERM_ENGINE", "libghostty")
         daemon = sp.Popen(
             [ROOT / "gladterm", "serve", "--engine", engine], cwd=self.home, env=self.env
         )

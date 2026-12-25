@@ -44,7 +44,6 @@ def exercise(api):
         send("n=14")
         click(260, 26)
         wait("Files selected in the left dock", src_folder)
-        x("mousemove", 187, 68, "click", 2)  # Close Inbox to leave room for headers.
         open_row(58, 1)
         check_draft(readme.read_text())
         x("type", "edited")

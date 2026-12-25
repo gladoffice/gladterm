@@ -180,8 +180,6 @@ def exercise(api, wid):
     wait("Files selected first", lambda: screen().getpixel((24, 85))[2] > 220)
     x("key", "ctrl+l", "ctrl+c")
     wait("fixed root without a terminal", lambda: clipboard() == "/")
-    x("mousemove", 187, 68, "click", 2)
-    wait("Inbox removed", lambda: screen().crop((172, 57, 205, 80)).getcolors(1))
     click(69, 68)
     wait("Git in the second tab", lambda: screen().getpixel((69, 85)) == classic.ACCENT)
     click(362, 68)

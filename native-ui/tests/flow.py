@@ -104,6 +104,15 @@ def settings_window(wid, name=None):
     return child
 
 
+def inbox_window(wid):
+    return settings_window(wid, "GladTerm · Inbox")
+
+
+def click_in(child, xpos, ypos):
+    """Click a point of a window that is not at the corner of the screen."""
+    x("mousemove", "--window", child, xpos, ypos, "sleep", 0.1, "click", 1)
+
+
 def return_to_main(wid):
     wait("settings closed", lambda: visible_windows(wid) == [wid])
     x("windowfocus", "--sync", wid)

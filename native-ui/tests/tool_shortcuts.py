@@ -7,7 +7,7 @@ import classic
 from builtin_views import text_at
 from cli import FAILED, HOME, main
 from editor import check_draft, keys
-from flow import click, screen, title, wait, x
+from flow import click, inbox_window, return_to_main, screen, title, wait, x
 from sessions import close_window
 
 
@@ -47,17 +47,22 @@ def exercise(cli):
     keys("ctrl+a", "Delete", "ctrl+z", "ctrl+shift+z", "ctrl+z", "ctrl+s")
     wait("undo, redo and save", lambda: source.read_text() == "one\ntwo")
 
-    # Git and Inbox take the keyboard. Escape gives it back.
-    for key, kind in [("ctrl+shift+g", "git"), ("ctrl+shift+m", "inbox")]:
-        terminal()
-        keys(key)
-        wait(f"{kind} opened", lambda kind=kind: shown(kind))
+    # Git and the Inbox window take the keyboard. Escape gives it back.
+    terminal()
+    keys("ctrl+shift+g")
+    wait("Git opened", lambda: shown("git"))
+    x("type", "touch leaked")
+    keys("Return", "Escape")
+    reaches_shell("after-git")
+    # The shortcut that opened the Inbox closes it as well.
+    for number, key in enumerate(("Escape", "ctrl+shift+m")):
+        keys("ctrl+shift+m")
+        inbox_window(wid)
         x("type", "touch leaked")
-        keys("Return", "Escape")
-        reaches_shell(f"after-{kind}")
-        assert not (HOME / "leaked").exists(), kind
-    keys("ctrl+shift+m")
-    wait("the shortcut of Inbox hides it", lambda: not shown("inbox"))
+        keys("Return", key)
+        return_to_main(wid)
+        reaches_shell(f"after-inbox-{number}")
+    assert not (HOME / "leaked").exists()
 
     closes_tools(cli, shown, terminal)
     loses_its_field(cli, shown, terminal)
@@ -109,7 +114,6 @@ def closes_tools(cli, shown, terminal):
     """Ctrl+Shift+W closes the tool with the keyboard and no terminal."""
     before = sessions(cli)
     for key, kind in [
-        ("ctrl+shift+m", "inbox"),
         ("ctrl+shift+o", "sessions"),
         ("ctrl+shift+b", "files"),
         ("ctrl+shift+g", "git"),

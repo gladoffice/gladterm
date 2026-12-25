@@ -12,7 +12,7 @@ import gi
 from accessibility import accessibility_bus, descendants
 from chat_links import CLI
 from crash import serve, shell, window
-from flow import return_to_main, screen, settings_window, wait, x
+from flow import inbox_window, return_to_main, screen, settings_window, wait, x
 from history_search import transcript
 from hosts import local_service
 from workspace import send
@@ -311,8 +311,10 @@ def inbox():
         return next((n for n in rows if " · " in n.get_description()), None)
 
     wait("terminal", lambda: (node := terminal()) and focused(node))
+    main = x("getwindowfocus")
     send("printf '\\e]777;notify;Build;ready\\a'")
     x("key", "ctrl+shift+m")
+    inbox_window(main)
     row = wait("alert", alert)
     title = row.get_name()
     assert "Session" in title, title
@@ -343,8 +345,8 @@ def inbox():
     x("key", "Return")
     wait("no alerts", lambda: alert() is None)
     x("key", "Escape")
+    return_to_main(main)
     wait("focus back in the terminal", lambda: focused(terminal()))
-    x("key", "ctrl+shift+m")
 
 
 def unsaved():

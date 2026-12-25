@@ -5,7 +5,7 @@ import subprocess as sp
 import sys
 
 from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
-from flow import ROOT, focused, wait, x
+from flow import ROOT, focused, inbox_window, return_to_main, wait, x
 from PIL import Image
 from tools import BUS
 
@@ -113,6 +113,15 @@ def pictures(cli):
     assert cli.json("screenshot", "color", *point)["color"] == expected
     cli.fails(USAGE, "screenshot", "color", window["width"], 0)
     cli.fails(MISSING, "screenshot", "window", "--of", "search")
+
+    # The Inbox is a window of its own.
+    cli.fails(MISSING, "screenshot", "window", "--of", "inbox")
+    cli.text("notification", "open")
+    inbox_window(cli.wid)
+    inbox = cli.json("screenshot", "window", "--of", "inbox")
+    assert (inbox["width"], inbox["height"]) != (window["width"], window["height"])
+    x("key", "Escape")
+    return_to_main(cli.wid)
 
 
 def background(cli):

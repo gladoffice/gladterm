@@ -57,6 +57,7 @@ icon=$(sed -n 's/^Icon=//p' ~/.local/share/applications/gladterm.desktop)
 
 mkdir -m 700 "$work/run"
 export XDG_RUNTIME_DIR=$work/run DISPLAY=:7 XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_UPDATE_PORT=8000
+export PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null
 Xvfb :7 -screen 0 1280x960x24 &> /dev/null &
 sleep 2
 start() {

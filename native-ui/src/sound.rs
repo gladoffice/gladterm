@@ -7,13 +7,14 @@ use std::{
 };
 
 pub const OFF: &str = "off";
+pub const DEFAULT: &str = "marimba";
 
 /// Made by `scripts/notification_sounds.py`, in the order of Settings.
 const BUILTIN: [(&str, &[u8]); 5] = [
+    ("marimba", include_bytes!("../../assets/sounds/marimba.wav")),
     ("chime", include_bytes!("../../assets/sounds/chime.wav")),
     ("drop", include_bytes!("../../assets/sounds/drop.wav")),
     ("glass", include_bytes!("../../assets/sounds/glass.wav")),
-    ("marimba", include_bytes!("../../assets/sounds/marimba.wav")),
     ("pluck", include_bytes!("../../assets/sounds/pluck.wav")),
 ];
 

@@ -237,7 +237,9 @@ def test_folder_menu(package):
     # Do not ask when the test closes a window.
     settings = ROAMING / "gladterm/settings.json"
     settings.parent.mkdir(exist_ok=True)
-    settings.write_text('{"close_window":"keep","check_updates":false}')
+    settings.write_text(
+        '{"close_window":"keep","check_updates":false,"notification_sound":"off"}'
+    )
     package.install("/MERGETASKS=folder,!path")
     assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
     folder = Path(tempfile.mkdtemp()) / "A folder 文件夹"
@@ -271,7 +273,7 @@ def test_previous(package, previous):
     """Update an earlier build with a window and a session open."""
     settings = ROAMING / "gladterm/settings.json"
     settings.parent.mkdir(exist_ok=True)
-    text = '{"close_window":"keep","check_updates":false}'
+    text = '{"close_window":"keep","check_updates":false,"notification_sound":"off"}'
     settings.write_text(text)
     with zipfile.ZipFile(package.archive) as archive:
         programs = {name: archive.read(f"{package.name}/{name}") for name in FILES}
@@ -480,7 +482,9 @@ def close_desktop():
 def test_desktop(package):
     settings = ROAMING / "gladterm/settings.json"
     settings.parent.mkdir(exist_ok=True)
-    settings.write_text('{"close_window":"keep","check_updates":false}')
+    settings.write_text(
+        '{"close_window":"keep","check_updates":false,"notification_sound":"off"}'
+    )
     package.install()
     os.startfile(SHORTCUT)
     wait("a window from the Start menu", desktops, 60)

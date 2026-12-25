@@ -205,7 +205,7 @@ class Desktop(unittest.TestCase):
             subprocess.run([*git, *args], cwd=cls.work, check=True)
         (cls.home / "config/gladterm").mkdir(parents=True)
         (cls.home / "config/gladterm/settings.json").write_text(
-            '{"close_tab":"end","close_window":"keep","check_updates":false}'
+            '{"close_tab":"end","close_window":"keep","check_updates":false,"notification_sound":"off"}'
         )
         cls.env = {
             name: value

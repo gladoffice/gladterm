@@ -39,6 +39,7 @@ sed "/<standard_session_servicedirs/d" /usr/share/dbus-1/session.conf > "$base/b
 env -i HOME="$base" XDG_RUNTIME_DIR="$base" TMPDIR="$base" \
     PATH="$(dirname "$xvfb"):/usr/bin:/bin" LANG=C.UTF-8 \
     GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx GDK_BACKEND=x11 NO_AT_BRIDGE=1 GLADTERM_UPDATE_PORT=0 \
+    PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null \
     xvfb-run -a -n 120 dbus-run-session --config-file="$base/bus.conf" -- bash -eu -c '
         fcitx5 -D --disable wayland,waylandim,notificationitem >"$HOME/log" 2>&1 &
         ime=$!

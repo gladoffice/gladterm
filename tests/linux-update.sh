@@ -107,6 +107,7 @@ user() {
     # shellcheck disable=SC2024 # The caller may write the output.
     (cd "$home/downloads" && exec sudo -u tester env HOME="$home" XDG_RUNTIME_DIR=/run/tester DISPLAY=:7 \
         SHELL=/bin/bash LANG=C.UTF-8 XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_UPDATE_PORT=8000 \
+        PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null \
         GLADTERM_GPU=1 ${APPIMAGE_EXTRACT_AND_RUN:+APPIMAGE_EXTRACT_AND_RUN=1} "$@")
 }
 check() {

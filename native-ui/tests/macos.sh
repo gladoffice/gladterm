@@ -13,6 +13,9 @@ mkdir -p "$work/home" "$work/run" "$work/project/src"
 printf 'fn main() {\n    println!("Grüße, 你好, 🎉 \xee\x82\xb0 \xef\x84\x93 ✓ │├─┤█");\n}\n' > "$work/project/src/main.rs"
 printf '# Project\n\n- One\n- Two\n' > "$work/project/README.md"
 printf 'PROMPT="%%1~ %%# "\nPATH="$HOME/bin:$PATH"\n' > "$work/home/.zshrc"
+# Only for the ears of whoever sits at this Mac.
+mkdir -p "$work/home/.config/gladterm"
+echo '{"notification_sound":"off"}' > "$work/home/.config/gladterm/settings.json"
 # Stands in for an agent, so that its tab has a Chat view.
 mkdir "$work/home/bin"
 printf '#!/bin/sh\necho sample agent\nwhile read -r line; do echo "read $line"; done\n' > "$work/home/bin/claude"
@@ -111,9 +114,9 @@ view() {
 }
 looks() {
     samples
-    view look-dark '{}'
-    view look-light '{"appearance":"light"}'
-    view look-chinese '{"language":"zh-CN"}'
+    view look-dark '{"notification_sound":"off"}'
+    view look-light '{"notification_sound":"off","appearance":"light"}'
+    view look-chinese '{"notification_sound":"off","language":"zh-CN"}'
 }
 finish() {
     status=$?

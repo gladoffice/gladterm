@@ -10,6 +10,7 @@ mkdir -m700 "$work/home"
 preview=$work/$(basename "$archive" .tar.gz)
 env -i PATH="$PATH" HOME="$work/home" LANG=C.UTF-8 SHELL=/bin/bash \
     XDG_RUNTIME_DIR="$work/home" XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_UPDATE_PORT=0 \
+    PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null \
     __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
     xvfb-run -a -s '-screen 0 1280x960x24' bash -s -- "$preview" "$(realpath "${2:-$preview}")" <<'SCRIPT'
 set -euo pipefail

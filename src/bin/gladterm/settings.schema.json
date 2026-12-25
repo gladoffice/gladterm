@@ -581,8 +581,8 @@
     "notification_sound": {
       "type": "string",
       "title": "Sound",
-      "description": "Play a sound when a notification arrives. Several at once play it once. Muted sessions and the terminal in front of you stay silent. off, chime, drop, glass, marimba, pluck or the absolute path of a WAV file.",
-      "default": "off"
+      "description": "Play a sound when a notification arrives. Several at once play it once. Muted sessions and the terminal in front of you stay silent. off, marimba, chime, drop, glass, pluck or the absolute path of a WAV file.",
+      "default": "marimba"
     },
     "notification_badge": {
       "type": "boolean",

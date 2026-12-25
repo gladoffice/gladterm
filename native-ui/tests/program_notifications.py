@@ -266,7 +266,12 @@ def size(name):
 
 
 def sounds(cli, send, first, pane):
-    assert played() == [], "the sound is off by default"
+    assert set(played()) == {size("marimba")}, "the sound is on by default"
+    cli.text("settings", "set", "notification_sound=off")
+    PLAYED.unlink()
+    send("i=9;Silent")
+    x("sleep", 1.5)
+    assert played() == []
     cli.fails(USAGE, "settings", "set", "notification_sound=bell.wav")
     # Popups and sound do not depend on each other.
     cli.text("settings", "set", "notification_sound=chime", "popup_notifications=false")
@@ -305,6 +310,7 @@ def settings_page(cli):
     cli.text("settings", "open", "notifications", "--focus")
     child = settings_window(cli.wid)
     x("key", "Tab", "Tab", "Return", "sleep", 0.3, "key", "Down", "Return")
+    # Chime comes after Marimba, the default.
     wait("the chosen sound", lambda: played() == [size("chime")])
     x("key", "Tab", "Return")
     wait("the button", lambda: played() == [size("chime")] * 2)

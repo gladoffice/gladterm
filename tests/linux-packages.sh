@@ -153,7 +153,9 @@ for format in deb rpm arch; do
         cmp "$notice" "$docs/${notice##*/}"
     done
     env -i PATH="$PATH" HOME="$home" XDG_RUNTIME_DIR="$home" SHELL=/bin/bash LANG=C.UTF-8 \
-        XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_UPDATE_PORT=0 xvfb-run -a -s '-screen 0 1280x960x24' \
+        XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_UPDATE_PORT=0 \
+        PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null \
+        xvfb-run -a -s '-screen 0 1280x960x24' \
         bash -eu -s -- "$usr/bin/gladterm" "$version" <<'SH'
 cd "$HOME"
 cli=$1

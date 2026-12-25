@@ -260,5 +260,8 @@ if __name__ == "__main__":
                     "PATH": os.environ["PATH"],
                     "GDK_BACKEND": "x11",
                     "GLADTERM_UPDATE_PORT": "0",
+                    "PIPEWIRE_REMOTE": "none",
+                    "PULSE_SERVER": "unix:/dev/null",
+                    "ALSA_CONFIG_PATH": "/dev/null",
                 },
             )

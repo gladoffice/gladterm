@@ -99,7 +99,7 @@ echo 'env.FROM_LUA = "startup"' > "$config/startup.lua"
 cp plugins/views/snippets.lua "$config/views/"
 cp plugins/chat-hooks/20-language.lua "$config/chat-hooks/"
 
-start '{}'
+start '{"notification_sound":"off"}'
 wait_for shows '%'
 # shellcheck disable=SC2016 # The shell in the terminal expands this.
 keys 'keystroke "echo $((6*7))$FROM_LUA; cat ~/symbols.txt"'
@@ -167,7 +167,7 @@ chat() {
 chat symbols-chat
 # The same at a size where details show.
 for id in $("${gt[@]}" list | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
-start '{"font_size":28,"chat_size":24}'
+start '{"notification_sound":"off","font_size":28,"chat_size":24}'
 wait_for shows '%'
 keys 'keystroke "clear; cat ~/symbols.txt"'
 keys 'key code 36'

@@ -430,7 +430,7 @@ impl Default for Preferences {
             shell_marks: true,
             wheel_lines: 3,
             popup_notifications: true,
-            notification_sound: sound::OFF.into(),
+            notification_sound: sound::DEFAULT.into(),
             notification_badge: true,
             screenshot_folder: String::new(),
             check_updates: true,

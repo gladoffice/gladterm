@@ -340,7 +340,10 @@ impl Session {
     /// Whether Claude opened a dialog after this earlier look. The screen says
     /// so for Antigravity.
     pub fn asks_since(&self, old: &Self) -> bool {
-        matches!(self, Self::Claude(_)) && self.dialog().is_some() && self.dialog() != old.dialog()
+        // One dialog can follow another between two looks. Claude writes its
+        // status again for each.
+        matches!((self, old), (Self::Claude(now), Self::Claude(old))
+            if now.dialog().is_some() && now.stamp != old.stamp)
     }
 
     /// Whether a message can be sent before the turn ends.
@@ -1064,15 +1067,19 @@ mod tests {
     fn a_waiting_session_names_its_dialog() {
         let folder = tempfile::tempdir().unwrap();
         let log = folder.path().join("f00.jsonl");
-        std::fs::write(&log, "").unwrap();
-        let stamp = Revision::new(&log.metadata().unwrap());
         let mut before: Option<Session> = None;
         for (status, waiting_for, dialog) in [
             ("waiting", "input needed", Some(Dialog::Question)),
             ("waiting", "permission prompt", Some(Dialog::Approval)),
+            ("waiting", "permission prompt", Some(Dialog::Approval)),
             ("waiting", "", Some(Dialog::Other)),
             ("busy", "input needed", None),
         ] {
+            // Two writes in a row can have the same time, two files never look alike.
+            let next = folder.path().join("next");
+            std::fs::write(&next, "").unwrap();
+            std::fs::rename(&next, &log).unwrap();
+            let stamp = Revision::new(&log.metadata().unwrap());
             let claude = Claude {
                 session: log.clone(),
                 stamp,

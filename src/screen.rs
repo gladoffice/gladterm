@@ -17,7 +17,7 @@ use crate::{
     overview::State,
     resume::Programs,
     rules::Look,
-    terminal::{CELL, Link, Terminal, underline},
+    terminal::{Link, Terminal, underline},
 };
 use alacritty::Alacritty;
 use output::Marks;
@@ -49,8 +49,8 @@ impl Size {
         rustix_openpty::rustix::termios::Winsize {
             ws_row: self.1,
             ws_col: self.0,
-            ws_xpixel: self.0 * CELL.0,
-            ws_ypixel: self.1 * CELL.1,
+            ws_xpixel: self.0 * crate::terminal::CELL.0,
+            ws_ypixel: self.1 * crate::terminal::CELL.1,
         }
     }
 }

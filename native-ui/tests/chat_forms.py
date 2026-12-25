@@ -399,10 +399,23 @@ def exercise(api):
         assert notes("key") == ["\x1b[B", "\r"]
 
         # Tab also leaves a draft for the form, and the draft stays.
+        # A held Tab goes no further, and Enter right after it does nothing.
         x("type", "keep this")
-        ask("one")
+        show("one", "input needed")
+        wait("form above a draft", form)
+        before = len(notes("key"))
+        held = ("keydown", "Tab", "sleep", 1.5, "keyup", "Tab")
+        x("sleep", 0.6, *held)
         x("key", "2", "Tab", "ctrl+a", "ctrl+c")
         wait("draft kept", lambda: clipboard() == "keep this")
+        x("key", "End", "Tab", "Return", "sleep", 0.6)
+        x("key", "Tab", "ctrl+a", "BackSpace")
+        x("type", "/mo")
+        x("sleep", 0.3, *held)
+        x("type", "x")
+        x("key", "ctrl+a", "ctrl+c")
+        wait("completed draft", lambda: re.fullmatch(r"/mo\w+ ?x", clipboard()))
+        assert notes("key")[before:] == []
         x("key", "BackSpace", "Tab", "Return")
         done(["Rice"])
 

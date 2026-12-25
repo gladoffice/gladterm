@@ -7,6 +7,7 @@ use super::{Draft, adapter::permission_colors, sections::diff_background};
 mod question;
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
+    button::SETTLE,
     chat::{
         Chat, Harness,
         answer::{self, CHANGED, Goal},
@@ -128,6 +129,10 @@ pub(crate) struct FormView {
     failed: bool,
     /// The dialog on screen is this page and can be read.
     present: bool,
+    /// When the user could first see this dialog.
+    since: Instant,
+    /// When Tab came here from a draft.
+    entered: Option<Instant>,
     rows: TextRows,
     /// Tells pages apart. A press on one must not click the next.
     page: usize,
@@ -197,6 +202,8 @@ impl FormView {
             confirming: false,
             failed: false,
             present: true,
+            since: Instant::now(),
+            entered: None,
             rows,
             page: 0,
             form: form.clone(),
@@ -217,6 +224,9 @@ impl FormView {
             None => Picks::of(&form),
         };
         self.row = form.start(self.picks.chosen());
+        if !self.form.same_dialog(&form) {
+            self.since = Instant::now();
+        }
         self.form = form;
         self.present = true;
         self.failed = false;
@@ -513,7 +523,11 @@ impl Client {
             }
             (Some(view), Some(form)) if view.form.same_page(&form) => {
                 let named = view.plan.is_none() && view.form.file != form.file;
-                if !std::mem::replace(&mut view.present, true) || view.form != form {
+                let hidden = !std::mem::replace(&mut view.present, true);
+                if hidden {
+                    view.since = Instant::now();
+                }
+                if hidden || view.form != form {
                     if !view.picks.touched {
                         view.picks = Picks::of(&form);
                         view.fill(cx);
@@ -634,7 +648,9 @@ impl Client {
             MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
         });
         let resized = cx.observe(&preview, |_, _, cx| cx.notify());
-        self.form().unwrap().plan = Some(Plan {
+        let view = self.form().unwrap();
+        view.since = Instant::now();
+        view.plan = Some(Plan {
             path,
             text,
             view: preview,
@@ -643,7 +659,20 @@ impl Client {
         cx.notify();
     }
 
-    pub(crate) fn focus_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    /// Go from the composer to the form. While the user writes, Tab can be
+    /// meant for a completion, and the next keys for the draft.
+    pub(crate) fn enter_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let writing = !self.conversation.editor.read(cx).text().is_empty();
+        if let Some(view) = self.form() {
+            if writing && view.since.elapsed() < SETTLE {
+                return;
+            }
+            view.entered = writing.then(Instant::now);
+            self.focus_form(w, cx);
+        }
+    }
+
+    fn focus_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(view) = self.form() {
             w.focus(&view.focus.clone(), cx);
             cx.notify();
@@ -790,6 +819,12 @@ impl Client {
         if view.text.read(cx).composing() {
             return;
         }
+        // No answer and no other page before the user can see where the keys go.
+        if view.entered.is_some_and(|at| at.elapsed() < SETTLE)
+            && ["enter", "space", "escape", "left", "right"].contains(&k.key.as_str())
+        {
+            return cx.stop_propagation();
+        }
         if matches_shortcut(e, APPROVE) && view.approves_with_text() {
             if !e.is_held {
                 self.approve_with_text(w, cx);
@@ -814,6 +849,7 @@ impl Client {
             "escape" if typing => w.focus(&focus, cx),
             "escape" if e.is_held => {}
             "escape" => self.answer_form(Goal::Cancel, w, cx),
+            "tab" if e.is_held => {}
             "tab" => self.conversation.focus_input(w, cx),
             "pageup" | "pagedown" => view.turn(k.key == "pageup", cx),
             _ if typing => return,

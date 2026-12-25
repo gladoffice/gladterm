@@ -43,7 +43,7 @@ Each agent has one icon, even if its terminal program and its ACP adapter are se
 
 | Installed | Click | Right-click |
 |---|---|---|
-| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code, Codex and OpenCode also have Chat of the same session | For example **Codex TUI** |
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code, Codex, OpenCode and, on Linux, Antigravity also have Chat of the same session | For example **Codex TUI** |
 | An [ACP command](acp-agents.md) of one of them as well | The same | For example **OpenCode TUI** or **OpenCode ACP** |
 | Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | For example **goose ACP** |
 
@@ -69,7 +69,7 @@ Click the status next to the agent name to see how GladTerm receives events and 
 
 ### Follow what the agent is doing
 
-In Claude Code, Codex and OpenCode, Chat shows a run of tool calls as one line, much like the original program.
+In Claude Code, Codex, OpenCode and Antigravity, Chat shows a run of tool calls as one line, much like the original program.
 
 - While the agent works, the line says what it is doing now, such as *Reading the test results…*. This is the agent's own progress update, or the description, command or path of its latest call.
 - When it moves on, the line becomes a count, such as *Ran 3 commands, read 2 files, launched 1 agent*. Edits add the number of added and removed lines. A single call keeps its own line.
@@ -228,6 +228,7 @@ A terminal session ends when its service stops or the computer restarts. GladTer
 |---|---|---|
 | Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes |
 | Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started another way, only the ID in `codex resume ID` |
+| OpenCode, if it started with [Chat](#opencode-in-chat) | `opencode --session ID` | The Chat connection |
 | [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
 | Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
 
@@ -372,6 +373,7 @@ Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in
 
 - with `--standalone`, `--server`, a folder or an option that GladTerm does not know
 - if GladTerm cannot read or merge the plugins in `cli.json` or in your own `OPENCODE_CLI_CONFIG_CONTENT`, for example a path with `~` or a substitution
+- if you have settings of OpenCode 1 but no `cli.json` yet. Version 2 creates it when it starts.
 - with `command opencode`, in Fish, PowerShell or another shell, or if `opencode` is your own alias or function
 - on SSH hosts, and on Windows if you type `opencode` in a shell
 - if it started before you updated GladTerm
@@ -432,7 +434,7 @@ The desktop reads these files on demand.
 
 GladTerm opens the two databases read-only for short moments and never creates files next to them. It reads no accounts or credentials from OpenCode's database. If another version changed the format or the database is busy, the search says so and still shows the results of the other agents.
 
- Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
+Searches start with recently modified files and read newer messages first within each file. A message that has no time counts as old as the next newer result in its session. The time filter skips files that have not changed since then. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
 
 **Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools, Codex's apply_patch and the edit and write tools of OpenCode and Antigravity, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
@@ -452,7 +454,7 @@ If GladTerm cannot write the index, it searches the transcripts directly. It rep
 
 ## Tool call cards
 
-An ACP session or a Lua adapter shows a card with the name and state of each tool call. For ACP, the card also has one shortened line with the command, the paths or the agent's title of the call. If the agent reports none of them, the card shows only its kind and state. Claude Code and Codex [combine a run of calls](#follow-what-the-agent-is-doing). Return to the original CLI for native prompts. An ACP permission request requires a choice in the running Chat. Reopening an event log cannot approve a request or send input.
+An ACP session or a Lua adapter shows a card with the name and state of each tool call. For ACP, the card also has one shortened line with the command, the paths or the agent's title of the call. If the agent reports none of them, the card shows only its kind and state. Claude Code, Codex, OpenCode and Antigravity [combine a run of calls](#follow-what-the-agent-is-doing). Return to the original CLI for native prompts. An ACP permission request requires a choice in the running Chat. Reopening an event log cannot approve a request or send input.
 
 ## Two-way ACP
 

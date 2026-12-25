@@ -35,6 +35,11 @@ pub(super) fn control(
         .hover(|s| s.bg(rgb(ui.hover)))
 }
 
+/// A button of the Plugins page. A click leaves the keyboard where it was.
+fn page_button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
+    button(ui, label).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+}
+
 impl Picker {
     pub(super) fn select(&mut self, i: usize) {
         self.cursor = i;
@@ -80,6 +85,7 @@ impl Picker {
                     .role(gpui::Role::ListBoxOption)
                     .aria_label(name.clone())
                     .aria_selected(i == self.cursor)
+                    .when(i == self.cursor, |s| s.aria_active_descendant())
                     .px_3()
                     .py_2()
                     .rounded_md()
@@ -116,13 +122,13 @@ impl Picker {
                         .gap_2()
                         .text_size(crate::theme::ui_text(cx))
                         .child(
-                            button(ui, "Install / update…")
+                            page_button(ui, "Install / update…")
                                 .text_color(rgb(ui.link))
                                 .on_click(
                                     cx.listener(|tabs, _, w, cx| tabs.choose_plugin(false, w, cx)),
                                 ),
                         )
-                        .child(button(ui, "Paste path").on_click(
+                        .child(page_button(ui, "Paste path").on_click(
                             cx.listener(|tabs, _, w, cx| tabs.choose_plugin(true, w, cx)),
                         )),
                 ),
@@ -141,11 +147,12 @@ impl Picker {
                 .gap_3()
                 .justify_end()
                 .child(
-                    button(ui, "Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.close(w, cx))),
+                    page_button(ui, "Cancel")
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.close(w, cx))),
                 )
                 .when(!self.files.is_empty(), |bar| {
                     bar.child(
-                        button(ui, "Open Chat tab")
+                        page_button(ui, "Open Chat tab")
                             .bg(rgb(ui.accent))
                             .text_color(rgb(ui.on_accent))
                             .on_click(cx.listener(|tabs, _, w, cx| tabs.launch_adapter(w, cx))),

@@ -1160,7 +1160,7 @@ impl SettingsWindow {
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
         if acp {
-            if self.acp_key(key, mods, w, cx) {
+            if !self.stop_key(e, w, cx) && self.acp_key(key, mods, w, cx) {
                 cx.stop_propagation();
             }
             return;

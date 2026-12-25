@@ -1,6 +1,7 @@
 //! Settings owns the interactive job. The automatic updater runs independently.
 use super::{SettingsWindow, scroll_gutter};
 use crate::{
+    button::reach,
     file_index::manager::{self, Action, Catalog},
     i18n::{msg, shortcut, tr},
     platform::{process::CancelOnDrop, shortcuts::alt_key},
@@ -13,8 +14,8 @@ use crate::{
     views::data::byte_size,
 };
 use gpui::{
-    Context, Div, FontWeight, KeyDownEvent, Modifiers, PathPromptOptions, Role, ScrollHandle, Task,
-    Window, div, prelude::*, rgb,
+    Context, Div, FontWeight, KeyDownEvent, Modifiers, MouseButton, PathPromptOptions, Role,
+    ScrollHandle, Task, Window, div, prelude::*, rgb,
 };
 use std::path::PathBuf;
 
@@ -151,9 +152,10 @@ impl Indexes {
                 .on_click(cx.listener(move |s, _, w, cx| s.index_action(key, w, cx)))
         };
         let automatic = tr("Update indexes automatically at low priority");
+        // A click leaves the keyboard where it was.
+        let stop = |s| reach(s).on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         body = body.child(
-            row()
-                .id("auto-index")
+            stop(row().id("auto-index"))
                 .role(Role::CheckBox)
                 .aria_label(automatic)
                 .aria_toggled(data.automatic.into())
@@ -171,8 +173,7 @@ impl Indexes {
             let text = root.display().to_string();
             let active = self.selected.as_ref() == Some(path);
             disks = disks.child(
-                row()
-                    .id(("disk", i))
+                stop(row().id(("disk", i)))
                     .role(Role::Button)
                     .aria_label(text.clone())
                     .aria_toggled(active.into())
@@ -255,8 +256,7 @@ impl Indexes {
                     &[&entry.stats.entries, &entry.stats.skipped],
                 );
                 body = body.child(
-                    row()
-                        .id(("index-entry", i))
+                    stop(row().id(("index-entry", i)))
                         .role(Role::Button)
                         .aria_label(format!("{text} · {kind}"))
                         .aria_toggled(active.into())

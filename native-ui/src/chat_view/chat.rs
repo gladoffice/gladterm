@@ -6,7 +6,7 @@ use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
 use crate::{
     Handoff, Mode, Projection,
-    chat::{Blocker, Profile},
+    chat::{Blocker, OPEN_COMPOSER, Profile},
 };
 use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
@@ -618,6 +618,9 @@ impl Client {
         let preview = self.original_visible();
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
+        // The user can hide the composer. Then only the prompt itself matters.
+        let hidden = matches!(blocker, Some(Blocker::Paused(OPEN_COMPOSER)));
+        let blocked = blocker.is_some() && (!hidden || preview);
         let watching = self.view.watching();
         let activity = self.live_activity().unwrap();
         let (status, color) = crate::tabs::activity_badge(activity, theme.ui());
@@ -653,7 +656,7 @@ impl Client {
             "Original prompt"
         } else if conflict {
             "Draft in Terminal"
-        } else if s.idle && blocker.is_some() && !h.draft_only() {
+        } else if s.idle && blocked && !h.draft_only() {
             "Check Terminal"
         } else if activity == crate::overview::State::Ready {
             "Ready"
@@ -669,7 +672,7 @@ impl Client {
             Some(live) if h.is_opencode() => Some(live.view),
             _ => None,
         };
-        let paused = blocker.is_some() && s.idle && !h.draft_only();
+        let paused = blocked && s.idle && !h.draft_only();
         let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);
         let detail = tr(detail);

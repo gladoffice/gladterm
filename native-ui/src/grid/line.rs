@@ -3,7 +3,8 @@
 //! are painted like in the grid, so that they join without gaps.
 use super::{Run, blocks::Symbol, layout::Pictures};
 use gpui::{
-    Bounds, Div, HighlightStyle, StyledText, canvas, div, point, prelude::*, rgb, transparent_black,
+    Bounds, Div, HighlightStyle, StyledText, TextAlign, canvas, div, point, prelude::*, rgb,
+    transparent_black,
 };
 
 pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
@@ -36,11 +37,23 @@ pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
                 let height = layout.line_height();
                 let pictures = Pictures::default();
                 for (start, symbol, ink) in &symbols {
-                    // The end of a long line is cut.
-                    if !shown
-                        .get(*start..)
-                        .is_some_and(|s| s.starts_with(symbol.ch))
-                    {
+                    let Some(rest) = shown.get(*start..) else {
+                        break;
+                    };
+                    // A long line is cut. The mark for it takes the color of the
+                    // first drawing that is missing, so it needs its own.
+                    if rest == "…" {
+                        let mut style = window.text_style();
+                        style.color = (*ink).into();
+                        let size = style.font_size.to_pixels(window.rem_size());
+                        let mark = [style.to_run(rest.len())];
+                        let system = window.text_system().clone();
+                        let mark = system.shape_line("…".into(), size, &mark, None);
+                        if let Some(at) = layout.position_for_index(*start) {
+                            let _ = mark.paint(at, height, TextAlign::Left, None, window, cx);
+                        }
+                    }
+                    if !rest.starts_with(symbol.ch) {
                         break;
                     }
                     let end = start + symbol.ch.len_utf8();

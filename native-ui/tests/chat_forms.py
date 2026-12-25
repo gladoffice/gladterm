@@ -36,7 +36,7 @@ INK, FRAME = (200, 100, 40), (40, 160, 100)
 SHADES = "░░░░▒▒▒▒▓▓▓▓████"
 STATUS = "".join(
     f"\r\n  \x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
-    for (r, g, b), text in [(INK, SHADES), (INK, SHADES), (FRAME, "┌──────┐ 50%")]
+    for (r, g, b), text in [(INK, SHADES), (INK, SHADES), (FRAME, "┌──────┐")]
 )
 
 # Draws the dialogs of Claude Code 2.1.358 and reacts to the keys that their
@@ -284,10 +284,12 @@ def check_status_line():
             for i, pixel in enumerate(below.getdata())
             if pixel == color
         ]
-        xs, ys = zip(*points, strict=True) if points else ([0], [0])
+        if not points:
+            return None
+        xs, ys = zip(*points, strict=True)
         return image, min(xs), min(ys), max(xs) + 1, max(ys) + 1
 
-    wait("status line", lambda: area(INK)[3] and area(FRAME)[3])
+    wait("status line", lambda: area(INK) and area(FRAME))
     at_rest()
     capture("chat-status")
     image, left, top, right, bottom = area(INK)
@@ -300,8 +302,8 @@ def check_status_line():
     assert [len(found or []) for found in colors] == [1] * 4, colors
     assert len({found[0][1] for found in colors}) == 4, colors
     image, left, top, right, _ = area(FRAME)
-    line = image.crop((left, top, left + 4 * width // 2, top + 1))
-    assert line.getcolors() == [(line.width, FRAME)], (left, right, line.getcolors())
+    line = image.crop((left, top, right, top + 1))
+    assert line.getcolors() == [(line.width, FRAME)], line.getcolors()
 
 
 def exercise(api):

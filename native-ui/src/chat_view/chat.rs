@@ -920,12 +920,15 @@ impl Client {
             .map(|line| {
                 crate::grid::line(line, |run| {
                     let fg = Color(terminal_colors.resolve(run.2, run.6[0]));
-                    match fg.0 {
-                        0xd9e2ef => theme.status.ink(0xa6b9cf),
-                        _ if theme.status.is_light() && fg.is_light() => {
-                            fg.mix(Color(0x082439), 65).0
-                        }
-                        fg => fg,
+                    let fg = if theme.status.is_light() && fg.is_light() {
+                        fg.mix(Color(0x082439), 65).0
+                    } else {
+                        fg.0
+                    };
+                    if fg == 0xd9e2ef {
+                        theme.status.ink(0xa6b9cf)
+                    } else {
+                        fg
                     }
                 })
             })

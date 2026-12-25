@@ -98,7 +98,14 @@ impl Tabs {
                 let ends = matches!(step, Step::End);
                 let loses = matches!(step, Step::Detach { loses: true, .. });
                 if ends || loses {
-                    let object = ends.then_some(pane);
+                    // The question names a terminal of this computer.
+                    let object = this
+                        .read_with(cx, |tabs, cx| {
+                            tabs.terminal_in(pane)
+                                .is_some_and(|page| page.read(cx).route.host().is_none())
+                        })?
+                        .then_some(pane)
+                        .filter(|_| ends);
                     turn = permitted(&this, &order, Level::Manage, object, turn, cx).await?;
                 }
                 when_free(&this, cx, |_, _, _| Ok(())).await?;

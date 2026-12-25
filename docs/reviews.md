@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-25 · Lines that this log had missed
+
+| | |
+|---|---|
+| Code read | 1,978 lines in 119 files at `f17ed23e` that no entry covers. Most come from 39 fixes of December 23 (`8936e55a` to `07594595` for the command line, `45da47c2` to `856cb2d8` for macOS). The entry about all code without a review had counted them as read. Also `9cba7efd`, `a265bde2`, `3fa82530`, `de01539e`, `3c336fd4`, `fd1ece85`, `61d6c11f`, `6143b2c4`, `89e7ebf6`, the code of `7a9eeb21` and eight small changes on the candidate |
+| Models | One Claude Opus 5.6 reviewer that had written none of it. It read nine files completely and the other lines with their surroundings |
+| Not reviewed | Tests, texts and translations of the website, and generated files. The Linux and wgpu changes in vendored GPUI had a review on December 24 that this log did not record. Nothing ran on a Mac |
+| Findings | No P0 or P1, 1 P2, read from the code. `gladterm pane close --end` always refused a terminal on another host. |
+| Outcome | Fixed in the next commit. |
+
 ### 2026-12-25 · Fixes after the review of keyboard access and Chat
 
 | | |

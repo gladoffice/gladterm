@@ -92,6 +92,7 @@ fn unused_pictures<V: Vt>() {
     let mut vt = Emulator::<V>::open(
         Size(20, 4),
         Replies {
+            colors: Default::default(),
             title: Default::default(),
             queue: Default::default(),
             size: Rc::new(std::cell::Cell::new(Size(20, 4))),

@@ -6,10 +6,12 @@ pub mod notices;
 mod output;
 mod protocol;
 mod reports;
+mod scheme;
 pub(crate) mod vt;
 #[cfg(feature = "ghostty")]
 pub(crate) use output::sgr;
 pub use output::{At, Range, Text, View};
+pub use scheme::Colors;
 
 use crate::{
     overview::State,
@@ -58,6 +60,8 @@ pub struct Replies {
     pub title: Rc<RefCell<String>>,
     pub queue: Rc<RefCell<VecDeque<u8>>>,
     pub size: Rc<Cell<Size>>,
+    /// The colors of the window that controls the terminal, if it told them.
+    pub colors: Rc<Cell<Option<Colors>>>,
 }
 
 impl Replies {
@@ -93,6 +97,7 @@ impl Engine {
     pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),
+            colors: Default::default(),
             title: Default::default(),
             queue: Default::default(),
         };
@@ -186,6 +191,11 @@ pub trait Screen {
     fn take_changes(&mut self) -> Vec<Change>;
     /// Where programs report how to resume them.
     fn programs(&mut self) -> &mut Programs;
+    /// Remember which program follows the colors. `group` runs only for a new one.
+    fn scheme_followed_by(&mut self, group: &dyn Fn() -> Option<u32>);
+    /// What to tell the program in the foreground after new colors. Another
+    /// program than the one that asked would read it as typed text.
+    fn scheme_notice(&mut self, foreground: Option<u32>) -> Option<&'static [u8]>;
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
     fn transcript(&self) -> io::Result<History>;
@@ -261,6 +271,8 @@ struct Emulator<V: Vt> {
     primary: Option<V::Mark>,
     /// SGR mouse reports in pixels, mode 1016.
     pixel_mouse: bool,
+    /// Mode 2031.
+    scheme: Option<scheme::Listener>,
     /// Set by a shell of GladTerm. Then only marks with this key count.
     mark_key: Option<Box<str>>,
     sampled_seq: u64,
@@ -305,6 +317,17 @@ impl<V: Vt> Screen for Emulator<V> {
 
     fn programs(&mut self) -> &mut Programs {
         &mut self.programs
+    }
+
+    fn scheme_followed_by(&mut self, group: &dyn Fn() -> Option<u32>) {
+        if let Some(listener) = &mut self.scheme {
+            listener.follow(group)
+        }
+    }
+
+    fn scheme_notice(&mut self, foreground: Option<u32>) -> Option<&'static [u8]> {
+        let light = self.is_light();
+        self.scheme.as_mut()?.notice(light, foreground)
     }
 
     fn text(&mut self) -> View<'_> {
@@ -510,6 +533,7 @@ impl<V: Vt> Emulator<V> {
             keyboards: Default::default(),
             primary: None,
             pixel_mouse: false,
+            scheme: None,
             mark_key: None,
             sampled_seq: 0,
         })

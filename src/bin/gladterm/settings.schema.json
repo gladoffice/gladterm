@@ -480,6 +480,18 @@
       "description": "Blink while the terminal has focus. Programs can still hide the cursor.",
       "default": false
     },
+    "minimum_contrast": {
+      "type": "string",
+      "enum": [
+        "off",
+        "3",
+        "4.5",
+        "7"
+      ],
+      "title": "Minimum contrast",
+      "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
+      "default": "4.5"
+    },
     "program_copy": {
       "type": "boolean",
       "title": "Let programs copy to the clipboard",

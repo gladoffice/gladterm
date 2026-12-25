@@ -2,7 +2,6 @@
 use super::{
     HISTORY_LIMIT, Replies, Size,
     graphics::cells::{self, is_picture},
-    palette,
     vt::{Cell, Grid, Paint, Row, Shape, Strip, Vt, moves_down, style},
 };
 use crate::terminal::CELL;
@@ -45,7 +44,7 @@ impl EventListener for Replies {
                 cell_height: CELL.1,
             }),
             Event::ColorRequest(i, f) => {
-                let [r, g, b] = palette(i);
+                let [r, g, b] = self.color(i);
                 f(Rgb { r, g, b })
             }
             _ => return,

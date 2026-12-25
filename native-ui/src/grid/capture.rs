@@ -1,6 +1,11 @@
 //! Export terminal cells directly. Never scroll the PTY, read other windows,
 //! or allocate a texture as tall as the scrollback.
-use super::{Client, Frame, Metrics, Preferences, Run, blocks::Symbol, layout};
+use super::{
+    Client, Frame, Metrics, Preferences, Run,
+    blocks::Symbol,
+    contrast::{Contrast, FAINT},
+    layout,
+};
 use crate::{
     capture::{Glyphs, Png, Scale, blend, color},
     platform::{files::Place, text::Rasterizer},
@@ -35,6 +40,7 @@ impl Client {
         let style = Style {
             metrics: self.grid.metrics,
             theme: prefs.terminal(),
+            contrast: prefs.minimum_contrast.ratio(),
             face: crate::fonts::Face::Terminal.font(prefs),
             text: cx.text_system().clone(),
             raster: cx.global::<Rasterizer>().0.clone(),
@@ -71,6 +77,7 @@ impl Client {
 struct Style {
     metrics: Metrics,
     theme: Terminal,
+    contrast: Option<f32>,
     face: Font,
     text: Arc<TextSystem>,
     raster: Arc<dyn PlatformTextSystem>,
@@ -139,6 +146,7 @@ impl Style {
         };
         let factor = scale.factor();
         let stroke = scale.pixels(1.);
+        let mut contrast = Contrast::new(self.contrast);
         let mut row = RgbImage::new(frame.cols as u32 * cw, ch);
         for (number, runs) in frame.lines.iter().enumerate() {
             for pixel in row.pixels_mut() {
@@ -152,10 +160,12 @@ impl Style {
                 );
                 let start = *x as u32 * cw;
                 let end = start + *cells as u32 * cw;
-                let bg = color(self.theme.resolve(*bg, slots[1]));
-                let mut ink = color(self.theme.resolve(*fg, slots[0]));
-                if flags & 16 != 0 {
-                    blend(&mut ink, bg, 97);
+                let bg = self.theme.resolve(*bg, slots[1]);
+                let fg = self.theme.resolve(*fg, slots[0]);
+                let (fg, faint) = contrast.ink(chars, fg, bg, flags & 16 != 0);
+                let (mut ink, bg) = (color(fg), color(bg));
+                if faint {
+                    blend(&mut ink, bg, FAINT);
                 }
                 if slots[1] != Some(17) {
                     for y in 0..ch {
@@ -271,6 +281,7 @@ mod tests {
         let style = Style {
             metrics: Metrics::new(14.),
             theme: prefs.terminal(),
+            contrast: None,
             face: crate::fonts::Face::Terminal.font(&prefs),
             text,
             raster,

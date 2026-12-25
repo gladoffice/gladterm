@@ -155,7 +155,7 @@ fn has_marks(mut data: &[u8]) -> bool {
 
 /// Private modes where a program and its window must work together. An engine may
 /// know them, but no window of GladTerm does its part.
-const FOREIGN: [&[u8]; 5] = [b"1015", b"2031", b"2033", b"5522", b"9001"];
+const FOREIGN: [&[u8]; 4] = [b"1015", b"2033", b"5522", b"9001"];
 
 /// How many bytes at the end belong to a character that is not complete.
 fn cut_character(data: &[u8]) -> usize {
@@ -460,6 +460,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.notices.reset();
                         self.facts.hidden = 0;
                         self.pixel_mouse = false;
+                        self.scheme = None;
                         self.progress.clear();
                         self.titles.clear();
                         self.keyboards = Default::default();
@@ -636,6 +637,12 @@ impl<V: Vt> Emulator<V> {
                 self.replies
                     .push(format!("\x1b[?1016;{state}$y").as_bytes())
             }
+            b"?996n" => self.answer_scheme(),
+            b"?2031$p" => {
+                let state = if self.scheme.is_some() { 1 } else { 2 };
+                self.replies
+                    .push(format!("\x1b[?2031;{state}$y").as_bytes())
+            }
             [b'?', .., b'h' | b'l'] => self.private_modes(&text[1..]),
             [.., b't'] if self.title_stack(&text) => {}
             [.., b'b'] => self.repeat(&text),
@@ -659,6 +666,7 @@ impl<V: Vt> Emulator<V> {
                 "2026" => self.deadline = set.then(|| Instant::now() + UPDATE),
                 "3" => columns = true,
                 "40" => {}
+                "2031" => self.follow_scheme(set),
                 _ => others.push(mode),
             }
         }
@@ -803,7 +811,7 @@ impl<V: Vt> Emulator<V> {
                 (index, prefix, field)
             };
             if color == "?" {
-                let [r, g, b] = self.vt.color(index).unwrap_or(super::palette(index));
+                let [r, g, b] = self.reported(index);
                 self.replies.push(
                     format!("\x1b]{prefix};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}{term}")
                         .as_bytes(),

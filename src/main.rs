@@ -33,7 +33,7 @@ mod terminal;
 
 use gladterm_control::{SocketFile, commands::Failure};
 use local_socket::{UnixListener, UnixStream, peer_pid};
-use screen::{Engine, Frame, Size};
+use screen::{Colors, Engine, Frame, Size};
 use serde::Deserialize;
 use serde_json::json;
 use session::{Session, aside, soon, touch};
@@ -68,6 +68,8 @@ enum Request {
         cols: u16,
         rows: u16,
         events: Option<String>,
+        #[serde(default)]
+        colors: Option<Colors>,
     },
     List {
         #[serde(default)]
@@ -115,6 +117,13 @@ enum Request {
     Claim {
         instance: Option<String>,
         id: u64,
+        #[serde(default)]
+        colors: Option<Colors>,
+    },
+    /// The window in control has new colors.
+    Colors {
+        id: u64,
+        colors: Colors,
     },
     Foreground {
         id: u64,
@@ -213,6 +222,8 @@ struct Server {
     instance: String,
     socket: PathBuf,
     engine: Engine,
+    /// What the latest window in control told. New sessions start with it.
+    colors: Cell<Option<Colors>>,
     next: Cell<u64>,
     sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
@@ -349,6 +360,10 @@ impl Server {
         )?;
         self.next.set(id);
         let pid = s.pid;
+        // Its first output is read later, so even a question at once gets these.
+        if let Some(colors) = self.colors.get() {
+            s.set_colors(colors);
+        }
         let _ = s.changes.set((id, self.changes.clone()));
         let _ = s.notices.set(self.notices.clone());
         s.report("session.opened", || json!({"directory":s.cwd}));
@@ -432,12 +447,20 @@ impl Server {
                 }
                 return Ok(serde_json::to_vec(&reply)?);
             }
-            Request::Claim { id, instance } => {
+            Request::Claim {
+                id,
+                instance,
+                colors,
+            } => {
                 self.check_instance(instance)?;
                 let owner = client.clone().unwrap_or_else(|| session::Client::new(peer));
                 let session = self.session(id)?;
                 session.control(&owner, |_| Ok(()))?;
                 *client = Some(owner);
+                if let Some(colors) = colors {
+                    self.colors.set(Some(colors));
+                    session.set_colors(colors);
+                }
                 let mut reply = json!({"ok":true,"instance":self.instance});
                 if let Some(chat) = session.chat_events().filter(|e| e.inline_cwd.is_none()) {
                     reply["chat"] = json!(chat.reader);
@@ -466,9 +489,13 @@ impl Server {
                 cols,
                 rows,
                 events,
+                colors,
             } => {
                 writer()?;
                 self.check_instance(instance)?;
+                if colors.is_some() {
+                    self.colors.set(colors);
+                }
                 let deadline = soon();
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
@@ -711,6 +738,13 @@ impl Server {
             }
             Request::Focus { id, active } => {
                 self.session(id)?.control(writer()?, |s| s.focus(active))?
+            }
+            Request::Colors { id, colors } => {
+                let session = self.session(id)?;
+                if session.owns_control(writer()?)? {
+                    self.colors.set(Some(colors));
+                    session.set_colors(colors);
+                }
             }
             Request::Notified { id, number, opened } => {
                 // The terminal can have ended or changed hands. Then nobody waits.

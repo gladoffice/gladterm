@@ -139,6 +139,43 @@ open("sent", "w").close()
         owner.call("close", id=self.sid, require_control=True)
         self.assertNotIn(self.sid, [s["id"] for s in self.rpc("list")["sessions"]])
 
+    def test_programs_learn_the_colors_of_the_window_in_control(self):
+        # It asks before a window can attach, then shows every report.
+        ask = r"""
+import os, tty
+tty.setraw(0)
+os.write(1, b"\x1b[?2031h\x1b]11;?\x07\x1b[?996n")
+while data := os.read(0, 4096):
+    os.write(1, data.replace(b"\x1b", b"<").replace(b"\x07", b">"))
+"""
+        light = [0] * 17 + [0xF5F6F7, 0]
+        dark = [0xFFFFFF] * 17 + [0x1B1B1B, 0]
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+
+        def spawn(**fields):
+            argv = [sys.executable, "-c", ask]
+            self.sid = owner.call("spawn", argv=argv, cols=80, rows=8, **fields)["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            shown = visible(self.wait_for("n"))
+            owner.call("close", id=self.sid)
+            return shown.strip()
+
+        # The one without colors is the command of a script or of an older window.
+        answer = "<]11;rgb:f5f5/f6f6/f7f7><[?997;2n"
+        self.assertEqual(spawn(colors=light), answer)
+        self.assertEqual(spawn(), answer)
+
+        self.spawn(ask)
+        self.wait_for(answer)
+        owner.call("claim", id=self.sid, colors=light)
+        # Only the window in control decides, and each change comes once.
+        self.assertIn("error", self.rpc("colors", id=self.sid, colors=[0] * 19))
+        for colors in (light, dark, dark):
+            owner.call("colors", id=self.sid, colors=colors)
+        owner.call("input", id=self.sid, data=list(b"end"))
+        self.assertEqual(visible(self.wait_for("end")).strip(), answer + "<[?997;1nend")
+
     def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
         self.spawn("print('ready'); input(); print('final result')")
         self.wait_for("ready")

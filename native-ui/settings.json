@@ -46,7 +46,7 @@
         { "items": ["right_click_copy_paste", "ctrl_v_paste", "ctrl_c_copy"], "wrap": true },
         { "items": ["wheel_lines"], "top": 8 },
         { "items": ["cursor_shape"], "top": 8 },
-        { "items": ["always_blink"], "top": 8 },
+        { "items": ["always_blink", "minimum_contrast"], "wrap": true, "top": 8 },
         { "items": ["program_copy", "shell_marks"], "wrap": true, "top": 8 },
         { "divider": true, "top": 10 },
         { "heading": "Startup", "top": 4 },
@@ -143,6 +143,11 @@
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",
       "type": "dropdown", "value": "cursor_shape", "options": ["Solid block", "Hollow block", "Vertical bar"],
       "keywords": "caret beam hollow solid block vertical bar cursor 光标 竖线 方块 空心 实心"
+    },
+    "minimum_contrast": {
+      "title": "Minimum contrast", "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
+      "type": "choice", "value": "minimum_contrast", "options": ["Off", "3", "4.5", "7"],
+      "keywords": "readable legible gray dim faint text color wcag accessibility light background 对比度 可读 灰色 文字 颜色 无障碍"
     },
     "close_tab": {
       "title": "When closing a tab or pane", "description": "Choose whether to detach or end running sessions when closing a tab or pane.",

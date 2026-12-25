@@ -4,7 +4,9 @@ use crate::{
     local_socket::{UnixStream, peer_pid},
     process::CANONICAL_LINE,
     pty::{self, Child, Inline, Master, Pty},
-    screen::{Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, View, notices::Notice},
+    screen::{
+        Change, Colors, Engine, Frame, MAX_PENDING, Replies, Screen, Size, View, notices::Notice,
+    },
 };
 use gladterm_control::{commands::Failure, file, program_name};
 use std::{
@@ -542,6 +544,7 @@ impl Session {
         let changes = {
             let mut screen = self.screen.borrow_mut();
             draw(&mut **screen);
+            screen.scheme_followed_by(&|| self.foreground_group());
             screen.take_changes()
         };
         for change in changes {
@@ -1100,6 +1103,22 @@ impl Session {
         }
         let pty = self.master()?;
         self.write_pty(&pty, if active { b"\x1b[I" } else { b"\x1b[O" })
+    }
+
+    /// Take over the colors of the window in control. A program that follows
+    /// them learns when they change between light and dark.
+    pub fn set_colors(&self, colors: Colors) {
+        self.replies.colors.set(Some(colors));
+        if self.hung_up.get() || self.exit.borrow().is_some() {
+            return;
+        }
+        let group = self.foreground_group();
+        let notice = self.screen.borrow_mut().scheme_notice(group);
+        if let Some(notice) = notice
+            && let Ok(pty) = self.master()
+        {
+            let _ = self.write_pty(&pty, notice);
+        }
     }
 
     fn write_pty(&self, pty: &Pty, data: &[u8]) -> io::Result<()> {

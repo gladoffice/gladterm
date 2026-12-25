@@ -25,7 +25,9 @@ use crate::{
     grid::Metrics,
     i18n::{Language, msg, set_language, shortcut, tr},
     platform::shortcuts::{self as keys, alt_key},
-    theme::{Appearance, ClosePolicy, Color, CursorShape, Preferences, Theme, UiColors},
+    theme::{
+        Appearance, ClosePolicy, Color, CursorShape, MinimumContrast, Preferences, Theme, UiColors,
+    },
     update::Updates,
 };
 use gpui::{
@@ -79,6 +81,7 @@ pub(super) enum Control {
     WheelLines,
     CursorShape,
     AlwaysBlink,
+    MinimumContrast,
     CloseTab,
     CloseWindow,
     AgentLayout,
@@ -520,6 +523,7 @@ impl Editor {
             ),
             Control::Width => (p.full_width.into(), 2),
             Control::Wrap => (p.editor_wrap.into(), 2),
+            Control::MinimumContrast => (p.minimum_contrast as usize, MinimumContrast::ALL.len()),
             Control::Cjk => (p.cjk as usize, Cjk::ALL.len()),
             _ => return None,
         })
@@ -581,6 +585,7 @@ impl Editor {
             Control::Face => self.select_face(Some(Face::ALL[i]), w, cx),
             Control::Width => self.options.full_width = i == 1,
             Control::Wrap => self.options.editor_wrap = i == 1,
+            Control::MinimumContrast => self.options.minimum_contrast = MinimumContrast::ALL[i],
             Control::Cjk => self.options.cjk = Cjk::ALL[i],
             _ => {}
         }
@@ -685,6 +690,7 @@ impl super::Tabs {
         if language {
             crate::platform::menu::translate(cx);
         }
+        let recolored = crate::wire::set_colors(&options.terminal());
         cx.set_global(options);
         if icons {
             Icons::install(cx);
@@ -726,6 +732,9 @@ impl super::Tabs {
                     }
                     if reflow {
                         page.conversation.remeasure();
+                    }
+                    if recolored {
+                        page.view.tell_colors();
                     }
                     page.conversation.editor.update(cx, |_, cx| cx.notify());
                     // The worker translated the titles of the rows. Read them

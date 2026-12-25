@@ -102,10 +102,12 @@ print("Read", input("Text>"), flush=True)
 """
 # OpenCode 2 whose service command does nothing. It prints its arguments.
 OPENCODE = """
-import sys
+import os, sys
 if sys.argv[1:] == ["--version"]:
     print("2.0.0")
 elif sys.argv[1:] != ["service", "start"]:
+    # Without a service this variable would end up in the one it starts.
+    assert "OPENCODE_CLI_CONFIG_CONTENT" not in os.environ
     print("ARGS", sys.argv[1:], flush=True)
     input()
 """
@@ -623,10 +625,9 @@ class LauncherTests(unittest.TestCase):
                     self.cli("close", sid)
                     self.assertEqual(client.recv(4096), b"")
 
-                # Chat connects later, so it does not give up here.
                 sid, log = self.start_opencode(control)
                 self.wait_for_screen(control, sid, "ARGS []")
-                self.assertNotIn('"event":"issue"', log.read_text())
+                self.assertIn("cannot reach", log.read_text())
 
     def test_inline_opencode_runs_without_its_helper(self):
         self.fake_agent("opencode", OPENCODE)

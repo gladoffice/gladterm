@@ -76,6 +76,8 @@ impl Service {
             return Err(Strange.into());
         }
         let mut stream = TcpStream::connect(self.address).await?;
+        #[cfg(target_os = "linux")]
+        listener::check(self.address)?;
         let body = body.map(Value::to_string).unwrap_or_default();
         let head = format!(
             "{method} {path} HTTP/1.1\r\nHost: {}\r\nAuthorization: Basic {}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
@@ -132,6 +134,64 @@ impl Service {
             body,
             line: Vec::new(),
         })
+    }
+}
+
+/// The program that listens at an address of this computer.
+#[cfg(target_os = "linux")]
+mod listener {
+    use std::{
+        fs, io,
+        net::{IpAddr, Ipv6Addr, SocketAddr},
+    };
+
+    /// Accept only a program of this user.
+    pub fn check(address: SocketAddr) -> io::Result<()> {
+        // SAFETY: this only returns a number.
+        let user = unsafe { libc::getuid() };
+        let mut table = fs::read_to_string("/proc/net/tcp")?;
+        // Missing without IPv6.
+        table += &fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
+        if owned(&table, address, user) {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::ConnectionRefused.into())
+        }
+    }
+
+    pub fn owned(table: &str, address: SocketAddr, user: u32) -> bool {
+        let mut owners = table
+            .lines()
+            .filter_map(listening)
+            .filter(|(ip, port, _)| {
+                *port == address.port()
+                    && (*ip == address.ip().to_canonical() || ip.is_unspecified())
+            })
+            .map(|(.., owner)| owner)
+            .peekable();
+        owners.peek().is_some() && owners.all(|owner| owner == user)
+    }
+
+    /// Address, port and user of a line, if it is a listening socket.
+    fn listening(line: &str) -> Option<(IpAddr, u16, u32)> {
+        let mut fields = line.split_ascii_whitespace().skip(1);
+        let (ip, port) = fields.next()?.split_once(':')?;
+        let state = fields.nth(1)?;
+        let owner = fields.nth(3)?.parse().ok()?;
+        let port = u16::from_str_radix(port, 16).ok()?;
+        // Each group of 32 bits has the byte order of this computer.
+        let word = |i: usize| {
+            let digits = ip.get(i * 8..i * 8 + 8)?;
+            Some(u32::from_str_radix(digits, 16).ok()?.to_ne_bytes())
+        };
+        let ip = if ip.len() == 8 {
+            IpAddr::from(word(0)?)
+        } else {
+            let words = [word(0)?, word(1)?, word(2)?, word(3)?];
+            let bytes: [u8; 16] = words.concat().try_into().ok()?;
+            IpAddr::from(Ipv6Addr::from(bytes)).to_canonical()
+        };
+        (state == "0A").then_some((ip, port, owner))
     }
 }
 
@@ -300,6 +360,33 @@ mod tests {
             "http://127.0.0.1",
         ] {
             assert!(Service::new(url, "x").is_none(), "{url}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn only_a_listener_of_this_user_counts() {
+        for address in ["127.0.0.1:0", "[::1]:0"] {
+            let Ok(socket) = TcpListener::bind(address).await else {
+                continue; // no IPv6 here
+            };
+            let address = socket.local_addr().unwrap();
+            assert!(listener::check(address).is_ok(), "{address}");
+            drop(socket);
+            assert!(listener::check(address).is_err(), "{address}");
+        }
+        if cfg!(target_endian = "little") {
+            let line = |ip: &str, state, user| {
+                format!("0: {ip}:0050 00000000:0000 {state} 0:0 00:0 0 {user} 0 1\n")
+            };
+            let address = "127.0.0.1:80".parse().unwrap();
+            let owned = |table: String| listener::owned(&table, address, 7);
+            let ours = line("0100007F", "0A", 7);
+            assert!(owned(ours.clone()));
+            assert!(!owned(line("0100007F", "0A", 8)));
+            assert!(!owned(line("0100007F", "01", 7)));
+            let all = "00000000000000000000000000000000";
+            assert!(!owned(ours + &line(all, "0A", 8)));
         }
     }
 

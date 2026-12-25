@@ -50,6 +50,8 @@ const FAMILY: Duration = Duration::from_secs(2);
 /// Attempts to reach the service, with growing pauses for about three minutes.
 /// Then only the user or another conversation in the TUI starts new ones.
 const ATTEMPTS: u32 = 10;
+/// A connection that ends earlier counts as another failed attempt.
+const STEADY: Duration = Duration::from_secs(30);
 
 /// Everything that the observer reads. The service sends events of all its
 /// conversations, but not the many that no window needs.
@@ -373,6 +375,10 @@ pub struct Observer {
     next_key: u64,
     /// How often in a row the service could not be read.
     failures: u32,
+    /// Since when the events arrive.
+    since: Option<Instant>,
+    /// The problem that Chat shows now.
+    told: &'static str,
 }
 
 /// An ID of the service becomes a part of an address.
@@ -410,6 +416,8 @@ impl Observer {
             family: HashMap::new(),
             next_key: 0,
             failures: 0,
+            since: None,
+            told: "",
         })
     }
 
@@ -433,11 +441,7 @@ impl Observer {
                 update = self.updates.recv(), if self.reader.is_some() => match update {
                     Some(Update::Event(event)) => self.event(&event, log).await?,
                     Some(Update::Gap) => self.load(log).await?,
-                    Some(Update::End) | None => {
-                        self.leave(log)?;
-                        log.append(Event::Issue(LOST.into()))?;
-                        self.failures = 1;
-                    }
+                    Some(Update::End) | None => self.failed(false, log)?,
                 },
                 () = sleep(pause), if waiting => self.load(log).await?,
                 Some(request) = self.commands.recv() => self.serve(request, log).await?,
@@ -479,6 +483,7 @@ impl Observer {
             return self.load(log).await;
         }
         self.leave(log)?;
+        self.told = "";
         self.views += 1;
         log.append(Event::View {
             view: self.views,
@@ -513,25 +518,32 @@ impl Observer {
         let Some(session) = self.shown.clone() else {
             return Ok(());
         };
-        let loaded = match self.fetch(&session).await {
-            Ok(loaded) => loaded,
+        match self.fetch(&session).await {
+            Ok(loaded) => self.show(session, loaded, log),
             Err(error) => {
                 let strange = error.is::<Strange>() || error.is::<serde_json::Error>();
-                // One line for all attempts. A restart takes some seconds.
-                if self.failures == 0 || strange && self.failures == 1 {
-                    self.leave(log)?;
-                    log.append(Event::Issue(if strange { STRANGE } else { LOST }.into()))?;
-                }
-                self.reader = None;
-                self.failures += 1;
-                if self.failures == ATTEMPTS && !strange {
-                    log.append(Event::Issue(NO_SERVICE.into()))?;
-                }
-                return Ok(());
+                self.failed(strange, log)
             }
+        }
+    }
+
+    /// Nothing arrives from the service. A restart takes some seconds.
+    fn failed(&mut self, strange: bool, log: &mut Log) -> Result<()> {
+        self.leave(log)?;
+        if self.since.take().is_some_and(|t| t.elapsed() >= STEADY) {
+            self.failures = 0;
+        }
+        self.failures += 1;
+        let issue = match strange {
+            true => STRANGE,
+            false if self.failures >= ATTEMPTS => NO_SERVICE,
+            false => LOST,
         };
-        self.failures = 0;
-        self.show(session, loaded, log)
+        // One line for all attempts.
+        if std::mem::replace(&mut self.told, issue) != issue {
+            log.append(Event::Issue(issue.into()))?;
+        }
+        Ok(())
     }
 
     fn show(&mut self, session: String, loaded: Loaded, log: &mut Log) -> Result<()> {
@@ -539,6 +551,8 @@ impl Observer {
         self.views += 1;
         self.updates = loaded.updates;
         self.reader = Some(loaded.reader);
+        self.since.get_or_insert_with(Instant::now);
+        self.told = "";
         let mut view = loaded.view;
         view.number = self.views;
         log.append(Event::View {
@@ -566,7 +580,7 @@ impl Observer {
 
     async fn fetch(&mut self, session: &str) -> Result<Loaded> {
         let id = plain(session)?;
-        let service = connect(&self.folders).await?;
+        let (service, _) = connect(&self.folders).await?;
         // Listen first, so that nothing can happen in between.
         let types: Vec<_> = EVENTS.iter().map(|name| format!("types={name}")).collect();
         let path = format!("/api/event?{}", types.join("&"));
@@ -1444,6 +1458,12 @@ mod tests {
         assert!(matches!(reply.await, Ok(Reply::Accepted)));
         assert_eq!(observer.failures, 1);
         assert_eq!(issues(&path), [2, 1]);
+        // Only a connection that lasted starts the count again.
+        for (lived, failures) in [(Duration::ZERO, 2), (STEADY, 1)] {
+            observer.since = Instant::now().checked_sub(lived);
+            observer.failed(false, &mut log).unwrap();
+            assert_eq!(observer.failures, failures);
+        }
     }
 
     #[cfg(unix)]

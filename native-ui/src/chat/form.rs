@@ -824,7 +824,7 @@ fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// `{…}` is inverse and `<…>` has a color of its own. Rows end with a blank.

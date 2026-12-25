@@ -658,12 +658,12 @@ fn literal(value: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::tests::frame;
     use super::*;
     use serde_json::json;
 
-    const RUN: &str = "\
+    pub const RUN: &str = "\
 • Working
 
   Would you like to run the following command?
@@ -684,7 +684,7 @@ mod tests {
   Press enter to confirm or esc to cancel
 ";
 
-    const ASK: &str = "\
+    pub const ASK: &str = "\
 • Done
   Question 2/2 (2 unanswered)
   Which color should the page use?
@@ -726,7 +726,7 @@ mod tests {
         }
     }
 
-    fn run(command: &str) -> Pending {
+    pub fn run(command: &str) -> Pending {
         pending(
             "item/commandExecution/requestApproval",
             json!({"environmentId":"local","reason":"Write two files?","cwd":"/work/app",
@@ -736,7 +736,7 @@ mod tests {
         )
     }
 
-    fn ask() -> Pending {
+    pub fn ask() -> Pending {
         let question = |header: &str| {
             json!({"header":header,"question":"Which color should the page use?",
                 "isOther":true,"isSecret":false,"options":[
@@ -754,7 +754,7 @@ mod tests {
         parse(&frame(48, text), &[request])
     }
 
-    const COMMAND: &str = "mkdir -p out && touch out/first.txt out/second.txt";
+    pub const COMMAND: &str = "mkdir -p out && touch out/first.txt out/second.txt";
 
     #[test]
     fn a_command_is_shown_with_its_folder_and_reason() {

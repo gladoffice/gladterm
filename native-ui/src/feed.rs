@@ -409,11 +409,10 @@ impl Client {
                         else {
                             return;
                         };
-                        // The prompt on screen decides whether Claude still waits
-                        // for an answer. See Chat::permission_blocks.
-                        let asking = local_claude
-                            && conversation.is_some_and(|state| state.permission);
-                        *review = if doc.readonly && !asking { None } else { revision };
+                        let open = conversation.map_or(!doc.readonly, |state| {
+                            state.reviewable(doc.readonly, local_claude)
+                        });
+                        *review = revision.filter(|_| open);
                         // Another conversation has a worker of its own.
                         if chat_channel.is_some() {
                             *channel = chat_channel;

@@ -6,9 +6,9 @@ use super::{Draft, adapter::permission_colors, sections::diff_background};
 #[path = "question.rs"]
 mod question;
 use crate::{
-    Client, Foreground, Mode, Projection,
+    Client, Foreground, Frame, Mode, Projection,
     chat::{
-        Harness,
+        Chat, Harness,
         answer::{self, CHANGED, Goal},
         form::{
             self, Action, Body, Change, Choice, Form, Kind, Own, Records, Request, TextRows, codex,
@@ -78,7 +78,7 @@ fn read_requests(path: &std::path::Path) -> Option<Vec<codex::Pending>> {
 /// for an answer.
 #[derive(Default)]
 pub(crate) struct Lookup {
-    records: Option<Records>,
+    pub(crate) records: Option<Records>,
     /// Agents in the background cause many events during one dialog.
     claude: transcript::Pending,
     reading: Option<Task<()>>,
@@ -303,20 +303,16 @@ fn answer_text(text: &str) -> Result<String, &'static str> {
     Ok(line)
 }
 
-impl Client {
+impl Chat {
     /// The dialog on the screen, if the program waits for it and every row is
     /// known.
-    fn read_form(&self) -> Option<Form> {
-        let chat = self.chat.as_ref()?;
-        if !self.in_chat() || self.native_target().is_none() {
-            return None;
-        }
-        let recorded = || chat.lookup.records.as_ref()?.parse(&self.frame);
+    pub(crate) fn dialog(&self, frame: &Frame) -> Option<Form> {
+        let recorded = || self.lookup.records.as_ref()?.parse(frame);
         let approves = |form: &Form| matches!(form.kind, Kind::Plan | Kind::Permission);
-        match program(&chat.harness)? {
-            Harness::Claude | Harness::Agy if chat.state.permission => {
-                let form = self.parse_form().or_else(recorded)?;
-                let expected = match chat.state.dialog {
+        match program(&self.harness)? {
+            Harness::Claude | Harness::Agy if self.state.permission => {
+                let form = self.parse_form(frame).or_else(recorded)?;
+                let expected = match self.state.dialog {
                     None => true,
                     Some(Dialog::Question) => !approves(&form),
                     Some(Dialog::Approval) => approves(&form),
@@ -326,12 +322,20 @@ impl Client {
             }
             // Codex asks about a plan after the turn and reports no request.
             Harness::Codex => {
-                recorded().filter(|form| chat.state.permission || form.kind == Kind::Plan)
+                recorded().filter(|form| self.state.permission || form.kind == Kind::Plan)
             }
             _ => None,
         }
     }
 
+    /// A dialog that the screen alone proves.
+    fn parse_form(&self, frame: &Frame) -> Option<Form> {
+        let harness = program(&self.harness)?;
+        (harness == Harness::Claude).then(|| form::parse(frame))?
+    }
+}
+
+impl Client {
     /// The records of the program, if it waits for more than the screen proves.
     fn request_source(&self, cx: &App) -> Option<Source> {
         let target = self.native_target()?;
@@ -407,10 +411,10 @@ impl Client {
         chat.map_or_else(String::new, |chat| chat.harness.title.clone())
     }
 
-    /// A dialog that the screen alone proves.
-    fn parse_form(&self) -> Option<Form> {
-        let harness = program(&self.chat.as_ref()?.harness)?;
-        (harness == Harness::Claude).then(|| form::parse(&self.frame))?
+    fn read_form(&self) -> Option<Form> {
+        self.native_target()?;
+        let chat = self.chat.as_ref().filter(|_| self.in_chat())?;
+        chat.dialog(&self.frame)
     }
 
     fn form(&mut self) -> Option<&mut FormView> {
@@ -515,8 +519,8 @@ impl Client {
             || program(&chat.harness).is_none_or(|harness| harness.accepts_prompt(&self.frame))
             || self.in_chat() && self.native_target().is_some() && !chat.state.permission && !plan
             || !self.in_chat()
-                && self
-                    .parse_form()
+                && chat
+                    .parse_form(&self.frame)
                     .is_some_and(|form| !view.form.same_dialog(&form))
     }
 

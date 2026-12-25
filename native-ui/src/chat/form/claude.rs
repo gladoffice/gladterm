@@ -613,12 +613,12 @@ fn literal(value: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::tests::frame;
     use super::*;
     use serde_json::json;
 
-    const BASH: &str = "\
+    pub const BASH: &str = "\
 ● I will create it.
 [RULE]
  Bash command
@@ -670,7 +670,7 @@ mod tests {
         }
     }
 
-    fn bash(command: &str) -> Call {
+    pub fn bash(command: &str) -> Call {
         call(
             "Bash",
             json!({"command":command,"description":"Create a file"}),

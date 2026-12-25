@@ -135,6 +135,13 @@ impl Conversation {
         meant.is_some() && meant != self.session
     }
 
+    /// Whether a message can be checked against this point of the log. For a
+    /// local Claude the prompt on screen decides whether it still waits for an
+    /// answer. See Chat::permission_blocks.
+    pub fn reviewable(&self, readonly: bool, local_claude: bool) -> bool {
+        !readonly || local_claude && self.permission
+    }
+
     /// Whether the program took a text that was sent when it had reported this
     /// many prompts and notices. A pasted notice is reported as one.
     pub fn took(&self, text: &str, prompts: usize, notices: usize) -> bool {

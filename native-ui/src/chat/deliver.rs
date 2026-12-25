@@ -119,6 +119,18 @@ const WATCHING: &str = "This window only watches the terminal. Take control in t
 pub(crate) const MESSAGE_SENT: &str = "The message was sent";
 const CLOSED: &str = "The pane of this agent was closed.";
 
+/// Why the log allows no message now. The service saw no request before, so
+/// this one is new. Its dialog can open while the prompt still looks empty.
+pub(crate) fn log_blocker(state: &Conversation, claude: bool) -> Option<&'static str> {
+    if state.permission {
+        Some(APPROVAL)
+    } else if !state.idle && !claude {
+        Some("The agent is not ready for a message yet.")
+    } else {
+        None
+    }
+}
+
 /// Give up a wait. The message itself stays delivered.
 async fn limited<T>(
     until: Option<Instant>,
@@ -343,16 +355,11 @@ impl Recipient {
         if let Some(log) = &self.log {
             index = log.state.prompts;
             notices = log.state.notices;
-            let answered =
-                native == Some(Harness::Claude) && Harness::Claude.accepts_prompt(&frame);
-            if log.state.permission && !answered {
-                return Err(Failure::denied(APPROVAL));
-            }
-            if log.running {
+            if log.running && !log.state.permission {
                 return Err(Failure::denied(BUSY_AGENT));
             }
-            if !log.state.idle && native != Some(Harness::Claude) {
-                return later("The agent is not ready for a message yet.");
+            if let Some(reason) = log_blocker(&log.state, native == Some(Harness::Claude)) {
+                return later(reason);
             }
             if !*checked && let Some(channel) = log.channel.as_ref().filter(|c| c.hooked) {
                 let reply = channel.check(text.clone()).map_err(failed)?;

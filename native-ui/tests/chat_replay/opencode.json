@@ -1,5 +1,6 @@
 {
 "about": "Hand-written after the events of OpenCode 2.6.6. PRIVATE marks text that must never be recorded. waits: a request is open. idle: the program takes a prompt. history: what the service had when Chat joined.",
+"versions": "2.6.6",
 "cases": [
 {"name": "a command, an edit and one line for both",
  "steps": [

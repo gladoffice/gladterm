@@ -1,5 +1,6 @@
 {
 "about": "Hand-written after the app-server messages of Codex 0.179.0. PRIVATE marks text that must never be shown. waits: a dialog is open. idle: the program takes a prompt.",
+"versions": "0.179.0",
 "cases": [
 {"name": "a first turn that ended before the observer joined",
  "steps": [

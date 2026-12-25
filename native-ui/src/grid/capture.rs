@@ -17,7 +17,7 @@ use gpui::{
     AppContext as _, Context, Font, PlatformTextSystem, Task, TextSystem, WindowTextSystem,
 };
 use image::{Rgb, RgbImage};
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{collections::HashMap, io::Write, path::PathBuf, sync::Arc};
 
 const OLD_SERVICE: &str = "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.";
 
@@ -146,6 +146,7 @@ impl Style {
         let factor = scale.factor();
         let stroke = scale.pixels(1.);
         let mut contrast = Contrast::new(self.contrast);
+        let mut drawings = HashMap::new();
         let mut row = RgbImage::new(frame.cols as u32 * cw, ch);
         for (number, runs) in frame.lines.iter().enumerate() {
             for pixel in row.pixels_mut() {
@@ -182,14 +183,19 @@ impl Style {
                 if let Some(symbol) = Symbol::parse(chars, *cells) {
                     let line = blocks::stroke(self.metrics.ch * factor);
                     let size = [cw as i32, ch as i32];
-                    symbol.areas(size, line, |[left, top, right, bottom], strength| {
+                    let areas = drawings.entry(symbol.ch).or_insert_with(|| {
+                        let mut areas = vec![];
+                        symbol.areas(size, line, |area, strength| areas.push((area, strength)));
+                        areas
+                    });
+                    for &([left, top, right, bottom], strength) in areas.iter() {
                         for y in top..bottom {
                             for x in left..right {
                                 let pixel = row.get_pixel_mut(start + x as u32, y as u32);
                                 blend(pixel, ink, strength);
                             }
                         }
-                    });
+                    }
                 } else if !chars.trim().is_empty() {
                     let line = layout::shape(&self.face, m, chars, *flags, *cells, &text);
                     let baseline = (m.ch + f32::from(line.ascent - line.descent)) * 0.5 * factor;

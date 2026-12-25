@@ -9,7 +9,7 @@ from flow import Desktop, capture, drag, screen, wait, x
 LEFT, TOP, WIDTH, HEIGHT = 20, 64, 8, 18
 INK, BACK = (200, 100, 40), (20, 30, 40)
 SHADES = "░░░░▒▒▒▒▓▓▓▓████"
-TEXT = f"{SHADES}\n{SHADES}\n╭──╮╔══╗\n│  │║  ║\n╰──╯╚══╝\n"
+TEXT = f"{SHADES}\n{SHADES}\n╭──╮╔══╗\n│  │║  ║\n╰──╯╚══╝\n⣿⣿╬╬\n"
 
 
 def cells(column, row, columns, rows=1):
@@ -62,6 +62,11 @@ class Drawing(Desktop):
             self.assertEqual(frame(double, 2, 7, 28, 45), {INK})
             self.assertEqual(frame(double, 3, 8, 27, 44), {BACK})
             self.assertEqual(frame(double, 4, 9, 26, 43), {INK})
+
+            # Shapes from the atlas have sharp edges, too: 16 dots of 2 by 2.
+            dots = cells(0, 5, 2).getcolors(1000)
+            self.assertEqual(sorted(dots), [(64, INK), (224, BACK)])
+            self.assertEqual({c for _, c in cells(2, 5, 2).getcolors()}, {INK, BACK})
 
             # A selection keeps the shade even and the text unchanged.
             drag(21, 71, 51, 71)

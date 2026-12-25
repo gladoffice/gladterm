@@ -112,16 +112,11 @@ fn mix(a: u32, b: u32, part: u8) -> u32 {
     channel(16) | channel(8) | channel(0)
 }
 
-/// Lines, blocks, Braille patterns and prompt segments are pictures. They join
-/// their neighbors and backgrounds, so they keep their colors.
+/// Drawings keep their colors, because they join their neighbors.
 fn is_drawing(text: &str) -> bool {
     // Most text is ASCII. Every one of these has a higher first byte.
     text.as_bytes().first().is_some_and(|b| *b >= 0xe2)
-        && text.starts_with(|ch| {
-            matches!(ch, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}'
-                | '\u{e0a0}'..='\u{e0d7}' | '\u{1cc00}'..='\u{1cebf}'
-                | '\u{1fb00}'..='\u{1fbff}')
-        })
+        && text.starts_with(super::blocks::is_drawing)
 }
 
 #[cfg(test)]

@@ -275,11 +275,15 @@ impl Tabs {
             ),
             Subject::Message { number, .. } => {
                 let number = *number;
-                Some(div().flex().child(
-                    action("Open").child(tr("Open")).on_click(
-                        cx.listener(move |tabs, _, w, cx| tabs.open_message(number, w, cx)),
-                    ),
-                ))
+                Some(
+                    div()
+                        .flex()
+                        .child(action("Open").child(tr("Open")).on_click(cx.listener(
+                            move |tabs, _, w, cx| {
+                                tabs.choose_action(Action::OpenMessage(number), w, cx);
+                            },
+                        ))),
+                )
             }
             _ => None,
         };

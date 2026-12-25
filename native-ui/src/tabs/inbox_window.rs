@@ -83,7 +83,8 @@ impl Tabs {
         });
         let work = cx.spawn(async move |this, cx| {
             let opened = window.await.map(drop);
-            if opened.is_err() {
+            if let Err(error) = &opened {
+                eprintln!("Cannot open the Inbox window. {error:#}");
                 this.update(cx, |tabs, _| tabs.inbox = Link::Closed)?;
             }
             opened
@@ -183,12 +184,7 @@ impl InboxWindow {
 
     /// Go to what an entry is about. This window stays open.
     fn open(&self, number: u64, cx: &mut Context<Self>) {
-        let _ = self.main.update(cx, |tabs, w, cx| {
-            w.activate_window();
-            if tabs.blocked(cx).is_none() {
-                tabs.open_entry(number, w, cx);
-            }
-        });
+        let _ = self.main.update(cx, |tabs, w, cx| tabs.jump(number, w, cx));
     }
 
     /// Remove one entry without opening it. The keyboard goes on with the next.

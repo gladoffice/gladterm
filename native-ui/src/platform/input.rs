@@ -63,6 +63,17 @@ impl InputMethod {
         }
     }
 
+    /// For a switch that something outside of the window asks for. `active` tells
+    /// whether the window has the keyboard. Without it no key is on its way, and
+    /// an answer could arrive before the desktop activates the window.
+    pub fn outside_switch(self, active: bool) -> Switch {
+        if active {
+            self.pointer_switch()
+        } else {
+            Switch::Immediate
+        }
+    }
+
     pub fn update_caret(self) -> bool {
         matches!(self, Self::Fcitx | Self::OtherXim)
     }
@@ -298,6 +309,15 @@ pub fn write_primary(item: ClipboardItem, cx: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_without_the_keyboard_does_not_wait_for_the_input_method() {
+        let bus = InputMethod::Wayland { session_bus: true };
+        for ime in [bus, InputMethod::Fcitx, InputMethod::OtherXim] {
+            assert_eq!(ime.outside_switch(false), Switch::Immediate);
+            assert_ne!(ime.outside_switch(true), Switch::Immediate);
+        }
+    }
 
     #[test]
     fn option_is_alt_only_where_it_types_nothing_needed() {

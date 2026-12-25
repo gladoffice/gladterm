@@ -6,6 +6,7 @@ use super::{
     launcher::terminal,
 };
 use crate::{
+    Handoff,
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
     platform::notification,
@@ -606,8 +607,13 @@ impl Tabs {
         }
     }
 
-    pub(super) fn visit(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
+    /// Go to the session of an alert. It stays unread until its terminal is there.
+    pub(super) fn visit(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
         let Some(board) = &self.board else { return };
+        let alerts = &board.feed.alerts;
+        let Some(id) = alerts.iter().find(|a| a.number == number).map(|a| a.id) else {
+            return;
+        };
         let Some(entry) = board
             .feed
             .snapshot
@@ -621,6 +627,7 @@ impl Tabs {
             view.instance == board.instance && view.id == id
         }) {
             self.select_view(*key, w, cx);
+            self.mark_notifications_read(&[number], cx);
         } else {
             let access = if entry.controlled {
                 Access::Watch
@@ -688,13 +695,28 @@ impl Tabs {
         Notes { host, notice, list }
     }
 
-    pub(super) fn open_entry(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+    /// Bring this window to the front and go to what an entry is about. The Inbox
+    /// window or the desktop asks for it, so this window need not be active yet.
+    pub(super) fn jump(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+        let active = w.is_window_active();
+        w.activate_window();
+        if self.blocked(cx).is_some() {
+            return;
+        }
         let mut alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
-        if let Some(id) = alerts.find(|a| a.number == number).map(|a| a.id) {
-            self.mark_notifications_read(&[number], cx);
-            self.choose_action(Action::Visit(id), w, cx);
+        let action = if alerts.any(|a| a.number == number) {
+            Action::Visit(number)
         } else {
-            self.open_message(number, w, cx);
+            Action::OpenMessage(number)
+        };
+        self.close_launcher(w, cx);
+        if let Some((_, page)) = self.active_page() {
+            page.update(cx, |page, cx| {
+                let gate = page.ime.outside_switch(active);
+                page.begin_handoff(Handoff::Tab(action), gate, w, cx);
+            });
+        } else {
+            self.perform_action(action, w, cx);
         }
         cx.notify();
     }
@@ -822,7 +844,7 @@ impl Tabs {
             None => Some(message.pane),
         };
         match pane.filter(|pane| self.groups.iter().any(|g| g.tree.contains(*pane))) {
-            Some(pane) => self.choose_action(Action::Select(pane), w, cx),
+            Some(pane) => self.select_view(pane, w, cx),
             None => self.report_closed(cx),
         }
     }
@@ -1066,8 +1088,7 @@ fn open_from_system(tag: &str, cx: &mut App) {
         let found = window.update(cx, |tabs, w, cx| {
             let found = tabs.messages.list.iter().any(|m| m.number == number);
             if found {
-                w.activate_window();
-                tabs.open_message(number, w, cx);
+                tabs.jump(number, w, cx);
             }
             found
         });

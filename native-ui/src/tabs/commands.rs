@@ -9,7 +9,7 @@ use crate::platform::{
 };
 use crate::views::{Kind, Mode as LookMode, Views};
 use gladterm_control::Action as Cmd;
-use gpui::{App, Context, Entity, KeyDownEvent, Keystroke, Modifiers, TaskExt, Window};
+use gpui::{App, Context, Entity, KeyDownEvent, Keystroke, Modifiers, Window};
 use std::collections::HashSet;
 
 /// Programs use scrolling and arrow keys too, and a custom shortcut can be one of
@@ -477,7 +477,7 @@ impl Tabs {
                 self.zoomed = None;
                 self.refresh_layout(w, cx);
             }
-            Inbox => self.open_inbox(true, w, cx).detach_and_log_err(cx),
+            Inbox => drop(self.open_inbox(true, w, cx)),
             Sessions => self.browse(w, cx),
 
             Claude | Codex | OpenCode => {

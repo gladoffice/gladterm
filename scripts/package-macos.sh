@@ -71,7 +71,9 @@ while IFS= read -r file; do
 done < "$work/files"
 python3 scripts/license_texts.py --target "$target" "$res/licenses/THIRD-PARTY-LICENSES.txt"
 if [[ $desktop ]]; then
-    cargo run --manifest-path native-ui/Cargo.toml --release --locked \
+    # With a named target, Cargo reuses the build of the desktop for this CPU.
+    host=$(rustc -vV | sed -n 's/^host: //p')
+    cargo run --manifest-path native-ui/Cargo.toml --release --locked --target "$host" \
         --example syntax_notices >> "$res/licenses/THIRD-PARTY-LICENSES.txt"
 fi
 

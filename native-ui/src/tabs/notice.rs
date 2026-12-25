@@ -107,12 +107,17 @@ impl Tabs {
 
     /// Hide a message that the user has opened.
     pub(super) fn hide_notification(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.take_back_notification(id, cx);
+        self.program_notice_opened(id, cx);
+    }
+
+    /// Hide a message that leaves the Inbox.
+    pub(super) fn take_back_notification(&mut self, id: u64, cx: &mut Context<Self>) {
         if self.notice.as_ref().is_some_and(
             |notice| matches!(notice.subject, Subject::Message { number, .. } if number == id),
         ) {
             self.clear_notice(cx);
         }
-        self.program_notice_opened(id, cx);
     }
 
     /// The pane that a message leads to is gone.

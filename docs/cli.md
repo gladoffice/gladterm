@@ -245,7 +245,7 @@ gladterm notification mute --session 4
 | `normal` | while the window is in the background | 10 seconds |
 | `critical` | always | until you close it |
 
-A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. In the Inbox it stays unread until you read it there, because the terminal may not show what it says. If the window already shows something else, such as the result of a screenshot, the notification goes only to the Inbox.
+A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. In the Inbox it stays unread until you click it there or mark it read, because the terminal may not show what it says. An open Inbox alone does not mark it read. Without numbers, `gladterm notification clear` removes all entries, also unread ones. If the window already shows something else, such as the result of a screenshot, the notification goes only to the Inbox.
 
 A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The Inbox keeps the last 64. A muted session still reaches the Inbox, marked as read, until you unmute it or close the window. An agent can mark or clear only what it sent itself without the Manage permission.
 

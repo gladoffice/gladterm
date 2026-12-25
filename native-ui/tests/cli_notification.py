@@ -256,11 +256,22 @@ def exercise(cli):
     # A click in the Inbox selects the pane.
     cli.text("notification", "show", "Look here", "--pane", first, "--urgency", "low")
     x("key", "ctrl+shift+m")
-    wait("read in the open Inbox", lambda: inbox("--unread") == [])
+    cli.text("dock", "resize", "left", "--size", 300)
+    x("sleep", 1)
+    look, alert = inbox("--unread")
+    assert (look["title"], alert["session"]) == ("Look here", asking), "still unread"
     assert cli.active() == second
     capture("inbox-message")
     click(90, 150)
     wait("pane of the message", lambda: cli.active() == first)
+    assert [entry["id"] for entry in inbox("--unread")] == [alert["id"]]
+    assert inbox()[0]["id"] == look["id"], "the entry stays"
+
+    # The button of a row removes it and opens nothing.
+    cli.text("cli", "activate-pane", "--pane-id", second)
+    click(276, 145)
+    wait("one entry left", lambda: [e["id"] for e in inbox()] == [alert["id"]])
+    assert cli.active() == second and not inbox()[0]["read"]
     inbox_of_another_window(cli)
     permission(cli, agent)
 

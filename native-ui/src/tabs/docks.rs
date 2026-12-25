@@ -894,7 +894,7 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
         let root = self.pane_bar(root, Some(item), None);
-        root.child(self.render_tool(item, rect, cx))
+        root.child(self.render_tool(item, rect, w, cx))
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, key, rect, cx))
             })
@@ -1123,6 +1123,7 @@ impl Tabs {
         &self,
         item: &Item,
         rect: Rect,
+        w: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<crate::theme::Preferences>();
@@ -1146,7 +1147,7 @@ impl Tabs {
             .overflow_hidden();
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
-            Item::Inbox => body.child(self.render_inbox(cx)),
+            Item::Inbox => body.child(self.render_inbox(w, cx)),
             Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),
             Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
             Item::Agent(id, saved) => body.child(self.render_sleeping(*id, saved, cx)),

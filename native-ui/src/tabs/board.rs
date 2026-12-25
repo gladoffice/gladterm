@@ -5,12 +5,13 @@ use super::{
     launcher::terminal,
 };
 use crate::{
-    button::{button, step, stop},
+    button::{button, first_stop, step, stop},
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
     platform::notification,
     speech::Spoken,
     theme::{Color, Theme, UiColors},
+    views::show_time,
     wire,
 };
 use gladterm_control::{
@@ -21,14 +22,15 @@ use gladterm_control::{
     permission::Caller,
 };
 use gpui::{
-    App, Context, Div, KeyDownEvent, Modifiers, Stateful, SystemNotification, Task, Window, div,
-    prelude::*, rgb,
+    App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, Stateful,
+    SystemNotification, Task, Window, div, prelude::*, px, rgb,
 };
 use serde_json::json;
 use std::{
+    cell::OnceCell,
     collections::{HashSet, VecDeque},
     sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 /// The Inbox keeps this many alerts and as many messages.
@@ -91,6 +93,7 @@ pub(super) struct Message {
     pub urgency: Urgency,
     /// The desktop can still show it.
     system: bool,
+    focus: RowFocus,
 }
 
 impl Message {
@@ -163,6 +166,125 @@ struct Alert {
     title: String,
     state: State,
     read: bool,
+    focus: RowFocus,
+}
+
+/// The keyboard focus of a row, made when the row is first drawn.
+type RowFocus = OnceCell<FocusHandle>;
+
+/// The numbers of the entries that are read, or of those that are not.
+fn numbers(messages: &Messages, alerts: &VecDeque<Alert>, read: bool) -> Vec<u64> {
+    let messages = messages.list.iter().map(|m| (m.number, m.read));
+    let alerts = alerts.iter().map(|a| (a.number, a.read));
+    let all = messages.chain(alerts);
+    all.filter_map(|(number, is)| (is == read).then_some(number))
+        .collect()
+}
+
+/// The time of an entry of today, otherwise its date.
+fn clock(time: f64, now: SystemTime) -> String {
+    let time = show_time(SystemTime::UNIX_EPOCH + Duration::from_secs_f64(time));
+    let now = show_time(now);
+    match (time.split_once(' '), now.split_once(' ')) {
+        (Some((day, clock)), Some((today, _))) => if day == today { clock } else { day }.into(),
+        _ => time,
+    }
+}
+
+/// An alert or a message in the Inbox.
+struct Row {
+    number: u64,
+    time: f64,
+    read: bool,
+    focus: FocusHandle,
+    /// What a screen reader calls it, and what it adds after the time.
+    label: String,
+    details: String,
+    /// The first line, and those below it.
+    head: Div,
+    lines: Vec<Div>,
+}
+
+impl Row {
+    fn render(self, w: &Window, cx: &Context<Tabs>) -> Stateful<Div> {
+        const GROUP: &str = "notification";
+        let ui = Theme::get(cx).ui();
+        let number = self.number;
+        let small = crate::theme::pane_text(cx);
+        let time = clock(self.time, SystemTime::now());
+        let unread = (!self.read).then(|| tr("Unread"));
+        let details = unread.into_iter().chain([time.as_str(), &self.details]);
+        let details = details.collect::<Vec<_>>().join(" · ");
+        let focused = self.focus.is_focused(w);
+        // The mark of the title bar. The yellow alone would fade on a light row.
+        let edge = match Color(ui.panel).is_light() {
+            true => 0x8a5300,
+            false => 0xffbb65,
+        };
+        let dot = div().size(px(8.)).flex_none().when(!self.read, |s| {
+            s.rounded_full()
+                .bg(rgb(0xffbb65))
+                .border_1()
+                .border_color(rgb(edge))
+        });
+        let open = button(("open-notification", number), self.label.clone());
+        let open = first_stop(open, &self.focus, cx)
+            .aria_description(details)
+            .flex_1()
+            .min_w_0()
+            .rounded_md()
+            .py_2()
+            .pl_2()
+            .when(self.read, |s| s.text_color(rgb(ui.muted)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(dot)
+                    .child(self.head.flex_1().min_w_0().truncate())
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(small)
+                            .text_color(rgb(ui.muted))
+                            .child(time),
+                    ),
+            )
+            .children(self.lines.into_iter().map(|line| line.pl_4()))
+            .on_click(cx.listener(move |t, _, w, cx| t.open_entry(number, w, cx)));
+        let remove = button(
+            ("remove-notification", number),
+            msg("Remove {}", &[&self.label]),
+        )
+        .flex_none()
+        .size(px(24.))
+        .mt_1()
+        .mr_1()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .text_color(rgb(ui.muted))
+        .hover(|s| s.text_color(rgb(ui.text)))
+        .opacity(if focused { 1. } else { 0. })
+        .group_hover(GROUP, |s| s.opacity(1.))
+        .tooltip(super::tip(format!("{}    Delete", tr("Remove"))))
+        .child(crate::icon!("x", 14.))
+        .on_click(cx.listener(move |t, _, w, cx| t.remove_entry(number, w, cx)));
+        div()
+            .id(("notification", number))
+            .group(GROUP)
+            .mb_1()
+            .flex()
+            .items_start()
+            .gap_1()
+            .rounded_md()
+            .bg(rgb(ui.panel))
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .child(open)
+            .child(remove)
+    }
 }
 
 /// The last alert of each session of one service, newest first. They outlive a
@@ -231,6 +353,7 @@ impl Activity {
                 title: label(entry).to_owned(),
                 state: event.map_or(State::Exited, |(_, state)| state),
                 read: false,
+                focus: RowFocus::new(),
             });
             self.alerts.truncate(KEPT);
         }
@@ -507,24 +630,15 @@ impl Tabs {
         (self.unread_notifications(), states)
     }
 
-    /// In the active window the user sees the alerts of a visible Inbox, and
-    /// what happened in a session whose terminal or Chat is visible.
+    /// In the active window the user sees what happened in a session whose
+    /// terminal or Chat is visible. The Inbox alone reads nothing.
     pub(super) fn read_visible(&mut self, cx: &mut Context<Self>) {
         if !self.focused {
             return;
         }
-        let alerts = self.board.as_ref().map(|board| &board.feed);
-        let seen: Vec<_> = if self.tool_visible(&Item::Inbox) {
-            let messages = self.messages.list.iter().filter(|m| !m.read);
-            let alerts = alerts.into_iter().flat_map(|feed| &feed.alerts);
-            let alerts = alerts.filter(|a| !a.read).map(|a| a.number);
-            messages.map(|m| m.number).chain(alerts).collect()
-        } else {
-            let Some(board) = &self.board else { return };
-            board
-                .feed
-                .unread_of(&self.shown_sessions(&board.instance, cx))
-        };
+        let Some(board) = &self.board else { return };
+        let shown = self.shown_sessions(&board.instance, cx);
+        let seen = board.feed.unread_of(&shown);
         if !seen.is_empty() && !self.mark_notifications_read(&seen, cx).is_empty() {
             cx.notify();
         }
@@ -537,7 +651,6 @@ impl Tabs {
         if !self.focused || self.messages.list.is_empty() {
             return;
         }
-        let inbox = self.tool_visible(&Item::Inbox);
         let mut terminals = Vec::new();
         let mut sessions = Vec::new();
         for (key, page) in self.pages.iter().filter(|(key, _)| self.pane_visible(*key)) {
@@ -550,12 +663,7 @@ impl Tabs {
             Some(terminal) => terminals.contains(terminal),
             None => self.pane_visible(message.pane),
         };
-        let seen: Vec<_> = self
-            .messages
-            .list
-            .iter()
-            .map(|message| inbox || seen(message))
-            .collect();
+        let seen: Vec<_> = self.messages.list.iter().map(seen).collect();
         for (message, _) in self.messages.list.iter_mut().zip(seen).filter(|(_, s)| *s) {
             message.withdraw(cx);
         }
@@ -667,110 +775,142 @@ impl Tabs {
         }
     }
 
-    pub(super) fn render_inbox(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn render_inbox(&self, w: &Window, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
-        let mut root = div().size_full().flex().flex_col().p_2().gap_2();
-        let notice = |text: String| {
-            div()
-                .id("inbox-notice")
-                .spoken(text.clone())
-                .p_2()
-                .text_size(crate::theme::pane_text(cx))
-                .text_color(rgb(ui.muted))
-                .child(text)
+        let small = crate::theme::pane_text(cx);
+        let target = self.board_target(cx);
+        let host = target.map(|(route, _, _)| match route.host() {
+            Some(host) => host.target.clone(),
+            None => tr("This host").to_owned(),
+        });
+        let loading = || Some(tr("Loading sessions…").to_owned());
+        let notice = match &self.board {
+            _ if host.is_none() => self.sessions.error.clone().or_else(loading),
+            None => loading(),
+            Some(board) if board.error.is_some() => board.error.clone(),
+            Some(board) if board.feed.snapshot.is_none() => loading(),
+            Some(board) if board.feed.alerts.is_empty() && self.messages.list.is_empty() => {
+                Some(tr("No new alerts.").to_owned())
+            }
+            Some(_) => None,
         };
-        let loading = || tr("Loading sessions…").to_owned();
-        let Some((route, _, _)) = self.board_target(cx) else {
-            return root
-                .children(self.render_messages(cx))
-                .child(notice(self.sessions.error.clone().unwrap_or_else(loading)));
-        };
-        let host = route
-            .host()
-            .map_or_else(|| tr("This host"), |h| h.target.as_str());
-        let Some(board) = self.board.as_ref() else {
-            return root
-                .children(self.render_messages(cx))
-                .child(notice(loading()));
-        };
-        if let Some(error) = &board.error {
-            return root
-                .children(self.render_messages(cx))
-                .child(notice(error.clone()));
-        }
-        if board.feed.snapshot.is_none() {
-            return root
-                .children(self.render_messages(cx))
-                .child(notice(loading()));
+        // Icons leave the host readable in the narrowest dock.
+        type Change = fn(&mut Tabs, &[u64], &mut Context<Tabs>) -> Vec<u64>;
+        let action = |label: &'static str, icon: Div, entries: Vec<u64>, change: Change| {
+            stop(button(label, tr(label)), cx)
+                .flex_none()
+                .size(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .tooltip(super::tip(tr(label)))
+                .child(icon)
+                .map(|s| {
+                    // It keeps the keyboard when a press leaves nothing to do.
+                    if entries.is_empty() {
+                        return s.opacity(0.4).cursor_default();
+                    }
+                    s.text_color(rgb(ui.link))
+                        .hover(|s| s.bg(rgb(ui.hover)))
+                        .on_click(cx.listener(move |t, _, _, cx| {
+                            change(t, &entries, cx);
+                            cx.notify();
+                        }))
+                })
         };
         let header = div()
             .px_1()
             .flex()
+            .flex_none()
             .items_center()
-            .justify_between()
+            .gap_1()
             .text_color(rgb(ui.muted))
-            .text_size(crate::theme::pane_text(cx))
-            .child(div().min_w_0().truncate().child(host.to_owned()))
+            .text_size(small)
             .child(
-                stop(button("Clear", tr("Clear")), cx)
-                    .px_1()
-                    .text_color(rgb(ui.link))
-                    .child(tr("Clear"))
-                    .on_click(cx.listener(|t, _, _, cx| {
-                        t.clear_notifications(&[], cx);
-                        cx.notify();
-                    })),
-            );
-
-        root = root.child(header);
-        let mut rows = div().id("alerts").flex_1().min_h_0().overflow_y_scroll();
-        rows = rows.children(self.render_messages(cx));
-        if board.feed.alerts.is_empty() && self.messages.list.is_empty() {
-            rows = rows.child(notice(tr("No new alerts.").into()));
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(host.unwrap_or_default()),
+            )
+            .child(action(
+                "Mark all read",
+                crate::icon!("check-check", 16.),
+                self.entries(false),
+                Self::mark_notifications_read,
+            ))
+            .child(action(
+                "Clear read",
+                crate::icon!("trash", 16.),
+                self.entries(true),
+                Self::clear_notifications,
+            ));
+        let mut rows: Vec<_> = self
+            .messages
+            .list
+            .iter()
+            .map(|m| message_row(m, cx))
+            .collect();
+        if let Some(board) = &self.board {
+            let alerts = board.feed.alerts.iter();
+            rows.extend(alerts.map(|a| self.alert_row(&board.instance, a, cx)));
         }
-        for (i, a) in board.feed.alerts.iter().enumerate() {
-            let (text, color) = status(a.state, ui);
-            let text = if a.state == State::Unknown {
-                tr("Message")
-            } else if a.state == State::Approval {
-                tr("Approval requested")
-            } else {
-                text
-            };
-            let (id, number) = (a.id, a.number);
-            let title = format!(
-                "{}  ·  {}",
-                a.title,
-                self.known_session(&board.instance, id, cx)
-            );
-            rows = rows.child(
-                stop(button(("alert", i), title.clone()), cx)
-                    .aria_description(text)
-                    .mb_1()
+        rows.sort_by_key(|row| std::cmp::Reverse(row.number));
+        let rows = rows.into_iter().map(|row| row.render(w, cx));
+        let list = div()
+            .id("alerts")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(notice.map(|text| {
+                div()
+                    .id("inbox-notice")
+                    .spoken(text.clone())
                     .p_2()
-                    .rounded_md()
-                    .bg(rgb(ui.panel))
-                    .hover(move |s| s.bg(rgb(ui.hover)))
-                    .child(div().truncate().child(title))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_size(crate::theme::pane_text(cx))
-                            .text_color(rgb(color))
-                            .child(crate::icon!("circle-fill", 7.))
-                            .child(text),
-                    )
-                    .on_click(cx.listener(move |t, _, w, cx| {
-                        t.mark_notifications_read(&[number], cx);
-                        t.choose_action(Action::Visit(id), w, cx);
-                        cx.notify();
-                    })),
-            );
-        }
+                    .text_size(small)
+                    .text_color(rgb(ui.muted))
+                    .child(text)
+            }))
+            .children(rows);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .p_2()
+            .gap_2()
+            .child(header)
+            .child(crate::scrollbar::Panel(list))
+    }
 
-        root.child(crate::scrollbar::Panel(rows))
+    fn alert_row(&self, instance: &str, alert: &Alert, cx: &Context<Self>) -> Row {
+        let (text, color) = status(alert.state, Theme::get(cx).ui());
+        let text = match alert.state {
+            State::Unknown => tr("Message"),
+            State::Approval => tr("Approval requested"),
+            _ => text,
+        };
+        let session = self.known_session(instance, alert.id, cx);
+        let title = format!("{}  ·  {session}", alert.title);
+        Row {
+            number: alert.number,
+            time: alert.time,
+            read: alert.read,
+            focus: row_focus(&alert.focus, cx),
+            label: title.clone(),
+            details: text.into(),
+            head: weight(div(), alert.read).child(title),
+            lines: vec![
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(crate::theme::pane_text(cx))
+                    .text_color(rgb(color))
+                    .child(crate::icon!("circle-fill", 7.))
+                    .child(text),
+            ],
+        }
     }
 
     /// Move between the rows of the Inbox. GPUI presses the focused one.
@@ -787,6 +927,9 @@ impl Tabs {
                 self.show(w, cx);
                 return true;
             }
+            // The keyboard of a Mac has only this one.
+            "backspace" if plain && cfg!(target_os = "macos") => return self.remove_focused(w, cx),
+            "delete" if plain => return self.remove_focused(w, cx),
             "up" if plain => true,
             "down" if plain => false,
             "tab" if plain || modifiers == Modifiers::shift() => modifiers.shift,
@@ -801,51 +944,68 @@ impl Tabs {
         true
     }
 
-    fn render_messages(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        let ui = Theme::get(cx).ui();
-        let row = |message: &Message| {
-            let number = message.number;
-            let color = match message.urgency {
-                Urgency::Critical => ui.warning,
-                _ => ui.muted,
-            };
-            // The color of the origin marks an urgent message.
-            let urgent = message.urgency == Urgency::Critical;
-            let details = [urgent.then(|| tr("Warning").to_owned())];
-            let details = details.into_iter().flatten();
-            let details = details.chain([message.origin()]);
-            let details = details.chain(message.text.clone().map(|text| text.to_string()));
-            stop(button(("message", number), message.title.clone()), cx)
-                .aria_description(details.collect::<Vec<_>>().join(" · "))
-                .mb_1()
-                .p_2()
-                .rounded_md()
-                .bg(rgb(ui.panel))
-                .hover(move |s| s.bg(rgb(ui.hover)))
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(crate::theme::pane_text(cx))
-                        .text_color(rgb(color))
-                        .child(message.origin()),
-                )
-                .child(div().whitespace_normal().child(message.title.clone()))
-                .children(message.text.clone().map(|text| {
-                    div()
-                        .whitespace_normal()
-                        .text_size(crate::theme::pane_text(cx))
-                        .text_color(rgb(ui.muted))
-                        .child(text)
-                }))
-                .on_click(cx.listener(move |t, _, w, cx| t.open_message(number, w, cx)))
+    fn entries(&self, read: bool) -> Vec<u64> {
+        let none = VecDeque::new();
+        let board = self.board.as_ref();
+        numbers(
+            &self.messages,
+            board.map_or(&none, |b| &b.feed.alerts),
+            read,
+        )
+    }
+
+    /// The rows from top to bottom, the newest first.
+    fn row_order(&self) -> Vec<(u64, &RowFocus)> {
+        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
+        let messages = self.messages.list.iter().map(|m| (m.number, &m.focus));
+        let mut rows: Vec<_> = messages
+            .chain(alerts.map(|a| (a.number, &a.focus)))
+            .collect();
+        rows.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+        rows
+    }
+
+    fn remove_focused(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        let focused = |focus: &RowFocus| focus.get().is_some_and(|f| f.is_focused(w));
+        let rows = self.row_order();
+        let Some((number, _)) = rows.into_iter().find(|(_, f)| focused(f)) else {
+            return false;
         };
-        self.messages.list.iter().map(row).collect()
+        self.remove_entry(number, w, cx);
+        true
+    }
+
+    /// Remove one entry without opening it. The keyboard goes on with the next.
+    fn remove_entry(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.row_order();
+        let Some(i) = rows.iter().position(|(n, _)| *n == number) else {
+            return;
+        };
+        let focused = rows[i].1.get().is_some_and(|f| f.is_focused(w));
+        let next = rows.get(i + 1).or(i.checked_sub(1).map(|i| &rows[i]));
+        let next = next.and_then(|(_, focus)| focus.get().cloned());
+        self.take_back_notification(number, cx);
+        self.clear_notifications(&[number], cx);
+        if focused {
+            w.focus(next.as_ref().unwrap_or(&self.inbox_focus), cx);
+        }
+        cx.notify();
+    }
+
+    fn open_entry(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+        let mut alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
+        if let Some(id) = alerts.find(|a| a.number == number).map(|a| a.id) {
+            self.mark_notifications_read(&[number], cx);
+            self.choose_action(Action::Visit(id), w, cx);
+        } else {
+            self.open_message(number, w, cx);
+        }
+        cx.notify();
     }
 
     /// The number of unread messages, and of unread alerts of the watched host.
     pub(super) fn unread_notifications(&self) -> usize {
-        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
-        self.messages.list.iter().filter(|m| !m.read).count() + alerts.filter(|a| !a.read).count()
+        self.entries(false).len()
     }
 
     /// Tell listeners about alerts that are newer than `last`. Those of muted
@@ -905,7 +1065,7 @@ impl Tabs {
         let mut message = Message {
             number,
             time: events::now(),
-            read: muted || self.tool_visible(&Item::Inbox),
+            read: muted,
             terminal: self.local_terminal(pane, cx),
             from,
             pane,
@@ -913,6 +1073,7 @@ impl Tabs {
             text,
             urgency,
             system: false,
+            focus: RowFocus::new(),
         };
         self.changed("notification.added", || {
             let text = match &message.text {
@@ -969,19 +1130,17 @@ impl Tabs {
         }
     }
 
-    /// Without numbers: all of them. Returns those that were unread.
+    /// Returns those that were unread.
     pub(super) fn mark_notifications_read(
         &mut self,
         numbers: &[u64],
         cx: &mut Context<Self>,
     ) -> Vec<u64> {
         let mut changed = Vec::new();
-        let wanted = |number| numbers.is_empty() || numbers.contains(&number);
         for message in &mut self.messages.list {
-            if !wanted(message.number) {
+            if !numbers.contains(&message.number) {
                 continue;
             }
-            // One that arrived in a visible Inbox was read from the start.
             message.withdraw(cx);
             if !message.read {
                 message.read = true;
@@ -990,7 +1149,7 @@ impl Tabs {
         }
         if let Some(board) = &mut self.board {
             for alert in &mut board.feed.alerts {
-                if !alert.read && wanted(alert.number) {
+                if !alert.read && numbers.contains(&alert.number) {
                     alert.read = true;
                     changed.push(alert.number);
                     // The other windows watch this and follow.
@@ -1012,7 +1171,7 @@ impl Tabs {
         }
     }
 
-    /// Without numbers: all of them. Returns those that existed.
+    /// Returns those that existed.
     pub(super) fn clear_notifications(
         &mut self,
         numbers: &[u64],
@@ -1022,7 +1181,7 @@ impl Tabs {
         self.mark_notifications_read(numbers, cx);
         let mut cleared = Vec::new();
         let mut keep = |number| {
-            let keep = !(numbers.is_empty() || numbers.contains(&number));
+            let keep = !numbers.contains(&number);
             if !keep {
                 cleared.push(number);
             }
@@ -1186,6 +1345,50 @@ impl Tabs {
     }
 }
 
+fn row_focus(focus: &RowFocus, cx: &App) -> FocusHandle {
+    let new = || cx.focus_handle().tab_index(0).tab_stop(true);
+    focus.get_or_init(new).clone()
+}
+
+fn weight(title: Div, read: bool) -> Div {
+    title.when(!read, |s| s.font_weight(FontWeight::SEMIBOLD))
+}
+
+fn message_row(message: &Message, cx: &App) -> Row {
+    let ui = Theme::get(cx).ui();
+    let small = crate::theme::pane_text(cx);
+    // The color of the origin marks an urgent message.
+    let urgent = message.urgency == Urgency::Critical;
+    let color = if urgent { ui.warning } else { ui.muted };
+    let details = urgent.then(|| tr("Warning").to_owned()).into_iter();
+    let details = details
+        .chain([message.origin()])
+        .chain(message.text.clone());
+    let title = weight(div(), message.read)
+        .whitespace_normal()
+        .child(message.title.clone());
+    let text = message.text.clone().map(|text| {
+        div()
+            .whitespace_normal()
+            .text_size(small)
+            .text_color(rgb(ui.muted))
+            .child(text)
+    });
+    Row {
+        number: message.number,
+        time: message.time,
+        read: message.read,
+        focus: row_focus(&message.focus, cx),
+        label: message.title.clone(),
+        details: details.collect::<Vec<_>>().join(" · "),
+        head: div()
+            .text_size(small)
+            .text_color(rgb(color))
+            .child(message.origin()),
+        lines: [title].into_iter().chain(text).collect(),
+    }
+}
+
 const TAG: &str = "gladterm-message-";
 
 /// Show something on the desktop. A click opens the message with this tag.
@@ -1278,6 +1481,45 @@ mod tests {
         data.sessions.clear();
         feed.accept(data);
         assert!(feed.alerts.is_empty());
+    }
+
+    #[test]
+    fn only_read_entries_are_cleared_and_only_unread_ones_marked() {
+        let mut feed = Activity::default();
+        feed.accept(one(1, State::Working, None));
+        feed.accept(one(1, State::Failed, Some((3, State::Failed))));
+        let message = |number, read| Message {
+            number,
+            time: 0.,
+            read,
+            from: Caller::default(),
+            pane: 1,
+            terminal: None,
+            title: "Done".into(),
+            text: None,
+            urgency: Urgency::Normal,
+            system: false,
+            focus: RowFocus::new(),
+        };
+        let messages = Messages {
+            list: [message(900, false), message(800, true)].into(),
+            ..Messages::default()
+        };
+        let alert = feed.alerts[0].number;
+        assert_eq!(numbers(&messages, &feed.alerts, true), [800]);
+        assert_eq!(numbers(&messages, &feed.alerts, false), [900, alert]);
+        feed.alerts[0].read = true;
+        assert_eq!(numbers(&messages, &feed.alerts, true), [800, alert]);
+    }
+
+    #[test]
+    fn a_row_shows_the_time_today_and_the_date_before() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let shown = show_time(now);
+        let (_, time) = shown.split_once(' ').unwrap();
+        assert_eq!(clock(1_700_000_000., now), time);
+        let before = clock(1_700_000_000. - 3. * 86_400., now);
+        assert_eq!((before.len(), before.contains(':')), (10, false));
     }
 
     fn one(id: u64, state: State, notice: Event) -> Overview {

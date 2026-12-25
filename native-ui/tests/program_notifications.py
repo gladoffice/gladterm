@@ -64,9 +64,11 @@ def exercise(cli):
     # Opening it selects the pane and tells the program once.
     cli.text("cli", "activate-pane", "--pane-id", first)
     x("key", "ctrl+shift+m")
-    wait("read in the open Inbox", lambda: inbox()[0]["read"])
+    x("sleep", 1)
+    assert not inbox()[0]["read"], "an open Inbox reads nothing"
     click(90, 150)
     wait("pane of the program", lambda: cli.active() == pane)
+    assert inbox()[0]["read"]
     replies("i=1;", "i=1:p=close;")
 
     # A newer one replaces the older one, and the program can take it back.
@@ -84,7 +86,6 @@ def exercise(cli):
     cli.text("notification", "clear")
     replies("i=3:p=close;")
 
-    # A message that arrives in a visible Inbox is read already.
     cli.text("dock", "hide", "inbox")
     # Nobody needs a hint about the terminal in front.
     send("i=4:c=1:o=unfocused;Hidden", "i=5:c=1:o=invisible;Hidden")

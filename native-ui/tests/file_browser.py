@@ -573,6 +573,8 @@ class FileBrowser(ProjectDesktop):
             self.assertTrue(shown())
             keys("Down", "Escape")
             wait("closed by Escape", lambda: not shown())
+            # The clipboard must not still hold the path that was copied before.
+            sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"-", check=True)
             keys("ctrl+a", "ctrl+c")
             wait("the path stays", lambda: clipboard() == str(Path.cwd()))
             keys("ctrl+l")

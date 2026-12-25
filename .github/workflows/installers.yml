@@ -37,8 +37,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends desktop-file-utils xvfb xauth xdotool fonts-dejavu-core
+          .github/apt.sh desktop-file-utils xvfb xauth xdotool fonts-dejavu-core
           shellcheck scripts/install-web.sh tests/install-web.sh tests/nix.sh
       - name: Install from the website script, run a shell and remove it
         run: |

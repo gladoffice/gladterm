@@ -44,8 +44,7 @@ jobs:
       - name: Install build tools and software rendering
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          .github/apt.sh \
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
             dpkg-dev rpm desktop-file-utils squashfs-tools \

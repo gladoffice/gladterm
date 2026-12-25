@@ -20,7 +20,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 使用[Nix flakes](docs/linux-release.md#run-or-install-with-nix)时，运行`nix run github:gladoffice/gladterm`即可试用，运行`nix profile add github:gladoffice/gladterm`即可安装。两种方式都使用已经发布的Linux二进制文件。
 
-**使用Mac？**发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 11和15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
+**使用Mac？**发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。Intel版在macOS 11和15上测试过，Apple芯片版只在GitHub的Mac上测试过。请按[macOS指南](docs/macos.md)校验并打开。
 
 **使用Windows 11？**新推出的预览版支持x64和ARM64，提供安装程序和便携版ZIP，几乎没有在真实电脑上试用过。安装程序未签名，SmartScreen会提示发布者未知。请按[Windows指南](docs/windows.md)校验并打开，并了解尚缺的功能。
 

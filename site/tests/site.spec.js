@@ -817,7 +817,7 @@ test('preview the real editor and terminal palettes, then copy the three-pane Lu
   await expect(scheme.locator('option:checked')).toHaveText('Graphite Gray');
   await expect(scheme.locator('option').nth(1)).toHaveText('Sky');
   await expect(scheme.locator('option').nth(2)).toHaveText('Classic White');
-  await expect(sample).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(sample).toHaveCSS('background-color', 'rgb(245, 246, 247)');
   await shared.uncheck();
   await expect(sample).toHaveCSS('background-color', 'rgb(248, 251, 255)');
   await expect(sample.locator('.keyword').first()).toHaveCSS('color', 'rgb(188, 39, 64)');
@@ -888,7 +888,7 @@ test('follow the system until a visitor chooses a site theme, independently of t
   await expect(root).toHaveCSS('color-scheme', 'light');
   await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(27, 27, 27)');
   await page.getByLabel('Use light demo colors').click();
-  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(245, 246, 247)');
   await expect(page.locator('#fonts .cjk')).toHaveCSS(
     'font-size',
     await page
@@ -900,7 +900,7 @@ test('follow the system until a visitor chooses a site theme, independently of t
   await studio.getByLabel('Light theme').click();
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(root).toHaveCSS('background-color', 'rgb(12, 19, 30)');
-  await expect(studio.locator('.sample')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(studio.locator('.sample')).toHaveCSS('background-color', 'rgb(245, 246, 247)');
   await page.locator('#primary a[href="/docs/"]').click();
   await page.locator('#chapters').getByText('Appearance and themes', { exact: true }).click();
   await expect(page.locator('article')).toHaveCSS('color', 'rgb(201, 214, 232)');

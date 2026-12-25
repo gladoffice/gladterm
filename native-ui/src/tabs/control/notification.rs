@@ -60,7 +60,7 @@ impl Tabs {
                 Answer::now(Notifications {
                     window: order.window,
                     notifications,
-                    muted: self.muted(),
+                    muted: Self::muted(cx),
                 })
             }
             InWindow::Open {} => {

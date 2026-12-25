@@ -71,6 +71,11 @@ impl ReadAlerts {
 struct Announced(ReadAlerts);
 impl gpui::Global for Announced {}
 
+/// The sessions that the user muted in any window, as service and session.
+#[derive(Default)]
+struct Muted(HashSet<(String, u64)>);
+impl gpui::Global for Muted {}
+
 /// The offset of the notice of the service with the state shown for it, or
 /// nothing for the end of the program.
 type Event = Option<(u64, State)>;
@@ -128,7 +133,6 @@ pub(super) struct Messages {
     list: VecDeque<Message>,
     /// When which session sent something in the last minute.
     recent: VecDeque<(Option<u64>, Instant)>,
-    muted: HashSet<(String, u64)>,
     /// Sessions whose alert this window shows on the desktop, as service and
     /// session.
     popups: Vec<(String, u64)>,
@@ -779,11 +783,8 @@ impl Tabs {
                 alert.about.local = board.local;
                 self.describe(&board.instance, &mut alert.about, cx);
             }
-            alert.read |= self
-                .messages
-                .muted
-                .iter()
-                .any(|(instance, id)| *id == alert.id && *instance == board.instance);
+            let mut muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
+            alert.read |= muted.any(|(i, id)| *id == alert.id && *i == board.instance);
         }
         self.board = Some(board);
         let board = self.board.as_ref().unwrap();
@@ -1214,14 +1215,15 @@ impl Tabs {
     }
 
     /// Returns whether the pane has a local terminal.
-    pub(super) fn mute(&mut self, pane: u64, mute: bool, cx: &App) -> bool {
+    pub(super) fn mute(&mut self, pane: u64, mute: bool, cx: &mut App) -> bool {
         let Some(terminal) = self.local_terminal(pane, cx) else {
             return false;
         };
+        let muted = &mut cx.default_global::<Muted>().0;
         if mute {
-            self.messages.muted.insert(terminal);
+            muted.insert(terminal);
         } else {
-            self.messages.muted.remove(&terminal);
+            muted.remove(&terminal);
         }
         true
     }
@@ -1232,11 +1234,13 @@ impl Tabs {
             self.local_terminal(*key, cx)
                 .filter(|(_, id)| *id == session)
         });
-        sender.is_some_and(|terminal| self.messages.muted.contains(&terminal))
+        let muted = cx.try_global::<Muted>();
+        sender.is_some_and(|terminal| muted.is_some_and(|m| m.0.contains(&terminal)))
     }
 
-    pub(super) fn muted(&self) -> Vec<u64> {
-        let mut muted: Vec<_> = self.messages.muted.iter().map(|(_, id)| *id).collect();
+    pub(super) fn muted(cx: &App) -> Vec<u64> {
+        let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
+        let mut muted: Vec<_> = muted.map(|(_, id)| *id).collect();
         muted.sort_unstable();
         muted
     }

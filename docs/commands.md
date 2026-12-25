@@ -4865,8 +4865,8 @@ Permission: layout
 Usage: gladterm notification mute [OPTIONS]
 Stop notifications of a session from asking for attention.
 
-They still arrive in the list, marked as read. This lasts until the window
-closes.
+They still arrive in the list, marked as read. This lasts until
+GladTerm closes and applies to all of its windows.
 
 Options
   --current                The caller's own pane, the default inside GladTerm

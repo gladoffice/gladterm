@@ -166,8 +166,8 @@ commands! {
 
         /// Stop notifications of a session from asking for attention.
         ///
-        /// They still arrive in the list, marked as read. This lasts until the window
-        /// closes.
+        /// They still arrive in the list, marked as read. This lasts until
+        /// GladTerm closes and applies to all of its windows.
         Mute "mute" Manage on Pane -> Nothing, covers [] {}
 
         /// Let a muted session ask for attention again.

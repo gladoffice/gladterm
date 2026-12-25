@@ -18,8 +18,16 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-15-intel
-    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: macos-15-intel
+          - arch: aarch64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
     outputs:
       notarized: ${{ steps.identity.outputs.notarized }}
     env:
@@ -31,7 +39,7 @@ jobs:
       - name: Install Rust
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-apple-darwin aarch64-apple-darwin
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" ${{ matrix.arch }}-apple-darwin
 
       # docs/macos.md lists the secrets. Without them the application is signed
       # ad hoc and Gatekeeper asks before opening it.
@@ -56,16 +64,15 @@ jobs:
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Package for both CPUs and test the native one
+      - name: Package and test the application
         run: |
           python3 scripts/version.py --check
-          scripts/package-macos.sh x86_64
-          scripts/package-macos.sh aarch64
-          tests/macos-app.sh target/dist/*-x86_64*.dmg "$RUNNER_TEMP/icon.png"
+          scripts/package-macos.sh ${{ matrix.arch }}
+          tests/macos-app.sh target/dist/*.dmg "$RUNNER_TEMP/icon.png"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: gladterm-macos-icon
+          name: gladterm-macos-icon-${{ matrix.arch }}
           path: ${{ runner.temp }}/icon.png
           retention-days: 7
       - name: Remove the signing identity
@@ -77,7 +84,7 @@ jobs:
         # Keep a package that failed a check, to look into it. The job still fails.
         if: ${{ !cancelled() }}
         with:
-          name: gladterm-macos
+          name: gladterm-macos-${{ matrix.arch }}
           path: target/dist/*
           if-no-files-found: error
           compression-level: 0

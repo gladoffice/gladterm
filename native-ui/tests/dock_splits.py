@@ -14,12 +14,19 @@ from workspace import send, title
 
 from tests.test_daemon import visible
 
+# The buttons of narrow Files take two rows, which moves the list down.
+WRAPPED = 26
+
+
+def narrow_src_folder():
+    return src_folder(y=WRAPPED)
+
 
 def editor_beside_files(left):
     # Check the highlighted first line below the icon. A button of Files alone can
     # light up this part of the header before the divider moves.
     return (
-        src_folder()
+        (src_folder() or narrow_src_folder())
         and text_at((left + 7, 59, left + 35, 78))
         and count(classic.CURRENT_LINE, (left + 44, 145, left + 126, 166)) > 800
     )
@@ -142,13 +149,14 @@ def exercise(api):
         drag(21, 471, 95, 254)
         wait(
             "Sessions stacked over Files",
-            lambda: not src_folder() and text_at((44, 59, 66, 78)),
+            lambda: not narrow_src_folder() and text_at((44, 59, 66, 78)),
         )
         click(28, 68)
-        wait("Files comes back to the front", src_folder)
-        click(38, file_row(0))
-        wait("file inside src", lambda: text_at((64, 210, 105, 229)))
-        open_row(76, 1)
+        wait("Files comes back to the front", narrow_src_folder)
+        click(38, file_row(0) + WRAPPED)
+        wait("file inside src", lambda: text_at((64, 236, 105, 255)))
+        click(76, file_row(1) + WRAPPED)
+        keys("Return")
         check_draft(source.read_text())
         click(544, 68)  # Closing Editor gives its area back to the remaining stack.
         wait(

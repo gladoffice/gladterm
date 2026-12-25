@@ -259,7 +259,7 @@ The client applies your colors when drawing the grid. It preserves explicit RGB 
 
 Programs can ask for the terminal's colors with OSC 4 (colors 0–15), 10, 11 and 12. They get those of the window that controls the session, so a program that picks its own light or dark theme matches yours. A new session starts with the colors of the last window in control, even when a script creates it. Before any window connects, the service answers with its own dark colors.
 
-`CSI ? 996 n` asks whether the terminal is dark (`CSI ? 997 ; 1 n`) or light (`CSI ? 997 ; 2 n`). A program that sets private mode 2031 gets the same report whenever that changes. The answer follows from the background color in OSC 11. A program that only asks at its start keeps its theme until you restart it.
+`CSI ? 996 n` asks whether the terminal is dark (`CSI ? 997 ; 1 n`) or light (`CSI ? 997 ; 2 n`). A program that sets private mode 2031 gets the same report whenever that changes. The answer follows from the background color in OSC 11. A program that only asks at its start keeps its theme until you restart it. Claude Code follows light and dark if you choose **Auto (match terminal)** in `/theme`.
 
 GladTerm sends this report only to the program that set the mode, while it is in the foreground and reads single keys. If that is uncertain, it sends nothing, because the report would appear as typed text at a prompt. So shells get no reports, and neither do programs behind `ssh`, `docker`, `sudo` or a shell script. They still get an answer whenever they ask. If a command that you ran from an interactive program such as `python` turned the mode on and left it on, a report can still appear as typed text there. A program that you suspended misses a change and learns the next one after it continues.
 
@@ -269,7 +269,7 @@ This needs a current window and a current service. An older service keeps answer
 
 Some programs write light gray text even on a light background. **Settings → Terminal → Minimum contrast** makes such text darker, or lighter on a dark background, until it reaches the chosen [contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio). Choose **3**, **4.5** (default), **7** or **Off**. Text that is readable already keeps its exact color. Faint text needs two thirds of the ratio, so it still looks weaker.
 
-Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, and so does text in the color of its background, which is hidden on purpose. Only the picture changes, in the window and in screenshots. Copied text, plugins and `gladterm terminal read` get the original.
+Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, and so does text over a picture. Text in the color of its background stays hidden. Only the picture changes, in the window and in screenshots. Copied text, plugins and `gladterm terminal read` get the original.
 
 ### Limits of older services
 

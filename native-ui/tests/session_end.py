@@ -30,7 +30,7 @@ def exercise(api):
         # End lives in the left dock. Confirmation stays centered over the window.
         def action():
             image = screen()
-            column = 687 if confirm else 340
+            column = 687 if confirm else 345
             red = (67, 39, 51)
             for y in range(160, 650, 3):
                 if image.getpixel((column, y)) == red:

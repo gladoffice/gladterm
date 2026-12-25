@@ -10,6 +10,7 @@ from pathlib import Path
 from time import monotonic, sleep
 
 import classic
+from editor import set_clipboard
 from PIL import ImageGrab
 
 from ui.wire import Connection
@@ -384,7 +385,7 @@ class Desktop(unittest.TestCase):
 
 
 def paste(text):
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
+    set_clipboard(text)
     x("key", "ctrl+v")
 
 

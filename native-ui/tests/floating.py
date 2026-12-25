@@ -175,7 +175,7 @@ class FloatingPanels(Desktop):
             return_to_main(parent)
             wait(
                 "light palette was saved",
-                lambda: count((255, 255, 255), (422, 95, 887, 750)) > 150000,
+                lambda: count((245, 246, 247), (422, 95, 887, 750)) > 150000,
             )
             send("echo $((3*14))")
             wait("same terminal", lambda: "\n42\n" in self.raw())

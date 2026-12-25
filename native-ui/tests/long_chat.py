@@ -279,7 +279,8 @@ end
         x("key", "alt+Down")
         sleep(0.5)
         capture("conversation-places")
-        x("key", "Home", "Down", "Return")  # All, Current conversation
+        # The first arrow key goes into the list: All, Current conversation.
+        x("key", "Down", "Down", "Return")
         copied_result("redacted source")
         # Asking again reads the conversation again and keeps the query.
         with saved.open("a") as file:

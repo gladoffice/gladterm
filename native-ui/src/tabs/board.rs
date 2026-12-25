@@ -825,9 +825,21 @@ impl Tabs {
                 if let Some(route) = pages.find(|route| route.path() == path).cloned() {
                     tabs.note_sessions(&route, &list, cx);
                 }
+                // An open list has priority over the tabs, and could be older.
+                let view = tabs.sessions.view.as_mut().map(|view| &mut view.list);
+                if let Some(shown) = view.filter(|shown| shown.instance == list.instance) {
+                    for entry in &mut shown.entries {
+                        if let Some(new) = list.index_of(entry.id).map(|i| &list.entries[i]) {
+                            entry.name.clone_from(&new.name);
+                        }
+                    }
+                }
                 let messages = tabs.messages.list.iter_mut();
                 let messages = messages.filter_map(|m| Some((m.number, m.about.as_mut()?)));
-                let alerts = tabs.board.iter_mut().flat_map(|b| &mut b.feed.alerts);
+                // The window can show another host by now.
+                let feeds = tabs.board.iter_mut().map(|b| &mut b.feed);
+                let feeds = feeds.chain(tabs.feeds.values_mut());
+                let alerts = feeds.flat_map(|feed| &mut feed.alerts);
                 let alerts = alerts.map(|a| (a.number, &mut a.about));
                 for (number, about) in messages.chain(alerts) {
                     if numbers.contains(&number)

@@ -337,9 +337,11 @@ impl NotificationsWindow {
                 details.push(origin.clone());
                 if let Some(about) = &note.about {
                     let session = session_title(about.number);
-                    let who = [Some(&about.program), about.name.as_ref(), Some(&session)];
-                    let new = who.into_iter().flatten().filter(|s| !origin.contains(*s));
-                    details.extend(new.cloned());
+                    let new = |text: &&String| !origin.contains(*text);
+                    details.extend(Some(&about.program).filter(new).cloned());
+                    // A short name such as "1" can be part of something else.
+                    details.extend(about.name.clone());
+                    details.extend(Some(session).filter(|text| new(&text)));
                 }
                 details.extend(text.clone());
                 // The color of the origin marks an urgent message.

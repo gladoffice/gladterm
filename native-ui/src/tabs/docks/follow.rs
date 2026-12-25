@@ -60,26 +60,20 @@ impl Tabs {
     /// Tell each pane whether it shows the project of the window.
     pub(super) fn link_projects(&self, cx: &mut Context<Self>) {
         let lead = self.existing(Kind::Files);
-        let follows = |item: &Item, cx: &gpui::App| {
-            let pane = self.docks.panes.get(item);
-            pane.is_some_and(|p| p.view.read(cx).follow == Follow::Active)
+        let project = match lead.as_ref().and_then(|lead| self.docks.panes.get(lead)) {
+            Some(files) => files.view.read(cx).follow.clone(),
+            None if self.docks.chosen.is_none() => Follow::Active,
+            None => Follow::Fixed,
         };
         for (item, pane) in &self.docks.panes {
-            let link = match item {
-                Item::Builtin(Kind::Files, _) => Link {
-                    own: lead.as_ref().is_some_and(|lead| lead != item),
-                    active: follows(item, cx),
-                },
-                Item::Builtin(Kind::Git, _) => Link {
-                    own: pane.view.read(cx).follow != Follow::Auto,
-                    active: match &lead {
-                        Some(lead) => follows(lead, cx),
-                        None => self.docks.chosen.is_none(),
-                    },
-                },
+            let own = match item {
+                Item::Builtin(Kind::Files, _) => lead.as_ref().is_some_and(|lead| lead != item),
+                Item::Builtin(Kind::Git, _) => pane.view.read(cx).follow != Follow::Auto,
                 _ => continue,
             };
-            pane.view.update(cx, |v, cx| v.set_link(link, cx));
+            let project = project.clone();
+            pane.view
+                .update(cx, |v, cx| v.set_link(Link { own, project }, cx));
         }
     }
 
@@ -92,7 +86,9 @@ impl Tabs {
         choice: Choice,
         cx: &mut Context<Self>,
     ) {
-        let git = matches!(item, Item::Builtin(Kind::Git, _));
+        let mut git = matches!(item, Item::Builtin(Kind::Git, _));
+        let shown = view.read(cx);
+        let (root, own) = (shown.root().to_owned(), shown.follow != Follow::Auto);
         let files = if git {
             self.existing(Kind::Files)
                 .and_then(|item| self.docks.panes.get(&item))
@@ -101,7 +97,15 @@ impl Tabs {
             Some(view.clone())
         };
         match (files, choice) {
-            (_, Choice::Rejoin) => {}
+            // These stay in the folder of this pane.
+            (_, Choice::Follow(Follow::Fixed)) if git && own => {
+                git = false;
+                view.update(cx, |v, cx| v.follow_source(Follow::Fixed, cx));
+            }
+            (None, Choice::Follow(source @ Follow::Session { .. })) => {
+                git = false;
+                view.update(cx, |v, cx| v.follow_source(source, cx));
+            }
             (Some(files), Choice::Folder(path)) => {
                 files.update(cx, |v, cx| {
                     // A terminal that is still followed would cancel the choice.
@@ -109,16 +113,22 @@ impl Tabs {
                     v.navigate(path, cx);
                 });
             }
-            (Some(files), Choice::Active) => {
-                files.update(cx, |v, cx| v.follow_source(Follow::Active, cx));
+            (Some(files), Choice::Follow(source)) => {
+                files.update(cx, |v, cx| v.follow_source(source, cx));
             }
-            (None, Choice::Folder(path)) => {
+            (None, Choice::Follow(Follow::Active)) => self.docks.chosen = None,
+            (None, choice @ (Choice::Folder(_) | Choice::Follow(_))) => {
+                let path = match choice {
+                    Choice::Folder(path) => path,
+                    _ => root,
+                };
                 // Files opens here next, not where it was closed before.
                 self.docks.closed_tree = None;
                 self.docks.project.clone_from(&path);
                 self.docks.chosen = Some(path);
             }
-            (None, Choice::Active) => self.docks.chosen = None,
+            // The others change no folder, or belong to Search.
+            (_, Choice::Rejoin | Choice::All | Choice::Conversation | Choice::Pick) => {}
         }
         if git {
             view.update(cx, |v, cx| v.follow_source(Follow::Auto, cx));
@@ -294,7 +304,7 @@ impl Tabs {
                 && e.keystroke.modifiers == gpui::Modifiers::secondary_key(cx)
                 && !views.read(cx).address_composing(cx)
             {
-                views.update(cx, |v, cx| v.focus_address(w, cx));
+                views.update(cx, |v, cx| v.open_folders(w, cx));
                 return true;
             }
             // A field keeps this key.
@@ -317,7 +327,7 @@ impl Tabs {
             return true;
         }
         if key == "l" && e.keystroke.modifiers == gpui::Modifiers::secondary_key(cx) {
-            views.update(cx, |v, cx| v.focus_address(w, cx));
+            views.update(cx, |v, cx| v.open_folders(w, cx));
             return true;
         }
         if key == "escape" {

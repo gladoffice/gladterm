@@ -383,11 +383,13 @@ impl Tabs {
         ));
         let focus = cx.focus_handle();
         let pane = focus.clone();
+        let panel = view.downgrade();
         // Another folder or repository can remove the field that has the keyboard.
         subscriptions.push(cx.on_focus_out(&focus, w, move |_, out, w, cx| {
             let gone = w
                 .focused(cx)
                 .is_some_and(|focus| out.blurred == focus && !focus.is_rendered(w));
+            let _ = panel.update(cx, |view, cx| view.close_folders(cx));
             // On the bars the next button follows, see `tabs::bars`.
             if gone && pane.is_rendered(w) && !crate::button::walking(w, cx) {
                 w.focus(&pane, cx);
@@ -405,7 +407,7 @@ impl Tabs {
         );
     }
 
-    /// Open the list of projects in Files or Git, whichever is in view and was
+    /// Open the folder menu of Files or Git, whichever is in view and was
     /// used last. Files opens when the window has neither.
     pub(in crate::tabs) fn show_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let has_list = |item: &Item| matches!(item, Item::Builtin(Kind::Files | Kind::Git, _));
@@ -416,14 +418,14 @@ impl Tabs {
         });
         if let Some(pane) = shown.and_then(|item| self.docks.panes.get(&item)) {
             let view = pane.view.clone();
-            return view.update(cx, |v, cx| v.show_projects(w, cx));
+            return view.update(cx, |v, cx| v.open_folders(w, cx));
         }
         let item = self
             .existing(Kind::Files)
             .or_else(|| self.existing(Kind::Git))
             .unwrap_or_else(|| self.builtin(Kind::Files));
         self.open_tool(item.clone(), w, cx);
-        // The list lies below the address row, which the next frame draws.
+        // The menu lies beside the folder row, which the next frame draws.
         cx.on_next_frame(w, move |_, w, cx| {
             cx.on_next_frame(w, move |tabs, w, cx| {
                 if tabs.panel.is_none()
@@ -431,7 +433,7 @@ impl Tabs {
                     && let Some(pane) = tabs.docks.panes.get(&item)
                 {
                     let view = pane.view.clone();
-                    view.update(cx, |v, cx| v.show_projects(w, cx));
+                    view.update(cx, |v, cx| v.open_folders(w, cx));
                 }
             });
         });

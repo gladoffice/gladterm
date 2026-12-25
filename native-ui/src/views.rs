@@ -332,6 +332,7 @@ impl Views {
         self.recheck_place();
         if !visible {
             self.menu = None;
+            self.close_folders(cx);
             self.dropdown = Default::default();
             self.close_markdown(cx);
             match self.kind {
@@ -521,7 +522,7 @@ impl Views {
                 if kind == Kind::Editor {
                     views.jump_to_location(cx);
                 } else {
-                    views.head_from_history(cx);
+                    views.head_from_history();
                 }
                 cx.notify();
             });
@@ -779,6 +780,7 @@ impl Views {
             })
             .child(self.toolbar(ui, cx))
             .children(self.popup(cx))
+            .children(self.folder_menu(cx))
             .when(kind == Kind::Editor, |s| {
                 s.children(self.document_tabs(ui, cx))
             })

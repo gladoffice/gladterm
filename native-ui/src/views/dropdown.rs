@@ -1,6 +1,6 @@
-//! The menu at the end of a toolbar. Hovering shows it without taking focus.
+//! The menu at the end of the Editor toolbar. Hovering shows it without taking focus.
 //! A click or the shortcut focuses its view, so the arrow keys reach the menu.
-use super::browser::{Action, CONTAINING, COPY_TREE, Menu, OPEN_EXTERNAL, tool_icon};
+use super::browser::{Action, CONTAINING, Menu, OPEN_EXTERNAL, tool_icon};
 use super::multi::Batch;
 use super::{Div, Kind, UiColors, Views, tr};
 use crate::context_menu::{Actions, MENU_MARGIN, matches_shortcut};
@@ -16,8 +16,6 @@ const SHORTCUT: &str = "Alt+M";
 /// Where a menu came from. A focused one returns focus when it closes.
 pub(super) enum Place {
     Pointer,
-    /// Below the project line. It also returns focus.
-    Line(Option<FocusHandle>),
     Hover,
     Focused(Option<FocusHandle>),
 }
@@ -44,24 +42,30 @@ impl Views {
 
     /// Add the button as the last control of `bar`.
     pub(super) fn menu_button(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
-        let bounds = self.dropdown.bar.clone();
         let open = self
             .menu
             .as_ref()
-            .is_some_and(|menu| !matches!(menu.place, Place::Pointer | Place::Line(_)));
-        bar.child(
-            tool_icon("Menu", crate::icon!("menu", 16.), ui)
-                .aria_expanded(open)
-                .aria_keyshortcuts(crate::platform::shortcuts::words(shortcut(SHORTCUT)))
-                .when(open, |s| s.bg(rgb(ui.hover)))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_hover(cx.listener(|v, over: &bool, w, cx| {
-                    v.dropdown.over_button = *over;
-                    v.hover_dropdown(w, cx);
-                }))
-                .on_click(cx.listener(|v, _, w, cx| v.toggle_dropdown(w, cx))),
+            .is_some_and(|menu| !matches!(menu.place, Place::Pointer));
+        self.measured(
+            bar.child(
+                tool_icon("Menu", crate::icon!("menu", 16.), ui)
+                    .aria_expanded(open)
+                    .aria_keyshortcuts(crate::platform::shortcuts::words(shortcut(SHORTCUT)))
+                    .when(open, |s| s.bg(rgb(ui.hover)))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_hover(cx.listener(|v, over: &bool, w, cx| {
+                        v.dropdown.over_button = *over;
+                        v.hover_dropdown(w, cx);
+                    }))
+                    .on_click(cx.listener(|v, _, w, cx| v.toggle_dropdown(w, cx))),
+            ),
         )
-        .on_children_prepainted(move |children, w, _| {
+    }
+
+    /// Remember where the bar is from its first to its last control.
+    pub(super) fn measured(&self, bar: Div) -> Div {
+        let bounds = self.dropdown.bar.clone();
+        bar.on_children_prepainted(move |children, w, _| {
             if let (Some(first), Some(last)) = (children.first(), children.last()) {
                 let bar = first.union(last);
                 if bounds.replace(bar).size.width != bar.size.width {
@@ -109,27 +113,17 @@ impl Views {
     }
 
     fn open_dropdown(&mut self, place: Place) {
-        let rows = match (self.kind, &self.file) {
-            (Kind::Files, _) => {
-                let mut rows = vec![(COPY_TREE, Action::CopyTree)];
-                if self.dirs.len() > 1 {
-                    rows.push(("Collapse all folders", Action::Collapse));
-                }
-                rows
-            }
-            (Kind::Editor, Some(file)) => {
-                let mut rows = vec![
-                    (OPEN_EXTERNAL, Action::Default(file.clone())),
-                    ("Show in Files pane", Action::Show(file.clone())),
-                    (CONTAINING, Action::Containing(file.clone())),
-                ];
-                if self.editing_picture() {
-                    rows.insert(0, ("Save as…", Action::SaveAs));
-                }
-                rows
-            }
-            _ => return,
+        let Some(file) = &self.file else {
+            return;
         };
+        let mut rows = vec![
+            (OPEN_EXTERNAL, Action::Default(file.clone())),
+            ("Show in Files pane", Action::Show(file.clone())),
+            (CONTAINING, Action::Containing(file.clone())),
+        ];
+        if self.editing_picture() {
+            rows.insert(0, ("Save as…", Action::SaveAs));
+        }
         let mut actions = Actions::new(Default::default(), vec![]);
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
@@ -165,12 +159,9 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<bool> {
-        let available = match self.kind {
-            Kind::Files => !self.address_composing(cx),
-            Kind::Editor => self.file.is_some() && !self.editor_composing(cx),
-            Kind::Git => false,
-        };
-        let context = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Pointer | Place::Line(_)));
+        let available =
+            self.kind == Kind::Editor && self.file.is_some() && !self.editor_composing(cx);
+        let context = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Pointer));
         if available
             && !context
             && !crate::platform::input::types_character(e, cx)
@@ -193,7 +184,7 @@ impl Views {
     /// The open menu, at the pointer or attached to its toolbar.
     pub(super) fn popup(&self, cx: &Context<Self>) -> Option<gpui::AnyElement> {
         let menu = self.menu.as_ref()?;
-        if matches!(menu.place, Place::Pointer | Place::Line(_)) {
+        if matches!(menu.place, Place::Pointer) {
             return Some(
                 menu.actions
                     .render(cx, Self::menu_command)

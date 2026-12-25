@@ -1,7 +1,7 @@
 //! What a project belongs to: the repository of a worktree, or the one around
 //! an inner repository. Names of folders and a small `.git` file tell it, so
 //! this starts no Git and opens nothing that the file points to.
-use super::super::{Views, filename, files_views, git_views, msg};
+use super::super::{filename, msg};
 use crate::platform::files;
 use gpui::{App, Task, prelude::*};
 use std::{
@@ -26,7 +26,7 @@ enum Origin {
 /// One worker reads the folders one after the other. A folder that does not
 /// answer holds up a single thread, and never the interface.
 #[derive(Default)]
-struct Origins {
+pub(super) struct Origins {
     known: HashMap<PathBuf, (Instant, Option<Origin>)>,
     queue: VecDeque<PathBuf>,
     worker: Option<Task<()>>,
@@ -42,7 +42,8 @@ pub(super) fn text(path: &Path, cx: &App) -> Option<String> {
     })
 }
 
-/// Read what these projects belong to in the background.
+/// Read what these projects belong to in the background. Observers of `Origins`
+/// learn of each answer.
 pub(super) fn learn(paths: impl IntoIterator<Item = PathBuf>, cx: &mut App) {
     let origins = cx.default_global::<Origins>();
     for path in paths {
@@ -67,13 +68,7 @@ pub(super) fn learn(paths: impl IntoIterator<Item = PathBuf>, cx: &mut App) {
             let origin = cx.background_spawn(async move { read(&folder) }).await;
             cx.update(|cx| {
                 let known = &mut cx.default_global::<Origins>().known;
-                let old = known.insert(path, (Instant::now(), origin.clone()));
-                if old.and_then(|(_, origin)| origin) == origin {
-                    return;
-                }
-                for view in files_views(cx).into_iter().chain(git_views(cx)) {
-                    view.update(cx, Views::origins_changed);
-                }
+                known.insert(path, (Instant::now(), origin));
             });
         }
     });

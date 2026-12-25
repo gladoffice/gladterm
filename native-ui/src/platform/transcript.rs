@@ -1075,11 +1075,16 @@ mod tests {
             ("waiting", "", Some(Dialog::Other)),
             ("busy", "input needed", None),
         ] {
-            // Two writes in a row can have the same time, two files never look alike.
-            let next = folder.path().join("next");
-            std::fs::write(&next, "").unwrap();
-            std::fs::rename(&next, &log).unwrap();
-            let stamp = Revision::new(&log.metadata().unwrap());
+            // Two writes in a row can have the same time. Windows counts it in
+            // steps of up to 16 ms, but no two dialogs open in one of them.
+            let stamp = loop {
+                std::fs::write(&log, "").unwrap();
+                let stamp = Revision::new(&log.metadata().unwrap());
+                if !matches!(&before, Some(Session::Claude(old)) if old.stamp == stamp) {
+                    break stamp;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            };
             let claude = Claude {
                 session: log.clone(),
                 stamp,

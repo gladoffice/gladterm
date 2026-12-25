@@ -281,7 +281,10 @@ impl Tabs {
         let keys = self.keys.clone();
         let options = child_window::options([880., 640.], [30., 14.], [680., 360.], w, cx);
         let window = cx.open_window(options, move |w, cx| {
-            cx.new(|cx| SearchWindow::new(main, keys, w, cx))
+            cx.new(|cx| {
+                SearchWindow::watch_focus(w, cx);
+                SearchWindow::new(main, keys, w, cx)
+            })
         });
         cx.spawn_in(w, async move |this, cx| {
             if let Err(error) = window.await {

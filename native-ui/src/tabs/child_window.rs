@@ -1,7 +1,7 @@
 //! What Search, Settings and Notifications share: windows of their own beside a main
 //! window, with the same title bar. Drawing one must not read `Tabs` or its panes,
 //! because GPUI runs the callbacks of a view in the window that drew it last.
-use super::{Tabs, toolbar};
+use super::{Tabs, board::withdraw_group, toolbar};
 use crate::{
     platform::window::{TitleDrag, hover_end, with_own_title_bar},
     theme::{Preferences, Theme, ui_text},
@@ -75,6 +75,16 @@ pub(super) fn action(id: &'static str, label: &'static str, cx: &App) -> Statefu
 
 pub(super) trait ChildWindow: Sized + 'static {
     fn drag(&mut self) -> &mut TitleDrag;
+
+    /// Take back the number of new notifications once the user is here.
+    fn watch_focus(w: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_window_activation(w, |_, w, cx| {
+            if w.is_window_active() {
+                withdraw_group(cx);
+            }
+        })
+        .detach();
+    }
 
     fn root(focus: &FocusHandle, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();

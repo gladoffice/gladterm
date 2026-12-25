@@ -230,8 +230,8 @@ pub struct Tabs {
     swallow_held: bool,
     incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
-    /// The alerts of the other hosts that this window watched before.
-    feeds: std::collections::HashMap<String, board::Activity>,
+    /// The path and alerts of the other services that this window watched before.
+    feeds: std::collections::HashMap<String, (String, board::Activity)>,
     messages: board::Messages,
     notifications_window: notifications_window::Link,
     program_notices: program_notices::ProgramNotices,
@@ -399,6 +399,9 @@ impl Tabs {
             }
             tabs.see_messages(cx);
             tabs.read_visible(cx);
+            if focused {
+                board::withdraw_group(cx);
+            }
             tabs.withdraw_popups(cx);
             tabs.changed(
                 "window.focused",

@@ -81,7 +81,10 @@ impl Tabs {
             ..child_window::options([560., 600.], [24., 14.], [380., 260.], w, cx)
         };
         let window = cx.open_window(options, move |w, cx| {
-            cx.new(|cx| NotificationsWindow::new(main, keys, w, cx))
+            cx.new(|cx| {
+                NotificationsWindow::watch_focus(w, cx);
+                NotificationsWindow::new(main, keys, w, cx)
+            })
         });
         let work = cx.spawn(async move |this, cx| {
             let opened = window.await.map(drop);

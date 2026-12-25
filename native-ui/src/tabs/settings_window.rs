@@ -248,6 +248,7 @@ impl Tabs {
             }
             let window = cx.open_window(options, move |w, cx| {
                 cx.new(|cx| {
+                    SettingsWindow::watch_focus(w, cx);
                     let tabs = main.read(cx).unwrap();
                     let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                     let mut s = SettingsWindow {

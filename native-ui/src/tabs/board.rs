@@ -136,8 +136,8 @@ pub(super) struct Messages {
     /// Sessions whose alert this window shows on the desktop, as service and
     /// session.
     popups: Vec<(String, u64)>,
-    /// The desktop shows how many alerts arrived together.
-    group: bool,
+    /// The last number of alerts from this window, see [`Group`].
+    group: u64,
 }
 
 impl Messages {
@@ -407,16 +407,19 @@ impl Tabs {
     /// no active PTY. This does not extend the life of an SSH tunnel.
     pub(super) fn board_route(&self, cx: &App) -> Option<Route> {
         let board = self.board.as_ref()?;
+        self.page_route(&board.path, &board.instance, cx)
+    }
+
+    fn page_route(&self, path: &str, instance: &str, cx: &App) -> Option<Route> {
         self.pages.iter().find_map(|(_, page)| {
             let page = page.read(cx);
-            (page.route.path() == board.path && page.view.instance == board.instance)
+            (page.route.path() == path && page.view.instance == instance)
                 .then(|| page.route.clone())
         })
     }
 
     /// The same for a service that only Sessions shows or that has no tab yet.
-    fn board_source(&self, cx: &App) -> Option<Route> {
-        let board = self.board.as_ref()?;
+    fn source(&self, path: &str, instance: &str, cx: &App) -> Option<Route> {
         let listed = self.sessions.view.as_ref();
         let listed = listed.map(|s| (&s.route, s.list.instance.as_str()));
         let primary = self.primary_instance.as_deref();
@@ -424,9 +427,17 @@ impl Tabs {
         listed
             .into_iter()
             .chain(primary)
-            .find(|(route, instance)| route.path() == board.path && *instance == board.instance)
+            .find(|(route, i)| route.path() == path && *i == instance)
             .map(|(route, _)| route.clone())
-            .or_else(|| self.board_route(cx))
+            .or_else(|| self.page_route(path, instance, cx))
+    }
+
+    /// The path, service and alerts of each host, the watched one first.
+    fn activity(&self) -> impl Iterator<Item = (&str, &str, &Activity)> {
+        let board = self.board.iter();
+        let board = board.map(|b| (b.path.as_str(), b.instance.as_str(), &b.feed));
+        let others = self.feeds.iter();
+        board.chain(others.map(|(i, (path, feed))| (path.as_str(), i.as_str(), feed)))
     }
 
     /// The service to watch, as path and instance, and whether it is on this
@@ -481,11 +492,19 @@ impl Tabs {
             return;
         }
         if let Some(old) = self.board.take() {
-            self.feeds.insert(old.instance, old.feed);
+            self.feeds.insert(old.instance, (old.path, old.feed));
+        }
+        // A restarted service has a new name, and its old sessions are gone.
+        if let Some((path, instance, _)) = &watched {
+            self.feeds
+                .retain(|i, (old, _)| old != path || i == instance);
         }
         self.board = watched.map(|(path, instance, local)| Board {
             // What this window collected before it showed another host.
-            feed: self.feeds.remove(&instance).unwrap_or_default(),
+            feed: self
+                .feeds
+                .remove(&instance)
+                .map_or_else(Activity::default, |(_, feed)| feed),
             _job: Self::watch(path.clone(), instance.clone(), cx),
             instance,
             path,
@@ -495,6 +514,7 @@ impl Tabs {
         });
         self.sync_read(cx);
         self.read_visible(cx);
+        self.withdraw_popups(cx);
     }
 
     /// Ask the watched service now instead of after the pause.
@@ -631,9 +651,15 @@ impl Tabs {
 
     /// Take over what the user read in another window.
     pub(super) fn sync_read(&mut self, cx: &mut Context<Self>) {
-        let (Some(board), Some(known)) = (&mut self.board, cx.try_global::<ReadAlerts>()) else {
+        let Some(known) = cx.try_global::<ReadAlerts>() else {
             return;
         };
+        for (instance, (_, feed)) in &mut self.feeds {
+            for alert in &mut feed.alerts {
+                alert.read |= known.contains(instance, alert);
+            }
+        }
+        let Some(board) = &mut self.board else { return };
         let mut read = Vec::new();
         for alert in board.feed.alerts.iter_mut().filter(|a| !a.read) {
             if known.contains(&board.instance, alert) {
@@ -650,13 +676,14 @@ impl Tabs {
 
     /// Go to the session of an alert. It stays unread until its terminal is there.
     pub(super) fn visit(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(board) = &self.board else { return };
-        let alerts = &board.feed.alerts;
-        let Some(id) = alerts.iter().find(|a| a.number == number).map(|a| a.id) else {
+        let found = self.activity().find_map(|(path, instance, feed)| {
+            let alert = feed.alerts.iter().find(|a| a.number == number)?;
+            Some((path, instance, feed, alert.id))
+        });
+        let Some((path, instance, feed, id)) = found else {
             return;
         };
-        let Some(entry) = board
-            .feed
+        let Some(entry) = feed
             .snapshot
             .as_ref()
             .and_then(|s| s.sessions.iter().find(|e| e.id == id))
@@ -665,7 +692,7 @@ impl Tabs {
         };
         if let Some((key, _)) = self.pages.iter().find(|(_, p)| {
             let view = &p.read(cx).view;
-            view.instance == board.instance && view.id == id
+            view.instance == instance && view.id == id
         }) {
             self.select_view(*key, w, cx);
             self.mark_notifications_read(&[number], cx);
@@ -675,12 +702,12 @@ impl Tabs {
             } else {
                 Access::Control
             };
-            let Some(route) = self.board_source(cx) else {
+            let Some(route) = self.source(path, instance, cx) else {
                 return;
             };
             let origin = LaunchOrigin {
                 route,
-                instance: Some(board.instance.clone()),
+                instance: Some(instance.into()),
                 parent: None,
             };
             let launch = Launch {
@@ -693,8 +720,9 @@ impl Tabs {
 
     /// What the Notifications window shows. It must not ask for this while it draws.
     pub(super) fn notes(&self, cx: &App) -> Notes {
-        let host = self
-            .board_source(cx)
+        let board = self.board.as_ref();
+        let host = board
+            .and_then(|b| self.source(&b.path, &b.instance, cx))
             .map_or_else(String::new, |route| match route.host() {
                 Some(host) => host.target.clone(),
                 None => tr("This host").to_owned(),
@@ -747,8 +775,10 @@ impl Tabs {
         if self.blocked(cx).is_some() {
             return;
         }
-        let mut alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
-        let action = if alerts.any(|a| a.number == number) {
+        let mut feeds = self.activity().map(|(.., feed)| &feed.alerts);
+        let alert = feeds.any(|alerts| alerts.iter().any(|a| a.number == number));
+        drop(feeds);
+        let action = if alert {
             Action::Visit(number)
         } else {
             Action::OpenMessage(number)
@@ -839,7 +869,7 @@ impl Tabs {
                 let messages = messages.filter_map(|m| Some((m.number, m.about.as_mut()?)));
                 // The window can show another host by now.
                 let feeds = tabs.board.iter_mut().map(|b| &mut b.feed);
-                let feeds = feeds.chain(tabs.feeds.values_mut());
+                let feeds = feeds.chain(tabs.feeds.values_mut().map(|(_, feed)| feed));
                 let alerts = feeds.flat_map(|feed| &mut feed.alerts);
                 let alerts = alerts.map(|a| (a.number, &mut a.about));
                 for (number, about) in messages.chain(alerts) {
@@ -923,7 +953,8 @@ impl Tabs {
                 }
                 !old
             });
-            self.messages.group = true;
+            self.messages.group = next_number();
+            cx.set_global(Group(self.messages.group));
             let title = msg("{} new notifications", &[&new.len()]);
             return show_in_system(GROUP.into(), title, String::new(), cx);
         }
@@ -936,22 +967,27 @@ impl Tabs {
         }
     }
 
-    /// Take back from the desktop what is read or gone, and the number of new
-    /// alerts once the user is here.
+    /// Take back from the desktop what is read or gone.
     pub(super) fn withdraw_popups(&mut self, cx: &mut App) {
-        if self.messages.group && (self.focused || self.unread_notifications() == 0) {
-            self.messages.group = false;
-            notification::withdraw(GROUP, cx);
-        }
-        let Some(board) = &self.board else { return };
-        self.messages.popups.retain(|(instance, id)| {
-            let mut alerts = board.feed.alerts.iter();
-            let keep = *instance != board.instance || alerts.any(|a| a.id == *id && !a.read);
+        let mut popups = std::mem::take(&mut self.messages.popups);
+        popups.retain(|(instance, id)| {
+            let mut feeds = self.activity().filter(|(_, i, _)| i == instance);
+            let keep = feeds.any(|(.., feed)| feed.alerts.iter().any(|a| a.id == *id && !a.read));
             if !keep {
                 notification::withdraw(&session_tag(instance, *id), cx);
             }
             keep
         });
+        self.messages.popups = popups;
+        let mut alerts = self.activity().flat_map(|(.., feed)| &feed.alerts);
+        if self.shows_group(cx) && alerts.all(|a| a.read) {
+            withdraw_group(cx);
+        }
+    }
+
+    fn shows_group(&self, cx: &App) -> bool {
+        let group = cx.try_global::<Group>();
+        group.is_some_and(|group| group.0 == self.messages.group)
     }
 
     /// The local terminal in a pane, as service and session.
@@ -1133,8 +1169,8 @@ impl Tabs {
         for (instance, id) in self.messages.popups.drain(..) {
             notification::withdraw(&session_tag(&instance, id), cx);
         }
-        if std::mem::take(&mut self.messages.group) {
-            notification::withdraw(GROUP, cx);
+        if self.shows_group(cx) {
+            withdraw_group(cx);
         }
     }
 
@@ -1329,6 +1365,18 @@ const SESSION: &str = "gladterm-session-";
 /// The number of alerts that arrived together.
 const GROUP: &str = "gladterm-group";
 
+/// The desktop shows [`GROUP`], from the window that keeps the same number.
+struct Group(u64);
+impl gpui::Global for Group {}
+
+/// The user is back in any window, or has read all of them.
+pub(super) fn withdraw_group(cx: &mut App) {
+    if cx.has_global::<Group>() {
+        cx.remove_global::<Group>();
+        notification::withdraw(GROUP, cx);
+    }
+}
+
 /// A newer alert of the session takes the place of the older one.
 fn session_tag(instance: &str, id: u64) -> String {
     format!("{SESSION}{id}-{instance}")
@@ -1396,16 +1444,19 @@ fn open_session(instance: &str, id: u64, cx: &mut App) {
     let windows = windows.filter_map(|window| window.downcast::<Tabs>());
     let found = windows.filter_map(|window| {
         let tabs = window.read(cx).ok()?;
-        let board = tabs.board.as_ref().filter(|b| b.instance == instance)?;
-        let number = board.feed.alerts.iter().find(|a| a.id == id)?.number;
+        let feed = tabs.activity().find(|(_, i, _)| *i == instance)?.2;
+        let number = feed.alerts.iter().find(|a| a.id == id)?.number;
+        let watched = tabs.board.as_ref().is_some_and(|b| b.instance == instance);
         let has_it = tabs.pages.iter().any(|(_, page)| {
             let view = &page.read(cx).view;
             view.id == id && view.instance == instance
         });
-        Some((has_it, window, number))
+        Some(((has_it, watched), window, number))
     });
-    if let Some((_, window, number)) = found.max_by_key(|(has_it, ..)| *has_it) {
+    if let Some((_, window, number)) = found.max_by_key(|(best, ..)| *best) {
         let _ = window.update(cx, |tabs, w, cx| tabs.jump(number, w, cx));
+    } else {
+        activate(cx);
     }
 }
 
@@ -1413,11 +1464,20 @@ fn open_session(instance: &str, id: u64, cx: &mut App) {
 fn open_group(cx: &mut App) {
     let windows = cx.windows().into_iter();
     let mut windows = windows.filter_map(|window| window.downcast::<Tabs>());
-    if let Some(window) = windows.find(|w| w.read(cx).is_ok_and(|tabs| tabs.messages.group)) {
+    if let Some(window) = windows.find(|w| w.read(cx).is_ok_and(|tabs| tabs.shows_group(cx))) {
         let _ = window.update(cx, |tabs, w, cx| {
             drop(tabs.open_notifications(true, w, cx));
-            tabs.messages.group = false;
         });
+    } else {
+        activate(cx);
+    }
+}
+
+/// What the user clicked is gone. Come to the front all the same.
+fn activate(cx: &mut App) {
+    let windows = cx.windows().into_iter();
+    if let Some(window) = windows.filter_map(|w| w.downcast::<Tabs>()).next() {
+        let _ = window.update(cx, |_, w, _| w.activate_window());
     }
 }
 

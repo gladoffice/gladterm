@@ -43,7 +43,7 @@ def note_wraps(wid):
         return sum(b and not a for a, b in zip([False, *text], text))
 
     settings(wid)
-    x("key", "ctrl+0", *["ctrl+Tab"] * 3)  # Search, Tools, Agent permissions
+    x("key", "ctrl+0", *["ctrl+Tab"] * 2)  # Search, Tools, Agent permissions
     # The title, None and at least two lines of the note.
     wait("wrapped note", lambda: lines() >= 4)
     screen().save(ROOT / "native-ui/target/settings-permissions.png")

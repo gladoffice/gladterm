@@ -46,6 +46,7 @@ pub(super) fn name(name: Option<&str>, number: u64, bold: bool, cx: &App) -> Div
     div()
         .flex()
         .gap_1()
+        .when(!named, |s| s.flex_none())
         .child(
             div()
                 .min_w_0()
@@ -86,7 +87,7 @@ pub(super) fn line(start: Div, end: Div) -> Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap_1()
         .overflow_hidden()
         .child(start.min_w_0())
         .child(end)

@@ -879,7 +879,10 @@ impl Tabs {
             scroll.scroll_to_item(selected);
             scroll
         });
-        let header = self.tool_header(Some(side), items, selected, scroll.read(cx), cx);
+        let header = {
+            let scroll = scroll.read(cx).clone();
+            self.tool_header(Some(side), items, selected, &scroll, w, cx)
+        };
         let root = rect
             .element()
             .id(("dock", id))
@@ -890,6 +893,7 @@ impl Tabs {
             .line_height(px(22.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
+        let root = self.pane_bar(root, Some(item), None);
         root.child(self.render_tool(item, rect, cx))
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, key, rect, cx))
@@ -969,7 +973,8 @@ impl Tabs {
         items: Vec<&Item>,
         selected: usize,
         scroll: &gpui::ScrollHandle,
-        cx: &Context<Self>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let mut tabs = div()
@@ -998,7 +1003,7 @@ impl Tabs {
                 super::pane_drag::Source::View,
             );
             let title = gpui::SharedString::from(v.caption(cx));
-            tabs = tabs.child(super::pane_drag::draggable(
+            let tab = super::pane_drag::draggable(
                 div()
                     .id(("view", i))
                     .role(gpui::Role::Tab)
@@ -1039,7 +1044,9 @@ impl Tabs {
                     })),
                 source,
                 v.title().to_string(),
-            ));
+            );
+            let stop = ("dock-stop", side.map_or(3, |s| s as u64) << 32 | i as u64);
+            tabs = tabs.child(super::bars::reach_tab(tab, stop, pos, scroll, w, cx));
         }
         let button = |icon: gpui::Div, label: &'static str| {
             crate::button::button(label, tr(label))

@@ -561,7 +561,9 @@ impl Views {
                                     )
                                     .child(div().min_w_0().flex_1().truncate().child(path))
                                     .when(!busy && !conflicts && !item.blocked, |row| {
-                                        row.child(stage_button(index, item.group, ui, cx))
+                                        row.child(crate::button::out_of_reach(|| {
+                                            stage_button(index, item.group, ui, cx)
+                                        }))
                                     })
                                     .when(
                                         !busy && !item.blocked && item.group != Group::Conflicts,

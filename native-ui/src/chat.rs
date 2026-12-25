@@ -2184,15 +2184,28 @@ pub(crate) mod tests {
     fn agy(input: &str, below: &str) -> Frame {
         let text = format!("[RULE]\n> Earlier\n\n  Answer\n\n[RULE]\n{input}\n[RULE]\n{below}");
         let mut frame = form::tests::frame(40, &text.replace('#', ""));
-        let hints = text.lines().map(|line| line.contains(['#', '[']));
-        for (row, muted) in hints.enumerate().filter(|(_, muted)| *muted) {
-            let mut line = frame.lines[row].to_vec();
-            for run in &mut line {
-                if muted && run.1 != ">" {
+        for (row, line) in text.lines().enumerate() {
+            let rule = line.contains('[').then_some(0);
+            let Some(from) = line.find('#').or(rule) else {
+                continue;
+            };
+            let mut runs = Vec::new();
+            for mut run in frame.lines[row].iter().cloned() {
+                // The program draws the mark of the prompt on its own.
+                if run.0 < from && run.0 + run.5 > from {
+                    let width = from - run.0;
+                    let mut mark = run.clone();
+                    (mark.1, mark.5) = (run.1[..width].to_owned().into(), width);
+                    runs.push(mark);
+                    run.1 = run.1[width..].to_owned().into();
+                    (run.0, run.5) = (from, run.5 - width);
+                }
+                if run.0 >= from {
                     run.2 = 0x808080;
                 }
+                runs.push(run);
             }
-            frame.lines[row] = line.into();
+            frame.lines[row] = runs.into();
         }
         frame.cursor = Some((2, 6));
         frame

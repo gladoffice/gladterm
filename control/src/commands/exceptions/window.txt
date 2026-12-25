@@ -1,0 +1,1 @@
+buttons.focus = Moves the keyboard of the user to a button. The next Enter would press it.

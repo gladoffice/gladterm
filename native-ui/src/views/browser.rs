@@ -691,6 +691,25 @@ impl Views {
             .when_some(self.notice.as_ref(), |d, text| d.child(note(ui, text)))
     }
 
+    /// Open the menu of a button with the keyboard on it. The arrow keys must
+    /// reach the menu, so the pane gets the keyboard first.
+    pub(super) fn by_key(
+        cx: &Context<Self>,
+        open: impl Fn(&mut Self, Point<Pixels>, &mut Window, &mut Context<Self>) + 'static,
+    ) -> impl FnOnce(Stateful<Div>) -> Stateful<Div> {
+        let view = cx.entity().downgrade();
+        move |button| {
+            crate::button::on_key_press(button, move |at, w, cx| {
+                let _ = view.update(cx, |v, cx| {
+                    if let Some(focus) = &v.pane_focus {
+                        w.focus(focus, cx);
+                    }
+                    open(v, at, w, cx);
+                });
+            })
+        }
+    }
+
     pub(super) fn git_location(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let label = Self::mode_label(&self.follow);
         let choose = tr("Choose which terminal to follow");
@@ -747,7 +766,8 @@ impl Views {
                             v.focus_address(w, cx);
                             v.modes(e.position, cx);
                         }),
-                    ),
+                    )
+                    .map(Self::by_key(cx, |v, at, _, cx| v.modes(at, cx))),
             )
             .on_children_prepainted(move |children, w, _| {
                 if let (Some(line), Some(source)) = (children.first(), children.last()) {
@@ -777,8 +797,8 @@ impl Views {
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(
-                div()
-                    .id("files-follow")
+                crate::button::reach(div().id("files-follow"))
+                    .role(gpui::Role::Button)
                     .flex_1()
                     .min_w_0()
                     .flex()
@@ -809,12 +829,13 @@ impl Views {
                             cx.stop_propagation();
                             v.modes(e.position, cx);
                         }),
-                    ),
+                    )
+                    .map(Self::by_key(cx, |v, at, _, cx| v.modes(at, cx))),
             )
             .child(self.look_button(ui, cx))
             .child(
-                div()
-                    .id("files-editor")
+                crate::button::reach(div().id("files-editor"))
+                    .role(gpui::Role::Button)
                     .flex_none()
                     .flex()
                     .items_center()
@@ -847,11 +868,13 @@ impl Views {
                             cx.stop_propagation();
                             v.editors(e.position, cx);
                         }),
-                    ),
+                    )
+                    .map(Self::by_key(cx, |v, at, _, cx| v.editors(at, cx))),
             )
             .child(
                 tool("Create", crate::icon!("plus", 16.), ui)
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu)),
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu))
+                    .map(Self::by_key(cx, |v, at, _, cx| v.entry_menu(None, at, cx))),
             )
             .child(
                 tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(

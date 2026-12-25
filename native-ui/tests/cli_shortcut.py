@@ -69,7 +69,7 @@ def exercise(cli):
     assert added["keys"] == [*several, "ctrl-alt-shift-y"]
     assert saved()["pane.split_right"] == added["keys"]
     cli.fails(FAILED, "shortcut", "add", "pane.zoom", "ctrl-alt-y")
-    cli.fails(FAILED, "shortcut", "remove", "pane.split_right", "ctrl-alt-j")
+    cli.fails(FAILED, "shortcut", "remove", "pane.split_right", "ctrl-alt-u")
     cli.fails(USAGE, "shortcut", "add", "pane.zoom")
     left = cli.json("shortcut", "remove", "pane.split_right", *several)
     assert left["keys"] == ["ctrl-alt-shift-y"]
@@ -77,9 +77,9 @@ def exercise(cli):
     cli.text("shortcut", "remove", "pane.split_right")
     assert saved()["pane.split_right"] == ""
     # The defaults stay beside an added key.
-    assert cli.json("shortcut", "add", "pane.zoom", "ctrl-alt-j")["keys"] == [
+    assert cli.json("shortcut", "add", "pane.zoom", "ctrl-alt-u")["keys"] == [
         *shortcut(cli, "pane.zoom")["default"],
-        "ctrl-alt-j",
+        "ctrl-alt-u",
     ]
 
     copy = HOME / "keys-copy.json"

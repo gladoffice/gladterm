@@ -150,9 +150,8 @@ impl Views {
         {
             return self.menu_command(None, w, cx);
         }
-        let place = Place::Focused(w.focused(cx));
-        // A press inside Files already moved focus there.
-        if let Some(focus) = self.editor_focus() {
+        let place = Place::Focused(crate::button::keyboard(w, cx));
+        if let Some(focus) = self.editor_focus().or_else(|| self.pane_focus.clone()) {
             w.focus(&focus, cx);
         }
         self.open_dropdown(place);

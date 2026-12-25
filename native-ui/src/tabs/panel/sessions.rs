@@ -802,8 +802,9 @@ impl Tabs {
                 "No matching sessions. Clear the search or change the filter.",
             )));
         }
+        // The arrow keys of the list reach its rows.
         rows.children(picker.items.iter().enumerate().map(|(index, item)| {
-            match item {
+            crate::button::out_of_reach(|| match item {
                 Item::Row(row) => self
                     .session_row(route, list, picker, *row, cx)
                     .render(narrow, cx),
@@ -812,7 +813,7 @@ impl Tabs {
                     let path = picker.filters.by_path();
                     session_heading(index, title.clone(), *count, folded, path, cx)
                 }
-            }
+            })
         }))
         .children(crate::scrollbar::vertical(&picker.scroll, cx))
     }

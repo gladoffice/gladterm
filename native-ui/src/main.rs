@@ -596,6 +596,10 @@ impl Client {
         if self.menu.is_some() {
             return self.menu_key(e, window, cx);
         }
+        // A button of this pane has the keyboard, not its terminal or draft.
+        if button::walking(window, cx) {
+            return;
+        }
         // Later input supersedes a pending automatic handoff.
         if self.ime_check.take().is_some() {
             cx.notify();

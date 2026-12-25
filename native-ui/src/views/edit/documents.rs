@@ -758,8 +758,7 @@ impl Views {
                     let close = path.clone();
                     let middle = path.clone();
                     let preview = !dirty && path.is_some() && docs.preview == path;
-                    div()
-                        .id(("document", i))
+                    crate::button::reach(div().id(("document", i)))
                         .role(gpui::Role::Tab)
                         .aria_selected(active)
                         .aria_label(label.clone())
@@ -797,8 +796,7 @@ impl Views {
                             tab.child(crate::icon!("circle-fill", 7.).text_color(rgb(ui.accent)))
                         })
                         .child(
-                            div()
-                                .id(("close-document", i))
+                            crate::button::reach(div().id(("close-document", i)))
                                 .size(px(18.))
                                 .rounded_sm()
                                 .role(gpui::Role::Button)

@@ -367,6 +367,11 @@ impl Tabs {
         }
     }
 
+    pub(in crate::tabs) fn question_focused(&self, w: &Window) -> bool {
+        let card = self.questions.card.as_ref();
+        card.is_some_and(|card| card.focus.is_focused(w))
+    }
+
     pub(in crate::tabs) fn question_open(&self) -> bool {
         self.questions.card.is_some()
     }
@@ -384,7 +389,7 @@ impl Tabs {
         card.keyboard = Some(Keyboard {
             selected: 0,
             since: Instant::now(),
-            previous: w.focused(cx),
+            previous: crate::button::keyboard(w, cx),
         });
         w.focus(&card.focus, cx);
         cx.notify();

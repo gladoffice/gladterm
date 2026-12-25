@@ -1250,12 +1250,14 @@ impl ChatView {
                     self.rows.clone(),
                     cx.processor(move |client, row, window: &mut Window, cx| {
                         let chat = client.in_chat().then(|| client.chat.as_ref().unwrap());
-                        let line = client.conversation.render_row(
-                            row,
-                            window.is_a11y_active().then_some(top),
-                            chat.map(|chat| &chat.harness),
-                            cx,
-                        );
+                        let line = crate::button::out_of_reach(|| {
+                            client.conversation.render_row(
+                                row,
+                                window.is_a11y_active().then_some(top),
+                                chat.map(|chat| &chat.harness),
+                                cx,
+                            )
+                        });
                         if row > 0
                             || chat.is_none_or(|chat| !chat.state.cut || chat.state.more && !still)
                         {

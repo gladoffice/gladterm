@@ -181,8 +181,7 @@ impl Views {
         if let Mode::Commit(id) = &self.git {
             let hash = id.clone();
             bar = bar.child(
-                div()
-                    .id("git-commit")
+                crate::button::reach(div().id("git-commit"))
                     .role(gpui::Role::Button)
                     .aria_label(format!("{} · {id}", tr("Copy")))
                     .flex_none()
@@ -526,8 +525,7 @@ impl Views {
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        div()
-            .id("git-files")
+        crate::button::reach(div().id("git-files"))
             .role(gpui::Role::Button)
             .aria_label(tr("File changes"))
             .aria_expanded(self.git_panel.files)

@@ -293,7 +293,8 @@ impl Views {
             .when(remote || width >= px(200.), |s| {
                 s.child(super::chevron(true, ui.muted))
             })
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::click_projects));
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::click_projects))
+            .map(Self::by_key(cx, |v, _, w, cx| v.open_projects(w, cx)));
         div()
             .flex_none()
             .child(button)
@@ -392,7 +393,7 @@ impl Views {
 
     fn open_projects(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         // The arrow keys must reach the list, not a terminal or a message.
-        let before = w.focused(cx);
+        let before = crate::button::keyboard(w, cx);
         if let Some(focus) = &self.pane_focus {
             w.focus(focus, cx);
         }

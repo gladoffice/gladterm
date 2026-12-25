@@ -279,18 +279,20 @@ impl Preview {
                     .flex()
                     .gap(px(6.))
                     .child(
-                        crate::button::button(("details", id), tr("Details"))
-                            .aria_expanded(open)
-                            .flex_none()
-                            .size(px(16.))
-                            .h(page.look.line)
-                            .flex()
-                            .items_center()
-                            .child(super::super::chevron(open, page.ui.muted))
-                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
-                                cx.stop_propagation();
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| this.toggle(id, cx))),
+                        crate::button::out_of_reach(|| {
+                            crate::button::button(("details", id), tr("Details"))
+                        })
+                        .aria_expanded(open)
+                        .flex_none()
+                        .size(px(16.))
+                        .h(page.look.line)
+                        .flex()
+                        .items_center()
+                        .child(super::super::chevron(open, page.ui.muted))
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| this.toggle(id, cx))),
                     )
                     .child(
                         div()

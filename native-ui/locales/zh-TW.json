@@ -1611,6 +1611,8 @@
   "Choose what to open and where.": "選擇開啟什麼以及在哪裡開啟。",
   "Go to permission question": "轉到許可權請求",
   "Answer an agent with the keyboard. Deny is selected first.": "用鍵盤答覆智慧體。預設先選中“拒絕”。",
+  "Go to the buttons": "轉到按鈕",
+  "Move the keyboard to the buttons at the top, and again to those of the pane. The arrow keys and Tab move, Enter presses and Esc returns.": "把鍵盤移到頂部的按鈕，再按一次移到窗格的按鈕。方向鍵和Tab移動，回車鍵按下按鈕，Esc返回。",
   "No agent is asking for permission.": "沒有智慧體請求許可權。",
   "Add key": "新增按鍵",
   "Mark prompts and commands in shells": "在Shell中標記提示符和命令",

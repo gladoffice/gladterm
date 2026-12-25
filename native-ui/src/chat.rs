@@ -1343,7 +1343,9 @@ impl Client {
                             chat.sent.pop_back();
                         }
                         let message = match other {
-                            Ok(acp::Reply::Rejected(message) | acp::Reply::Busy(message)) => message,
+                            Ok(acp::Reply::Rejected(message) | acp::Reply::Busy(message)) => {
+                                message
+                            }
                             _ if chat.harness.is_opencode() => {
                                 "Delivery unknown. Check the terminal before continuing.".into()
                             }

@@ -32,6 +32,16 @@ pub(in crate::tabs) struct Memory {
     pub conversations: project::Saved,
     #[serde(deserialize_with = "lenient")]
     pub help: Topic,
+    #[serde(deserialize_with = "lenient")]
+    pub sessions: Sessions,
+}
+
+/// The Sessions pane is not part of the search window, but its last grouping is
+/// the same kind of memory.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(in crate::tabs) struct Sessions {
+    pub group: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -190,6 +200,17 @@ impl Store {
 
 pub(super) fn get(cx: &mut App) -> Memory {
     Store::get(cx).memory.clone()
+}
+
+pub(in crate::tabs) fn grouping(cx: &mut App) -> String {
+    Store::get(cx).memory.sessions.group.clone()
+}
+
+pub(in crate::tabs) fn remember_grouping(group: &str, cx: &mut App) {
+    let before = get(cx);
+    let mut after = before.clone();
+    after.sessions.group = group.to_owned();
+    change(&before, &after, cx);
 }
 
 /// Write a change that still waits.

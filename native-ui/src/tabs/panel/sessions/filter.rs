@@ -24,6 +24,7 @@ enum Column {
     Kind,
     Agent,
     Directory,
+    Project,
     Status,
     Workspace,
 }
@@ -38,13 +39,28 @@ impl Column {
         Self::Status,
         Self::Workspace,
     ];
-    const GROUP: [Self; 5] = [
+    const GROUP: [Self; 6] = [
         Self::Kind,
         Self::Agent,
         Self::Directory,
+        Self::Project,
         Self::Status,
         Self::Workspace,
     ];
+
+    /// The name in the file that remembers the last grouping.
+    fn key_name(self) -> &'static str {
+        match self {
+            Self::Id => "id",
+            Self::Name => "name",
+            Self::Kind => "category",
+            Self::Agent => "agent",
+            Self::Directory => "directory",
+            Self::Project => "project",
+            Self::Status => "status",
+            Self::Workspace => "workspace",
+        }
+    }
 
     fn label(self) -> Cow<'static, str> {
         tr(match self {
@@ -53,6 +69,7 @@ impl Column {
             Self::Name => "Name",
             Self::Kind => "Category",
             Self::Directory => "Directory",
+            Self::Project => "Project",
             Self::Status => "Status",
             Self::Workspace => "Workspace",
         })
@@ -78,10 +95,8 @@ impl Column {
                 .unwrap_or_else(|| super::session_title(entry.id))
                 .to_lowercase(),
             Self::Kind => kind(entry.agent.is_some()).into(),
-            Self::Directory => entry
-                .directory
-                .clone()
-                .unwrap_or_else(|| tr("Directory unknown").into()),
+            Self::Directory => known(entry.folder()).into(),
+            Self::Project => known(entry.project()).into(),
             Self::Status => status_label(entry.state).into(),
             Self::Workspace => entry
                 .workspace
@@ -93,16 +108,31 @@ impl Column {
     }
 }
 
+fn known(path: Option<&String>) -> &str {
+    path.map_or_else(|| tr("Directory unknown"), String::as_str)
+}
+
+/// The current folder, and where the session started if that was elsewhere.
 pub(super) fn directory(entry: &Entry) -> String {
-    match &entry.directory {
-        Some(path) => msg("Launch directory: {}", &[path]),
-        None => tr("Directory unknown").into(),
+    let current = entry
+        .current
+        .iter()
+        .filter(|path| entry.directory.as_ref() != Some(path))
+        .cloned();
+    let started = entry.directory.as_ref();
+    let parts: Vec<_> = current
+        .chain(started.map(|path| msg("Launch directory: {}", &[path])))
+        .collect();
+    if parts.is_empty() {
+        tr("Directory unknown").into()
+    } else {
+        parts.join("  ·  ")
     }
 }
 
-/// The last part of the launch directory. The host can run another system.
+/// The last part of the current folder. The host can run another system.
 pub(super) fn folder(entry: &Entry) -> &str {
-    let Some(path) = &entry.directory else {
+    let Some(path) = entry.folder() else {
         return tr("Directory unknown");
     };
     let separators: &[char] = if path.starts_with('/') {
@@ -220,8 +250,21 @@ impl Filters {
         self.group.map(|column| column.key(e).1)
     }
 
-    pub(super) fn by_directory(&self) -> bool {
-        self.group == Some(Column::Directory)
+    /// Whether the headings are paths, whose end matters most.
+    pub(super) fn by_path(&self) -> bool {
+        matches!(self.group, Some(Column::Directory | Column::Project))
+    }
+
+    pub(super) fn grouping(&self) -> &'static str {
+        self.group.map_or("", Column::key_name)
+    }
+
+    /// Unknown names of a later version leave the list without groups.
+    pub(super) fn grouped(name: &str) -> Self {
+        Self {
+            group: Column::GROUP.into_iter().find(|c| c.key_name() == name),
+            ..Self::default()
+        }
     }
 
     pub(super) fn reverse(&mut self) {
@@ -247,7 +290,7 @@ impl Filters {
 
     fn paths(&self, entries: &[Entry]) -> BTreeSet<Option<String>> {
         let mut paths = self.directories.clone();
-        paths.extend(entries.iter().map(|e| e.directory.clone()));
+        paths.extend(entries.iter().map(|e| e.folder().cloned()));
         paths
     }
 
@@ -306,14 +349,23 @@ impl Filters {
             .enumerate()
             .filter(|(_, e)| {
                 (self.kinds.is_empty() || self.kinds.contains(&e.agent.is_some()))
-                    && (self.directories.is_empty() || self.directories.contains(&e.directory))
+                    && (self.directories.is_empty()
+                        || self.directories.contains(&e.folder().cloned()))
                     && (self.status.is_empty() || self.status.iter().any(|s| s.matches(e)))
                     && (query.is_empty()
                         || e.id.to_string().contains(query)
-                        || [&e.name, &e.workspace, &e.directory, &e.program, &e.agent]
-                            .into_iter()
-                            .flatten()
-                            .any(|s| s.to_lowercase().contains(query)))
+                        || [
+                            &e.name,
+                            &e.workspace,
+                            &e.directory,
+                            &e.current,
+                            &e.project,
+                            &e.program,
+                            &e.agent,
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .any(|s| s.to_lowercase().contains(query)))
             })
             .map(|(index, _)| index)
             .collect();
@@ -347,6 +399,8 @@ mod tests {
             name: Some(name.into()),
             workspace: None,
             directory: path.map(String::from),
+            current: None,
+            project: None,
             agent: matches!(state, State::Working | State::Ready).then(|| "codex".into()),
             program: None,
             exit: (state == State::Exited).then(String::new),
@@ -369,6 +423,54 @@ mod tests {
             entry.directory = Some(path.into());
             assert_eq!(folder(&entry), name);
         }
+    }
+
+    #[test]
+    fn a_session_moves_to_the_project_it_is_in() {
+        let mut entries = entries();
+        let shop = Some(String::from("/work/shop"));
+        entries[0].current = Some("/work/shop/src".into());
+        entries[0].project = shop.clone();
+        entries[1].current = shop.clone();
+        entries[1].project = shop;
+        entries[2].current = Some("/work/notes".into());
+        let mut f = Filters::default();
+        f.choose(Field::Group, 4, &entries);
+        assert_eq!(f.grouping(), "project");
+        let group = |i: usize| f.group(&entries[i]).unwrap();
+        assert_eq!([group(0), group(1)], ["/work/shop", "/work/shop"]);
+        // Without a repository it is the folder, and without an answer of the
+        // service the folder where the session started.
+        assert_eq!(group(2), "/work/notes");
+        assert_eq!(group(3), tr("Directory unknown"));
+        assert_eq!(f.matching(&entries, "shop"), [0, 1]);
+        assert_eq!(folder(&entries[0]), "src");
+        assert_eq!(
+            directory(&entries[0]),
+            "/work/shop/src  ·  Launch directory: /a"
+        );
+        assert!(f.by_path());
+        for column in Column::GROUP {
+            assert!(Filters::grouped(column.key_name()).group == Some(column));
+        }
+        assert_eq!(Filters::grouped("later").grouping(), "");
+    }
+
+    #[test]
+    fn an_older_service_does_not_name_the_current_folder() {
+        let row = |more: &str| {
+            let text = format!(
+                r#"{{"id":1,"pid":2,"exit":null,"controlled":false,"directory":"/a"{more}}}"#
+            );
+            serde_json::from_str::<Entry>(&text).unwrap()
+        };
+        let old = row("");
+        assert_eq!(old.folder().unwrap(), "/a");
+        assert_eq!(old.project().unwrap(), "/a");
+        assert_eq!(directory(&old), "Launch directory: /a");
+        let new = row(r#","current_directory":"/b/c","project":"/b""#);
+        assert_eq!(new.folder().unwrap(), "/b/c");
+        assert_eq!(new.project().unwrap(), "/b");
     }
 
     #[test]

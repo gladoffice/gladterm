@@ -7,7 +7,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::matches_shortcut,
     i18n::{msg, tr},
-    tabs::tip,
+    tabs::{search_window::memory, tip},
     theme::Theme,
 };
 use gpui::{
@@ -113,7 +113,7 @@ impl Picker {
             search,
             query: String::new(),
             _subscription: subscription,
-            filters: Filters::default(),
+            filters: Filters::grouped(&memory::grouping(cx)),
             menu: None,
             expanded: false,
             folded: HashSet::new(),
@@ -228,16 +228,33 @@ impl Picker {
         }
     }
 
-    pub(super) fn refresh(&mut self, old: &wire::SessionList, new: &wire::SessionList) {
-        let selected = self.rows.get(self.cursor).map(|&i| old.entries[i].id);
+    /// A folded group that is gone must not count as a filter.
+    fn unfold_missing(&mut self, list: &wire::SessionList) {
         if !self.folded.is_empty() {
-            let projects: HashSet<_> = new
+            let groups: HashSet<_> = list
                 .entries
                 .iter()
                 .filter_map(|e| self.filters.group(e))
                 .collect();
-            self.folded.retain(|p| projects.contains(p));
+            self.folded.retain(|title| groups.contains(title));
         }
+    }
+
+    /// Sessions are somewhere else now. The rows keep their numbers.
+    pub(super) fn moved(&mut self, list: &wire::SessionList) {
+        self.unfold_missing(list);
+        self.rebuild(list);
+    }
+
+    /// Whether the pointer is over the rows or the keyboard is in the pane.
+    pub(super) fn in_use(&self, w: &Window, cx: &App) -> bool {
+        (w.is_window_active() && self.focus.contains_focused(w, cx))
+            || (w.is_window_hovered() && self.scroll.bounds().contains(&w.mouse_position()))
+    }
+
+    pub(super) fn refresh(&mut self, old: &wire::SessionList, new: &wire::SessionList) {
+        let selected = self.rows.get(self.cursor).map(|&i| old.entries[i].id);
+        self.unfold_missing(new);
         if let Some(marked) = &mut self.marked {
             let ids: HashSet<_> = marked.drain().map(|i| old.entries[i].id).collect();
             for (i, entry) in new.entries.iter().enumerate() {
@@ -548,6 +565,9 @@ impl Tabs {
             if close || matches!(field, Field::Group | Field::Sort) {
                 picker.menu = None;
             }
+            if field == Field::Group {
+                memory::remember_grouping(picker.filters.grouping(), cx);
+            }
             if field == Field::Sort {
                 picker.rebuild(list);
                 picker.reveal();
@@ -772,6 +792,13 @@ impl Tabs {
             .mr(px(-8.))
             .pr(px(12.))
             .overflow_y_scroll()
+            // Rows that wait for the pointer to leave can move now.
+            .on_hover(cx.listener(|tabs, inside: &bool, _, cx| {
+                let view = tabs.sessions.view.as_ref();
+                if !inside && view.is_some_and(|s| !s.moved.is_empty()) {
+                    cx.notify();
+                }
+            }))
             .track_scroll(&picker.scroll);
         if picker.items.is_empty() {
             let ui = Theme::get(cx).ui();
@@ -786,7 +813,7 @@ impl Tabs {
                     .render(narrow, cx),
                 Item::Heading { title, count } => {
                     let folded = picker.folded.contains(title);
-                    let path = picker.filters.by_directory();
+                    let path = picker.filters.by_path();
                     session_heading(index, title.clone(), *count, folded, path, cx)
                 }
             }
@@ -1323,6 +1350,8 @@ fn the_end_question_names_the_session_and_its_folder() {
         name: Some("dev server".into()),
         workspace: None,
         directory: Some("/home/sam/work/shop".into()),
+        current: None,
+        project: None,
         program: None,
         agent: None,
         pid: 96,

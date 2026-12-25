@@ -465,14 +465,14 @@ Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane**
 
 ### Filter and sort
 
-Sessions starts as a flat list ordered by session ID. For example, to find a detached agent in a project, choose **Agents** in the type filter, **Available** in status and the project's launch directory in the directory filter. Press **Enter** on a matching session to reconnect.
+Sessions starts as a flat list ordered by session ID. For example, to find a detached agent in a project, choose **Agents** in the type filter, **Available** in status and the project's folder in the directory filter. Press **Enter** on a matching session to reconnect.
 
 | Key in the list | Control |
 |---|---|
-| **Ctrl+F** | Search names, session numbers, programs, agents, workspace names and launch directories. **Esc** returns to the list without clearing the search. |
+| **Ctrl+F** | Search names, session numbers, programs, agents, workspace names, current folders, projects and launch directories. **Esc** returns to the list without clearing the search. |
 | **T** | Filter by type. **Terminals** includes shells other than Bash and other sessions without a recognized agent. |
 | **S** | Filter by status. **Available** means running without a controller. **All running** includes every live session, even an agent waiting for approval. |
-| **D** | Filter by launch directory. |
+| **D** | Filter by current folder. |
 | **O** | Sort by session ID, name, category, category and agent, directory, status or workspace. |
 | **I** | Reverse the sort order. |
 | **G** | Choose a grouping or return to a flat list. |
@@ -481,9 +481,10 @@ In a filter menu, use **↑** and **↓** to move. Click an option or press **Sp
 
 ### How groups work
 
-Press **G** and choose a field. Click a group heading to collapse or expand it. In the list, **←** collapses the group of the selected row and **→** expands all groups. Sorting applies within each group. Choose **No grouping** for the flat list.
+Press **G** and choose a field. Click a group heading to collapse or expand it. In the list, **←** collapses the group of the selected row and **→** expands all groups. Sorting applies within each group. Choose **No grouping** for the flat list. GladTerm remembers the last grouping, also after a restart.
 
-- **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
+- **Project** uses the Git repository of the current folder, or the folder itself outside Git. A nested repository or a worktree is a project of its own. After `cd` into another project, the session moves there with the next refresh. While the pointer or the keyboard is in the list, a background refresh leaves the rows in place until you leave. **F5** moves them at once.
+- **Directory** uses the full path of the current folder. If the host cannot tell it, for example with an older service or after the program ended, the folder where the session started counts. **Directory unknown** means the host has neither.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
 - **Category** separates recognized agents from other terminal sessions.
 - **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Google Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
@@ -521,7 +522,7 @@ This works for terminals that a window controls, also over SSH. Otherwise, the s
 
 ## Reattach and restore
 
-Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. Session 42 appears as **42** in the list. Hover to see **Session (PTY) 42**. The status is on the right of the first line. Renamed sessions show their number after the name. The second line names the folder where the session started, then the process ID. Hover over the row for the full path. An agent shows only its logo; hover over it for the name. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
+Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. Session 42 appears as **42** in the list. Hover to see **Session (PTY) 42**. The status is on the right of the first line. Renamed sessions show their number after the name. The second line names the current folder, then the process ID. Hover over the row for the full path and the folder where the session started. The list reads folders when it opens or refreshes, so press **F5** after `cd`. On a host with an older service, it shows the folder where the session started. An agent shows only its logo; hover over it for the name. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
 
 If a tab goes offline, restore the connection and press **F5** or click **Reconnect**. GladTerm replays no keystrokes and waits for you to resume typing. **Delivery unknown. Check the terminal before continuing.** means the connection dropped during a send or paste. The program may have received it, so check the screen before sending again.
 

@@ -1,11 +1,23 @@
 """Find, rename and act on selected sessions in an isolated GPUI window."""
 
 import os
+from contextlib import closing
+from pathlib import Path
 
 import classic
 from board import ROWS
 from crash import serve, window
-from flow import capture, count, keep_sessions, paste, screen, wait, x
+from flow import (
+    SOCKET,
+    Connection,
+    capture,
+    count,
+    keep_sessions,
+    paste,
+    screen,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -86,6 +98,7 @@ def exercise(api, wid):
 
     # Mark 2, 3 and 4. Session 3 is hidden by the search and 5 is unmarked.
     browse()
+    x("key", "g", "Return")  # The last grouping is still on.
     # Switch from an empty Agents list to Terminals in default ID order.
     x("key", "t", "Down", "Return", "Return", "Delete")
     title(wid, "Sessions")
@@ -138,6 +151,29 @@ def exercise(api, wid):
     title(wid, "Session 1")
     send("echo $((n*3))")
     wait("original shell untouched", lambda: "\n42\n" in text(1))
+    follows_cd(api, wid)
+
+
+def follows_cd(api, wid):
+    """A session is found in the project that its shell went to."""
+    source = Path.home() / "shop/src"
+    source.mkdir(parents=True)
+    (source.parent / ".git").mkdir()
+    with closing(Connection(SOCKET)) as other:
+        other.call("claim", id=3)
+        other.call("input", id=3, data=list(b"cd ~/shop/src; echo $((6*9))\r"))
+        wait(
+            "changed folder",
+            lambda: "\n54\n" in visible(other.call("poll", id=3, after=0, wait=0)),
+        )
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    x("key", "g", "Down", "Down", "Down", "Down", "Return")
+    capture("session-projects")
+    x("key", "ctrl+f")
+    paste("shop")
+    x("key", "Escape", "Return")
+    title(wid, "Session 3")
 
 
 if __name__ == "__main__":

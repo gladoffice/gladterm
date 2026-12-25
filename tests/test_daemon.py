@@ -1063,6 +1063,39 @@ print("saved", flush=True)
         nested.rmdir()
         inherit(project)
 
+    def test_list_follows_cd_and_names_the_repository(self):
+        home = Path(self.path).parent
+        shop = home / "shop"
+        (shop / ".git").mkdir(parents=True)
+        (shop / "src").mkdir()
+        self.spawn(f"""
+import os
+for folder in {[str(shop / "src"), str(home)]!r}:
+    input()
+    os.chdir(folder)
+    print("now in", os.path.basename(folder))
+input()
+""")
+
+        def row(**fields):
+            entries = self.rpc("list", **fields)["sessions"]
+            return next(s for s in entries if s["id"] == self.sid)
+
+        started = row(agents=True)
+        # Windows from before this field do not ask and get the old answer.
+        self.assertFalse({"current_directory", "project"} & started.keys())
+        self.type_bytes(b"\r")
+        self.wait_for("now in src")
+        moved = row(agents=True, folders=True)
+        self.assertEqual(moved["directory"], started["directory"])
+        self.assertEqual(moved["current_directory"], str((shop / "src").resolve()))
+        self.assertEqual(moved["project"], str(shop.resolve()))
+        self.type_bytes(b"\r")
+        self.wait_for(f"now in {home.name}")
+        moved = row(folders=True)
+        self.assertEqual(moved["current_directory"], str(home.resolve()))
+        self.assertIsNone(moved["project"])
+
     def test_child_inherits_only_standard_terminal_descriptors(self):
         self.spawn("""
 import os

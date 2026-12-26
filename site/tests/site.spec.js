@@ -420,6 +420,13 @@ test('switch between the cards of the demo without leaving traces', async ({ pag
   await card('chat').click();
   expect((await demo.locator('.running').boundingBox()).width).toBeGreaterThan(250);
 
+  await files.locator('[data-hide]').click();
+  await demo.locator('[data-resize=editor]').focus();
+  for (let i = 0; i < 60; i++) await page.keyboard.press('ArrowRight');
+  await card('split').click();
+  await card('chat').click();
+  expect((await demo.locator('.running').boundingBox()).width).toBeGreaterThan(250);
+
   // An empty folder in icon view does not break the list.
   await card('files').click();
   const view = async (name) => {

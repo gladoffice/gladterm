@@ -115,6 +115,7 @@ const menu = $('.popup');
 let menuOwner;
 function popup(owner, pointer, items) {
   menuOwner = owner;
+  closing.hidden = true;
   menu.replaceChildren(
     ...items.map((item) => {
       if (!item) return document.createElement('hr');
@@ -296,13 +297,11 @@ function resize(name, size) {
     return announceSizes();
   }
   const total = panes.clientWidth;
-  const other = name === 'files' ? $('.editor') : $('.files');
-  // Below Editor, Files still leaves room for the two side by side.
+  // The other pane keeps its room when it is hidden or above the session.
+  const other = name === 'files' ? '--editor' : '--files';
   const taken = panes.classList.contains('files-only')
     ? 0
-    : panes.classList.contains('stacked')
-      ? (parseFloat(getComputedStyle(screen).getPropertyValue('--editor')) / 100) * total
-      : other.offsetWidth;
+    : (parseFloat(getComputedStyle(screen).getPropertyValue(other)) / 100) * total;
   const limit = total - taken - 300;
   screen.style.setProperty(
     property(name),
@@ -641,6 +640,7 @@ async function copyText(button, text) {
   } catch {
     return; // The browser can refuse access to the clipboard.
   }
+  if (button.classList.contains('copied')) return;
   const name = button.getAttribute('aria-label');
   label(button, messages.copied);
   button.classList.add('copied');
@@ -811,6 +811,7 @@ $('.restore button').onclick = () => {
 };
 click('demo-close', closeWindow);
 click('demo-min', () => {
+  closing.hidden = true;
   screen.classList.toggle('minimized');
   label(
     $('#demo-min'),

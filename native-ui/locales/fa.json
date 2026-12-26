@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "فشرده‌سازی {} ممکن نیست. {}",
   "Cannot extract {}. {}": "استخراج {} ممکن نیست. {}",
   "Cannot play this sound.": "پخش این صدا ممکن نیست.",
+  "Cannot play this video.": "پخش این ویدیو ممکن نیست.",
   "Cannot write to {}. Check the folder and its permissions. {}": "نوشتن در {} ممکن نیست. پوشه و مجوزهای آن را بررسی کنید. {}",
   "Change settings and end sessions": "تغییر تنظیمات و پایان دادن به نشست‌ها",
   "CHECK": "بررسی",

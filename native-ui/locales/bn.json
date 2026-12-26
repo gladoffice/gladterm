@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "{} সংকুচিত করা যায়নি। {}",
   "Cannot extract {}. {}": "{} এক্সট্রাক্ট করা যায়নি। {}",
   "Cannot play this sound.": "এই শব্দটি বাজানো যাচ্ছে না।",
+  "Cannot play this video.": "এই ভিডিওটি চালানো যাচ্ছে না।",
   "Cannot write to {}. Check the folder and its permissions. {}": "{}-এ লেখা যায়নি। ফোল্ডার ও তার অনুমতি পরীক্ষা করুন। {}",
   "Change settings and end sessions": "সেটিংস বদলানো ও সেশন শেষ করা",
   "CHECK": "যাচাই",

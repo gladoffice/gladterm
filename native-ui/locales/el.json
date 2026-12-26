@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Δεν είναι δυνατή η συμπίεση: {}. {}",
   "Cannot extract {}. {}": "Δεν είναι δυνατή η αποσυμπίεση: {}. {}",
   "Cannot play this sound.": "Δεν είναι δυνατή η αναπαραγωγή αυτού του ήχου.",
+  "Cannot play this video.": "Δεν είναι δυνατή η αναπαραγωγή αυτού του βίντεο.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Δεν είναι δυνατή η εγγραφή στο {}. Ελέγξτε τον φάκελο και τα δικαιώματά του. {}",
   "Change settings and end sessions": "Αλλαγή ρυθμίσεων και τερματισμός συνεδριών",
   "CHECK": "ΕΛΕΓΧΟΣ",

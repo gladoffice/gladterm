@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "No es pot comprimir {}. {}",
   "Cannot extract {}. {}": "No es pot extreure {}. {}",
   "Cannot play this sound.": "No es pot reproduir aquest so.",
+  "Cannot play this video.": "No es pot reproduir aquest vídeo.",
   "Cannot write to {}. Check the folder and its permissions. {}": "No es pot escriure a {}. Comproveu la carpeta i els seus permisos. {}",
   "Change settings and end sessions": "Canvia la configuració i finalitza sessions",
   "CHECK": "COMPROVA",

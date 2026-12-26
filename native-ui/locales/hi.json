@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "{} को संपीड़ित नहीं किया जा सका। {}",
   "Cannot extract {}. {}": "{} को एक्सट्रैक्ट नहीं किया जा सका। {}",
   "Cannot play this sound.": "यह ध्वनि नहीं चल सकी।",
+  "Cannot play this video.": "यह वीडियो नहीं चल सका।",
   "Cannot write to {}. Check the folder and its permissions. {}": "{} में लिखा नहीं जा सका। फ़ोल्डर और उसकी अनुमतियाँ जाँचें। {}",
   "Change settings and end sessions": "सेटिंग्स बदलना और सत्र समाप्त करना",
   "CHECK": "जाँच",

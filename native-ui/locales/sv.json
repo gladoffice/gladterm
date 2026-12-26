@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Kan inte komprimera {}. {}",
   "Cannot extract {}. {}": "Kan inte packa upp {}. {}",
   "Cannot play this sound.": "Det går inte att spela upp det här ljudet.",
+  "Cannot play this video.": "Det går inte att spela upp den här videon.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Kan inte skriva till {}. Kontrollera mappen och dess behörigheter. {}",
   "Change settings and end sessions": "Ändra inställningar och avsluta sessioner",
   "CHECK": "KONTROLL",

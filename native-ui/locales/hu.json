@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Nem tömöríthető: {}. {}",
   "Cannot extract {}. {}": "Nem csomagolható ki: {}. {}",
   "Cannot play this sound.": "Ez a hang nem játszható le.",
+  "Cannot play this video.": "Ez a videó nem játszható le.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Nem lehet ide írni: {}. Ellenőrizze a mappát és a jogosultságait. {}",
   "Change settings and end sessions": "Beállítások módosítása és munkamenetek befejezése",
   "CHECK": "ELLENŐRZÉS",

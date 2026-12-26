@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "{} sıkıştırılamıyor. {}",
   "Cannot extract {}. {}": "{} çıkarılamıyor. {}",
   "Cannot play this sound.": "Bu ses çalınamıyor.",
+  "Cannot play this video.": "Bu video oynatılamıyor.",
   "Cannot write to {}. Check the folder and its permissions. {}": "{} konumuna yazılamıyor. Klasörü ve izinlerini denetleyin. {}",
   "Change settings and end sessions": "Ayarları değiştirme ve oturumları sonlandırma",
   "CHECK": "KONTROL",

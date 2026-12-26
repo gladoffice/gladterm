@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "تعذّر ضغط {}. {}",
   "Cannot extract {}. {}": "تعذّر استخراج {}. {}",
   "Cannot play this sound.": "يتعذر تشغيل هذا الصوت.",
+  "Cannot play this video.": "يتعذر تشغيل هذا الفيديو.",
   "Cannot write to {}. Check the folder and its permissions. {}": "تعذّرت الكتابة إلى {}. تحقّق من المجلد وأذوناته. {}",
   "Change settings and end sessions": "تغيير الإعدادات وإنهاء الجلسات",
   "CHECK": "تحقّق",

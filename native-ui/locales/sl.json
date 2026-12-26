@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Ni mogoče stisniti {}. {}",
   "Cannot extract {}. {}": "Ni mogoče razširiti {}. {}",
   "Cannot play this sound.": "Tega zvoka ni mogoče predvajati.",
+  "Cannot play this video.": "Tega videoposnetka ni mogoče predvajati.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Ni mogoče pisati v {}. Preverite mapo in njena dovoljenja. {}",
   "Change settings and end sessions": "Spreminjanje nastavitev in končanje sej",
   "CHECK": "PREVERJANJE",

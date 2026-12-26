@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Не вдалося стиснути {}. {}",
   "Cannot extract {}. {}": "Не вдалося видобути {}. {}",
   "Cannot play this sound.": "Не вдається відтворити цей звук.",
+  "Cannot play this video.": "Не вдається відтворити це відео.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Не вдалося записати в {}. Перевірте теку та права доступу до неї. {}",
   "Change settings and end sessions": "Зміна налаштувань і завершення сеансів",
   "CHECK": "ПЕРЕВІРКА",

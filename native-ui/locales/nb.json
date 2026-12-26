@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Kan ikke komprimere {}. {}",
   "Cannot extract {}. {}": "Kan ikke pakke ut {}. {}",
   "Cannot play this sound.": "Kan ikke spille av denne lyden.",
+  "Cannot play this video.": "Kan ikke spille av denne videoen.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Kan ikke skrive til {}. Sjekk mappen og tillatelsene. {}",
   "Change settings and end sessions": "Endre innstillinger og avslutte økter",
   "CHECK": "KONTROLL",

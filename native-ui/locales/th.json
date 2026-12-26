@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "บีบอัด {} ไม่ได้ {}",
   "Cannot extract {}. {}": "แตกไฟล์ {} ไม่ได้ {}",
   "Cannot play this sound.": "เล่นเสียงนี้ไม่ได้",
+  "Cannot play this video.": "เล่นวิดีโอนี้ไม่ได้",
   "Cannot write to {}. Check the folder and its permissions. {}": "เขียนลงใน {} ไม่ได้ โปรดตรวจสอบโฟลเดอร์และสิทธิ์การเข้าถึง {}",
   "Change settings and end sessions": "เปลี่ยนการตั้งค่าและจบเซสชัน",
   "CHECK": "ตรวจสอบ",

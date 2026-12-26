@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Objekti {} ei saa tihendada. {}",
   "Cannot extract {}. {}": "Objekti {} ei saa lahti pakkida. {}",
   "Cannot play this sound.": "Seda heli ei saa esitada.",
+  "Cannot play this video.": "Seda videot ei saa esitada.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Asukohta {} ei saa kirjutada. Kontrollige kausta ja selle õigusi. {}",
   "Change settings and end sessions": "Sätete muutmine ja seansside lõpetamine",
   "CHECK": "KONTROLL",

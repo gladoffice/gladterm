@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Tidak dapat mengompresi {}. {}",
   "Cannot extract {}. {}": "Tidak dapat mengekstrak {}. {}",
   "Cannot play this sound.": "Tidak dapat memutar suara ini.",
+  "Cannot play this video.": "Tidak dapat memutar video ini.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Tidak dapat menulis ke {}. Periksa folder dan izinnya. {}",
   "Change settings and end sessions": "Mengubah pengaturan dan mengakhiri sesi",
   "CHECK": "PERIKSA",

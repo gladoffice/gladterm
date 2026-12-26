@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Nemožno skomprimovať {}. {}",
   "Cannot extract {}. {}": "Nemožno rozbaliť {}. {}",
   "Cannot play this sound.": "Tento zvuk sa nedá prehrať.",
+  "Cannot play this video.": "Toto video sa nedá prehrať.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Do {} nemožno zapisovať. Skontrolujte priečinok a jeho oprávnenia. {}",
   "Change settings and end sessions": "Zmena nastavení a ukončovanie relácií",
   "CHECK": "KONTROLA",

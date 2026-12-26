@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Не може да се компресира {}. {}",
   "Cannot extract {}. {}": "Не може да се разархивира {}. {}",
   "Cannot play this sound.": "Този звук не може да се възпроизведе.",
+  "Cannot play this video.": "Този видеоклип не може да се възпроизведе.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Не може да се запише в {}. Проверете папката и правата за достъп. {}",
   "Change settings and end sessions": "Промяна на настройки и прекратяване на сесии",
   "CHECK": "ПРОВЕРКА",

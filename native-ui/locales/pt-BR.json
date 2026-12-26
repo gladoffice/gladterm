@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Não foi possível compactar {}. {}",
   "Cannot extract {}. {}": "Não foi possível extrair {}. {}",
   "Cannot play this sound.": "Não foi possível tocar este som.",
+  "Cannot play this video.": "Não foi possível tocar este vídeo.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Não foi possível gravar em {}. Verifique a pasta e suas permissões. {}",
   "Change settings and end sessions": "Alterar configurações e encerrar sessões",
   "CHECK": "VERIFICAR",

@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "{}을(를) 압축할 수 없습니다. {}",
   "Cannot extract {}. {}": "{}의 압축을 풀 수 없습니다. {}",
   "Cannot play this sound.": "이 소리를 재생할 수 없습니다.",
+  "Cannot play this video.": "이 동영상을 재생할 수 없습니다.",
   "Cannot write to {}. Check the folder and its permissions. {}": "{}에 쓸 수 없습니다. 폴더와 권한을 확인하세요. {}",
   "Change settings and end sessions": "설정 변경 및 세션 종료",
   "CHECK": "확인",

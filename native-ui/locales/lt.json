@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Nepavyksta suglaudinti {}. {}",
   "Cannot extract {}. {}": "Nepavyksta išskleisti {}. {}",
   "Cannot play this sound.": "Nepavyksta pagroti šio garso.",
+  "Cannot play this video.": "Nepavyksta paleisti šio vaizdo įrašo.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Nepavyksta rašyti į {}. Patikrinkite aplanką ir jo leidimus. {}",
   "Change settings and end sessions": "Nuostatų keitimas ir seansų užbaigimas",
   "CHECK": "PATIKRA",

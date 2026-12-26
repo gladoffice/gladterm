@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Không thể nén {}. {}",
   "Cannot extract {}. {}": "Không thể giải nén {}. {}",
   "Cannot play this sound.": "Không phát được âm thanh này.",
+  "Cannot play this video.": "Không phát được video này.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Không thể ghi vào {}. Hãy kiểm tra thư mục và quyền của nó. {}",
   "Change settings and end sessions": "Thay đổi cài đặt và kết thúc phiên",
   "CHECK": "KIỂM TRA",

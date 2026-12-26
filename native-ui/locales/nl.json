@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Kan {} niet comprimeren. {}",
   "Cannot extract {}. {}": "Kan {} niet uitpakken. {}",
   "Cannot play this sound.": "Kan dit geluid niet afspelen.",
+  "Cannot play this video.": "Kan deze video niet afspelen.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Kan niet schrijven naar {}. Controleer de map en de rechten ervan. {}",
   "Change settings and end sessions": "Instellingen wijzigen en sessies beëindigen",
   "CHECK": "CONTROLE",

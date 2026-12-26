@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Nije moguće sažeti {}. {}",
   "Cannot extract {}. {}": "Nije moguće raspakirati {}. {}",
   "Cannot play this sound.": "Ovaj se zvuk ne može reproducirati.",
+  "Cannot play this video.": "Ovaj se videozapis ne može reproducirati.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Nije moguće pisati u {}. Provjerite mapu i njezina dopuštenja. {}",
   "Change settings and end sessions": "Promjena postavki i završavanje sesija",
   "CHECK": "PROVJERA",

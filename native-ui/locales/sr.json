@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Није могуће компресовати {}. {}",
   "Cannot extract {}. {}": "Није могуће распаковати {}. {}",
   "Cannot play this sound.": "Овај звук не може да се пусти.",
+  "Cannot play this video.": "Овај видео не може да се пусти.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Није могуће писати у {}. Проверите фасциклу и њене дозволе. {}",
   "Change settings and end sessions": "Промена подешавања и завршавање сесија",
   "CHECK": "ПРОВЕРА",

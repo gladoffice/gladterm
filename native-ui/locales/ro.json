@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Nu se poate comprima {}. {}",
   "Cannot extract {}. {}": "Nu se poate extrage {}. {}",
   "Cannot play this sound.": "Acest sunet nu poate fi redat.",
+  "Cannot play this video.": "Acest videoclip nu poate fi redat.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Nu se poate scrie în {}. Verifică dosarul și permisiunile lui. {}",
   "Change settings and end sessions": "Modificarea setărilor și încheierea sesiunilor",
   "CHECK": "VERIFICARE",

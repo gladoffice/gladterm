@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "Nevar saspiest {}. {}",
   "Cannot extract {}. {}": "Nevar atarhivēt {}. {}",
   "Cannot play this sound.": "Nevar atskaņot šo skaņu.",
+  "Cannot play this video.": "Nevar atskaņot šo video.",
   "Cannot write to {}. Check the folder and its permissions. {}": "Nevar rakstīt šeit: {}. Pārbaudiet mapi un tās atļaujas. {}",
   "Change settings and end sessions": "Iestatījumu maiņa un sesiju beigšana",
   "CHECK": "PĀRBAUDE",

@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "{}を圧縮できません。{}",
   "Cannot extract {}. {}": "{}を展開できません。{}",
   "Cannot play this sound.": "この音声を再生できません。",
+  "Cannot play this video.": "この動画を再生できません。",
   "Cannot write to {}. Check the folder and its permissions. {}": "{}に書き込めません。フォルダーとそのアクセス権を確認してください。{}",
   "Change settings and end sessions": "設定の変更とセッションの終了",
   "CHECK": "確認",

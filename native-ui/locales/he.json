@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "לא ניתן לדחוס את {}. {}",
   "Cannot extract {}. {}": "לא ניתן לחלץ את {}. {}",
   "Cannot play this sound.": "לא ניתן להשמיע את הצליל הזה.",
+  "Cannot play this video.": "לא ניתן להפעיל את הסרטון הזה.",
   "Cannot write to {}. Check the folder and its permissions. {}": "לא ניתן לכתוב אל {}. בדקו את התיקייה ואת ההרשאות שלה. {}",
   "Change settings and end sessions": "שינוי הגדרות וסיום הפעלות",
   "CHECK": "בדיקה",

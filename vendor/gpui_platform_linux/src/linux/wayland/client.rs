@@ -525,7 +525,8 @@ pub(crate) enum DataSourceKind {
 pub(crate) struct ExternalDrag {
     source: wl_data_source::WlDataSource,
     bytes: Vec<u8>,
-    window: WaylandWindowStatePtr,
+    /// GladTerm: none once the drop ended the gesture. The target can still read the bytes.
+    window: Option<WaylandWindowStatePtr>,
 }
 
 // Empty FileDragPaths opts in to a local gesture. No paths or pane data leave the process.
@@ -672,7 +673,11 @@ impl WaylandClientStatePtr {
     pub fn activate_after_drop(&self, surface: &wl_surface::WlSurface) {
         let client = self.get_client();
         let mut state = client.borrow_mut();
-        state.activate_on_enter = state.external_drag.as_ref().map(|_| surface.id());
+        let dragging = state
+            .external_drag
+            .as_ref()
+            .is_some_and(|drag| drag.window.is_some());
+        state.activate_on_enter = dragging.then(|| surface.id());
     }
 
     pub fn start_external_drag(
@@ -719,11 +724,15 @@ impl WaylandClientStatePtr {
         });
         data_device.start_drag(Some(&source), surface, None, serial.as_raw());
 
-        state.external_drag = Some(ExternalDrag {
+        let previous = state.external_drag.replace(ExternalDrag {
             source,
             bytes: uri_list.into_bytes(),
-            window,
+            window: Some(window),
         });
+        // GladTerm: its target never finished.
+        if let Some(previous) = previous {
+            previous.source.destroy();
+        }
         true
     }
 
@@ -2994,7 +3003,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                     if state
                         .external_drag
                         .as_ref()
-                        .is_some_and(|d| d.bytes.is_empty())
+                        .is_some_and(|d| d.window.is_some() && d.bytes.is_empty())
                     {
                         data_offer.set_actions(DndAction::Move, DndAction::Move);
                         data_offer.accept(serial, Some(WORKSPACE_MIME.to_owned()));
@@ -3169,27 +3178,49 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
                 data_source.destroy();
             }
             (DataSourceKind::Drag, wl_data_source::Event::Send { fd, .. }) => {
-                let Some(external_drag) = state.external_drag.as_ref() else {
+                let drag = state.external_drag.as_ref();
+                let Some(drag) = drag.filter(|drag| drag.source == *data_source) else {
                     return;
                 };
-                let bytes = external_drag.bytes.clone();
+                let bytes = drag.bytes.clone();
                 state.clipboard.send_bytes(fd, bytes);
+            }
+            // GladTerm: a target can take long to finish or never do so. The gesture is
+            // over now, unless one of our own windows still handles the drop.
+            (DataSourceKind::Drag, wl_data_source::Event::DndDropPerformed) => {
+                if state.drag.window.is_some() {
+                    return;
+                }
+                let window = state
+                    .external_drag
+                    .as_mut()
+                    .filter(|drag| drag.source == *data_source)
+                    .and_then(|drag| drag.window.take());
+                drop(state);
+                if let Some(window) = window {
+                    window.handle_input(PlatformInput::FileDrop(FileDropEvent::Ended));
+                }
             }
             (
                 DataSourceKind::Drag,
                 event @ (wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled),
             ) => {
+                let drag = state
+                    .external_drag
+                    .take_if(|drag| drag.source == *data_source);
+                let Some(external_drag) = drag else {
+                    return;
+                };
                 if matches!(event, wl_data_source::Event::Cancelled) {
                     state.activate_on_enter = None;
                 }
-                let Some(external_drag) = state.external_drag.take() else {
-                    return;
-                };
                 external_drag.source.destroy();
 
                 let input = PlatformInput::FileDrop(FileDropEvent::Ended);
                 drop(state);
-                external_drag.window.handle_input(input);
+                if let Some(window) = external_drag.window {
+                    window.handle_input(input);
+                }
             }
             _ => {}
         }

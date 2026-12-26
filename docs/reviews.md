@@ -34,6 +34,8 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Claude Opus 5.6, in three rounds, for all but `a7df0788`, which the coordinating model read. Neither had written what it read. The reviewer tried the demo in a browser and read the app without building it |
 | Findings | App: 2 P2, window tests that still clicked the old places of Copy and Exit ACP. Website: 4 P2 and 8 P3 in the first round, such as a session squeezed to one pixel and a list of files that stopped working, then 1 P2 and 2 P3 |
 | Outcome | The app's tests fixed in `dd3f7e15` and the commit that completes this entry. The website's fixed in `9175dab3` and `5a088285` |
+| Later | Claude Sonnet 5.6 read the permission request and the status line of the demo (`cf679aa7..794fb313`) and tried all seven languages at three widths. 1 P3, a squeezed French title, fixed in `af74aa9e` together with a missing test of a translated request |
+| Not reviewed | `80fd3bb8`, which only fixes two checks on Windows |
 
 ### 2026-12-26 · Line of facts below the viewers
 

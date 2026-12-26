@@ -17,7 +17,9 @@ pub use system::mounts;
 #[cfg(windows)]
 pub use system::*;
 #[cfg(unix)]
-pub use system::{directory_info, keep_extended_attributes, labels, open_default, trash};
+pub use system::{
+    directory_info, keep_extended_attributes, labels, mount_points, open_default, trash,
+};
 #[cfg(unix)]
 pub use unix::*;
 
@@ -244,7 +246,8 @@ pub fn slow(path: &Path) -> bool {
     on_slow_mount(&system::mount_points(), path) || system::downloads(path)
 }
 
-fn on_slow_mount(mounts: &[(PathBuf, bool)], path: &Path) -> bool {
+/// Whether a path leads to a mount that can wait, by the table of `mount_points`.
+pub fn on_slow_mount(mounts: &[(PathBuf, bool)], path: &Path) -> bool {
     // Follow links by hand, so that nothing touches a slow folder.
     let mut real = PathBuf::new();
     let mut rest = path.to_owned();

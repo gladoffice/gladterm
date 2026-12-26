@@ -1,0 +1,89 @@
+# Acceso desde el escritorio y el móvil
+
+[Guía](README.md) · [Cesión de sesiones](workspace.md#reattach-and-restore) · [Solución de problemas](troubleshooting.md)
+
+El **host** ejecuta el servicio, el motor de terminal, el shell y los programas. El **escritorio** dibuja la ventana y gestiona el portapapeles, los métodos de entrada, los adaptadores de Chat y los borradores locales. Ambos pueden ejecutarse en el mismo ordenador. Para usarlo desde un escritorio remoto, ejecuta versiones idénticas de GladTerm en dos ordenadores Linux de confianza. El host puede funcionar sin interfaz gráfica.
+
+**Trata el socket de control como un acceso a tu shell.** Quien tenga acceso a él puede leer pantallas, iniciar programas y eliminar sesiones, aunque las controle otra persona. Mantén el socket y todos los puntos de acceso de reenvío en directorios privados. Usa tu propia cuenta de confianza a través de SSH.
+
+## Conectarte desde el escritorio
+
+1. En el host, ejecuta `gladterm list`. Si no hay servicio, `gladterm open --detach` inicia un shell sin abrir ninguna ventana. Comprueba que el host mantiene el servicio en ejecución después de que cierres sesión.
+2. En el entorno del host desde el que se inició el servicio, imprime la ruta de socket predeterminada. Si has iniciado un servicio personalizado, usa su ruta absoluta real.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
+   ```
+
+   Un [host macOS](../macos.md#where-files-are) usa otro directorio.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
+   ```
+
+3. En el escritorio, verifica la identidad del host con una huella digital de confianza y configura el acceso no interactivo mediante clave con OpenSSH. Usa un alias de `~/.ssh/config` para puertos personalizados, identidades o hosts de salto. El servidor debe permitir el reenvío de sockets Unix (StreamLocal).
+4. Pulsa **Ctrl+Shift+H** en GladTerm. Introduce el alias SSH o `user@host` y pega la ruta del socket del host. La propuesta predeterminada utiliza tu ID de usuario del escritorio, que puede ser distinto. Elige **Guardar y conectar**.
+5. En Sesiones, selecciona una fila y pulsa **Intro** para conectarte o **W** para observar. **Nueva shell** inicia un programa en ese host. Las sesiones que ya tiene bajo control otro cliente se abren en modo de solo lectura.
+
+Las pestañas locales y remotas pueden compartir una ventana. Comprueba el destino SSH en el título de la pestaña antes de escribir. **Ctrl+Shift+T** abre un shell en el host activo. **Ctrl+Shift+O** enumera las sesiones de ese host. Para volver, abre Hosts y elige **Sesiones** junto a **Este equipo** o **Socket de inicio**.
+
+- En el modo de observación, el cliente que tiene el control establece el tamaño de la cuadrícula y la posición de desplazamiento. Puedes copiar texto. Pide a quien tiene el control que pulse **Ceder control** y elige **Tomar el control**. Al cambiar de cliente controlador, una interfaz de texto puede cambiar de tamaño y volver a dibujarse. Una pestaña de observación deja independientes las demás sesiones y los shells nuevos.
+- Los shells usan las rutas del host. Archivos, Editor, Git y el historial de borradores locales permanecen en el escritorio. Para trabajar con archivos remotos, [monta un proyecto en el escritorio](#open-a-mounted-remote-folder). Para usar el [chat estructurado](../remote.md#pick-up-a-running-claude-code-or-codex-session), inicia una sesión gestionada de Claude Code o Codex en el host y usa el selector de hosts del escritorio.
+- Una ventana comparte su conexión SSH entre las pestañas de ese destino. Desvincular la última pestaña libera el túnel. Después de una desconexión, usa **F5** o **Volver a conectar** en el panel desconectado. Comprueba la pantalla antes de continuar. Nunca se reenvían las entradas en cola.
+- `hosts.json` en el [directorio de configuración del escritorio](configuration.md) almacena los destinos y las rutas de socket. OpenSSH gestiona las claves y la confianza. **Olvidar** elimina el perfil, sin interrumpir las conexiones activas. Desvincula las pestañas de ese host antes de cambiar su socket.
+
+## Abrir una carpeta remota montada
+
+Archivos puede abrir un montaje **SSHFS** existente o una carpeta **GVfs SFTP** disponible como una ruta de Linux. El escritorio gestiona la autenticación y el acceso. Abrir una terminal remota no concede por sí solo acceso a los archivos mediante Archivos. El ordenador remoto necesita un servidor SFTP y puede funcionar sin GladTerm.
+
+1. En Archivos de GNOME, conéctate a `sftp://myhost/` y abre tu proyecto. Como alternativa, si tienes SSHFS instalado, monta un proyecto de confianza en una carpeta local vacía. Sustituye el alias y la ruta remota. Este ejemplo empieza en modo de solo lectura.
+
+   ```bash
+   mkdir "$HOME/work-project"
+   sshfs -o ro myhost:/srv/project "$HOME/work-project"
+   ```
+
+2. En GladTerm, abre **Archivos** con **Ctrl+Shift+B**. Haz clic en la ruta y elige una ubicación en **Carpetas remotas montadas**. GladTerm enumera los montajes actuales al abrir el menú. Si falta la carpeta, escribe su ruta de montaje local directamente. La carpeta se mantiene fija cuando cambias de terminal.
+3. Pulsa **Ctrl+Alt+F** para [buscar en el proyecto](workspace.md#search-a-project). Comprueba la carpeta, sobre todo si tienes varios paneles de Archivos. Pulsa **Alt+1** para buscar solo nombres. Pulsa **Intro** sobre un resultado para abrirlo. Empieza dentro del montaje, porque una búsqueda desde su carpeta superior omite otros sistemas de archivos.
+4. Selecciona un archivo para abrirlo en el Editor. Para guardar cambios, monta la carpeta con acceso de escritura (omite `-o ro` al montar). La cuenta y el sistema de archivos deben permitir la sustitución segura, incluida la creación y el cambio de nombre de un archivo temporal. Si falla el guardado, mantén abierto el borrador y copia tus cambios antes de desconectarte.
+5. Guarda tus cambios, cambia Archivos a una carpeta local y cierra los documentos del montaje. Expulsa la ubicación en Archivos de GNOME o desmonta el ejemplo de SSHFS en el escritorio.
+
+   ```bash
+   fusermount3 -u "$HOME/work-project"
+   ```
+
+La búsqueda de contenido lee los archivos a través del montaje. Limita la búsqueda a una carpeta más concreta y usa un patrón de nombres de archivo para reducir las transferencias. Leer muchos archivos pequeños puede ser especialmente lento en conexiones de latencia elevada. Un [índice de nombres de archivo](index.md) puede agilizar búsquedas repetidas por nombre, pero no guarda en caché el contenido de los archivos.
+
+Si otro programa añade un archivo en el servidor, puede que el montaje siga mostrando la lista anterior. Espera a que se actualice la caché y pulsa **F5** en la búsqueda de proyectos.
+
+## Usar una configuración SSH existente desde el shell
+
+En el escritorio, sustituye los valores de ejemplo por el socket real del host y el alias SSH. Mantén este comando en ejecución.
+
+```bash
+local_dir=$(mktemp -d)
+printf '%s\n' "$local_dir/host"
+remote=/run/user/1000/gladterm-1000/control
+ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+```
+
+En una segunda terminal del escritorio, asigna a `sock` la ruta **local** impresa. Verifica la conexión con `list`. El último comando reabre la última ventana de ese servicio o inicia un shell en el host. Usa `attach ID` para conectarte a una sesión específica. Si usas `open --cd`, indica un directorio absoluto del host.
+
+```bash
+sock=/tmp/REPLACE_WITH_PRINTED_DIRECTORY/host
+gladterm --socket "$sock" list
+gladterm --socket "$sock"
+```
+
+Si se indica `--socket` de forma explícita, nunca se inicia un servicio de sustitución. Al terminar, cierra el proceso de reenvío. Para más información, consulta la [guía de SSH](../remote.md).
+
+## Consultar una sesión desde un teléfono
+
+Las aplicaciones auxiliares de [Android](../../mobile/README.md) e [iOS](../../mobile/ios/README.md) usan el idioma del dispositivo. Los pasos siguientes se refieren a los controles en inglés. Usa un host al que puedas acceder mediante tu red local o VPN, con inicio de sesión OpenSSH con clave pública, una clave Ed25519 de host y el lanzador `~/.local/bin/gladterm` instalado. Comprueba que `gladterm --help` incluye `mobile`.
+
+1. En el teléfono, abre **Device public key** (clave pública del dispositivo). Elige **Read only** (solo lectura) o **Allow control** (permitir el control) y, después, **Copy authorization line** (copiar línea de autorización).
+2. Añade esa **línea completa**, incluidas sus restricciones y el comando forzado, a `~/.ssh/authorized_keys` del usuario del host. Conserva las demás claves. Una clave sin restricciones puede conceder acceso SSH normal. Para cambiar el permiso, sustituye la línea anterior de esa clave. Mantén la clave privada en el teléfono.
+3. Elige **Add host** (añadir host), introduce la dirección, el usuario y el puerto, y pulsa **Check fingerprint** (comprobar la huella). En una terminal de confianza del host, ejecuta `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Compara la huella SHA256 completa. Solo si coincide, pulsa **Confirm and connect** (confirmar y conectar).
+4. Selecciona una sesión para observar su zona visible actual de texto sin formato. Arrastra para desplazarte y mantén pulsado para copiar. Si la clave permite el control, cédelo primero desde el escritorio y pulsa **Take control** (tomar el control). Usa las teclas de flecha o **Tab** para moverte por un menú. Envía texto, comprueba la pantalla y usa el botón independiente **Enter** (Intro) cuando lo necesites. Algunos programas reaccionan a cada pulsación. Pulsa **Release** (ceder control) para devolverlo.
+
+El acceso de solo lectura abarca todas las sesiones GladTerm de esta cuenta, incluido el texto sensible que esté a la vista. Quien tenga el control puede ejecutar comandos mediante un shell existente. El teléfono no puede crear ni eliminar sesiones, cambiar el tamaño de la terminal, abrir Chat ni recibir notificaciones en segundo plano. Pasar la aplicación a segundo plano desconecta la sesión y elimina el texto no enviado. Al reconectarte, comprueba la pantalla antes de enviar nada otra vez. Si pierdes el teléfono, revoca su clave en cada host y termina sus conexiones SSH activas.

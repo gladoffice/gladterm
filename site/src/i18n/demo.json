@@ -126,39 +126,39 @@
     "수정한 날짜"
   ],
   "Guide for Chat": [
-    "Guide for Chat",
-    "Guide for Chat",
-    "Guide for Chat",
-    "Guide for Chat",
-    "Guide for Chat"
+    "Guide du chat",
+    "Guía del chat",
+    "对话指南",
+    "チャットのガイド",
+    "채팅 사용 가이드"
   ],
   "Guide for persistent sessions": [
-    "Guide for persistent sessions",
-    "Guide for persistent sessions",
-    "Guide for persistent sessions",
-    "Guide for persistent sessions",
-    "Guide for persistent sessions"
+    "Guide des sessions persistantes",
+    "Guía de sesiones persistentes",
+    "持久会话指南",
+    "セッションの保持に関するガイド",
+    "지속 세션 가이드"
   ],
   "Guide for layouts": [
-    "Guide for layouts",
-    "Guide for layouts",
-    "Guide for layouts",
-    "Guide for layouts",
-    "Guide for layouts"
+    "Guide des dispositions",
+    "Guía de disposiciones",
+    "布局指南",
+    "レイアウトのガイド",
+    "레이아웃 가이드"
   ],
   "Guide for Files and Editor": [
-    "Guide for Files and Editor",
-    "Guide for Files and Editor",
-    "Guide for Files and Editor",
-    "Guide for Files and Editor",
-    "Guide for Files and Editor"
+    "Guide des volets Fichiers et Éditeur",
+    "Guía de Archivos y editor",
+    "文件与编辑器指南",
+    "ファイルとエディターのガイド",
+    "파일 및 편집기 가이드"
   ],
   "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.": [
-    "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.",
-    "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.",
-    "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.",
-    "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.",
-    "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified."
+    "Alternez entre l’interface de terminal des agents (CLI) et un mode chat adapté. Consultez leur état et recevez des notifications.",
+    "Alterna entre la interfaz de terminal de cada agente (su CLI) y un modo de chat adaptado a él. Consulta el estado de los agentes y recibe notificaciones.",
+    "在智能体的TUI（CLI）和专门适配的对话模式之间切换。查看状态并接收通知。",
+    "エージェントのTUI（CLI）とエージェントに適したチャットモードを切り替えられます。エージェントの状態を確認し、通知を受け取れます。",
+    "에이전트의 TUI(CLI)와 에이전트에 맞춘 채팅 모드를 오가며 사용하세요. 상태를 확인하고 알림을 받을 수 있습니다."
   ],
   "Persistent sessions": [
     "Sessions persistantes",
@@ -203,32 +203,32 @@
     "파일 및 편집기"
   ],
   "Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.": [
-    "Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.",
-    "Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.",
-    "Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.",
-    "Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.",
-    "Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc."
+    "Explorateur de fichiers complet, avec un éditeur et une visionneuse pour le texte, le code, les images, les vidéos, les PDF, etc.",
+    "Un explorador de archivos completo y un editor y visor con numerosas funciones para texto, código, imágenes, vídeos, PDF y otros formatos.",
+    "功能丰富的文件浏览器，以及支持文本、代码、图像、视频、PDF等格式的编辑器和查看器。",
+    "多機能なファイルエクスプローラーと、テキスト・コード、画像、動画、PDFなどに対応するエディターとビューアー。",
+    "텍스트, 코드, 이미지, 동영상, PDF 등을 위한 다양한 기능의 파일 탐색기와 편집기·뷰어"
   ],
   "Flexible layout": [
-    "Flexible layout",
-    "Flexible layout",
-    "Flexible layout",
-    "Flexible layout",
-    "Flexible layout"
+    "Disposition flexible",
+    "Disposición flexible",
+    "灵活布局",
+    "柔軟なレイアウト",
+    "유연한 레이아웃"
   ],
   "Any terminal or tool can be a split pane, a tab or a window.": [
-    "Any terminal or tool can be a split pane, a tab or a window.",
-    "Any terminal or tool can be a split pane, a tab or a window.",
-    "Any terminal or tool can be a split pane, a tab or a window.",
-    "Any terminal or tool can be a split pane, a tab or a window.",
-    "Any terminal or tool can be a split pane, a tab or a window."
+    "Chaque terminal ou outil peut s’afficher dans un volet scindé, un onglet ou une fenêtre.",
+    "Puedes abrir cualquier terminal o herramienta en un panel dividido, una pestaña o una ventana.",
+    "任何终端或工具都可以作为分屏窗格、标签页或窗口打开。",
+    "どの端末やツールも分割ペイン、タブ、ウィンドウとして表示できます。",
+    "모든 터미널과 도구를 분할 창 영역, 탭 또는 창으로 열 수 있습니다."
   ],
   "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.": [
-    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
-    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
-    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
-    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
-    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side."
+    "Faites glisser un séparateur pour redimensionner un volet. Faites glisser la poignée à côté de PTY 1 pour déplacer la session de l’autre côté.",
+    "Arrastra un separador para cambiar el tamaño de un panel. Arrastra el tirador junto a PTY 1 para mover la sesión al otro lado.",
+    "拖动分隔线调整窗格大小。拖动PTY 1旁边的手柄，将会话移到另一侧。",
+    "区切り線をドラッグするとペインのサイズを変更できます。PTY 1の横のハンドルをドラッグして、セッションを反対側に移動できます。",
+    "구분선을 드래그하여 창 영역의 크기를 조정하세요. PTY 1 옆의 이동 손잡이를 드래그하여 세션을 반대쪽으로 옮기세요."
   ],
   "Open a folder, choose a file and try editing it. Your changes stay in this demo.": [
     "Ouvrez un dossier, choisissez un fichier et essayez de le modifier. Vos modifications restent dans cette démo.",
@@ -247,11 +247,11 @@
   ],
   "Themes": ["Thèmes", "Temas", "主题", "テーマ", "테마"],
   "Beautiful color schemes, well-known themes and Material icons.": [
-    "Beautiful color schemes, well-known themes and Material icons.",
-    "Beautiful color schemes, well-known themes and Material icons.",
-    "Beautiful color schemes, well-known themes and Material icons.",
-    "Beautiful color schemes, well-known themes and Material icons.",
-    "Beautiful color schemes, well-known themes and Material icons."
+    "De belles palettes de couleurs, des thèmes bien connus et des icônes Material.",
+    "Atractivas combinaciones de colores, temas conocidos e iconos Material.",
+    "精美配色、知名主题和Material图标。",
+    "美しい配色、定番のテーマ、Materialアイコン。",
+    "아름다운 색 구성표, 인기 테마 및 Material 아이콘"
   ],
   "Lua scripting": ["Scripts Lua", "Scripts de Lua", "Lua脚本", "Luaスクリプト", "Lua 스크립트"],
   "Launch a workspace with one script.": [
@@ -796,103 +796,145 @@
   "Working tree clean": ["Arbre de travail propre", "Árbol de trabajo limpio", "工作树干净", "作業ツリーに変更はありません", "작업 트리에 변경 사항 없음"],
   "Worktree": ["Arbre de travail", "Árbol de trabajo", "工作树", "ワークツリー", "작업 트리"],
   "Read the project": [
-    "Read the project",
-    "Read the project",
-    "Read the project",
-    "Read the project",
-    "Read the project"
+    "Lire le projet",
+    "Leer el proyecto",
+    "读取项目",
+    "プロジェクトを読み取る",
+    "프로젝트 읽기"
   ],
-  "Add Lima": ["Add Lima", "Add Lima", "Add Lima", "Add Lima", "Add Lima"],
+  "Add Lima": [
+    "Ajouter Lima",
+    "Añadir Lima",
+    "添加利马",
+    "リマを追加する",
+    "리마 추가"
+  ],
   "Run the tests": [
-    "Run the tests",
-    "Run the tests",
-    "Run the tests",
-    "Run the tests",
-    "Run the tests"
+    "Exécuter les tests",
+    "Ejecutar las pruebas",
+    "运行测试",
+    "テストを実行する",
+    "테스트 실행"
   ],
   "Which cities does {file} print? Please add Lima.": [
-    "Which cities does {file} print? Please add Lima.",
-    "Which cities does {file} print? Please add Lima.",
-    "Which cities does {file} print? Please add Lima.",
-    "Which cities does {file} print? Please add Lima.",
-    "Which cities does {file} print? Please add Lima."
+    "Quelles villes {file} affiche-t-il ? Veuillez ajouter Lima.",
+    "¿Qué ciudades muestra {file}? Añade Lima, por favor.",
+    "{file}会输出哪些城市？请添加利马。",
+    "{file}はどの都市を出力しますか？リマを追加してください。",
+    "{file}에서 출력하는 도시는 무엇인가요? 리마도 추가해 주세요."
   ],
   "Ran 1 command, read 2 files": [
-    "Ran 1 command, read 2 files",
-    "Ran 1 command, read 2 files",
-    "Ran 1 command, read 2 files",
-    "Ran 1 command, read 2 files",
-    "Ran 1 command, read 2 files"
+    "1 commande exécutée, 2 fichiers lus",
+    "Se ejecutó 1 comando y se leyeron 2 archivos",
+    "已运行1条命令，读取2个文件",
+    "コマンドを1件実行し、ファイルを2件読み取りました",
+    "명령 1개 실행, 파일 2개 읽음"
   ],
   "Print the cities": [
-    "Print the cities",
-    "Print the cities",
-    "Print the cities",
-    "Print the cities",
-    "Print the cities"
+    "Afficher les villes",
+    "Mostrar las ciudades",
+    "输出城市",
+    "都市を出力する",
+    "도시 출력"
   ],
   "Three cities so far": [
-    "Three cities so far",
-    "Three cities so far",
-    "Three cities so far",
-    "Three cities so far",
-    "Three cities so far"
+    "Trois villes pour l’instant",
+    "Por ahora hay tres ciudades",
+    "目前有三个城市",
+    "現在は3都市",
+    "현재까지 도시 3곳"
   ],
   "{command} prints one line for each city in {file}.": [
-    "{command} prints one line for each city in {file}.",
-    "{command} prints one line for each city in {file}.",
-    "{command} prints one line for each city in {file}.",
-    "{command} prints one line for each city in {file}.",
-    "{command} prints one line for each city in {file}."
+    "{command} affiche une ligne par ville dans {file}.",
+    "{command} muestra una línea por cada ciudad de {file}.",
+    "{command}会将{file}中的每个城市分别输出为一行。",
+    "{command}は{file}に含まれる都市ごとに1行を出力します。",
+    "{command} 명령은 {file}에 있는 도시마다 한 줄씩 출력합니다."
   ],
-  "City": ["City", "City", "City", "City", "City"],
-  "Latitude": ["Latitude", "Latitude", "Latitude", "Latitude", "Latitude"],
-  "Longitude": ["Longitude", "Longitude", "Longitude", "Longitude", "Longitude"],
+  "City": [
+    "Ville",
+    "Ciudad",
+    "城市",
+    "都市",
+    "도시"
+  ],
+  "Latitude": [
+    "Latitude",
+    "Latitud",
+    "纬度",
+    "緯度",
+    "위도"
+  ],
+  "Longitude": [
+    "Longitude",
+    "Longitud",
+    "经度",
+    "経度",
+    "경도"
+  ],
   "{file} stores the coordinates in degrees.": [
-    "{file} stores the coordinates in degrees.",
-    "{file} stores the coordinates in degrees.",
-    "{file} stores the coordinates in degrees.",
-    "{file} stores the coordinates in degrees.",
-    "{file} stores the coordinates in degrees."
+    "{file} stocke les coordonnées en degrés.",
+    "{file} guarda las coordenadas en grados.",
+    "{file}中的坐标以度为单位。",
+    "{file}は座標を度単位で保存しています。",
+    "{file}에는 좌표를 도 단위로 저장합니다."
   ],
   "{format} rounds them to two decimals. See {link}": [
-    "{format} rounds them to two decimals. See {link}",
-    "{format} rounds them to two decimals. See {link}",
-    "{format} rounds them to two decimals. See {link}",
-    "{format} rounds them to two decimals. See {link}",
-    "{format} rounds them to two decimals. See {link}"
+    "{format} les arrondit à deux décimales. Voir {link}",
+    "{format} las redondea a dos decimales. Consulta {link}",
+    "{format}会将坐标四舍五入到小数点后两位。参见{link}",
+    "{format}で小数点以下2桁に丸めています。{link}を参照してください",
+    "{format}은 좌표를 소수점 이하 두 자리로 반올림합니다. {link} 참조"
   ],
   "Lima needs one more line:": [
-    "Lima needs one more line:",
-    "Lima needs one more line:",
-    "Lima needs one more line:",
-    "Lima needs one more line:",
-    "Lima needs one more line:"
+    "Il faut une ligne de plus pour Lima :",
+    "Para añadir Lima hace falta una línea más:",
+    "利马还需要添加一行：",
+    "リマを追加するにはもう1行必要です：",
+    "리마를 추가하려면 한 줄이 더 필요합니다:"
   ],
   "Ran 1 command, edited 1 file, {changes}": [
-    "Ran 1 command, edited 1 file, {changes}",
-    "Ran 1 command, edited 1 file, {changes}",
-    "Ran 1 command, edited 1 file, {changes}",
-    "Ran 1 command, edited 1 file, {changes}",
-    "Ran 1 command, edited 1 file, {changes}"
+    "1 commande exécutée, 1 fichier modifié, {changes}",
+    "Se ejecutó 1 comando, se editó 1 archivo, {changes}",
+    "已运行1条命令，编辑1个文件，{changes}",
+    "コマンドを1件実行、ファイルを1件編集、{changes}",
+    "명령 1개 실행, 파일 1개 편집, {changes}"
   ],
   "{city} is in the list. The new line is {file}, and the tests pass.": [
-    "{city} is in the list. The new line is {file}, and the tests pass.",
-    "{city} is in the list. The new line is {file}, and the tests pass.",
-    "{city} is in the list. The new line is {file}, and the tests pass.",
-    "{city} is in the list. The new line is {file}, and the tests pass.",
-    "{city} is in the list. The new line is {file}, and the tests pass."
+    "{city} figure dans la liste. Nouvelle ligne : {file}. Les tests passent.",
+    "{city} ya está en la lista. La nueva línea es {file} y las pruebas se completan correctamente.",
+    "{city}已在列表中。新增的一行为{file}，测试通过。",
+    "{city}がリストに追加されました。新しい行は{file}にあり、テストは成功しました。",
+    "{city} 항목이 목록에 있습니다. 새로 추가한 줄은 {file}이고 테스트도 통과합니다."
   ],
-  "Failed": ["Failed", "Failed", "Failed", "Failed", "Failed"],
+  "Failed": [
+    "Échec",
+    "Falló",
+    "失败",
+    "失敗",
+    "실패"
+  ],
   "I left {file} unchanged. What should I do instead?": [
-    "I left {file} unchanged. What should I do instead?",
-    "I left {file} unchanged. What should I do instead?",
-    "I left {file} unchanged. What should I do instead?",
-    "I left {file} unchanged. What should I do instead?",
-    "I left {file} unchanged. What should I do instead?"
+    "J’ai laissé {file} inchangé. Que dois-je faire à la place ?",
+    "He dejado {file} sin cambios. ¿Qué prefieres que haga?",
+    "我没有改动{file}。接下来我应该怎么做？",
+    "{file}は変更していません。代わりに何をすればよいですか？",
+    "{file}의 내용은 변경하지 않았습니다. 대신 어떻게 하면 될까요?"
   ],
-  "Copy code": ["Copy code", "Copy code", "Copy code", "Copy code", "Copy code"],
-  "You": ["You", "You", "You", "You", "You"],
+  "Copy code": [
+    "Copier le code",
+    "Copiar código",
+    "复制代码",
+    "コードをコピー",
+    "코드 복사"
+  ],
+  "You": [
+    "Vous",
+    "Tú",
+    "你",
+    "自分",
+    "나"
+  ],
   "Source": ["Source", "Origen", "源码", "ソース", "원본"],
   "Waiting for your answer": [
     "En attente de votre réponse",
@@ -930,20 +972,26 @@
     "확인"
   ],
   "Terminal and Chat.": [
-    "Terminal and Chat.",
-    "Terminal and Chat.",
-    "Terminal and Chat.",
-    "Terminal and Chat.",
-    "Terminal and Chat."
+    "Terminal et chat.",
+    "Terminal y chat.",
+    "终端与对话。",
+    "端末とチャット。",
+    "터미널과 채팅."
   ],
   "Allow or decline the edit, then switch to Terminal. Both views show the same session.": [
-    "Allow or decline the edit, then switch to Terminal. Both views show the same session.",
-    "Allow or decline the edit, then switch to Terminal. Both views show the same session.",
-    "Allow or decline the edit, then switch to Terminal. Both views show the same session.",
-    "Allow or decline the edit, then switch to Terminal. Both views show the same session.",
-    "Allow or decline the edit, then switch to Terminal. Both views show the same session."
+    "Autorisez ou refusez la modification, puis passez au terminal. Les deux vues affichent la même session.",
+    "Acepta o rechaza el cambio y pasa a Terminal. Las dos vistas muestran la misma sesión.",
+    "允许或拒绝这项编辑，然后切换到终端。两个视图显示同一会话。",
+    "編集を許可または拒否し、端末に切り替えてください。どちらのビューにも同じセッションが表示されます。",
+    "편집을 허용하거나 거부한 다음 터미널로 전환하세요. 두 뷰에는 같은 세션이 표시됩니다."
   ],
-  "Menu": ["Menu", "Menu", "Menu", "Menu", "Menu"],
+  "Menu": [
+    "Menu",
+    "Menú",
+    "菜单",
+    "メニュー",
+    "메뉴"
+  ],
   "Size": [
     "Taille",
     "Tamaño",
@@ -951,10 +999,34 @@
     "サイズ",
     "크기"
   ],
-  "View": ["View", "View", "View", "View", "View"],
-  "Folder": ["Folder", "Folder", "Folder", "Folder", "Folder"],
-  "Lines": ["Lines", "Lines", "Lines", "Lines", "Lines"],
-  "Properties": ["Properties", "Properties", "Properties", "Properties", "Properties"],
+  "View": [
+    "Voir",
+    "Ver",
+    "查看",
+    "表示",
+    "보기"
+  ],
+  "Folder": [
+    "Dossier",
+    "Carpeta",
+    "文件夹",
+    "フォルダー",
+    "폴더"
+  ],
+  "Lines": [
+    "Lignes",
+    "Líneas",
+    "行数",
+    "行数",
+    "줄 수"
+  ],
+  "Properties": [
+    "Propriétés",
+    "Propiedades",
+    "属性",
+    "プロパティ",
+    "속성"
+  ],
   "List view": [
     "Vue en liste",
     "Vista de lista",
@@ -962,7 +1034,13 @@
     "リスト表示",
     "목록 보기"
   ],
-  "Filter names": ["Filter names", "Filter names", "Filter names", "Filter names", "Filter names"],
+  "Filter names": [
+    "Filtrer les noms",
+    "Filtrar nombres",
+    "筛选名称",
+    "名前を絞り込む",
+    "이름 필터"
+  ],
   "Show hidden files": [
     "Afficher les fichiers cachés",
     "Mostrar archivos ocultos",
@@ -971,42 +1049,66 @@
     "숨김 파일 표시"
   ],
   "Most recent editor": [
-    "Most recent editor",
-    "Most recent editor",
-    "Most recent editor",
-    "Most recent editor",
-    "Most recent editor"
+    "Dernier éditeur utilisé",
+    "Último editor usado",
+    "最近使用的编辑器",
+    "最後に使ったエディター",
+    "가장 최근에 사용한 편집기"
   ],
   "Open in Editor": [
-    "Open in Editor",
-    "Open in Editor",
-    "Open in Editor",
-    "Open in Editor",
-    "Open in Editor"
+    "Ouvrir dans l’éditeur",
+    "Abrir en el editor",
+    "在编辑器中打开",
+    "エディターで開く",
+    "편집기에서 열기"
   ],
   "Show in Files pane": [
-    "Show in Files pane",
-    "Show in Files pane",
-    "Show in Files pane",
-    "Show in Files pane",
-    "Show in Files pane"
+    "Afficher dans le volet Fichiers",
+    "Mostrar en el panel Archivos",
+    "在文件窗格中显示",
+    "ファイルペインで表示",
+    "파일 창 영역에서 보기"
   ],
-  "Copy path": ["Copy path", "Copy path", "Copy path", "Copy path", "Copy path"],
+  "Copy path": [
+    "Copier le chemin",
+    "Copiar ruta",
+    "复制路径",
+    "パスをコピー",
+    "경로 복사"
+  ],
   "Copy relative path": [
-    "Copy relative path",
-    "Copy relative path",
-    "Copy relative path",
-    "Copy relative path",
-    "Copy relative path"
+    "Copier le chemin relatif",
+    "Copiar ruta relativa",
+    "复制相对路径",
+    "相対パスをコピー",
+    "상대 경로 복사"
   ],
-  "Copy name": ["Copy name", "Copy name", "Copy name", "Copy name", "Copy name"],
-  "New file": ["New file", "New file", "New file", "New file", "New file"],
+  "Copy name": [
+    "Copier le nom",
+    "Copiar nombre",
+    "复制名称",
+    "名前をコピー",
+    "이름 복사"
+  ],
+  "New file": [
+    "Nouveau fichier",
+    "Nuevo archivo",
+    "新建文件",
+    "新しいファイル",
+    "새 파일"
+  ],
   "Choose which editor opens files": [
-    "Choose which editor opens files",
-    "Choose which editor opens files",
-    "Choose which editor opens files",
-    "Choose which editor opens files",
-    "Choose which editor opens files"
+    "Choisissez l’éditeur qui ouvre les fichiers",
+    "Elige qué editor abre los archivos",
+    "选择打开文件的编辑器",
+    "ファイルを開くエディターを選択",
+    "파일을 열 편집기 선택"
   ],
-  "Clear all": ["Clear all", "Clear all", "Clear all", "Clear all", "Clear all"]
+  "Clear all": [
+    "Tout effacer",
+    "Borrar todo",
+    "全部清空",
+    "すべてクリア",
+    "모두 지우기"
+  ]
 }

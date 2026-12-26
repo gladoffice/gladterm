@@ -1,164 +1,164 @@
 {
   "Browse docs": [
-    "Browse docs",
-    "Browse docs",
-    "Browse docs",
-    "Browse docs",
-    "Browse docs"
+    "Parcourir la documentation",
+    "Explorar la documentación",
+    "浏览文档",
+    "ドキュメントを閲覧",
+    "문서 둘러보기"
   ],
   "Search documentation": [
-    "Search documentation",
-    "Search documentation",
-    "Search documentation",
-    "Search documentation",
-    "Search documentation"
+    "Rechercher dans la documentation",
+    "Buscar en la documentación",
+    "搜索文档",
+    "ドキュメント内を検索",
+    "문서 검색"
   ],
   "Search docs": [
-    "Search docs",
-    "Search docs",
-    "Search docs",
-    "Search docs",
-    "Search docs"
+    "Rechercher dans les guides",
+    "Buscar en la documentación",
+    "搜索文档",
+    "ドキュメント検索",
+    "문서 검색"
   ],
   "No matches. Try a shorter search.": [
-    "No matches. Try a shorter search.",
-    "No matches. Try a shorter search.",
-    "No matches. Try a shorter search.",
-    "No matches. Try a shorter search.",
-    "No matches. Try a shorter search."
+    "Aucun résultat. Essayez une recherche plus courte.",
+    "No hay coincidencias. Prueba con una búsqueda más corta.",
+    "没有匹配项，请缩短搜索词。",
+    "一致するものがありません。検索語を短くしてください。",
+    "일치 항목이 없습니다. 검색어를 줄여 보세요."
   ],
   "Search could not load. Clear the field to browse the guides.": [
-    "Search could not load. Clear the field to browse the guides.",
-    "Search could not load. Clear the field to browse the guides.",
-    "Search could not load. Clear the field to browse the guides.",
-    "Search could not load. Clear the field to browse the guides.",
-    "Search could not load. Clear the field to browse the guides."
+    "Impossible de charger la recherche. Effacez le champ pour parcourir les guides.",
+    "No se ha podido cargar la búsqueda. Borra el contenido del campo para explorar las guías.",
+    "搜索结果无法加载。清空搜索框即可浏览指南。",
+    "検索データを読み込めませんでした。入力欄をクリアするとガイドを閲覧できます。",
+    "검색 기능을 로드하지 못했습니다. 검색창을 비워 가이드를 둘러보세요."
   ],
   "Docs": [
-    "Docs",
-    "Docs",
-    "Docs",
-    "Docs",
-    "Docs"
+    "Documentation",
+    "Documentación",
+    "文档",
+    "ドキュメント",
+    "문서"
   ],
   "Next": [
-    "Next",
-    "Next",
-    "Next",
-    "Next",
-    "Next"
+    "Suivant",
+    "Siguiente",
+    "下一页",
+    "次へ",
+    "다음"
   ],
   "On this page": [
-    "On this page",
-    "On this page",
-    "On this page",
-    "On this page",
-    "On this page"
+    "Sur cette page",
+    "En esta página",
+    "本页内容",
+    "このページの内容",
+    "이 페이지의 내용"
   ],
   "Go to top": [
-    "Go to top",
-    "Go to top",
-    "Go to top",
-    "Go to top",
-    "Go to top"
+    "Haut de page",
+    "Volver al principio",
+    "返回顶部",
+    "ページの先頭へ",
+    "맨 위로 이동"
   ],
   "View source": [
-    "View source",
-    "View source",
-    "View source",
-    "View source",
-    "View source"
+    "Voir la source",
+    "Ver el código fuente",
+    "查看源码",
+    "ソースを表示",
+    "원본 보기"
   ],
   "This page is available only in English.": [
-    "This page is available only in English.",
-    "This page is available only in English.",
-    "This page is available only in English.",
-    "This page is available only in English.",
-    "This page is available only in English."
+    "Cette page est disponible uniquement en anglais.",
+    "Esta página solo está disponible en inglés.",
+    "本页仅提供英文版。",
+    "このページは英語版のみご利用いただけます。",
+    "이 페이지는 영어로만 제공됩니다."
   ],
   "This translation may be out of date.": [
-    "This translation may be out of date.",
-    "This translation may be out of date.",
-    "This translation may be out of date.",
-    "This translation may be out of date.",
-    "This translation may be out of date."
+    "Cette traduction est peut-être obsolète.",
+    "Es posible que esta traducción esté desactualizada.",
+    "此译文可能已过时。",
+    "この翻訳は古くなっている可能性があります。",
+    "이 번역이 최신 내용과 일치하지 않을 수 있습니다."
   ],
   "GladTerm Docs": [
-    "GladTerm Docs",
-    "GladTerm Docs",
-    "GladTerm Docs",
-    "GladTerm Docs",
-    "GladTerm Docs"
+    "Documentation de GladTerm",
+    "Documentación de GladTerm",
+    "GladTerm文档",
+    "GladTermドキュメント",
+    "GladTerm 문서"
   ],
   "Start here": [
-    "Start here",
-    "Start here",
-    "Start here",
-    "Start here",
-    "Start here"
+    "Pour commencer",
+    "Primeros pasos",
+    "入门",
+    "はじめに",
+    "시작하기"
   ],
   "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.": [
-    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
-    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
-    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
-    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
-    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window."
+    "Installez GladTerm, ouvrez votre premier shell, scindez les volets et reconnectez-vous aux sessions en cours après avoir fermé la fenêtre de bureau.",
+    "Instala GladTerm, abre tu primera shell, divide paneles y vuelve a conectarte a sesiones que siguen en marcha después de cerrar la ventana del escritorio.",
+    "安装GladTerm，打开第一个Shell，分屏布局，并在关闭桌面窗口后重新连接仍在运行的会话。",
+    "GladTermをインストールし、最初のシェルを開き、ペインを分割します。デスクトップウィンドウを閉じた後も実行中のセッションに再接続できます。",
+    "GladTerm을 설치하고 첫 셸을 열어 창 영역을 분할하고, 데스크톱 창을 닫은 후 실행 중인 세션에 다시 연결하는 방법을 알아보세요."
   ],
   "Install and update": [
-    "Install and update",
-    "Install and update",
-    "Install and update",
-    "Install and update",
-    "Install and update"
+    "Installation et mise à jour",
+    "Instalación y actualización",
+    "安装与更新",
+    "インストールと更新",
+    "설치 및 업데이트"
   ],
   "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.": [
-    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
-    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
-    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
-    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
-    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings."
+    "Choisissez un paquet Linux x64 ou ARM64, vérifiez la provenance du paquet compilé, installez GladTerm et changez de version ou revenez en arrière sans perdre vos paramètres.",
+    "Elige un paquete para Linux x64 o ARM64, comprueba la procedencia de la compilación e instala GladTerm. Puedes cambiar de versión o volver a una anterior sin perder tus ajustes.",
+    "选择Linux x64 / ARM64软件包，验证构建来源，安装GladTerm，并在保留设置的情况下切换版本或回退。",
+    "Linuxのx64 / ARM64向けパッケージを選び、ビルドの来歴を確認してGladTermをインストールします。設定を失わずにバージョンを切り替えたり、以前のバージョンに戻したりできます。",
+    "Linux용 x64 / ARM64 패키지를 선택하고 빌드 출처를 검증한 다음 GladTerm을 설치하고 설정을 잃지 않고 버전을 변경하거나 이전 버전으로 되돌리는 방법을 알아보세요."
   ],
   "GladTerm on macOS": [
-    "GladTerm on macOS",
-    "GladTerm on macOS",
-    "GladTerm on macOS",
-    "GladTerm on macOS",
-    "GladTerm on macOS"
+    "GladTerm sous macOS",
+    "GladTerm en macOS",
+    "macOS上的GladTerm",
+    "macOS版GladTerm",
+    "macOS에서 GladTerm 사용하기"
   ],
   "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.": [
-    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
-    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
-    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
-    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
-    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing."
+    "Installez cette première préversion non signée pour macOS, ouvrez-la malgré l’avertissement de Gatekeeper et vérifiez ce qui a été testé et ce qui manque.",
+    "Instala la primera versión preliminar de GladTerm para macOS, sin firmar. Descubre cómo abrirla a pesar del aviso de Gatekeeper, qué se ha probado y qué falta.",
+    "安装未签名的macOS早期预览版，在Gatekeeper发出警告后仍可将其打开，并了解已测试的内容和目前的不足。",
+    "署名のない初期段階のmacOSプレビュー版をインストールし、Gatekeeperの警告が表示された場合の開き方を確認できます。テスト済みの機能と未対応の機能も確認できます。",
+    "macOS용 서명되지 않은 초기 프리뷰를 설치하고 Gatekeeper 경고가 표시되어도 앱을 열 수 있는 방법, 테스트한 사항과 아직 지원하지 않는 기능을 확인하세요."
   ],
   "GladTerm on Windows": [
-    "GladTerm on Windows",
-    "GladTerm on Windows",
-    "GladTerm on Windows",
-    "GladTerm on Windows",
-    "GladTerm on Windows"
+    "GladTerm sous Windows",
+    "GladTerm en Windows",
+    "Windows上的GladTerm",
+    "Windows版GladTerm",
+    "Windows용 GladTerm"
   ],
   "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.": [
-    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
-    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
-    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
-    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
-    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing."
+    "Installez la nouvelle préversion non signée pour Windows malgré l’avertissement de SmartScreen, mettez-la à jour pendant que des sessions sont en cours et vérifiez ce qui manque.",
+    "Instala la nueva versión preliminar sin firmar a pesar del aviso de SmartScreen. Consulta cómo actualizarla con sesiones en marcha y qué funciones faltan.",
+    "安装未签名的Windows新版预览版，了解如何在SmartScreen警告后继续安装、在会话仍运行时更新，以及目前尚缺哪些功能。",
+    "署名のない新しいWindowsプレビュー版をSmartScreenの警告が表示されてもインストールする方法と、セッションを実行したまま更新する方法、未対応の機能を確認できます。",
+    "SmartScreen 경고가 표시되는 서명되지 않은 Windows용 새 프리뷰를 설치하고, 실행 중인 세션을 유지하면서 업데이트하고 아직 지원하지 않는 기능을 확인하세요."
   ],
   "Preview notes": [
-    "Preview notes",
-    "Preview notes",
-    "Preview notes",
-    "Preview notes",
-    "Preview notes"
+    "Notes de préversion",
+    "Notas de la versión preliminar",
+    "预览版说明",
+    "プレビュー版リリースノート",
+    "프리뷰 안내"
   ],
   "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.": [
-    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
-    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
-    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
-    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
-    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading."
+    "Découvrez les nouveautés de la version actuelle de GladTerm, essayez les principaux modes d’utilisation du terminal et du chat, et consultez les limitations connues avant toute mise à jour.",
+    "Consulta las novedades de esta versión de GladTerm, prueba las principales tareas de la terminal y el chat y revisa las limitaciones conocidas antes de actualizar.",
+    "了解当前GladTerm版本的新内容，试用主要的终端与对话工作流程，并在升级前查看已知限制。",
+    "現在のGladTermリリースの新機能を確認し、端末とチャットの主な使い方を試すことができます。更新前に既知の制限事項を確認してください。",
+    "현재 GladTerm 릴리스의 새로운 기능을 확인하고 주요 터미널 및 채팅 작업 방식을 시험해 보세요. 업그레이드 전에 알려진 제한 사항을 검토하세요."
   ],
   "GladTerm Daily": [
     "GladTerm Daily",
@@ -168,507 +168,507 @@
     "GladTerm Daily"
   ],
   "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.": [
-    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
-    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
-    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
-    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
-    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds."
+    "Installez un profil GladTerm Daily distinct pour vos sessions Linux quotidiennes et gardez ses espaces de travail et ses paramètres séparés des versions de développement.",
+    "Instala un perfil independiente de GladTerm Daily para tus sesiones habituales en Linux. Sus espacios de trabajo y ajustes se mantienen separados de los de las versiones de desarrollo.",
+    "为Linux上的日常会话安装使用独立配置的GladTerm Daily，将工作区和设置与开发版分开。",
+    "日常的なLinuxセッションに使うため、独立したGladTerm Dailyプロファイルをインストールします。開発ビルドとは別にワークスペースや設定を管理できます。",
+    "일상적인 Linux 세션에 사용할 별도의 GladTerm Daily 프로필을 설치하고 작업 공간과 설정을 개발용 빌드와 분리하세요."
   ],
   "Moving from WezTerm to GladTerm": [
-    "Moving from WezTerm to GladTerm",
-    "Moving from WezTerm to GladTerm",
-    "Moving from WezTerm to GladTerm",
-    "Moving from WezTerm to GladTerm",
-    "Moving from WezTerm to GladTerm"
+    "Passer de WezTerm à GladTerm",
+    "Migrar de WezTerm a GladTerm",
+    "从WezTerm迁移到GladTerm",
+    "WezTermからGladTermへの移行",
+    "WezTerm에서 GladTerm으로 옮기기"
   ],
   "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.": [
-    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
-    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
-    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
-    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
-    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently."
+    "Transférez vos habitudes de travail de WezTerm à GladTerm en adaptant les scripts Lua, les raccourcis clavier, les événements de fenêtre et les commandes de la CLI. Découvrez les différences de fonctionnement.",
+    "Adapta tus scripts de Lua, atajos de teclado, eventos de ventana y comandos de la CLI para pasar de WezTerm a GladTerm. Consulta qué funciona de otra manera.",
+    "移植Lua脚本、快捷键绑定、窗口事件和CLI命令，将WezTerm的工作流程迁移到GladTerm。了解两者的行为差异。",
+    "Luaスクリプト、キー割り当て、ウィンドウイベント、CLIコマンドを移植して、WezTermの作業環境をGladTermに移行できます。動作の違いも確認してください。",
+    "Lua 스크립트, 키 바인딩, 창 이벤트 및 CLI 명령을 옮겨 WezTerm의 작업 방식을 GladTerm에서 사용해 보세요. 서로 다르게 작동하는 부분을 확인하세요."
   ],
   "Using GladTerm": [
-    "Using GladTerm",
-    "Using GladTerm",
-    "Using GladTerm",
-    "Using GladTerm",
-    "Using GladTerm"
+    "Utiliser GladTerm",
+    "Uso de GladTerm",
+    "使用GladTerm",
+    "GladTermの使い方",
+    "GladTerm 사용하기"
   ],
   "Terminal and keyboard": [
-    "Terminal and keyboard",
-    "Terminal and keyboard",
-    "Terminal and keyboard",
-    "Terminal and keyboard",
-    "Terminal and keyboard"
+    "Terminal et clavier",
+    "Terminal y teclado",
+    "终端和键盘",
+    "端末とキーボード",
+    "터미널 및 키보드"
   ],
   "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.": [
-    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
-    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
-    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
-    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
-    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat."
+    "Utilisez la palette de commandes, copiez et collez du texte, recherchez dans l’historique du terminal, saisissez du texte avec une méthode de saisie et passez au chat.",
+    "Usa la paleta de comandos, copia y pega texto, busca en el historial de la terminal, escribe con un método de entrada y cambia al chat.",
+    "使用命令面板、复制和粘贴文本、搜索终端滚动历史、用输入法输入文字，并切换到对话。",
+    "コマンドパレットの使用、テキストのコピーと貼り付け、端末のスクロール履歴の検索、入力メソッドによる文字入力、チャットへの切り替え方法を説明します。",
+    "명령 팔레트 사용, 텍스트 복사 및 붙여넣기, 터미널 스크롤 기록 검색, 입력법으로 텍스트 입력 및 채팅으로 전환하는 방법을 알아보세요."
   ],
   "Tabs, panes and workspaces": [
-    "Tabs, panes and workspaces",
-    "Tabs, panes and workspaces",
-    "Tabs, panes and workspaces",
-    "Tabs, panes and workspaces",
-    "Tabs, panes and workspaces"
+    "Onglets, volets et espaces de travail",
+    "Pestañas, paneles y espacios de trabajo",
+    "标签页、窗格与工作区",
+    "タブ、ペイン、ワークスペース",
+    "탭, 창 영역과 작업 공간"
   ],
   "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.": [
-    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
-    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
-    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
-    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
-    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells."
+    "Scindez et réunissez les onglets, épinglez des panneaux fixes d’outils, modifiez des fichiers et des images locales, examinez les modifications Git et restaurez un espace de travail GladTerm contenant des shells en cours d’exécution.",
+    "Divide y combina pestañas, fija paneles de herramientas, edita archivos e imágenes locales, revisa los cambios de Git y restaura un espacio de trabajo de GladTerm con las shells en marcha.",
+    "分屏和合并标签页，固定工具停靠栏，编辑本地文件和图片，查看Git更改，并恢复含有运行中Shell的GladTerm工作区。",
+    "タブの分割と結合、ツールのドックの固定、ローカルファイルと画像の編集、Gitの変更内容の確認、実行中のシェルを含むGladTermのワークスペースの復元を説明します。",
+    "탭을 분할하고 병합하고, 도구 도크를 고정하고, 로컬 파일 및 이미지를 편집하고, Git 변경 사항을 확인하고, 실행 중인 셸이 있는 GladTerm 작업 공간을 복원하세요."
   ],
   "File search indexes": [
-    "File search indexes",
-    "File search indexes",
-    "File search indexes",
-    "File search indexes",
-    "File search indexes"
+    "Index de recherche de fichiers",
+    "Índices de búsqueda de archivos",
+    "文件搜索索引",
+    "ファイル検索のインデックス",
+    "파일 검색 색인"
   ],
   "Build and delete local indexes for file names and contents. Learn how live searches check for changes.": [
-    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
-    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
-    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
-    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
-    "Build and delete local indexes for file names and contents. Learn how live searches check for changes."
+    "Créez et supprimez des index locaux de noms et de contenus de fichiers. Découvrez comment les recherches en direct tiennent compte des modifications.",
+    "Crea y elimina índices locales de nombres y contenidos de archivos. Descubre cómo se comprueba si hay cambios durante una búsqueda en tiempo real.",
+    "为文件名和内容建立本地索引并删除索引。了解实时搜索如何检查文件变化。",
+    "ファイル名と内容のローカルインデックスを作成・削除できます。リアルタイム検索で変更を確認する仕組みを説明します。",
+    "파일 이름과 내용의 로컬 색인을 만들고 삭제하세요. 실시간 검색이 변경 사항을 확인하는 방법을 알아보세요."
   ],
   "Edit large files": [
-    "Edit large files",
-    "Edit large files",
-    "Edit large files",
-    "Edit large files",
-    "Edit large files"
+    "Modifier les fichiers volumineux",
+    "Editar archivos grandes",
+    "编辑大型文本文件",
+    "大きなファイルの編集",
+    "대용량 파일 편집하기"
   ],
   "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.": [
-    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
-    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
-    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
-    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
-    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file."
+    "Parcourez un gros fichier UTF-8 par pages, modifiez une partie à la fois et enregistrez les modifications sans charger le fichier entier.",
+    "Recorre un archivo UTF-8 grande por páginas, edita una parte cada vez y guarda los cambios sin cargar el archivo entero.",
+    "分页浏览大型UTF-8文件，每次编辑一部分，并在不加载整个文件的情况下保存更改。",
+    "大きなUTF-8ファイル内をページ単位で移動し、部分ごとに編集します。ファイル全体を読み込まずに変更を保存できます。",
+    "대용량 UTF-8 파일을 페이지 단위로 탐색하고 한 번에 일부만 편집한 후 파일 전체를 로드하지 않고 변경 사항을 저장하세요."
   ],
   "Replace across files": [
-    "Replace across files",
-    "Replace across files",
-    "Replace across files",
-    "Replace across files",
-    "Replace across files"
+    "Remplacer dans plusieurs fichiers",
+    "Reemplazar texto en varios archivos",
+    "跨文件替换文字",
+    "複数のファイルのテキスト置換",
+    "여러 파일의 텍스트 바꾸기"
   ],
   "Preview text replacements, save changes and undo a batch in project search.": [
-    "Preview text replacements, save changes and undo a batch in project search.",
-    "Preview text replacements, save changes and undo a batch in project search.",
-    "Preview text replacements, save changes and undo a batch in project search.",
-    "Preview text replacements, save changes and undo a batch in project search.",
-    "Preview text replacements, save changes and undo a batch in project search."
+    "Prévisualisez les remplacements de texte, enregistrez les modifications et annulez un lot de remplacements dans la recherche de projet.",
+    "Previsualiza los reemplazos de texto, guarda los cambios y deshaz un lote desde la búsqueda del proyecto.",
+    "在项目搜索中预览文字替换，保存更改，并撤销整批替换。",
+    "プロジェクト検索でテキストの置換内容をプレビューし、変更を保存したり、一括置換を取り消したりできます。",
+    "프로젝트 검색에서 텍스트 바꾸기를 미리 보고 변경 사항을 저장하고 일괄 작업을 실행 취소하세요."
   ],
   "Git source control": [
-    "Git source control",
-    "Git source control",
-    "Git source control",
-    "Git source control",
-    "Git source control"
+    "Contrôle de version Git",
+    "Control de versiones con Git",
+    "Git源代码管理",
+    "Gitによるソース管理",
+    "Git 소스 제어"
   ],
   "Review local changes, stage or unstage individual files and commit the Git index.": [
-    "Review local changes, stage or unstage individual files and commit the Git index.",
-    "Review local changes, stage or unstage individual files and commit the Git index.",
-    "Review local changes, stage or unstage individual files and commit the Git index.",
-    "Review local changes, stage or unstage individual files and commit the Git index.",
-    "Review local changes, stage or unstage individual files and commit the Git index."
+    "Examinez les modifications locales, indexez ou désindexez des fichiers individuellement et créez un commit à partir de l’index Git.",
+    "Revisa los cambios locales, prepara archivos por separado o retíralos del área de preparación y crea un commit con el contenido del índice de Git.",
+    "检查本地更改，暂存或取消暂存单个文件，并提交Git索引中的更改。",
+    "ローカルの変更を確認し、個々のファイルをステージしたり、ステージから外したりして、Gitのインデックスをコミットします。",
+    "로컬 변경 사항을 검토하고 개별 파일을 스테이징하거나 스테이징 해제한 후 Git 인덱스를 커밋하세요."
   ],
   "Editing a draft": [
-    "Editing a draft",
-    "Editing a draft",
-    "Editing a draft",
-    "Editing a draft",
-    "Editing a draft"
+    "Modifier un brouillon",
+    "Editar un borrador",
+    "编辑草稿",
+    "下書きの編集",
+    "초안 편집하기"
   ],
   "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.": [
-    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
-    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
-    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
-    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
-    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal."
+    "Annulez un collage, rétablissez une modification, enregistrez un brouillon du chat et récupérez un texte antérieur sans l’envoyer au programme exécuté dans le terminal.",
+    "Deshaz un pegado, rehaz un cambio, guarda un borrador del chat y recupera texto anterior sin enviarlo al programa de la terminal.",
+    "撤销粘贴、重做编辑、保存对话草稿，并找回先前的文本，而不把它发送给终端中运行的程序。",
+    "貼り付けを取り消したり、変更をやり直したり、チャットの下書きを保存したりできます。端末で実行中のプログラムに送信することなく、以前のテキストを復元できます。",
+    "붙여넣기를 실행 취소하고 편집을 다시 실행하고 채팅 초안을 저장하고, 터미널에서 실행 중인 프로그램에 보내지 않고 이전 텍스트를 복구하세요."
   ],
   "Preferences": [
-    "Preferences",
-    "Preferences",
-    "Preferences",
-    "Preferences",
-    "Preferences"
+    "Préférences",
+    "Preferencias",
+    "偏好设置",
+    "設定",
+    "환경 설정"
   ],
   "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.": [
-    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
-    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
-    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
-    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
-    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux."
+    "Retrouvez les paramètres de GladTerm, modifiez le fichier settings.json, changez les raccourcis clavier et gérez la configuration propre à chaque utilisateur sous Linux.",
+    "Encuentra los ajustes de GladTerm, edita el archivo settings.json, cambia los atajos de teclado y gestiona la configuración de cada usuario en Linux.",
+    "查找GladTerm设置、编辑settings.json文件、修改键盘快捷键，并管理Linux上各用户自己的配置。",
+    "GladTermの設定の開き方、settings.jsonファイルの編集、キーボードショートカットの変更、Linuxのユーザー別設定の管理を説明します。",
+    "GladTerm의 설정을 찾고 settings.json 파일을 편집하고 키보드 단축키를 변경하고 Linux에서 사용자별 설정을 관리하세요."
   ],
   "Remote access": [
-    "Remote access",
-    "Remote access",
-    "Remote access",
-    "Remote access",
-    "Remote access"
+    "Accès à distance",
+    "Acceso remoto",
+    "远程访问",
+    "リモートアクセス",
+    "원격 접근"
   ],
   "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.": [
-    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
-    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
-    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
-    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
-    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone."
+    "Connectez un bureau Linux à un hôte GladTerm distant par SSH, cédez le contrôle d’un shell en cours ou vérifiez l’avancement d’une tâche depuis un téléphone.",
+    "Conecta un escritorio Linux con un host remoto de GladTerm por SSH, cede el control de una shell en marcha o consulta una tarea desde el móvil.",
+    "通过SSH将Linux桌面端连接到远程GladTerm主机，在设备间移交运行中的Shell，或从手机查看任务。",
+    "LinuxデスクトップからSSH経由でリモートのGladTermホストに接続し、実行中のシェルの操作権を引き渡したり、スマートフォンからタスクを確認したりできます。",
+    "SSH로 Linux 데스크톱을 원격 GladTerm 호스트에 연결하고 실행 중인 셸의 제어권을 넘기거나 휴대전화로 작업을 확인하세요."
   ],
   "Troubleshooting": [
-    "Troubleshooting",
-    "Troubleshooting",
-    "Troubleshooting",
-    "Troubleshooting",
-    "Troubleshooting"
+    "Dépannage",
+    "Solución de problemas",
+    "故障排查",
+    "トラブルシューティング",
+    "문제 해결"
   ],
   "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.": [
-    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
-    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
-    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
-    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
-    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm."
+    "Diagnostiquez les échecs au démarrage, les sessions introuvables, les problèmes de réaffichage de Bash après redimensionnement, les problèmes de saisie au clavier et d’affichage dans GladTerm.",
+    "Diagnostica fallos de inicio, sesiones que no aparecen, problemas de redibujado de Bash al cambiar el tamaño de la ventana y fallos de teclado o visualización en GladTerm.",
+    "诊断GladTerm的启动失败、会话丢失、调整大小后的Bash重绘异常、键盘输入及显示问题。",
+    "GladTermで起動に失敗した場合、セッションが見つからない場合、サイズ変更後のBashの再描画、キー入力、表示に問題がある場合の診断方法を説明します。",
+    "GladTerm에서 시작 오류, 누락된 세션, 크기 조정 후 Bash 화면 다시 그리기 문제, 키보드 입력 및 표시 문제를 진단하세요."
   ],
   "Customization": [
-    "Customization",
-    "Customization",
-    "Customization",
-    "Customization",
-    "Customization"
+    "Personnalisation",
+    "Personalización",
+    "自定义",
+    "カスタマイズ",
+    "사용자 지정"
   ],
   "Customize GladTerm on Linux": [
-    "Customize GladTerm on Linux",
-    "Customize GladTerm on Linux",
-    "Customize GladTerm on Linux",
-    "Customize GladTerm on Linux",
-    "Customize GladTerm on Linux"
+    "Personnaliser GladTerm sous Linux",
+    "Personalizar GladTerm en Linux",
+    "在Linux上自定义GladTerm",
+    "LinuxでGladTermをカスタマイズする",
+    "Linux에서 GladTerm 사용자 지정하기"
   ],
   "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.": [
-    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
-    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
-    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
-    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
-    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter."
+    "Essayez trois exemples concrets dans GladTerm. Créez par script une disposition à trois volets, construisez un panneau de commandes et lancez un adaptateur de chat.",
+    "Prueba tres ejemplos prácticos en GladTerm: crea con un script una disposición de tres paneles, monta un panel de comandos e inicia un adaptador de chat.",
+    "在GladTerm中试用三个操作示例：通过脚本建立三窗格布局，制作命令侧栏，以及启动对话适配器。",
+    "GladTermで3つの実践例を試してください。3ペインのレイアウトをスクリプトで作成し、コマンドパネルを構築して、チャットアダプターを起動します。",
+    "GladTerm에서 세 가지 실습 예제를 시험해 보세요. 스크립트로 창 영역 세 개의 레이아웃을 구성하고, 명령 패널을 만들고, 채팅 어댑터를 실행할 수 있습니다."
   ],
   "Appearance and themes": [
-    "Appearance and themes",
-    "Appearance and themes",
-    "Appearance and themes",
-    "Appearance and themes",
-    "Appearance and themes"
+    "Apparence et thèmes",
+    "Apariencia y temas",
+    "外观与主题",
+    "外観とテーマ",
+    "모양 및 테마"
   ],
   "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.": [
-    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
-    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
-    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
-    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
-    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms."
+    "Combinez les couleurs de la fenêtre, du terminal et de l’éditeur, échangez des thèmes avec d’autres applications, choisissez les icônes de fichiers et configurez les polices, les ligatures et les formes régionales des caractères CJK.",
+    "Combina los colores de la ventana, la terminal y el editor, intercambia temas con otras aplicaciones, elige iconos de archivos y configura fuentes, ligaduras y formas regionales de los caracteres CJK.",
+    "搭配窗口、终端和编辑器的配色，与其他应用交换主题，选择文件图标，并设置字体、连字和地区CJK字形。",
+    "ウィンドウ、端末、エディターの配色を組み合わせ、ほかのアプリとテーマをやり取りできます。ファイルアイコンを選び、フォント、合字、地域別のCJK字形を設定する方法も説明します。",
+    "창, 터미널 및 편집기의 색상을 조합하고 다른 앱과 테마를 주고받고 파일 아이콘을 선택한 후 글꼴, 합자 및 지역별 CJK 글자 모양을 설정하세요."
   ],
   "Interface languages": [
-    "Interface languages",
-    "Interface languages",
-    "Interface languages",
-    "Interface languages",
-    "Interface languages"
+    "Langues de l’interface",
+    "Idiomas de la interfaz",
+    "界面语言",
+    "インターフェースの言語",
+    "인터페이스 언어"
   ],
   "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.": [
-    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
-    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
-    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
-    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
-    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work."
+    "Trouvez une langue d’interface par son nom ou son code ISO dans GladTerm, et découvrez la détection de la langue du système et le fonctionnement des réglages régionaux des caractères CJK.",
+    "Busca un idioma de la interfaz por su nombre o código ISO. Descubre cómo GladTerm detecta el idioma del sistema y elige las formas regionales de los caracteres CJK.",
+    "通过名称或ISO代码在GladTerm中查找界面语言，了解系统语言检测和CJK地区设置的工作方式。",
+    "GladTermのインターフェース言語を名前やISOコードで検索できます。システム言語の検出方法と地域別のCJK設定の仕組みを説明します。",
+    "GladTerm의 인터페이스 언어를 이름 또는 ISO 코드로 찾아 선택하고 시스템 언어 감지와 지역별 CJK 설정의 작동 방식을 알아보세요."
   ],
   "Desktop actions": [
-    "Desktop actions",
-    "Desktop actions",
-    "Desktop actions",
-    "Desktop actions",
-    "Desktop actions"
+    "Actions du bureau",
+    "Acciones de escritorio",
+    "桌面操作",
+    "デスクトップのアクション",
+    "데스크톱 동작"
   ],
   "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.": [
-    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
-    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
-    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
-    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
-    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat."
+    "Consultez les identifiants d’actions GladTerm pour les raccourcis clavier et l’automatisation du bureau, notamment pour les volets, les sessions, l’éditeur et le chat.",
+    "Consulta los identificadores de las acciones de GladTerm para asignar atajos de teclado y automatizar el escritorio, incluidos los paneles, las sesiones, el editor y el chat.",
+    "查找用作快捷键绑定和桌面自动化的GladTerm操作ID，包括窗格、会话、编辑器和对话相关操作。",
+    "キー割り当てやデスクトップの自動化に使うGladTermのアクションIDを調べられます。ペイン、セッション、エディター、チャットなどを操作するアクションが含まれます。",
+    "창 영역, 세션, 편집기 및 채팅을 비롯하여 키 바인딩 및 데스크톱 자동화에 사용할 GladTerm 동작 ID를 찾아보세요."
   ],
   "Global PTY startup": [
-    "Global PTY startup",
-    "Global PTY startup",
-    "Global PTY startup",
-    "Global PTY startup",
-    "Global PTY startup"
+    "Démarrage global des PTY",
+    "Inicio global de PTY",
+    "全局PTY启动",
+    "PTY共通の起動設定",
+    "전역 PTY 시작 설정"
   ],
   "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.": [
-    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
-    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
-    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
-    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
-    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule."
+    "Personnalisez le lancement des nouvelles sessions de terminal sur l’hôte avec startup.lua ou un programme compilé. Consultez les exemples et découvrez comment contourner une règle de démarrage.",
+    "Personaliza cómo inicia el host las sesiones de terminal con startup.lua o un programa compilado. Consulta los ejemplos y aprende a omitir una regla de inicio.",
+    "使用startup.lua或编译好的程序自定义主机启动新终端会话的方式。查看示例，并了解如何跳过启动规则。",
+    "startup.luaまたはコンパイル済みプログラムで、ホストが新しい端末セッションを起動する方法をカスタマイズできます。サンプルと起動ルールを回避する方法も紹介します。",
+    "startup.lua 또는 컴파일된 프로그램을 사용하여 호스트가 새 터미널 세션을 실행하는 방식을 사용자 지정하세요. 예제와 시작 규칙을 우회하는 방법을 확인할 수 있습니다."
   ],
   "Chat and automation": [
-    "Chat and automation",
-    "Chat and automation",
-    "Chat and automation",
-    "Chat and automation",
-    "Chat and automation"
+    "Chat et automatisation",
+    "Chat y automatización",
+    "对话与自动化",
+    "チャットと自動化",
+    "채팅과 자동화"
   ],
   "Chat and agents": [
-    "Chat and agents",
-    "Chat and agents",
-    "Chat and agents",
-    "Chat and agents",
-    "Chat and agents"
+    "Chat et agents",
+    "Chat y agentes",
+    "对话与智能体",
+    "チャットとエージェント",
+    "채팅과 에이전트"
   ],
   "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.": [
-    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
-    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
-    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
-    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
-    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart."
+    "Exécutez Claude Code ou Codex dans un terminal, passez au chat, suivez leurs appels d’outils et leur état, recherchez dans les conversations et reprenez-les après un redémarrage.",
+    "Ejecuta Claude Code o Codex en una terminal, pasa al chat, sigue las llamadas a herramientas y su estado, busca conversaciones y retómalas tras reiniciar.",
+    "在终端运行Claude Code或Codex，切换到对话，跟踪工具调用及状态，搜索对话，并在重启后继续对话。",
+    "端末でClaude CodeやCodexを実行し、チャットへの切り替え、ツール呼び出しや状態の確認、会話の検索、再起動後の会話の継続ができます。",
+    "터미널에서 Claude Code 또는 Codex를 실행하고 채팅으로 전환하고 도구 호출과 상태를 확인하고 대화를 검색하고 재시작한 후에도 대화를 이어 가세요."
   ],
   "Launching other ACP agents": [
-    "Launching other ACP agents",
-    "Launching other ACP agents",
-    "Launching other ACP agents",
-    "Launching other ACP agents",
-    "Launching other ACP agents"
+    "Lancer d’autres agents ACP",
+    "Iniciar otros agentes ACP",
+    "启动其他ACP智能体",
+    "ほかのACPエージェントの起動",
+    "다른 ACP 에이전트 실행하기"
   ],
   "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.": [
-    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
-    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
-    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
-    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
-    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find."
+    "Lancez dans GladTerm une CLI utilisant Agent Client Protocol, configurez un lanceur ACP personnalisé et vérifiez quel exécutable est accessible à l’hôte.",
+    "Inicia en GladTerm una CLI compatible con Agent Client Protocol, configura un lanzador ACP personalizado y comprueba qué ejecutable encuentra el host.",
+    "在GladTerm中启动使用智能体客户端协议（ACP）的CLI，配置自定义ACP启动器，并检查主机能找到哪个可执行文件。",
+    "GladTermでAgent Client Protocol対応のCLIを起動し、独自のACPランチャーを設定します。ホストでどの実行ファイルを利用できるか確認できます。",
+    "GladTerm에서 ACP(Agent Client Protocol) CLI를 시작하고 사용자 지정 ACP 실행기를 구성하고 호스트에서 찾을 수 있는 실행 파일을 확인하세요."
   ],
   "CLI and Lua": [
-    "CLI and Lua",
-    "CLI and Lua",
-    "CLI and Lua",
-    "CLI and Lua",
-    "CLI and Lua"
+    "Ligne de commande et Lua",
+    "Línea de comandos y Lua",
+    "命令行与Lua",
+    "CLIとLua",
+    "CLI 및 Lua"
   ],
   "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.": [
-    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
-    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
-    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
-    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
-    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts."
+    "Contrôlez les fenêtres, les terminaux, les fichiers et les agents depuis un shell, un script ou un agent IA. Définissez ce que les agents peuvent faire et exécutez des scripts Lua de confiance.",
+    "Controla ventanas, terminales, archivos y agentes desde una shell, un script o un agente de IA. Define qué pueden hacer los agentes y ejecuta scripts de Lua de confianza.",
+    "通过Shell、脚本或AI智能体控制窗口、终端、文件和智能体。设置智能体可执行的操作，并运行可信Lua脚本。",
+    "シェル、スクリプト、AIエージェントからウィンドウ、端末、ファイル、エージェントを操作します。エージェントに許可する操作を設定し、信頼できるLuaスクリプトを実行できます。",
+    "셸, 스크립트 또는 AI 에이전트에서 창, 터미널, 파일 및 에이전트를 제어하세요. 에이전트가 수행할 수 있는 작업을 설정하고 신뢰할 수 있는 Lua 스크립트를 실행하세요."
   ],
   "Automating GladTerm": [
-    "Automating GladTerm",
-    "Automating GladTerm",
-    "Automating GladTerm",
-    "Automating GladTerm",
-    "Automating GladTerm"
+    "Automatiser GladTerm",
+    "Automatizar GladTerm",
+    "GladTerm自动化",
+    "GladTermの自動化",
+    "GladTerm 자동화"
   ],
   "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.": [
-    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
-    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
-    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
-    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
-    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions."
+    "Choisissez entre les commandes de la CLI, les actions de fenêtre, les événements Lua et les extensions Rust pour automatiser des projets, des dispositions et des sessions de terminal détachées.",
+    "Elige entre comandos de la CLI, acciones de ventana, eventos de Lua y complementos de Rust para automatizar proyectos, disposiciones y sesiones de terminal desvinculadas.",
+    "选择CLI命令、窗口操作、Lua事件或Rust插件，对项目、布局和分离的终端会话进行自动化操作。",
+    "CLIコマンド、ウィンドウアクション、Luaイベント、Rustプラグインから適切な手段を選んで、プロジェクト、レイアウト、デタッチされた端末セッションを自動化できます。",
+    "CLI 명령, 창 동작, Lua 이벤트 및 Rust 플러그인 중에서 프로젝트, 레이아웃 및 분리된 터미널 세션을 자동화하는 방법을 선택하세요."
   ],
   "Remote control": [
-    "Remote control",
-    "Remote control",
-    "Remote control",
-    "Remote control",
-    "Remote control"
+    "Contrôle à distance",
+    "Control remoto",
+    "远程控制",
+    "リモート操作",
+    "원격 제어"
   ],
   "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.": [
-    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
-    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
-    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
-    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
-    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input."
+    "Comparez l’appairage en réseau local, un Cloudflare Tunnel géré par vos soins et SSH. Redirigez un socket de contrôle, reconnectez-vous à un agent distant et cédez le contrôle de la saisie.",
+    "Compara el emparejamiento por LAN, un túnel de Cloudflare que administras tú y SSH. Reenvía un socket de control, vuelve a conectarte a un agente remoto y cede el control de la entrada.",
+    "比较LAN配对、自行管理的Cloudflare Tunnel和SSH。转发控制套接字、重新连接远程智能体，并移交输入控制权。",
+    "LANペアリング、ユーザー自身が管理するCloudflare Tunnel、SSHを比較します。制御ソケットの転送、リモートエージェントへの再接続、入力の操作権の引き渡し方法を説明します。",
+    "LAN 페어링, 사용자가 관리하는 Cloudflare Tunnel 및 SSH를 비교하세요. 제어 소켓을 전달하고 원격 에이전트에 다시 연결하고 입력 제어권을 넘기는 방법을 알아보세요."
   ],
   "GladTerm MCP server": [
-    "GladTerm MCP server",
-    "GladTerm MCP server",
-    "GladTerm MCP server",
-    "GladTerm MCP server",
-    "GladTerm MCP server"
+    "Serveur MCP de GladTerm",
+    "Servidor MCP de GladTerm",
+    "GladTerm MCP服务器",
+    "GladTermのMCPサーバー",
+    "GladTerm MCP 서버"
   ],
   "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.": [
-    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
-    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
-    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
-    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
-    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window."
+    "Connectez un client MCP pour examiner les fenêtres locales de GladTerm et lui permettre, si vous le souhaitez, de mettre au premier plan et de réorganiser les volets d’une seule fenêtre.",
+    "Conecta un cliente MCP para inspeccionar las ventanas locales de GladTerm. Si quieres, permítele cambiar el foco y reorganizar los paneles dentro de una sola ventana.",
+    "连接MCP客户端以查看本地GladTerm窗口，并可选择允许它在一个窗口内切换窗格焦点和调整窗格布局。",
+    "MCPクライアントを接続してローカルのGladTermのウィンドウを調べることができます。オプションで1つのウィンドウ内のペインへのフォーカス移動や再配置を許可できます。",
+    "MCP 클라이언트를 연결하여 로컬 GladTerm 창을 확인하고, 원하는 경우 한 창 안에서 창 영역을 재배치하거나 포커스를 변경하도록 허용하세요."
   ],
   "Extensions": [
     "Extensions",
-    "Extensions",
-    "Extensions",
-    "Extensions",
-    "Extensions"
+    "Extensiones",
+    "扩展",
+    "拡張機能",
+    "확장 기능"
   ],
   "Extension guide": [
-    "Extension guide",
-    "Extension guide",
-    "Extension guide",
-    "Extension guide",
-    "Extension guide"
+    "Guide des extensions",
+    "Guía de extensiones",
+    "扩展指南",
+    "拡張機能ガイド",
+    "확장 가이드"
   ],
   "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.": [
-    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
-    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
-    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
-    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
-    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use."
+    "Choisissez une interface d’extension, installez ou rétablissez des extensions, créez un panneau fixe et découvrez les données qu’une extension de GladTerm peut utiliser.",
+    "Elige una interfaz de extensión, instala y recupera complementos, crea una vista en un panel fijo y descubre a qué datos puede acceder una extensión de GladTerm.",
+    "选择扩展接口，安装和恢复插件，构建停靠视图，并了解GladTerm扩展可使用哪些数据。",
+    "拡張インターフェースの選択、プラグインのインストールと復旧、ドックビューの構築、GladTermの拡張機能が利用できるデータを説明します。",
+    "확장 인터페이스를 선택하고 플러그인을 설치 및 복구하고 도크 뷰를 만들고 GladTerm 확장 기능에서 어떤 데이터를 사용할 수 있는지 알아보세요."
   ],
   "PTY startup": [
-    "PTY startup",
-    "PTY startup",
-    "PTY startup",
-    "PTY startup",
-    "PTY startup"
+    "Démarrage du PTY",
+    "Inicio del PTY",
+    "PTY启动",
+    "PTYの起動",
+    "PTY 시작 설정"
   ],
   "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.": [
-    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
-    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
-    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
-    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
-    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs."
+    "Suivez la manière dont l’hôte sélectionne les règles de démarrage d’un nouveau PTY, modifie ses paramètres de lancement et traite les erreurs avant l’exécution du programme.",
+    "Descubre cómo el host elige las reglas de inicio de un nuevo PTY, modifica los parámetros de arranque y gestiona los errores antes de ejecutar el programa.",
+    "了解主机如何为新PTY选择启动规则、更改启动参数，以及如何在程序运行前处理错误。",
+    "新しいPTYの起動ルールをホストが選択し、起動パラメーターを変更して、プログラムの実行前にエラーを処理する流れを説明します。",
+    "호스트가 새 PTY의 시작 규칙을 선택하고 실행 매개변수를 변경하고 프로그램 실행 전에 오류를 처리하는 방식을 확인하세요."
   ],
   "Chat adapters and hooks": [
-    "Chat adapters and hooks",
-    "Chat adapters and hooks",
-    "Chat adapters and hooks",
-    "Chat adapters and hooks",
-    "Chat adapters and hooks"
+    "Adaptateurs et points d’entrée de chat",
+    "Adaptadores de chat y hooks",
+    "对话适配器和钩子",
+    "チャットアダプターとフック",
+    "채팅 어댑터와 훅"
   ],
   "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.": [
-    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
-    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
-    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
-    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
-    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions."
+    "Créez un premier adaptateur sans modèle, gérez les points d’entrée du chat et connectez des sessions gérées de Claude Code, Codex ou des sessions ACP en direct.",
+    "Crea tu primer adaptador sin usar un modelo, gestiona los hooks del chat y conecta sesiones gestionadas de Claude Code o Codex, o sesiones ACP en directo.",
+    "在不使用模型的情况下构建第一个适配器，处理对话钩子，并连接托管的Claude Code、Codex或实时ACP会话。",
+    "モデルを使わずに最初のアダプターを作成し、チャットフックを処理して、管理対象のClaude CodeやCodex、またはライブACPセッションに接続します。",
+    "모델 없이 첫 어댑터를 만들고 채팅 훅을 처리하고 관리형 Claude Code, Codex 또는 실시간 ACP 세션에 연결하세요."
   ],
   "Extend GladTerm": [
-    "Extend GladTerm",
-    "Extend GladTerm",
-    "Extend GladTerm",
-    "Extend GladTerm",
-    "Extend GladTerm"
+    "Étendre GladTerm",
+    "Ampliar GladTerm",
+    "扩展GladTerm",
+    "GladTermを拡張する",
+    "GladTerm 확장하기"
   ],
   "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.": [
-    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
-    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
-    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
-    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
-    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace."
+    "Créez une vue personnalisée dans un panneau fixe, ajoutez une action clavier ou reliez des points d’entrée Lua et des extensions Rust à un espace de travail GladTerm.",
+    "Crea una vista propia en un panel fijo, añade una acción de teclado o conecta hooks de Lua y complementos de Rust a un espacio de trabajo de GladTerm.",
+    "构建自定义停靠视图、添加键盘操作，或将Lua钩子和Rust插件接入GladTerm工作区。",
+    "独自のドックビューを作成する方法、キーボードアクションを追加する方法、LuaフックやRustプラグインをGladTermのワークスペースと連携させる方法を紹介します。",
+    "사용자 지정 도크 뷰를 만들고 키보드 동작을 추가하거나 Lua 훅과 Rust 플러그인을 GladTerm 작업 공간에 연결하세요."
   ],
   "Add GladTerm Chat to a program": [
-    "Add GladTerm Chat to a program",
-    "Add GladTerm Chat to a program",
-    "Add GladTerm Chat to a program",
-    "Add GladTerm Chat to a program",
-    "Add GladTerm Chat to a program"
+    "Ajouter le chat GladTerm à un programme",
+    "Añadir el chat de GladTerm a un programa",
+    "为程序添加GladTerm对话",
+    "プログラムにGladTermのチャットを追加する",
+    "프로그램에 GladTerm 채팅 추가하기"
   ],
   "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.": [
-    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
-    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
-    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
-    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
-    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view."
+    "Écrivez un adaptateur de chat en Lua pour une CLI qui fournit des événements structurés, et intégrez ses messages, outils et brouillons à la vue de conversation.",
+    "Escribe en Lua un adaptador de chat para una CLI con eventos estructurados y lleva sus mensajes, herramientas y borradores a la vista de conversación.",
+    "为提供结构化事件的CLI编写Lua对话适配器，将其消息、工具和草稿映射到对话视图中。",
+    "構造化イベントを提供するCLI向けにLuaのチャットアダプターを作成し、メッセージ、ツール、下書きを会話ビューに対応付けます。",
+    "구조화된 이벤트를 제공하는 CLI용 Lua 채팅 어댑터를 작성하고 메시지, 도구 및 초안을 대화 뷰에 매핑하세요."
   ],
   "Engineering notes": [
-    "Engineering notes",
-    "Engineering notes",
-    "Engineering notes",
-    "Engineering notes",
-    "Engineering notes"
+    "Notes techniques",
+    "Notas de ingeniería",
+    "工程笔记",
+    "技術ノート",
+    "기술 노트"
   ],
   "Architecture": [
     "Architecture",
-    "Architecture",
-    "Architecture",
-    "Architecture",
-    "Architecture"
+    "Arquitectura",
+    "架构",
+    "アーキテクチャ",
+    "아키텍처"
   ],
   "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.": [
-    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
-    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
-    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
-    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
-    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change."
+    "Découvrez comment le service d’arrière-plan, le bureau et la ligne de commande partagent les sessions de terminal, puis trouvez le code source de la partie que vous souhaitez modifier.",
+    "Descubre cómo el servicio en segundo plano, el escritorio y la línea de comandos comparten las sesiones de terminal. Localiza el código fuente de la parte que quieras modificar.",
+    "了解后台服务、桌面端和命令行如何共享终端会话，并找到你想修改的部分的源代码。",
+    "バックグラウンドサービス、デスクトップ、コマンドラインがどのように端末セッションを共有するかを説明します。変更したい部分のソースコードも確認できます。",
+    "백그라운드 서비스, 데스크톱 애플리케이션 및 명령줄이 터미널 세션을 공유하는 방식을 확인한 후 변경하려는 부분의 소스 코드를 찾으세요."
   ],
   "Check Chinese input on Linux": [
-    "Check Chinese input on Linux",
-    "Check Chinese input on Linux",
-    "Check Chinese input on Linux",
-    "Check Chinese input on Linux",
-    "Check Chinese input on Linux"
+    "Vérifier la saisie du chinois sous Linux",
+    "Comprobar la entrada de chino en Linux",
+    "在Linux上测试中文输入",
+    "Linuxでの中国語入力の確認",
+    "Linux에서 중국어 입력 확인하기"
   ],
   "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.": [
-    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
-    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
-    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
-    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
-    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland."
+    "Testez la composition de texte chinois et les changements de focus dans une compilation locale de GladTerm avec Fcitx sous X11 et Wayland natif.",
+    "Prueba la composición de texto chino y los cambios de foco en una compilación local de GladTerm con Fcitx, tanto en X11 como en Wayland nativo.",
+    "在本地GladTerm构建版中，使用Fcitx测试X11和原生Wayland下中文输入法的组字过程和焦点切换。",
+    "X11およびネイティブWayland環境のFcitxを使い、ローカルのGladTermビルドで中国語の未確定入力とフォーカスの変更をテストします。",
+    "로컬 GladTerm 빌드에서 X11 및 네이티브 Wayland의 Fcitx를 사용하여 중국어 조합 입력과 포커스 변경을 시험하세요."
   ],
   "Client design": [
-    "Client design",
-    "Client design",
-    "Client design",
-    "Client design",
-    "Client design"
+    "Conception du client",
+    "Diseño del cliente",
+    "客户端设计",
+    "クライアントの設計",
+    "클라이언트 설계"
   ],
   "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.": [
-    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
-    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
-    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
-    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
-    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm."
+    "Consultez la comparaison initiale des clients de bureau et les mesures de rendu, d’acheminement des entrées et de charge de travail du terminal dans GladTerm.",
+    "Consulta la comparación original de clientes de escritorio y las mediciones de renderizado, gestión de la entrada y cargas de trabajo de la terminal en GladTerm.",
+    "阅读最初的桌面客户端比较，以及GladTerm的渲染、输入路由和终端负载的测量结果。",
+    "GladTermの当初のデスクトップクライアントの比較と、描画、入力の振り分け、端末の処理負荷についての測定結果を紹介します。",
+    "GladTerm의 초기 데스크톱 클라이언트 비교와 렌더링, 입력 전달 및 터미널 작업 부하에 관한 측정 결과를 확인하세요."
   ],
   "Terminal engine": [
-    "Terminal engine",
-    "Terminal engine",
-    "Terminal engine",
-    "Terminal engine",
-    "Terminal engine"
+    "Moteur du terminal",
+    "Motor de la terminal",
+    "终端引擎",
+    "端末エンジン",
+    "터미널 엔진"
   ],
   "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.": [
-    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
-    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
-    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
-    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
-    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need."
+    "Comparez libghostty et Alacritty, les deux moteurs de terminal : comment les choisir, en quoi ils diffèrent et le temps et la mémoire dont ils ont besoin.",
+    "Compara libghostty y Alacritty: en qué se diferencian estos dos motores de terminal, cuánto tiempo y memoria necesitan y cómo elegir uno.",
+    "比较libghostty和Alacritty两种终端引擎：怎样选择、两者有何差异，以及各自的耗时和内存占用。",
+    "2つの端末エンジン、libghosttyとAlacrittyを比較します。選び方、動作の違い、必要な時間とメモリ量を説明します。",
+    "두 터미널 엔진 libghostty와 Alacritty를 비교하세요. 엔진 선택 방법, 차이점, 필요한 시간 및 메모리를 확인할 수 있습니다."
   ],
   "Early prototypes": [
-    "Early prototypes",
-    "Early prototypes",
-    "Early prototypes",
-    "Early prototypes",
-    "Early prototypes"
+    "Premiers prototypes",
+    "Primeros prototipos",
+    "早期原型",
+    "初期のプロトタイプ",
+    "초기 프로토타입"
   ],
   "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.": [
-    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
-    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
-    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
-    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
-    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service."
+    "Suivez les six phases du prototype original de GladTerm et les décisions qui ont façonné le bureau Linux et le service d’arrière-plan.",
+    "Recorre las seis fases del prototipo original de GladTerm y conoce las decisiones que dieron forma a la aplicación de escritorio para Linux y al servicio en segundo plano.",
+    "了解GladTerm最初原型的六个阶段，以及决定Linux桌面应用和后台服务设计的技术选择。",
+    "GladTermの当初のプロトタイプの6つの段階を振り返り、Linuxデスクトップとバックグラウンドサービスの設計を決めた選択を紹介します。",
+    "원래 GladTerm 프로토타입의 여섯 단계와 Linux 데스크톱 및 백그라운드 서비스의 설계에 영향을 준 선택을 살펴보세요."
   ],
   "Rust dependency licenses": [
-    "Rust dependency licenses",
-    "Rust dependency licenses",
-    "Rust dependency licenses",
-    "Rust dependency licenses",
-    "Rust dependency licenses"
+    "Licences des dépendances Rust",
+    "Licencias de las dependencias de Rust",
+    "Rust依赖项许可证",
+    "Rust依存ライブラリのライセンス",
+    "Rust 종속성 라이선스"
   ],
   "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.": [
-    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
-    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
-    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
-    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
-    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop."
+    "Retrouvez les paquets Rust utilisés par GladTerm, leurs versions, les liens vers leurs sources et les informations de licence pour l’application et le bureau.",
+    "Consulta los paquetes de Rust que usa GladTerm, sus versiones, los enlaces al código fuente y los datos de las licencias de la aplicación y del escritorio.",
+    "查找GladTerm应用和桌面端使用的Rust软件包、版本、源码链接和许可证信息。",
+    "GladTermで使用しているRustパッケージ、バージョン、ソースへのリンク、アプリとデスクトップのライセンス情報を確認できます。",
+    "GladTerm 애플리케이션 및 데스크톱에 사용된 Rust 패키지, 버전, 소스 링크 및 라이선스 정보를 확인하세요."
   ]
 }

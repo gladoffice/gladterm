@@ -1,0 +1,89 @@
+# Accès depuis un ordinateur ou un téléphone
+
+[Guide](README.md) · [Transfert de session](workspace.md#reattach-and-restore) · [Dépannage](troubleshooting.md)
+
+L’**hôte** exécute le service, le moteur du terminal, le shell et les programmes. L’**application de bureau** dessine la fenêtre et gère le presse-papiers, les méthodes de saisie, les adaptateurs de chat et les brouillons locaux. Les deux peuvent s’exécuter sur le même ordinateur. Pour un accès distant depuis l’application de bureau, utilisez la même version de GladTerm sur deux ordinateurs Linux de confiance. L’hôte peut fonctionner sans interface graphique.
+
+**Considérez le socket de contrôle comme un accès à votre shell.** Quiconque le détient peut lire les écrans, lancer des programmes et supprimer des sessions, même celles contrôlées par quelqu’un d’autre. Gardez le socket et tout point de terminaison de transfert dans des répertoires privés. Utilisez votre propre compte de confiance via SSH.
+
+## Se connecter depuis un ordinateur
+
+1. Sur l’hôte, exécutez `gladterm list`. S’il n’y a aucun service, `gladterm open --detach` démarre un shell sans ouvrir de fenêtre. Assurez-vous que l’hôte garde le service actif après votre déconnexion.
+2. Dans l’environnement de l’hôte qui a démarré le service, affichez le chemin de socket par défaut. Si vous avez démarré un service personnalisé, utilisez son chemin absolu réel.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
+   ```
+
+   Un [hôte macOS](../macos.md#where-files-are) utilise un autre répertoire.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
+   ```
+
+3. Sur l’ordinateur client, vérifiez l’identité de l’hôte avec une empreinte de confiance et configurez la connexion OpenSSH non interactive par clé. Utilisez un alias dans `~/.ssh/config` pour personnaliser les ports, les identités ou les hôtes de rebond. Le serveur doit autoriser le transfert de sockets Unix (StreamLocal).
+4. Appuyez sur **Ctrl+Shift+H** dans GladTerm. Saisissez l’alias SSH ou `user@host` et collez le chemin du socket de l’hôte. La proposition par défaut utilise votre identifiant utilisateur sur l’ordinateur local, qui peut être différent. Choisissez **Enregistrer et connecter**.
+5. Dans Sessions, sélectionnez une ligne et appuyez sur **Entrée** pour vous connecter ou sur **W** pour observer. **Nouveau shell** démarre un programme sur cet hôte. Les sessions déjà contrôlées s’ouvrent en lecture seule.
+
+Les onglets locaux et distants peuvent partager une fenêtre. Vérifiez la destination SSH dans le titre de l’onglet avant de saisir du texte. **Ctrl+Shift+T** ouvre un shell sur l’hôte actif. **Ctrl+Shift+O** répertorie les sessions de cet hôte. Pour revenir, ouvrez Hôtes et choisissez **Sessions** à côté de **Cet ordinateur** ou de **Socket de démarrage**.
+
+- En mode observation, le contrôleur fixe la taille de grille et la position de défilement. Vous pouvez copier du texte. Demandez au contrôleur de choisir **Libérer**, puis sélectionnez **Contrôler**. Un changement de contrôleur peut redimensionner et redessiner une TUI. Un onglet d’observation ne modifie pas les autres sessions ni les nouveaux shells.
+- Les shells utilisent les chemins de l’hôte. Fichiers, l’éditeur, Git et l’historique des brouillons locaux restent sur l’ordinateur client. Pour travailler avec des fichiers distants, [montez un projet sur l’ordinateur client](#open-a-mounted-remote-folder). Pour le [chat structuré](../remote.md#pick-up-a-running-claude-code-or-codex-session), démarrez une session Claude Code ou Codex gérée sur l’hôte et utilisez le sélecteur d’hôtes de l’application de bureau.
+- Une fenêtre partage sa connexion SSH entre les onglets qui utilisent cette destination. Détacher le dernier onglet libère le tunnel. Après une coupure, utilisez **F5** ou **Reconnecter** dans le volet déconnecté. Examinez l’écran avant de reprendre. Les saisies mises en file d’attente ne sont jamais rejouées.
+- `hosts.json` dans le [répertoire de configuration de l’application de bureau](configuration.md) stocke les destinations et chemins de sockets. OpenSSH gère les clés et la confiance. **Oublier** retire le profil et laisse les connexions actives tourner. Détachez les onglets de cet hôte avant de changer son socket.
+
+## Ouvrir un dossier distant monté
+
+Fichiers peut ouvrir un montage **SSHFS** existant ou un dossier **GVfs SFTP** exposé sous forme de chemin Linux. Votre environnement de bureau gère l’authentification et l’accès. Ouvrir seulement un terminal distant n’accorde aucun accès aux fichiers via Fichiers. L’ordinateur distant doit disposer d’un serveur SFTP et peut fonctionner sans GladTerm.
+
+1. Dans Fichiers de GNOME, connectez-vous à `sftp://myhost/` et ouvrez votre projet. Ou, si SSHFS est installé, montez un projet de confiance dans un dossier local vide. Remplacez l’alias et le chemin distant. Cet exemple démarre en lecture seule.
+
+   ```bash
+   mkdir "$HOME/work-project"
+   sshfs -o ro myhost:/srv/project "$HOME/work-project"
+   ```
+
+2. Dans GladTerm, ouvrez **Fichiers** avec **Ctrl+Shift+B**. Cliquez sur le chemin et choisissez un emplacement sous **Dossiers distants montés**. GladTerm répertorie les montages actuels lorsque vous ouvrez le menu. Si le dossier manque, saisissez son chemin de montage local. Le dossier reste fixe quand vous changez de terminal.
+3. Appuyez sur **Ctrl+Alt+F** pour [rechercher dans le projet](workspace.md#search-a-project). Vérifiez le dossier, notamment si plusieurs volets Fichiers sont ouverts. Appuyez sur **Alt+1** pour limiter la recherche aux noms. Appuyez sur **Entrée** sur un résultat pour l’ouvrir. Commencez à l’intérieur du montage, car une recherche dans son dossier parent ignore les autres systèmes de fichiers.
+4. Sélectionnez un fichier pour l’ouvrir dans l’éditeur. Pour enregistrer des modifications, montez avec des droits d’écriture (omettez `-o ro` lors du montage). Le compte et le système de fichiers doivent permettre un remplacement sûr, notamment la création d’un fichier temporaire et son renommage. Si l’enregistrement échoue, gardez le brouillon ouvert et copiez vos modifications avant de vous déconnecter.
+5. Enregistrez vos modifications, placez Fichiers dans un dossier local et fermez les documents du montage. Éjectez l’emplacement dans Fichiers de GNOME ou démontez l’exemple SSHFS sur l’ordinateur client.
+
+   ```bash
+   fusermount3 -u "$HOME/work-project"
+   ```
+
+La recherche de contenu lit les fichiers via le montage. Restreignez le dossier et utilisez un motif de noms de fichiers pour réduire les transferts. De nombreux petits fichiers peuvent être particulièrement lents sur des connexions à forte latence. Un [index de noms de fichiers](index.md) peut accélérer les recherches répétées de noms, mais ne met pas le contenu des fichiers en cache.
+
+Si un autre programme ajoute un fichier sur le serveur, le montage peut encore afficher le contenu précédent du dossier. Laissez le cache s’actualiser et appuyez sur **F5** dans la recherche de projet.
+
+## Utiliser une configuration SSH existante depuis le shell
+
+Sur l’ordinateur client, remplacez les valeurs par le véritable socket de l’hôte et l’alias SSH. Laissez cette commande tourner.
+
+```bash
+local_dir=$(mktemp -d)
+printf '%s\n' "$local_dir/host"
+remote=/run/user/1000/gladterm-1000/control
+ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
+```
+
+Dans un deuxième terminal de l’ordinateur client, attribuez à `sock` le chemin **local** affiché. Vérifiez la connexion avec `list`. La dernière commande rouvre la dernière fenêtre de ce service ou démarre un shell sur l’hôte. Utilisez `attach ID` pour vous connecter à une session précise. Si vous utilisez `open --cd`, indiquez un répertoire absolu de l’hôte.
+
+```bash
+sock=/tmp/REPLACE_WITH_PRINTED_DIRECTORY/host
+gladterm --socket "$sock" list
+gladterm --socket "$sock"
+```
+
+Un `--socket` explicite ne démarre jamais un service de remplacement. Une fois terminé, arrêtez le processus de transfert. Voir le [guide SSH](../remote.md) pour plus de détails.
+
+## Consulter une session sur un téléphone
+
+Les applications complémentaires [Android](../../mobile/README.md) et [iOS](../../mobile/ios/README.md) suivent la langue de l’appareil. Les étapes ci-dessous utilisent les commandes en anglais. Utilisez un hôte accessible par votre réseau local ou votre VPN avec une connexion OpenSSH par clé publique, une clé d’hôte Ed25519 et le lanceur `~/.local/bin/gladterm` installé. Vérifiez que `gladterm --help` répertorie `mobile`.
+
+1. Sur le téléphone, ouvrez **Device public key** (clé publique de l’appareil). Choisissez **Read only** (lecture seule) ou **Allow control** (autoriser le contrôle), puis **Copy authorization line** (copier la ligne d’autorisation).
+2. Ajoutez cette **ligne entière**, restrictions et commande imposée comprises, au fichier `~/.ssh/authorized_keys` de l’utilisateur de l’hôte. Conservez les autres clés. Une clé seule peut donner un accès SSH normal. Pour changer les droits, remplacez la ligne précédente de cette clé. Gardez la clé privée sur le téléphone.
+3. Choisissez **Add host** (ajouter un hôte), saisissez l’adresse, l’utilisateur et le port puis touchez **Check fingerprint** (vérifier l’empreinte). Sur un terminal de confiance de l’hôte, exécutez `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Comparez l’empreinte SHA256 complète. Seulement si elle correspond, touchez **Confirm and connect** (confirmer et connecter).
+4. Sélectionnez une session pour observer sa zone actuellement visible en texte brut. Faites glisser pour vous déplacer et maintenez le doigt appuyé pour copier. Pour une clé autorisant le contrôle, libérez d’abord le contrôle sur l’ordinateur puis touchez **Take control** (contrôler). Utilisez les touches fléchées ou **Tab** pour vous déplacer dans un menu. Envoyez du texte, vérifiez l’écran et utilisez le bouton séparé **Enter** (Entrée) si nécessaire. Certains programmes agissent sur les frappes individuelles. Touchez **Release** (libérer) pour rendre le contrôle.
+
+L’accès en lecture seule couvre toutes les sessions GladTerm de ce compte, y compris le texte visible éventuellement sensible. Le contrôle permet d’exécuter des commandes via un shell existant. Le téléphone ne peut pas créer ou supprimer des sessions, redimensionner le terminal, ouvrir le chat ni recevoir des notifications en arrière-plan. Le passage en arrière-plan déconnecte l’application et efface le texte non envoyé. Après reconnexion, inspectez l’écran avant tout nouvel envoi. En cas de perte du téléphone, révoquez sa clé sur chaque hôte et terminez ses connexions SSH actives.

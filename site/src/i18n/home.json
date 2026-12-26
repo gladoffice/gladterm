@@ -1,17 +1,17 @@
 {
   "{system} with Nix": [
-    "{system} with Nix",
-    "{system} with Nix",
-    "{system} with Nix",
-    "{system} with Nix",
-    "{system} with Nix"
+    "{system} avec Nix",
+    "{system} con Nix",
+    "{system}（使用Nix）",
+    "{system}（Nix使用）",
+    "Nix를 사용하는 {system}"
   ],
   "On macOS and Windows, choose a package from the table.": [
-    "On macOS and Windows, choose a package from the table.",
-    "On macOS and Windows, choose a package from the table.",
-    "On macOS and Windows, choose a package from the table.",
-    "On macOS and Windows, choose a package from the table.",
-    "On macOS and Windows, choose a package from the table."
+    "Sous macOS et Windows, choisissez un paquet dans le tableau.",
+    "En macOS y Windows, elige un paquete de la tabla.",
+    "在macOS和Windows上，请从表中选择合适的软件包。",
+    "macOSとWindowsでは、表からパッケージを選んでください。",
+    "macOS와 Windows에서는 표에서 패키지를 선택하세요."
   ],
   "Customizable terminal": [
     "Terminal personnalisable",
@@ -28,11 +28,11 @@
     "맞춤형 터미널"
   ],
   "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.": [
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents."
+    "GladTerm est un terminal accéléré par GPU et programmable en Lua pour Linux, macOS et Windows, avec un explorateur de fichiers et un éditeur complets. Conçu pour les shells et les agents IA.",
+    "GladTerm es una terminal para Linux, macOS y Windows acelerada por GPU y programable mediante scripts de Lua, con un explorador de archivos y un editor completos. Está pensada para shells y agentes de IA.",
+    "GladTerm是一款适用于Linux、macOS和Windows的终端应用，支持GPU加速和Lua脚本，并配有功能完善的文件浏览器和编辑器。专为Shell和AI智能体打造。",
+    "GladTermはLinux、macOS、Windows向けのGPUアクセラレーションとLuaスクリプトに対応した端末アプリです。本格的なファイルエクスプローラーとエディターを備え、シェルとAIエージェントのために設計されています。",
+    "GladTerm은 GPU로 가속하고 Lua 스크립트로 제어할 수 있는 Linux, macOS, Windows용 터미널로, 모든 기능을 갖춘 파일 탐색기와 편집기를 제공합니다. 셸과 AI 에이전트를 위해 설계되었습니다."
   ],
   "GladTerm’s square-faced robot with a red smile": [
     "Le robot de GladTerm au visage carré et au sourire rouge",
@@ -219,17 +219,17 @@
     "모든 가이드"
   ],
   "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents": [
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents"
+    "Accéléré par GPU, programmable en Lua, avec un explorateur de fichiers et un éditeur complets. Conçu pour les shells et les agents IA",
+    "Acelerada por GPU y programable mediante scripts de Lua, con un explorador de archivos y un editor completos. Pensada para shells y agentes de IA",
+    "支持GPU加速和Lua脚本，配有功能完善的文件浏览器和编辑器。专为Shell和AI智能体打造",
+    "GPUアクセラレーションとLuaスクリプトに対応し、本格的なファイルエクスプローラーとエディターを搭載。シェルとAIエージェントのための端末",
+    "GPU 가속, Lua 스크립트 제어, 모든 기능을 갖춘 파일 탐색기와 편집기까지 갖춘 셸 및 AI 에이전트용 터미널"
   ],
   "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
-    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
-    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
-    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
-    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
-    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session."
+    "La version actuelle est la v{version}. Elle propose des paquets pour Linux x64 et ARM64, macOS 11 ou ultérieur et Windows 11 x64 et ARM64. Choisissez un paquet sur la page de publication. Installez séparément les CLI des agents. Claude Code, Codex, OpenCode et, sous Linux, Antigravity peuvent utiliser la même session en cours dans le terminal et le chat. Un lancement ACP peut ouvrir une session distincte.",
+    "La versión actual es la v{version}. Hay paquetes para Linux en x64 y ARM64, macOS 11 o posterior y Windows 11 en x64 y ARM64. Elige un paquete en la página de versiones. Instala por separado las CLI de los agentes. Claude Code, Codex y OpenCode, y también Antigravity en Linux, pueden usar la misma sesión en marcha en Terminal y Chat. Al iniciar un agente por ACP, se puede abrir una sesión independiente.",
+    "当前版本为v{version}，提供Linux x64和ARM64、macOS 11及以上版本、Windows 11 x64和ARM64的软件包。请从发布页面选择一个软件包。智能体CLI需单独安装。Claude Code、Codex、OpenCode，以及Linux上的Antigravity，可以在终端与对话中使用同一个运行中的会话。通过ACP启动可以打开一个独立的会话。",
+    "現在のリリースはv{version}です。Linux（x64、ARM64）、macOS 11以降、Windows 11（x64、ARM64）用のパッケージがあります。リリースページから1つ選んでください。エージェントのCLIは別途インストールしてください。Claude Code、Codex、OpenCode、そしてLinux上のAntigravityでは、端末とチャットで同じ実行中のセッションを利用できます。ACPから起動すると別のセッションを開くことができます。",
+    "현재 릴리스는 v{version}입니다. Linux용 x64 및 ARM64, macOS 11 이상, Windows 11용 x64 및 ARM64 패키지를 제공합니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code, Codex, OpenCode 및 Linux의 Antigravity는 실행 중인 동일 세션을 터미널과 채팅에서 함께 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
   ]
 }

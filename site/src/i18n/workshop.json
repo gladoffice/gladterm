@@ -211,11 +211,11 @@
     "같은 자리에서 변경 사항 검토"
   ],
   "Compare Git revisions, stage files and commit without leaving the window.": [
-    "Compare Git revisions, stage files and commit without leaving the window.",
-    "Compare Git revisions, stage files and commit without leaving the window.",
-    "Compare Git revisions, stage files and commit without leaving the window.",
-    "Compare Git revisions, stage files and commit without leaving the window.",
-    "Compare Git revisions, stage files and commit without leaving the window."
+    "Comparez les révisions Git, indexez des fichiers et créez un commit sans quitter la fenêtre.",
+    "Compara revisiones de Git, prepara archivos y crea un commit sin salir de la ventana.",
+    "在同一窗口中比较Git版本、暂存文件并提交更改。",
+    "ウィンドウから離れずにGitのリビジョンを比較し、ファイルをステージしてコミットできます。",
+    "창을 벗어나지 않고 Git 리비전을 비교하고 파일을 스테이징하고 커밋하세요."
   ],
   "Reconnect over SSH": [
     "Se reconnecter en SSH",
@@ -325,101 +325,101 @@
     "벤치마크 보기"
   ],
   "Preview more file types": [
-    "Preview more file types",
-    "Preview more file types",
-    "Preview more file types",
-    "Preview more file types",
-    "Preview more file types"
+    "Prévisualiser davantage de types de fichiers",
+    "Vista previa de más tipos de archivo",
+    "预览更多文件类型",
+    "さらに多くのファイル形式のプレビュー",
+    "더 많은 파일 형식 미리 보기"
   ],
   "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.": [
-    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
-    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
-    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
-    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
-    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice."
+    "Ouvrez aussi des photos HEIC, des polices, des sons et des documents Office. Les PDF nécessitent Poppler, les documents Office nécessitent LibreOffice.",
+    "Abre también fotos HEIC, fuentes, archivos de audio y documentos de Office. Para ver PDF necesitas Poppler; para archivos de Office, LibreOffice.",
+    "还可以打开HEIC照片、字体、音频和Office文件。PDF需要Poppler，Office文件需要LibreOffice。",
+    "HEIC画像、フォント、音声、Officeファイルも開けます。PDFにはPoppler、OfficeファイルにはLibreOfficeが必要です。",
+    "HEIC 사진, 글꼴, 사운드 및 Office 파일도 열 수 있습니다. PDF에는 Poppler, Office 파일에는 LibreOffice가 필요합니다."
   ],
   "Unpack, compress and inspect": [
-    "Unpack, compress and inspect",
-    "Unpack, compress and inspect",
-    "Unpack, compress and inspect",
-    "Unpack, compress and inspect",
-    "Unpack, compress and inspect"
+    "Décompresser, compresser et examiner",
+    "Descomprimir, comprimir e inspeccionar",
+    "解压、压缩与查看属性",
+    "展開、圧縮、詳細情報の確認",
+    "압축 풀기, 압축 및 검사"
   ],
   "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.": [
-    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
-    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
-    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
-    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
-    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums."
+    "Extrayez des fichiers ZIP, 7z, RAR et TAR ou créez une archive. Propriétés affiche les données Exif, les informations sur les médias et les sommes de contrôle.",
+    "Extrae archivos ZIP, 7z, RAR y TAR o crea un archivo comprimido. En Propiedades puedes ver los datos Exif, la información multimedia y las sumas de verificación.",
+    "解压ZIP、7z、RAR和TAR文件，或创建压缩包。属性中会显示Exif数据、媒体详细信息及校验和。",
+    "ZIP、7z、RAR、TAR形式のファイルの展開やアーカイブの作成ができます。プロパティにはExifデータ、メディアの詳細、チェックサムが表示されます。",
+    "ZIP, 7z, RAR 및 TAR 파일의 압축을 풀거나 압축 파일을 만드세요. 속성에서는 Exif 데이터, 미디어 세부 정보 및 체크섬을 확인할 수 있습니다."
   ],
   "Annotate pictures": [
-    "Annotate pictures",
-    "Annotate pictures",
-    "Annotate pictures",
-    "Annotate pictures",
-    "Annotate pictures"
+    "Annoter des images",
+    "Anotar imágenes",
+    "给图片添加标注",
+    "画像に注釈を付ける",
+    "이미지에 주석 달기"
   ],
   "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.": [
-    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
-    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
-    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
-    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
-    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text."
+    "Recadrez, redimensionnez et faites pivoter une image ou une nouvelle capture d’écran. Dessinez dessus et ajoutez du texte.",
+    "Recorta, redimensiona y gira una imagen o una captura recién hecha. Dibuja sobre ella y añade texto.",
+    "裁剪、调整大小及旋转图片或刚截取的屏幕截图。还可以在图片上绘制并添加文字。",
+    "画像や新しいスクリーンショットの切り抜き、サイズ変更、回転ができます。その画像に描画したりテキストを追加したりすることもできます。",
+    "이미지나 새 스크린숏을 자르고 크기를 조정하고 회전하세요. 이미지 위에 그림을 그리고 텍스트를 추가할 수도 있습니다."
   ],
   "See which agent needs you": [
-    "See which agent needs you",
-    "See which agent needs you",
-    "See which agent needs you",
-    "See which agent needs you",
-    "See which agent needs you"
+    "Voir quel agent a besoin de vous",
+    "Consulta qué agente te necesita",
+    "查看哪些智能体需要你关注",
+    "どのエージェントが対応を求めているか確認",
+    "내 확인이 필요한 에이전트 보기"
   ],
   "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.": [
-    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
-    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
-    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
-    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
-    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you."
+    "La cloche répertorie les agents qui demandent votre approbation ou qui ont terminé. Lorsque vous utilisez un autre programme, une notification du bureau vous en informe.",
+    "La campana muestra los agentes que piden aprobación o han terminado. Si estás usando otro programa, recibirás una notificación en el escritorio.",
+    "铃铛图标会列出请求审批或已完成任务的智能体。即使在使用其他程序时，你也会收到桌面通知。",
+    "ベルの一覧には承認を求めているエージェントや処理を完了したエージェントが表示されます。ほかのプログラムを使っている間は、デスクトップ通知でお知らせします。",
+    "알림 벨에서 승인을 요청했거나 작업을 마친 에이전트를 확인할 수 있습니다. 다른 프로그램을 사용하는 동안에도 데스크톱 알림으로 알려 줍니다."
   ],
   "Control it with commands": [
-    "Control it with commands",
-    "Control it with commands",
-    "Control it with commands",
-    "Control it with commands",
-    "Control it with commands"
+    "Piloter GladTerm avec des commandes",
+    "Controlar GladTerm con comandos",
+    "使用命令控制",
+    "コマンドによる操作",
+    "명령으로 제어하기"
   ],
   "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.": [
-    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
-    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
-    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
-    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
-    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands."
+    "Ouvrez des onglets, scindez des volets et lisez la sortie des terminaux depuis un script. GladTerm vous demande la permission avant qu’un agent utilise la plupart des commandes.",
+    "Abre pestañas, divide paneles y lee el contenido de las terminales desde un script. GladTerm te pide permiso antes de que un agente use la mayoría de los comandos.",
+    "通过脚本打开标签页、分屏并读取终端。智能体使用大多数命令前，GladTerm会询问你。",
+    "スクリプトからタブを開いたり、ペインを分割したり、端末の内容を読み取ったりできます。ほとんどのコマンドについて、エージェントが実行する前にGladTermは確認を求めます。",
+    "스크립트로 탭을 열고 창 영역을 분할하고 터미널을 읽으세요. 에이전트가 대부분의 명령을 사용하기 전에 GladTerm에서 승인을 요청합니다."
   ],
   "Choose the terminal engine": [
-    "Choose the terminal engine",
-    "Choose the terminal engine",
-    "Choose the terminal engine",
-    "Choose the terminal engine",
-    "Choose the terminal engine"
+    "Choisir le moteur du terminal",
+    "Elegir el motor de la terminal",
+    "选择终端引擎",
+    "端末エンジンの選択",
+    "터미널 엔진 선택하기"
   ],
   "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.": [
-    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
-    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
-    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
-    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
-    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings."
+    "Les nouvelles sessions utilisent libghostty. Si un programme s’affiche mal, choisissez Alacritty dans les paramètres.",
+    "Las sesiones nuevas usan libghostty. Si un programa no se ve bien, elige Alacritty en Ajustes.",
+    "新会话使用libghostty。如果程序显示异常，请在设置中选择Alacritty。",
+    "新しいセッションにはlibghosttyが使われます。プログラムの表示に問題がある場合は、設定でAlacrittyを選んでください。",
+    "새 세션은 libghostty를 사용합니다. 프로그램 표시가 이상하다면 설정에서 Alacritty를 선택하세요."
   ],
   "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.": [
-    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
-    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
-    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
-    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
-    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter."
+    "Choisissez les agents affichés dans le menu + et leurs options de démarrage. Ajoutez une commande ACP ou un adaptateur de chat.",
+    "Elige qué agentes aparecen en el menú + y con qué opciones. Añade un comando ACP o un adaptador de chat.",
+    "选择“+”菜单中显示哪些智能体及其启动选项。添加ACP命令或对话适配器。",
+    "+メニューに表示するエージェントと、それぞれのオプションを選べます。ACPコマンドやチャットアダプターも追加できます。",
+    "+ 메뉴에 표시할 에이전트와 사용할 옵션을 선택하세요. ACP 명령 또는 채팅 어댑터를 추가할 수 있습니다."
   ],
   "Import themes from VS Code, Zed, iTerm2, Ghostty and other apps, or export yours. Use Material or other icons for your files.": [
-    "Importez les thèmes de VS Code, Zed, iTerm2, Ghostty et d’autres applications, ou exportez les vôtres. Choisissez les icônes Material, Catppuccin, Symbols ou Seti pour vos fichiers.",
-    "Importa temas de VS Code, Zed, iTerm2, Ghostty y otras aplicaciones, o exporta los tuyos. Elige los iconos Material, Catppuccin, Symbols o Seti para tus archivos.",
-    "可以导入VS Code、Zed、iTerm2、Ghostty等软件的主题，也能导出自己的主题。文件图标有Material、Catppuccin、Symbols和Seti可选。",
-    "VS Code、Zed、iTerm2、Ghosttyなどのテーマをインポートでき、自分のテーマもエクスポートできます。ファイルアイコンはMaterial、Catppuccin、Symbols、Setiから選べます。",
-    "VS Code, Zed, iTerm2, Ghostty 등의 테마를 가져오거나 직접 만든 테마를 내보낼 수 있습니다. 파일 아이콘은 Material, Catppuccin, Symbols, Seti 중에서 고르세요."
+    "Importez des thèmes de VS Code, Zed, iTerm2, Ghostty et d’autres applications, ou exportez les vôtres. Choisissez Material ou d’autres icônes pour vos fichiers.",
+    "Importa temas de VS Code, Zed, iTerm2, Ghostty y otras aplicaciones o exporta los tuyos. Para tus archivos, usa iconos Material o los de otro tema.",
+    "可以导入VS Code、Zed、iTerm2、Ghostty等应用的主题，也能导出自己的主题。为文件选择Material或其他图标。",
+    "VS Code、Zed、iTerm2、Ghosttyなどのアプリからテーマをインポートしたり、自分のテーマをエクスポートしたりできます。ファイルアイコンにはMaterialなどのアイコンを使えます。",
+    "VS Code, Zed, iTerm2, Ghostty 등 다른 앱의 테마를 가져오거나 직접 만든 테마를 내보내세요. 파일에는 Material이나 다른 아이콘을 사용하세요."
   ]
 }

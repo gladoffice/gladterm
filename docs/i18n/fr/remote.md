@@ -1,0 +1,203 @@
+# Exécuter des sessions sur l’hôte et les contrôler depuis votre bureau
+
+| Objectif | Solution | Prérequis |
+|---|---|---|
+| Observer un terminal ou y saisir rapidement du texte sur le même réseau | [Réseau Wi-Fi / local](#pair-without-ssh) | Deux appareils joignables et une invitation privée. Aucun accès SSH, VPN ni compte cloud nécessaire. |
+| Utiliser la même vue temporaire à travers différents réseaux | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Vos propres tunnel, nom d’hôte et connecteur. |
+| Utiliser des onglets distants complets, le chat structuré ou accéder régulièrement au bureau distant | [SSH](#full-desktop-tabs-over-ssh) | Un serveur SSH accessible et des versions Linux correspondantes. |
+
+L’archive Linux comprend les deux composants de bureau. L’[application pour téléphone](../mobile/README.md) constitue un aperçu distinct. [GladTerm Daily](daily.md#what-stays-separate) possède sa propre commande et son propre socket sur l’hôte.
+
+## Appairer sans SSH
+
+Utilisez cette solution pour consulter rapidement un terminal en cours d’exécution ou pour une transmission de contrôle ponctuelle. Vous avez besoin d’un GladTerm de bureau local sous Linux et d’une version correspondante sur téléphone ou ordinateur. Le partage est désactivé par défaut. Sur un réseau local, vous n’avez pas besoin de compte ni d’accès à Internet.
+
+1. Ouvrez un shell sur l’hôte. Pour permettre le contrôle, sélectionnez d’abord l’onglet cible, appuyez sur **Ctrl+Shift+O** et choisissez **Libérer**. Vous pouvez garder une fenêtre distincte ouverte pour gérer le partage.
+2. Appuyez sur **Ctrl+Shift+H** dans une fenêtre locale. Choisissez **Partager cet ordinateur**, sélectionnez **Réseau local** et choisissez l’adresse Wi-Fi ou Ethernet du même réseau que l’autre appareil. Ignorez les interfaces des conteneurs et VPN à moins de vouloir les utiliser.
+3. Conservez **Lecture seule** pour la consultation. **Autoriser le contrôle** permet à l’appareil connecté de prendre le contrôle d’un terminal disponible et d’exécuter des commandes en votre nom. Les deux options dévoilent tous les écrans de sessions, y compris les informations privées qu’ils contiennent.
+4. Choisissez **Créer un code**. Sur le téléphone, scannez le code dans GladTerm. Sur un deuxième ordinateur Linux, copiez l’invitation de manière privée, ouvrez **Ctrl+Shift+H → Connexion par code** et choisissez **Coller le code et se connecter**. Traitez le code comme un mot de passe. Quiconque l’obtient en premier peut se connecter immédiatement. Évitez les historiques de presse-papiers partagés et les captures d’écran.
+5. Choisissez une session à observer. Pour saisir du texte, sélectionnez **Contrôler**, examinez l’écran et envoyez une ligne. **Entrée** est une action distincte. Gardez le panneau de partage ouvert. Choisir **Arrêter le partage**, fermer les paramètres, changer de page des paramètres ou rechercher dans les paramètres met fin à la connexion, sans fermer le terminal.
+
+Chaque invitation dure deux minutes et autorise un seul appareil, une seule fois. Rouvrez le partage pour vous reconnecter. Si vous laissez le téléphone sur la liste des sessions pendant 30 secondes sans effectuer de requête, la connexion peut expirer. Le récepteur de connexions se lie à l’adresse IPv4 privée sélectionnée sur un port temporaire. Si vous ne parvenez pas à vous connecter, vérifiez que les appareils peuvent communiquer entre eux sur ce réseau Wi-Fi, que vous avez sélectionné le bon réseau et que le pare-feu de l’hôte autorise la connexion. Les réseaux invités isolent souvent les clients.
+
+Il s’agit d’une vue de texte à fonctionnalités restreintes. Elle ne crée pas de sessions, ne gère pas les fichiers, ne reproduit pas toute la grille du terminal et ne propose pas de chat structuré. Utilisez SSH, décrit ci-dessous, pour des onglets distants complets ou un accès sans surveillance. Fermer ou quitter le panneau pendant le partage arrête l’utilitaire de partage. En cas de déconnexion, le résultat de la dernière saisie peut être inconnu. Vérifiez l’écran d’origine avant de saisir à nouveau du texte.
+
+### Utiliser votre propre Cloudflare Tunnel
+
+Pour un test de développement temporaire, [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) peut attribuer un nom d’hôte public aléatoire sans compte ni domaine. Sur l’hôte, exécutez la commande suivante et laissez-la tourner.
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:7676
+```
+
+Utilisez le nom d’hôte `*.trycloudflare.com` affiché à l’étape 2 ci-dessous. Commencez par une session jetable, en lecture seule. Arrêtez le partage et quittez le connecteur une fois terminé. Une adresse [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) redirige vers un Worker déployé. Elle ne peut pas fournir ce tunnel à elle seule.
+
+Pour disposer d’un nom d’hôte stable, vous avez besoin d’un compte Cloudflare existant, d’un domaine sur Cloudflare et d’un connecteur en cours d’exécution sur l’hôte. GladTerm ne provisionne aucun tunnel et ne demande pas d’identifiants Cloudflare. Il ne dispose pas de service de comptes hébergé et ne passe pas lui-même d’un chemin de connexion à un autre.
+
+1. Suivez le [guide de configuration de Cloudflare](https://developers.cloudflare.com/tunnel/get-started/) pour créer un tunnel. Utilisez un nom d’hôte dédié, tel que `term.example.com`. Configurez le service en HTTP sur `127.0.0.1:7676` sur la même machine que l’application de bureau GladTerm. Le client nécessite les mises à niveau de connexion WebSocket et un certificat reconnu par une autorité de confiance publique. Les pages de connexion dans un navigateur et les défis interactifs Cloudflare Access ne sont pas pris en charge.
+2. Dans **Partager cet ordinateur**, choisissez **Cloudflare Tunnel**. Saisissez uniquement le nom d’hôte public, tel que `term.example.com`, sans schéma ni chemin. Conservez **Lecture seule** pour le premier test. Créez un code et procédez à l’appairage comme précédemment. Le seul code QR ne vérifie pas le routage public.
+3. Arrêtez le partage pour fermer le récepteur local de connexions. Le tunnel et son enregistrement DNS public restent sous votre contrôle. Désactivez la route une fois terminé pour éviter de rediriger le trafic vers un autre programme utilisant ultérieurement ce port.
+
+Contrairement au mode réseau local, l’utilitaire de partage se lie uniquement à l’adresse de bouclage IPv4 sur le port 7676. Le trafic sur cette route traverse Cloudflare. Les clients natifs utilisent WSS et authentifient en outre les deux extrémités avec le secret de l’invitation via Noise NNpsk0. Le relais peut observer les métadonnées de connexion. Le secret ne figure jamais dans l’URL réseau. Le point d’accès public accepte les tentatives de négociation de connexion : une route indisponible ou occupée peut donc toujours empêcher une connexion. N’exposez pas le socket du service. Le protocole d’appairage n’a pas fait l’objet d’un audit de sécurité indépendant.
+
+## Onglets de bureau complets via SSH
+
+**Pour SSH, utilisez deux machines Linux que vous contrôlez, toutes deux se connectant au même compte de confiance.** Utilisez la même version sur les deux machines. L’hôte A exécute `gladtermd`, les PTY, le moteur du terminal, le shell et vos applications. Il n’a pas besoin d’environnement de bureau graphique. Le client B exécute l’interface graphique, la méthode de saisie, le presse-papiers et les adaptateurs de chat, et conserve localement vos brouillons. Lorsque vous fermez la fenêtre sur B, les sessions continuent de s’exécuter tant que le service sur A reste actif.
+
+## Se connecter depuis le bureau
+
+1. Sur A, exécutez `gladterm list` pour vérifier que votre service fonctionne. Si vous n’en avez pas encore démarré, exécutez `gladterm open --detach`. Pour afficher le chemin du socket par défaut, exécutez cette commande sur A. Si vous avez démarré le service avec `--socket`, utilisez le chemin absolu que vous avez indiqué.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
+   ```
+
+   Un [hôte macOS](macos.md#where-files-are) utilise un autre répertoire.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
+   ```
+
+2. Sur B, exécutez `ssh user@host` pour vérifier l’empreinte de l’hôte. Configurez une connexion par clé qui fonctionne sans invite. Pour un port personnalisé, un fichier d’identité, une adresse IPv6 ou un hôte de rebond, définissez un alias dans `~/.ssh/config`. Le serveur SSH sur A doit autoriser la [redirection StreamLocal](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding).
+3. Dans GladTerm sur B, appuyez sur **Ctrl+Shift+H** ou cliquez sur le logo, puis sélectionnez **Hôtes** dans les paramètres. Cela fonctionne aussi depuis une fenêtre vide. Si Sessions affiche déjà une destination SSH, vous pouvez également cliquer sur **Hôtes** à côté de celle-ci. Saisissez un alias SSH de confiance ou `user@host`. Saisissez le chemin du socket d’A dans le deuxième champ. Vérifiez attentivement le chemin suggéré, car il utilise l’identifiant d’utilisateur de B. Cliquez sur **Enregistrer et connecter**.
+4. **Sessions** répertorie les sessions sur l’hôte sélectionné. Sélectionnez une ligne et appuyez sur **Entrée** pour attacher la session ou sur **W** pour l’observer en lecture seule. Si quelqu’un contrôle déjà la session, elle s’ouvre par défaut en lecture seule. **Nouveau shell** démarre une session sur cet hôte. Lors de la première connexion, GladTerm n’installe aucun logiciel sur l’hôte ni ne redémarre le service.
+5. Vous pouvez conserver des onglets locaux et SSH dans la même fenêtre. Les onglets distants et le titre de la fenêtre affichent la destination SSH. Appuyez sur **Ctrl+Alt+P** pour rechercher par destination, **Ctrl+Shift+T** pour ouvrir un onglet sur l’hôte actuel ou **Ctrl+Shift+O** pour répertorier ses sessions, dans un panneau fixe ou un onglet. Si vous passez ensuite à un onglet sur un autre ordinateur, la liste reste en place et propose **Afficher** avec le nom de cet ordinateur. Pour revenir à la liste locale, ouvrez **Hôtes** et cliquez sur **Sessions** à côté de **Cet ordinateur**. Si vous avez lancé GladTerm avec `--socket`, cette ligne pointe vers le socket d’origine et porte le libellé **Socket de démarrage**.
+
+**Reconnexion.** Les onglets de la même destination SSH partagent un tunnel dans chaque fenêtre. Un volet Sessions qui parcourt cet hôte maintient aussi le tunnel ouvert. Fermez les onglets de l’hôte et le volet Sessions correspondant pour vous déconnecter. Les sessions continuent de tourner sur A. Après une déconnexion, appuyez sur **F5** ou cliquez sur **Reconnecter**. GladTerm attend la fin de l’ancien processus SSH, ce qui peut prendre un certain temps après une panne réseau. Il reconstruit ensuite le tunnel et tente de rattacher l’onglet uniquement à l’instance d’origine de son service et à sa session d’origine. Examinez l’écran et suivez les instructions du pied de page pour reprendre la saisie. GladTerm ne rejoue jamais les frappes. Si la connexion a été interrompue pendant l’envoi d’un message du chat ou un collage après vérification, le pied de page affiche **Envoi incertain. Vérifiez le terminal avant de continuer.**
+
+Lorsque vous fermez la fenêtre, GladTerm n’enregistre la disposition des onglets que pour le service auquel il s’est connecté au démarrage. Reconnectez-vous aux hôtes SSH la prochaine fois que vous ouvrez la fenêtre.
+
+**Hôtes enregistrés.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (par défaut `~/.config/gladterm/hosts.json`) enregistre uniquement les destinations SSH et les chemins de sockets. Les réglages OpenSSH locaux gèrent les ports, les clés privées et la confiance accordée aux hôtes. **Oublier** supprime un hôte enregistré et laisse les onglets ouverts connectés. Utilisez **Modifier** pour changer l’hôte sélectionné. GladTerm enregistre les entrées par destination SSH. Détachez les onglets existants de cette destination avant de changer son socket. Les noms d’hôtes doivent commencer par une lettre ou un chiffre ASCII et peuvent contenir des lettres et chiffres ASCII, des points, des traits de soulignement et des traits d’union. Les chemins acceptent aussi les barres obliques.
+
+**Outils locaux et distants.** Le shell s’exécute sur l’hôte. **Fichiers** et **Git** affichent les projets sur B, que ce soit dans un volet ou un panneau fixe. Les lanceurs de chat qui dépendent d’événements locaux ne sont disponibles que dans les onglets locaux.
+
+## Reprendre une session Claude Code ou Codex en cours
+
+Pour le chat structuré, utilisez le lanceur intégré **sur A**. Choisissez l’une des commandes depuis le répertoire de votre projet. Assurez-vous que le service de l’hôte peut trouver la CLI d’origine.
+
+```bash
+gladterm claude --cd "$PWD" --detach
+gladterm codex --cd "$PWD" --detach
+```
+
+1. Sur B, utilisez **Ctrl+Shift+H** pour vous connecter à A et sélectionnez le numéro de session affiché sur A. Le badge **SSH** identifie la conversation distante. Le chat s’ouvre lorsque le client qui a le contrôle voit une invite reconnue. Utilisez **F6** pour changer manuellement de vue, terminer la procédure de connexion au compte ou examiner une boîte de dialogue d’autorisation dans le terminal d’origine. Une demande d’autorisation qui arrive pendant que vous contrôlez la session dans le chat suspend la saisie et affiche ce terminal. Après avoir approuvé la demande, vous pouvez rouvrir le chat et le lire pendant l’exécution de l’outil.
+2. Si A contrôle toujours le programme, sélectionnez **Observer** et utilisez **F6** pour lire et copier des messages. Pour saisir du texte sur B, libérez le contrôle sur A et choisissez **Contrôler** sur B. Examinez l’invite actuelle. Les brouillons non envoyés restent dans la fenêtre où vous les avez saisis.
+3. En cas d’échec de connexion, examinez l’écran d’origine après vous être reconnecté avec **F5**. Après **Envoi incertain…**, vérifiez si la CLI a accepté votre dernier message avant de l’envoyer à nouveau. Votre brouillon reste dans le chat. GladTerm ne répète jamais automatiquement un envoi.
+
+Le bureau lit les enregistrements structurés de l’hôte via son tunnel SSH existant. La première lecture restaure les tours conservés. Un chat actif demande ensuite les nouveaux enregistrements complets à des intervalles de 350 ms augmentés de la latence réseau. L’application de bureau utilise son propre adaptateur intégré et ses [hooks du chat](agents.md). Ceux-ci peuvent voir le contenu des messages. Ne connectez que des ordinateurs de confiance et n’activez que des hooks de confiance. Le service vérifie l’instance de session, le client qui en détient le contrôle, la révision des événements, la trame du terminal et le processus au premier plan avant d’écrire. Ces vérifications réduisent les situations de concurrence. Elles ne peuvent pas garantir que la CLI acceptera un message donné.
+
+Les lanceurs de sessions gérées de Claude Code et Codex exposent ce flux. L’hôte [libère l’espace occupé par les tours les plus anciens](agents.md#long-conversations-and-search). Une reconnexion restaure la partie conservée de la conversation. **F6** revient à l’écran d’origine si un adaptateur échoue. Une CLI démarrée directement avec `command claude` ou `command codex`, un `--socket` redirigé manuellement, les adaptateurs personnalisés et ACP n’activent pas ce mode de chat distant. Vous pouvez toujours contrôler l’interface textuelle (TUI) d’origine. GladTerm ne peut pas attacher un processus d’un terminal indépendant à partir de son PID.
+
+[Android et iPhone](../mobile/README.md) peuvent aussi utiliser une commande SSH restreinte distincte. Commencez en lecture seule. La liste des sessions comprend les informations de programme et d’activité lorsqu’elles sont disponibles. Si vous avez le contrôle, envoyez du texte sur une seule ligne et utilisez les boutons explicites pour les flèches, Tab, Entrée, Esc et Ctrl+C. Le téléphone affiche l’instantané textuel du terminal. Le chat structuré est une fonctionnalité de bureau.
+
+## Rediriger le socket manuellement
+
+Sur A, démarrez le service dans le répertoire que vous souhaitez utiliser comme répertoire de travail. Utilisez un service utilisateur qui survit à la déconnexion ou un terminal local, afin que le système n’arrête pas le service quand votre session SSH se termine. Ces commandes créent un répertoire temporaire privé. Enregistrez le chemin absolu qu’elles affichent.
+
+```bash
+host_dir=$(mktemp -d)
+printf '%s\n' "$host_dir/control"
+./gladterm --socket "$host_dir/control" serve
+```
+
+Sur B, démarrez la [redirection locale d’un socket Unix avec OpenSSH](https://man.openbsd.org/ssh.1#L). Remplacez `user@host` par une destination à laquelle vous faites déjà confiance et `/tmp/host-dir/control` par le chemin affiché sur A. Laissez cette commande tourner. Vous aurez besoin du chemin qu’elle affiche sur B dans un deuxième terminal.
+
+```bash
+local_dir=$(mktemp -d)
+printf '%s\n' "$local_dir/host"
+ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:/tmp/host-dir/control" user@host
+```
+
+Ouvrez un autre terminal sur B et définissez `sock` avec le chemin affiché sur B. Exécutez d’abord `list` pour vérifier que le tunnel atteint le service. Un socket local peut exister même si l’extrémité distante est injoignable. Le serveur doit autoriser la [redirection StreamLocal](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding). Si le serveur la bloque, contactez l’administrateur de l’hôte.
+
+```bash
+sock=/tmp/client-dir/host
+./gladterm --socket "$sock" list
+./gladterm --socket "$sock" open --ui gpui -- bash --noprofile --norc -i
+# After closing the window, find the original session ID and use it in place of 1.
+./gladterm --socket "$sock" list
+./gladterm --socket "$sock" attach --ui gpui 1
+```
+
+**Rétablir l’onglet d’origine.** Vérifiez d’abord que le service et votre programme fonctionnent toujours sur A. Arrêtez l’ancien tunnel et reconfigurez la redirection au même chemin local sur B. Si SSH s’est arrêté de manière inattendue et a laissé un socket, ne le supprimez qu’après avoir vérifié que l’ancien tunnel est bien arrêté et que le chemin appartient à la redirection temporaire que vous avez créée sur B. **Ne supprimez jamais le socket du service sur A.**
+
+Revenez à l’onglet déconnecté et appuyez sur **F5** ou cliquez sur **Reconnecter**. La saisie reste suspendue dans l’onglet qui a le contrôle. Examinez l’écran, puis suivez les instructions du pied de page pour reprendre la saisie. Appuyez sur **F6** pour rouvrir votre brouillon local. Les frappes et collages déjà envoyés ont peut-être pris effet. Le client ne les renverra pas.
+
+Si quelqu’un d’autre a pris le contrôle, attendez qu’il le libère et réessayez. Si le service a redémarré, GladTerm refuse le rattachement, même si l’identifiant de session correspond. Si vous avez choisi un nouveau répertoire privé sur B, copiez votre brouillon de l’ancienne fenêtre et exécutez `list` et `attach` avec le nouveau chemin. Une fois le tunnel arrêté, nettoyez uniquement les répertoires temporaires que vous avez créés.
+
+## Saisir du texte sur des connexions lentes
+
+Après une pause, GladTerm envoie le premier événement de saisie seul. Il peut regrouper les touches ordinaires déjà en attente lorsque le service accepte cet événement. Un événement Entrée distinct ne part qu’après l’acceptation du texte précédent. Cela peut ajouter un aller-retour sur une connexion lente. Un collage ou la validation d’une composition par une méthode de saisie peut contenir plusieurs caractères dans un seul événement.
+
+Détacher un onglet ferme immédiatement sa file d’attente d’événements de saisie. Si un délai d’expiration et une réponse tardive arrivent en même temps, le délai d’expiration l’emporte. Aucune de ces actions ne peut annuler les octets déjà envoyés. Après la reconnexion, examinez l’invite et effacez toute commande partielle avant de poursuivre.
+
+Si le service cesse de répondre et que la file d’attente des événements de saisie déborde, GladTerm suspend la saisie et attend que vous la repreniez. Le début de la commande est peut-être déjà parvenu au service. Examinez l’écran et effacez toute commande incomplète.
+
+## Transférer le contrôle entre machines
+
+Contrôlez une session dans GPUI sur A, puis exécutez cette commande sur B. Vous pouvez aussi cliquer sur **Observer** dans la liste des sessions de B ou sélectionner une session que vous n’avez pas ouverte et appuyer sur **W**. Appuyez sur **F5** pour actualiser la liste. Une commande manuelle `attach ID` exige le contrôle exclusif et échoue si elle ne peut pas l’obtenir.
+
+```bash
+./gladterm --socket "$sock" attach 1 --watch
+```
+
+1. La fenêtre en lecture seule sur B affiche **Observation**. Vous pouvez sélectionner et copier du texte. La grille suit la position de défilement et les dimensions du client qui a le contrôle. Si l’écran ne tient pas, réduisez la taille de police locale ou agrandissez la fenêtre. Appuyez sur **F6** pour lire. La modification des brouillons et le collage sont désactivés. La fenêtre n’envoie au PTY ni frappes, ni événements de souris, ni événements de focus ou de redimensionnement.
+2. Sur A, appuyez sur **Ctrl+Shift+O** et choisissez **Libérer** pour Session 1. A continue à observer. Seul cet onglet renonce au contrôle. Les saisies déjà soumises peuvent encore prendre effet.
+3. Sur B, examinez l’écran et cliquez sur **Contrôler**. Si quelqu’un détient encore le contrôle, appuyez sur **Esc** pour continuer à observer. GladTerm ne met pas les demandes en file d’attente et ne force pas la prise de contrôle. Quand le nouveau client qui détient le contrôle entre dans la grille, il peut redimensionner le PTY et déclencher un nouveau rendu de l’interface textuelle. Pour rendre le contrôle à A, répétez les étapes en inversant les rôles.
+
+`--watch` s’applique uniquement à cet onglet. Ouvrir un nouveau shell crée une session distincte accessible en écriture. Ce mode ne convient pas pour donner à un utilisateur non fiable un accès restreint à votre compte.
+
+## Ce que les clients partagent
+
+- **Contrôle.** Une seule connexion à la fois peut envoyer des événements de saisie, redimensionner une session ou changer sa position de défilement. Les deux interfaces graphiques envoient `claim` avant d’accepter les frappes. Répéter `claim` sur la même connexion n’a pas d’effet supplémentaire. Un script autonome peut également prendre le contrôle avec sa première commande `input`, `scroll` ou `resize` réussie. Dans `list`, `controlled` signifie que la session est utilisée et `detached` qu’elle est disponible. Après une déconnexion, attendez que le service traite la fin de fichier (EOF) avant de prendre le contrôle. Une connexion distante à moitié ouverte peut conserver le contrôle indéfiniment. Aucune prise de contrôle forcée n’est possible.
+- **Couleurs.** `spawn` et `claim` acceptent `colors`, 19 nombres pour les 16 couleurs ANSI, le texte, l’arrière-plan et le curseur. `colors` avec un `id` envoie de nouvelles couleurs. Le service ignore cette commande en l’absence de contrôle. Il ne les utilise que pour [répondre aux programmes](theme.md#programs-follow-your-theme).
+- **Connexions.** Chaque onglet natif possède une connexion de contrôle dédiée et une connexion d’affichage distincte. `watch` fait passer toute la connexion de contrôle en lecture seule et libère toutes les sessions qu’elle contrôle. La recherche ouvre une connexion de courte durée pour lire l’écran et l’historique de l’instance, de sorte que la recherche d’un observateur ne modifie pas la zone visible partagée. Si `claim` échoue, le client reste en lecture seule. Les clients récupèrent les trames indépendamment, mais partagent une position de défilement dans l’historique du même PTY.
+- **Identité du service.** Au démarrage, le service génère un identifiant d’instance aléatoire. Les réponses `list`, `spawn`, `claim` et `watch` incluent `instance`. Lors de la création d’une session ou de la prise de contrôle, le client natif vérifie l’instance par rapport à celle déjà associée à la fenêtre. La première trame sur la connexion d’affichage doit également correspondre. Le service rejette les requêtes `spawn`, `claim` et `poll` avec une valeur `instance` périmée. L’identifiant permet de détecter les redémarrages du service. Il ne fournit aucune authentification.
+- **Autorisations.** Toute personne ayant accès au socket peut démarrer des commandes arbitraires, fermer des sessions et lire l’écran. La commande administrative `close` fonctionne même si une autre connexion contrôle la saisie. Gardez les répertoires des sockets des deux machines accessibles uniquement à votre utilisateur. La redirection SSH ne fournit aucune autorisation propre à chaque utilisateur. Évitez les récepteurs de connexions publics, les chemins partagés, le transfert d’agent SSH et l’accès par des extensions non fiables.
+- **Applications.** Les trames contiennent le texte visible. Les applications s’exécutent dans l’environnement d’A. Par défaut, `open` utilise le répertoire de travail du service sur A. Utilisez `open --cd /absolute/path/on/host` pour choisir un autre répertoire sur A. Le répertoire de travail de B est sans effet. Le bureau peut lire les enregistrements gérés de Claude Code et Codex via le sélecteur d’hôtes. Les fichiers d’extensions, les brouillons et les pièces jointes locales de B restent sur B.
+- **Récupération.** Lorsqu’un programme se termine, son dernier écran reste disponible jusqu’à `close`. La récupération n’est pas garantie si le service plante, si le système l’arrête à la déconnexion, si le service redémarre ou si un autre service le remplace à la même adresse. Avant la diffusion générale, les versions du protocole, la régulation des flux réseau et les retours des utilisateurs à différentes latences doivent encore être testés. Exécutez `list` et prenez explicitement le contrôle de la session souhaitée. Évitez de vous reconnecter automatiquement à partir d’un identifiant mémorisé.
+
+## Test coverage
+
+### Pairing
+
+Use a private test home with disposable sessions and a trusted LAN. Build the Linux desktop and [mobile Python bindings](../mobile/README.md) first. The desktop test needs a private IPv4 interface and `zbarimg` from Ubuntu's `zbar-tools` package. Only the test uses this QR decoder.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/pair.py
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
+# Simulate two devices on a private LAN (Linux, Python 3.12+, util-linux and iproute2).
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mobile/tests/pair.py --lan
+cargo test --locked --manifest-path pair/Cargo.toml
+```
+
+The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that opening another settings page on the host ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
+
+### Check pairing on two devices
+
+Use matching builds and a test account with only disposable sessions. Keep the host terminal visible in a separate window while the sharing panel is open. Do not record the QR code or invitation.
+
+1. **View over Wi-Fi.** Run `echo first` on the host. Create a **Read only** invitation and scan it in the phone app, or join privately on another Linux desktop. Open the session and look for `first`. Run `echo second` on the host. The viewer should show the new output without letting you take control.
+2. **Revoke access.** Choose **Stop sharing** on the host. The viewer should disconnect. Run `echo third` on the host and check that the viewer does not update. The original code should no longer connect.
+3. **Check control and recovery.** On a trusted device, use a fresh **Allow control** invitation after releasing the host terminal with **Ctrl+Shift+O → Release**. Choose **Take control** on the viewer. Send `echo 你好`, verify the typed line, then press **Enter**. Check that the output appears once on both devices. Disconnect the viewer. Reclaim the original terminal on the host and verify that the shell still accepts input.
+4. **Check a public tunnel separately.** With a [test tunnel](#use-your-own-cloudflare-tunnel) running, turn off Wi-Fi on the phone and repeat the read-only and revocation checks over cellular data. Stop sharing and disable the test route afterward.
+
+Local simulations cannot verify camera scanning, Wi-Fi reachability or the public Cloudflare route.
+
+### SSH
+
+The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fixture](../tests/ssh_tunnel.py) over loopback on a single Linux machine. It uses temporary keys, a pinned test host key, a single-connection `sshd`, and a separate display and `HOME`. Only the test daemon's socket is mounted into the server-side SSH process. The machine must support bubblewrap. The tests ran on Ubuntu 26.04 with OpenSSH 10.2 and the [native UI dependencies](../native-ui/README.md).
+
+```bash
+mkdir -p target/ssh-test
+(cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
+native-ui/tests/run.sh native-ui/tests/remote.py
+native-ui/tests/run.sh native-ui/tests/remote_handoff.py
+native-ui/tests/run.sh native-ui/tests/sharing.py
+native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
+native-ui/tests/run.sh native-ui/tests/hosts.py
+native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
+native-ui/tests/run.sh native-ui/tests/workspace.py
+```
+
+They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.

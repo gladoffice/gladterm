@@ -164,7 +164,7 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 - `gladterm screenshot` takes pictures of terminals and, with a selection by you, of the screen. Pictures of a window, a tab or a view and `gladterm screenshot color` need Linux.
 - Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
-- Previews of fonts and PDF files need the same tools as on Linux, for example from Homebrew.
+- Previews of PDF files need the same tools as on Linux, for example from Homebrew.
 - Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
 - Text that you add to a picture uses the bundled Source Han Sans for Chinese, Japanese and Korean by default. Its font menu leaves out fonts that only CoreText can draw, such as PingFang in new versions of macOS.
 

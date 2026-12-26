@@ -8,6 +8,7 @@ from pathlib import Path
 from time import sleep
 from zipfile import ZipFile
 
+import classic
 from builtin_views import ProjectDesktop, open_row, text_at
 from editor import clipboard, keys
 from flow import click, count, screen, wait, x
@@ -121,17 +122,26 @@ class FilePreviews(ProjectDesktop):
             wait("video still", lambda: dominant(2))
             click(380, 380)
 
-    @unittest.skipUnless(
-        shutil.which("magick") and shutil.which("fc-match"), "Font tools"
-    )
-    def test_font_sheet(self):
-        font = subprocess.check_output(["fc-match", "-f", "%{file}", "sans"], text=True)
-        shutil.copyfile(font, self.source.with_name("a.ttf"))
+    def test_font_samples_follow_the_theme(self):
+        fonts = Path(__file__).parents[2] / "assets/fonts"
+        shutil.copyfile(fonts / "Geist-Regular.ttf", self.source.with_name("a.ttf"))
+        config = Path.home() / ".config/gladterm/settings.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("{}")
+        self.addCleanup(config.unlink)
         with self.project_window():
             open_row(58, 1)
+            area = (620, 200, 920, 800)
+            x("mousemove", 760, 440, "keydown", "ctrl")
+            wait("samples", lambda: count(classic.TEXT, area) > 0)
+            x("click", "--repeat", 8, "--delay", 90, 4, "keyup", "ctrl")
+            wait("samples at full size", lambda: count(classic.TEXT, area) > 200)
+            colors = {"foreground": "#ffe08a", "background": "#171420"}
+            theme = classic.custom(config, colors, "#171420")
+            config.write_text(json.dumps(theme))
             wait(
-                "light font specimen",
-                lambda: count((246, 247, 251), (660, 458, 873, 504)) > 1000,
+                "samples in the new color",
+                lambda: count((255, 224, 138), area) > 200,
             )
             click(380, 380)
 

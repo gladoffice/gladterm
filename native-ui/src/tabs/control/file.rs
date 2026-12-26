@@ -620,12 +620,18 @@ impl Tabs {
                 v.refresh_view(cx);
                 Ok(())
             }),
-            InWindow::Properties { path, total } => {
+            InWindow::Properties {
+                path,
+                total,
+                checksum,
+            } => {
                 let path = local(path);
                 let cancel = platform::process::CancelOnDrop::default();
                 let flag = cancel.flag();
                 let job = cx.background_spawn(async move {
-                    platform::process::cancelable(flag, || control::describe(&path, total))
+                    platform::process::cancelable(flag, || {
+                        control::describe(&path, total, checksum)
+                    })
                 });
                 let task = cx.spawn(async move |_, _| {
                     // The end of the caller also stops adding up.

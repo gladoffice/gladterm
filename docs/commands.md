@@ -2797,7 +2797,7 @@ Permission: layout
 #### file properties
 
 ```text
-Usage: gladterm file properties PATH [--total] [OPTIONS]
+Usage: gladterm file properties PATH [--total] [--checksum] [OPTIONS]
 Print the properties of a file or folder.
 
 Includes what the contents tell, such as the camera of a photo. Properties
@@ -2806,6 +2806,7 @@ without a value are left out.
 Arguments
   PATH                     File or folder.
   --total                  Also add up the contents of a folder. This can take long.
+  --checksum               Also read a whole file for its SHA-256 checksum.
 
 Options
   --window N               A window number from window list

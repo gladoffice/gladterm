@@ -73,6 +73,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
 similar = "2.7"
 shlex = "2"
 skrifa = "0.44"

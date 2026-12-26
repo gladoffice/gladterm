@@ -190,7 +190,10 @@ fn column_name(column: Column) -> String {
 /// Names of the same form for the rows that are no columns.
 fn property_name(title: &str) -> String {
     let column = all_columns().find(|column| column.title() == title);
-    column.map_or_else(|| title.to_lowercase().replace(' ', "_"), column_name)
+    column.map_or_else(
+        || title.to_lowercase().replace([' ', '-'], "_"),
+        column_name,
+    )
 }
 
 fn all_columns() -> impl Iterator<Item = Column> {
@@ -592,7 +595,7 @@ pub(crate) fn outcome(report: Report) -> Result<Changes> {
     })
 }
 
-pub(crate) fn describe(path: &Path, total: bool) -> Result<Properties, Failure> {
+pub(crate) fn describe(path: &Path, total: bool, checksum: bool) -> Result<Properties, Failure> {
     let real = listed(path)?;
     let gone = || Failure::missing(format!("{} is gone.", path.display()));
     let mut rows = properties::read(&real).ok_or_else(gone)?;
@@ -604,6 +607,13 @@ pub(crate) fn describe(path: &Path, total: bool) -> Result<Properties, Failure> 
             section: properties::GENERAL,
             title: size,
             text: properties::total(&real),
+        });
+    }
+    if checksum && !real.is_dir() {
+        rows.push(properties::Row {
+            section: properties::GENERAL,
+            title: properties::CHECKSUM,
+            text: properties::checksum(&real).map_err(|e| failure(e.to_string()))?,
         });
     }
     rows.extend(properties::details(&real));

@@ -15,20 +15,28 @@ use super::{
 use crate::{
     button::first_stop,
     platform::{
-        files::{Inspect, MetadataExt},
+        files::{self, Inspect, MetadataExt},
         process::{self, CancelOnDrop},
     },
-    tabs::dialog::{Dialog, Outcome, Prompt},
+    tabs::{
+        dialog::{Dialog, Outcome, Prompt},
+        tip,
+    },
     theme::Theme,
 };
 use gpui::{
-    Context, FocusHandle, FontWeight, Render, Task, Window, div, prelude::*, relative, rgb,
+    ClipboardItem, Context, Div, FocusHandle, FontWeight, MouseButton, Render, ScrollHandle,
+    Stateful, Task, Window, canvas, div, point, prelude::*, px, relative, rgb,
 };
+use sha2::{Digest, Sha256};
 use std::{
+    cell::Cell,
     collections::HashSet,
+    io::{self, Read},
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
@@ -105,15 +113,28 @@ impl Total {
 struct Properties {
     path: PathBuf,
     is_dir: bool,
+    /// Not a link or a device, so it has a checksum.
+    regular: bool,
     rows: Vec<Row>,
+    /// Tab reaches the value of each row, except for a message.
+    values: Vec<FocusHandle>,
     /// The contents of the file take a while.
     waiting: bool,
-    total: Option<Arc<Total>>,
-    adding: Option<(Task<()>, CancelOnDrop)>,
-    /// The button that Tab reaches.
+    work: Option<Arc<Work>>,
+    working: Option<(Task<()>, CancelOnDrop)>,
+    /// The button that calculates, and what it found.
     focus: FocusHandle,
+    result: FocusHandle,
+    copied: Option<usize>,
+    scroll: ScrollHandle,
+    /// The value or button that was last brought into view for the keyboard.
+    revealed: Rc<Cell<Option<usize>>>,
     _load: (Task<()>, CancelOnDrop),
 }
+
+/// Places of the last line, after those of the rows.
+const RESULT: usize = usize::MAX - 1;
+const BUTTON: usize = usize::MAX;
 
 /// What the state of the entry tells at once. None if the entry is gone.
 pub(super) fn read(path: &Path) -> Option<Vec<Row>> {
@@ -153,17 +174,102 @@ pub(super) fn total(folder: &Path) -> String {
     total.text()
 }
 
+pub(super) const CHECKSUM: &str = "SHA-256";
+
+#[derive(Default)]
+struct Checksum {
+    read: AtomicU64,
+    size: AtomicU64,
+    /// The digits, or why there are none.
+    result: OnceLock<String>,
+}
+
+impl Checksum {
+    fn add(&self, path: &Path) -> io::Result<String> {
+        let mut file = files::open_no_follow(path)?;
+        let info = file.metadata()?;
+        // A device could go on forever.
+        if !info.is_file() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        self.size.store(info.len(), Relaxed);
+        let mut hash = Sha256::new();
+        let mut bytes = vec![0; 1024 * 1024];
+        loop {
+            if process::load_canceled() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let count = match file.read(&mut bytes) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                count => count?,
+            };
+            if count == 0 {
+                break;
+            }
+            hash.update(&bytes[..count]);
+            self.read.fetch_add(count as u64, Relaxed);
+        }
+        let hash = hash.finalize();
+        Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    fn text(&self) -> String {
+        self.result.get().cloned().unwrap_or_else(|| {
+            let size = self.size.load(Relaxed).max(1);
+            let part = self.read.load(Relaxed).saturating_mul(100) / size;
+            format!("{} %", part.min(100))
+        })
+    }
+}
+
+/// Of a regular file.
+pub(super) fn checksum(path: &Path) -> io::Result<String> {
+    Checksum::default().add(path)
+}
+
+/// What only a click calculates.
+enum Work {
+    Total(Total),
+    Checksum(Checksum),
+}
+
+impl Work {
+    fn run(&self, path: &Path) {
+        match self {
+            Self::Total(total) => total.add(path),
+            Self::Checksum(checksum) => {
+                let text = checksum.add(path).unwrap_or_else(|e| e.to_string());
+                let _ = checksum.result.set(text);
+            }
+        }
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Self::Total(total) => total.text(),
+            Self::Checksum(checksum) => checksum.text(),
+        }
+    }
+}
+
 impl Properties {
     fn new(path: PathBuf, is_dir: bool, cx: &mut Context<Self>) -> Self {
         let cancel = CancelOnDrop::default();
         let (flag, target) = (cancel.flag(), path.clone());
-        let job =
-            cx.background_spawn(async move { process::cancelable(flag, || self::read(&target)) });
+        let job = cx.background_spawn(async move {
+            process::cancelable(flag, || {
+                let regular = target.symlink_metadata().is_ok_and(|info| info.is_file());
+                (self::read(&target), regular)
+            })
+        });
         let (flag, target) = (cancel.flag(), path.clone());
         let load = cx.spawn(async move |this, cx| {
-            let rows = job.await;
+            let (rows, regular) = job.await;
             let gone = rows.is_none();
             let shown = this.update(cx, |p, cx| {
+                p.regular = regular;
+                let count = rows.as_ref().map_or(0, Vec::len);
+                p.add_values(count, cx);
                 p.rows = rows.unwrap_or_else(|| {
                     let gone = tr("This item changed. Refresh Files and select it again.");
                     vec![Row {
@@ -193,6 +299,7 @@ impl Properties {
             let rows = futures_lite::future::or(job, note).await;
             let _ = this.update(cx, |p, cx| {
                 p.waiting = false;
+                p.add_values(rows.len(), cx);
                 p.rows.extend(rows);
                 cx.notify();
             });
@@ -200,28 +307,44 @@ impl Properties {
         Self {
             path,
             is_dir,
+            regular: false,
             rows: Vec::new(),
+            values: Vec::new(),
             waiting: false,
-            total: None,
-            adding: None,
+            work: None,
+            working: None,
             focus: cx.focus_handle().tab_stop(true),
+            result: cx.focus_handle().tab_stop(true),
+            copied: None,
+            scroll: ScrollHandle::new(),
+            revealed: Rc::default(),
             _load: (load, cancel),
         }
     }
 
-    fn add_up(&mut self, cx: &mut Context<Self>) {
-        let total = Arc::new(Total::default());
-        self.total = Some(total.clone());
+    fn add_values(&mut self, count: usize, cx: &mut Context<Self>) {
+        let values = (0..count).map(|_| cx.focus_handle().tab_stop(true));
+        self.values.extend(values);
+    }
+
+    fn calculate(&mut self, cx: &mut Context<Self>) {
+        let work = Arc::new(if self.is_dir {
+            Work::Total(Total::default())
+        } else {
+            Work::Checksum(Checksum::default())
+        });
+        self.work = Some(work.clone());
+        self.copied = None;
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
-        let folder = self.path.clone();
+        let path = self.path.clone();
         let job = cx.background_spawn(async move {
-            process::cancelable(flag, || total.add(&folder));
+            process::cancelable(flag, || work.run(&path));
         });
         let task = cx.spawn(async move |this, cx| {
             let mut job = job;
             loop {
-                // Show the sum while it grows.
+                // Show how far it is.
                 let pause = async {
                     async_io::Timer::after(Duration::from_millis(200)).await;
                     false
@@ -236,7 +359,7 @@ impl Properties {
                 .await;
                 let shown = this.update(cx, |p, cx| {
                     if done {
-                        p.adding = None;
+                        p.working = None;
                     }
                     cx.notify();
                 });
@@ -245,8 +368,78 @@ impl Properties {
                 }
             }
         });
-        self.adding = Some((task, cancel));
+        self.working = Some((task, cancel));
         cx.notify();
+    }
+}
+
+impl Properties {
+    /// Scroll to the control that Tab reached.
+    fn reveal(&self, place: usize, focus: &FocusHandle) -> impl IntoElement + use<> {
+        let (focus, scroll) = (focus.clone(), self.scroll.clone());
+        let revealed = self.revealed.clone();
+        canvas(
+            move |bounds, w, _| {
+                if !focus.is_focused(w) {
+                    if revealed.get() == Some(place) {
+                        revealed.set(None);
+                    }
+                    return;
+                }
+                if revealed.replace(Some(place)) == Some(place) {
+                    return;
+                }
+                let view = scroll.bounds();
+                let hidden = if bounds.top() < view.top() {
+                    view.top() - bounds.top()
+                } else {
+                    (view.bottom() - bounds.bottom()).min(px(0.))
+                };
+                if hidden != px(0.) {
+                    scroll.set_offset(scroll.offset() + point(px(0.), hidden));
+                    w.on_next_frame(|w, _| w.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    /// A press copies the text.
+    fn value(
+        &self,
+        place: usize,
+        title: &'static str,
+        text: String,
+        focus: &FocusHandle,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let ui = Theme::get(cx).ui();
+        let copied = self.copied == Some(place);
+        let action = tr(if copied { "Copied" } else { "Copy" });
+        let label = format!("{action} · {}: {text}", tr(title));
+        let button = crate::button::button(("value", place), label);
+        first_stop(button, focus, cx)
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .gap_2()
+            .rounded_sm()
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .tooltip(tip(action))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .child(self.reveal(place, focus))
+            .child(div().flex_1().min_w_0().child(text.clone()))
+            .when(copied, |s| {
+                s.child(crate::icon!("check", 14.).flex_none().mt(px(3.)))
+            })
+            .on_click(cx.listener(move |p, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                p.copied = Some(place);
+                cx.notify();
+            }))
     }
 }
 
@@ -265,7 +458,7 @@ impl Render for Properties {
         };
         let mut rows = div().flex().flex_col().gap_1();
         let mut section = "";
-        for row in &self.rows {
+        for (i, row) in self.rows.iter().enumerate() {
             if row.section != section {
                 rows = rows.child(
                     div()
@@ -276,32 +469,45 @@ impl Render for Properties {
                 );
                 section = row.section;
             }
-            let text = div().flex_1().min_w_0().child(row.text.clone());
-            rows = rows.child(line(row.title).child(text));
+            rows = rows.child(match self.values.get(i) {
+                Some(focus) => {
+                    line(row.title).child(self.value(i, row.title, row.text.clone(), focus, cx))
+                }
+                None => line(row.title).child(div().flex_1().min_w_0().child(row.text.clone())),
+            });
         }
         if self.waiting {
             rows = rows.child(div().mt_3().text_color(rgb(ui.muted)).child(tr("Loading…")));
         }
-        if !self.is_dir || self.rows.is_empty() {
+        if !(self.is_dir || self.regular) || self.rows.is_empty() {
             return rows;
         }
-        let action = if self.adding.is_some() {
+        let action = if self.working.is_some() {
             first_stop(super::button(ui, "Cancel", false), &self.focus, cx).on_click(cx.listener(
                 |p, _, _, cx| {
-                    p.adding = None;
-                    p.total = None;
+                    p.working = None;
+                    p.work = None;
                     cx.notify();
                 },
             ))
         } else {
             first_stop(super::button(ui, "Calculate", false), &self.focus, cx)
-                .on_click(cx.listener(|p, _, _, cx| p.add_up(cx)))
+                .on_click(cx.listener(|p, _, _, cx| p.calculate(cx)))
         };
-        let text = self.total.as_ref().map(|total| total.text());
+        let title = if self.is_dir { "Total size" } else { CHECKSUM };
+        let text = self.work.as_ref().map(|work| work.text());
+        let text = match text {
+            Some(text) if self.working.is_none() => self
+                .value(RESULT, title, text, &self.result, cx)
+                .into_any_element(),
+            text => div().flex_1().min_w_0().children(text).into_any_element(),
+        };
+        let action = action.relative().child(self.reveal(BUTTON, &self.focus));
         rows.child(
-            line("Total size")
+            line(title)
+                .mt_3()
                 .items_center()
-                .child(div().flex_1().min_w_0().children(text))
+                .child(text)
                 .child(action.flex_none()),
         )
     }
@@ -321,10 +527,11 @@ impl Views {
             display_path(&path)
         };
         let view = cx.new(|cx| Properties::new(path, is_dir, cx));
+        let scroll = view.read(cx).scroll.clone();
         Dialog::open(
             tr("Properties"),
             name,
-            Prompt::View(view.into()),
+            Prompt::View(view.into(), scroll),
             w,
             cx,
             |_, _, _, _| Ok(Outcome::Done),
@@ -336,6 +543,25 @@ impl Views {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_checksum_reads_the_whole_file_unless_it_is_canceled() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("a");
+        fs::write(&path, "abc").unwrap();
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(checksum(&path).unwrap(), abc);
+        fs::write(&path, vec![0; 3 * 1024 * 1024]).unwrap();
+        let sum = Checksum::default();
+        assert_eq!(sum.text(), "0 %");
+        sum.add(&path).unwrap();
+        assert_eq!(sum.text(), "100 %");
+        let cancel = CancelOnDrop::default();
+        cancel.cancel();
+        assert!(process::cancelable(cancel.flag(), || checksum(&path)).is_err());
+        assert!(checksum(&home.path().join("gone")).is_err());
+        assert!(checksum(home.path()).is_err());
+    }
 
     #[test]
     fn a_folder_adds_up_without_links_or_second_names() {

@@ -141,8 +141,8 @@ pub(crate) enum Prompt {
         fields: Vec<Entity<Draft>>,
         view: gpui::AnyView,
     },
-    /// Something to read, with a button to close it.
-    View(gpui::AnyView),
+    /// Something to read, with a button to close it and what scrolls it.
+    View(gpui::AnyView, ScrollHandle),
     /// The keys of an action with their labels. After them comes a new key.
     Shortcut {
         keys: Vec<(String, String)>,
@@ -212,6 +212,10 @@ impl Dialog {
         let detail = detail.into();
         w.defer(cx, move |w, cx| {
             let previous = keyboard(w, cx);
+            let scroll = match &prompt {
+                Prompt::View(_, scroll) => scroll.clone(),
+                _ => ScrollHandle::new(),
+            };
             let entity = cx.new(|cx| {
                 let focus = cx.focus_handle();
                 let input = if let Prompt::Input {
@@ -247,7 +251,7 @@ impl Dialog {
                     focus,
                     input,
                     motion: Motion::default(),
-                    scroll: ScrollHandle::new(),
+                    scroll,
                     confirm: false,
                     busy: false,
                     error: None,
@@ -383,7 +387,7 @@ impl Dialog {
             }
             _ => self.input.is_some(),
         };
-        let reading = matches!(self.prompt, Prompt::View(_))
+        let reading = matches!(self.prompt, Prompt::View(..))
             && !matches!(k.key.as_str(), "enter" | "space" | "escape" | "tab");
         if self.busy
             || e.is_held && !reading && (!typing || matches!(k.key.as_str(), "enter" | "escape"))
@@ -429,7 +433,7 @@ impl Dialog {
                 // Fields and buttons have their own keys.
                 return;
             }
-        } else if let Prompt::View(_) = self.prompt {
+        } else if let Prompt::View(..) = self.prompt {
             let press = matches!(k.key.as_str(), "enter" | "space");
             if plain && press && !self.focus.is_focused(w) {
                 // GPUI presses the button inside the view.
@@ -582,7 +586,7 @@ impl Render for Dialog {
                         cx.listener(|d, _, w, cx| d.change_keys(Some(Change::Reset), w, cx)),
                     ))
                     .child(cancel);
-        } else if let Prompt::View(view) = &self.prompt {
+        } else if let Prompt::View(view, _) = &self.prompt {
             content = content.child(div().mt_3().pr_3().child(view.clone()));
             buttons = buttons.child(
                 button(cx, ui, tr("Close")).on_click(cx.listener(|d, _, w, cx| d.close(w, cx))),
@@ -610,7 +614,7 @@ impl Render for Dialog {
                     content = content.child(div().mt_3().child(view.clone()));
                     action
                 }
-                Prompt::View(_) | Prompt::Shortcut { .. } => unreachable!(),
+                Prompt::View(..) | Prompt::Shortcut { .. } => unreachable!(),
             };
             buttons = buttons.child(cancel).child(
                 button(cx, ui, action)

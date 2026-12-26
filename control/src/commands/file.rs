@@ -552,6 +552,8 @@ commands! {
             path: FilePath = "PATH",
             /// Also add up the contents of a folder. This can take long.
             total: bool = "--total",
+            /// Also read a whole file for its SHA-256 checksum.
+            checksum: bool = "--checksum",
         }
         /// Rename a file or folder. Open documents follow, with their unsaved edits.
         ///

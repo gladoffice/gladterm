@@ -68,7 +68,8 @@ class PaneMenus(ProjectDesktop):
     def test_the_editor_menu_ends_with_the_properties_of_the_file(self):
         titles = (240, 400, 300, 440)
         with self.project_window():
-            for row in (1, 2):  # A text and a file without a preview.
+            # A text and a file without a preview.
+            for row, name in ((1, "main.rs"), (2, "z.bin")):
                 open_row(58, row)
                 sleep(0.5)
                 self.assertFalse(text_at(titles))
@@ -78,6 +79,10 @@ class PaneMenus(ProjectDesktop):
                 wait("properties", lambda: text_at(titles))
                 capture(f"editor-properties-{row}")
                 keys("Page_Down", "Page_Up")
+                self.assertTrue(text_at(titles))
+                # The keyboard reaches the values. The second one is the path.
+                keys("Home", "Tab", "Tab", "Return")
+                wait("copied path", lambda name=name: clipboard().endswith(f"/{name}"))
                 self.assertTrue(text_at(titles))
                 keys("Escape")
                 wait("closed", lambda: not text_at(titles))

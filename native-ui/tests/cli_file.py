@@ -2,6 +2,7 @@
 
 import json
 import subprocess as sp
+from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -42,6 +43,17 @@ def photo_properties(cli):
     text = values(path, "Text")
     assert (text["encoding"], text["line_endings"]) == ("UTF-8", "LF"), text
     assert (text["line_count"], text["word_count"]) == ("2", "3"), text
+    rows = cli.json("file", "properties", path, "--checksum")["properties"]
+    found = [p["value"] for p in rows if p["column"] == "sha_256"]
+    assert found == [sha256(path.read_bytes()).hexdigest()], rows
+    path.unlink()
+
+    path = ROOT / "plan.docx"
+    with ZipFile(path, "w") as document:
+        core = '<c xmlns:dc="d"><dc:title>A plan</dc:title><dc:creator>Ada</dc:creator></c>'
+        document.writestr("docProps/core.xml", core)
+    document = values(path, "Document")
+    assert document == {"title": "A plan", "author": "Ada"}, document
     path.unlink()
 
 

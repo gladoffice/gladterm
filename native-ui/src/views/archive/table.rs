@@ -87,7 +87,11 @@ impl Views {
         let Some(Load::Ready(page)) = &self.page else {
             return Vec::new();
         };
-        let Some(Inspection::Archive(Ok(listing))) = page.inspection() else {
+        let Some(Inspection::Archive {
+            listing: Ok(listing),
+            ..
+        }) = page.inspection()
+        else {
             return Vec::new();
         };
         range

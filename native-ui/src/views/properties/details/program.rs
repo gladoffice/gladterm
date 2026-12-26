@@ -19,16 +19,29 @@ struct Program {
     library: Option<bool>,
 }
 
-/// None for any other file.
-pub(super) fn read(file: &File, start: &[u8], rows: &mut Rows) -> Option<()> {
-    // Read another place of the file, if the header points to it.
-    let program = parse(start, &mut |at, most| {
-        let mut file = file;
+/// Read another place of the file, if the header points to it.
+fn within(mut file: &File, start: &[u8]) -> Option<Program> {
+    parse(start, &mut |at, most| {
         let mut bytes = Vec::new();
         file.seek(SeekFrom::Start(at)).ok()?;
         file.take(most).read_to_end(&mut bytes).ok()?;
         Some(bytes)
-    })?;
+    })
+}
+
+/// The system, or else the format, and the processors. None for any other file.
+pub(in crate::views) fn short(file: &File, start: &[u8]) -> Option<Vec<String>> {
+    let program = within(file, start)?;
+    let mut facts = vec![program.system.unwrap_or(program.format).to_owned()];
+    if !program.processors.is_empty() {
+        facts.push(program.processors.join(", "));
+    }
+    Some(facts)
+}
+
+/// None for any other file.
+pub(super) fn read(file: &File, start: &[u8], rows: &mut Rows) -> Option<()> {
+    let program = within(file, start)?;
     rows.section = "Program";
     rows.add("Format", Some(program.format.into()));
     let kind = program.library.map(|library| {
@@ -106,7 +119,7 @@ fn elf(bytes: &[u8], elsewhere: Elsewhere) -> Option<Program> {
     let table = usize::try_from(get(if wide { 32 } else { 28 }, word)?).ok()?;
     let size = get(if wide { 54 } else { 42 }, 2)? as usize;
     let count = get(if wide { 56 } else { 44 }, 2)? as usize;
-    let (mut loader, mut position_independent) = (false, false);
+    let (mut loader, mut position_independent, mut named) = (false, false, false);
     for i in 0..count.min(START as usize / 32) {
         let Some(at) = table.checked_add(i * size) else {
             break;
@@ -117,14 +130,20 @@ fn elf(bytes: &[u8], elsewhere: Elsewhere) -> Option<Program> {
             break;
         };
         match kind {
-            // The dynamic section can carry the mark of a program without a loader.
+            // The dynamic section can carry the mark of a program without a
+            // loader, or the name of a library that also runs, such as libc.
             2 => {
                 let section = elsewhere(place, length.min(START)).unwrap_or_default();
-                position_independent |= section.chunks_exact(2 * word).any(|entry| {
-                    number(entry, 0, word, little) == Some(0x6fff_fffb)
-                        && number(entry, word, word, little)
-                            .is_some_and(|flags| flags & 0x0800_0000 != 0)
-                });
+                for entry in section.chunks_exact(2 * word) {
+                    let value = number(entry, word, word, little)?;
+                    match number(entry, 0, word, little)? {
+                        // The end. The rest can be anything.
+                        0 => break,
+                        14 => named = true,
+                        0x6fff_fffb => position_independent = value & 0x0800_0000 != 0,
+                        _ => {}
+                    }
+                }
             }
             // The path of the loader.
             3 => {
@@ -142,7 +161,7 @@ fn elf(bytes: &[u8], elsewhere: Elsewhere) -> Option<Program> {
     }
     let library = match get(16, 2)? {
         2 => Some(false),
-        3 => Some(!loader && !position_independent),
+        3 => Some(!position_independent && (named || !loader)),
         _ => None,
     };
     Some(Program {
@@ -256,7 +275,12 @@ fn universal(bytes: &[u8], elsewhere: Elsewhere) -> Option<Program> {
         let place = get(8 + 20 * i + 8, 4)?;
         let one = apple(&elsewhere(place, START)?)?;
         if let Some(all) = &mut all {
-            all.processors.extend(one.processors);
+            for processor in one.processors {
+                // Variants of one processor have the same name.
+                if !all.processors.contains(&processor) {
+                    all.processors.push(processor);
+                }
+            }
             all.wide.extend(one.wide);
         } else {
             all = Some(one);
@@ -282,8 +306,7 @@ mod tests {
     }
 
     fn of(bytes: &[u8]) -> Option<Program> {
-        let start = &bytes[..bytes.len().min(START as usize)];
-        parse(start, &mut |at, most| {
+        parse(bytes, &mut |at, most| {
             let rest = bytes.get(usize::try_from(at).ok()?..)?;
             Some(rest[..rest.len().min(most as usize)].to_vec())
         })
@@ -307,6 +330,7 @@ mod tests {
                     (64, 4, 2),
                     (72, 8, 200),
                     (96, 8, 32),
+                    (200, 8, 1),
                     (216, 8, 0x6fff_fffb),
                     (224, 8, flags),
                 ],
@@ -322,6 +346,13 @@ mod tests {
         );
         let mut program = shared(0x0800_0001);
         assert_eq!(of(&program).unwrap().library, Some(false));
+        // A second part of the program has the path of a loader.
+        let mut libc = shared(1);
+        libc[56] = 2;
+        libc[120] = 3;
+        assert_eq!(of(&libc).unwrap().library, Some(false));
+        libc[200] = 14;
+        assert_eq!(of(&libc).unwrap().library, Some(true));
         // Turn the dynamic section into the path of a loader.
         program[64] = 3;
         program[200..216].copy_from_slice(b"/lib/ld-musl.so\0");
@@ -375,6 +406,9 @@ mod tests {
             library: Some(false),
         };
         assert_eq!(of(&both), Some(expected));
+        let mut twice = both.clone();
+        twice.copy_within(100..108, 300);
+        assert_eq!(of(&twice).unwrap().processors, ["x86-64"]);
 
         for bytes in [shared(1), both] {
             for length in 0..bytes.len() {

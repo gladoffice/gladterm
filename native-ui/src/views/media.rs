@@ -1,7 +1,10 @@
 //! Static previews rendered from the file opened by the project browser.
 use super::{
     facts,
-    image::{self, Picture, from_bytes},
+    image::{
+        self, Picture, from_bytes,
+        heif::{self, Photo},
+    },
     inspection::Inspection,
 };
 use crate::{
@@ -14,7 +17,7 @@ use crate::{
 use ::image::RgbaImage;
 use std::{
     fs::File,
-    io::ErrorKind,
+    io::{ErrorKind, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -45,7 +48,9 @@ pub(super) fn kind(path: &Path) -> Option<Kind> {
     };
     Some(match extension.to_str()?.to_ascii_lowercase().as_str() {
         "png" | "apng" | "jpg" | "jpeg" | "jpe" | "jfif" | "gif" | "webp" | "bmp" | "dib"
-        | "ico" | "tif" | "tiff" => Kind::Picture,
+        | "ico" | "tif" | "tiff" | "heic" | "heif" | "heics" | "heifs" | "hif" | "avif" => {
+            Kind::Picture
+        }
         "svg" => Kind::Drawing,
         "pdf" => Kind::Pdf,
         "ttf" | "ttc" | "otf" | "woff" | "woff2" => Kind::Font,
@@ -60,6 +65,8 @@ pub(super) fn kind(path: &Path) -> Option<Kind> {
 enum Format {
     Pdf,
     Font,
+    /// HEIC, HEIF or AVIF.
+    Photo,
     /// The name for people, and FFmpeg's demuxers.
     Video(&'static str, &'static str),
 }
@@ -68,6 +75,7 @@ fn format(mime: &str) -> Option<Format> {
     Some(match mime {
         "application/pdf" => Format::Pdf,
         "application/font-sfnt" | "application/font-woff" => Format::Font,
+        "image/heif" | "image/avif" => Format::Photo,
         "video/mp4" | "video/x-m4v" => Format::Video("MP4", "mov"),
         "video/quicktime" => Format::Video("MOV", "mov"),
         "video/webm" => Format::Video("WebM", "matroska"),
@@ -151,26 +159,33 @@ fn run(file: &File, program: &str, args: &[&str], limit: usize) -> Result<Vec<u8
     Ok(output)
 }
 
-pub(super) fn render(file: &File, mime: &str, page: usize) -> Result<(Picture, usize), String> {
-    let render = || {
-        let (png, pages) = match format(mime).ok_or(Error::Failed)? {
-            Format::Pdf => {
-                let pages = String::from_utf8_lossy(&document(file, &[])?)
-                    .lines()
-                    .rev()
-                    .find_map(|line| line.strip_prefix("Pages:")?.trim().parse().ok())
-                    .filter(|pages| (1..=*pages).contains(&page))
-                    .ok_or(Error::Failed)?;
-                (pdf(file, page, SIDE)?, pages)
-            }
-            Format::Font => {
-                let (facts, pixels) = specimen::sheet(file, page).map_err(unreadable)?;
-                let name = format!("{} {}", facts.family, facts.style);
-                return Ok((Picture::text(pixels, name), facts.faces));
-            }
-            Format::Video(..) => return Err(Error::Failed),
-        };
-        Ok((from_bytes(&png), pages))
+/// A page or a sample of a font, the number of all, and what Properties says
+/// about them in its shortest form.
+pub(super) fn render(
+    file: &File,
+    mime: &str,
+    page: usize,
+) -> Result<(Picture, usize, Vec<String>), String> {
+    let render = || match format(mime).ok_or(Error::Failed)? {
+        Format::Pdf => {
+            let info = document(file, &[])?;
+            let pages = facts::document(&info).pages.map(|pages| pages as usize);
+            let pages = pages
+                .filter(|pages| (1..=*pages).contains(&page))
+                .ok_or(Error::Failed)?;
+            let picture = from_bytes(&pdf(file, page, SIDE)?);
+            let size = facts::page_size(&String::from_utf8_lossy(&info));
+            let size = size.map(|(size, name)| name.unwrap_or(size));
+            Ok((picture, pages, size.into_iter().collect()))
+        }
+        Format::Font => {
+            let (font, pixels) = specimen::sheet(file, page).map_err(unreadable)?;
+            let glyphs = msg("{} glyphs", &[&font.glyphs]);
+            let facts = [facts::line(&font.family), facts::line(&font.style)];
+            let facts = facts.into_iter().flatten().chain([glyphs]).collect();
+            Ok((Picture::text(pixels), font.faces, facts))
+        }
+        Format::Photo | Format::Video(..) => Err(Error::Failed),
     };
     render().map_err(|error: Error| error.message())
 }
@@ -180,6 +195,7 @@ pub(super) fn thumbnail(file: &File, mime: &str, side: u32) -> Result<RgbaImage,
     let png = match format(mime).ok_or(Error::Failed)? {
         Format::Pdf => pdf(file, 1, side)?,
         Format::Font => return specimen::thumbnail(file, side).map_err(unreadable),
+        Format::Photo => return Ok(photo(file, Some(side))?.0),
         Format::Video(_, demuxers) => first_frame(file, demuxers, side)?.1,
     };
     image::small(&png, side).map_err(|_| Error::Failed)
@@ -218,6 +234,43 @@ pub(super) fn probe(file: &File, mime: &str) -> Result<String, Error> {
             .ok_or(Error::Failed)
     })?;
     Ok(report)
+}
+
+/// A photo in a format that FFmpeg reads, or nothing for other files.
+pub(super) fn still(file: &File, mime: &str) -> Option<Result<Picture, String>> {
+    let Format::Photo = format(mime)? else {
+        return None;
+    };
+    let photo = photo(file, None);
+    let photo = photo.map(|(image, format, size)| Picture::decoded(image, format.into(), size));
+    Some(photo.map_err(|error| error.message()))
+}
+
+/// The pixels and their format, for people. Nobody knows the size of a sequence.
+type Pixels = (RgbaImage, &'static str, Option<(u32, u32)>);
+
+fn photo(file: &File, side: Option<u32>) -> Result<Pixels, Error> {
+    let Some(photo) = Photo::read(file, side) else {
+        if !heif::is_sequence(file) {
+            return Err(Error::Failed);
+        }
+        let side = side.unwrap_or(SIDE);
+        let (_, first) = first_frame(file, "mov", side)?;
+        let first = image::small(&first, side).map_err(|_| Error::Failed)?;
+        return Ok((first, "HEIF", None));
+    };
+    let mut stream = tempfile::NamedTempFile::new().map_err(|_| Error::Stopped)?;
+    (stream.write_all(&photo.stream)).map_err(|_| Error::Stopped)?;
+    let mut args = vec!["-nostdin", "-loglevel", "error", "-threads", "4"];
+    args.extend(["-filter_threads", "1", "-f", photo.demuxer]);
+    args.extend(video::input(photo.demuxer));
+    args.extend(["-frames:v", "1", "-vf", &photo.filters]);
+    args.extend(["-f", "rawvideo", "pipe:1"]);
+    let limit = photo.width as usize * photo.height as usize * 4;
+    let (_, pixels) = frame(stream.as_file(), &args, limit)?;
+    let (format, original) = (photo.format, photo.original);
+    let pixels = photo.finish(pixels).ok_or(Error::Failed)?;
+    Ok((pixels, format, Some(original)))
 }
 
 /// A video with its first picture, or a sound that only FFmpeg can decode.
@@ -324,8 +377,13 @@ fn first_frame(file: &File, demuxers: &str, side: u32) -> Result<(PathBuf, Vec<u
     args.extend(video::input(demuxers));
     args.extend(["-map", "0:V:0", "-frames:v", "1", "-vf", &scale]);
     args.extend(["-c:v", "bmp", "-f", "rawvideo", "pipe:1"]);
+    frame(file, &args, MAX_FRAME)
+}
+
+/// The output of the first FFmpeg that has one.
+fn frame(file: &File, args: &[&str], limit: usize) -> Result<(PathBuf, Vec<u8>), Error> {
     ffmpeg(|program| {
-        let frame = preview::run(file, program, &args, MAX_FRAME);
+        let frame = preview::run(file, program, args, limit);
         let frame = frame.map_err(|error| stopped(error.kind(), FFMPEG))?;
         if frame.is_empty() {
             return Err(Error::Failed);
@@ -374,10 +432,21 @@ mod tests {
                 .pixels()
                 .all(|p| p[0] > 245 && p[1] < 10 && p[2] < 10)
         );
+        // A sequence of pictures from a camera is the same kind of file.
+        let sequence = dir.path().join("sequence.heics");
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[8..12].copy_from_slice(b"hevc");
+        fs::write(&sequence, &bytes).unwrap();
+        let mime = super::super::inspection::mime(&bytes).unwrap();
+        assert_eq!(mime, "image/heif");
+        let shown = still(&File::open(&sequence).unwrap(), mime).unwrap();
+        let size = shown.unwrap().size().unwrap();
+        assert_eq!((size.width, size.height), (32., 24.));
         // Even a playlist disguised as the selected movie cannot load it.
         let list = dir.path().join("list.mp4");
         fs::write(&list, "ffconcat version 1.0\nfile movie.mp4\n").unwrap();
-        assert!(player(&File::open(list).unwrap(), mime).unwrap().is_err());
+        let list = File::open(list).unwrap();
+        assert!(player(&list, "video/mp4").unwrap().is_err());
     }
 
     #[test]

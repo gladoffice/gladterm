@@ -42,6 +42,36 @@ pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div>
     button(cx, label).child(tr(label))
 }
 
+/// A square button with a symbol. Its name is the tooltip.
+fn symbol_action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
+    symbol_with_keys(cx, label, "")
+}
+
+/// The tooltip also shows the keys that do the same.
+fn symbol_with_keys(cx: &gpui::App, label: &'static str, keys: &str) -> gpui::Stateful<Div> {
+    let tip = if keys.is_empty() {
+        tr(label).to_owned()
+    } else {
+        format!("{} ({keys})", tr(label))
+    };
+    let icon = match label {
+        "Source" => crate::icon!(own "markdown", 16.),
+        "Preview" => crate::icon!("book-open", 16.),
+        "Copy" => crate::icon!("copy", 15.),
+        "Quote" => crate::icon!("quote", 15.),
+        "Stop" => crate::icon!("ban", 16.),
+        "Find in conversation" => crate::icon!(own "search", 16.),
+        _ => crate::icon!("rotate-ccw-clock", 15.),
+    };
+    button(cx, label)
+        .flex_none()
+        .w(px(27.))
+        .px_0()
+        .justify_center()
+        .tooltip(crate::tabs::tip(tip))
+        .child(icon)
+}
+
 /// Chat shows the end of a long conversation. Search has the rest.
 pub(super) fn earlier(cx: &Context<Client>) -> Div {
     let theme = Theme::get(cx);
@@ -295,7 +325,8 @@ impl ChatView {
             }));
         bar = bar.child(heading);
         if !folded {
-            let control = |label| action(cx, label).text_color(rgb(background.ink(0xa6bdd8)));
+            let control =
+                |label| symbol_action(cx, label).text_color(rgb(background.ink(0xa6bdd8)));
             if section.id.starts_with("message-") {
                 let source = self.layout.clone();
                 let raw = self.layout.alternate(index);
@@ -779,10 +810,9 @@ impl Client {
             )
             .when(running && !watching && self.frame.exit.is_none(), |row| {
                 row.child(
-                    action(cx, "Stop")
+                    symbol_with_keys(cx, "Stop", if native { "Esc Esc" } else { "" })
                         .text_color(rgb(0xffb7ac))
                         .bg(rgb(0x3c282d))
-                        .when(native, |s| s.tooltip(crate::tabs::tip("Esc Esc")))
                         .on_click(cx.listener(move |client, _, w, cx| {
                             if native {
                                 return client.press_key(true, w, cx);
@@ -843,13 +873,11 @@ impl Client {
                         })),
                 )
             })
-            .when(px(pane.w) >= crate::theme::ui_width(cx, 590.), |row| {
-                row.child(
-                    action(cx, "Find in conversation")
-                        .text_color(rgb(theme.chat.ink(0xb6c9df)))
-                        .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
-                )
-            });
+            .child(
+                symbol_action(cx, "Find in conversation")
+                    .text_color(rgb(theme.chat.ink(0xb6c9df)))
+                    .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
+            );
         let mut root = div()
             .flex()
             .flex_col()
@@ -1230,7 +1258,7 @@ impl Client {
                     );
                 }
                 let control = |label| {
-                    action(cx, label)
+                    symbol_action(cx, label)
                         .text_color(rgb(theme.tab.ink(0xc8d8ec)))
                         .bg(rgb(theme.tab.0))
                 };
@@ -1245,12 +1273,10 @@ impl Client {
                         }
                     })))
                     .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
-                    .when(px(pane.w) >= crate::theme::ui_width(cx, 350.), |row| {
-                        row.child(
-                            control("History")
-                                .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
-                        )
-                    })
+                    .child(
+                        control("History")
+                            .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
+                    )
                     .child(div().flex_1());
                 if !compact && !separate_hint {
                     actions = actions.child(

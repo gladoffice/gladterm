@@ -5,6 +5,7 @@ mod editor;
 mod exif;
 mod fonts;
 mod glyphs;
+pub(super) mod heif;
 mod profile;
 mod render;
 pub(super) use editor::{ImageEditor, Opened};
@@ -18,6 +19,7 @@ use super::{
     UiColors, Views,
     animation::{self, Playback},
     browser::{tool, tool_icon},
+    columns::dimensions,
 };
 use crate::{
     i18n::{msg, tr},
@@ -45,10 +47,7 @@ use std::{
     num::NonZeroU32,
     panic::resume_unwind,
     rc::Rc,
-    sync::{
-        Arc, LazyLock, Mutex,
-        atomic::{AtomicU32, Ordering},
-    },
+    sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
@@ -61,12 +60,16 @@ pub(crate) struct Picture(Result<Decoded, Failure>);
 
 #[derive(Debug)]
 struct Decoded {
-    image: Mutex<Arc<RenderImage>>,
-    /// The color of the text on a clear ground, if it follows the theme.
-    ink: Option<AtomicU32>,
+    image: Arc<RenderImage>,
+    /// The last color of the text and the image with it, if text follows the
+    /// theme. Black pixels of `image` are text.
+    tint: Option<Mutex<(u32, Arc<RenderImage>)>>,
     /// How often an animation plays, unless it never ends.
     rounds: Option<NonZeroU32>,
-    label: String,
+    /// For people. A page or a sample that was drawn from a file has none.
+    format: String,
+    /// Before it was shrunk, if that is known.
+    original: Option<(u32, u32)>,
     /// A still picture in a format that can be written.
     editable: bool,
 }
@@ -78,32 +81,25 @@ pub(super) enum Failure {
 }
 
 impl Decoded {
-    fn image(&self) -> Arc<RenderImage> {
-        self.image.lock().unwrap().clone()
-    }
-
-    /// The image with text in this color.
+    /// The image with its text in this color.
     fn inked(&self, color: u32) -> Arc<RenderImage> {
-        if let Some(ink) = &self.ink
-            && ink.load(Ordering::Relaxed) != color
-        {
-            let bgr = |color: u32| [color as u8, (color >> 8) as u8, (color >> 16) as u8];
-            let (old, new) = (bgr(ink.swap(color, Ordering::Relaxed)), bgr(color));
-            let image = self.image();
-            let size = image.size(0).map(|side| side.0 as u32);
-            let mut bytes = image.as_bytes(0).unwrap_or_default().to_vec();
+        let Some(tint) = &self.tint else {
+            return self.image.clone();
+        };
+        let mut tint = tint.lock().unwrap();
+        if tint.0 != color {
+            let size = self.image.size(0).map(|side| side.0 as u32);
+            let mut bytes = self.image.as_bytes(0).unwrap_or_default().to_vec();
             for pixel in bytes.as_chunks_mut::<4>().0 {
-                // Color glyphs keep theirs.
-                if pixel[..3] == old {
-                    pixel[..3].copy_from_slice(&new);
+                if pixel[..3] == [0; 3] {
+                    pixel[..3].copy_from_slice(&color.to_le_bytes()[..3]);
                 }
             }
             if let Some(pixels) = RgbaImage::from_raw(size.width, size.height, bytes) {
-                let image = RenderImage::new([Frame::new(pixels)]);
-                *self.image.lock().unwrap() = Arc::new(image);
+                *tint = (color, Arc::new(RenderImage::new([Frame::new(pixels)])));
             }
         }
-        self.image()
+        tint.1.clone()
     }
 }
 
@@ -166,7 +162,7 @@ impl Viewport {
     /// Read a long page of text from its top.
     pub(super) fn start(&mut self, picture: &Picture) {
         if let Ok(decoded) = &picture.0
-            && decoded.ink.is_some()
+            && decoded.tint.is_some()
             && picture.size().is_some_and(|size| size.height > size.width)
         {
             self.zoom = Zoom::Width;
@@ -442,20 +438,15 @@ pub(super) fn frame<T: 'static>(
 }
 
 /// The start of the footer: what the picture is, and the button to edit it.
-fn about(label: String, edit: Stateful<Div>, cx: &App) -> Div {
+fn about(facts: Div, edit: Stateful<Div>, cx: &App) -> Div {
     div()
         .flex()
         .items_center()
         .gap_1()
-        .child(
-            div()
-                // Only the text gives way in a narrow pane.
-                .w_0()
-                .flex_grow(1.)
-                .text_size(crate::theme::pane_text(cx))
-                .truncate()
-                .child(label),
-        )
+        // Without this room, the zoom buttons go below.
+        .min_w(px(100.))
+        .text_size(crate::theme::pane_text(cx))
+        .child(facts.flex_1().min_w_0())
         .child(edit)
 }
 
@@ -468,32 +459,61 @@ fn not_editable() -> &'static str {
 
 impl Picture {
     /// Black text on a clear ground, which gets the color of the theme.
-    pub(super) fn text(pixels: RgbaImage, label: String) -> Self {
+    pub(super) fn text(pixels: RgbaImage) -> Self {
         let mut frames = [Frame::new(pixels)];
         swap_channels(&mut frames);
+        let image = Arc::new(RenderImage::new(frames));
         Self(Ok(Decoded {
-            image: Mutex::new(Arc::new(RenderImage::new(frames))),
-            ink: Some(AtomicU32::new(0)),
+            tint: Some(Mutex::new((0, image.clone()))),
+            image,
             rounds: None,
-            label,
+            format: String::new(),
+            original: None,
+            editable: false,
+        }))
+    }
+
+    /// A still picture that another program decoded.
+    pub(super) fn decoded(image: RgbaImage, format: String, original: Option<(u32, u32)>) -> Self {
+        let mut frames = vec![Frame::new(image)];
+        swap_channels(&mut frames);
+        Self(Ok(Decoded {
+            image: Arc::new(RenderImage::new(frames)),
+            tint: None,
+            rounds: None,
+            format,
+            original,
             editable: false,
         }))
     }
 
     pub(super) fn size(&self) -> Option<Size<f32>> {
         let picture = self.0.as_ref().ok()?;
-        Some(picture.image().size(0).map(|side| side.0 as f32))
+        Some(picture.image.size(0).map(|side| side.0 as f32))
+    }
+
+    /// Its dimensions and format, and the number of frames of an animation.
+    pub(super) fn facts(&self) -> (Vec<String>, Option<String>) {
+        let Ok(picture) = &self.0 else {
+            return Default::default();
+        };
+        let size = picture.original.map(|(w, h)| dimensions(w, h));
+        let frames = picture.image.frame_count();
+        (
+            size.into_iter().chain([picture.format.clone()]).collect(),
+            (frames > 1).then(|| msg("{} frames", &[&frames])),
+        )
     }
 
     /// The pixels, unless they could not be read.
     pub(super) fn still(&self) -> Option<Arc<RenderImage>> {
-        Some(self.0.as_ref().ok()?.image())
+        Some(self.0.as_ref().ok()?.image.clone())
     }
 
     /// The pixels to edit.
     pub(super) fn editable(&self) -> Result<Arc<RenderImage>, &'static str> {
         match &self.0 {
-            Ok(picture) if picture.editable => Ok(picture.image()),
+            Ok(picture) if picture.editable => Ok(picture.image.clone()),
             Ok(_) => Err(not_editable()),
             Err(error) => Err(error.message()),
         }
@@ -502,11 +522,12 @@ impl Picture {
     /// `file` is false for a page or frame taken out of another kind of file.
     pub(super) fn render(
         &self,
-        viewport: &Viewport,
+        views: &Views,
         file: bool,
         ui: UiColors,
         cx: &Context<Views>,
     ) -> AnyElement {
+        let viewport = &views.viewport;
         let picture = match &self.0 {
             Ok(picture) => picture,
             Err(error) => {
@@ -539,7 +560,7 @@ impl Picture {
             viewport,
             |views: &mut Views| &mut views.viewport,
             image.size(0).map(|side| side.0 as f32),
-            about(picture.label.clone(), edit, cx),
+            about(views.facts_line(ui, cx), edit, cx),
             div()
                 .absolute()
                 .size_full()
@@ -638,25 +659,15 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
     }
 
     let format = raster_format(bytes);
-    let (mut frames, rounds, mut label) = if let Some(format) = format {
+    let (mut frames, rounds, name, original) = if let Some(format) = format {
         let (frames, rounds) = raster(bytes, format)?;
-        let (width, height) = frames
-            .first()
-            .ok_or(Failure::Invalid)?
-            .buffer()
-            .dimensions();
-        (
-            frames,
-            rounds,
-            format!(
-                "{}  ·  {width} × {height}",
-                format.extensions_str()[0].to_uppercase()
-            ),
-        )
+        let first = frames.first().ok_or(Failure::Invalid)?;
+        let size = first.buffer().dimensions();
+        let name = format.extensions_str()[0].to_uppercase();
+        (frames, rounds, name, size)
     } else {
         let (frame, size) = svg(bytes, 1536)?;
-        let label = format!("SVG  ·  {} × {}", size.width(), size.height());
-        (vec![frame], None, label)
+        (vec![frame], None, "SVG".into(), whole(size))
     };
     // The layout divides by the height, and an empty image has nothing to show.
     if frames
@@ -665,19 +676,16 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
     {
         return Err(Failure::Invalid);
     }
-    if frames.len() > 1 {
-        label.push_str("  ·  ");
-        label.push_str(&msg("{} frames", &[&frames.len()]));
-    }
     swap_channels(&mut frames);
     Ok(Decoded {
         editable: format
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
-        image: Mutex::new(Arc::new(RenderImage::new(frames))),
-        ink: None,
+        image: Arc::new(RenderImage::new(frames)),
+        tint: None,
         rounds,
-        label,
+        format: name,
+        original: Some(original),
     })
 }
 
@@ -711,6 +719,9 @@ pub(super) struct Header {
 
 /// `profile` also reads the color profile, which lists of files do not need.
 pub(super) fn header(mut file: &File, profile: bool) -> Option<Header> {
+    if let Some(header) = heif::header(file, profile) {
+        return Some(header);
+    }
     // Few photos have more than this before their size.
     for limit in [128 * 1024, 1024 * 1024] {
         let mut start = Vec::new();
@@ -835,7 +846,11 @@ pub(super) fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let text = std::str::from_utf8(bytes).ok()?;
     check(text, false).ok()?;
     let size = with_stack(STACK, || parse(text, None).map(|tree| tree.size())).ok()?;
-    Some((size.width().round() as u32, size.height().round() as u32))
+    Some(whole(size))
+}
+
+fn whole(size: usvg::Size) -> (u32, u32) {
+    (size.width().round() as u32, size.height().round() as u32)
 }
 
 /// Whether the viewer can show this picture, judged by its header.
@@ -846,6 +861,16 @@ pub(crate) fn fits(path: &std::path::Path) -> bool {
 
 fn within_limits(width: u32, height: u32) -> bool {
     width.max(height) <= MAX_SIDE && u64::from(width) * u64::from(height) * 4 <= MAX_DECODED
+}
+
+/// The size of a photo after shrinking it to fit a square, or to the limits.
+fn fitted(width: u32, height: u32, side: Option<u32>) -> (u32, u32) {
+    let (w, h) = (f64::from(width), f64::from(height));
+    let side = f64::from(side.unwrap_or(MAX_SIDE)) / w.max(h);
+    let memory = (MAX_DECODED as f64 / (w * h * 4.)).sqrt();
+    let scale = side.min(memory).min(1.);
+    let shrunk = |length: f64| ((length * scale).round() as u32).max(1);
+    (shrunk(w), shrunk(h))
 }
 
 /// RenderImage expects straight-alpha BGRA, including SVG output.
@@ -1259,9 +1284,10 @@ mod tests {
             DynamicImage::from(RgbaImage::from_pixel(8, 4, Rgba([240, 40, 100, 255])))
                 .save_with_format(&path, format)
                 .unwrap();
-            let Decoded { image, label, .. } = open(&path).0.unwrap();
-            assert!(label.ends_with("8 × 4"));
-            let image = image.into_inner().unwrap();
+            let picture = open(&path);
+            let name = format.extensions_str()[0].to_uppercase();
+            assert_eq!(picture.facts(), (vec!["8 × 4".into(), name], None));
+            let Decoded { image, .. } = picture.0.unwrap();
             let bgra = image.as_bytes(0).unwrap();
             assert!(
                 bgra[0].abs_diff(100) < 4 && bgra[2].abs_diff(240) < 4,
@@ -1343,7 +1369,7 @@ mod tests {
             }
             drop(encoder);
             let picture = from_bytes(&bytes).0.unwrap();
-            assert_eq!((picture.image().frame_count(), picture.rounds), (2, rounds));
+            assert_eq!((picture.image.frame_count(), picture.rounds), (2, rounds));
         }
     }
 
@@ -1352,8 +1378,9 @@ mod tests {
         let mut pixels = RgbaImage::new(3, 1);
         pixels.put_pixel(1, 0, Rgba([0, 0, 0, 90]));
         pixels.put_pixel(2, 0, Rgba([250, 200, 1, 255]));
-        let picture = Picture::text(pixels, String::new()).0.unwrap();
-        for [r, g, b] in [[0x12, 0x34, 0x56], [0xf0, 0xf1, 0xf2]] {
+        let picture = Picture::text(pixels).0.unwrap();
+        // The first color is the one of the glyph.
+        for [r, g, b] in [[250, 200, 1], [0xf0, 0xf1, 0xf2]] {
             let image = picture.inked(u32::from_be_bytes([0, r, g, b]));
             let expected = [b, g, r, 0, b, g, r, 90, 1, 200, 250, 255];
             assert_eq!(image.as_bytes(0).unwrap(), expected);
@@ -1386,9 +1413,9 @@ mod tests {
             ),
         )
         .unwrap();
-        let Decoded { image, label, .. } = open(&path).0.unwrap();
-        assert_eq!(label, "SVG  ·  2 × 2");
-        let image = image.into_inner().unwrap();
+        let picture = open(&path);
+        assert_eq!(picture.facts().0, ["2 × 2", "SVG"]);
+        let Decoded { image, .. } = picture.0.unwrap();
         let pixels = image.as_bytes(0).unwrap();
         assert_eq!(&pixels[..3], &[0, 0, 255]);
         assert!(matches!(pixels[3], 127 | 128));

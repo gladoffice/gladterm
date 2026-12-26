@@ -15,8 +15,11 @@ use zip::ZipArchive;
 /// For everything read from the file. A list of millions of names would
 /// otherwise fill the memory.
 const MAX_READ: u64 = 8 * 1024 * 1024;
-/// For one unpacked part, which has some hundred bytes.
-const MAX_PART: u64 = 1024 * 1024;
+/// For one unpacked part, which has some hundred bytes. Declarations of
+/// namespaces can take thousands of times more memory than text.
+const MAX_PART: u64 = 64 * 1024;
+/// The list of names reserves memory for as many as the file could have.
+const MAX_FILE: u64 = 128 * 1024 * 1024;
 
 struct Limited<'a> {
     file: &'a File,
@@ -59,6 +62,9 @@ pub(super) fn possible(path: &Path, mime: &str) -> bool {
 
 /// None if nothing is known, so that the file can show its other sides.
 pub(super) fn read(file: &File, rows: &mut Rows) -> Option<()> {
+    if file.metadata().ok()?.len() > MAX_FILE {
+        return None;
+    }
     let left = MAX_READ;
     let mut archive = ZipArchive::new(BufReader::new(Limited { file, left })).ok()?;
     let before = (rows.section, rows.rows.len());
@@ -259,7 +265,8 @@ mod tests {
             assert!(shown("plan.docx", &[("docProps/core.xml", text)]).is_empty());
         }
         let file = tempfile::tempfile().unwrap();
-        file.set_len(100 * 1024 * 1024).unwrap();
+        file.set_len(MAX_FILE + 1).unwrap();
+        assert!(read(&file, &mut Rows::new()).is_none());
         let mut limited = Limited {
             file: &file,
             left: 5000,

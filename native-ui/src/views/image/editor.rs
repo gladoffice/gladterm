@@ -1487,7 +1487,13 @@ impl Render for ImageEditor {
             &self.viewport,
             |editor: &mut Self| &mut editor.viewport,
             size.map(|side| side as f32),
-            about(format!("{} × {}", size.width, size.height), leave, cx),
+            about(
+                div()
+                    .truncate()
+                    .child(format!("{} × {}", size.width, size.height)),
+                leave,
+                cx,
+            ),
             div()
                 .absolute()
                 .size_full()

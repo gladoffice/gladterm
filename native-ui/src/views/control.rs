@@ -607,13 +607,18 @@ pub(crate) fn describe(path: &Path, total: bool, checksum: bool) -> Result<Prope
             section: properties::GENERAL,
             title: size,
             text: properties::total(&real),
+            path: None,
         });
     }
-    if checksum && !real.is_dir() {
+    if checksum {
+        if !real.symlink_metadata().is_ok_and(|info| info.is_file()) {
+            return Err(failure("Only regular files have a checksum."));
+        }
         rows.push(properties::Row {
             section: properties::GENERAL,
             title: properties::CHECKSUM,
             text: properties::checksum(&real).map_err(|e| failure(e.to_string()))?,
+            path: None,
         });
     }
     rows.extend(properties::details(&real));

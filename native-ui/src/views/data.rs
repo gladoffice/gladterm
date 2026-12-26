@@ -14,6 +14,7 @@ use crate::{
     platform::{
         archive::Kind,
         files::{self, Inspect, Metadata, MetadataExt},
+        office,
     },
 };
 use crop::{Rope, RopeBuilder};
@@ -176,8 +177,8 @@ pub(super) fn changed_on_disk(old: &Metadata, root: &Path, path: &Path) -> bool 
 pub(super) enum Reread {
     Same,
     /// Only the metadata changed.
-    Touched(Source),
-    Text(Source, Option<Inspection>),
+    Touched(Arc<Source>),
+    Text(Arc<Source>, Option<Inspection>),
     /// Load it again. The file is gone, binary or unreadable.
     Other,
 }
@@ -189,10 +190,10 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
         return Reread::Same;
     }
     if let Some(metadata) = source.touched(root, path) {
-        return Reread::Touched(Source {
+        return Reread::Touched(Arc::new(Source {
             metadata: Some(metadata),
             ..source.clone()
-        });
+        }));
     }
     if edited || source.text.is_none() {
         return Reread::Other;
@@ -208,7 +209,7 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
             let at = old.start.min(page.total - 1);
             next = load_segment(root, path, &next, Segment::At(at))?;
         }
-        Ok::<_, String>(Reread::Text(next, doc.inspection))
+        Ok::<_, String>(Reread::Text(Arc::new(next), doc.inspection))
     };
     let chosen = source
         .chosen
@@ -407,7 +408,10 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     (&mut f).take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
     let raster = image::is_raster(&bytes);
     let mime = inspection::mime(&bytes);
-    let media = raster || mime.is_some_and(|m| media::supports(m) || Kind::supports(m));
+    let office = mime.and_then(|mime| office::document(&f, mime));
+    let media = raster
+        || office.is_some_and(|mime| mime != office::RTF)
+        || mime.is_some_and(|m| media::supports(m) || Kind::supports(m));
     let truncated = bytes.len() > BYTES;
     let page = if let View::Pdf(page) = kind { page } else { 1 };
     let decoded = if let View::Encoded(encoding) = kind {
@@ -461,8 +465,14 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
                     encoding,
                     chosen: matches!(kind, View::Encoded(_)),
                 };
+                let inspection = match office {
+                    Some(mime) if matches!(kind, View::Pdf(_)) => {
+                        Some(Inspection::office(&f, mime, page))
+                    }
+                    _ => inspection(&source),
+                };
                 return Ok(Document {
-                    inspection: inspection(&source),
+                    inspection,
                     source: Some(source),
                     ..Default::default()
                 });
@@ -472,8 +482,10 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     let inspection = if raster {
         f.rewind()?;
         Inspection::Image(image::load(f))
+    } else if let Some(mime) = office {
+        Inspection::office(&f, mime, page)
     } else {
-        Inspection::binary(&f, mime, page)
+        Inspection::binary(&f, &bytes, mime, page)
     };
     let mut doc = if truncated {
         Document {
@@ -601,12 +613,28 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
     }
     match &source.text {
         Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
-            Some(image::from_svg(text))
+            Some(Inspection::Image(image::from_svg(text)))
         }
-        None if image::is_raster(&source.bytes) => Some(image::from_bytes(&source.bytes)),
+        // The preview looks at the same bytes, where a byte order mark counts.
+        Some(_)
+            if inspection::mime(
+                &source
+                    .chunks()
+                    .flatten()
+                    .take(5)
+                    .copied()
+                    .collect::<Vec<_>>(),
+            ) == Some(office::RTF)
+                && office::installed() =>
+        {
+            Some(Inspection::Convertible)
+        }
+        None if image::is_raster(&source.bytes) => {
+            Some(Inspection::Image(image::from_bytes(&source.bytes)))
+        }
+        // The bytes show themselves.
         _ => None,
     }
-    .map(Inspection::Image)
 }
 
 impl Source {

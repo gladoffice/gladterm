@@ -144,7 +144,7 @@ gladterm list
 gladterm stop
 ```
 
-To update, quit GladTerm and replace the application in **Applications**. Finder refuses while GladTerm is open. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings and saved state stay until you delete them.
+To update, quit GladTerm and replace the application in **Applications**. Finder refuses while GladTerm is open. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move GladTerm to the Trash and remove the link in `/usr/local/bin`. Settings and saved state stay until you delete them.
 
 ```bash
 sudo rm /usr/local/bin/gladterm
@@ -159,12 +159,12 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 - The bundled Bash 3.2 changes the folder when Files asks for it, but its prompt keeps the old name until the next Enter. Bash completion needs Bash 4 or later. Zsh is not affected.
 - A program that reads whole lines gets at most 1023 bytes per line. GladTerm refuses a longer paste instead of letting macOS cut it.
 - When a shell exits, macOS disconnects its background programs from the terminal. They keep running, but later output is lost.
-- New sessions use the libghostty engine. Nobody has used it on macOS yet, and its developers test it only on macOS 14 or later. Settings > Terminal > Terminal engine also offers Alacritty.
+- New sessions use the libghostty engine. Nobody has used it on macOS yet, and its developers test it only on macOS 14 or later. **Settings → Terminal → Terminal engine** also offers Alacritty.
 - Scroll select and the primary selection do not exist here. Menus leave them out.
 - `gladterm screenshot` takes pictures of terminals and, with a selection by you, of the screen. Pictures of a window, a tab or a view and `gladterm screenshot color` need Linux.
 - Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
-- Previews of PDF files need the same tools as on Linux, for example from Homebrew.
+- Previews of PDF files need Poppler, as on Linux, for example from Homebrew. Office documents also need LibreOffice in **Applications**.
 - Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
 - Text that you add to a picture uses the bundled Source Han Sans for Chinese, Japanese and Korean by default. Its font menu leaves out fonts that only CoreText can draw, such as PingFang in new versions of macOS.
 

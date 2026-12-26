@@ -2,7 +2,7 @@
 //! list never ask for it. Every file can be damaged or hostile, so sizes have
 //! limits and a value that makes no sense is left out.
 mod office;
-mod program;
+pub(in crate::views) mod program;
 
 use super::{GENERAL, Row};
 use crate::{
@@ -11,7 +11,9 @@ use crate::{
         archive::{self, Kind},
         files,
     },
+    specimen,
     views::{
+        archive::{Sum, format},
         columns::{self, exact_size, fact_text, show_time},
         data::{Encoding, git::status},
         facts::{self, Facts, Group, line},
@@ -20,19 +22,8 @@ use crate::{
         media,
     },
 };
-use skrifa::{
-    FontRef, MetadataProvider, Tag,
-    raw::{FileRef, TableProvider},
-    string::StringId,
-};
-use std::{
-    fs::File,
-    io::{Read, Seek},
-    path::Path,
-};
+use std::{fs::File, io::Seek, path::Path};
 
-/// Fonts for Chinese, Japanese and Korean have up to about 100 MB.
-const MAX_FONT: u64 = 128 * 1024 * 1024;
 const MAX_LIST: usize = 16 * 1024 * 1024;
 
 pub(super) struct Rows {
@@ -53,6 +44,7 @@ impl Rows {
             section: self.section,
             title,
             text,
+            path: None,
         }));
     }
 
@@ -96,7 +88,7 @@ fn contents(path: &Path, rows: &mut Rows) -> Option<()> {
     }
     match mime {
         Some("application/pdf") => document(&file, rows),
-        Some("application/font-sfnt") => font(&file, length, rows),
+        Some("application/font-sfnt" | "application/font-woff") => font(&file, rows),
         Some(mime) if media::container(mime).is_some() => sound_or_video(&file, mime, rows),
         Some(mime) if Kind::supports(mime) => list(&file, mime, length, rows),
         _ if length > 0 => text(&file, length, rows),
@@ -230,7 +222,7 @@ fn codec(about: &str) -> Option<String> {
     let plain = |part: &str| {
         let part = part.trim_end_matches(')');
         part.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
     };
     for part in parts.filter(|part| !part.contains(" / 0x") && !plain(part)) {
         text.push_str(" (");
@@ -273,40 +265,14 @@ fn pdf(info: &[u8], rows: &mut Rows) {
     rows.add("Document created", time("CreationDate:"));
     rows.add("Document modified", time("ModDate:"));
     rows.facts(&facts, &[Column::PageCount]);
-    let turned = last("Page rot:").is_some_and(|angle| matches!(angle.trim(), "90" | "270"));
-    let size = last("Page size:").and_then(|size| page_size(size, turned));
+    let size = facts::page_size(&info).map(|(size, name)| match name {
+        Some(name) => format!("{size} ({name})"),
+        None => size,
+    });
     rows.add("Page size", size);
     rows.add("PDF version", last("PDF version:").and_then(line));
     let encrypted = last("Encrypted:").is_some_and(|text| text.trim().starts_with("yes"));
     rows.add("Encrypted", encrypted.then(|| tr("Yes").into()));
-}
-
-/// "595.276 x 841.89 pts (A4) (rotated 0 degrees)" is 210 × 297 mm (A4).
-/// The angle stands in another line and `turned` says that it swaps the sides.
-fn page_size(text: &str, turned: bool) -> Option<String> {
-    let (size, name) = text.split_once(" pts")?;
-    let (mut width, mut height) = size.trim().split_once(" x ")?;
-    if turned {
-        (width, height) = (height, width);
-    }
-    let side = |points: &str| {
-        let side = points.trim().parse::<f64>().ok()? * 25.4 / 72.;
-        (0.5..1e6).contains(&side).then(|| format!("{side:.0}"))
-    };
-    let mut text = format!("{} × {} mm", side(width)?, side(height)?);
-    let name = name
-        .trim()
-        .strip_prefix('(')
-        .and_then(|name| name.split(')').next());
-    if let Some(name) = name
-        .filter(|name| !name.starts_with("rotated"))
-        .and_then(line)
-    {
-        let mut letters = name.chars();
-        let first = letters.next()?.to_uppercase();
-        text.push_str(&format!(" ({first}{})", letters.as_str()));
-    }
-    Some(text)
 }
 
 fn text(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
@@ -353,34 +319,13 @@ fn line_endings(text: &str) -> Option<&'static str> {
 
 fn list(file: &File, mime: &str, length: u64, rows: &mut Rows) -> Option<()> {
     rows.section = "Archive";
-    let name = match mime {
-        "application/x-tar" => "TAR",
-        "application/gzip" => "gzip",
-        "application/x-bzip2" => "bzip2",
-        "application/x-xz" => "xz",
-        "application/zstd" => "Zstandard",
-        "application/zip" => "ZIP",
-        "application/x-7z-compressed" => "7z",
-        _ => "RAR",
-    };
     let kind = Kind::of(file, mime).ok().flatten();
     let kind = kind.filter(|kind| *kind != Kind::Single);
     let names = kind.and_then(|kind| Some((kind, archive::list(file, kind, MAX_LIST).ok()?)));
-    // A compressed file only counts as a tar once its names were read.
-    let tar = matches!(names, Some((Kind::Tar, _))) && name != "TAR";
-    let format = if tar {
-        format!("TAR, {name}")
-    } else {
-        name.into()
-    };
-    rows.add("Format", Some(format));
+    let tar = matches!(names, Some((Kind::Tar, _)));
+    rows.add("Format", Some(format(mime, tar)));
     let (kind, names) = names?;
-    let names = String::from_utf8_lossy(&names);
-    let sum = if kind.needs_tar() {
-        Sum::of(names.lines().map(tar_entry))
-    } else {
-        Sum::of(names.split_terminator("\n\n").map(member))
-    }?;
+    let sum = Sum::read(kind, &String::from_utf8_lossy(&names))?;
     rows.add("Files", Some(sum.files.to_string()));
     rows.add(
         "Folders",
@@ -394,117 +339,35 @@ fn list(file: &File, mime: &str, length: u64, rows: &mut Rows) -> Option<()> {
     Some(())
 }
 
-struct Member {
-    folder: bool,
-    /// Some formats do not know it.
-    bytes: Option<u64>,
-    encrypted: bool,
-}
-
-#[derive(Debug, PartialEq)]
-struct Sum {
-    files: u64,
-    folders: u64,
-    /// None if one size is unknown.
-    bytes: Option<u64>,
-    encrypted: bool,
-}
-
-impl Sum {
-    /// None if one of the members is unclear, because then the sum is wrong.
-    fn of(members: impl Iterator<Item = Option<Member>>) -> Option<Self> {
-        let mut sum = Self {
-            files: 0,
-            folders: 0,
-            bytes: Some(0),
-            encrypted: false,
-        };
-        for member in members {
-            let member = member?;
-            if member.folder {
-                sum.folders += 1;
-            } else {
-                sum.files += 1;
-                let both = sum.bytes.zip(member.bytes);
-                sum.bytes = both.map(|(all, one)| all.saturating_add(one));
-            }
-            sum.encrypted |= member.encrypted;
-        }
-        Some(sum)
-    }
-}
-
-fn tar_entry(row: &str) -> Option<Member> {
-    let member = archive::tar_row(row)?;
-    Some(Member {
-        folder: member.is_dir,
-        bytes: Some(member.size),
-        encrypted: false,
-    })
-}
-
-/// What 7-Zip says about one member, in lines such as `Size = 12`.
-fn member(record: &str) -> Option<Member> {
-    // The name comes first and can look like anything.
-    let about = || record.lines().skip(1);
-    let bytes = about().find_map(|line| line.strip_prefix("Size = "))?;
-    let folder = |line: &str| line == "Folder = +" || line.starts_with("Attributes = D");
-    Some(Member {
-        folder: about().any(folder),
-        bytes: bytes.parse().ok(),
-        encrypted: about().any(|line| line == "Encrypted = +"),
-    })
-}
-
-fn font(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
-    if length > MAX_FONT {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.rewind().ok()?;
-    file.take(MAX_FONT).read_to_end(&mut bytes).ok()?;
-    // The first one of a collection stands for all.
-    let count = match FileRef::new(&bytes).ok()? {
-        FileRef::Font(_) => 1,
-        FileRef::Collection(fonts) => fonts.len(),
-    };
-    let font = FontRef::from_index(&bytes, 0).ok()?;
+fn font(file: &File, rows: &mut Rows) -> Option<()> {
+    let facts = specimen::facts(file).ok()?;
     rows.section = "Font";
-    let text = |names: &[StringId]| {
-        names.iter().find_map(|name| {
-            let text = font.localized_strings(*name).english_or_first()?;
-            line(&text.chars().take(2048).collect::<String>())
-        })
-    };
-    let family = [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME];
-    rows.add("Font family", text(&family));
-    let style = [
-        StringId::TYPOGRAPHIC_SUBFAMILY_NAME,
-        StringId::SUBFAMILY_NAME,
-    ];
-    rows.add("Font style", text(&style));
-    rows.add("Version", text(&[StringId::VERSION_STRING]));
-    rows.add("Designer", text(&[StringId::DESIGNER]));
-    rows.add("Copyright", text(&[StringId::COPYRIGHT_NOTICE]));
-    rows.add("License", text(&[StringId::LICENSE_DESCRIPTION]));
-    let weight = font.os2().ok().map(|table| table.us_weight_class());
-    rows.add("Weight", weight.map(|weight| weight.to_string()));
-    let fixed = font.post().is_ok_and(|table| table.is_fixed_pitch() != 0);
-    rows.add("Monospace", fixed.then(|| tr("Yes").into()));
-    let axes = font.axes().iter().take(32).map(|axis| {
-        let name = text(&[axis.name_id()]).unwrap_or_else(|| axis.tag().to_string());
-        format!("{name} {}–{}", axis.min_value(), axis.max_value())
+    let yes = |is: bool| is.then(|| tr("Yes").to_owned());
+    rows.add("Font family", line(&facts.family));
+    rows.add("Font style", line(&facts.style));
+    rows.add("Version", line(&facts.version));
+    rows.add("Designer", line(&facts.designer));
+    rows.add("Copyright", line(&facts.copyright));
+    rows.add("License", line(&facts.license));
+    rows.add("Weight", Some(facts.weight.to_string()));
+    rows.add("Monospace", yes(facts.monospace));
+    let axes = facts.axes.iter().map(|axis| {
+        let name = if axis.name.is_empty() {
+            &axis.tag
+        } else {
+            &axis.name
+        };
+        format!("{name} {}–{}", axis.least, axis.most)
     });
-    let axes = axes.collect::<Vec<_>>().join(", ");
-    rows.add("Variable axes", line(&axes));
-    let tables = [b"COLR", b"CBDT", b"sbix", b"SVG "];
-    let color = tables
-        .iter()
-        .any(|name| font.table_data(Tag::new(name)).is_some());
-    rows.add("Color font", color.then(|| tr("Yes").into()));
-    rows.add("Fonts in this file", (count > 1).then(|| count.to_string()));
-    let glyphs = font.maxp().ok().map(|table| table.num_glyphs().to_string());
-    rows.add("Glyph count", glyphs);
+    rows.add("Variable axes", line(&axes.collect::<Vec<_>>().join(", ")));
+    rows.add("Color font", yes(facts.color));
+    let faces = (facts.faces > 1).then(|| facts.faces.to_string());
+    rows.add("Fonts in this file", faces);
+    let systems: Vec<_> = facts.systems.iter().map(|name| tr(name)).collect();
+    let systems = (!systems.is_empty()).then(|| systems.join(", "));
+    rows.add("Writing systems", systems);
+    rows.add("Character count", Some(facts.characters.to_string()));
+    rows.add("Glyph count", Some(facts.glyphs.to_string()));
     Some(())
 }
 
@@ -551,6 +414,17 @@ mod tests {
             rows.iter()
                 .all(|row| [GENERAL, "Image"].contains(&row.section))
         );
+    }
+
+    #[test]
+    fn a_heic_photo_has_its_size_and_exif() {
+        let rows = plain(&read(Path::new("tests/data/photo.heic")), "Image");
+        assert!(
+            rows.contains(&("Dimensions", "100 × 120".into())),
+            "{rows:?}"
+        );
+        let photographed = Column::DatePhotographed.title();
+        assert!(rows.iter().any(|row| row.0 == photographed), "{rows:?}");
     }
 
     #[test]
@@ -604,9 +478,37 @@ mod tests {
         assert!(!has("Inter-Regular.ttf", "Monospace"));
         assert!(has("NotoColorEmoji.ttf", "Color font"));
         assert!(has("SourceHanSans-Regular.ttc", "Fonts in this file"));
+        let systems = ("Writing systems", "Latin, Vietnamese, Cyrillic".to_owned());
+        let geist = plain(&read(&fonts.join("Geist-Regular.ttf")), "Font");
+        assert!(geist.contains(&systems), "{geist:?}");
+
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cut.ttf");
         let bytes = fs::read(fonts.join("Inter-SemiBold.ttf")).unwrap();
+        // The same font as a WOFF file, which can store its tables unpacked.
+        let count = usize::from(bytes[5]);
+        let (head, tables) = bytes.split_at(12 + 16 * count);
+        let moved = 32 + 4 * count as u32;
+        let size = (bytes.len() as u32).to_be_bytes();
+        let mut woff = [
+            b"wOFF",
+            &bytes[..4],
+            &(bytes.len() as u32 + moved).to_be_bytes(),
+        ]
+        .concat();
+        woff.extend([0, bytes[5], 0, 0]);
+        woff.extend(size);
+        woff.extend([0; 24]);
+        for entry in head[12..].chunks(16) {
+            let place = u32::from_be_bytes(entry[8..12].try_into().unwrap()) + moved;
+            woff.extend(&entry[..4]);
+            woff.extend(place.to_be_bytes());
+            woff.extend([&entry[12..], &entry[12..], &entry[4..8]].concat());
+        }
+        woff.extend(tables);
+        fs::write(&path, woff).unwrap();
+        assert_eq!(plain(&read(&path), "Font"), rows);
+
         for length in [16, 100, 300, 5000, bytes.len() / 2] {
             fs::write(&path, &bytes[..length]).unwrap();
             read(&path);
@@ -653,6 +555,8 @@ At least one output file must be specified
                 "AV1 (Main)",
             ),
             ("dts (dca) (DTS-HD MA), 48000 Hz", "DTS (DTS-HD MA)"),
+            ("vp9 (libvpx-vp9) (Profile 0), yuv420p", "VP9 (Profile 0)"),
+            ("av1 (libaom-av1), yuv420p", "AV1"),
         ] {
             assert_eq!(codec(about).as_deref(), Some(name));
         }
@@ -701,17 +605,6 @@ PDF version:     1.7
                 ("PDF version", "1.7"),
             ])
         );
-        for (text, size) in [
-            ("612 x 792 pts (letter)", Some("216 × 279 mm (Letter)")),
-            ("100 x 200 pts (rotated 90 degrees)", Some("35 × 71 mm")),
-            ("0 x 200 pts", None),
-            ("1e300 x inf pts", None),
-            ("NaN", None),
-        ] {
-            assert_eq!(page_size(text, false).as_deref(), size);
-        }
-        let turned = page_size("612 x 792 pts (letter)", true);
-        assert_eq!(turned.as_deref(), Some("279 × 216 mm (Letter)"));
         let mut rows = Rows::new();
         pdf(
             b"Title:  A\nAuthor: Eve\nAuthor: Ada\nPages: 1\n",
@@ -721,38 +614,5 @@ PDF version:     1.7
             plain(&rows.rows, GENERAL),
             known([("Title", "A"), ("Page count", "1")])
         );
-    }
-
-    #[test]
-    fn the_members_of_an_archive_add_up() {
-        let list = "Path = Encrypted = +
-Folder = +
-Size = 0
-
-Path = a
-Folder = -
-Size = 18446744073709551615
-Encrypted = -
-
-Path = b
-Size = 12
-Attributes = A
-
-Path = c
-Size = ?
-Encrypted = +
-";
-        assert_eq!(
-            Sum::of(list.split_terminator("\n\n").map(member)),
-            Some(Sum {
-                files: 3,
-                folders: 1,
-                bytes: None,
-                encrypted: true,
-            })
-        );
-        let known = list.split_terminator("\n\n").take(3).map(member);
-        assert_eq!(Sum::of(known).unwrap().bytes, Some(u64::MAX));
-        assert_eq!(Sum::of(["Path = a"].into_iter().map(member)), None);
     }
 }

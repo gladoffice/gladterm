@@ -10,7 +10,7 @@ GladTerm是用Rust和GPUI开发的可编程终端，以Linux为主，另有macOS
 
 ## 试用预览版
 
-在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各智能体的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
 
 要安装到个人目录，可以先[查看安装脚本](https://gladterm.com/install.sh)，再运行下面的命令。脚本会根据处理器架构下载并校验压缩包，安装到`~/.local`，无需sudo。
 
@@ -52,7 +52,7 @@ cargo build --release --locked
 
 ## 日常操作
 
-点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框的顶部，可以查看后面仍在刷新的窗格。搜索和命令面板在独立窗口中打开，可以移到一旁。
+点左上角的Logo，在独立窗口中打开**设置**。按**Ctrl+Shift+P**打开命令面板，可按名称查找操作，例如**切换全屏**。
 
 - 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**Git**和**会话**页签。默认显示文件，跟随当前本地终端的工作目录。没有选中终端时，文件从`/`开始浏览。点击路径或其左侧的图标，可[同时更换**文件**和**Git**的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)，或[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
@@ -85,9 +85,9 @@ cargo build --release --locked
 
 在同一个列表（**Alt+Down**）中[勾选要搜索的会话](docs/guide/terminal.md#choose-sessions)，或按**Alt+A**全选。本窗口以外的会话只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
-把窗格标题、终端拖柄或固定栏页签拖到顶栏的**新建标签页**，可让该视图独占一个标签页。拖到**新建窗口**可[移到独立窗口](docs/guide/workspace.md#move-work-to-another-window)。拖动顶栏标签页时，其中的分屏会一起移动，拖到**新建标签页**会把整组移到末尾。Shell会继续运行，编辑器会保留未保存的内容。也可以直接拖到同一进程的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。在[启动设置](docs/guide/configuration.md#startup)中启用**恢复其他窗口**，关闭主窗口时也会保存仍开着的其他本地窗口布局。
+将窗格标题、固定栏页签或终端底栏PTY编号左侧的六点手柄拖到另一窗格。拖到边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。拖到顶栏的**新建标签页**或**新建窗口**，或拖到另一个窗口，可[把视图移过去](docs/guide/workspace.md#move-work-to-another-window)。Shell会继续运行，编辑器会保留未保存的内容。固定栏只接收工具页签，可以[把文件和编辑器并排固定](docs/guide/workspace.md#split-a-pinned-dock)，切换终端标签页时仍能看到两者。
 
-用鼠标中键点击标签页，或点标签页上的**×**，可关闭其中的全部窗格。默认会询问是保持会话运行，还是结束会话。关闭最后一个标签页后，固定栏会保留。如果还有其他窗口，标签页和固定栏都关闭或移走后，空窗口会自动关闭。最后一个窗口会保留，可选择**新建终端**或**显示侧边栏**。要接回会话，按**Ctrl+Shift+O**打开**会话**列表，选中一行后按**Enter**。
+用鼠标中键点击标签页，或点标签页上的**×**，可关闭其中的全部窗格。默认会询问是保持会话运行，还是结束会话。要接回会话，按**Ctrl+Shift+O**打开**会话**列表，选中一行后按**Enter**。
 
 右键点击标签页可重命名、设置颜色、[复制标签页](docs/guide/workspace.md#duplicate-a-tab)或关闭其他标签页。选择**关闭标签页并结束会话**并确认后，会[停止该标签页内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签页内所有终端会话的控制权。按**Esc**取消。
 
@@ -105,30 +105,23 @@ cargo build --release --locked
 | 右键复制或粘贴 | 在**设置→终端**中启用右键复制或粘贴。右键会复制选区，无选区时粘贴。按住**Shift**点右键可打开菜单。 |
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
 | 编辑图片 | 在编辑器中打开PNG、JPEG、WebP或BMP图片，点击下方的铅笔图标即可[裁剪、旋转、缩放或标注](docs/guide/workspace.md#edit-a-picture)。 |
+| 播放声音和视频 | 在编辑器中打开[声音](docs/guide/workspace.md#play-a-sound-file)或[视频](docs/guide/workspace.md#play-a-video)文件即可。播放常见格式无需另装FFmpeg。 |
+| 预览其他文件 | 编辑器还能显示[HEIC照片、字体和PDF文件](docs/guide/workspace.md#preview-other-formats)。装有LibreOffice时，也能预览[Office文档](docs/guide/workspace.md#preview-an-office-document)。PDF文件和Office文档需要Poppler。 |
+| 查看文件信息 | 在文件面板中按**Alt+Enter**打开[**属性**](docs/guide/workspace.md#find-duplicate-and-inspect-entries)，可查看照片的拍摄相机、视频时长等信息。 |
+| 解压或压缩 | 在文件面板中右键点击压缩包，选择**解压**，或选中文件后选择[**压缩…**](docs/guide/workspace.md#extract-and-compress-archives)。 |
 
-在**设置→语言**（**Ctrl+5**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
+在**设置→语言**（**Ctrl+5**）中可选择[42种界面语言](docs/languages.md)，也可在同一页设置[CJK文字与西文的间距和CJK字符的地区字形](docs/theme.md#language)。阿拉伯语、希伯来语和波斯语从右向左排版的支持仍有限。
 
-在**设置→字体与布局**中，可分别为终端、编辑器、全局界面、工具窗格、对话、输入框、状态栏和对话状态行选择主字体和最多两个后备字体，并独立设置**字号（px）**和**连字**。编辑器的设置同时适用于文本和十六进制视图。预览中可对比多种文字和`4!=9`等运算符的显示效果。终端和编辑器的字号范围为10–32像素，其余六类为10–24像素。**重置**只影响当前分类。
+在**设置→字体与布局**中，可为终端、编辑器、对话等[八类字体](docs/theme.md#fonts--layout)分别设置主字体、最多两个后备字体、字号和**连字**。预览中可对比多种文字和`4!=9`等运算符的显示效果。
 
 点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、字体与布局、终端、语言、工具与通知、CLI权限以及关于与更新共用`settings.json`。快捷键和主机分别使用`keys.json`和`hosts.json`。智能体使用`tui.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
 
 点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、修改过和自定义的智能体、已安装的插件和会话都会保留。
 
-[八类字体](docs/theme.md#fonts--layout)中，状态栏默认12像素，其余均为14像素。终端和编辑器默认使用JetBrains Mono，对话状态行默认使用Geist Mono，仅控制对话中CLI和ACP提供的信息。这三项的字体列表依次列出JetBrains Mono、Geist Mono和Cascadia Code，再列出系统等宽字体。全局界面、工具窗格、对话、输入框和状态栏默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。状态栏控制各窗格底栏。工具窗格控制固定栏和分屏中的标题、列表和地址栏。终端默认关闭连字，其余七项默认开启。
-
-**设置→语言**默认在CJK文字和西文字母或数字之间留出1/8个全角字符的间距，对话回复的正文中，交界处原有的单个普通空格也显示为同样的宽度。复制时保留原文。终端和代码块保留各自的间距。编辑器使用等宽字体时，可勾选**编辑器中CJK字符占两列**。
-
-缺少的中日韩字符由思源黑体补齐。在**设置→语言**中勾选**使用中文引号和省略号**，即可在输入框中使用中文弯引号和成对省略号的间距。此选项默认关闭。选择阿拉伯语、希伯来语或波斯语时会提示从右向左排版的支持仍有限。在语言页的帮助中可查看字体查找顺序。在**设置→语言→CJK字形**中可预览“门”等字的地区字形，也可手动指定。中日韩界面显示本地化的地区名称，其他语言显示CN、TW、HK、JP、KR。简体中文界面默认使用大陆字形，繁体中文界面默认使用台湾字形。
-
-将窗格标题或终端底栏PTY编号左侧的六点手柄拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。将工具页签拖到固定栏内窗格的边缘，可在栏内左右或上下分屏。例如，[将文件和编辑器并排固定](docs/guide/workspace.md#split-a-pinned-dock)后，切换终端标签页时仍能看到两者。要与终端或对话叠放，请先点图钉取消固定。同一窗口内可以打开同一工具的多个实例。快捷键会切换到最近使用的实例，未打开时则在固定栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
-
-拖动右侧滚动条即可浏览长输出。在**设置→外观→滚动条**中可以将其隐藏。
-
 可在文件的文件夹菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 
-在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。地址栏上方的视图按钮可切换[图标、列表和详细视图](docs/guide/workspace.md#icons-list-and-details)，详细视图可按列排序。右键单击文件或文件夹，选择**重命名…**即可更名。文件未跟随终端时，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上，确认后即可移动，点**撤销**可移回原处。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，键盘焦点留在文件列表，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
-
-在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
+- **文件**　单击预览文件，键盘焦点留在文件列表。双击可进入编辑器并保留该文档标签页。用地址栏上方的视图按钮切换[图标、列表和可排序的详细视图](docs/guide/workspace.md#icons-list-and-details)。右键单击文件夹，可将其设为根文件夹、让终端切换到此目录，或新建和粘贴文件。将文件或文件夹拖到另一文件夹上，确认后即可移动，点**撤销**可移回原处。用上下方向键选择，按**Enter**打开，按**F2**重命名。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
+- **编辑器**　按**Ctrl+F**查找文本，按**Ctrl+G**跳转到指定行，按**Ctrl+/**添加或取消注释，按**Ctrl+S**保存。每份文档都有独立的撤销记录。在**十六进制**模式下可覆盖字节，在状态栏可更改语言或编码。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的引用。代码块可以[折叠](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。
 
 - **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容或拾取颜色。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。
 - **选择和复制**　双击选词，三击选行。单击起点，滚动后按住**Shift**单击终点即可跨屏选择，也可以在拖选时滚动。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。在**设置→终端**中可分别开启**Ctrl+C**复制选区和**Ctrl+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
@@ -164,15 +157,13 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 ## 对话与智能体工具
 
-在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
-
 请先用原版CLI登录。Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 
-点击左侧的**对话**和右侧的**终端**可在同一Claude Code、Codex、[OpenCode](docs/agents.md#opencode-in-chat)或（Linux上的）Antigravity进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
+**对话**和**终端**是同一Claude Code、Codex、[OpenCode](docs/agents.md#opencode-in-chat)或（Linux上的）Antigravity进程的两个视图。如果启动Claude Code时未加载Bash和Zsh快捷函数，对话会优先读取能核对到当前进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
-启动菜单首排依次是终端、Claude Code、Codex、Antigravity（`agy`）和OpenCode，其他已安装的智能体排在下方。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择打开方式，例如**OpenCode TUI**或**OpenCode ACP**。按**Ctrl+Shift+P**打开命令面板也能找到这两项。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
+将鼠标悬停在**+**上可查看已安装的智能体。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择打开方式，例如**OpenCode TUI**或**OpenCode ACP**。GladTerm会在桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录中查找智能体，不会运行它们。安装智能体后请重新打开菜单。
 
 [会话列表](docs/guide/workspace.md#sessions-and-notifications)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 
@@ -199,12 +190,12 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 - Claude Code、Codex、OpenCode和Antigravity的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
 - 服务或电脑重启后，打开Claude Code、Codex、带对话的OpenCode和受支持的ACP智能体的标签页，即可[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
-- 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
+- 如果智能体支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。在`--list-sessions`后加上`"发布说明"`这样的文字，可搜索标题和ID。请把`agy`换成已安装的智能体名称。
 - 按**Ctrl+Alt+A**查找[已保存的对话](docs/agents.md#search-saved-conversations)，按**Enter**从该消息处打开整个会话。复制多条消息中的文字时，会标明每条的发言者。
 
 用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，不接入会话事件。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
 
-[原版Codex和本地模型](docs/agents.md)已跑通真实问答、流式回复、阅读、中断和同一PTY内的**F6**切换。[Claude Code测试](research/claude-live/README.md)用原版CLI和本机固定回复验证了两轮对话，尚未验证云端对话。
+[原版Codex和本地模型](docs/agents.md)已跑通真实问答、流式回复、阅读、中断和同一PTY内的**F6**切换。[Claude Code测试](research/claude-live/README.md)用原版CLI和本机固定回复验证了两轮对话。已登录账号的Claude Code对话经过人工试用，包括它的提问和计划审批。
 
 ## 扩展GladTerm
 
@@ -238,9 +229,7 @@ print("Starting " .. argv[1])
 
 在[设置→终端→关闭](docs/guide/configuration.md#closing)中，可分别设置关闭标签页或窗格、关闭整个窗口时的行为。**记住我的选择**只更改对应的设置。请先核对红色按钮上的会话总数。即使警告中只列出部分会话，点击**结束会话**也会立即停止所有受影响的程序并删除对应的终端历史记录。如果选择自动结束会话，检测到可能仍有程序在运行时，GladTerm默认仍会请你确认。
 
-在关闭提示里点**显示会话**可以取消关闭并查看列表。关闭最后一个本地窗口时，还会列出没有标签页的运行中会话。取消勾选**同时结束没有标签页的会话**，就能只结束窗口中的会话。
-
-要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。服务或电脑重启后，Claude Code、Codex、带对话的OpenCode和受支持的ACP智能体会在显示其标签页时[继续原来的对话](docs/agents.md#continuing-after-a-restart)。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
+要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复标签页](native-ui/README.md#restore-the-last-window)，包括分屏、叠放的视图和固定栏。终端会接回仍在运行的同一服务。在Wayland下，窗口位置由合成器决定。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。要接回其他会话，按**Ctrl+Shift+O**。
 
 在脚本中可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
 

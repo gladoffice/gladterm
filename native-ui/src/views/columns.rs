@@ -3,14 +3,14 @@ use super::{
     Entry,
     data::{byte_size, git::status::Marks},
     display_path,
-    facts::{Facts, Orientation},
+    facts::{Facts, Orientation, line},
     look::Column,
     msg,
     order::Value,
     stats::{Stat, Stats},
     tr,
 };
-use std::time::SystemTime;
+use std::{path::Path, time::SystemTime};
 
 /// Everything known about an entry without waiting.
 pub(super) struct Known<'a> {
@@ -28,8 +28,7 @@ impl<'a> Known<'a> {
     }
 
     fn extension(&self) -> Option<String> {
-        let name = self.entry.path.extension().filter(|_| !self.entry.is_dir)?;
-        Some(name.to_string_lossy().into_owned())
+        extension(&self.entry.path).filter(|_| !self.entry.is_dir)
     }
 
     fn time(&self, column: Column) -> Option<SystemTime> {
@@ -77,10 +76,7 @@ impl<'a> Known<'a> {
         if self.entry.link {
             return tr("Link").into();
         }
-        match self.extension() {
-            Some(name) => msg("{} file", &[&name.to_uppercase()]),
-            None => tr("File").into(),
-        }
+        file_type(&self.entry.path)
     }
 
     pub fn value(&self, column: Column) -> Option<Value> {
@@ -99,6 +95,22 @@ impl<'a> Known<'a> {
             _ => self.text(column).map(|t| Value::Text(t.to_lowercase())),
         }
     }
+}
+
+fn extension(path: &Path) -> Option<String> {
+    Some(path.extension()?.to_string_lossy().into_owned())
+}
+
+/// What the name of a file tells.
+pub(super) fn file_type(path: &Path) -> String {
+    match extension(path).and_then(|name| line(&name)) {
+        Some(name) => msg("{} file", &[&name.to_uppercase()]),
+        None => tr("File").into(),
+    }
+}
+
+pub(super) fn dimensions(width: u32, height: u32) -> String {
+    format!("{width} × {height}")
 }
 
 pub(super) fn items_text(n: u64) -> String {
@@ -169,7 +181,7 @@ pub(super) fn fact_text(column: Column, facts: &Facts) -> Option<String> {
         DatePhotographed => facts
             .photographed
             .map(|t| t.strftime("%Y-%m-%d %H:%M").to_string()),
-        Dimensions => Some(format!("{} × {}", facts.width?, facts.height?)),
+        Dimensions => Some(dimensions(facts.width?, facts.height?)),
         Width => facts.width.map(|n| n.to_string()),
         Height => facts.height.map(|n| n.to_string()),
         Orientation => facts.orientation().map(|o| {

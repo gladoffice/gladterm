@@ -369,7 +369,7 @@ end
             "list of calls",
             lambda: (y := failure_mark()) and y < folded - 20 and y,
         )
-        click(875, opened + 6)
+        click(890, opened + 6)
         expected_calls = "Bash · Run the checks · Failed · Exit code 1\nRead · notes.md"
         wait("both calls copied", lambda: clipboard() == expected_calls)
     print(

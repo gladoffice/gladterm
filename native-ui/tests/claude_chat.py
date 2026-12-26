@@ -268,18 +268,18 @@ def select_heading(heading_y):
 
 
 def markdown_source(top):
-    click(765, top - 169)  # Source
+    click(828, top - 169)  # Source
 
     def preview_button():
         # Switching to source changes the height of the last reply.
         image = screen()
         return next(
-            (y for y in range(101, 390) if image.getpixel((765, y)) == (24, 67, 98)),
+            (y for y in range(101, 390) if image.getpixel((828, y)) == (24, 67, 98)),
             None,
         )
 
     y = wait("reply in source view", preview_button) + 13
-    # The message header can be clipped when the CLI shows a link above Chat.
+    # The message header can be clipped at the top of Chat.
     image = screen()
     first = next(i for i in range(y, y + 50) if image.getpixel((52, i)) == (11, 16, 24))
     select_heading(first + 12)
@@ -288,7 +288,7 @@ def markdown_source(top):
         "source selection keeps Markdown",
         lambda: clipboard() == RESPONSE.splitlines()[0],
     )
-    click(765, first - 14)  # Visible center of the Preview button.
+    click(828, first - 14)  # Visible center of the Preview button.
     wait(
         "syntax highlighting restored",
         lambda: screen().getpixel((706, top + 8)) == (32, 44, 60),
@@ -526,7 +526,7 @@ if __name__ == "__main__":
                         "table header and first row",
                         lambda: clipboard() == "Component\tState\nPTY\tConnected",
                     )
-                    click(821, top - 169)
+                    click(859, top - 169)
                     wait(
                         "whole message keeps Markdown",
                         lambda: "| **PTY** | Connected |" in clipboard(),

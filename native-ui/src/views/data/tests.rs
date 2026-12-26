@@ -904,7 +904,7 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
     let Reread::Text(next, _) = reread(&touched, root, &path, false) else {
         panic!("the text changed");
     };
-    assert_eq!(next.text.unwrap(), "one\n2\n");
+    assert_eq!(next.text.as_ref().unwrap(), "one\n2\n");
     fs::remove_file(&path).unwrap();
     assert!(matches!(
         reread(&touched, root, &path, false),
@@ -945,7 +945,7 @@ fn a_changed_file_keeps_the_chosen_encoding_while_it_still_fits() {
             panic!("the text changed");
         };
         assert_eq!(next.encoding, expected);
-        assert_eq!(next.text.unwrap(), text);
+        assert_eq!(next.text.as_ref().unwrap(), text);
     }
 }
 
@@ -1032,4 +1032,52 @@ fn hidden_directions_show_in_a_diff_and_copy_as_they_are() {
     assert_eq!(patch.files[0].path, "photo⇄gpj.sh");
     let file = patch.files[0].path_in_project.as_deref();
     assert_eq!(file, Some(root.join(name).as_path()));
+}
+
+#[test]
+fn an_office_document_shows_its_pages_and_rich_text_opens_as_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let odt = dir.path().join("a.bin");
+    let mut document = office::tests::text_document("Pictures/none.png");
+    document.rewind().unwrap();
+    std::io::copy(&mut document, &mut fs::File::create(&odt).unwrap()).unwrap();
+    let rtf = dir.path().join("a.rtf");
+    fs::write(&rtf, r"{\rtf1 One\page Two}").unwrap();
+    let load = |path: &Path, view| load_view(dir.path(), Some(path), view).unwrap();
+    if !office::installed() {
+        // Nothing hints at a program that is missing.
+        let description = load(&odt, View::Code).inspection;
+        let mime = "application/vnd.oasis.opendocument.text";
+        assert!(matches!(
+            description,
+            Some(Inspection::Description { facts, error: None }) if facts == [mime]
+        ));
+        assert!(load(&rtf, View::Code).inspection.is_none());
+        return;
+    }
+    let text = load(&rtf, View::Code);
+    let choice = text.inspection.unwrap();
+    assert!(choice.mode().is_some() && !choice.first());
+    assert!(text.source.unwrap().text.is_some());
+    let marked = dir.path().join("b.rtf");
+    fs::write(&marked, "\u{feff}{\\rtf1 One}").unwrap();
+    assert!(load(&marked, View::Code).inspection.is_none());
+    if !office::poppler() {
+        return;
+    }
+    assert!(load(&odt, View::Code).inspection.unwrap().first());
+    let second = load(&rtf, View::Pdf(2));
+    assert!(second.source.unwrap().text.is_some());
+    let pages = second.inspection.unwrap();
+    assert!(
+        matches!(
+            pages,
+            Inspection::Media {
+                page: 2,
+                total: 2,
+                ..
+            }
+        ),
+        "{pages:?}"
+    );
 }

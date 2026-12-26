@@ -26,6 +26,81 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Symbols in Chat and the demo on the home page
+
+| | |
+|---|---|
+| Code read | In the app: `455f9444`, `6c10f370` and `93a8226b..999907df`. On the website: the documentation in several languages (`a7df0788`), and the demo and its cards from `4e8ed255` to `cf679aa7` |
+| Models | Claude Opus 5.6, in three rounds, for all but `a7df0788`, which the coordinating model read. Neither had written what it read. The reviewer tried the demo in a browser and read the app without building it |
+| Findings | App: 2 P2, window tests that still clicked the old places of Copy and Exit ACP. Website: 4 P2 and 8 P3 in the first round, such as a session squeezed to one pixel and a list of files that stopped working, then 1 P2 and 2 P3 |
+| Outcome | The app's tests fixed in `dd3f7e15` and the commit that completes this entry. The website's fixed in `9175dab3` and `5a088285` |
+| Later | Claude Sonnet 5.6 read the permission request and the status line of the demo (`cf679aa7..794fb313`) and tried all seven languages at three widths. 1 P3, a squeezed French title, fixed in `af74aa9e` together with a missing test of a translated request |
+| Not reviewed | `80fd3bb8`, which only fixes two checks on Windows |
+
+### 2026-12-26 · Line of facts below the viewers
+
+| | |
+|---|---|
+| Code read | The line with the **…** button in Editor: `576df405`, `04e396b8` and `cf2469be`. Also the last fixes of Properties (`b6382d05`, `757ea33f`), of HEIC photos (`2a08f859`) and of the Office preview (`0b486816`) |
+| Models | Claude Opus 5.6, which had not written the code. It read the code without building it |
+| Later | `f69b802b` was written by the coordinating model and was read by the reviewer afterwards: 1 more P3, a blank pane if a Markdown file turns into binary data, fixed in the commit that changes this entry |
+| Findings | No P0 or P1, 1 P2 and 6 P3. After saving bytes in the hex view, a second Editor of the same file could stay blank. Nothing in the last fixes was wrong enough to hold them back |
+| Outcome | The P2 and two P3 (hidden characters in an extension, a copy in a cropped photo) fixed in `f69b802b`, and the guide names the exception of Markdown. Left: in a very narrow pane the button pushes the language of a text out of view, a slow network drive hides the sample rate of a sound, and the crop by FFmpeg has no test of its own |
+
+### 2026-12-26 · HEIC photos
+
+| | |
+|---|---|
+| Code read | Reading HEIC and HEIF photos with the small FFmpeg: `9b13b479`, `20e13eda` and `eea5fb6e` |
+| Models | Claude Opus 5.6, which had not written the code |
+| Findings | 1 P1, 3 P2 and 3 P3. A photo with a visible part (`clap`) showed its hidden border, a file could repeat a tile to make the decoder work for long, and the color profile was lost |
+| Outcome | The P1 and P2 fixed in `2a08f859`. Left: a temporary file stays if the process is killed, a read error counts as a broken photo, and a huge photo on a slow computer can exceed the limit of 5 seconds |
+
+### 2026-12-26 · Office preview
+
+| | |
+|---|---|
+| Code read | Converting documents with an installed LibreOffice: the first version, then the fixes now in `71225dbe` |
+| Models | Claude Opus 5.6, which had not written the code, in two rounds |
+| Findings | 1 P1, 3 P2 and 3 P3 in the first round. In the second, 1 P2 about folders that Windows still held, and 5 P3 |
+| Outcome | Fixed in `71225dbe` and `0b486816`. Left: views that wait for a conversion each hold a worker thread, and process IDs can mislead the cleanup between containers |
+
+### 2026-12-26 · Font preview
+
+| | |
+|---|---|
+| Code read | Drawing the preview of a font without ImageMagick: `bb6fb4a5` and `12e5cf08` |
+| Models | Claude Opus 5.6, which had not written the code |
+| Findings | 3 P2 and 4 P3, about wrong sample letters, writing systems and color fonts |
+| Outcome | Fixed in `e3788cdf` |
+
+### 2026-12-26 · Properties
+
+| | |
+|---|---|
+| Code read | Facts of files, copying values and the checksum: `87e96021..4308b769` |
+| Models | Claude Opus 5.6, which had not written the code, in two rounds |
+| Findings | 1 P1, 1 P2 and 8 P3, then 2 P2 and 7 P3 in the fixes and new parts |
+| Outcome | Fixed in `f73ac7be`, `6058d795` and `b6382d05` |
+
+### 2026-12-26 · Table and levels of archives, more sounds
+
+| | |
+|---|---|
+| Code read | The table of an open archive and the levels of compression (`00784a44` to `8ccd8be5`), and sounds that FFmpeg decodes (`482555bb` to `4f1144eb`) |
+| Models | Claude Opus 5.6, which had not written the code |
+| Findings | 2 P2 and 2 P3 for archives, 2 P3 for sounds |
+| Outcome | The P2 fixed before the commits were merged |
+
+### 2026-12-26 · Shorter guides
+
+| | |
+|---|---|
+| Code read | Shortening the READMEs and guides: `09ce53af..8ea5d971`, then the workspace guide `e1bdae50..c21fa742` |
+| Models | Claude Opus 5.6 for the first part and the coordinating model for the second. Neither had written the text |
+| Findings | The first version had lost facts, for example about limits and shortcuts |
+| Outcome | Restored in `39319fb2`. The plan for the workspace guide was corrected before it was carried out |
+
 ### 2026-12-26 · Video player
 
 | | |

@@ -10,7 +10,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use image::RgbaImage;
 use resvg::{
-    tiny_skia::{Pixmap, Rect, Transform},
+    tiny_skia::{Color, Pixmap, Rect, Transform},
     usvg::{
         self, Node,
         fontdb::{Database, FaceInfo, ID, Source, Stretch, Style, Weight},
@@ -26,7 +26,7 @@ use skrifa::{
 use std::{
     collections::{BTreeSet, HashSet},
     fs::File,
-    io::{self, BufRead, Read, Write},
+    io::{self, BufRead, Read, Seek, Write},
     sync::Arc,
 };
 use systems::{SYSTEMS, System};
@@ -50,18 +50,20 @@ const ACCENTS: &str = "ÀÉÎÕÜ çñøß ăąčďęğłőşžż";
 /// Symbols in a row, and rows of them.
 const GRID: (usize, usize) = (20, 10);
 /// The colors of thumbnails, which other file managers show as well.
-const PAPER: (u8, u8, u8) = (0xf6, 0xf7, 0xfb);
-const INK: (u8, u8, u8) = (0x1d, 0x29, 0x3b);
+const PAPER: [u8; 3] = [0xf6, 0xf7, 0xfb];
+const INK: &str = "#1d293b";
 
 /// What a font says about itself.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[cfg_attr(not(test), allow(dead_code, reason = "Properties shows them"))]
 pub struct Facts {
     /// More than one in a collection. The rest is about one of them.
     pub faces: usize,
     pub family: String,
     pub style: String,
     pub version: String,
+    pub designer: String,
+    pub copyright: String,
+    pub license: String,
     pub glyphs: usize,
     pub characters: usize,
     /// The writing systems that it has nearly all basic letters for. Translate
@@ -76,7 +78,6 @@ pub struct Facts {
 
 /// A property that a variable font can change.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(not(test), allow(dead_code, reason = "Properties shows them"))]
 pub struct Axis {
     /// Four letters, such as `wght`.
     pub tag: String,
@@ -95,12 +96,12 @@ struct Header {
     height: u32,
 }
 
-#[cfg_attr(not(test), allow(dead_code, reason = "Properties shows them"))]
 pub fn facts(file: &File) -> io::Result<Facts> {
     Ok(run(file, &["facts"])?.0)
 }
 
-/// Samples of a face, counted from 1. The text is black on a clear ground.
+/// Samples of a face, counted from 1. The text is black on a clear ground, and
+/// nothing else is quite black.
 pub fn sheet(file: &File, face: usize) -> io::Result<(Facts, RgbaImage)> {
     let language = serde_json::to_value(Language::current())?;
     let language = language.as_str().unwrap_or_default();
@@ -116,6 +117,7 @@ fn run(file: &File, args: &[&str]) -> io::Result<(Facts, RgbaImage)> {
     let output = if cfg!(test) {
         // The program of the tests has other arguments.
         let mut output = Vec::new();
+        (&*file).rewind()?;
         draw(&mut &*file, args, &mut output).map_err(io::Error::other)?;
         output
     } else {
@@ -155,26 +157,38 @@ fn draw(input: &mut dyn Read, args: &[&str], output: &mut dyn Write) -> Result<(
         ["sheet", face, language] => {
             set_language(Language::from_locale(language));
             let face = Face::new(data, face.parse::<usize>()?.saturating_sub(1))?;
-            let image = face.sheet()?;
-            (face, Some(image))
+            let image = face.sheet("#000")?;
+            let size = (image.width(), image.height());
+            let mut pixels = image.take_demultiplied();
+            if face.facts.color {
+                // Text is what takes another color.
+                let other = face.sheet("#fff")?.take_demultiplied();
+                let others = other.as_chunks::<4>().0;
+                for (pixel, other) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(others) {
+                    if pixel[3] > 0 && pixel[..3] == [0; 3] && pixel == other {
+                        pixel[..3].fill(1);
+                    }
+                }
+            }
+            (face, Some((size, pixels)))
         }
         ["thumbnail", side] => {
             let face = Face::new(data, 0)?;
-            let image = face.thumbnail(side.parse::<u32>()?.clamp(16, 512))?;
-            (face, Some(image))
+            let side = side.parse::<u32>()?.clamp(16, 512);
+            let image = face.thumbnail(side)?;
+            (face, Some(((side, side), image.take_demultiplied())))
         }
         _ => anyhow::bail!("unknown arguments"),
     };
+    let ((width, height), pixels) = image.unwrap_or_default();
     let header = Header {
-        width: image.as_ref().map_or(0, Pixmap::width),
-        height: image.as_ref().map_or(0, Pixmap::height),
         facts: face.facts,
+        width,
+        height,
     };
     serde_json::to_writer(&mut *output, &header)?;
     output.write_all(b"\n")?;
-    if let Some(image) = image {
-        output.write_all(&image.take_demultiplied())?;
-    }
+    output.write_all(&pixels)?;
     Ok(output.flush()?)
 }
 
@@ -255,14 +269,15 @@ impl Face {
         };
         let systems: Vec<_> = SYSTEMS.iter().filter(supported).collect();
 
-        let text = |ids: &[StringId]| {
+        let start = |ids: &[StringId], length: usize| {
             let mut found = ids.iter().filter_map(|id| {
                 let text = font.localized_strings(*id).english_or_first()?;
-                let text = text.chars().filter(|ch| !ch.is_control()).take(200);
+                let text = text.chars().filter(|ch| !ch.is_control()).take(length);
                 Some(text.collect::<String>()).filter(|text| !text.trim().is_empty())
             });
             found.next().unwrap_or_default()
         };
+        let text = |ids: &[StringId]| start(ids, 200);
         let metrics = font.metrics(Size::unscaled(), LocationRef::default());
         let has = |tag: &[u8; 4]| font.table_data(Tag::new(tag)).is_some();
         let facts = Facts {
@@ -277,6 +292,9 @@ impl Face {
                 StringId::SUBFAMILY_NAME,
             ]),
             version: text(&[StringId::VERSION_STRING]),
+            designer: text(&[StringId::DESIGNER]),
+            copyright: start(&[StringId::COPYRIGHT_NOTICE], 512),
+            license: start(&[StringId::LICENSE_DESCRIPTION], 512),
             glyphs: metrics.glyph_count.into(),
             characters: characters.len(),
             systems: systems.iter().map(|s| s.name.to_owned()).collect(),
@@ -317,10 +335,10 @@ impl Face {
     }
 
     /// The text without characters that the font lacks.
-    fn line(&self, text: &str, size: f32) -> Option<Line> {
+    fn line(&self, text: &str, size: f32, ink: &str) -> Option<Line> {
         let known = |ch: &char| self.characters.contains(ch);
         let text: String = text.chars().filter(known).collect();
-        Line::new(&self.db, text.trim(), size, 1.)
+        Line::new(&self.db, text.trim(), size, ink, 1.)
     }
 
     /// The first word of its first writing system.
@@ -329,14 +347,14 @@ impl Face {
         system.sample.split([' ', '，']).next()
     }
 
-    fn sheet(&self) -> Result<Pixmap> {
+    fn sheet(&self, ink: &str) -> Result<Pixmap> {
         let labels = labels(&self.systems);
         let mut page = Page::default();
         let wide = WIDTH - 2. * MARGIN;
         if let Some(first) = self.systems.first() {
             let latin = first.name == SYSTEMS[0].name;
             if !latin {
-                let label = Line::new(&labels, tr(first.name), 22., 0.6);
+                let label = Line::new(&labels, tr(first.name), 22., ink, 0.6);
                 page.add(label, MARGIN, wide);
             }
             let large = if latin {
@@ -344,7 +362,7 @@ impl Face {
             } else {
                 self.word().unwrap_or_default()
             };
-            page.add(self.line(large, 140.), MARGIN, wide);
+            page.add(self.line(large, 140., ink), MARGIN, wide);
             page.y += 12.;
             let mut alphabet: Vec<String> = if latin {
                 let (large, small) = first.letters.split_at(26);
@@ -359,25 +377,25 @@ impl Face {
                 alphabet.push(ACCENTS.to_owned());
             }
             for line in alphabet {
-                page.add(self.line(&line, 46.), MARGIN, wide);
+                page.add(self.line(&line, 46., ink), MARGIN, wide);
             }
             page.y += 24.;
             for size in [20., 28., 38., 52.] {
-                page.add(self.line(first.sample, size), MARGIN, wide);
+                page.add(self.line(first.sample, size, ink), MARGIN, wide);
             }
             page.y += 24.;
         }
         for system in self.systems.iter().skip(1) {
-            let label = Line::new(&labels, tr(system.name), 22., 0.6);
-            let sample = self.line(system.sample, 42.);
+            let label = Line::new(&labels, tr(system.name), 22., ink, 0.6);
+            let sample = self.line(system.sample, 42., ink);
             page.labeled(label, sample);
         }
-        self.symbols(&mut page);
+        self.symbols(&mut page, ink);
         page.draw()
     }
 
     /// Glyphs that no writing system explains.
-    fn symbols(&self, page: &mut Page) {
+    fn symbols(&self, page: &mut Page, ink: &str) {
         let icons = self.characters.iter().filter(|ch| private(**ch)).count();
         if !self.systems.is_empty() && icons * 2 < self.characters.len() {
             return;
@@ -385,14 +403,15 @@ impl Face {
         let side = (WIDTH - 2. * MARGIN) / GRID.0 as f32;
         // Some have no shape.
         let lines = (self.shown().take(4 * GRID.0 * GRID.1))
-            .filter_map(|ch| self.line(ch.encode_utf8(&mut [0; 4]), side * 0.6))
+            .filter_map(|ch| self.line(ch.encode_utf8(&mut [0; 4]), side * 0.7, ink))
             .take(GRID.0 * GRID.1);
         let top = page.y;
         for (i, line) in lines.enumerate() {
             let (x, y) = ((i % GRID.0) as f32, (i / GRID.0) as f32);
             page.y = top + (y + 1.) * side;
             let (x, y) = (MARGIN + x * side, top + y * side);
-            page.center(line, x, y, side, 0.7);
+            // Punctuation stays small.
+            page.center(line, x, y, side, 0.7, 1.);
         }
     }
 
@@ -411,7 +430,7 @@ impl Face {
                     | SpacingMark
                     | EnclosingMark
             );
-            !ch.is_ascii() && !hidden && (!icons || private(*ch))
+            !hidden && (!icons || private(*ch))
         })
     }
 
@@ -429,30 +448,14 @@ impl Face {
             others.map(String::from)
         };
         let line = (std::iter::once(text).chain(symbols()))
-            .find_map(|text| self.line(&text, 100.))
+            .find_map(|text| self.line(&text, 100., INK))
             .context("nothing to draw")?;
         let mut page = Page::default();
-        page.center(line, 0., 0., side as f32, 0.66);
+        page.center(line, 0., 0., side as f32, 0.66, f32::MAX);
         let mut map = Pixmap::new(side, side).context("size")?;
+        let [r, g, b] = PAPER;
+        map.fill(Color::from_rgba8(r, g, b, 255));
         page.paint(&mut map);
-        let data = map.pixels_mut();
-        // Lay the glyphs in the ink color on the paper.
-        let (ink, paper) = ([INK.0, INK.1, INK.2], [PAPER.0, PAPER.1, PAPER.2]);
-        for pixel in data {
-            let alpha = u16::from(pixel.alpha());
-            let color = [pixel.red(), pixel.green(), pixel.blue()];
-            let plain = color == [0; 3];
-            let mixed: [u8; 3] = std::array::from_fn(|i| {
-                let over = if plain {
-                    u16::from(ink[i]) * alpha / 255
-                } else {
-                    color[i].into()
-                };
-                (over + u16::from(paper[i]) * (255 - alpha) / 255).min(255) as u8
-            });
-            let [r, g, b] = mixed;
-            *pixel = resvg::tiny_skia::PremultipliedColorU8::from_rgba(r, g, b, 255).unwrap();
-        }
         Ok(map)
     }
 }
@@ -492,10 +495,10 @@ struct Line {
 
 impl Line {
     /// Nothing if there is no shape, or if a glyph is missing.
-    fn new(db: &Arc<Database>, text: &str, size: f32, opacity: f32) -> Option<Self> {
+    fn new(db: &Arc<Database>, text: &str, size: f32, ink: &str, opacity: f32) -> Option<Self> {
         let text = (text.replace('&', "&amp;").replace('<', "&lt;")).replace('>', "&gt;");
         let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><text xml:space="preserve" font-family="serif" font-size="{size}" fill-opacity="{opacity}">{text}</text></svg>"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><text xml:space="preserve" font-family="serif" font-size="{size}" fill="{ink}" fill-opacity="{opacity}">{text}</text></svg>"#
         );
         let options = usvg::Options {
             fontdb: db.clone(),
@@ -572,10 +575,13 @@ impl Page {
         self.y = baseline + below + 22.;
     }
 
-    /// In the middle of a square, where it fills a part of the side at most.
-    fn center(&mut self, line: Line, x: f32, y: f32, side: f32, part: f32) {
+    /// In the middle of a square, where it fills a part of the side. It grows to
+    /// `most` of its size.
+    fn center(&mut self, line: Line, x: f32, y: f32, side: f32, part: f32, most: f32) {
         let ink = line.ink;
-        let scale = (side * part / ink.width()).min(side * part / ink.height());
+        let scale = (side * part / ink.width())
+            .min(side * part / ink.height())
+            .min(most);
         let place = Transform::from_translate(
             x + side / 2. - (ink.left() + ink.right()) / 2. * scale,
             y + side / 2. - (ink.top() + ink.bottom()) / 2. * scale,
@@ -668,6 +674,96 @@ mod tests {
                 system.name
             );
         }
+    }
+
+    /// The first face of a font with no other characters than these.
+    fn subset(name: &str, characters: &str) -> Vec<u8> {
+        let mut data = Vec::new();
+        bundled(name).read_to_end(&mut data).unwrap();
+        let font = FontRef::from_index(&data, 0).unwrap();
+        let known: BTreeSet<_> = characters.chars().collect();
+        let groups: Vec<_> = known
+            .iter()
+            .map(|ch| {
+                [
+                    *ch as u32,
+                    *ch as u32,
+                    font.charmap().map(*ch).unwrap().to_u32(),
+                ]
+            })
+            .collect();
+        // One subtable of format 12 for Unicode.
+        let count = groups.len() as u32;
+        let head = [1, 0x0003_000a, 12, 12 << 16, 16 + 12 * count, 0, count];
+        let table: Vec<u8> = (head.iter().chain(groups.iter().flatten()))
+            .flat_map(|n| n.to_be_bytes())
+            .collect();
+        let number = |at: usize| u32::from_be_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+        let start = if data.starts_with(b"ttcf") {
+            number(12)
+        } else {
+            0
+        };
+        let entry = (start + 12..)
+            .step_by(16)
+            .find(|at| &data[*at..at + 4] == b"cmap")
+            .unwrap();
+        data.resize(data.len().next_multiple_of(4), 0);
+        let place = [data.len() as u32, table.len() as u32].map(u32::to_be_bytes);
+        data[entry + 8..entry + 16].copy_from_slice(place.as_flattened());
+        data.extend(table);
+        data
+    }
+
+    #[test]
+    fn a_font_with_only_digits_shows_them() {
+        let data = subset("Geist-Regular.ttf", " 0123456789");
+        assert!(Face::new(data.clone(), 0).unwrap().systems.is_empty());
+        for args in [&["sheet", "1", "en"][..], &["thumbnail", "64"]] {
+            draw(&mut &*data, args, &mut Vec::new()).unwrap();
+        }
+        // A space alone has no shape.
+        let blank = subset("Geist-Regular.ttf", " ");
+        assert!(draw(&mut &*blank, &["sheet", "1", "en"], &mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn kana_in_a_chinese_font_are_not_japanese() {
+        let system = |name| SYSTEMS.iter().find(|system| system.name == name).unwrap();
+        let (chinese, japanese) = (system("Simplified Chinese"), system("Japanese"));
+        let kana = japanese
+            .letters
+            .chars()
+            .filter(|ch| *ch < '\u{3100}')
+            .collect::<String>();
+        for (letters, expected) in [
+            (
+                [&kana, chinese.letters, chinese.sample].concat(),
+                chinese.name,
+            ),
+            (
+                [japanese.letters, japanese.sample]
+                    .concat()
+                    .replace(' ', ""),
+                japanese.name,
+            ),
+        ] {
+            let face = Face::new(subset("SourceHanSans-Regular.ttc", &letters), 0).unwrap();
+            assert_eq!(face.facts.systems, [expected]);
+        }
+    }
+
+    #[test]
+    fn only_text_is_quite_black() {
+        let black = |name| {
+            let (_, image) = sheet(&bundled(name), 1).unwrap();
+            image
+                .pixels()
+                .filter(|p| p[3] > 0 && p.0[..3] == [0; 3])
+                .count()
+        };
+        assert_eq!(black("NotoColorEmoji.ttf"), 0);
+        assert!(black("Geist-Regular.ttf") > 1000);
     }
 
     #[test]

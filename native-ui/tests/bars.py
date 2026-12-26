@@ -3,12 +3,14 @@
 import os
 import subprocess as sp
 from time import sleep
+from zipfile import ZipFile
 
 import classic
 from accessibility import accessibility_bus, descendants
 from cli import APP, HOME, main
 from editor import clipboard
-from flow import open_notifications, screen, wait, x
+from flow import click, open_notifications, screen, wait, x
+from PIL import Image
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -65,17 +67,29 @@ def hold(key):
     x("keydown", key, "sleep", 1.5, "keyup", key)
 
 
-def button(name, roles=STOPS):
-    """Whether a button with this name is in the window."""
+def named(roles):
+    """The name and the node of everything in the window with one of these roles."""
     while GLib.MainContext.default().iteration(False):
         pass
     try:
         nodes = descendants(Atspi.get_desktop(0))
-        return any(n.get_name() == name and n.get_role() in roles for n in nodes)
+        return [(n.get_name(), n) for n in nodes if n.get_role() in roles]
     except GLib.Error as error:
         if error.domain != "atspi_error":
             raise
-        return False
+        return []
+
+
+def button(name, roles=STOPS):
+    """Whether a button with this name is in the window."""
+    return any(name == found for found, _ in named(roles))
+
+
+def place(name):
+    """The left, top, right and bottom of a button."""
+    node = wait(name, lambda: dict(named(STOPS)).get(name))
+    box = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+    return box.x, box.y, box.x + box.width, box.y + box.height
 
 
 def to_pane():
@@ -303,9 +317,58 @@ def git(answers, text):
     assert "lost" not in text(2)
 
 
+def viewers(cli):
+    """A line below a picture and an archive leads to Properties, and so does a
+    button below a text."""
+    picture, archive, plain = (HOME / name for name in ("a.png", "a.zip", "a.txt"))
+    Image.new("RGB", (20, 10), "red").save(picture)
+    with ZipFile(archive, "w") as file:
+        for name in ("one", "two"):
+            file.writestr(name, "x" * 1024)
+    plain.write_text("text\n")
+    line = f"20 × 10 · PNG · {picture.stat().st_size} B"
+
+    def lines():
+        ends = " B", "KiB", "unpacked"
+        labels = [name for name, _ in named((Atspi.Role.LABEL,))]
+        return [name for name in labels if " · " in name and name.endswith(ends)]
+
+    def properties():
+        return button("Properties", (Atspi.Role.DIALOG,))
+
+    def closes():
+        x("key", "Escape")
+        wait("dialog closed", lambda: not properties())
+
+    for path, shown in (
+        (picture, line),
+        (archive, "ZIP · 2 files · 2.0 KiB unpacked"),
+    ):
+        cli.json("file", "open", path, "--focus")
+        wait(shown, lambda shown=shown: shown in lines())
+        left, top, right, bottom = place("Properties")
+        assert top > 800, "the line is at the bottom"
+        click((left + right) // 2, (top + bottom) // 2)
+        wait(f"Properties of {path.name}", properties)
+        closes()
+
+    cli.json("file", "open", plain, "--focus")
+    wait("status row", lambda: button("Go to line"))
+    assert not lines(), lines()
+    beside, row, *_ = place("Go to line")
+    left, top, *_ = place("Properties")
+    assert left > beside and abs(top - row) < 8
+    to_pane()
+    walk("Properties")
+    x("key", "Return")
+    wait("Properties of the text", properties)
+    closes()
+
+
 def run(cli):
     try:
         exercise(cli.api, cli.wid)
+        viewers(cli)
     except Exception:
         screen().save("native-ui/target/failed-bars.png")
         raise

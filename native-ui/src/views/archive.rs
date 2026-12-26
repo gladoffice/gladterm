@@ -1,9 +1,11 @@
 //! Read only the table of contents. Member names are display text, never filesystem paths.
 mod jobs;
+mod sum;
 mod table;
 mod work;
 
 pub(super) use jobs::{Extract, Job, named_like_one};
+pub(super) use sum::{Sum, format};
 pub(crate) use work::{Done, Failure, Work, default_name};
 
 use crate::{
@@ -27,6 +29,9 @@ pub(crate) struct Listing {
     rows: Vec<Row>,
     /// What the rows do not say.
     notice: Option<&'static str>,
+    /// Of all members, also those without a row.
+    pub(super) sum: Option<Sum>,
+    pub(super) tar: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -99,7 +104,12 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Listing, String> {
     } else {
         None
     };
-    Ok(Listing { rows, notice })
+    Ok(Listing {
+        rows,
+        notice,
+        sum: Sum::read(kind, &text),
+        tar: kind == Kind::Tar,
+    })
 }
 
 /// Safe to show, and whether the start is missing. The end has the file name.
@@ -177,8 +187,16 @@ mod tests {
             }
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(Kind::supports(mime));
-            let Listing { mut rows, notice } = list(&File::open(&path).unwrap(), mime).unwrap();
+            let Listing {
+                mut rows,
+                notice,
+                sum,
+                tar,
+            } = list(&File::open(&path).unwrap(), mime).unwrap();
             assert_eq!(notice, None);
+            let sum = sum.unwrap();
+            assert_eq!((sum.files, sum.folders, sum.bytes), (2, 1, Some(14)));
+            assert_eq!(format(mime, tar), if zip { "ZIP" } else { "TAR, gzip" });
             rows.sort_by(|a, b| b.name.cmp(&a.name));
             // The tar of macOS escapes a part of the character itself.
             let by_tar = !zip && Kind::Tar.needs_tar();
@@ -188,19 +206,22 @@ mod tests {
                 "�"
             };
             let shown = name.replace('\u{202e}', mark);
+            // 7-Zip uses the separator of the system.
+            let folder = if cfg!(windows) {
+                r"made\folder"
+            } else {
+                "made/folder"
+            };
             assert_eq!(
                 rows,
-                [
-                    (&*shown, 5, false),
-                    ("second", 9, false),
-                    ("made/folder", 0, true)
-                ]
-                .map(|(name, size, is_dir)| Row {
-                    name: name.to_owned().into(),
-                    target: None,
-                    size,
-                    is_dir,
-                })
+                [(&*shown, 5, false), ("second", 9, false), (folder, 0, true)].map(
+                    |(name, size, is_dir)| Row {
+                        name: name.to_owned().into(),
+                        target: None,
+                        size,
+                        is_dir,
+                    }
+                )
             );
             assert_eq!(fs::read_dir(root).unwrap().count(), 1);
         }

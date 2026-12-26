@@ -43,11 +43,11 @@ TARGETS = {
 PARTS = {
     # The program cannot open any file by its name.
     "protocol": "fd pipe",
-    "demuxer": "mov matroska avi mpegts mp3 wav ogg flac aac aiff",
+    "demuxer": "mov hevc matroska avi mpegts mp3 wav ogg flac aac aiff",
     "parser": "h264 hevc vp8 vp9 mpeg4video mjpeg aac mpegaudio opus vorbis ac3 flac",
     "decoder": "h264 hevc vp8 vp9 mpeg4 mjpeg aac mp3float opus vorbis ac3 flac "
     "pcm_u8 pcm_s16le pcm_s16be pcm_s24le pcm_s24be pcm_s32le pcm_f32le",
-    "filter": "scale fps aresample",
+    "filter": "scale tile crop fps aresample",
     "encoder": "rawvideo bmp pcm_s16le",
     "muxer": "rawvideo pcm_s16le",
 }

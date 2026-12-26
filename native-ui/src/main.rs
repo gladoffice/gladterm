@@ -913,7 +913,7 @@ impl Render for Client {
         });
         draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
         let root = if self.in_chat() {
-            root.when_some(self.attachments(cx), |root, items| root.child(items))
+            root.when_some(self.attachments(), |root, items| root.child(items))
                 .child(self.render_chat(menu_focus.as_ref(), cx))
         } else if matches!(self.mode, Mode::Chat(_)) {
             root
@@ -1170,6 +1170,8 @@ fn run() -> Result<()> {
         #[cfg(windows)]
         cx.set_app_identity(app_id, "GladTerm");
         file_index::manager::start();
+        cx.on_app_quit(|_| async { platform::office::clean() })
+            .detach();
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }

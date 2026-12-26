@@ -54,7 +54,7 @@ Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as 
 
 Content search reads files over the mount. Narrow the folder and use a file pattern to reduce transfers. Many small files can be especially slow on high-latency connections. A [filename index](index.md) can speed up repeated name searches but does not cache file contents.
 
-In one [isolated Linux desktop test](../../native-ui/tests/remote_sshfs.py), GladTerm saved an edit over writable SSHFS 3.7.3 and the change appeared on the server. Finding the only match on the last line of a 16 MiB file took about 2 seconds from pasting the query to copying the selected result path. This included UI processing and clipboard polling on a busy machine. Both endpoints ran on the same computer. Network latency and mount caching can change the result. If another program adds a file on the server, the mount may still show the previous listing. Allow the cache to refresh and press **F5** in project search.
+If another program adds a file on the server, the mount may still show the previous listing. Allow the cache to refresh and press **F5** in project search.
 
 ## Use an existing SSH setup from the shell
 

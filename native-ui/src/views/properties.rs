@@ -1,7 +1,7 @@
 //! What is known about one entry, in a dialog. Only a click reads a whole folder.
 mod details;
 
-pub(super) use details::read as details;
+pub(super) use details::{program, read as details};
 
 use super::{
     Entry, Views,
@@ -66,6 +66,8 @@ pub(super) struct Row {
     pub(super) section: &'static str,
     pub(super) title: &'static str,
     pub(super) text: String,
+    /// The path itself, if the text shows one with marks for hidden characters.
+    pub(super) path: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -125,7 +127,8 @@ struct Properties {
     /// The button that calculates, and what it found.
     focus: FocusHandle,
     result: FocusHandle,
-    copied: Option<usize>,
+    /// The last value that was clicked, and what happened.
+    copied: Option<(usize, &'static str)>,
     scroll: ScrollHandle,
     /// The value or button that was last brought into view for the keyboard.
     revealed: Rc<Cell<Option<usize>>>,
@@ -162,7 +165,15 @@ pub(super) fn read(path: &Path) -> Option<Vec<Row>> {
             }
             _ => known.text(column),
         };
+        let shown = text.is_some();
         rows.add(column.title(), text);
+        if let Some(row) = rows.rows.last_mut().filter(|_| shown) {
+            row.path = match column {
+                Column::Path => Some(path.to_owned()),
+                Column::LinkDestination => stats.targets.get(&0).cloned(),
+                _ => None,
+            };
+        }
     }
     Some(rows.rows)
 }
@@ -186,20 +197,22 @@ struct Checksum {
 
 impl Checksum {
     fn add(&self, path: &Path) -> io::Result<String> {
-        let mut file = files::open_no_follow(path)?;
+        let file = files::open_no_follow(path)?;
         let info = file.metadata()?;
         // A device could go on forever.
         if !info.is_file() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         self.size.store(info.len(), Relaxed);
+        // A file that grows has an end too.
+        let mut content = (&file).take(info.len());
         let mut hash = Sha256::new();
         let mut bytes = vec![0; 1024 * 1024];
         loop {
             if process::load_canceled() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
-            let count = match file.read(&mut bytes) {
+            let count = match content.read(&mut bytes) {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 count => count?,
             };
@@ -208,6 +221,11 @@ impl Checksum {
             }
             hash.update(&bytes[..count]);
             self.read.fetch_add(count as u64, Relaxed);
+        }
+        let now = file.metadata()?;
+        if now.len() != info.len() || now.modified()? != info.modified()? {
+            let changed = tr("This item changed. Refresh Files and select it again.");
+            return Err(io::Error::other(changed));
         }
         let hash = hash.finalize();
         Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
@@ -276,6 +294,7 @@ impl Properties {
                         section: GENERAL,
                         title: Column::Path.title(),
                         text: gone.into(),
+                        path: None,
                     }]
                 });
                 cx.notify();
@@ -412,12 +431,15 @@ impl Properties {
         place: usize,
         title: &'static str,
         text: String,
+        path: Option<PathBuf>,
         focus: &FocusHandle,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
-        let copied = self.copied == Some(place);
-        let action = tr(if copied { "Copied" } else { "Copy" });
+        let result = self.copied.filter(|(at, _)| *at == place);
+        let action = result.map_or(tr("Copy"), |(_, result)| result);
+        let copied = action == tr("Copied");
+        let refused = result.is_some() && !copied;
         let label = format!("{action} · {}: {text}", tr(title));
         let button = crate::button::button(("value", place), label);
         first_stop(button, focus, cx)
@@ -431,13 +453,30 @@ impl Properties {
             .tooltip(tip(action))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(self.reveal(place, focus))
-            .child(div().flex_1().min_w_0().child(text.clone()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(text.clone())
+                    .when(refused, |s| {
+                        s.child(div().text_color(rgb(ui.error)).child(action))
+                    }),
+            )
             .when(copied, |s| {
                 s.child(crate::icon!("check", 14.).flex_none().mt(px(3.)))
             })
             .on_click(cx.listener(move |p, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                p.copied = Some(place);
+                let text = match &path {
+                    Some(path) => path.to_str().map(str::to_owned),
+                    None => Some(text.clone()),
+                };
+                let result = if let Some(text) = text {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    tr("Copied")
+                } else {
+                    tr("Cannot copy a non-UTF-8 path.")
+                };
+                p.copied = Some((place, result));
                 cx.notify();
             }))
     }
@@ -470,9 +509,14 @@ impl Render for Properties {
                 section = row.section;
             }
             rows = rows.child(match self.values.get(i) {
-                Some(focus) => {
-                    line(row.title).child(self.value(i, row.title, row.text.clone(), focus, cx))
-                }
+                Some(focus) => line(row.title).child(self.value(
+                    i,
+                    row.title,
+                    row.text.clone(),
+                    row.path.clone(),
+                    focus,
+                    cx,
+                )),
                 None => line(row.title).child(div().flex_1().min_w_0().child(row.text.clone())),
             });
         }
@@ -498,7 +542,7 @@ impl Render for Properties {
         let text = self.work.as_ref().map(|work| work.text());
         let text = match text {
             Some(text) if self.working.is_none() => self
-                .value(RESULT, title, text, &self.result, cx)
+                .value(RESULT, title, text, None, &self.result, cx)
                 .into_any_element(),
             text => div().flex_1().min_w_0().children(text).into_any_element(),
         };

@@ -40,6 +40,7 @@ pub(crate) mod player;
 pub(crate) mod project;
 mod properties;
 mod stats;
+mod summary;
 mod thumbnails;
 mod transfer;
 
@@ -127,6 +128,21 @@ impl Preview {
             line: Default::default(),
             file: Default::default(),
         }
+    }
+
+    /// Whether something is missing, and what a click does or did.
+    fn status(&self, ui: UiColors) -> Div {
+        let mut status = if let Some(i) = self.copied {
+            msg("Copied line {}", &[&(i + 1)])
+        } else {
+            tr("Click a line to copy").into()
+        };
+        let mut color = ui.muted;
+        if self.doc.truncated {
+            status.insert_str(0, tr("Partial preview  ·  "));
+            color = ui.warning;
+        }
+        div().text_color(rgb(color)).truncate().child(status)
     }
 
     /// Rows of the message above the patch.
@@ -497,9 +513,15 @@ impl Views {
         } else {
             self.root.clone()
         };
+        // The next page comes from the same PDF file.
+        let converted = match self.page.as_ref() {
+            Some(Load::Ready(page)) => page.inspection().and_then(|i| i.converted()),
+            _ => None,
+        };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
         let job = cx.background_spawn(async move {
+            let _converted = converted;
             process::cancelable(canceled, || {
                 let doc = data::load_view(&root, file.as_deref(), view)?;
                 let widest = widest_row(&doc.rows);
@@ -515,8 +537,12 @@ impl Views {
                     Ok((mut doc, widest)) => {
                         if kind == Kind::Editor {
                             // Loading a Markdown file again keeps the chosen mode.
-                            views.show_preview = auto && views.show_preview && views.markdown_file()
-                                || auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
+                            let first = doc.inspection.as_ref().is_some_and(|i| i.first());
+                            // Bytes under such a name have no preview.
+                            let kept = views.show_preview
+                                && views.markdown_file()
+                                && doc.inspection.is_none();
+                            views.show_preview = auto && (kept || first);
                         }
                         if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection
                             && !turned
@@ -542,6 +568,16 @@ impl Views {
             });
         });
         self.page = Some(Load::Pending { _task: task });
+    }
+
+    /// Convert a text for which the preview was chosen.
+    fn convert_shown(&mut self, cx: &mut Context<Self>) {
+        if self.show_preview
+            && let Some(Load::Ready(page)) = &self.page
+            && matches!(page.inspection(), Some(inspection::Inspection::Convertible))
+        {
+            self.load_page(View::Pdf(1), cx);
+        }
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -727,16 +763,6 @@ impl Views {
         .flex_1()
         .min_h_0()
         .font(crate::fonts::Face::Editor.current(cx));
-        let footer =
-            status_bar(ui, cx).text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
-        let mut status = if let Some(i) = page.copied {
-            msg("Copied line {}", &[&(i + 1)])
-        } else {
-            tr("Click a line to copy").into()
-        };
-        if doc.truncated {
-            status.insert_str(0, tr("Partial preview  ·  "));
-        }
         let details = doc.patch.as_ref().filter(|patch| !patch.message.is_empty());
         pane.children(details.map(|patch| {
             div()
@@ -754,20 +780,22 @@ impl Views {
         .child(list)
         .children(crate::scrollbar::vertical(&page.scroll, cx))
         .children(details.and_then(|_| crate::scrollbar::vertical(&page.details, cx)))
-        .child(
-            footer
+        // Below the bytes of a file, the line of facts has the status too.
+        .children((kind != Kind::Editor).then(|| {
+            status_bar(ui, cx)
                 .when_some(doc.patch.as_ref(), |footer, patch| {
                     footer
                         .child(self.diff_toggle(ui, cx))
                         .child(self.changed_files_button(patch, ui, cx))
                 })
-                .child(div().truncate().child(status)),
-        )
+                .child(page.status(ui))
+        }))
     }
 
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let kind = self.kind;
         self.sync_markdown(cx);
+        self.convert_shown(cx);
         self.follow_sound(cx);
         self.find_place(cx);
         self.translate_draft(cx);
@@ -822,13 +850,8 @@ impl Views {
                 self.document(ui, cx)
             })
             .when(kind == Kind::Editor, |pane| {
-                if let Some(Load::Ready(page)) = self.page.as_ref()
-                    && let Some(inspection::Inspection::Description(message)) = page.inspection()
-                {
-                    pane.child(note(ui, message))
-                } else {
-                    pane
-                }
+                pane.children(self.preview_error().map(|error| note(ui, error)))
+                    .children(self.facts_bar(ui, cx))
             })
             .into_any_element()
     }

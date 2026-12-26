@@ -16,7 +16,7 @@ pub use parse::{Parsed, parse};
 pub use values::{FilePath, Kind, Nothing, Reply, Secret, Shape, Value};
 
 use crate::permission::Level;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value as Json};
 
 /// Which program answers a command.
@@ -185,12 +185,23 @@ impl Target {
     }
 }
 
+/// Leave out what `Spec::complete` adds again at the receiver. An older one
+/// refuses an argument that it does not know, even if it asks for nothing.
+fn given<S: Serializer>(args: &Map<String, Json>, serializer: S) -> Result<S::Ok, S::Error> {
+    let empty = |value: &Json| match value {
+        Json::Null | Json::Bool(false) => true,
+        Json::Array(list) => list.is_empty(),
+        _ => false,
+    };
+    serializer.collect_map(args.iter().filter(|(_, value)| !empty(value)))
+}
+
 /// One command on its way to a window or the service.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
     pub command: String,
-    #[serde(default)]
+    #[serde(default, serialize_with = "given")]
     pub args: Map<String, Json>,
     #[serde(default)]
     pub target: Target,
@@ -640,6 +651,32 @@ mod tests {
         assert_eq!(level("screenshot pane"), Level::Read);
         assert_eq!(level("settings export"), Level::Input);
         assert_eq!(level("theme export"), Level::Manage);
+    }
+
+    #[test]
+    fn a_call_carries_only_what_was_given() {
+        let path = if cfg!(windows) { r"C:\a" } else { "/a" };
+        for spec in GROUPS.iter().flat_map(|group| group.commands()) {
+            let mut call = Call::new(spec);
+            for arg in spec.args {
+                // A flag that is off must mean the same as one that is missing.
+                assert!(arg.kind != Kind::Flag || arg.shape == Shape::Flag);
+                if arg.shape == Shape::Required {
+                    call.args.insert(arg.key.into(), path.into());
+                }
+            }
+            let given = call.args.clone();
+            spec.complete(&mut call.args).unwrap();
+            let sent = serde_json::to_string(&call).unwrap();
+            let mut received: Call = serde_json::from_str(&sent).unwrap();
+            assert_eq!(received.args, given, "{}", spec.name());
+            spec.complete(&mut received.args).unwrap();
+            assert_eq!(received, call);
+        }
+        // An older window decodes this without `section`.
+        let old = serde_json::json!({"column": "type", "title": "Type", "value": "Folder"});
+        let row: file::Property = serde_json::from_value(old).unwrap();
+        assert!(row.section.is_empty());
     }
 
     #[test]

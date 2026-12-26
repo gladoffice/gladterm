@@ -12,7 +12,7 @@ New in this version:
 - Claude Code, Codex and other agents can [continue their conversations](agents.md#continuing-after-a-restart) after a restart.
 - [Commands](cli.md) control windows, terminals, files and agents. GladTerm asks you before an agent uses most of them.
 - [Pictures](guide/terminal.md#show-pictures) appear in the terminal, also inside tmux.
-- Files has [icons and details](guide/workspace.md#icons-list-and-details), and Editor can [crop and annotate pictures](guide/workspace.md#edit-a-picture).
+- Files has [icons and details](guide/workspace.md#icons-list-and-details) and [extracts and compresses archives](guide/workspace.md#extract-and-compress-archives). Editor can [crop and annotate pictures](guide/workspace.md#edit-a-picture) and plays [sounds](guide/workspace.md#play-a-sound-file) and [videos](guide/workspace.md#play-a-video).
 - [Themes](theme.md#save-and-exchange-colors) come in from VS Code, iTerm2, Kitty and eight other apps.
 
 [Verify your download](linux-release.md#verify-the-download) before you install it. Earlier previews are in the [preview history](preview-history.md).
@@ -150,6 +150,14 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Start with an empty document.** Without a file, Editor opens a document that you can type in. **Save** asks for a path and never replaces an existing file.
 - **Zoom pictures by their own size.** Zoom steps now scale the picture itself, so a small one can shrink to its original size. **1:1** shows one picture pixel for each screen pixel.
 - **Edit pictures.** Click the pencil below a PNG, JPEG, WebP or BMP picture, such as a new screenshot, to [crop, rotate, resize or annotate it](guide/workspace.md#edit-a-picture). Draw with a brush, rectangles, ellipses and text. Type on the picture itself and choose any installed font. The objects stay editable until you save. Animations, SVG and JPEG files with several pictures cannot be edited. Saving removes metadata such as the camera and location but keeps an RGB color profile, except in BMP. Each save of a JPEG loses a little detail.
+- **Extract and compress archives.** Right-click an archive in Files to [extract it](guide/workspace.md#extract-and-compress-archives), or selected files to compress them as ZIP, 7z, tar.gz, tar.xz or, with `zstd` installed, tar.zst. ZIP and 7z archives can have a password. Editor shows an open archive as a table of names and sizes. The packages include 7-Zip.
+- **Play sounds and videos.** Editor plays [WAV, MP3, OGG, FLAC, AIFF, Opus, M4A and AAC sounds](guide/workspace.md#play-a-sound-file) and [videos in MP4, MKV, WebM and other formats](guide/workspace.md#play-a-video). Nothing plays until you ask for it. The packages include a small FFmpeg, so you do not have to install one for the common formats.
+- **See more in Properties.** **Alt+Enter** in Files also shows [what a file contains](guide/workspace.md#find-duplicate-and-inspect-entries), such as the camera of a photo, the length of a video, the author of a document or the encoding of a text. Click a value to copy it. **Calculate** gives the SHA-256 checksum of a file or the size of a folder. A line below pictures, sounds, videos, archives and other files without text shows the main facts.
+- **Preview fonts.** Editor shows [font files](guide/workspace.md#preview-other-formats) with sample sentences and a line for each writing system. This needs no other program.
+- **View HEIC photos.** Editor and the previews in Files show [photos from an iPhone](guide/workspace.md#preview-other-formats) with the FFmpeg in the packages.
+- **Preview Office documents.** If LibreOffice and Poppler are installed, Editor shows the pages of [Word, Excel, PowerPoint and OpenDocument files](guide/workspace.md#preview-an-office-document). GladTerm converts a copy without running macros.
+- **Files follows the active terminal.** A new Files pane beside a terminal [goes along](guide/workspace.md#follow-a-terminal) when you switch to another terminal tab or split.
+- **Move around in wide content.** Drag an enlarged picture to move it. A scroll bar at the bottom moves pictures, pages and code that are wider than the pane.
 - **Fold Markdown and code.** Headings, code fences, comments and regions [fold](guide/editing.md#fold-code-in-the-file-editor) as well as indented blocks. Use **Ctrl+Shift+[** and **Ctrl+Shift+]**, or **Fold all** and **Fold to level 1** to **3** in the command palette. Folds stay while you type, undo or save.
 - **Changed lines in Git** use the colors of your scheme.
 - **Old encodings stay intact.** Saving a file in GBK, Shift_JIS or a similar encoding could change characters that you did not edit. Editor now refuses and offers [Convert](guide/workspace.md#work-with-text).
@@ -160,6 +168,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 
 ### Themes and icons
 
+- **A new logo.** It shows a prompt with a smiling cursor.
 - **Edited colors stay in one theme.** Saving an edit of a color scheme, terminal theme or editor theme now updates [**Custom**](theme.md#save-and-exchange-colors) instead of adding a numbered copy. **Save as** keeps several. Numbered copies from earlier versions stay until you delete them.
 - **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three.
 - **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.

@@ -35,9 +35,9 @@ use windows::{
                 },
             },
             JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-                SetInformationJobObject,
+                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                JobObjectExtendedLimitInformation, SetInformationJobObject,
             },
             ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
             Threading::*,
@@ -60,7 +60,8 @@ pub fn in_background(cmd: &mut Command) {
     cmd.creation_flags((CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS).0);
 }
 
-struct Job(HANDLE);
+/// Closing it ends all processes in it.
+pub struct Job(Owned<HANDLE>);
 // SAFETY: every thread can use a job.
 unsafe impl Send for Job {}
 // SAFETY: every thread can use a job.
@@ -153,35 +154,45 @@ pub fn start_service() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The system closes the job with this process and ends all helpers in it.
-pub fn adopt(child: &Child) -> io::Result<()> {
-    static JOB: OnceLock<Option<Job>> = OnceLock::new();
-    let job = JOB.get_or_init(|| {
+impl Job {
+    /// Its processes may use this much memory together.
+    pub fn new(memory: Option<u64>) -> Option<Self> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if let Some(memory) = memory {
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+            limits.JobMemoryLimit = memory as usize;
+        }
         // SAFETY: the structure belongs to this information class.
         unsafe {
-            let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+            let job = Owned::new(CreateJobObjectW(None, PCWSTR::null()).ok()?);
             SetInformationJobObject(
-                job,
+                *job,
                 JobObjectExtendedLimitInformation,
                 (&raw const limits).cast(),
                 size_of_val(&limits) as u32,
             )
             .ok()?;
-            Some(Job(job))
+            Some(Self(job))
         }
-    });
-    let Some(job) = job else {
-        return Err(io::ErrorKind::Unsupported.into());
-    };
-    // SAFETY: both handles are open.
-    let added = unsafe { AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) };
-    // A helper that already ended needs no owner.
-    match added {
-        Err(_) if !Processes::running(child.id()) => Ok(()),
-        result => Ok(result?),
     }
+
+    pub fn add(&self, child: &Child) -> io::Result<()> {
+        // SAFETY: both handles are open.
+        let added = unsafe { AssignProcessToJobObject(*self.0, HANDLE(child.as_raw_handle())) };
+        // A helper that already ended needs no owner.
+        match added {
+            Err(_) if !Processes::running(child.id()) => Ok(()),
+            result => Ok(result?),
+        }
+    }
+}
+
+/// The system closes the job with this process and ends all helpers in it.
+pub fn adopt(child: &Child) -> io::Result<()> {
+    static JOB: OnceLock<Option<Job>> = OnceLock::new();
+    let job = JOB.get_or_init(|| Job::new(None));
+    job.as_ref().ok_or(io::ErrorKind::Unsupported)?.add(child)
 }
 
 /// Check exceeds_memory instead.

@@ -137,8 +137,8 @@ def copy_last(*, watching=False, bottom=629):
         img = screen()
         # Locate Copy and Quote, or Source and Copy when watching.
         for y in range(bottom, 110, -1):
-            if any(img.getpixel((x, y))[0] > 110 for x in range(806, 836)) and any(
-                img.getpixel((x, y))[0] > 110 for x in range(859, 890)
+            if any(img.getpixel((x, y))[0] > 110 for x in range(847, 871)) and any(
+                img.getpixel((x, y))[0] > 110 for x in range(878, 902)
             ):
                 return y
 
@@ -147,7 +147,7 @@ def copy_last(*, watching=False, bottom=629):
     if y is None or y != buttons():
         return None
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
-    click(875 if watching else 821, y - 4)
+    click(890 if watching else 859, y - 5)
     wait("copied reply", lambda: clipboard() != "unchanged")
     return clipboard()
 

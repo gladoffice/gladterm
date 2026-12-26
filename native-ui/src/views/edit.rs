@@ -270,6 +270,25 @@ impl Page {
         }
     }
 
+    /// Whether it shows bytes when it does not show the preview.
+    pub(super) fn binary(&self) -> bool {
+        match self {
+            Self::Editor(edit) => matches!(edit.buffer, Buffer::Hex(_)),
+            Self::Preview(page) => page.doc.binary,
+        }
+    }
+
+    /// The size of the file when it was read.
+    pub(super) fn bytes(&self) -> Option<u64> {
+        match self {
+            Self::Editor(edit) => {
+                let source = edit.document.original.borrow();
+                (!source.is_new()).then(|| source.details().bytes)?
+            }
+            Self::Preview(page) => data::Details::new(page.doc.metadata.as_ref()?).bytes,
+        }
+    }
+
     /// The ways to view this file: a name, an icon and whether it is the preview.
     /// A switch appears only when there is a choice.
     fn modes(&self) -> Vec<(&'static str, Div, bool)> {
@@ -277,11 +296,7 @@ impl Page {
         let Some(preview) = self.inspection().and_then(Inspection::mode) else {
             return vec![];
         };
-        let binary = match self {
-            Self::Editor(edit) => matches!(edit.buffer, Buffer::Hex(_)),
-            Self::Preview(page) => page.doc.binary,
-        };
-        let (name, icon) = if binary {
+        let (name, icon) = if self.binary() {
             ("Hex", crate::icon!("binary", 16.))
         } else {
             ("Text", crate::icon!("file-text", 16.))

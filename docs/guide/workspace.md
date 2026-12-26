@@ -12,7 +12,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | New window with a shell | **Ctrl+Shift+N**, except in Files, where it creates a folder |
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
-| Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
+| Reorder tabs | **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** moves the active tab left or right. Or drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
 | Find tabs and panes by label, session number or SSH destination, or search their output | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **Alt+A** for all sessions, **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Mark a tab with a color | Right-click the tab and choose **Tab color** |
@@ -50,14 +50,14 @@ While a button has the ring, a terminal receives nothing you type. The shortcut 
 
 ### Launch a tab or split
 
-Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
+Click **+** for a shell in a new tab. Hover over **+** to open the launcher.
 
-Click **New pane** next to **+** to add **Files**, **Git** and **Sessions** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all three are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
+Click **New pane** next to **+** to add **Files**, **Git** and **Sessions** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all three are open, nothing changes. Files [follows the active terminal of this window](#follow-a-terminal) when it opens this way.
 
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**.
+2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the installed agents follow. A click starts the original program of an agent in a terminal or, [for some agents](../agents.md#launch-from-the-desktop), opens Chat over ACP. The tooltip shows which one and the command. Right-click an agent to choose, for example, **OpenCode TUI** or **OpenCode ACP**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**.
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel.
 
@@ -67,7 +67,7 @@ To give **Editor** its own tab without starting a shell, select **New tab** in *
 
 New tabs, splits and program windows inherit the selected terminal’s workspace and current working directory. For example, run `cd src`, then press **Ctrl+Shift+T** to start a second shell in `src`. When a tool tab has focus, GladTerm can use the last open terminal on the window’s original host.
 
-The host reads the session leader’s working directory directly. A child process such as a build can change directories independently. If the leader has exited or its directory is unavailable, GladTerm uses the session’s launch directory when it still exists, then the service default. An explicit starting directory takes precedence.
+The service reads the working directory of the shell or program that the session started. A child process such as a build can change directories independently. If that program has exited or its directory is unavailable, GladTerm uses the session’s launch directory when it still exists, then the service default. An explicit starting directory takes precedence.
 
 A new shell starts in Terminal. Hidden tabs keep their sessions and drafts. Chat adapters can restart when you return.
 
@@ -80,7 +80,7 @@ To keep a build visible while you switch between the file tree and Git changes, 
 3. Drag the **Git** header onto the **center** of **Files**. The two tools now share one pane. Click their headers to switch between them. The build stays visible on the left.
 4. To see both tools at once again, drag the **Git** header to the bottom edge of that pane and release.
 
-When a terminal has no header beside a split tool, drag the six dots to the left of its PTY number in the footer. The same drop targets work for pane headers and tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Resizing shows the terminal’s columns and rows for one second. Scrolling back shows the history position until you return to the bottom. Drag the tab on the title bar to reorder the whole layout.
+When a terminal has no header beside a split tool, drag the six dots to the left of its session number in the footer. The same drop targets work for pane headers and tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Resizing shows the terminal’s columns and rows for one second. Scrolling back shows the history position until you return to the bottom.
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. For a terminal, check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+P**.
 
@@ -91,14 +91,16 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 
 ### Move work to another window
 
-Drag a pane header, a dock tab or the six-dot grip beside the PTY number. Two targets replace the buttons after the tabs in the title bar. Drop on **New tab** to give the view its own tab in this window. Drop on **New window** to put it in a separate window that you can move to another monitor. Dragging a top-level tab to **New tab** moves the whole group to the end of the tab strip.
+Drag a pane header, a dock tab or the six-dot grip beside the session number. The highlight shows where the view will land.
 
-You can also drag directly between windows in the same process. The highlight shows where the view will land. Drop on the tab strip to insert a tab, on a pane edge to split, or on an empty workspace to fill it. Dropping a single view in the center stacks it with the target. A group of splits dropped in the center gets its own tab. Fixed docks accept individual tools, including tools from another dock. Windows started in separate processes cannot exchange views.
+- While you drag, **New tab** and **New window** replace the buttons after the tabs in the title bar. **New tab** gives the view its own tab in this window. **New window** puts it in a separate window that you can move to another monitor. A top-level tab dropped on **New tab** moves as a whole to the end of the tab strip.
+- Drop on the tab strip to insert a tab, on a pane edge to split, or on an empty workspace to fill it. A single view dropped in the center of a pane stacks with it. A group of splits dropped there gets its own tab. This also works between windows of the same process. Windows started in separate processes cannot exchange views.
+- Fixed docks accept individual tools, including tools from another dock.
 
 | What you drag | What moves |
 |---|---|
 | A tab in the title bar | The whole tab, with its splits, stacks and selected view. Pinned docks stay in the original window. |
-| A pane header or the terminal grip | Only that view. The running shell keeps its PTY. Editor keeps unsaved text. |
+| A pane header or the terminal grip | Only that view. The shell keeps running in the same session. Editor keeps unsaved text. |
 | A tool tab in a dock | Only that tool. It leaves the dock and opens in the main area. |
 
 Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out [closes the original window](#close-panes-and-tabs). The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
@@ -107,7 +109,11 @@ By default only the [main window’s layout](#restore-a-window) reopens automati
 
 ## Close panes and tabs
 
-Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** follow your [Closing settings](configuration.md#closing). Choose **Keep running** to reconnect later or **End sessions** to stop the programs and delete their terminal history. The prompt shows the current shortcut for the Sessions pane and flags sessions that may still be busy. Check the total on the red button before clicking it. There is no second confirmation. The **Detach pane** command (`pane.detach`) always keeps the session alive. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. GladTerm asks before discarding a draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
+Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** follow your [Closing settings](configuration.md#closing). Choose **Keep running** to reconnect later from [Sessions](#reattach-and-restore) or **End sessions** to stop the programs and delete their terminal history. Press **Esc** to cancel. GladTerm asks before discarding a draft.
+
+The prompt flags sessions that may still be busy and shows the current shortcut for the Sessions pane. Check the total on the red button before clicking it. There is no second confirmation.
+
+The **Detach pane** command (`pane.detach`) always keeps the session alive. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab.
 
 **Close tab and session** stops the programs in the tab and deletes their terminal history for everyone. This includes every terminal in the tab, even one hidden in a stack. Reconnect any offline panes and take control of each session first. Save your work and copy any drafts. Review the listed sessions, then click **End session** or **End sessions**, or press **Y** to confirm. **Esc** cancels. If a connection fails, check **Sessions** to see which programs are still running.
 
@@ -163,30 +169,81 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. For a [mounted remote folder](remote.md#open-a-mounted-remote-folder), the name of the host stands before the path, or above it in a narrow pane. Hover over the path to read all of it. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. Choose a starting directory with `gladterm open --cd "$PWD"`. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. For a [mounted remote folder](remote.md#open-a-mounted-remote-folder), the name of the host stands before the path, or above it in a narrow pane. Hover over the path to read all of it.
+
+The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Selecting a folder never adds up the files in it. A symbolic link has a link icon. Click the entry to open its target.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
-- Click the path or press **Ctrl+L** inside Files. This also opens the [folder menu](#change-the-project-of-files-and-git), which closes when you type. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Spaces and line breaks around a pasted path are ignored, also in Editor. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
-- Use the arrows at the left above the address for **Back**, **Forward** and **Parent folder**. Click the circular arrow after the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. A failed navigation leaves the current tree intact. Correct the address and press **Enter** again, or click elsewhere to restore it.
-- Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself. Click a file to show it in Editor. The keyboard stays in Files, so **Delete**, **F2** or **Ctrl+C** act on the selected file and typed text never reaches the document. Double-click it, press **Enter** or choose **Open in Editor** to go to Editor. If Editor is a tab behind this Files pane, or in another tab of the window, a click prepares the document there and Files stays in front. Click a folder to expand it. **Copy file tree** in a folder’s menu [copies its structure as text](#copy-a-file-tree). Right-click a folder and choose **Set as root folder** or press **Enter** to make it the root of this tree. The shell stays in its current directory. If Files follows a terminal, it stops following.
-- Click **Folder actions**, the three lines at the end of the address, for the menu of the root folder. A right-click on this button or on blank space opens it too. It has the commands of any folder, except the two that need a folder inside the tree. **Cut**, **Copy**, **Rename…**, **Duplicate**, **Move to…** and **Move to Trash…** have no shortcut for the root folder. After a rename or move, Files shows the folder at its new place. After **Move to Trash…** it shows the parent folder and no longer follows a terminal. **Duplicate** puts the copy beside the root folder and says where. These commands and **Copy name** are off for the top of a file system, such as `/`.
-- Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Choose them from **Folder actions** to act on the root folder, even if the tree is empty or a subfolder is selected. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
-- Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the stem is selected so the extension stays intact. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. GladTerm keeps the editor on the new path and never replaces an existing entry.
-- Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. Right-click blank space and choose **Paste** to paste into the current root. Files panes in the same GladTerm process share a clipboard, even across windows. Cut leaves the original in place until Paste succeeds. Pasting cut folders asks first. Copying many small files to a network drive takes longer, because GladTerm waits until the drive has stored each one.
-- Drop a file from your desktop's file manager on a GladTerm window to open it in Editor. The highlight shows where, as when you [move a view](#move-work-to-another-window):
-  - An edge of a pane, also in a dock, splits it and shows the file in a new Editor. A pane without room for a split has no highlight at its edges.
-  - The center of an Editor opens the file there. The center of any other pane stacks a new Editor on it.
-  - Between two tabs in the title bar, on **New tab** or on an empty workspace, the file gets a tab of its own. On **New window** it gets a window.
+#### Go to a folder
 
-  Drop several files to open them together, at most 20 at once. A dropped folder goes to the same places in Files instead of Editor. If files and a folder come together, the files take the place and the folder opens in the usual Files pane. A file can be open in several Editors, which share its unsaved edits. The original file stays where it is and terminals receive nothing. The path is always on this computer, even while a tab shows a remote host. Editor takes the keyboard. On Wayland, some desktops leave it with the file manager until you click GladTerm.
-- You can drag files and folders out of a Files pane to the same places. Over a Files pane of the same window they move instead, as described next.
-- Drag an entry or a selection out of the window to give it to another program, such as the upload field of a browser, a chat, a file manager or another editor. The pointer has to leave the GladTerm window first, so a maximized window leaves no way to a program behind it. It always gets a copy, and the original stays where it is. A program that can only move files gets nothing. Files that no longer exist, special files such as sockets, and everything in a network folder or a folder that a program provides with FUSE, such as SSHFS, stay inside GladTerm. This includes links that lead there. A sandboxed program, for example from Flatpak, can only open files in folders that it may read. **Esc** cancels. In another GladTerm window, the files open as if they came from your file manager.
-- Drag an entry or a selection onto a highlighted folder to move it. A question first shows the names, the old folder and the new one. It starts at **Cancel**. Click **Move** or press **Tab** then **Enter** to confirm. You can drag between Files panes in the same window. Drop on a file to move to the folder that contains it. Drop on the address bar or on an empty place to move to the root of the current file tree. If the list has no empty place, a strip with the name of the root folder appears below it during a drag. Hold the pointer near the upper or lower edge to scroll the list. A drop less than 12 pixels from where you pressed the button does nothing, and **Esc** cancels a drag. For a destination outside the tree, choose **Move to…**, enter a folder path and press **Enter**. Moving requires the same filesystem. To cross filesystems, copy first and verify the copy. Moves, renames, and copies require a destination filesystem that supports atomic rename without overwriting existing entries. If it lacks this support, GladTerm leaves the original in place. Use your file manager instead. Folder copies include hidden files and preserve nested symbolic links as links. Special files such as sockets prevent the copy. Copies keep modification times. If GladTerm detects a change during copying, it warns you to check the copy. Click **Cancel** next to **Updating files…** to stop a copy and remove its partial files. Closing the window also cancels a copy in progress. Moves cannot be canceled.
+- Click the path or press **Ctrl+L** inside Files. This also opens the [folder menu](#change-the-project-of-files-and-git), which closes when you type. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Spaces and line breaks around a pasted path are ignored, also in Editor. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
+- Use the arrows at the left above the address for **Back**, **Forward** and **Parent folder**. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. Click the circular arrow after the address to refresh the tree.
+- If a folder cannot be opened, the current tree stays. Correct the address and press **Enter** again, or click elsewhere to restore the address.
+- Changing the address does not run a shell command. The shell stays in its current directory. To move it too, [change the terminal directory](#change-the-terminal-directory).
+
+#### Open and select
+
+- Click a file to show it in Editor. The keyboard stays in Files, so **Delete**, **F2** or **Ctrl+C** act on the selected file and typed text never reaches the document. Double-click it, press **Enter** or choose **Open in Editor** to go to Editor. If Editor is a tab behind this Files pane, or in another tab of the window, a click prepares the document there and Files stays in front.
+- Click a folder to expand it. Right-click it and choose **Set as root folder**, or press **Enter**, to make it the root of this tree. If Files follows a terminal, it stops following.
+- Right-click a file or folder to copy its path, relative path or name. **Copy file tree** in a folder’s menu [copies its structure as text](#copy-a-file-tree).
+- Choose **Open containing folder** to see the parent in the desktop file manager, or **Open with default app** to open the entry itself.
+
+#### Use the menu of the root folder
+
+- Click **Folder actions**, the three lines at the end of the address, or right-click this button or blank space. The menu has the commands of any folder except **Set as root folder** and **Copy relative path**.
+- **Cut**, **Copy**, **Rename…**, **Duplicate**, **Move to…** and **Move to Trash…** have no shortcut for the root folder. These commands and **Copy name** are off for the top of a file system, such as `/`.
+- After a rename or move, Files shows the folder at its new place. After **Move to Trash…** it shows the parent folder and no longer follows a terminal. **Duplicate** puts the copy beside the root folder and says where.
+
+#### Create, rename, copy and paste
+
+- Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Choose them from **Folder actions** to act on the root folder, even if the tree is empty or a subfolder is selected. Type a single name and press **Enter** to create it or **Esc** to cancel.
+- Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the part before the extension is selected, so the extension stays. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. Editor keeps an open document on the new path.
+- Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. On blank space it pastes into the current root. Files panes in the same GladTerm process share a clipboard, even across windows. Cut leaves the original in place until Paste succeeds. Pasting cut folders asks first.
+- An existing entry is never overwritten.
+- Folder copies include hidden files and preserve nested symbolic links as links. Special files such as sockets prevent the copy. Copies keep modification times. If GladTerm detects a change during copying, it warns you to check the copy. Copying many small files to a network drive takes longer, because GladTerm waits until the drive has stored each one.
+- Click **Cancel** next to **Updating files…** to stop a copy and remove its partial files. Closing the window also cancels a copy in progress.
+
+#### Drop files into GladTerm
+
+Drop a file from your desktop's file manager on a GladTerm window to open it in Editor. The highlight shows where, as when you [move a view](#move-work-to-another-window):
+
+- An edge of a pane, also in a dock, splits it and shows the file in a new Editor. A pane without room for a split has no highlight at its edges.
+- The center of an Editor opens the file there. The center of any other pane stacks a new Editor on it.
+- Between two tabs in the title bar, on **New tab** or on an empty workspace, the file gets a tab of its own. On **New window** it gets a window.
+
+Drop several files to open them together, at most 20 at once. A dropped folder goes to the same places in Files instead of Editor. If files and a folder come together, the files take the place and the folder opens in the usual Files pane. A file can be open in several Editors, which share its unsaved edits.
+
+The original file stays where it is and terminals receive nothing. The path is always on this computer, even while a tab shows a remote host. Editor takes the keyboard. On Wayland, some desktops leave it with the file manager until you click GladTerm.
+
+You can drag files and folders out of a Files pane to the same places. Over a Files pane of the same window they [move](#move-entries) instead.
+
+#### Drag files to another program
+
+- Drag an entry or a selection out of the window to give it to another program, such as the upload field of a browser, a chat, a file manager or another editor. The pointer has to leave the GladTerm window first, so a maximized window leaves no way to a program behind it. **Esc** cancels.
+- The program always gets a copy, and the original stays where it is. A program that can only move files gets nothing. In another GladTerm window, the files open as if they came from your file manager.
+- Some entries stay inside GladTerm: files that no longer exist, special files such as sockets, and everything in a network folder or a folder that a program provides with FUSE, such as SSHFS. This includes links that lead there.
+- A sandboxed program, for example from Flatpak, can only open files in folders that it may read.
+
+#### Move entries
+
+- Drag an entry or a selection onto a highlighted folder to move it. You can drag between Files panes in the same window. Drop on a file to move to the folder that contains it. Drop on the address bar or on an empty place to move to the root of the current file tree. If the list has no empty place, a strip with the name of the root folder appears below it during a drag. Hold the pointer near the upper or lower edge to scroll the list. A very short drag does nothing, and **Esc** cancels a drag.
+- A question first shows the names, the old folder and the new one. It starts at **Cancel**. Click **Move** or press **Tab** then **Enter** to confirm.
+- For a destination outside the tree, choose **Move to…**, enter a folder path and press **Enter**.
 - After a move by drag, **Paste** or **Move to…**, a note above the footer says what moved where. **Undo** moves the same entries back. If something else has taken an old place, or an entry was replaced or moved again, nothing moves and Files says why. Saving a file in Editor also replaces it. The note stays until the next move or until you close it.
+- Moving requires the same filesystem. To cross filesystems, copy first and verify the copy. Moves cannot be canceled.
+- Moves, renames and copies need a destination filesystem that supports atomic rename without overwriting existing entries. If it lacks this support, GladTerm leaves the original in place. Use your file manager instead.
+
+#### Protected folders and Trash
+
 - Your home directory, the folders in `~/.config/user-dirs.dirs` such as Desktop and Documents, and `~/.config`, `~/.local` and `~/.ssh` have extra protection. Files always asks with a warning before it moves, renames or trashes one of them or a folder that contains one.
 - Choose **Move to Trash…** and review the path. The dialog initially selects **Cancel**. Click **Move to Trash** or press **Tab** then **Enter** to confirm. Save or discard edits in any open Editor before moving a file or its parent to another folder or to Trash. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
-- At a local shell prompt, right-click a folder, or open **Folder actions** for the root folder, and choose **Change terminal directory**. New default Bash and Zsh tabs change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
+
+#### Change the terminal directory
+
+At a local shell prompt, right-click a folder, or open **Folder actions** for the root folder, and choose **Change terminal directory**. New default Bash and Zsh tabs change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings.
+
+If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
 #### Icons, list and details
 
@@ -204,13 +261,13 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 - Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too. A selected entry that the filter hides is not selected until its name shows again.
 - **Duplicate**, or **Ctrl+D**, copies the selected entries beside themselves as `name copy.ext`, then `name copy 2.ext`. It never overwrites a file.
 - **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group, permissions, further hard links, inode, tags, download address and Git status of an entry. Below them comes what the contents tell. Values that a file does not have are left out. Scroll with the wheel, the arrow keys, **Page Up**, **Page Down**, **Home** and **End**. Click a value to copy it, or reach it with **Tab** and press **Enter**. Click **Calculate** to add up everything in a folder or to get the SHA-256 checksum of a file. **Cancel** or closing the dialog stops this. In a terminal, `gladterm file properties` prints the same values, with `--total` for a folder and `--checksum` for a file.
-  - Images: size, orientation, colors and color profile, and from the Exif data of a photo the date, camera, lens, exposure, flash, software, artist, copyright, description and GPS position. GladTerm never looks up the position.
+  - Images, also HEIC photos: size, orientation, colors and color profile, and from the Exif data of a photo the date, camera, lens, exposure, flash, software, artist, copyright, description and GPS position. GladTerm never looks up the position.
   - Audio and video: tags, duration, size of the picture, container, codecs, sample rate, channels and the languages of subtitles. Most of it needs FFmpeg.
   - PDF documents: title, author, subject, keywords, programs, dates, pages and version. This needs Poppler.
-  - Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` and their templates): title, author, last editor, subject, keywords, description, program, dates and the number of pages, words, sheets or slides, as far as the program saved them. The old `.doc`, `.xls` and `.ppt` files have no such section.
+  - Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` and their templates): title, author, last editor, subject, keywords, description, program, dates and the number of pages, words, sheets or slides, as far as the program saved them. Documents above 128 MB, and the old `.doc`, `.xls` and `.ppt` files have no such section.
   - Texts: encoding, line endings, lines, words and characters. Above 4 MB, only the encoding.
   - Archives: format, number of files and folders, unpacked size, compression and whether they are encrypted. Listing stops after 5 seconds, so a large compressed tar may show only its format.
-  - Fonts: family, style, version, designer, copyright, license, weight, axes of a variable font, number of glyphs, and whether it is monospaced or colored. WOFF and WOFF2 files have no such section yet.
+  - Fonts: family, style, version, designer, copyright, license, weight, axes of a variable font, number of fonts in the file, writing systems, number of characters and glyphs, and whether it is monospaced or colored. Compressed WOFF and WOFF2 files can have up to 32 MB.
   - Programs and libraries for Linux, macOS and Windows: format, system, processors and whether they are 32-bit or 64-bit.
   - On a network drive, only the general properties appear, because reading the contents could take long.
 - Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
@@ -227,11 +284,19 @@ An encrypted archive asks for its password, and again after a wrong one.
 
 To make an archive, select files and folders, right-click them and choose **Compress…**. Type a name and choose **ZIP**, **7z**, **tar.gz**, **tar.xz** or **tar.zst**. The new archive goes beside the entries, or into the folder that contains all of them. A ZIP or 7z archive can have a password. Both use AES-256, which the Windows Explorer cannot open in a ZIP archive. ZIP archives always show the names inside. For 7z, **Hide file names** encrypts them too. A ZIP password has up to 99 letters, digits and symbols of a US keyboard. **tar.zst** appears if `zstd` is installed.
 
-**Fast**, **Normal** and **Smallest** choose between a quick result and a small file, for every format. Smallest can take many times longer than Normal. For 7z and tar.xz it needs up to about 700 MB of memory, and Normal up to 60% of the memory of the computer, if it has many processors.
+**Fast**, **Normal** and **Smallest** choose between a quick result and a small file, for every format. Smallest can take many times longer than Normal. For 7z and tar.xz, Smallest needs up to about 700 MB of memory. Normal can use up to 60% of the memory of a computer with many processors.
 
 Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
 
-GladTerm treats every archive as untrusted. An entry cannot leave the folder it is extracted to. Symbolic links that lead out of it are left out with a message, and on Windows also names that it does not allow. Links to other links inside the folder stay if their target exists. A message names the others. If an extracted entry gets a number because its name is taken, links beside it that lead to it are left out as well. Also, programs lose their setuid and setgid bits. An archive is refused as a whole, with nothing extracted, if it is a tar archive with devices, with `..` in its names or with hard links to files outside, or if a link that 7-Zip refuses has a line break or ` : ` in its name or target. The same happens if 7-Zip refuses very many links, whether they lead out or to other links. Tar archives on Windows are less strict: names with `..` go inside the folder, hard links to files outside are left out with a message, and a device becomes an empty file. A compressed tar archive needs space for the unpacked tar as well as for its files. An archive can still unpack to far more data than its own size, so check the free space before you extract one from an unknown source. On Windows, links in an archive need the right to create symbolic links, for example from Developer Mode.
+GladTerm treats every archive as untrusted:
+
+- An entry cannot leave the folder it is extracted to.
+- Symbolic links that lead out of the folder are left out. So are links to other links whose target does not exist, links to an entry that got a number because its name is taken, and on Windows names that the system does not allow. A message names them.
+- Programs lose their setuid and setgid bits.
+- A tar archive with devices, with `..` in its names or with hard links to files outside is refused as a whole, with nothing extracted. On Windows, names with `..` go inside the folder, hard links to files outside are left out with a message, and a device becomes an empty file.
+- An archive is also refused as a whole if a link that 7-Zip refuses has a line break or ` : ` in its name or target, or if 7-Zip refuses very many links.
+- An archive can unpack to far more data than its own size, so check the free space before you extract one from an unknown source. A compressed tar archive needs space for the unpacked tar as well as for its files.
+- On Windows, links in an archive need the right to create symbolic links, for example from Developer Mode.
 
 On Windows and macOS, files from a downloaded archive keep its mark, so the system still checks programs among them before they start.
 
@@ -307,7 +372,7 @@ The icon before the path shows this. Click it to open the [folder menu](#change-
 
 Open the menu again to see newly started sessions. Following a session only reads its working directory. It leaves the shell detached or under its existing controller. **Change terminal directory** still targets the selected terminal in the Files window.
 
-Follow mode checks the working directory of the program in the foreground once a second while Files is visible. This can follow Claude Code or Codex when the process itself changes directories. A command in a tool subprocess may use a different directory without changing the agent's own working directory. Terminal output never sets a local path. SSH and custom sockets cannot supply a local directory. Use the remote shell to browse remote files. Follow only trusted projects, particularly with Git views open. Open editor documents keep their own paths when Files changes folders.
+While Files is visible, it checks the working directory of the program in the foreground once a second. It follows Claude Code or Codex when the agent itself changes directories, but not a command that the agent runs in another directory. Terminal output never sets a local path. SSH and custom sockets cannot supply a local directory. Use the remote shell to browse remote files. Follow only trusted projects, particularly with Git views open. Open editor documents keep their own paths when Files changes folders.
 
 ### Search a project
 
@@ -362,11 +427,9 @@ GladTerm does not make itself the default program. Only a desktop without a chos
 | macOS | Select a file, press **Command+I**, choose **GladTerm** under **Open with** and click **Change All…**. |
 | Windows 11 | Right-click a file, choose **Open with → Choose another app**, select **GladTerm** and click **Always**. |
 
-On Linux and macOS, GladTerm is suggested only for plain text and types based on it, such as source code. For anything else, such as pictures, choose it from the list of all applications. Naming more types could make it their default without your choice. The Windows installer adds it for every type. The portable ZIP registers nothing, and an AppImage appears only once it has a menu entry.
+On Linux and macOS, GladTerm is suggested only for plain text and types based on it, such as source code. For anything else, such as pictures, choose it from the list of all applications. The Windows installer adds it for every type. The portable ZIP registers nothing, and an AppImage appears only once it has a menu entry.
 
 If a file cannot open, the others still do. The window or a notification of the desktop tells you why.
-
-Return to another program the same way.
 
 #### Work with text
 
@@ -376,9 +439,9 @@ With no selection, **Ctrl+C** copies the current logical line and **Ctrl+X** cut
 
 Press **Ctrl+/** to toggle comments on the current line or all lines touched by a selection or an extra caret. The editor uses the language shown in the status bar. For example, it inserts `//` in Rust, `#` in Python and paired markers in CSS and HTML. Press the shortcut again to uncomment or **Ctrl+Z** to undo the whole edit. Plain text, strict JSON and unknown languages stay unchanged.
 
-Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection. Press **Ctrl+Shift+C** in the text editor to copy the same kind of reference using the caret or selected lines.
+Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. A last line without selected characters is left out. The menu preserves your selection. Press **Ctrl+Shift+C** in the text editor to copy the same kind of reference using the caret or selected lines.
 
-The current line is highlighted across the text area, including wrapped rows and empty lines. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
+The current line is highlighted, also when it is wrapped or empty. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save.
 
 **Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.
 
@@ -389,7 +452,7 @@ The current line is highlighted across the text area, including wrapped rows and
 | Replace | Press **Ctrl+H**. Enter a search pattern and press **Tab** to move to the replacement. **Enter** there replaces the current or next match. **Ctrl+Alt+Enter** replaces all matches in one undo step. Regex searches run line by line and support capture references such as `$1`. Press **Esc** to return to the editor and **Ctrl+S** to save. |
 | Wrap lines | Press **Alt+Z**, click the wrap icon beside Find or right-click text and choose **Wrap lines**. The highlighted icon means wrapping is on (the default). Turn it off to scroll horizontally with fixed line numbers. All three controls immediately save the same **Wrap lines in text editor** preference found in **Fonts & layout**. Wrapping never adds line breaks to the file. |
 | Language | Click the language or press **Ctrl+Shift+Y**. Search by name or extension, select with the arrow keys and press **Enter**. **Auto** uses the filename or a script's interpreter. **Text** turns highlighting off. The choice applies only to the current editor. |
-| Encoding | If the text looks wrong, click the encoding before editing, choose **Reopen** and select the correct encoding. **Refresh** restores automatic detection. To change the encoding on disk, choose **Convert**, select an encoding and save. If saving would lose characters, choose UTF-8. Some older encodings can store one character in several ways. If saving could therefore change bytes that you did not edit, GladTerm refuses and says so. Then choose **Convert** and UTF-8, or select the same encoding there to save anyway. Undoing all edits withdraws that choice. |
+| Encoding | If the text looks wrong, click the encoding before editing, choose **Reopen** and select the correct encoding. **Refresh** restores automatic detection. To change the encoding on disk, choose **Convert**, select an encoding and save. If saving would lose characters, choose UTF-8. With some older encodings, saving could change bytes that you did not edit. GladTerm then refuses. Choose **Convert** and UTF-8, or select the same encoding there to save anyway. Undoing all edits withdraws that choice. |
 
 The encoding menu offers UTF-8, UTF-16LE and UTF-16BE with or without a byte order mark, plus GBK, GB18030, Big5, Shift_JIS, EUC-JP, EUC-KR, windows-1252 and windows-1251.
 
@@ -399,6 +462,8 @@ Point at the menu button at the right end of the address bar, click it or press 
 - **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it stops following a terminal and shows the root of the file’s Git repository, or the parent folder outside a repository. Hidden and ignored files appear like any other. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
 - **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
 - **Properties** shows the same dialog as [in Files](#find-duplicate-and-inspect-entries). It describes the file on disk, so save your edits first.
+
+A line at the bottom of every viewer sums up the file, such as `4032 × 3024 · HEIC · 2.1 MiB` for a photo or `ZIP · 128 files · 35.0 MiB unpacked` for an archive. The **…** button beside it also opens **Properties**. For a text, the button is beside the line and column. The preview of Markdown has neither.
 
 #### Read Markdown
 
@@ -416,12 +481,12 @@ Preview never uses the network. A picture on the web appears as a link with its 
 #### Inspect bytes and images
 
 - **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
-- **Image** shows all of a PNG, JPEG, GIF, WebP, BMP, ICO, TIFF or SVG picture in the pane. Use **Ctrl+wheel** or the zoom buttons to change scale. Drag an enlarged picture to move it, or use the wheel and **Shift+wheel**. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit width** fills the width. A whole picture then starts at its top, so you can scroll through a tall one. **Fit to pane** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
-- Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images. One text on an edited picture can have up to 100 lines and 2,000 characters, and anything typed or pasted beyond that is left out.
+- **Image** shows all of a PNG, JPEG, GIF, WebP, BMP, ICO, TIFF or SVG picture and of a [HEIC photo](#preview-other-formats) in the pane. Use **Ctrl+wheel** or the zoom buttons to change scale. Drag an enlarged picture to move it, or use the wheel and **Shift+wheel**. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit width** fills the width. A whole picture then starts at its top, so you can scroll through a tall one. **Fit to pane** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
+- Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
 
 #### Edit a picture
 
-Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations (including animated PNG and WebP), stereo and panorama JPEG files with several pictures, SVG, ICO, TIFF and document pages.
+Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations (including animated PNG and WebP), stereo and panorama JPEG files with several pictures, SVG, ICO, TIFF, HEIC, AVIF and document pages.
 
 | Tool | How to use it |
 |---|---|
@@ -437,34 +502,45 @@ The colors and the **−** and **+** buttons apply to the selected object and to
 
 **Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes. Drawn objects stay editable until you save. Saving with **Ctrl+S** or **Save** makes them part of the picture and closes the tools. If a crop or resize is still open, apply or cancel it before saving. **Discard**, unsaved changes when closing and changes by other programs work as for [text files](#edit-a-local-file). **Save as…** in the Editor menu writes a copy, never replaces a file and leaves the original unchanged. The extension you type selects the format.
 
-- Text starts in the interface font. If the font you choose has no glyph for a character, such as Chinese in a Latin font, that character uses the interface font and its fallbacks from **Fonts & layout**.
-- Text on a rotated picture is edited in its rotated position. **Left**, **Right**, **Up** and **Down** follow the direction of the text.
+- Text starts in the interface font. If the font you choose has no glyph for a character, such as Chinese in a Latin font, that character uses the interface font and its fallbacks from **Fonts & layout**. One text can have up to 100 lines and 2,000 characters, and anything typed or pasted beyond that is left out.
 - While an input method is composing, its text is underlined and not part of the picture. **Ctrl+S** saves after you confirm or cancel it.
 - A picture can have up to 8,192 pixels on each side and about 33 million in total, also after resizing.
 - JPEG is written at quality 92, so every save loses a little detail. WebP is always written lossless, which can make a photo much larger. Pictures are saved with 8 bits per color. PNG, WebP and BMP keep transparency, and JPEG gets a white background.
 - A photo is saved the way it is shown. The color profile stays, except in BMP. Everything else in the file is removed, such as the camera, location, old orientation, thumbnail and HDR gain map.
 - If the same picture is open in two Editors, both show unsaved drawings. For a file over 256 KiB, the other Editor updates only after you save.
-- A crop, rotation or resize keeps a second copy of the decoded picture in memory until you close the tools. For a picture of 8000 × 4000 pixels, this is 122 MiB more, and about three times that for a moment while the new copy is made.
 
 #### Preview other formats
 
-GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip and a small FFmpeg but does not install the other programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
+GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip and a small FFmpeg but does not install the other programs. If the tool is missing, check the message below the hex view. Only LibreOffice is optional without a message. Unknown files still open as bytes.
 
 | Format | Local tool | What you can do |
 |---|---|---|
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
+| Word, Excel, PowerPoint and OpenDocument files (docx, xlsx, pptx, doc, xls, ppt, odt, ods, odp), RTF | LibreOffice and Poppler | [Read the pages](#preview-an-office-document) as in a PDF. |
+| HEIC, HEIF and AVIF photos | FFmpeg, included. AVIF needs the `ffmpeg` of your system. | View them in **Image**. The colors of a photo with a color profile, such as Display P3 from an iPhone, are converted to sRGB. A photo over 8,192 pixels on a side or about 33 million in total appears smaller. Depth maps, gain maps and transparency do not show, and of a sequence only the first picture. HDR photos from some cameras look pale. |
 | Video | FFmpeg, included | [Play it](#play-a-video). |
 | Opus, M4A and AAC sound | FFmpeg, included | [Play it](#play-a-sound-file). Other sounds need no tool. |
 | TTF, OTF, TTC, WOFF, WOFF2 fonts | Built in | See letters and digits, sentences in several sizes and a line for every writing system that the font supports, in the colors of the theme. A symbol or icon font shows its first 200 glyphs. The arrows above the page switch between the fonts of a collection. |
 | ZIP, 7z, RAR | 7-Zip, included | Read a table of names and sizes, with the icons of your file icon theme. Folders have no size. A long path loses its start, so that the file name stays visible. Point at a row to read all of it, and click the row to copy the path. [Extract](#extract-and-compress-archives) with the buttons above the list. |
 | One file compressed with gzip, bzip2, xz or zstd | 7-Zip, included | Extract it with the same buttons. |
-| TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor. macOS and Windows include them. | List entries without extracting files, or extract them with the same buttons. |
+| TAR, including gzip, bzip2, xz and zstd tarballs | Linux: GNU tar and the matching decompressor. macOS: included. Windows: 7-Zip, included. | List entries without extracting files, or extract them with the same buttons. |
 
 These previews are read-only. Choose **Hex** to inspect the underlying data. Previews run as your user with time and output limits. Treat files from unknown sources with care and keep your system tools up to date.
 
+#### Preview an office document
+
+If LibreOffice is installed, it converts the document to a PDF file in the background, and **Preview** shows the pages. An RTF file opens as text first. Without LibreOffice, documents open as before. Restart GladTerm after you install it.
+
+- On Linux, GladTerm uses the `soffice` or `libreoffice` in `PATH`. A Snap or Flatpak version is not used, because it cannot read the private temporary folder of the conversion. On macOS, LibreOffice has to be in **Applications**, and on Windows in its usual folder in `Program Files`.
+- LibreOffice works on a copy with a new, empty profile. It leaves your own profile and a LibreOffice window that you have open alone. Macros do not run, and pictures and objects that a document links to from the web or from your disk are not loaded.
+- The preview shows what LibreOffice would print. The layout can differ from that in Microsoft Office, and a wide sheet covers several pages.
+- A small document takes about a second. A sheet with a million cells took about a minute and 1.4 GiB of memory. The conversion stops after two minutes, when it needs too much memory (4 GiB of address space on Linux, 2 GiB in use on macOS and Windows) or when you open another file. The document can have up to 256 MiB and the PDF file up to 512 MiB. The conversion needs room for temporary files. Documents in several panes are converted one after the other. The PDF file is deleted when you close the document, or after a crash at the next conversion.
+- GladTerm does not ask for the password of a protected document. Open it in LibreOffice instead.
+- Files shows no thumbnails of documents.
+
 #### Play a sound file
 
-**Player** plays WAV, MP3, OGG Vorbis, FLAC, AIFF, Opus, M4A, M4B and AAC files. It shows the title and artist from the file, or its name, with the format, sample rate, channels and length. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
+**Player** plays WAV, MP3, OGG Vorbis, FLAC, AIFF, Opus, M4A, M4B and AAC files. The line at the bottom shows the title and artist from the file and its format. **Properties** also has the sample rate and channels. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
 
 Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono, or as stereo if FFmpeg decodes them. Some files, such as a cut OGG or a FLAC written into a pipe, do not say how long they are. For these, only the elapsed time appears and you cannot move the slider.
 
@@ -488,17 +564,17 @@ Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per sec
 
 #### Save safely
 
-When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads a changed file if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If a program moves the old file aside as a backup while saving, the document keeps its original name. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement. If the file was moved or deleted, Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file.
+**If the file changes elsewhere.** When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads it if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file, but another program can still write between the check and the replacement. Avoid simultaneous writers.
 
-**Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a file search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Edits and undo share unchanged sections of the document.
+**If the file was moved or deleted,** Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file. If a program moves the old file aside as a backup while saving, the document keeps its original name.
 
-For large documents, the editor lays out only the area near the viewport. Very long lines can continue on another display row even when wrapping is off. This preserves the source line number and the exact text on disk. Syntax highlighting follows the viewport. Comments or strings that start far outside the visible region can have incorrect colors.
+**Large files.** **Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a file search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Very long lines can continue on another display row even when wrapping is off. The line number and the text on disk stay the same. Comments or strings that start far outside the visible region can have incorrect colors.
 
-Some invisible characters change the direction of text and can make code or a file name read differently from what it is. Files, Editor, previews, search results and Git show them as `⇄`, and the Arabic letter mark as `¤`. Arabic and Hebrew letters look as usual. Copying and saving keep the original characters. **Hex** shows their bytes.
+**Invisible characters.** Some invisible characters change the direction of text and can make code or a file name read differently from what it is. Files, Editor, previews, search results and Git show them as `⇄`, and the Arabic letter mark as `¤`. Arabic and Hebrew letters look as usual. Copying and saving keep the original characters. **Hex** shows their bytes.
 
 **Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. So do files up to 64 MiB that start as text but contain control characters or invalid bytes further on. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files.
 
-Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
+**What Save refuses.** Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
 
 ### Change the project of Files and Git
 
@@ -524,13 +600,13 @@ Changing the project leaves unsaved files alone. A Git pane with an unfinished c
 
 Press **Ctrl+Shift+G** to open **Git**. It shows the folder of the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal. The branch stands at the end of the row above the path. Hover over it to read a long name.
 
-- To keep this pane in another repository, press **Ctrl+L** in Git, type a folder and press **Enter**. Files stays where it is. Choose **Rejoin the project** in the folder menu to return.
-- Moving between subfolders of the same working tree keeps the selected commit and scroll position. To inspect a single file, open it in **Files** and choose **File** in Git.
+- To keep this pane in [another repository](#change-the-project-of-files-and-git), press **Ctrl+L** in Git, type a folder and press **Enter**. Files stays where it is.
+- Moving between subfolders of the same working tree keeps the selected commit and scroll position.
 
 Before [staging or committing](git.md), check the path and branch. The address always names the repository that the buttons change. In a nested repository, a submodule or a linked worktree, that is the inner one. If a folder loses its own repository, **Refresh** moves the address to the outer one. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose **Rejoin the project**.
 
-1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Times are in your time zone. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
-2. Click a commit to read its patch. Above it are the full ID, the parents, the author, the committer, both dates with their recorded time zones and the whole message. Scroll them if they are long. They stop after 200 lines. Click a field to copy its value or a line of the message to copy it. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.
+1. In **History**, choose **Project** for the folder shown in Files or **File** for the file selected there. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Times are in your time zone. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
+2. Click a commit to read its patch. Above it are its full ID, parents, people, dates with time zones and message. Scroll them if they are long. They stop after 200 lines. Click a field or a line of the message to copy it. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.
 3. Choose **File changes** in the footer to browse the files in the patch below the same details. Click a filename to jump to that section. Use the two-column button in the footer to compare old and new lines side by side. The two-row button switches back to the unified patch. **History** returns to the previous position in the list.
 4. Choose **Worktree** to compare tracked files with HEAD, including staged and unstaged changes. Untracked files are excluded. Choose **Refresh** after editing files or making a commit.
 
@@ -565,7 +641,7 @@ In a filter menu, use **↑** and **↓** to move. Click an option or press **Sp
 Press **G** and choose a field. Click a group heading to collapse or expand it. In the list, **←** collapses the group of the selected row and **→** expands all groups. Sorting applies within each group. Choose **No grouping** for the flat list. GladTerm remembers the last grouping, also after a restart.
 
 - **Project** uses the Git repository of the current folder, or the folder itself outside Git. A nested repository or a worktree is a project of its own. After `cd` into another project, the session moves there with the next refresh. While the pointer or the keyboard is in the list, a background refresh leaves the rows in place until you leave. **F5** moves them at once.
-- **Directory** uses the full path of the current folder. After the program ended, the session keeps the last folder that the list had, also with **F5**. If the list never had one, for example with an older service, the folder where the session started counts. **Directory unknown** means the host has neither.
+- **Directory** uses the full path of the current folder. After the program ended, the session keeps the last folder that the list had, also with **F5**. If the list never had one, the folder where the session started counts. **Directory unknown** means that the service has neither.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
 - **Category** separates recognized agents from other terminal sessions.
 - **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
@@ -575,7 +651,9 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 
 Press **T** in the list and choose **Agents**. GladTerm checks the foreground program and the script that Node.js, Bun, Python or a shell runs. For [22 agents](../agents.md#status-of-agents-without-events) started in a regular shell, it reads the status from the screen. Most other agents of the New menu show only their name and logo. The status is **Unknown** when the screen shows nothing it knows. **Needs input** means the agent asks for approval or an answer. Managed event sources supply exact turn status.
 
-Sessions and the open Chat share an activity badge. Status filters and groups follow changes in Chat as events arrive. A completed turn leaves both badges **Ready** and can add **Completed** to the notifications. Chat shows separately why you cannot send, for example **Sending paused until Terminal input is empty**. **Ready** describes the agent and never grants permission to send. **Needs approval** also covers requests from Claude Code subagents, even after the main conversation has stopped. For parallel Claude Code calls, the badge can stay until the requesting agent finishes the whole group of tools. If the agent sends no batch event, the badge can stay until the turn or subagent ends. You can open Chat and read in the meantime. Sending stays paused. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the host's periodic activity reports.
+Sessions and the open Chat share an activity badge, and status filters and groups follow it. **Ready** describes the agent and never grants permission to send. Chat shows separately why you cannot send, for example **Sending paused until Terminal input is empty**. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the periodic activity reports of the service.
+
+**Needs approval** also covers requests from Claude Code subagents, even after the main conversation has stopped. The badge can stay until the requesting agent has finished all tools that it started together, or until the turn or subagent ends. You can open Chat and read in the meantime, but sending stays paused.
 
 To start a new shell or Chat in the same workspace and current directory, open the desired session first, then use the [title bar launcher](#launch-a-tab-or-split). Agent launches require a local tab.
 
@@ -585,13 +663,13 @@ The bell after **Tools** in the title bar shows how many notifications you have 
 
 In the list, **Up**, **Down**, **Home** and **End** select a row, and **Enter** opens it. **Tab** goes to **Clear all** and back.
 
-Each notification shows the logo of its agent, the number of the session and the time, and below them what happened and the folder. The name of the agent appears when you hover over the logo. The folder is the one at the time of the notification. A message from a program or a script names its sender there, with its title and text below. The newest comes first, and one from before today shows its date.
+Each notification shows its agent, the number of the session, the time, what happened and the folder at that time. A message from a program or a script names its sender, with its title and text below. The newest comes first.
 
 The list holds only what you have not read. Click a notification to go to its session. It leaves the list. Going to a session in the active window also removes its status notification and the messages that its programs sent, except critical ones. Those and messages of `gladterm notification show` stay until you click, clear or [mark](../cli.md#notifications) them, because the terminal may not show what they say. Opening the list alone marks nothing as read. **Clear all** empties it. What you read or clear in one window also leaves the lists of the other windows of the application. A [message](../cli.md#notifications) also leaves your desktop when you read or clear it, or go to its terminal. Check each request against the live session before acting.
 
 A notification appears when an agent completes a turn, fails, is interrupted, or waits for approval or an answer, and when a program exits. For agents whose [status comes from the screen](../agents.md#status-of-agents-without-events), only **Needs input** and **Ready** can appear. The end of an agent inside a shell that keeps running gives none. Each session has one: a new one replaces the old one and moves to the top. **Needs approval** and **Needs input** stay while a subagent still waits, even after the main turn completes. The result of that turn follows once you answer. A plain message from a program does not replace an unread **Completed** or **Failed**. Of the messages sent with `gladterm notification show`, each one stays.
 
-Each window collects notifications for the host of its current tab, even while their list is closed. It looks every two seconds while Sessions or the list is visible, otherwise every five seconds. When a window opens, a session that already waits for you appears there. Earlier completions do not. A window keeps those of up to 64 sessions per host. They are still there when you return to a tab of that host. A remote host is watched only while one of its tabs is current. Nothing is collected once the application closes.
+Each window collects notifications for the host of its current tab, even while their list is closed. They can appear up to five seconds late. When a window opens, a session that already waits for you appears there. Earlier completions do not. A window keeps the notifications of up to 64 sessions per host, also while you use a tab of another host. A remote host is watched only while one of its tabs is current. Nothing is collected once the application closes.
 
 #### Desktop notifications and sound
 
@@ -600,7 +678,11 @@ While another program is in front, a new notification of a session also goes to 
 **Settings → Tools & Notifications** has three options for them:
 
 - **Pop-up notifications** turns off the desktop notifications and those that pop up in the window. The list and the number on the bell go on collecting. A permission question still appears in the window, because an agent waits for it.
-- **Sound** is **Marimba** at first. Choose **Off**, another of the five built-in sounds or a file of your own: WAV, MP3, OGG, FLAC or AIFF, up to 20 MB. GladTerm plays at most the first ten seconds. It plays a copy in the `sounds` folder of your profile, so you can move the original. A changed file is read again. Choosing one plays it, and the button beside it plays it again. It sounds at most once a second and once for notifications that arrive together. Unlike a desktop notification, it also sounds while GladTerm is in front, unless you are looking at that terminal. It does not depend on the first option. Muted sessions and messages of low urgency stay silent. On Linux the sound needs `pw-play`, `paplay` or `aplay`. Without them it stays silent, and Settings says so when you play a sound there.
+- **Sound** plays a short sound for a new notification.
+  - It is **Marimba** at first. Choose **Off**, another of the five built-in sounds or a file of your own: WAV, MP3, OGG, FLAC or AIFF, up to 20 MB. GladTerm plays at most the first ten seconds. It plays a copy in the `sounds` folder of your profile, so you can move the original. A changed file is read again. Choosing a sound plays it, and the button beside it plays it again.
+  - It sounds at most once a second and once for notifications that arrive together. Unlike a desktop notification, it also sounds while GladTerm is in front, unless you are looking at that terminal. It does not depend on the first option.
+  - Muted sessions and messages of low urgency stay silent.
+  - On Linux the sound needs `pw-play`, `paplay` or `aplay`. Without them it stays silent, and Settings says so when you play a sound there.
 - **Count on the app icon** exists only on Linux. Docks such as the one of Ubuntu count what is in the notification list of the desktop. Without this option, GladTerm asks the desktop to keep its notifications out of that list. You then cannot find them there after their pop-up has closed, only in the list under the bell. The dock can still count a notification while its pop-up is visible.
 
 #### Notifications from programs
@@ -611,13 +693,21 @@ A program can send a notification with the [Kitty protocol](https://sw.kovidgoya
 printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
 ```
 
-It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in the list and, if the window is in the background, on your [desktop](#desktop-notifications-and-sound). The first line always names the terminal, so a program cannot pose as GladTerm. Going to the terminal marks it read and removes it from the list. If the window still shows it, it stays there for the rest of its 10 seconds. One that arrives while you look at its terminal appears only in the window, or in the list if the window cannot show it. A critical one (`u=2`) always reaches the list and stays there until you click or clear it or the program takes it back. A session can send 10 a minute. `gladterm notification mute` works for terminals on this computer. All sessions over SSH share the limits of one. A click only selects the pane. If the program asked for it, it learns that you opened the notification or that it left the list, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
+- **Where it appears.** Like one of [`gladterm notification show`](../cli.md#notifications), it appears in the window, in the list and, if the window is in the background, on your [desktop](#desktop-notifications-and-sound). The first line always names the terminal, so a program cannot pose as GladTerm. One that arrives while you look at its terminal appears only in the window, or in the list if the window cannot show it.
+- **When it goes.** Going to the terminal marks it read and removes it from the list. If the window still shows it, it stays there for the rest of its 10 seconds. A critical one (`u=2`) always reaches the list and stays there until you click or clear it or the program takes it back.
+- **Limits.** A session can send 10 a minute. All sessions over SSH share the limits of one. `gladterm notification mute` works for terminals on this computer.
+- **What the program learns.** A click only selects the pane. If the program asked for it, it learns that you opened the notification or that it left the list, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
 
 This works for terminals that a window controls, also over SSH. Otherwise, the session gets a notification without the text, as with OSC 9 and OSC 777. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 
 ## Reattach and restore
 
-Open [Sessions](#sessions-and-notifications) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. Session 42 appears as **42** in the list. Menus, questions, tooltips and notifications call it **Session (PTY) 42**, with its name and folder where they fit. Beside the number stands the current folder. A long path is cut at its start. Below are the status and the process ID, or **Finished** once the program has exited. Renamed sessions show their number after the name. Hover over the row for the full path, the workspace and the folder where the session started. The list reads folders when it opens or refreshes, so press **F5** after `cd`. On a host with an older service, it shows the folder where the session started. An agent shows only its logo, and any other program the icon of a terminal. Hover over it for the name. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
+Open [Sessions](#sessions-and-notifications) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**.
+
+- **Number and name.** The number matches `gladterm list` on that host. A renamed session shows its name before the number. Other places call session 42 **Session (PTY) 42**.
+- **Folder and status.** Beside the number stands the current folder. A long path is cut at its start. Below are the status and the process ID, or **Finished** once the program has exited. Hover over the row for the full path, the workspace and the folder where the session started.
+- **Icon.** An agent shows only its logo, and any other program the icon of a terminal. Hover over it for the name. Managed agents keep their names after you close a tab. Wrappers can hide the actual program.
+- **F5** refreshes the list. It reads the folders, and the foreground programs of plain shells, only when it opens or refreshes, so press **F5** after `cd`. On a host with an older service, it shows the folder where the session started.
 
 If a tab goes offline, restore the connection and press **F5** or click **Reconnect**. GladTerm replays no keystrokes and waits for you to resume typing. **Delivery unknown. Check the terminal before continuing.** means the connection dropped during a send or paste. The program may have received it, so check the screen before sending again.
 
@@ -637,7 +727,7 @@ One client controls a session. Others can watch. To [hand off control](../remote
 ### Find and organize sessions
 
 - Use [filters and sorting](#filter-and-sort) to find matching sessions. With the list focused, **Tab** cycles through **All states**, **Available**, **All running** and **Finished sessions**. **Shift+Tab** goes back.
-- **F2** renames the highlighted session. Enter a single line of up to 128 UTF-8 bytes or leave the name blank to reset it. Press **Enter** to save. The name belongs to the host session and survives detaching. A tab title belongs to a window. Take control before renaming a session that someone else controls.
+- **F2** renames the highlighted session. Enter a single line of up to 128 UTF-8 bytes or leave the name blank to reset it. Press **Enter** to save. The name belongs to the session and survives detaching. A tab title belongs to a window. Take control before renaming a session that someone else controls.
 - **Space** marks or unmarks a row. **Ctrl+A** in the list toggles all visible rows. With marks, batch actions apply only to marked rows that still match the filter. When you unmark the last row, batch actions apply to all matches again. If another client removes the last marked session, select rows again to enable batch actions. Rows in collapsed groups are excluded from selection and batch actions. Check the counts before confirming. **F5** refreshes the list without clearing your search, filters, sort order or marks. Renaming a session keeps collapsed groups closed.
 
 ### Attach available sessions
@@ -663,10 +753,9 @@ To restore several windows, turn on **Settings → Terminal → Startup → Rest
 With the default [Startup settings](configuration.md#startup), the following rules apply.
 
 - GladTerm restores the window size and maximized state. On X11 it also requests the saved position. Wayland chooses the position.
-- GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
-- Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette.
+- GladTerm restores tab order, names, splits, stacks and the focused pane. Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette. Save drafts before closing a window.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Git** and **Sessions** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
+- If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. For an agent that [reports how to resume it](../agents.md#programs-that-report-how-to-resume-them), it contains the reported command instead of the ID. It excludes drafts, terminal output, the arguments of other programs and plugin paths. Restoring a session never reruns its command.
 - If the service or computer restarted, panes with Claude Code, Codex, OpenCode with Chat and supported ACP agents [continue their conversations](../agents.md#continuing-after-a-restart). Each agent starts when you first show its tab. Other sessions cannot be restored.
 

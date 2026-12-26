@@ -1,6 +1,7 @@
 """Open real project images and observe GPUI animation and page changes."""
 
 import os
+import shutil
 import unittest
 from pathlib import Path
 from time import sleep
@@ -15,7 +16,7 @@ from builtin_views import (
     open_row,
 )
 from editor import check_draft
-from flow import at_rest, click, count, screen, wait, x
+from flow import ROOT, at_rest, click, count, screen, wait, x
 from PIL import Image
 
 
@@ -156,6 +157,34 @@ class ImageView(ProjectDesktop):
             click(860, 842)  # Original size
             wait("original size", lambda: 58 * 38 <= pixels() <= 60 * 40)
             capture_view("image-original")
+            click(380, 380)
+
+    def test_a_heic_photo_shows_all_of_its_tiles_the_right_way_up(self):
+        photo = ROOT / "native-ui/tests/data/photo.heic"
+        shutil.copy(photo, self.source.with_name("a.heic"))
+        # Its colors are in Display P3, and these in sRGB.
+        colors = {
+            (675, 345): (52, 80, 184),
+            (825, 345): (212, 114, 68),
+            (675, 530): (199, 200, 0),
+            (825, 530): (0, 163, 66),
+        }
+
+        def shown():
+            window = screen()
+            return all(
+                abs(a - b) < 12
+                for point, color in colors.items()
+                for a, b in zip(window.getpixel(point), color, strict=True)
+            )
+
+        with self.project_window():
+            open_row(58, 1)
+            wait("all tiles", shown)
+            capture_view("image-heic")
+            click(838, 110)  # Hex
+            wait("HEIC header as bytes", hex_address)
+            check_hex(photo.read_bytes()[:8].hex(" ").upper())
             click(380, 380)
 
     def test_opening_gif_plays_frames_and_selecting_svg_replaces_it(self):

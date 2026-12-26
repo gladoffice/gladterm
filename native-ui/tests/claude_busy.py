@@ -69,7 +69,7 @@ def new_chat(api, fixture, gate, edit):
         image = screen()
         assert len({image.crop((35, y + 22, 370, y + 52)).tobytes() for y in rows}) == 3
         for y, text in zip(rows, expected, strict=True):
-            click(821, y)
+            click(859, y)
             wait(f"copied {text!r}", lambda t=text: clipboard() == t)
 
     wait("default Bash", terminal_active)
@@ -169,7 +169,7 @@ def exercise(api, fixture, gate, direct):
     if direct:
         wait("Chat shows both prompts", lambda: len(user_cards()) >= 2)
         for y, prompt in zip(user_cards(), (first, second), strict=True):
-            click(821, y)
+            click(859, y)
             wait("Copy returns the displayed prompt", lambda p=prompt: clipboard() == p)
 
 

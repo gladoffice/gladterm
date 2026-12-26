@@ -94,13 +94,18 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     $('#tree-back').disabled = position === 0;
     $('#tree-forward').disabled = position === visited.length - 1;
     $('#tree-up').disabled = !root;
-    if (selected.hidden) info(rows().find((row) => !row.hidden));
+    const first = rows().find((row) => !row.hidden);
+    if (selected.hidden && first) info(first);
   }
-  function show(next) {
+  function show({ view: next, folder = root }) {
+    let row = selected;
     view = $('.explorer').dataset.view = next;
-    tree.scrollTop = tree.scrollLeft = 0;
-    render();
-    reveal(selected);
+    tree.scrollLeft = 0;
+    navigate(folder);
+    // Icons show one folder, so the folder there that holds the file is selected.
+    if (view === 'icon')
+      row = rows().find((other) => !other.hidden && (path(row) + '/').startsWith(path(other) + '/'));
+    if (row) reveal(row);
   }
   function navigate(folder, record = true) {
     if (record && root !== folder) visited.splice(++position, Infinity, folder);
@@ -213,7 +218,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       ...['icon', 'list', 'detail'].map((name) => [
         messages[name + 'View'],
         view === name,
-        () => show(name),
+        () => show({ view: name }),
       ]),
       null,
       [messages.filterNames, 'Ctrl+F', () => choose(messages.findProjectFile, results())],
@@ -321,6 +326,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   area.oninput = () => {
     if (area.value === current.dataset.source) delete current.dataset.draft;
     else current.dataset.draft = area.value;
+    measure(current);
     if (selected === current) info(current);
     paint();
   };
@@ -380,7 +386,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   return {
     results,
     show,
-    view: () => view,
+    look: () => ({ view, folder: root }),
     openAt: (key, number) => {
       open(node(key));
       goTo(Math.min(number, lines.childElementCount));
@@ -390,6 +396,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       const row = node(key);
       row.dataset.source = change(row.dataset.source);
       row.dataset.changed = '';
+      measure(row);
       if (row === current && row.dataset.draft == null) display();
       if (row === selected) info(row);
     },

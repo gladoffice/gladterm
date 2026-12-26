@@ -646,7 +646,7 @@ const previews = [
       </div>
       <div class="menu popup" role="menu" hidden></div>
       <template id="menu-check"><Icon icon={Check} size={14} /></template>
-      <div class="closing" role="dialog" aria-label={t('Close tab?')} hidden>
+      <div class="closing" role="dialog" aria-label={t('Close tab?')} aria-describedby="closing-text" hidden>
         <div>
           <strong>{t('Close tab?')}</strong>
           <button id="closing-sessions">
@@ -849,6 +849,12 @@ const previews = [
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
+  /* Panes are tabs here, without a divider or a grip. */
+  @media (max-width: 760px) {
+    [data-details='split'] p {
+      display: none;
+    }
+  }
   @media (max-width: 700px) {
     .caption {
       grid-template-columns: auto 1fr;
@@ -865,10 +871,6 @@ const previews = [
     }
     #restore-layout {
       grid-area: 4 / 1;
-    }
-    /* Panes are tabs here, without a divider or a grip. */
-    [data-details='split'] p {
-      display: none;
     }
     .explore {
       margin-bottom: 40px;

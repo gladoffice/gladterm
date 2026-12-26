@@ -52,6 +52,7 @@ function dismiss() {
 }
 // A title makes it a small window with its own entries in place of a search.
 function choose(prompt, options, submit, title) {
+  closing.hidden = true;
   if (picker.hidden) opener = document.activeElement;
   picker.hidden = false;
   const heading = $('.picker strong');
@@ -105,6 +106,7 @@ function choose(prompt, options, submit, title) {
 click('dismiss', dismiss);
 document.addEventListener('pointerdown', (e) => {
   if (!picker.hidden && !picker.contains(e.target)) picker.hidden = true;
+  if (!closing.contains(e.target)) closing.hidden = true;
 });
 
 // A menu below a button, or where the pointer is. An entry has a label, a
@@ -269,13 +271,13 @@ const handles = all('[data-resize]');
 const above = (name) => name === 'editor' && panes.classList.contains('stacked');
 const property = (name) =>
   above(name) ? '--above' : panes.classList.contains('files-only') ? '--wide' : '--' + name;
-let usualView = 'list';
+let usual;
 // The demo about files leaves out the session until something asks for it.
 function filesOnly(on) {
   if (panes.classList.contains('files-only') === on) return;
-  if (on) usualView = editor.view();
+  if (on) usual = editor.look();
   panes.classList.toggle('files-only', on);
-  editor.show(on ? 'detail' : usualView);
+  editor.show(on ? { view: 'detail' } : usual);
   announceSizes();
 }
 function announceSizes() {
@@ -295,8 +297,13 @@ function resize(name, size) {
   }
   const total = panes.clientWidth;
   const other = name === 'files' ? $('.editor') : $('.files');
-  const beside = !panes.matches('.stacked, .files-only');
-  const limit = total - (beside ? other.offsetWidth : 0) - 300;
+  // Below Editor, Files still leaves room for the two side by side.
+  const taken = panes.classList.contains('files-only')
+    ? 0
+    : panes.classList.contains('stacked')
+      ? (parseFloat(getComputedStyle(screen).getPropertyValue('--editor')) / 100) * total
+      : other.offsetWidth;
+  const limit = total - taken - 300;
   screen.style.setProperty(
     property(name),
     (Math.max(145, Math.min(size, limit)) / total) * 100 + '%',
@@ -399,7 +406,10 @@ function session(next) {
   if (!running(next)) {
     $('.sessions [data-session=' + next + ']').hidden = false;
     // Claude Code resumes its conversation. A new shell starts empty.
-    if (next === 'bash') bash.replaceChildren();
+    if (next === 'bash') {
+      bash.replaceChildren();
+      drafts.bash = '';
+    }
   }
   if (state.session === 'agent') agentView = state.view;
   drafts[state.session] = input.value;
@@ -455,6 +465,10 @@ function askToClose(name) {
   closing.hidden = false;
   focus($('[data-close=keep]'));
 }
+function showSession(name) {
+  sidebar('sessions');
+  focus($('.sessions [data-session=' + name + ']'));
+}
 function closeTab(name, choice) {
   const chosen = state.demo;
   const other = name === 'agent' ? 'bash' : 'agent';
@@ -464,7 +478,7 @@ function closeTab(name, choice) {
   $('.' + name + '-tab').hidden = true;
   session(other);
   // The list shows whether the session is still there.
-  sidebar('sessions');
+  showSession(other);
   if (chosen === 'session') highlight(chosen);
 }
 for (const b of all('[data-close]'))
@@ -477,31 +491,41 @@ for (const b of all('[data-close]'))
   };
 click('closing-sessions', () => {
   closing.hidden = true;
-  sidebar('sessions');
+  showSession(closing.dataset.closes);
 });
 // The card about sessions changes the tabs and the list. Another card undoes that.
 let before;
+const pinned = (pane) => $('[data-pin=' + pane + ']').getAttribute('aria-pressed') === 'true';
+function rememberTabs() {
+  layouts[state.session] = { files: !$('.files').hidden, editor: !$('.editor').hidden };
+  before = {
+    hidden: $('.bash-tab').hidden,
+    side: Object.keys(sides).find((name) => !sides[name].hidden),
+    layouts: structuredClone(layouts),
+    shown: layouts[state.session],
+  };
+}
+function restoreSessions() {
+  closing.hidden = true;
+  remembered = before = undefined;
+  for (const row of all('.sessions [data-session]')) row.hidden = false;
+}
 function restoreTabs() {
   if (!before) return;
-  closing.hidden = true;
-  remembered = undefined;
+  const { hidden, side, shown } = before;
   layouts = before.layouts;
-  $('.bash-tab').hidden = before.hidden;
+  $('.bash-tab').hidden = hidden;
   $('.agent-tab').hidden = false;
-  for (const row of all('.sessions [data-session]')) row.hidden = false;
-  sidebar(before.side);
-  $('.files').hidden = !layouts.agent.files;
-  before = undefined;
+  sidebar(side);
+  for (const pane of ['files', 'editor'])
+    $('.' + pane).hidden = !(pinned(pane) ? shown : layouts[state.session])[pane];
+  restoreSessions();
 }
 function showDemo(key) {
   if ($('.window').hidden) $('.restore button').click();
   if (screen.classList.contains('minimized')) $('#demo-min').click();
   if (key === 'session') {
-    before ??= {
-      hidden: $('.bash-tab').hidden,
-      side: Object.keys(sides).find((name) => !sides[name].hidden),
-      layouts: structuredClone(layouts),
-    };
+    if (!before) rememberTabs();
   } else restoreTabs();
   session(key === 'session' ? 'bash' : 'agent');
   const tools = key === 'split' || key === 'files';
@@ -526,6 +550,8 @@ function restoreLayout() {
   press($('[data-pin="files"]'), true);
   press($('[data-pin="editor"]'), true);
   showDemo('chat');
+  restoreSessions();
+  editor.show({ view: 'list', folder: '' });
   split();
   layouts = initialLayouts();
   $('.bash-tab').hidden = true;

@@ -396,12 +396,8 @@
       .files {
         width: var(--wide);
       }
-      .files[hidden] ~ .editor,
       .editor {
         flex: 1;
-      }
-      &:has(.editor[hidden]) .files {
-        width: 100%;
       }
     }
     .panes.stacked.reverse {
@@ -1493,6 +1489,7 @@
     transform: translate(-50%, -50%);
     z-index: 3;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.35em;
     width: min(92%, 33em);
     padding: 1em;
@@ -1545,6 +1542,10 @@
     }
     > div:first-child {
       flex-wrap: nowrap;
+    }
+    #closing-sessions {
+      flex: 0 1 auto;
+      white-space: normal;
     }
     > div:last-child [data-close='end'] {
       background: light-dark(#f6d5da, #46272f);

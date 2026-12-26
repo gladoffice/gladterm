@@ -394,6 +394,61 @@ test('close the tab of a session that keeps running or ends', async ({ page }) =
   await expect(row).toBeVisible();
 });
 
+test('switch between the cards of the demo without leaving traces', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  const demo = page.locator('#tour');
+  const card = (name) => demo.locator('[data-show=' + name + ']');
+  const files = demo.locator('.files');
+  const question = demo.getByRole('dialog', { name: 'Close tab?' });
+
+  // A pane that was closed stays closed.
+  await files.locator('[data-hide]').click();
+  await card('session').click();
+  await demo.locator('#demo-search').click();
+  await expect(question).toBeHidden();
+  await page.keyboard.press('Escape');
+  await card('chat').click();
+  await expect(files).toBeHidden();
+
+  // Files cannot push out the session, whatever the layout.
+  await card('split').click();
+  await demo.locator('[data-resize=files]').focus();
+  for (let i = 0; i < 60; i++) await page.keyboard.press('ArrowRight');
+  await card('chat').click();
+  expect((await demo.locator('.running').boundingBox()).width).toBeGreaterThan(250);
+
+  // An empty folder in icon view does not break the list.
+  await card('files').click();
+  const view = async (name) => {
+    await demo.locator('#files-view').click();
+    await demo.locator('.popup').getByText(name).click();
+  };
+  await view('Icon view');
+  await expect(demo.locator('.tree [aria-current]')).toHaveAttribute('data-path', 'src');
+  await demo.locator('.tree [data-path=".github"]').click();
+  await view('Show hidden files');
+  await card('chat').click();
+  await expect(demo.locator('.tree [data-path="src"]')).toBeVisible();
+
+  // The draft of an ended shell is gone, and the layout can be restored.
+  await demo.locator('#demo-new').click();
+  await demo.getByLabel('Demo command').fill('half a command');
+  await demo.getByLabel('Detach Bash').click();
+  await question.getByLabel('Remember my choice').check();
+  await question.getByRole('button', { name: 'End session' }).click();
+  await expect(demo.locator('.sessions [data-session=agent]')).toBeFocused();
+  await demo.locator('#demo-new').click();
+  await expect(demo.getByLabel('Demo command')).toHaveValue('');
+  await demo.locator('#restore-layout').click();
+  await demo.locator('#demo-new').click();
+  await demo.getByLabel('Detach Bash').click();
+  await expect(question).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('restore the original demo layout without losing edits or session drafts', async ({
   page,
 }) => {

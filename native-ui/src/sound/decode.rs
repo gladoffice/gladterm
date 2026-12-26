@@ -1,10 +1,13 @@
 //! Reads the sound formats that GladTerm knows, one packet at a time.
 use anyhow::{Context as _, Result, ensure};
-use std::time::Duration;
+use std::{io::ErrorKind, time::Duration};
 use symphonia::core::{
     codecs::audio::{AudioDecoder, AudioDecoderOptions},
-    errors::Error,
-    formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType, probe::Hint},
+    errors::{Error, SeekErrorKind},
+    formats::{
+        FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType, probe::Hint,
+        well_known::FORMAT_ID_WAVE,
+    },
     io::{MediaSource, MediaSourceStream},
     meta::{MetadataOptions, StandardTag},
     units::{Time, TimeBase, Timestamp},
@@ -27,7 +30,8 @@ pub struct Decoder {
 pub struct Facts {
     pub rate: u32,
     pub channels: usize,
-    pub length: Duration,
+    /// Unknown if the file does not say it.
+    pub length: Option<Duration>,
     pub title: Option<String>,
     pub artist: Option<String>,
 }
@@ -37,8 +41,9 @@ fn time(base: Option<TimeBase>, at: Timestamp) -> Option<Duration> {
     Some(Duration::from_nanos(nanos.try_into().ok()?))
 }
 
+/// Decoders reserve room for each channel that a file claims to have.
 fn possible(rate: usize, channels: usize) -> bool {
-    (4_000..=384_000).contains(&rate) && channels > 0
+    (4_000..=384_000).contains(&rate) && (1..=32).contains(&channels)
 }
 
 impl Decoder {
@@ -52,8 +57,12 @@ impl Decoder {
         )?;
         let track = format.default_track(TrackType::Audio).context("No sound")?;
         let codec = track.codec_params.as_ref().and_then(|codec| codec.audio());
+        let codec = codec.context("No codec")?;
+        let rate = codec.sample_rate.context("No rate")? as usize;
+        let channels = codec.channels.as_ref().context("No channels")?.count();
+        ensure!(possible(rate, channels));
         let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(codec.context("No codec")?, &AudioDecoderOptions::default())?;
+            .make_audio_decoder(codec, &AudioDecoderOptions::default())?;
         Ok(Self {
             track: track.id,
             base: track.time_base,
@@ -65,21 +74,31 @@ impl Decoder {
         })
     }
 
-    /// Known without decoding. A file that leaves out one of these is broken.
-    pub fn facts(&mut self) -> Result<Facts> {
+    /// Known without decoding, for a file of this many bytes.
+    pub fn facts(&mut self, bytes: u64) -> Result<Facts> {
         let mut tracks = self.format.tracks().iter();
         let track: &Track = tracks.find(|t| t.id == self.track).context("No track")?;
         let codec = track.codec_params.as_ref().and_then(|codec| codec.audio());
         let codec = codec.context("No codec")?;
         let rate = codec.sample_rate.context("No rate")?;
         let channels = codec.channels.as_ref().context("No channels")?.count();
-        ensure!(possible(rate as usize, channels));
-        let frames = track.num_frames.context("No length")?;
-        let nanos = u128::from(frames) * 1_000_000_000 / u128::from(rate);
+        let mut frames = track.num_frames;
+        if self.format.format_info().format == FORMAT_ID_WAVE {
+            // A program that writes into a pipe cannot know the length. The
+            // smallest header has 44 bytes, and formats without bits have 8.
+            let bits = codec.bits_per_sample.unwrap_or(8);
+            let frame = u64::from(bits.div_ceil(8).max(1)) * channels as u64;
+            let most = bytes.saturating_sub(44) / frame;
+            frames = Some(frames.map_or(most, |frames| frames.min(most)));
+        }
+        let length = frames.and_then(|frames| {
+            let nanos = u128::from(frames) * 1_000_000_000 / u128::from(rate);
+            Some(Duration::from_nanos(nanos.try_into().ok()?))
+        });
         let mut facts = Facts {
             rate,
             channels,
-            length: Duration::from_nanos(nanos.try_into()?),
+            length,
             title: None,
             artist: None,
         };
@@ -157,14 +176,23 @@ impl Decoder {
         Ok(Some(&self.part))
     }
 
-    /// Go to about this time. Long files answer quickly.
-    pub fn seek(&mut self, to: Duration) -> Result<()> {
+    /// Go to about this time, or return false if the sound ends before. Long
+    /// files answer quickly.
+    pub fn seek(&mut self, to: Duration) -> Result<bool> {
         let time = Time::try_from_nanos_u128(to.as_nanos()).context("Too far")?;
         let track_id = Some(self.track);
-        self.format
-            .seek(SeekMode::Coarse, SeekTo::Time { time, track_id })?;
+        match self
+            .format
+            .seek(SeekMode::Coarse, SeekTo::Time { time, track_id })
+        {
+            Ok(_) => {}
+            Err(Error::SeekError(SeekErrorKind::OutOfRange)) => return Ok(false),
+            // The MP3 and FLAC readers say this in the last or a missing part.
+            Err(Error::IoError(e)) if e.kind() == ErrorKind::UnexpectedEof => return Ok(false),
+            Err(e) => return Err(e.into()),
+        }
         self.decoder.reset();
-        Ok(())
+        Ok(true)
     }
 }
 

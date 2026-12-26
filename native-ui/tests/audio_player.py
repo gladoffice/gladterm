@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import unittest
 import wave
 from array import array
@@ -10,6 +11,7 @@ from time import sleep
 from unittest.mock import patch
 
 import classic
+import shared_editor
 from builtin_views import ProjectDesktop, open_row
 from editor import keys
 from flow import capture, click, count, screen, wait, x
@@ -17,6 +19,8 @@ from flow import capture, click, count, screen, wait, x
 RATE = 8000
 # Below the path and above the end of the pane.
 PANE = (604, 140, 936, 850)
+# The same for an Editor on top of Files in the left dock.
+LEFT = (4, 140, 250, 850)
 # Reads as fast as the sound would last and notes the loudness of each part.
 PLAYER = """#!/usr/bin/python3
 import json, os, sys, time
@@ -142,19 +146,28 @@ class AudioPlayer(ProjectDesktop):
             _, seconds = self.plays(3)
             self.assertEqual(seconds[0], 1)
 
+            # At the very end, one press starts again.
+            keys("space")
+            wait("silence", lambda: not self.running())
+            keys(*["Right"] * 12)
+            wait("the end", lambda: self.done() > 0.98)
+            keys("space")
+            _, seconds = self.plays(4)
+            self.assertEqual(seconds[0], 1)
+
             # Click in the middle and drag to the last quarter.
             slider = self.slider()
             at = [slider[len(slider) * part // 4] for part in range(4)]
             click(at[2], self.button[1])
-            _, seconds = self.plays(4)
+            _, seconds = self.plays(5)
             self.assertIn(seconds[0], range(29, 33))
             y = self.button[1]
             x("mousemove", at[1], y, "mousedown", 1, "mousemove", at[2], y + 40)
             x("mousemove", at[3], y + 40)
             wait("slider below the pointer", lambda: self.done() > 0.7)
-            self.assertEqual(len(self.runs()), 4)
+            self.assertEqual(len(self.runs()), 5)
             x("mouseup", 1)
-            _, seconds = self.plays(5)
+            _, seconds = self.plays(6)
             self.assertIn(seconds[0], range(44, 48))
             x("mousemove", 760, 800)
 
@@ -180,6 +193,39 @@ class AudioPlayer(ProjectDesktop):
             keys("space")
             _, seconds = self.plays(2)
             self.assertEqual(seconds[0], 1)
+            click(380, 380)
+
+    def test_a_sound_in_another_editor_pauses_this_one(self):
+        self.write(60)
+        other = self.source.with_name("b.wav")
+        shutil.copy(self.source.with_name("a.wav"), other)
+        with self.project_window():
+            self.open_sound()
+            keys("space")
+            first, _ = self.plays(1)
+            wait("pause icon", lambda: self.icon() != self.idle)
+            shared_editor.SharedEditor.open_left(
+                self, other, lambda: count(classic.ACCENT, LEFT) > 500
+            )
+            self.assertTrue(self.running())
+            keys("space")
+            second, _ = self.plays(2)
+            self.assertNotEqual(first["pid"], second["pid"])
+            wait("silence", lambda: not Path(f"/proc/{first['pid']}").exists())
+            wait("play icon on the right", lambda: self.icon() == self.idle)
+            self.assertTrue(self.running())
+            click(380, 380)
+
+    def test_closing_the_editor_ends_the_sound(self):
+        self.write(60)
+        with self.project_window():
+            self.open_sound()
+            keys("space")
+            self.plays(1)
+            self.assertTrue(self.running())
+            click(924, 69)  # Close the Editor
+            wait("silence", lambda: not self.running())
+            wait("closed", lambda: not count(classic.ACCENT, PANE))
             click(380, 380)
 
     def test_next_player_if_one_knows_no_raw_sound(self):

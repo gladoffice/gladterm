@@ -96,7 +96,6 @@ pub struct Output {
     done: Box<Sender<Free>>,
     /// Frames in one buffer.
     frames: u64,
-    channels: usize,
     started: bool,
 }
 // SAFETY: the functions of audio queues work on any thread.
@@ -110,7 +109,7 @@ unsafe extern "C" fn done(user: *mut c_void, _: Queue, buffer: *mut Buffer) {
 }
 
 impl Output {
-    /// Later parts must not be longer than 50 ms.
+    /// Later parts last 50 ms. Only the last one can be shorter.
     pub fn open(rate: u32, channels: u16) -> Result<Self> {
         let frame = 2 * u32::from(channels);
         let format = Format {
@@ -130,7 +129,6 @@ impl Output {
             free,
             done: Box::new(sender),
             frames: u64::from(rate / 20),
-            channels: channels.into(),
             started: false,
         };
         let user = (&raw const *output.done).cast_mut().cast();

@@ -94,10 +94,11 @@ impl Sound {
             "audio/x-aiff" => "AIFF",
             _ => return None,
         };
+        let bytes = file.metadata().ok()?.len();
         let mut decoder = open(file, TAGS).ok()?;
         Some(Self {
             format,
-            facts: caught(|| decoder.facts()).ok()?,
+            facts: caught(|| decoder.facts(bytes)).ok()?,
             file: file.try_clone().ok()?,
         })
     }
@@ -128,6 +129,16 @@ pub fn failed() -> Error {
     anyhow!(tr("Cannot play this sound."))
 }
 
+/// How many samples go out now. The outputs count on whole pieces, so a rest
+/// waits for more sound or the end.
+fn ready(samples: usize, piece: usize, ended: bool) -> usize {
+    if ended {
+        samples
+    } else {
+        samples - samples.checked_rem(piece).unwrap_or(samples)
+    }
+}
+
 async fn play(
     file: &File,
     from: Duration,
@@ -136,9 +147,11 @@ async fn play(
 ) -> Result<()> {
     let mut decoder =
         cancelable(canceled.clone(), || open(file, u64::MAX)).map_err(|_| failed())?;
-    if !from.is_zero() && cancelable(canceled.clone(), || caught(|| decoder.seek(from))).is_err() {
-        // The length of a damaged file can be wrong. Nothing is left there.
-        return Ok(());
+    if !from.is_zero() {
+        let found = cancelable(canceled.clone(), || caught(|| decoder.seek(from)));
+        if !found.map_err(|_| failed())? {
+            return Ok(());
+        }
     }
     let mut output: Option<Output> = None;
     let (mut start, mut written, mut ended) = (None, 0_u64, false);
@@ -149,30 +162,33 @@ async fn play(
         });
         // The sound ends where the file is damaged.
         ended = !matches!(part, Ok(Some(())));
-        if next.is_empty() {
-            // A large file without any sound must not keep a thread busy.
-            yield_now().await;
-            continue;
+        if start.is_none() && !next.is_empty() {
+            start = decoder.at();
         }
-        let start = *start.get_or_insert(decoder.at().unwrap_or(from));
         let (rate, channels) = (decoder.rate(), decoder.channels());
         // This many samples last 50 ms.
         let piece = rate / 20 * channels;
-        if next.len() < piece && !ended {
+        let ready = ready(next.len(), piece, ended);
+        if ready == 0 {
+            // A large file without any sound must not keep a thread busy.
+            yield_now().await;
             continue;
         }
         let output = match &mut output {
             Some(output) => output,
             None => output.insert(Output::open(rate as u32, channels as u16)?),
         };
-        for part in next.chunks(piece) {
+        for part in next[..ready].chunks(piece) {
             output.write(part).await?;
             written += (part.len() / channels) as u64;
             let heard = written.saturating_sub(output.waiting());
             let heard = Duration::from_secs_f64(heard as f64 / rate as f64);
-            position.store((start + heard).as_millis() as u64, Ordering::Relaxed);
+            position.store(
+                (start.unwrap_or(from) + heard).as_millis() as u64,
+                Ordering::Relaxed,
+            );
         }
-        next.clear();
+        next.drain(..ready);
     }
     match output {
         Some(output) => output.end().await,
@@ -193,15 +209,20 @@ fn sounds_tell_their_facts_and_play_from_any_time() {
     let sound = Sound::read(mp3.as_file(), "audio/mpeg").unwrap();
     let facts = &sound.facts;
     assert_eq!((facts.rate, facts.channels), (44_100, 1));
-    assert_eq!(facts.length, Duration::from_millis(400));
+    assert_eq!(facts.length, Some(Duration::from_millis(400)));
 
     // Each second has its own loudness.
     let seconds: Vec<i16> = (0..60 * 8_000 * 2).map(|i| (i / 16_000) as i16).collect();
-    let wav = file(&super::copy::wav(&seconds, 8_000, 2));
+    let mut wav = super::copy::wav(&seconds, 8_000, 2);
+    // Written into a pipe, with an unknown length.
+    for size in [4, 40] {
+        wav[size..size + 4].fill(0xff);
+    }
+    let wav = file(&wav);
     let sound = Sound::read(wav.as_file(), "audio/x-wav").unwrap();
-    assert_eq!(sound.facts.length, Duration::from_mins(1));
+    assert_eq!(sound.facts.length, Some(Duration::from_mins(1)));
     let mut decoder = open(&sound.file, u64::MAX).unwrap();
-    decoder.seek(Duration::from_millis(41_500)).unwrap();
+    assert!(decoder.seek(Duration::from_millis(41_500)).unwrap());
     assert!(decoder.read().unwrap().unwrap().iter().all(|s| *s == 41));
     let at = decoder.at().unwrap().as_millis();
     assert!((41_000..=41_500).contains(&at), "{at}");
@@ -215,4 +236,24 @@ fn sounds_tell_their_facts_and_play_from_any_time() {
     ] {
         assert!(Sound::read(file(bytes).as_file(), mime).is_none(), "{mime}");
     }
+
+    // A decoder would reserve hundreds of megabytes for so many channels.
+    let aiff = |channels: u16| {
+        let mut aiff = b"FORM\0\0\0\x2eAIFFCOMM\0\0\0\x12".to_vec();
+        aiff.extend(channels.to_be_bytes());
+        // No frames of 16 bits at 8 kHz, as a number of 80 bits.
+        aiff.extend(b"\0\0\0\0\0\x10\x40\x0b\xfa\0\0\0\0\0\0\0");
+        aiff.extend(b"SSND\0\0\0\x08\0\0\0\0\0\0\0\0");
+        Sound::read(file(&aiff).as_file(), "audio/x-aiff")
+    };
+    assert_eq!(aiff(2).unwrap().facts.rate, 8_000);
+    assert!(aiff(65_535).is_none());
+}
+
+#[test]
+fn outputs_get_whole_pieces_before_the_end() {
+    assert_eq!(ready(0, 0, false), 0);
+    assert_eq!(ready(2_304, 2_205, false), 2_205);
+    assert_eq!(ready(99, 2_205, false), 0);
+    assert_eq!(ready(99, 2_205, true), 99);
 }

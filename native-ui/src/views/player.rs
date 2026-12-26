@@ -108,6 +108,12 @@ impl Views {
             self.viewport.player.pause();
             cx.notify();
         } else {
+            let length = self.sound().and_then(|sound| sound.facts.length);
+            let player = &mut self.viewport.player;
+            // The position has whole milliseconds.
+            if length.is_some_and(|end| player.position().as_millis() >= end.as_millis()) {
+                player.move_to(Duration::ZERO);
+            }
             self.play_sound(false, cx);
         }
     }
@@ -147,7 +153,7 @@ impl Views {
 
     fn seek_sound(&mut self, to: Duration, cx: &mut Context<Self>) {
         let Some(sound) = self.sound() else { return };
-        let to = to.min(sound.facts.length);
+        let to = to.min(sound.facts.length.unwrap_or(Duration::MAX));
         let playing = self.viewport.player.playing.is_some();
         self.viewport.player.pause();
         self.viewport.player.move_to(to);
@@ -158,6 +164,12 @@ impl Views {
     }
 
     fn step_sound(&mut self, back: bool, cx: &mut Context<Self>) {
+        if self
+            .sound()
+            .is_none_or(|sound| sound.facts.length.is_none())
+        {
+            return;
+        }
         let at = self.viewport.player.position();
         let to = if back {
             at.saturating_sub(STEP)
@@ -186,7 +198,7 @@ impl Views {
         let player = &self.viewport.player;
         let facts = &sound.facts;
         let at = player.held.unwrap_or_else(|| player.position());
-        let at = at.min(facts.length);
+        let at = at.min(facts.length.unwrap_or(Duration::MAX));
         let title = facts.title.as_deref().map(|t| display_path(Path::new(t)));
         let title = title.unwrap_or_else(|| super::document_name(self.file.as_deref()));
         let artist = facts.artist.as_deref().map(|a| display_path(Path::new(a)));
@@ -197,12 +209,18 @@ impl Views {
         };
         // Rounding would show a second before it was heard.
         let clock = |time: Duration| show_duration(Duration::from_secs(time.as_secs()));
-        let length = clock(facts.length);
-        let details = format!(
-            "{}  ·  {} kHz  ·  {channels}  ·  {length}",
+        let mut details = format!(
+            "{}  ·  {} kHz  ·  {channels}",
             sound.format,
             f64::from(facts.rate) / 1000.
         );
+        let mut times = clock(at);
+        if let Some(length) = facts.length.map(clock) {
+            details.push_str("  ·  ");
+            details.push_str(&length);
+            times.push_str(" / ");
+            times.push_str(&length);
+        }
         let (label, icon) = if player.playing.is_some() {
             ("Pause", crate::icon!("pause", 18.))
         } else {
@@ -223,7 +241,6 @@ impl Views {
             .aria_keyshortcuts("Space")
             .child(icon)
             .on_click(cx.listener(|views, _, _, cx| views.toggle_sound(cx)));
-        let times = format!("{} / {length}", clock(at));
         div()
             .size_full()
             .on_mouse_down(
@@ -274,12 +291,12 @@ impl Views {
     fn slider(
         &self,
         at: Duration,
-        length: Duration,
+        length: Option<Duration>,
         times: &str,
         ui: UiColors,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let part = at.as_secs_f32() / length.as_secs_f32().max(0.001);
+        let part = length.map_or(0., |end| at.as_secs_f32() / end.as_secs_f32().max(0.001));
         let bounds = self.viewport.player.slider.clone();
         let held = self.viewport.player.held.is_some();
         let views = cx.weak_entity();
@@ -303,28 +320,33 @@ impl Views {
             .aria_value(times.to_owned())
             .aria_numeric_value(at.as_secs_f64())
             .aria_min_numeric_value(0.)
-            .aria_max_numeric_value(length.as_secs_f64())
-            .aria_numeric_value_step(STEP.as_secs_f64())
-            .on_a11y_action(Action::Decrement, step(true))
-            .on_a11y_action(Action::Increment, step(false))
-            .on_a11y_action(Action::SetValue, move |data, w, cx| {
-                if let Some(ActionData::NumericValue(to)) = data {
-                    set(to, w, cx);
-                }
-            })
             .relative()
             .flex_1()
             .min_w_0()
             .h(px(24.))
             .flex()
             .items_center()
-            .cursor_pointer()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|views, e: &MouseDownEvent, _, cx| {
-                    views.hold_sound(e.position.x, cx);
-                }),
-            )
+            .map(|slider| match length {
+                // It cannot show where the sound is, but it keeps the keyboard.
+                None => crate::button::disabled(slider).opacity(0.35),
+                Some(length) => slider
+                    .aria_max_numeric_value(length.as_secs_f64())
+                    .aria_numeric_value_step(STEP.as_secs_f64())
+                    .on_a11y_action(Action::Decrement, step(true))
+                    .on_a11y_action(Action::Increment, step(false))
+                    .on_a11y_action(Action::SetValue, move |data, w, cx| {
+                        if let Some(ActionData::NumericValue(to)) = data {
+                            set(to, w, cx);
+                        }
+                    })
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|views, e: &MouseDownEvent, _, cx| {
+                            views.hold_sound(e.position.x, cx);
+                        }),
+                    ),
+            })
             .child(
                 div()
                     .w_full()
@@ -354,8 +376,10 @@ impl Views {
     }
 
     fn hold_sound(&mut self, x: Pixels, cx: &mut Context<Self>) {
-        let Some(sound) = self.sound() else { return };
-        let to = self.viewport.player.time_at(x, sound.facts.length);
+        let Some(length) = self.sound().and_then(|sound| sound.facts.length) else {
+            return;
+        };
+        let to = self.viewport.player.time_at(x, length);
         self.viewport.player.held = Some(to);
         cx.notify();
     }

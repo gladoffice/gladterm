@@ -234,6 +234,17 @@ def terminal_agents(cli, true):
     cli.fails(FAILED, *edit, "--", "claude", "--settings", "x")
     cli.text("settings", "remove-agent", "claude", "--tui")
     assert saved() == [] and claude() == before
+    # The switch needs no installed program, and a reset leaves it alone.
+    assert not shutil.which("maki")
+    edit = ("settings", "set-agent", "maki", "--tui")
+    cli.text(*edit, "--off")
+    assert saved() == [{"id": "maki", "off": True}]
+    cli.text(*edit, "--name", "Other")
+    cli.text("settings", "remove-agent", "maki", "--tui")
+    assert saved() == [{"id": "maki", "off": True}]
+    cli.fails(MISSING, "settings", "remove-agent", "maki", "--tui")
+    cli.text(*edit, "--on")
+    assert saved() == []
     assert (CONFIG / "acp.json").read_text() == acp
 
 

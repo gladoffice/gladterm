@@ -163,7 +163,7 @@ def notifications_of_another_window(cli):
     wait("list of the first window", notifications_panel)
     x("key", "Escape")
     notifications_closed()
-    cli.text("notification", "clear")
+    cli.text("notification", "clear", "--window", cli.window)
     x("windowfocus", "--sync", child)
 
 
@@ -308,8 +308,9 @@ def exercise(cli):
 
     # Clear all empties the list and leaves the keyboard in it.
     cli.text("cli", "activate-pane", "--pane-id", second)
+    # The user has nearly used up the ten notifications of this minute.
     for name in ("One", "Two", "Three"):
-        cli.text("notification", "show", name, "--urgency", "low")
+        assert codex.run("notification", "show", name, "--urgency", "low")[0] == 0
     clear_all(open_notifications())
     wait("empty list", lambda: entries() == [])
     x("type", "leaked")
@@ -321,7 +322,8 @@ def exercise(cli):
 
     # The keyboard opens the second row.
     for pane in (first, second):
-        cli.text("notification", "show", "Go", "--pane", pane, "--urgency", "low")
+        go = ("notification", "show", "Go", "--pane", pane, "--urgency", "low")
+        assert codex.run(*go)[0] == 0
     open_notifications()
     x("key", "Down", "Return")
     wait("pane of the second row", lambda: cli.active() == first)

@@ -3,13 +3,18 @@
 Usage: python3 scripts/file_icons.py SOURCES
 SOURCES holds the folders listed in NOTICE.md: mat, cat and sym (extracted VSIX
 packages), seti (theme.json and seti-ui-master) and langs (VS Code extensions).
+Needs Pillow and the program resvg.
 """
 
+import io
 import json
 import re
+import subprocess as sp
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
+
+from PIL import Image
 
 SECTIONS = ("fileNames", "fileExtensions", "folderNames", "folderNamesExpanded")
 sources = Path(sys.argv[1])
@@ -114,12 +119,54 @@ def packaged(name, path, light_path=None):
     write(name, dark, light, icons.get)
 
 
+def enlarged(svg, factor):
+    """Draw it larger in the same square, but cut nothing off."""
+    root = re.search(r"<svg\b[^>]*>", svg).group()
+    number = r'="\s*([\d.]+)(?:px)?\s*"'
+    if box := re.search(r'\sviewBox="([^"]*)"', root):
+        x, y, width, height = map(float, re.split(r"[\s,]+", box[1].strip()))
+    else:
+        x = y = 0
+        width, height = (
+            float(re.search(rf"\s{side}{number}", root)[1])
+            for side in ("width", "height")
+        )
+    picture = sp.run(
+        ["resvg", "--quiet", "--width", "480", "-", "-c"],
+        input=svg.encode(),
+        stdout=sp.PIPE,
+        check=True,
+    ).stdout
+    picture = Image.open(io.BytesIO(picture))
+    ink = picture.getchannel("A").getbbox()
+    assert ink, svg
+    left, top, right, bottom = ink
+    center = picture.width / 2, picture.height / 2
+    reach = max(right - center[0], center[0] - left) * width / picture.width
+    drop = max(bottom - center[1], center[1] - top) * height / picture.height
+    side = max(width, height)
+    side /= max(1, min(factor, side / 2 / max(reach, drop)))
+    box = (x + (width - side) / 2, y + (height - side) / 2, side, side)
+    plain = re.sub(r'\s(viewBox|width|height|x|y)="[^"]*"', "", root)
+    view = " ".join(f"{value:.6g}" for value in box)
+    return svg.replace(root, f'{plain[:-1]} viewBox="{view}">', 1)
+
+
 def seti():
     """VS Code draws Seti with a font. Use the same shapes from Seti UI."""
     theme = json.loads((sources / "seti/theme.json").read_text())
     shapes = sources / "seti/seti-ui-master/icons"
+    # The shapes have wide margins, so the theme asks for larger letters.
+    factor = int(theme["fonts"][0]["size"].removesuffix("%")) / 100
+    drawn = {}
 
     def svg(icon):
+        if icon not in drawn:
+            text = draw(icon)
+            drawn[icon] = text and enlarged(text, factor)
+        return drawn[icon]
+
+    def draw(icon):
         shape = re.sub(r"(_\d+)?(_light)?$", "", icon.removeprefix("_"))
         file = shapes / f"{shape}.svg"
         if not file.is_file():
@@ -132,7 +179,10 @@ def seti():
         root = re.sub(r'\sfill="[^"]*"', "", root) + f' fill="{color}"'
         if "xmlns=" not in root:
             root += ' xmlns="http://www.w3.org/2000/svg"'
-        return root + re.sub(r'\sfill="(?!none)[^"]*"|\sstyle="fill:[^"]*"', "", shape)
+        # A group can turn off the color of the root for its shapes.
+        fill = f' fill="{color}"'
+        shape = re.sub(r'\sfill="(?!none)[^"]*"|\sstyle="fill:[^"]*"', fill, shape)
+        return root + shape
 
     missing = set()
     write("Seti", rules(theme), rules(theme["light"]), svg)

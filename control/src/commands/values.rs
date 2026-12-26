@@ -82,6 +82,11 @@ impl std::fmt::Debug for Secret {
 pub trait Reply: Serialize + DeserializeOwned {
     const FIELDS: &'static [(&'static str, &'static str)];
     fn text(&self) -> String;
+    /// What went wrong although there is a result. It follows the result on
+    /// standard error, and the exit code is 1.
+    fn problem(&self) -> Option<String> {
+        None
+    }
 }
 
 /// A command that prints nothing. JSON is `null`.

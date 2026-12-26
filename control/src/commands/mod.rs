@@ -69,6 +69,8 @@ pub struct Spec {
     /// The fields of the JSON result.
     pub fields: &'static [(&'static str, &'static str)],
     pub show: fn(Json) -> Result<String, String>,
+    /// See `Reply::problem`.
+    pub problem: fn(&Json) -> Option<String>,
 }
 
 pub struct Group {
@@ -332,7 +334,8 @@ impl Call {
         // next to their own level: raising it here would skip the question whether
         // the agent may read the target.
         let text = |key| self.args.get(key).is_some_and(Json::is_string);
-        let export = (spec.command == "export" || spec.name() == "layout save") && text("file");
+        let export = text("save")
+            || (spec.command == "export" || spec.name() == "layout save") && text("file");
         let replace =
             spec.level != Level::Read && self.args.get("replace") == Some(&Json::Bool(true));
         if program || export || replace {
@@ -638,6 +641,13 @@ mod tests {
             call.args.insert("file".into(), "/tmp/new.json".into());
             assert_eq!(call.level(spec), Level::Input);
         }
+        let spec = find("file checksum").unwrap();
+        let mut call = Call::new(spec);
+        call.args.insert("paths".into(), serde_json::json!(["/a"]));
+        spec.complete(&mut call.args).unwrap();
+        assert_eq!(call.level(spec), Level::Layout);
+        call.args.insert("save".into(), "/SHA256SUMS".into());
+        assert_eq!(call.level(spec), Level::Input);
     }
 
     #[test]

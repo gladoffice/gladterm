@@ -59,6 +59,77 @@ def photo_properties(cli):
     path.unlink()
 
 
+def checksums(cli):
+    """Calculate a list, save it and compare the files with it."""
+    folder = ROOT / "sums"
+    (folder / "docs").mkdir(parents=True)
+    (folder / "a b.txt").write_text("abc")
+    (folder / "docs/new.txt").write_text("new")
+    a, new = (sha256(text).hexdigest() for text in (b"abc", b"new"))
+
+    # The text is the list and nothing else.
+    text = cli.text("file", "checksum", folder / "a b.txt", folder / "docs")
+    assert text == f"{a}  a b.txt\n{new}  docs/new.txt\n", text
+    result = cli.json(
+        *("file", "checksum", "--algorithm", "sha256", "--algorithm", "md5"),
+        folder / "a b.txt",
+    )
+    assert result["folder"] == str(folder) and result["saved"] is None, result
+    (entry,) = result["files"]
+    assert (entry["name"], entry["size"], entry["error"]) == ("a b.txt", 3, None)
+    values = {"SHA-256": a, "MD5": "900150983cd24fb0d6963f7d28e17f72"}
+    assert entry["checksums"] == values, entry
+    assert result["list"].startswith(f"SHA256 (a b.txt) = {a}\n"), result
+    error = cli.fails(USAGE, "file", "checksum", "--algorithm", "sha7", folder)
+    assert "SHA-256" in error and "BLAKE3" in error, error
+    cli.fails(USAGE, "file", "checksum")
+    cli.fails(MISSING, "file", "checksum", folder / "nothing")
+
+    # The list names the files from its own folder and never replaces a file unasked.
+    sums = folder / "SHA256SUMS"
+    save = ("file", "checksum", "--save", sums, folder)
+    assert cli.text(*save) == f"Saved {sums}\n"
+    assert sums.read_text() == f"{a}  a b.txt\n{new}  docs/new.txt\n"
+    assert "--replace" in cli.fails(FAILED, *save)
+    assert len(cli.json(*save, "--replace")["files"]) == 2
+    sp.run(["sha256sum", "--check", "--strict", sums.name], cwd=folder, check=True)
+
+    verify = ("file", "verify-checksums", sums)
+    assert cli.text(*verify) == "2 same\n"
+    assert "docs/new.txt" in cli.text(*verify, "--all")
+
+    # A file that is not in the list is no failure.
+    (folder / "extra").write_text("")
+    text = cli.text(*verify, folder)
+    assert "unlisted" in text and "2 same, 1 unlisted" in text, text
+
+    # Problems come with the exit code 1 and the whole result.
+    (folder / "a b.txt").write_text("abd")
+    (folder / "docs/new.txt").unlink()
+    with sums.open("a") as file:
+        file.write(f"{a}  ../b.txt\n")
+    result = cli.result(*verify)
+    assert result.returncode == FAILED and result.stderr, result
+    assert "1 different, 1 missing, 1 outside" in result.stdout, result
+    result = cli.result(*verify, "--json")
+    assert result.returncode == FAILED, result
+    assert json.loads(result.stderr)["code"] == "failed", result
+    found = json.loads(result.stdout)
+    verdicts = [(f["name"], f["verdict"]) for f in found["files"]]
+    assert not found["ok"] and verdicts == [
+        ("a b.txt", "different"),
+        ("docs/new.txt", "missing"),
+        ("../b.txt", "outside"),
+    ], found
+
+    # An unreadable file is an error next to the list of the others.
+    (folder / "extra").chmod(0)
+    result = cli.result("file", "checksum", folder / "a b.txt", folder / "extra")
+    assert result.returncode == FAILED and "extra: " in result.stderr, result
+    assert result.stdout.endswith("  a b.txt\n"), result
+    (folder / "extra").chmod(0o600)
+
+
 def archives(cli):
     """Extract and compress without a dialog and without replacing anything."""
     folder = ROOT / "archives"
@@ -247,6 +318,7 @@ def exercise(cli):
     properties = cli.json("file", "properties", ROOT / "b.txt")
     assert "size" in [p["column"] for p in properties["properties"]]
     photo_properties(cli)
+    checksums(cli)
 
     # A failed request leaves the list, and after a click elsewhere the address
     # names the listed folder again.
@@ -297,6 +369,10 @@ def exercise(cli):
     assert code == DENIED and not (ROOT / "src/one.txt").exists()
     code, _, _ = agent.run("file", "compress", ROOT / "b.txt")
     assert code == DENIED and not (ROOT / "b.zip").exists()
+    code, _, _ = agent.run("file", "checksum", ROOT / "b.txt", "--save", ROOT / "MD5SUMS")
+    assert code == DENIED and not (ROOT / "MD5SUMS").exists()
+    code, out, err = agent.run("file", "checksum", ROOT / "b.txt")
+    assert code == 0 and "  b.txt" in out, (out, err)
     code, out, err = agent.run("file", "views", "--json")
     assert code == 0, (out, err)
     # Even with it, no archive reaches the settings with the permissions.

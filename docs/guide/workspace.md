@@ -278,7 +278,7 @@ A checksum shows whether a download is complete and unchanged. Choose **Checksum
 
 - **One file.** The window calculates the checksums at once. Select others and click **Calculate**. GladTerm remembers the selection. Click the copy button beside a value to copy it.
 - **Compare.** Paste the checksum from the website, or an `ed2k://` link, into the field at the top. GladTerm recognizes the algorithm by the length and calculates it even if it is not selected.
-- **Several files or a folder.** **Create** makes a list of all files, also of those in folders. **Copy list** or **Save list…** gives you the format that `sha256sum` and similar programs read. CRC32 gives an `.sfv` file and ED2K gives eMule links. Several algorithms share one list.
+- **Several files or a folder.** **Create** makes a list of all files, also of those in folders. **Copy list** or **Save list…** gives you the format that `sha256sum` and similar programs read. CRC32 gives an `.sfv` file and ED2K gives eMule links, which keep the names of files but not their folders. Several algorithms share one list.
 - **Verify.** Choose **Verify checksums…** in the menu of a list such as `SHA256SUMS`, `app.iso.sha256` or `files.sfv`. The window shows files that are different, missing or not readable. Select **Show all files** to see the others too. Names that lead outside of the folder of the list are never read.
 
 Use SHA-256 if you have the choice. A crossed-out shield marks algorithms that are not secure. MD5 and SHA-1 still help to compare a file with an older list, but somebody can make a different file with the same value. CRC32, CRC32C, CRC64, Adler-32 and XXH64 only find accidental damage.

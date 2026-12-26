@@ -4,6 +4,7 @@ mod agent;
 pub(super) mod ask;
 mod call;
 mod changes;
+mod checksums;
 mod dock;
 mod editor;
 mod events;

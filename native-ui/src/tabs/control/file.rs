@@ -1,5 +1,5 @@
 //! `gladterm file`, and finding the views of `editor` and `git`.
-use super::{Answer, Order};
+use super::{Answer, Order, checksums};
 use crate::{
     platform,
     tabs::{Tabs, docks::Item},
@@ -626,19 +626,27 @@ impl Tabs {
                 checksum,
             } => {
                 let path = local(path);
-                let cancel = platform::process::CancelOnDrop::default();
-                let flag = cancel.flag();
-                let job = cx.background_spawn(async move {
-                    platform::process::cancelable(flag, || {
-                        control::describe(&path, total, checksum)
-                    })
-                });
-                let task = cx.spawn(async move |_, _| {
-                    // The end of the caller also stops adding up.
-                    let _cancel = cancel;
-                    Ok(job.await?)
-                });
-                Answer::later(task, cx)
+                reading(move || control::describe(&path, total, checksum), cx)
+            }
+            InWindow::Checksum {
+                algorithms,
+                save,
+                replace,
+                paths,
+            } => {
+                let algorithms = checksums::algorithms(&algorithms)?;
+                ensure!(
+                    !replace || save.is_some(),
+                    Failure::usage("--replace needs --save.")
+                );
+                let save = save.map(|list| (local(list), replace));
+                let paths: Vec<_> = paths.into_iter().map(local).collect();
+                reading(move || checksums::calculate(&paths, &algorithms, save), cx)
+            }
+            InWindow::VerifyChecksums { all, list, paths } => {
+                let list = local(list);
+                let paths: Vec<_> = paths.into_iter().map(local).collect();
+                reading(move || checksums::verify(&list, &paths, all), cx)
             }
             InWindow::Rename {
                 standard_folders,
@@ -702,6 +710,21 @@ impl Tabs {
             }
         }
     }
+}
+
+/// Read files in the background. The end of the caller also stops it.
+fn reading<T: serde::Serialize + Send + 'static>(
+    job: impl FnOnce() -> Result<T, Failure> + Send + 'static,
+    cx: &mut Context<Tabs>,
+) -> Result<Answer> {
+    let cancel = platform::process::CancelOnDrop::default();
+    let flag = cancel.flag();
+    let job = cx.background_spawn(async move { platform::process::cancelable(flag, job) });
+    let task = cx.spawn(async move |_, _| {
+        let _cancel = cancel;
+        Ok(job.await?)
+    });
+    Answer::later(task, cx)
 }
 
 async fn files_result(

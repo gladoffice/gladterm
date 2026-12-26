@@ -1,0 +1,277 @@
+//! `gladterm file checksum` and `gladterm file verify-checksums`. They run in
+//! the background.
+use super::theme::export_target;
+use crate::{
+    checksums::{self, Algorithm, Entry, folder_of, gather, of_file, read_list},
+    views::control::{existing_folder, listed, unavailable},
+};
+use gladterm_control::commands::{
+    Code, Failure,
+    file::{Checksums, FileChecksums, Verdict, Verification, VerifiedFile},
+};
+use std::{
+    fs::File,
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+    sync::atomic::AtomicU64,
+};
+
+/// Without a name, SHA-256.
+pub(super) fn algorithms(names: &[String]) -> Result<Vec<Algorithm>, Failure> {
+    let mut found = Vec::new();
+    for name in names {
+        let one = Algorithm::named(name).ok_or_else(|| {
+            let known: Vec<_> = Algorithm::ALL.iter().map(|one| one.name()).collect();
+            Failure::usage(format!(
+                "Unknown algorithm {name:?}. Use one of {}.",
+                known.join(", ")
+            ))
+        })?;
+        if !found.contains(&one) {
+            found.push(one);
+        }
+    }
+    if found.is_empty() {
+        found.push(Algorithm::Sha256);
+    }
+    Ok(found)
+}
+
+/// `gather` leaves out links and devices, but nobody may miss one that they named.
+fn chosen(paths: &[PathBuf]) -> Result<Vec<PathBuf>, Failure> {
+    let real = paths.iter().map(|path| {
+        let real = listed(path)?;
+        let info = real.symlink_metadata()?;
+        if info.is_file() || info.is_dir() {
+            return Ok(real);
+        }
+        Err(Failure::usage(format!(
+            "{} is no regular file or folder. Links are not followed.",
+            path.display()
+        )))
+    });
+    real.collect()
+}
+
+/// `save` is the file for the list and whether it may replace another one.
+pub(super) fn calculate(
+    paths: &[PathBuf],
+    algorithms: &[Algorithm],
+    save: Option<(PathBuf, bool)>,
+) -> Result<Checksums, Failure> {
+    let paths = chosen(paths)?;
+    let mut folder = folder_of(&paths).ok_or_else(|| Failure::usage("Choose files or folders."))?;
+    // Refuse before the long work.
+    let save = match save {
+        Some((path, replace)) => {
+            let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+                return Err(Failure::usage("--save needs the name of a file."));
+            };
+            let path = existing_folder(parent)?.join(name);
+            export_target(&path, replace)?;
+            Some((path, replace))
+        }
+        None => None,
+    };
+    if let Some(parent) = save.as_ref().and_then(|(path, _)| path.parent())
+        && paths.iter().all(|path| path.starts_with(parent))
+    {
+        folder = parent;
+    }
+    let mut items = gather(folder, &paths)?;
+    // The list cannot contain itself.
+    items.retain(|item| save.as_ref().is_none_or(|(path, _)| item.path != *path));
+    if items.is_empty() {
+        return Err(Failure::new(
+            Code::Failed,
+            "There are no regular files. Links are not followed.",
+        ));
+    }
+    let bytes = AtomicU64::new(0);
+    let mut entries = Vec::new();
+    let mut files = Vec::new();
+    for item in items {
+        let mut file = FileChecksums {
+            name: item.name.clone(),
+            size: item.size,
+            checksums: Default::default(),
+            error: None,
+        };
+        let values = match item.error {
+            Some(error) => Err(std::io::Error::other(error)),
+            None => of_file(&item.path, algorithms, &bytes),
+        };
+        match values {
+            Ok(values) => {
+                let names = algorithms.iter().map(|one| one.name().to_owned());
+                file.checksums = names.zip(values.iter().cloned()).collect();
+                entries.push(Entry {
+                    name: item.name,
+                    size: item.size,
+                    values,
+                });
+            }
+            Err(e) if e.kind() == ErrorKind::Interrupted => return Err(e.into()),
+            Err(e) => file.error = Some(e.to_string()),
+        }
+        files.push(file);
+    }
+    let text = checksums::write(algorithms, &entries);
+    let (list, saved) = match &save {
+        None => (Some(text), None),
+        Some(_) if entries.is_empty() => (None, None),
+        Some((path, replace)) => {
+            let mut how = File::options();
+            // Others may read a list, unlike the temporary files of exports.
+            let how = how.write(true).truncate(*replace);
+            let file = how.create(*replace).create_new(!replace).open(path);
+            file.and_then(|mut file| file.write_all(text.as_bytes()))
+                .map_err(|e| {
+                    let message = format!("Cannot write {}. {e}", path.display());
+                    Failure::new(Code::Failed, message)
+                })?;
+            (None, Some(path.to_string_lossy().into_owned()))
+        }
+    };
+    Ok(Checksums {
+        folder: folder.to_string_lossy().into_owned(),
+        files,
+        list,
+        saved,
+    })
+}
+
+pub(super) fn verify(path: &Path, paths: &[PathBuf], all: bool) -> Result<Verification, Failure> {
+    let real = listed(path)?;
+    let paths = chosen(paths)?;
+    let list = read_list(&real).map_err(|e| unavailable(path, &e))?;
+    let mut files = Vec::new();
+    checksums::verify(&real, &list, &paths, &AtomicU64::new(0), |checked| {
+        use checksums::Verdict as Found;
+        let mut algorithms = Vec::new();
+        let (verdict, reason) = match checked.verdict {
+            Found::Same(same) => {
+                algorithms = same.iter().map(|one| one.name().to_owned()).collect();
+                (Verdict::Same, None)
+            }
+            Found::Different => (Verdict::Different, Some("Another checksum".into())),
+            Found::Missing => (Verdict::Missing, Some("No such file".into())),
+            Found::Unreadable(error) => (Verdict::Unreadable, Some(error)),
+            Found::Outside => (
+                Verdict::Outside,
+                Some("Outside of the folder of the list, not read".into()),
+            ),
+            Found::Unlisted => (Verdict::Unlisted, Some("Not in the list".into())),
+        };
+        files.push(VerifiedFile {
+            name: checked.name,
+            verdict,
+            reason,
+            algorithms,
+        });
+    })?;
+    Ok(Verification::new(files, list.unknown, all))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::files;
+    use std::fs;
+
+    #[test]
+    fn algorithms_come_once_and_an_unknown_one_lists_the_others() {
+        assert_eq!(algorithms(&[]).unwrap(), [Algorithm::Sha256]);
+        let names = ["md5", "SHA-256", "MD5"].map(String::from);
+        assert_eq!(
+            algorithms(&names).unwrap(),
+            [Algorithm::Md5, Algorithm::Sha256]
+        );
+        let error = algorithms(&["sha7".into()]).unwrap_err();
+        assert_eq!(error.code, Code::Usage);
+        assert!(error.message.contains("SHA3-256, "), "{error}");
+    }
+
+    #[test]
+    fn a_saved_list_verifies_until_a_file_changes() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        fs::create_dir(root.join("docs")).unwrap();
+        fs::write(root.join("a"), "abc").unwrap();
+        fs::write(root.join("docs/b"), "b").unwrap();
+        let docs = [root.join("docs")];
+        let list = root.join("SHA256SUMS");
+        let save = |paths: &[PathBuf], replace| {
+            calculate(paths, &[Algorithm::Sha256], Some((list.clone(), replace)))
+        };
+
+        // The names fit the place of the list.
+        let saved = save(&docs, false).unwrap();
+        assert_eq!(saved.files[0].name, "docs/b");
+        assert_eq!(saved.saved.as_deref(), list.to_str());
+        assert_eq!(saved.list, None);
+        assert_eq!(
+            save(&docs, false).unwrap_err().message,
+            format!("{} exists. Add --replace to overwrite it.", list.display())
+        );
+        let whole = [root.clone()];
+        let names: Vec<_> = save(&whole, true)
+            .unwrap()
+            .files
+            .into_iter()
+            .map(|file| file.name)
+            .collect();
+        assert_eq!(names, ["a", "docs/b"]);
+
+        let found = verify(&list, &[], false).unwrap();
+        assert!(found.ok && found.counts["same"] == 2);
+        assert_eq!(found.files[0].algorithms, ["SHA-256"]);
+        fs::write(root.join("a"), "abd").unwrap();
+        fs::write(root.join("docs/new"), "").unwrap();
+        let found = verify(&list, &whole, false).unwrap();
+        assert!(!found.ok);
+        let verdicts: Vec<_> = found.files.iter().map(|file| file.verdict).collect();
+        assert_eq!(
+            verdicts,
+            [Verdict::Different, Verdict::Same, Verdict::Unlisted]
+        );
+
+        let error = verify(&root.join("a"), &[], false).unwrap_err();
+        assert!(error.message.contains("not a list"), "{error}");
+        let error = verify(&root.join("none"), &[], false).unwrap_err();
+        assert_eq!(error.code, Code::Missing);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_read_stays_visible() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        for name in ["a", "b"] {
+            fs::write(root.join(name), "abc").unwrap();
+        }
+        symlink("a", root.join("link")).unwrap();
+        let link = [root.join("link")];
+        let error = calculate(&link, &[Algorithm::Md5], None).unwrap_err();
+        assert_eq!(error.code, Code::Usage);
+
+        fs::set_permissions(root.join("b"), fs::Permissions::from_mode(0o0)).unwrap();
+        // Root can read everything.
+        if File::open(root.join("b")).is_ok() {
+            return;
+        }
+        let found = calculate(
+            &["a", "b"].map(|name| root.join(name)),
+            &[Algorithm::Md5],
+            None,
+        );
+        let found = found.unwrap();
+        assert_eq!(
+            found.list.as_deref(),
+            Some("900150983cd24fb0d6963f7d28e17f72  a\n")
+        );
+        assert_eq!(found.files.len(), 2);
+        assert!(found.files[1].error.is_some());
+    }
+}

@@ -70,6 +70,10 @@ macro_rules! requests {
                         .map(|reply| $crate::commands::Reply::text(&reply))
                         .map_err(|e| e.to_string())
                 },
+                problem: |value| {
+                    let reply = <$reply as serde::Deserialize>::deserialize(value).ok()?;
+                    $crate::commands::Reply::problem(&reply)
+                },
             },)*];
 
             /// The arguments must be complete, see `Spec::complete`.

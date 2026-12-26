@@ -143,9 +143,10 @@ def folders():
 
 def follow(number):
     folders()
-    # Sessions join the open menu once the service has listed them.
+    # Sessions join the open menu once the service has listed them. This point is
+    # between the number and the path, which can be long.
     y = 285 + 32 * (number - 1)
-    wait("session in the menu", lambda: screen().getpixel((98, y)) == classic.TOOLBAR)
+    wait("session in the menu", lambda: screen().getpixel((50, y)) == classic.TOOLBAR)
     click(150, y)
 
 

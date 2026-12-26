@@ -141,10 +141,17 @@ pub fn partial_picture(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
 }
 
 pub fn screenshot_path(dir: &Path) -> anyhow::Result<PathBuf> {
-    let time = SystemTime::now()
+    let mut time = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)?
         .as_millis();
-    Ok(dir.join(format!("GladTerm-{time}.png")))
+    loop {
+        let path = dir.join(format!("GladTerm-{time}.png"));
+        if path.symlink_metadata().is_err() {
+            return Ok(path);
+        }
+        // Two pictures can be ready in the same millisecond.
+        time += 1;
+    }
 }
 
 pub fn state_dir() -> io::Result<PathBuf> {

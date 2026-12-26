@@ -78,7 +78,7 @@ impl Inspection {
         page: usize,
     ) -> Self {
         let Some(mime) = mime else {
-            return Self::unknown(Some(file), start, None);
+            return Self::unknown(file, start, None);
         };
         let result = if let Some(player) = media::player(file, mime) {
             player
@@ -103,13 +103,13 @@ impl Inspection {
         } else if let Some(sound) = Sound::read(file, mime) {
             Ok(Self::Sound(sound))
         } else {
-            return Self::unknown(Some(file), start, Some(mime));
+            return Self::unknown(file, start, Some(mime));
         };
         result.unwrap_or_else(|error| Self::failed(mime, error))
     }
 
-    /// Only the bytes can be shown. Without the file, `start` is all of it.
-    pub(super) fn unknown(file: Option<&File>, start: &[u8], mime: Option<&str>) -> Self {
+    /// Only the bytes can be shown.
+    fn unknown(file: &File, start: &[u8], mime: Option<&str>) -> Self {
         let program = program::short(file, start);
         Self::Description {
             facts: program.unwrap_or_else(|| mime.map(str::to_owned).into_iter().collect()),

@@ -632,11 +632,7 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
         None if image::is_raster(&source.bytes) => {
             Some(Inspection::Image(image::from_bytes(&source.bytes)))
         }
-        // The user saved the bytes, which are all there.
-        None => {
-            let mime = inspection::mime(&source.bytes);
-            Some(Inspection::unknown(None, &source.bytes, mime))
-        }
+        // The bytes show themselves.
         _ => None,
     }
 }

@@ -138,7 +138,7 @@ impl Views {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::views::data::{View, load_view};
+    use crate::views::data::{View, inspection, load_view};
     use std::{fs, io::Write as _};
 
     fn of(path: &Path) -> String {
@@ -176,6 +176,17 @@ mod tests {
         let font = of(&fonts.join("Geist-Regular.ttf"));
         assert!(font.starts_with("Geist · Regular · "), "{font}");
         assert!(font.ends_with(" glyphs"), "{font}");
+    }
+
+    #[test]
+    fn bytes_saved_in_another_editor_show_themselves() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        fs::write(&path, b"PK\x05\x06\0\0\x01\x02\xff").unwrap();
+        let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
+        // An empty description would cover them.
+        assert!(inspection(doc.source.as_ref().unwrap()).is_none());
+        assert_eq!(summary(None, &path, Some(9)), "ZIP file · 9 B");
     }
 
     #[test]

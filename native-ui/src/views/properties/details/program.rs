@@ -20,12 +20,8 @@ struct Program {
 }
 
 /// Read another place of the file, if the header points to it.
-fn within(file: Option<&File>, start: &[u8]) -> Option<Program> {
+fn within(mut file: &File, start: &[u8]) -> Option<Program> {
     parse(start, &mut |at, most| {
-        let Some(mut file) = file else {
-            let rest = start.get(usize::try_from(at).ok()?..)?;
-            return Some(rest[..rest.len().min(most as usize)].to_vec());
-        };
         let mut bytes = Vec::new();
         file.seek(SeekFrom::Start(at)).ok()?;
         file.take(most).read_to_end(&mut bytes).ok()?;
@@ -34,8 +30,7 @@ fn within(file: Option<&File>, start: &[u8]) -> Option<Program> {
 }
 
 /// The system, or else the format, and the processors. None for any other file.
-/// Without the file, `start` is all of it.
-pub(in crate::views) fn short(file: Option<&File>, start: &[u8]) -> Option<Vec<String>> {
+pub(in crate::views) fn short(file: &File, start: &[u8]) -> Option<Vec<String>> {
     let program = within(file, start)?;
     let mut facts = vec![program.system.unwrap_or(program.format).to_owned()];
     if !program.processors.is_empty() {
@@ -46,7 +41,7 @@ pub(in crate::views) fn short(file: Option<&File>, start: &[u8]) -> Option<Vec<S
 
 /// None for any other file.
 pub(super) fn read(file: &File, start: &[u8], rows: &mut Rows) -> Option<()> {
-    let program = within(Some(file), start)?;
+    let program = within(file, start)?;
     rows.section = "Program";
     rows.add("Format", Some(program.format.into()));
     let kind = program.library.map(|library| {
@@ -311,7 +306,10 @@ mod tests {
     }
 
     fn of(bytes: &[u8]) -> Option<Program> {
-        within(None, bytes)
+        parse(bytes, &mut |at, most| {
+            let rest = bytes.get(usize::try_from(at).ok()?..)?;
+            Some(rest[..rest.len().min(most as usize)].to_vec())
+        })
     }
 
     #[test]

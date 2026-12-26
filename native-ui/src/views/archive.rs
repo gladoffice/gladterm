@@ -206,19 +206,22 @@ mod tests {
                 "�"
             };
             let shown = name.replace('\u{202e}', mark);
+            // 7-Zip uses the separator of the system.
+            let folder = if cfg!(windows) {
+                r"made\folder"
+            } else {
+                "made/folder"
+            };
             assert_eq!(
                 rows,
-                [
-                    (&*shown, 5, false),
-                    ("second", 9, false),
-                    ("made/folder", 0, true)
-                ]
-                .map(|(name, size, is_dir)| Row {
-                    name: name.to_owned().into(),
-                    target: None,
-                    size,
-                    is_dir,
-                })
+                [(&*shown, 5, false), ("second", 9, false), (folder, 0, true)].map(
+                    |(name, size, is_dir)| Row {
+                        name: name.to_owned().into(),
+                        target: None,
+                        size,
+                        is_dir,
+                    }
+                )
             );
             assert_eq!(fs::read_dir(root).unwrap().count(), 1);
         }

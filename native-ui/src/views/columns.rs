@@ -3,7 +3,7 @@ use super::{
     Entry,
     data::{byte_size, git::status::Marks},
     display_path,
-    facts::{Facts, Orientation},
+    facts::{Facts, Orientation, line},
     look::Column,
     msg,
     order::Value,
@@ -103,7 +103,7 @@ fn extension(path: &Path) -> Option<String> {
 
 /// What the name of a file tells.
 pub(super) fn file_type(path: &Path) -> String {
-    match extension(path) {
+    match extension(path).and_then(|name| line(&name)) {
         Some(name) => msg("{} file", &[&name.to_uppercase()]),
         None => tr("File").into(),
     }

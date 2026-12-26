@@ -400,7 +400,7 @@ Point at the menu button at the right end of the address bar, click it or press 
 - **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
 - **Properties** shows the same dialog as [in Files](#find-duplicate-and-inspect-entries). It describes the file on disk, so save your edits first.
 
-A line at the bottom of every viewer sums up the file, such as `4032 × 3024 · HEIC · 2.1 MiB` for a photo or `ZIP · 128 files · 35.0 MiB unpacked` for an archive. The **…** button beside it also opens **Properties**. For a text, the button is beside the line and column.
+A line at the bottom of every viewer sums up the file, such as `4032 × 3024 · HEIC · 2.1 MiB` for a photo or `ZIP · 128 files · 35.0 MiB unpacked` for an archive. The **…** button beside it also opens **Properties**. For a text, the button is beside the line and column. The preview of Markdown has neither.
 
 #### Read Markdown
 

@@ -417,7 +417,10 @@ impl Photo {
         // The camera has already made a small copy.
         let large_enough = |id: &u32| {
             let size = items.size(*id);
-            side.is_some_and(|side| size.is_some_and(|(w, h)| w.max(h) >= side))
+            // A copy of all of a photo that shows only a part is of no use.
+            let cut = |id| items.property(id, b"clap").is_some();
+            (cut(*id) || !cut(items.main))
+                && side.is_some_and(|side| size.is_some_and(|(w, h)| w.max(h) >= side))
         };
         let copy = items.about(*b"thmb", items.main).find(large_enough);
         let id = copy.unwrap_or(items.main);

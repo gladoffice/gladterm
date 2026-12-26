@@ -292,7 +292,7 @@ def exercise(daemon, api):
             lambda: received.read_bytes() == before + b"z" + pasted,
         )
         assert chat_active() and api.call("foreground", id=1)["target"] == original
-        click(749, 76)
+        click(815, 76)
         wait(
             "composer returns below the original draft",
             lambda: (prompt_y(column=4) or 900) < edited_y - 50,

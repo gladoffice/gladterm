@@ -30,10 +30,10 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 | | |
 |---|---|
-| Code read | In the app: `455f9444`, `6c10f370` and `93a8226b`. On the website: the documentation in several languages (`a7df0788`), and the demo and its cards from `4e8ed255` to `9175dab3` |
-| Models | Claude Opus 5.6, in two rounds, for all but `a7df0788`, which the coordinating model read. Neither had written what it read. The reviewer tried the demo in a browser and read the app without building it |
-| Findings | App: 1 P2, a window test that still clicked the old place of Copy. Website: 4 P2 and 8 P3 in the first round, such as a session squeezed to one pixel and a list of files that stopped working, then 1 P2 and 2 P3 |
-| Outcome | The app's test fixed in the commit that adds this entry. The website's fixed in `9175dab3` and `5a088285`. Nobody else has read `5a088285` |
+| Code read | In the app: `455f9444`, `6c10f370` and `93a8226b..999907df`. On the website: the documentation in several languages (`a7df0788`), and the demo and its cards from `4e8ed255` to `cf679aa7` |
+| Models | Claude Opus 5.6, in three rounds, for all but `a7df0788`, which the coordinating model read. Neither had written what it read. The reviewer tried the demo in a browser and read the app without building it |
+| Findings | App: 2 P2, window tests that still clicked the old places of Copy and Exit ACP. Website: 4 P2 and 8 P3 in the first round, such as a session squeezed to one pixel and a list of files that stopped working, then 1 P2 and 2 P3 |
+| Outcome | The app's tests fixed in `dd3f7e15` and the commit that completes this entry. The website's fixed in `9175dab3` and `5a088285` |
 
 ### 2026-12-26 · Line of facts below the viewers
 

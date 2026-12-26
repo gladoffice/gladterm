@@ -83,8 +83,8 @@ fn remove_link(path: &Path, _info: &fs::Metadata) -> io::Result<()> {
 }
 
 /// Make these links in place of the empty files that 7-Zip left. Returns the
-/// names of the new links and of those that lead outside, or None if a file is
-/// not there or has other names.
+/// names of the new links and of those that lead outside or to an impossible
+/// name, or None if a file is not there or has other names.
 pub fn make_links(
     root: &Path,
     mut links: Ignored,
@@ -132,8 +132,12 @@ pub fn make_links(
         for name in next {
             let path = root.join(&name);
             fs::remove_file(&path)?;
-            files::symlink(waiting.remove(&name).unwrap(), path)?;
-            made.push(name);
+            match files::symlink(waiting.remove(&name).unwrap(), path) {
+                Ok(()) => made.push(name),
+                // The system does not allow this target.
+                Err(e) if e.kind() == io::ErrorKind::InvalidFilename => outside.push(name),
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(Some((made, outside)))
@@ -337,6 +341,21 @@ mod tests {
         assert_eq!(outside, ["a/link", "a/out"].map(PathBuf::from));
         assert!(!root.join("a/link").exists());
         assert_eq!(fs::read_to_string(root.join("a/made")).unwrap(), "text");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_with_an_impossible_target_is_left_out() {
+        let dir = files::tempdir().unwrap();
+        let mut links = Ignored::new();
+        for (name, target) in [("long", "x".repeat(5000)), ("fine", "x".into())] {
+            fs::write(dir.path().join(name), "").unwrap();
+            links.insert(name.into(), Some(target.into()));
+        }
+        let (made, outside) = make_links(dir.path(), links).unwrap().unwrap();
+        assert_eq!(made, [PathBuf::from("fine")]);
+        assert_eq!(outside, [PathBuf::from("long")]);
+        assert!(!dir.path().join("long").is_symlink());
     }
 
     #[test]

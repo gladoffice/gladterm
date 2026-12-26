@@ -12,10 +12,10 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
     time::{Duration, SystemTime},
 };
-#[cfg(target_os = "macos")]
-pub use system::mounts;
 #[cfg(windows)]
 pub use system::*;
+#[cfg(target_os = "macos")]
+pub use system::{copy_mark, mounts};
 #[cfg(unix)]
 pub use system::{
     directory_info, keep_extended_attributes, labels, mount_points, open_default, trash,
@@ -328,7 +328,9 @@ pub use std::os::unix::fs::symlink;
 #[cfg(windows)]
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
     use std::os::windows::fs::{symlink_dir, symlink_file};
-    let (target, link) = (target.as_ref(), link.as_ref());
+    // It cannot follow a link with / in its target.
+    let target: &PathBuf = &target.as_ref().components().collect();
+    let link = link.as_ref();
     if link.parent().unwrap().join(target).is_dir() {
         symlink_dir(target, link)
     } else {

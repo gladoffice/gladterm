@@ -264,20 +264,30 @@ click('demo-split', () => {
 });
 const panes = $('.panes');
 const handles = all('[data-resize]');
+// The layout of the demo about panes has Editor above the session.
+const above = (name) => name === 'editor' && panes.classList.contains('stacked');
 function announceSizes() {
   const style = getComputedStyle(screen);
   for (const handle of handles) {
-    const size = parseFloat(style.getPropertyValue('--' + handle.dataset.resize));
+    const across = above(handle.dataset.resize);
+    const size = parseFloat(style.getPropertyValue(across ? '--above' : '--' + handle.dataset.resize));
     handle.setAttribute('aria-valuenow', Math.round(size));
+    handle.setAttribute('aria-orientation', across ? 'horizontal' : 'vertical');
   }
 }
-function resize(name, width) {
+function resize(name, size) {
+  if (above(name)) {
+    const share = (size / panes.clientHeight) * 100;
+    screen.style.setProperty('--above', Math.max(20, Math.min(share, 70)) + '%');
+    return announceSizes();
+  }
   const total = panes.clientWidth;
   const other = name === 'files' ? $('.editor') : $('.files');
-  const limit = total - other.offsetWidth - 300;
+  const stacked = panes.classList.contains('stacked');
+  const limit = total - (stacked ? 0 : other.offsetWidth) - 300;
   screen.style.setProperty(
     '--' + name,
-    (Math.max(145, Math.min(width, limit)) / total) * 100 + '%',
+    (Math.max(145, Math.min(size, limit)) / total) * 100 + '%',
   );
   announceSizes();
 }
@@ -288,18 +298,24 @@ for (const handle of handles) {
     pane = $('.' + name);
   handle.onpointerdown = (e) => {
     handle.setPointerCapture(e.pointerId);
-    const x = e.clientX,
-      width = pane.offsetWidth;
-    handle.onpointermove = (event) => resize(name, width + (event.clientX - x) * direction());
+    const { clientX: x, clientY: y } = e,
+      { offsetWidth: width, offsetHeight: height } = pane;
+    handle.onpointermove = (event) =>
+      resize(
+        name,
+        above(name) ? height + event.clientY - y : width + (event.clientX - x) * direction(),
+      );
   };
   handle.onlostpointercapture = () => {
     handle.onpointermove = null;
   };
   handle.onkeydown = (e) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      resize(name, pane.offsetWidth + (e.key === 'ArrowLeft' ? -16 : 16) * direction());
-    }
+    const [less, more] = above(name) ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    if (e.key !== less && e.key !== more) return;
+    e.preventDefault();
+    const step = e.key === less ? -16 : 16;
+    if (above(name)) resize(name, pane.offsetHeight + step);
+    else resize(name, pane.offsetWidth + step * direction());
   };
 }
 announceSizes();
@@ -412,11 +428,13 @@ function showDemo(key) {
   if ($('.window').hidden) $('.restore button').click();
   if (screen.classList.contains('minimized')) $('#demo-min').click();
   session(key === 'session' ? 'bash' : 'agent');
-  const panes = key === 'split' || key === 'files';
-  if (panes) split();
+  const tools = key === 'split' || key === 'files';
+  if (tools) split();
+  panes.classList.toggle('stacked', key === 'split');
+  announceSizes();
   mode(key === 'chat' || key === 'files' ? 'chat' : 'terminal');
   if (key === 'files') editor.openAt('src/city.rs', 1);
-  if (narrow.matches && panes) showPane('files');
+  if (narrow.matches && tools) showPane('files');
   highlight(key);
   screen.scrollIntoView({ block: 'nearest' });
 }
@@ -425,13 +443,12 @@ for (const b of all('[data-show]')) b.onclick = () => showDemo(b.dataset.show);
 function restoreLayout() {
   picker.hidden = true;
   if (screen.classList.contains('maximized')) maximize();
-  for (const prop of ['--files', '--editor', '--zoom']) screen.style.removeProperty(prop);
+  for (const prop of ['--files', '--editor', '--above', '--zoom']) screen.style.removeProperty(prop);
   panes.classList.remove('reverse');
-  announceSizes();
   press($('[data-pin="files"]'), true);
   press($('[data-pin="editor"]'), true);
-  showDemo('split');
-  mode('chat');
+  showDemo('chat');
+  split();
   layouts = initialLayouts();
   $('.bash-tab').hidden = true;
   showPane('running');

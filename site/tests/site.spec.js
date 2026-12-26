@@ -282,6 +282,34 @@ test('try all eight features from the homepage and return to the Lua source', as
   await expect(page.getByLabel('Lua source')).toBeInViewport();
 });
 
+test('put Editor above the session for the card about layouts only', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.locator('#tour');
+  const box = (name) => demo.locator(name).boundingBox();
+  const card = (name) => demo.getByRole('button', { name });
+  await card(/Flexible layout/).click();
+  let [editor, session, files] = await Promise.all(['.editor', '.running', '.files'].map(box));
+  expect(session.y).toBeGreaterThanOrEqual(editor.y + editor.height);
+  expect(session.x).toBeCloseTo(editor.x, 0);
+  expect(files.height).toBeGreaterThan(editor.height + session.height);
+  const divider = demo.getByLabel('Resize Editor');
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+  await divider.press('ArrowDown');
+  expect((await box('.editor')).height).toBeCloseTo(editor.height + 16, 0);
+  await demo.getByLabel('Move session pane').press('Enter');
+  expect((await box('.files')).x).toBeGreaterThan((await box('.running')).x);
+  await demo.getByLabel('Move session pane').press('Enter');
+  await demo.locator('.files [data-hide]').click();
+  expect((await box('.editor')).width).toBeGreaterThan(editor.width);
+  for (const name of [/Files and Editor/, /TUI/]) {
+    await card(/Flexible layout/).click();
+    await card(name).click();
+    [editor, session] = await Promise.all(['.editor', '.running'].map(box));
+    expect(session.x).toBeGreaterThan(editor.x);
+    expect(session.y).toBeCloseTo(editor.y, 0);
+  }
+});
+
 test('restore the original demo layout without losing edits or session drafts', async ({
   page,
 }) => {

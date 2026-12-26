@@ -23,6 +23,7 @@
   --green: light-dark(#10734b, #69d39b);
   --files: 17%;
   --editor: 28%;
+  --above: 44%;
   --height: clamp(560px, 55vw, 820px);
   --mono: JetBrainsMono, monospace;
   --size: clamp(12px, 1.08vw, 16px);
@@ -350,6 +351,55 @@
   }
   .panes.reverse .editor {
     order: 1;
+  }
+  /* Editor above the session, with Files beside both. */
+  @media (min-width: 761px) {
+    .panes.stacked {
+      display: grid;
+      grid-template:
+        'files side editor' var(--above)
+        'files side below' 7px
+        'files side session' minmax(0, 1fr)
+        / var(--files) 7px minmax(0, 1fr);
+      .pane {
+        width: auto;
+        min-height: 0;
+      }
+      .files {
+        grid-area: files;
+      }
+      [data-resize='files'] {
+        grid-area: side;
+      }
+      .editor {
+        grid-area: editor;
+      }
+      .running {
+        grid-area: session;
+      }
+      [data-resize='editor'] {
+        grid-area: below;
+        width: auto;
+        cursor: row-resize;
+      }
+      [data-resize='editor']:after {
+        width: 2.3em;
+        height: 2px;
+      }
+    }
+    .panes.stacked.reverse {
+      grid-template:
+        'editor side files' var(--above)
+        'below side files' 7px
+        'session side files' minmax(0, 1fr)
+        / minmax(0, 1fr) 7px var(--files);
+    }
+    .panes.stacked:has(.files[hidden]) {
+      grid-template-areas: 'editor editor editor' 'below below below' 'session session session';
+    }
+    .panes.stacked:has(.editor[hidden]) {
+      grid-template-rows: 0 0 minmax(0, 1fr);
+    }
   }
   #move-pane {
     touch-action: none;

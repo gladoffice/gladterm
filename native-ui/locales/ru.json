@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Чтобы открывать архивы tar, установите GNU tar.",
   "Landscape": "Альбомная",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Пропущено: {}. Такие ссылки и устройства могут получить доступ к файлам за пределами папки.",
+  "Left out {}. Windows does not allow such names.": "Пропущено: {}. Windows не допускает такие имена.",
   "Line count": "Число строк",
   "Link": "Ссылка",
   "Link destination": "Цель ссылки",

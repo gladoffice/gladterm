@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Installeer GNU tar om tar-archieven te openen.",
   "Landscape": "Liggend",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} overgeslagen. Zulke koppelingen en apparaten kunnen bij bestanden buiten de map komen.",
+  "Left out {}. Windows does not allow such names.": "{} overgeslagen. Windows staat zulke namen niet toe.",
   "Line count": "Aantal regels",
   "Link": "Koppeling",
   "Link destination": "Koppelingsdoel",

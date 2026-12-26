@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "K otevírání archivů tar nainstalujte GNU tar.",
   "Landscape": "Na šířku",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Vynecháno: {}. Takové odkazy a zařízení mohou přistupovat k souborům mimo složku.",
+  "Left out {}. Windows does not allow such names.": "Vynecháno: {}. Systém Windows takové názvy nepovoluje.",
   "Line count": "Počet řádků",
   "Link": "Odkaz",
   "Link destination": "Cíl odkazu",

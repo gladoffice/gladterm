@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Asenna GNU tar tar-arkistojen avaamiseksi.",
   "Landscape": "Vaaka",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Ohitettiin: {}. Tällaiset linkit ja laitteet voivat päästä kansion ulkopuolisiin tiedostoihin.",
+  "Left out {}. Windows does not allow such names.": "Ohitettiin: {}. Windows ei salli tällaisia nimiä.",
   "Line count": "Rivimäärä",
   "Link": "Linkki",
   "Link destination": "Linkin kohde",

@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Инсталирайте GNU tar, за да отваряте tar архиви.",
   "Landscape": "Пейзаж",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Пропуснати: {}. Такива връзки и устройства могат да достигнат до файлове извън папката.",
+  "Left out {}. Windows does not allow such names.": "Пропуснати: {}. Windows не позволява такива имена.",
   "Line count": "Брой редове",
   "Link": "Връзка",
   "Link destination": "Цел на връзката",

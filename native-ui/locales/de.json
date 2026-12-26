@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Installiere GNU tar, um tar-Archive zu öffnen.",
   "Landscape": "Querformat",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} ausgelassen. Solche Links und Geräte können auf Dateien außerhalb des Ordners zugreifen.",
+  "Left out {}. Windows does not allow such names.": "{} ausgelassen. Windows erlaubt solche Namen nicht.",
   "Line count": "Zeilenzahl",
   "Link": "Link",
   "Link destination": "Linkziel",

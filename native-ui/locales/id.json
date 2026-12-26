@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Pasang GNU tar untuk membuka arsip tar.",
   "Landscape": "Lanskap",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} dilewati. Tautan dan perangkat seperti itu dapat menjangkau berkas di luar folder.",
+  "Left out {}. Windows does not allow such names.": "{} dilewati. Windows tidak mengizinkan nama seperti itu.",
   "Line count": "Jumlah baris",
   "Link": "Tautan",
   "Link destination": "Tujuan tautan",

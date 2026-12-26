@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Installera GNU tar för att öppna tar-arkiv.",
   "Landscape": "Liggande",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Utelämnade {}. Sådana länkar och enheter kan nå filer utanför mappen.",
+  "Left out {}. Windows does not allow such names.": "Utelämnade {}. Windows tillåter inte sådana namn.",
   "Line count": "Antal rader",
   "Link": "Länk",
   "Link destination": "Länkmål",

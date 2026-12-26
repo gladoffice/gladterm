@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "tar arşivlerini açmak için GNU tar kurun.",
   "Landscape": "Yatay",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} dışarıda bırakıldı. Bu tür bağlantılar ve aygıtlar klasör dışındaki dosyalara erişebilir.",
+  "Left out {}. Windows does not allow such names.": "{} dışarıda bırakıldı. Windows bu tür adlara izin vermez.",
   "Line count": "Satır sayısı",
   "Link": "Bağlantı",
   "Link destination": "Bağlantı hedefi",

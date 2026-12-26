@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Instalējiet GNU tar, lai atvērtu tar arhīvus.",
   "Landscape": "Ainava",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Izlaists: {}. Šādas saites un ierīces var piekļūt datnēm ārpus mapes.",
+  "Left out {}. Windows does not allow such names.": "Izlaists: {}. Windows neatļauj šādus nosaukumus.",
   "Line count": "Rindu skaits",
   "Link": "Saite",
   "Link destination": "Saites mērķis",

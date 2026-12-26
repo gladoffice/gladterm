@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Instal·leu GNU tar per obrir arxius tar.",
   "Landscape": "Horitzontal",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Elements omesos: {}. Aquests enllaços i dispositius poden accedir a fitxers de fora de la carpeta.",
+  "Left out {}. Windows does not allow such names.": "Elements omesos: {}. El Windows no permet aquests noms.",
   "Line count": "Nombre de línies",
   "Link": "Enllaç",
   "Link destination": "Destinació de l’enllaç",

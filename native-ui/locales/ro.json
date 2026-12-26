@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Instalează GNU tar pentru a deschide arhive tar.",
   "Landscape": "Peisaj",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Elemente omise: {}. Astfel de linkuri și dispozitive pot ajunge la fișiere din afara dosarului.",
+  "Left out {}. Windows does not allow such names.": "Elemente omise: {}. Windows nu permite astfel de nume.",
   "Line count": "Număr de linii",
   "Link": "Link",
   "Link destination": "Destinația linkului",

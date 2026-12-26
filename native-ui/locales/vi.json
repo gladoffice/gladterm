@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Cài đặt GNU tar để mở gói tar.",
   "Landscape": "Ngang",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Đã bỏ qua {}. Các liên kết và thiết bị như vậy có thể truy cập tệp bên ngoài thư mục.",
+  "Left out {}. Windows does not allow such names.": "Đã bỏ qua {}. Windows không cho phép những tên như vậy.",
   "Line count": "Số dòng",
   "Link": "Liên kết",
   "Link destination": "Đích liên kết",

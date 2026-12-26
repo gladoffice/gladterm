@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "برای باز کردن بایگانی‌های tar، ‏GNU tar را نصب کنید.",
   "Landscape": "افقی",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} کنار گذاشته شد. چنین پیوندها و دستگاه‌هایی می‌توانند به پرونده‌های بیرون از پوشه دسترسی پیدا کنند.",
+  "Left out {}. Windows does not allow such names.": "{} کنار گذاشته شد. Windows چنین نام‌هایی را مجاز نمی‌داند.",
   "Line count": "تعداد سطرها",
   "Link": "پیوند",
   "Link destination": "مقصد پیوند",

@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "tarアーカイブを開くには、GNU tarをインストールしてください。",
   "Landscape": "横向き",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{}を除外しました。このようなリンクやデバイスは、フォルダーの外のファイルにアクセスできます。",
+  "Left out {}. Windows does not allow such names.": "{}を除外しました。Windowsではこのような名前は使用できません。",
   "Line count": "行数",
   "Link": "リンク",
   "Link destination": "リンク先",

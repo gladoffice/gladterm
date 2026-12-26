@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Installer GNU tar for å åpne tar-arkiver.",
   "Landscape": "Liggende",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Utelot {}. Slike lenker og enheter kan nå filer utenfor mappen.",
+  "Left out {}. Windows does not allow such names.": "Utelot {}. Windows tillater ikke slike navn.",
   "Line count": "Antall linjer",
   "Link": "Lenke",
   "Link destination": "Lenkemål",

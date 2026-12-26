@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "ثبّت GNU tar لفتح أرشيفات tar.",
   "Landscape": "أفقي",
   "Left out {}. Such links and devices can reach files outside of the folder.": "تم تجاوز {}. يمكن لمثل هذه الروابط والأجهزة الوصول إلى ملفات خارج المجلد.",
+  "Left out {}. Windows does not allow such names.": "تم تجاوز {}. لا يسمح Windows بمثل هذه الأسماء.",
   "Line count": "عدد الأسطر",
   "Link": "رابط",
   "Link destination": "وجهة الرابط",

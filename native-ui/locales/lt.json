@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Įdiekite GNU tar, kad galėtumėte atverti tar archyvus.",
   "Landscape": "Gulsčias",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Praleista: {}. Tokios nuorodos ir įrenginiai gali pasiekti failus už aplanko ribų.",
+  "Left out {}. Windows does not allow such names.": "Praleista: {}. Windows neleidžia tokių pavadinimų.",
   "Line count": "Eilučių skaičius",
   "Link": "Nuoroda",
   "Link destination": "Nuorodos paskirtis",

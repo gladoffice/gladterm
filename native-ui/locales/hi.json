@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "tar आर्काइव खोलने के लिए GNU tar इंस्टॉल करें।",
   "Landscape": "लैंडस्केप",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} को छोड़ दिया गया। ऐसे लिंक और डिवाइस फ़ोल्डर के बाहर की फ़ाइलों तक पहुँच सकते हैं।",
+  "Left out {}. Windows does not allow such names.": "{} को छोड़ दिया गया। Windows ऐसे नामों की अनुमति नहीं देता।",
   "Line count": "पंक्ति संख्या",
   "Link": "लिंक",
   "Link destination": "लिंक का गंतव्य",

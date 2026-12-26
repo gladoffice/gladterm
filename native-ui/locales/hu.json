@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Tar archívumok megnyitásához telepítse a GNU tar programot.",
   "Landscape": "Fekvő",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Kihagyva: {}. Az ilyen linkek és eszközök a mappán kívüli fájlokat is elérhetik.",
+  "Left out {}. Windows does not allow such names.": "Kihagyva: {}. A Windows nem engedélyezi az ilyen neveket.",
   "Line count": "Sorok száma",
   "Link": "Hivatkozás",
   "Link destination": "Hivatkozás célja",

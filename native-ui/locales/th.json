@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "ติดตั้ง GNU tar เพื่อเปิดไฟล์ tar",
   "Landscape": "แนวนอน",
   "Left out {}. Such links and devices can reach files outside of the folder.": "ข้าม {} แล้ว ลิงก์และอุปกรณ์ลักษณะนี้อาจเข้าถึงไฟล์นอกโฟลเดอร์ได้",
+  "Left out {}. Windows does not allow such names.": "ข้าม {} แล้ว Windows ไม่อนุญาตให้ใช้ชื่อลักษณะนี้",
   "Line count": "จำนวนบรรทัด",
   "Link": "ลิงก์",
   "Link destination": "ปลายทางลิงก์",

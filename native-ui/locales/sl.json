@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Za odpiranje arhivov tar namestite GNU tar.",
   "Landscape": "Ležeče",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Izpuščeno: {}. Take povezave in naprave lahko dosežejo datoteke zunaj mape.",
+  "Left out {}. Windows does not allow such names.": "Izpuščeno: {}. Windows ne dovoljuje takih imen.",
   "Line count": "Število vrstic",
   "Link": "Povezava",
   "Link destination": "Cilj povezave",

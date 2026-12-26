@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "tar 아카이브를 열려면 GNU tar를 설치하세요.",
   "Landscape": "가로 방향",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{}을(를) 제외했습니다. 이러한 링크와 장치는 폴더 밖의 파일에 접근할 수 있습니다.",
+  "Left out {}. Windows does not allow such names.": "{}을(를) 제외했습니다. Windows에서는 이러한 이름을 사용할 수 없습니다.",
   "Line count": "줄 수",
   "Link": "링크",
   "Link destination": "링크 대상",

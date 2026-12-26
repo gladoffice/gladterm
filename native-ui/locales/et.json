@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "tar-arhiivide avamiseks installige GNU tar.",
   "Landscape": "Horisontaalne",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Vahele jäetud: {}. Sellised lingid ja seadmed võivad ulatuda failideni väljaspool kausta.",
+  "Left out {}. Windows does not allow such names.": "Vahele jäetud: {}. Windows ei luba selliseid nimesid.",
   "Line count": "Ridade arv",
   "Link": "Link",
   "Link destination": "Lingi sihtkoht",

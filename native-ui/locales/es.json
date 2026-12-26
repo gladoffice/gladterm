@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Instale GNU tar para abrir archivos tar.",
   "Landscape": "Horizontal",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Elementos omitidos: {}. Estos enlaces y dispositivos pueden acceder a archivos fuera de la carpeta.",
+  "Left out {}. Windows does not allow such names.": "Elementos omitidos: {}. Windows no permite estos nombres.",
   "Line count": "Número de líneas",
   "Link": "Enlace",
   "Link destination": "Destino del enlace",

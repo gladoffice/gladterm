@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Εγκαταστήστε το GNU tar για να ανοίγετε αρχεία tar.",
   "Landscape": "Οριζόντιος",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Παραλείφθηκαν: {}. Τέτοιοι σύνδεσμοι και συσκευές μπορούν να φτάσουν σε αρχεία εκτός του φακέλου.",
+  "Left out {}. Windows does not allow such names.": "Παραλείφθηκαν: {}. Τα Windows δεν επιτρέπουν τέτοια ονόματα.",
   "Line count": "Αριθμός γραμμών",
   "Link": "Σύνδεσμος",
   "Link destination": "Προορισμός συνδέσμου",

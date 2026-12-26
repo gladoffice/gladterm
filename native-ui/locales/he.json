@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "התקינו את GNU tar כדי לפתוח ארכיוני tar.",
   "Landscape": "לרוחב",
   "Left out {}. Such links and devices can reach files outside of the folder.": "הושמטו: {}. קישורים והתקנים כאלה עלולים להגיע לקבצים מחוץ לתיקייה.",
+  "Left out {}. Windows does not allow such names.": "הושמטו: {}. Windows אינה מתירה שמות כאלה.",
   "Line count": "מספר שורות",
   "Link": "קישור",
   "Link destination": "יעד הקישור",

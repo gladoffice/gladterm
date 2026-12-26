@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "Zainstaluj GNU tar, aby otwierać archiwa tar.",
   "Landscape": "Pozioma",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Pominięto: {}. Takie dowiązania i urządzenia mogą sięgać do plików poza folderem.",
+  "Left out {}. Windows does not allow such names.": "Pominięto: {}. System Windows nie zezwala na takie nazwy.",
   "Line count": "Liczba wierszy",
   "Link": "Dowiązanie",
   "Link destination": "Cel dowiązania",

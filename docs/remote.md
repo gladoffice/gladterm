@@ -145,7 +145,7 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 2. On A, press **Ctrl+Shift+O** and choose **Release** for Session 1. A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
 3. On B, review the screen and click **Take control**. If someone still has control, press **Esc** to keep watching. GladTerm doesn't queue requests or force a takeover. When the new controller enters the grid, it may resize the PTY and trigger a TUI redraw. To hand control back to A, repeat the steps with the roles reversed.
 
-`--watch` applies only to this tab. Opening a new shell creates a separate writable session. Neither flag is suitable for giving an untrusted user restricted account access.
+`--watch` applies only to this tab. Opening a new shell creates a separate writable session. It is not suitable for giving an untrusted user restricted access to your account.
 
 ## What clients share
 

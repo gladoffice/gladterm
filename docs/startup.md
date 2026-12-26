@@ -14,7 +14,7 @@ New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gl
 - **Lost hooks.** With Bash 5.1 or later the marks survive `source ~/.bashrc`, unless `PROMPT_COMMAND` is exported. If a command removes the hook, that command counts as running until you enter the next one. From then on the tab works as without marks.
 - **Powerlevel10k** rebuilds its prompt last, so the mark at the end of the prompt is missing. Exit codes work. For all marks set `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true` in `.p10k.zsh`.
 - **Fish 4** marks its commands itself. Zsh 5.10, still in development, does so without the exit code. GladTerm is prepared to replace these marks, but this is untested.
-- **Without marks** are Bash before 4.4 (such as the 3.2 of macOS), a read-only `PS1`, shells over SSH, shells inside another shell and explicit commands such as `gladterm open -- bash`.
+- **No marks** appear in Bash before 4.4 (such as the 3.2 of macOS), with a read-only `PS1`, in shells over SSH, in shells inside another shell and after explicit commands such as `gladterm open -- bash`.
 
 ## Lua script
 

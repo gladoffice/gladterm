@@ -140,7 +140,7 @@ brew install --cask gladoffice/tap/gladterm
 
 To upgrade, [stop the daemon](#switch-the-daemon) and run `brew update && brew upgrade --cask gladterm`. To remove it, run `brew uninstall --cask gladterm`.
 
-To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
+To remove an AppImage that you downloaded yourself, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
 
 ## Install a preview archive
 

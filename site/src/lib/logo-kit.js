@@ -35,9 +35,9 @@ export async function logoKit(root) {
   const art = inner(mark);
   const body = inner(read('gladterm-horizontal.svg'));
   const word = body.split('</g>')[1].trim();
-  const horizontal = svg(147.46, 34, body);
-  const stacked = svg(112, 86, place(30, 4, 3.25, art) + place(-36.73, 55.65, 1, word));
-  const lettering = svg(109.46, 22, place(-38, -6, 1, word));
+  const horizontal = svg(148.46, 34, body);
+  const stacked = svg(112, 86, place(30, 4, 3.25, art) + place(-37.73, 55.65, 1, word));
+  const lettering = svg(109.46, 22, place(-39, -6, 1, word));
   const night = (source) => source.replace(palette.black, palette.white);
   const tile = (bg, radius, scale = 41) => {
     const inset = 512 - 8 * scale;
@@ -130,7 +130,7 @@ export async function logoKit(root) {
       icons,
     }),
   );
-  const card = rect(0, 0, 1200, 630, 0, palette.midnight) + place(157.62, 213, 6, night(body));
+  const card = rect(0, 0, 1200, 630, 0, palette.midnight) + place(154.62, 213, 6, night(body));
   add('web/og-image.png', await png(svg(1200, 630, card), 1200, true));
 
   const entries = Object.entries(palette);
@@ -168,8 +168,8 @@ export async function logoKit(root) {
     label(1005, 50, 'GLADTERM.COM', 15),
     rect(48, 82, 540, 236, 18, 'white'),
     rect(600, 82, 552, 236, 18, palette.midnight),
-    place(111.56, 152.4, 2.8, body),
-    place(669.56, 152.4, 2.8, night(body)),
+    place(110.16, 152.4, 2.8, body),
+    place(668.16, 152.4, 2.8, night(body)),
     label(72, 113, 'LIGHT', 13),
     label(624, 113, 'DARK', 13, '#b0c1db'),
     rect(48, 330, 300, 292, 18, 'white'),
@@ -181,7 +181,7 @@ export async function logoKit(root) {
     place(583, 413, 0.14, inner(tile('#eef2f6', 220))),
     rect(776, 330, 376, 292, 18, palette.midnight),
     label(800, 365, 'MONOCHROME', 13, '#b0c1db'),
-    place(816.54, 439, 2, monochrome(body, palette.white)),
+    place(815.54, 439, 2, monochrome(body, palette.white)),
     place(0, 675, 1, swatches),
   ].join('');
   add('preview-sheet.png', await png(svg(1200, 864, sheet), 1200, true));

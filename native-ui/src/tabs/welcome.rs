@@ -26,7 +26,7 @@ impl Logo {
     ) -> gpui::Img {
         let width = match artwork {
             Artwork::Mark => height,
-            _ => height * 147.46 / 34.,
+            _ => height * 148.46 / 34.,
         };
         let pixels =
             |n: f32| gpui::DevicePixels::from((n * window.scale_factor()).round().max(1.) as i32);

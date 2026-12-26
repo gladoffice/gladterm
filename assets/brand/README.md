@@ -7,7 +7,7 @@ Use the horizontal logo in a website header or footer, in an empty workspace, or
 ## Artwork
 
 - In `svg/lockup/`, `gladterm-horizontal-color.svg` uses pure black lettering for light backgrounds. Choose `gladterm-horizontal-color-on-dark.svg` for white lettering on dark backgrounds. The mark stays sky blue and coral on both.
-- `svg/lockup/` includes horizontal and stacked versions. The horizontal master has a 34-unit mark, a 4-unit gap and Geist Bold outlines at 26 units with −0.055 em tracking. Every letter is a path. No installed font or network request is needed.
+- `svg/lockup/` includes horizontal and stacked versions. The horizontal master has a 34-unit mark, a 5-unit gap and Geist Bold outlines at 26 units with −0.055 em tracking. Every letter is a path. No installed font or network request is needed.
 - `svg/mark/` contains the mark, a terminal window with a prompt and a smiling cursor. `svg/wordmark/` contains just the name. The currentColor files inherit the surrounding color when embedded as inline SVG.
 - `png/` includes transparent raster exports for presentations and software that cannot use SVG. Each file name ends with its width in pixels.
 - `palette/` contains CSS, SCSS, JSON, a GIMP palette and a swatch sheet. Sky #0EA5E9 and coral #FF5A5F are the two mark colors.

@@ -14,7 +14,7 @@ use x11rb::{
     xcb_ffi::XCBConnection,
 };
 
-use super::{XcbAtoms, check_reply};
+use super::{XcbAtoms, check_reply, get_reply};
 
 const VERSION: u32 = 5;
 /// A target that answers the release later than this gets nothing.
@@ -52,6 +52,8 @@ pub(crate) struct FileDrag {
     pub(crate) paths: ExternalPaths,
     pub(crate) source: Window,
     pub(crate) target: Option<Target>,
+    /// The time of the event that started the drag.
+    since: u32,
     uris: String,
     accepted: bool,
     /// The target has not answered the last position.
@@ -68,6 +70,7 @@ impl FileDrag {
         atoms: &XcbAtoms,
         source: Window,
         paths: &FileDragPaths,
+        since: u32,
     ) -> Option<Self> {
         let uris = crate::linux::file_uri_list(paths);
         // The answer to a target must fit into one request.
@@ -77,14 +80,25 @@ impl FileDrag {
         }
         check_reply(
             || "Failed to own the XDND selection",
-            xcb.set_selection_owner(source, atoms.XdndSelection, x11rb::CURRENT_TIME),
+            xcb.set_selection_owner(source, atoms.XdndSelection, since),
         )
         .log_err()?;
+        // The server ignores a time before the last change of the owner.
+        let owner = get_reply(
+            || "Failed to read the owner of the XDND selection",
+            xcb.get_selection_owner(atoms.XdndSelection),
+        )
+        .log_err()?;
+        if owner.owner != source {
+            log::warn!("another program owns the XDND selection");
+            return None;
+        }
         let paths = paths.entries().iter().map(|(path, _)| path.clone());
         Some(Self {
             paths: ExternalPaths(paths.collect()),
             source,
             target: None,
+            since,
             uris,
             accepted: false,
             waiting: false,
@@ -205,7 +219,12 @@ pub(crate) fn answer(
         x11rb::NONE => request.target,
         property => property,
     };
-    let drag = drag.filter(|_| request.selection == atoms.XdndSelection);
+    let drag = drag.filter(|drag| {
+        // A request from before this drag means an earlier one. The time wraps around.
+        let early = request.time != x11rb::CURRENT_TIME
+            && (request.time.wrapping_sub(drag.since) as i32) < 0;
+        request.selection == atoms.XdndSelection && !early
+    });
     let (to, target) = (request.requestor, request.target);
     let given = match drag {
         Some(_) if target == atoms.TARGETS => {

@@ -850,6 +850,7 @@ test('all generated pages and section links resolve on narrow screens', async ({
   const pages = readdirSync('dist', { recursive: true })
     .filter((s) => s.endsWith('index.html'))
     .map((s) => '/' + s.slice(0, -10));
+  test.setTimeout(pages.length * 1000);
   const targets = new Set(),
     links = new Set();
   targets.add('/licenses.txt');
@@ -857,17 +858,19 @@ test('all generated pages and section links resolve on narrow screens', async ({
   for (const url of pages) {
     const res = await page.goto(url);
     expect(res.status()).toBe(200);
-    expect(await page.evaluate(() => document.body.scrollWidth), url).toBeLessThanOrEqual(320);
-    await expect(page.locator('a[href$="/install.sh"]')).toHaveCount(0);
+    const found = await page.evaluate(() => ({
+      width: document.body.scrollWidth,
+      ids: Array.from(document.querySelectorAll('[id]'), (el) => el.id),
+      links: Array.from(document.links)
+        .filter((a) => a.origin === location.origin)
+        .map((a) => a.pathname + a.hash),
+      installers: document.querySelectorAll('a[href$="/install.sh"]').length,
+    }));
+    expect(found.width, url).toBeLessThanOrEqual(320);
+    expect(found.installers, url).toBe(0);
     targets.add(url);
-    for (const id of await page.locator('[id]').evaluateAll((nodes) => nodes.map((el) => el.id)))
-      targets.add(url + '#' + id);
-    for (const path of await page
-      .locator('a')
-      .evaluateAll((nodes) =>
-        nodes.filter((a) => a.origin === location.origin).map((a) => a.pathname + a.hash),
-      ))
-      links.add(decodeURI(path));
+    for (const id of found.ids) targets.add(url + '#' + id);
+    for (const path of found.links) links.add(decodeURI(path));
   }
   expect([...links].filter((path) => !targets.has(path))).toEqual([]);
 });
@@ -1088,7 +1091,7 @@ test('open the site credits and find the font, icon, renderer and theme notices'
     expect(text).toContain(entry);
 });
 
-test('change the homepage language while keeping documentation in English', async ({ page }) => {
+test('change the homepage language and open its documentation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const languages = page.locator('.language-list a');
@@ -1117,8 +1120,9 @@ test('change the homepage language while keeping documentation in English', asyn
     headings.add(heading);
     await expect(page.locator('.language-list [aria-current]')).toHaveAttribute('lang', locale);
     await expect(page.locator('link[hreflang]')).toHaveCount(8);
-    const label = await page.locator('#primary a[href="/docs/"]').getAttribute('title');
-    await expect(page.locator('.release-info a[href="/docs/"]')).toHaveText(label);
+    const docs = 'a[href="' + path + 'docs/"]';
+    const label = await page.locator('#primary ' + docs).getAttribute('title');
+    await expect(page.locator('.release-info ' + docs)).toHaveText(label);
     await page.locator('#theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('#theme').click();
@@ -1139,9 +1143,74 @@ test('change the homepage language while keeping documentation in English', asyn
   }
   await page.locator('header summary').click();
   await page.locator('.language-list a[lang="es"]').click();
-  await page.locator('.release-info a[href="/docs/"]').click();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.locator('.release-info a[href="/es/docs/"]').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   await expect(page.locator('article h1')).toBeVisible();
+});
+
+test('keep the guide and its section when changing the language', async ({ page }) => {
+  await page.goto('/docs/theme/#language');
+  for (const locale of ['ja', 'fr']) {
+    await page.locator('header summary').click();
+    await page.locator('.language-list a[lang="' + locale + '"]').click();
+    await expect(page).toHaveURL('/' + locale + '/docs/theme/#language');
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    await expect(page.locator('#language')).toBeInViewport();
+  }
+  // The text is either French or English with a note and the English address for search engines.
+  const english = (await page.locator('article[lang=en]').count()) > 0;
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    'https://gladterm.com' + (english ? '' : '/fr') + '/docs/theme/',
+  );
+  if (english)
+    await expect(page.getByRole('note').getByRole('link')).toHaveAttribute('href', '/docs/theme/');
+  await page.getByRole('searchbox').fill('settings.json');
+  await expect(page.locator('#results a').first()).toHaveAttribute('href', /^\/fr\/docs\//);
+  await page.keyboard.press('Escape');
+  await page.locator('#chapters a').first().click();
+  await expect(page).toHaveURL('/fr/docs/');
+  await page.locator('header .brand').click();
+  await expect(page).toHaveURL('/fr/');
+});
+
+test('translated guides keep the sections and links of the English guides', async ({
+  page,
+  request,
+}) => {
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  const paths = Array.from(sitemap.matchAll(/gladterm\.com(\/[^/<]+)(\/docs\/[^<]*)</g));
+  test.skip(!paths.length, 'No guide has a translation yet.');
+  const read = async (path) =>
+    page.evaluate(
+      (html) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const all = (selector, name) =>
+          Array.from(doc.querySelectorAll(selector), (el) => el.getAttribute(name));
+        return {
+          ids: all('article :is(h1, h2, h3, h4, h5, h6)', 'id'),
+          links: all('article a', 'href').sort(),
+          versions: all('link[hreflang]', 'href'),
+        };
+      },
+      await (await request.get(path)).text(),
+    );
+  for (const [, prefix, path] of paths) {
+    const guide = await read(prefix + path);
+    const english = await read(path);
+    expect(guide.ids, prefix + path).toEqual(english.ids);
+    expect(
+      guide.links.map((href) => (href.startsWith(prefix + '/') ? href.slice(prefix.length) : href)).sort(),
+      prefix + path,
+    ).toEqual(english.links);
+    expect(guide.versions).toEqual(english.versions);
+    expect(guide.versions).toContain('https://gladterm.com' + prefix + path);
+  }
+  const [, prefix, path] = paths[0];
+  await page.goto(prefix + path);
+  const heading = page.locator('article h1');
+  await page.getByRole('searchbox').fill(await heading.innerText());
+  await expect(page.locator('#results a[href^="' + prefix + path + '"]').first()).toBeVisible();
 });
 
 test('open languages by hover or Tab and browse them with arrow keys', async ({ page }) => {

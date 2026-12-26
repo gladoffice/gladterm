@@ -198,25 +198,25 @@
     "Apache 2.0 라이선스"
   ],
   "Documentation": [
-    "Documentation (EN)",
-    "Documentación (EN)",
-    "文档（EN）",
-    "ドキュメント（英語）",
-    "문서 (영어)"
+    "Documentation",
+    "Documentación",
+    "文档",
+    "ドキュメント",
+    "문서"
   ],
   "User guide": [
-    "Guide utilisateur (EN)",
-    "Guía de usuario (EN)",
-    "用户指南（EN）",
-    "ユーザーガイド（英語）",
-    "사용자 가이드 (영어)"
+    "Guide utilisateur",
+    "Guía de usuario",
+    "用户指南",
+    "ユーザーガイド",
+    "사용자 가이드"
   ],
   "All guides": [
-    "Tous les guides (EN)",
-    "Todas las guías (EN)",
-    "所有指南（EN）",
-    "すべてのガイド（英語）",
-    "모든 가이드 (영어)"
+    "Tous les guides",
+    "Todas las guías",
+    "所有指南",
+    "すべてのガイド",
+    "모든 가이드"
   ],
   "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents": [
     "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",

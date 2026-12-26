@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { Marked } from 'marked';
 import sharp from 'sharp';
 
 const origin = 'https://gladterm.com';
 const paths = readdirSync('dist', { recursive: true })
   .filter((x) => x.endsWith('index.html'))
+  // A guide without a translation shows the English text and is no page of its own.
+  .filter((name) => !readFileSync('dist/' + name, 'utf8').includes('<article lang='))
   .map((name) => '/' + name.slice(0, -10));
 
 test('discover every public page through robots.txt and the sitemap and read its link preview without JavaScript', async ({
@@ -72,7 +74,7 @@ test('discover every public page through robots.txt and the sitemap and read its
     });
     const pageNode = meta.nodes.find((node) => node['@type'] === 'WebPage');
     expect(pageNode.url).toBe(url);
-    if (!path.startsWith('/docs/'))
+    if (!path.includes('/docs/'))
       expect(meta.nodes.find((n) => n['@type'] === 'SoftwareApplication')).toMatchObject({
         name: 'GladTerm',
         operatingSystem: 'Linux, macOS, Windows',
@@ -81,11 +83,13 @@ test('discover every public page through robots.txt and the sitemap and read its
       expect(pageNode.mainEntity['@type']).toBe('TechArticle');
       expect(pageNode.breadcrumb.itemListElement.at(-1).item).toBe(url);
     }
-    titles.add(meta.title);
-    descriptions.add(meta.description);
+    titles.add(pageNode.inLanguage + meta.title);
+    descriptions.add(pageNode.inLanguage + meta.description);
+    // Translated guides share the image of the English guide.
     images.add(meta.image);
   }
-  for (const set of [titles, descriptions, images]) expect(set.size).toBe(urls.length);
+  for (const set of [titles, descriptions]) expect(set.size).toBe(urls.length);
+  expect(images.size).toBe(paths.filter((path) => !/^\/.+\/docs\//.test(path)).length);
 });
 
 test('read every guide from the AI index and follow its absolute links', async ({ request }) => {

@@ -3,7 +3,7 @@
 /*.md
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
-/docs/search.json
+/*search.json
   X-Robots-Tag: noindex
 /install.sh
   Content-Type: text/plain; charset=utf-8

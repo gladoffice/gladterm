@@ -24,12 +24,13 @@ import {
 import Icon from './Icon.astro';
 import TypeSpecimen from './TypeSpecimen.astro';
 import Performance from './Performance.astro';
-import { url } from '../lib/links';
+import { homePath } from '../lib/languages';
 import { translator } from '../lib/locales';
 import library from '../../../native-ui/src/theme/builtins.json';
 import example from '../../../examples/window.lua?raw';
 
-const t = translator(Astro.props.locale);
+const { locale } = Astro.props;
+const t = translator(locale);
 const schemes = library.filter(([, family]) => family.dark.ui).map(([, family]) => family);
 const themes = library.filter(([, family]) => family.dark.editor).map(([, family]) => family);
 const lines = example
@@ -130,7 +131,7 @@ function token(text) {
       <p>
         {t('Open a project tab and split it into three working shells with Lua. Preview the layout or copy the example to make it your own.')}
       </p>
-      <a class="textlink" href={url('docs/cli/#trusted-lua-scripts')}>
+      <a class="textlink" href={homePath(locale) + 'docs/cli/#trusted-lua-scripts'}>
         {t('Script GladTerm')} <Icon icon={ArrowRight} size={18} />
       </a>
       <div class="themes" id="themes">
@@ -250,19 +251,19 @@ function token(text) {
           data-copied={t('Copied')}
           data-copy-error={t('Select the code to copy it.')}
         ></span>
-        <a href={url('docs/theme/#appearance')}>
+        <a href={homePath(locale) + 'docs/theme/#appearance'}>
           {t('Theme guide')} <Icon icon={ArrowUpRight} size={15} />
         </a>
       </div>
     </div>
   </div>
 </section>
-<TypeSpecimen locale={Astro.props.locale} />
+<TypeSpecimen locale={locale} />
 <section class="wrap everyday">
   <h2>{t('More than a shell.')}</h2>
   <div class="links">
     {links.map(([icon, title, text, path]) => (
-      <a href={url('docs/' + path)}>
+      <a href={homePath(locale) + 'docs/' + path}>
         <Icon icon={icon} size={24} />
         <div>
           <h3>
@@ -275,7 +276,7 @@ function token(text) {
     ))}
   </div>
 </section>
-<Performance locale={Astro.props.locale} />
+<Performance locale={locale} />
 <script>
   import library from '../../../native-ui/src/theme/builtins.json';
   const palette = new Map(library.map(([, family]) => [family.name, family]));

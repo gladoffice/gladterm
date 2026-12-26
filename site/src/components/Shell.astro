@@ -17,6 +17,8 @@ const t = translator(locale);
 const languageLabel = t('Language') + ' · ' + languages[locale];
 const root = homePath(locale);
 const docs = Boolean(page?.group);
+// The English address of this page. The other languages add their prefix.
+const address = page?.english?.href ?? '/';
 ---
 
 <!doctype html>
@@ -50,7 +52,7 @@ const docs = Boolean(page?.group);
         <Brand href={root} />
         <nav id="primary" aria-label={t('Main')}>
           <a
-            href={url('docs/')}
+            href={root + 'docs/'}
             aria-current={docs ? 'true' : undefined}
             aria-label={t('Documentation')}
             title={t('Documentation')}
@@ -67,7 +69,7 @@ const docs = Boolean(page?.group);
                   tabindex="-1"
                   lang={code}
                   hreflang={code}
-                  href={docs && code === defaultLocale ? page.href : homePath(code)}
+                  href={homePath(code) + address.slice(1)}
                   aria-current={code === locale ? 'true' : undefined}
                 >
                   {name}
@@ -134,6 +136,9 @@ const docs = Boolean(page?.group);
         const next = i < 0 ? (down ? 0 : options.length - 1) : i + (down ? 1 : -1);
         options[(next + options.length) % options.length].focus();
       });
+      // Keep the section of the page in the other language.
+      for (const link of options)
+        link.addEventListener('click', () => (link.hash = location.hash));
       language.querySelector('[aria-current]')!.addEventListener('click', (e) => {
         e.preventDefault();
         closeLanguage();

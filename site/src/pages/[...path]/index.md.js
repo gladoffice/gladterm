@@ -1,6 +1,6 @@
 import { translator } from '../../lib/locales';
 import { pages } from '../../lib/pages';
-import { markdown } from '../../lib/guides';
+import { editions, markdown } from '../../lib/guides';
 import { overview } from '../../lib/overview';
 export function getStaticPaths() {
   return pages.map((page) => ({
@@ -18,7 +18,7 @@ export function GET({ site, props: { page } }) {
       '\n\n- [' +
       t('User guide') +
       '](' +
-      new URL('/docs/index.md', site) +
+      new URL(editions[page.locale][0].canonical + 'index.md', site) +
       ')\n- [' +
       t('All guides') +
       '](' +

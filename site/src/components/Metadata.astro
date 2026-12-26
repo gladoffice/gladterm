@@ -1,19 +1,26 @@
 ---
 import { shareId } from '../lib/pages';
 import { repo, release, version } from '../lib/links';
-import { languages, homePath } from '../lib/languages';
+import { homePath, languages } from '../lib/languages';
+import { editions, guides } from '../lib/guides';
 import { translator } from '../lib/locales';
 
 const { page, locale } = Astro.props;
 const t = translator(locale);
 const ogLocales = { en:'en_US', fr:'fr_FR', es:'es_ES', zh:'zh_CN', 'zh-Hant':'zh_TW', ja:'ja_JP', ko:'ko_KR' };
 const absolute = (path) => new URL(path, Astro.site).href;
-const canonical = absolute(page.href);
+const canonical = absolute(page.canonical ?? page.href);
 const isDoc = Boolean(page.group);
-const title = isDoc ? page.title + ' · GladTerm Docs' : page.title;
+const title = isDoc ? page.title + ' · ' + t('GladTerm Docs') : page.title;
+// Language versions of this page. A guide without a translation has none of its own.
+const index = guides.indexOf(page.english);
+const versions = Object.keys(languages)
+  .filter((code) => !isDoc || editions[code][index].lang === code)
+  .map((code) => [code, isDoc ? editions[code][index].href : homePath(code)]);
+const alternates = versions.length > 1 && (!isDoc || page.lang === locale) ? versions : [];
 const image = absolute('/share/' + shareId(page) + '.png');
 const alt = isDoc
-  ? page.title + ' · GladTerm Docs'
+  ? page.english.title + ' · GladTerm Docs'
   : t('GladTerm’s blue robot beside the words “{title}”').replace('{title}', title.slice('GladTerm · '.length));
 const site = {
   '@type': 'WebSite',
@@ -39,10 +46,10 @@ const software = {
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', url: release },
 };
 const crumbs = [
-  ['GladTerm', '/'],
-  ['Docs', '/docs/'],
+  ['GladTerm', homePath(locale)],
+  [t('Docs'), homePath(locale) + 'docs/'],
 ];
-if (page.href !== '/docs/') crumbs.push([page.title, page.href]);
+if (page.href !== crumbs[1][1]) crumbs.push([page.title, page.href]);
 const pageNode = {
   '@type': 'WebPage',
   '@id': canonical + '#page',
@@ -86,9 +93,9 @@ const graph = {
 <meta name="description" content={page.description} />
 <meta name="robots" content="index, follow, max-image-preview:large" />
 <link rel="canonical" href={canonical} />
-{!isDoc && Object.keys(languages).map((code) => <link rel="alternate" hreflang={code} href={absolute(homePath(code))} />)}
-{!isDoc && <link rel="alternate" hreflang="x-default" href={absolute('/')} />}
-<link rel="alternate" type="text/markdown" href={absolute(page.href + 'index.md')} />
+{alternates.map(([code, path]) => <link rel="alternate" hreflang={code} href={absolute(path)} />)}
+{alternates.length > 0 && <link rel="alternate" hreflang="x-default" href={absolute(alternates[0][1])} />}
+<link rel="alternate" type="text/markdown" href={canonical + 'index.md'} />
 <link rel="describedby" type="text/plain" href={absolute('/llms.txt')} />
 <link rel="sitemap" type="application/xml" href={absolute('/sitemap.xml')} />
 <meta property="og:site_name" content="GladTerm" />

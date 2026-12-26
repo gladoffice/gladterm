@@ -1,19 +1,32 @@
 ---
 import { Search, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown } from 'lucide';
-import Shell from '../../components/Shell.astro';
-import Icon from '../../components/Icon.astro';
-import { guides, sections, render } from '../../lib/guides';
-import { url, repo } from '../../lib/links';
-import '../../styles/docs.css';
+import Shell from '../../../components/Shell.astro';
+import Icon from '../../../components/Icon.astro';
+import { editions, render } from '../../../lib/guides';
+import { defaultLocale, homePath, languages, space } from '../../../lib/languages';
+import { repo } from '../../../lib/links';
+import { translator } from '../../../lib/locales';
+import '../../../styles/docs.css';
 export function getStaticPaths() {
-  return guides.map((guide, i) => ({
-    params: { slug: guide.href.split('/docs/')[1].replace(/\/$/, '') || undefined },
-    props: { i },
-  }));
+  return Object.entries(editions).flatMap(([locale, guides]) =>
+    guides.map((guide, i) => ({
+      params: {
+        lang: homePath(locale).slice(1, -1) || undefined,
+        slug: guide.href.split('/docs/')[1].slice(0, -1) || undefined,
+      },
+      props: { locale, i },
+    })),
+  );
 }
-const { i } = Astro.props;
+const { locale, i } = Astro.props;
+const t = translator(locale);
+const root = homePath(locale) + 'docs/';
+const guides = editions[locale];
 const guide = guides[i];
 const { html, headings } = render(guide);
+const outline = headings.filter((h) => h.depth === 2);
+// Mark English text in a page of another language.
+const lang = guide.lang === locale ? undefined : guide.lang;
 const next = guides[i + 1];
 ---
 
@@ -21,60 +34,70 @@ const next = guides[i + 1];
   <div class="wrap documentation">
     <aside class="guide-menu">
       <button id="browse" aria-controls="chapters" aria-expanded="false">
-        Browse docs <Icon icon={ChevronDown} />
+        {t('Browse docs')} <Icon icon={ChevronDown} />
       </button>
       <label class="find">
         <Icon icon={Search} size={17} />
         <input
-          aria-label="Search documentation"
-          placeholder="Search docs"
+          aria-label={t('Search documentation')}
+          placeholder={t('Search docs')}
           type="search"
-          data-src={url('docs/search.json')}
+          data-src={root + 'search.json'}
         />
         <kbd>/</kbd>
       </label>
-      <div id="results" aria-live="polite" hidden></div>
+      <div
+        id="results"
+        aria-live="polite"
+        data-empty={t('No matches. Try a shorter search.')}
+        data-failed={t('Search could not load. Clear the field to browse the guides.')}
+        hidden
+      ></div>
       <div id="chapters">
-        {sections.map(([group]) => (
+        {Array.from(Map.groupBy(guides, (g) => g.group), ([group, list]) => (
           <div>
             <h2>{group}</h2>
-            {guides
-              .filter((g) => g.group === group)
-              .map((g) => (
-                <a href={g.href} aria-current={g === guide ? 'page' : undefined}>
-                  {g.title}
-                </a>
-              ))}
+            {list.map((g) => (
+              <a href={g.href} aria-current={g === guide ? 'page' : undefined}>
+                {g.title}
+              </a>
+            ))}
           </div>
         ))}
       </div>
     </aside>
     <div class="content">
       <div class="context">
-        <a href={url('docs/')}>Docs</a> / {guide.group}
+        <a href={root}>{t('Docs')}</a> / {guide.group}
       </div>
-      <article set:html={html} />
+      {(lang || guide.outdated) && (
+        <p class="context" role="note">
+          {t(lang ? 'This page is available only in English.' : 'This translation may be out of date.')}{space(locale)}
+          <a href={guide.english.href} lang={defaultLocale} hreflang={defaultLocale}>{languages[defaultLocale]}</a>
+        </p>
+      )}
+      <article lang={lang} set:html={html} />
       {next && (
         <a class="next" href={next.href}>
-          Next · {next.title}
+          {t('Next')} · {next.title}
           <Icon icon={ArrowRight} />
         </a>
       )}
     </div>
     <aside class="outline">
-      {headings.length > 0 && (
+      {outline.length > 0 && (
         <h2>
-          On this page
-          <button id="top" title="Go to top" aria-label="Go to top" hidden>
+          {t('On this page')}
+          <button id="top" title={t('Go to top')} aria-label={t('Go to top')} hidden>
             <Icon icon={ArrowUp} size={16} />
           </button>
         </h2>
       )}
-      {headings.map((h) => (
-        <a href={'#' + h.id}>{h.text}</a>
+      {outline.map((h) => (
+        <a lang={lang} href={'#' + h.id}>{h.text}</a>
       ))}
-      <a class="source" href={repo + '/blob/main/docs/' + guide.id + '.md'}>
-        View source <Icon icon={ArrowUpRight} size={16} />
+      <a class="source" href={repo + '/blob/main/docs/' + guide.file}>
+        {t('View source')} <Icon icon={ArrowUpRight} size={16} />
       </a>
     </aside>
   </div>
@@ -107,7 +130,7 @@ const next = guides[i + 1];
       entries = await load();
     } catch {
       index = undefined;
-      results.textContent = 'Search could not load. Clear the field to browse the guides.';
+      results.textContent = results.dataset.failed!;
       return;
     }
     if (q !== input.value.toLowerCase().trim()) return;
@@ -118,7 +141,7 @@ const next = guides[i + 1];
           Number(b.title.toLowerCase().includes(q)) - Number(a.title.toLowerCase().includes(q)),
       );
     results.replaceChildren();
-    if (!matches.length) results.textContent = 'No matches. Try a shorter search.';
+    if (!matches.length) results.textContent = results.dataset.empty!;
     for (const entry of matches.slice(0, 20)) {
       const link = document.createElement('a');
       link.href = entry.href;

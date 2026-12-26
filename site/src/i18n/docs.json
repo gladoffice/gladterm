@@ -1,0 +1,674 @@
+{
+  "Browse docs": [
+    "Browse docs",
+    "Browse docs",
+    "Browse docs",
+    "Browse docs",
+    "Browse docs"
+  ],
+  "Search documentation": [
+    "Search documentation",
+    "Search documentation",
+    "Search documentation",
+    "Search documentation",
+    "Search documentation"
+  ],
+  "Search docs": [
+    "Search docs",
+    "Search docs",
+    "Search docs",
+    "Search docs",
+    "Search docs"
+  ],
+  "No matches. Try a shorter search.": [
+    "No matches. Try a shorter search.",
+    "No matches. Try a shorter search.",
+    "No matches. Try a shorter search.",
+    "No matches. Try a shorter search.",
+    "No matches. Try a shorter search."
+  ],
+  "Search could not load. Clear the field to browse the guides.": [
+    "Search could not load. Clear the field to browse the guides.",
+    "Search could not load. Clear the field to browse the guides.",
+    "Search could not load. Clear the field to browse the guides.",
+    "Search could not load. Clear the field to browse the guides.",
+    "Search could not load. Clear the field to browse the guides."
+  ],
+  "Docs": [
+    "Docs",
+    "Docs",
+    "Docs",
+    "Docs",
+    "Docs"
+  ],
+  "Next": [
+    "Next",
+    "Next",
+    "Next",
+    "Next",
+    "Next"
+  ],
+  "On this page": [
+    "On this page",
+    "On this page",
+    "On this page",
+    "On this page",
+    "On this page"
+  ],
+  "Go to top": [
+    "Go to top",
+    "Go to top",
+    "Go to top",
+    "Go to top",
+    "Go to top"
+  ],
+  "View source": [
+    "View source",
+    "View source",
+    "View source",
+    "View source",
+    "View source"
+  ],
+  "This page is available only in English.": [
+    "This page is available only in English.",
+    "This page is available only in English.",
+    "This page is available only in English.",
+    "This page is available only in English.",
+    "This page is available only in English."
+  ],
+  "This translation may be out of date.": [
+    "This translation may be out of date.",
+    "This translation may be out of date.",
+    "This translation may be out of date.",
+    "This translation may be out of date.",
+    "This translation may be out of date."
+  ],
+  "GladTerm Docs": [
+    "GladTerm Docs",
+    "GladTerm Docs",
+    "GladTerm Docs",
+    "GladTerm Docs",
+    "GladTerm Docs"
+  ],
+  "Start here": [
+    "Start here",
+    "Start here",
+    "Start here",
+    "Start here",
+    "Start here"
+  ],
+  "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.": [
+    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
+    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
+    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
+    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window.",
+    "Install GladTerm, open your first shell, split panes and reconnect to running sessions after closing the desktop window."
+  ],
+  "Install and update": [
+    "Install and update",
+    "Install and update",
+    "Install and update",
+    "Install and update",
+    "Install and update"
+  ],
+  "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.": [
+    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
+    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
+    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
+    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.",
+    "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings."
+  ],
+  "GladTerm on macOS": [
+    "GladTerm on macOS",
+    "GladTerm on macOS",
+    "GladTerm on macOS",
+    "GladTerm on macOS",
+    "GladTerm on macOS"
+  ],
+  "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.": [
+    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
+    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
+    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
+    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.",
+    "Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing."
+  ],
+  "GladTerm on Windows": [
+    "GladTerm on Windows",
+    "GladTerm on Windows",
+    "GladTerm on Windows",
+    "GladTerm on Windows",
+    "GladTerm on Windows"
+  ],
+  "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.": [
+    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
+    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
+    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
+    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.",
+    "Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing."
+  ],
+  "Preview notes": [
+    "Preview notes",
+    "Preview notes",
+    "Preview notes",
+    "Preview notes",
+    "Preview notes"
+  ],
+  "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.": [
+    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
+    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
+    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
+    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.",
+    "Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading."
+  ],
+  "GladTerm Daily": [
+    "GladTerm Daily",
+    "GladTerm Daily",
+    "GladTerm Daily",
+    "GladTerm Daily",
+    "GladTerm Daily"
+  ],
+  "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.": [
+    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
+    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
+    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
+    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.",
+    "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds."
+  ],
+  "Moving from WezTerm to GladTerm": [
+    "Moving from WezTerm to GladTerm",
+    "Moving from WezTerm to GladTerm",
+    "Moving from WezTerm to GladTerm",
+    "Moving from WezTerm to GladTerm",
+    "Moving from WezTerm to GladTerm"
+  ],
+  "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.": [
+    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
+    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
+    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
+    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.",
+    "Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently."
+  ],
+  "Using GladTerm": [
+    "Using GladTerm",
+    "Using GladTerm",
+    "Using GladTerm",
+    "Using GladTerm",
+    "Using GladTerm"
+  ],
+  "Terminal and keyboard": [
+    "Terminal and keyboard",
+    "Terminal and keyboard",
+    "Terminal and keyboard",
+    "Terminal and keyboard",
+    "Terminal and keyboard"
+  ],
+  "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.": [
+    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
+    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
+    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
+    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat.",
+    "Use the command palette, copy and paste text, search terminal scrollback, enter text with an input method and switch to Chat."
+  ],
+  "Tabs, panes and workspaces": [
+    "Tabs, panes and workspaces",
+    "Tabs, panes and workspaces",
+    "Tabs, panes and workspaces",
+    "Tabs, panes and workspaces",
+    "Tabs, panes and workspaces"
+  ],
+  "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.": [
+    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
+    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
+    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
+    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.",
+    "Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells."
+  ],
+  "File search indexes": [
+    "File search indexes",
+    "File search indexes",
+    "File search indexes",
+    "File search indexes",
+    "File search indexes"
+  ],
+  "Build and delete local indexes for file names and contents. Learn how live searches check for changes.": [
+    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
+    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
+    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
+    "Build and delete local indexes for file names and contents. Learn how live searches check for changes.",
+    "Build and delete local indexes for file names and contents. Learn how live searches check for changes."
+  ],
+  "Edit large files": [
+    "Edit large files",
+    "Edit large files",
+    "Edit large files",
+    "Edit large files",
+    "Edit large files"
+  ],
+  "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.": [
+    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
+    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
+    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
+    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.",
+    "Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file."
+  ],
+  "Replace across files": [
+    "Replace across files",
+    "Replace across files",
+    "Replace across files",
+    "Replace across files",
+    "Replace across files"
+  ],
+  "Preview text replacements, save changes and undo a batch in project search.": [
+    "Preview text replacements, save changes and undo a batch in project search.",
+    "Preview text replacements, save changes and undo a batch in project search.",
+    "Preview text replacements, save changes and undo a batch in project search.",
+    "Preview text replacements, save changes and undo a batch in project search.",
+    "Preview text replacements, save changes and undo a batch in project search."
+  ],
+  "Git source control": [
+    "Git source control",
+    "Git source control",
+    "Git source control",
+    "Git source control",
+    "Git source control"
+  ],
+  "Review local changes, stage or unstage individual files and commit the Git index.": [
+    "Review local changes, stage or unstage individual files and commit the Git index.",
+    "Review local changes, stage or unstage individual files and commit the Git index.",
+    "Review local changes, stage or unstage individual files and commit the Git index.",
+    "Review local changes, stage or unstage individual files and commit the Git index.",
+    "Review local changes, stage or unstage individual files and commit the Git index."
+  ],
+  "Editing a draft": [
+    "Editing a draft",
+    "Editing a draft",
+    "Editing a draft",
+    "Editing a draft",
+    "Editing a draft"
+  ],
+  "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.": [
+    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
+    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
+    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
+    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.",
+    "Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal."
+  ],
+  "Preferences": [
+    "Preferences",
+    "Preferences",
+    "Preferences",
+    "Preferences",
+    "Preferences"
+  ],
+  "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.": [
+    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
+    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
+    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
+    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.",
+    "Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux."
+  ],
+  "Remote access": [
+    "Remote access",
+    "Remote access",
+    "Remote access",
+    "Remote access",
+    "Remote access"
+  ],
+  "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.": [
+    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
+    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
+    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
+    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone.",
+    "Connect a Linux desktop to a remote GladTerm host over SSH, hand off a running shell or check a task from a phone."
+  ],
+  "Troubleshooting": [
+    "Troubleshooting",
+    "Troubleshooting",
+    "Troubleshooting",
+    "Troubleshooting",
+    "Troubleshooting"
+  ],
+  "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.": [
+    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
+    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
+    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
+    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.",
+    "Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm."
+  ],
+  "Customization": [
+    "Customization",
+    "Customization",
+    "Customization",
+    "Customization",
+    "Customization"
+  ],
+  "Customize GladTerm on Linux": [
+    "Customize GladTerm on Linux",
+    "Customize GladTerm on Linux",
+    "Customize GladTerm on Linux",
+    "Customize GladTerm on Linux",
+    "Customize GladTerm on Linux"
+  ],
+  "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.": [
+    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
+    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
+    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
+    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.",
+    "Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter."
+  ],
+  "Appearance and themes": [
+    "Appearance and themes",
+    "Appearance and themes",
+    "Appearance and themes",
+    "Appearance and themes",
+    "Appearance and themes"
+  ],
+  "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.": [
+    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
+    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
+    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
+    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.",
+    "Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms."
+  ],
+  "Interface languages": [
+    "Interface languages",
+    "Interface languages",
+    "Interface languages",
+    "Interface languages",
+    "Interface languages"
+  ],
+  "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.": [
+    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
+    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
+    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
+    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work.",
+    "Find an interface language by name or ISO code in GladTerm and see how system language detection and regional CJK settings work."
+  ],
+  "Desktop actions": [
+    "Desktop actions",
+    "Desktop actions",
+    "Desktop actions",
+    "Desktop actions",
+    "Desktop actions"
+  ],
+  "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.": [
+    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
+    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
+    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
+    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat.",
+    "Look up GladTerm action IDs for key bindings and desktop automation, including panes, sessions, the editor and Chat."
+  ],
+  "Global PTY startup": [
+    "Global PTY startup",
+    "Global PTY startup",
+    "Global PTY startup",
+    "Global PTY startup",
+    "Global PTY startup"
+  ],
+  "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.": [
+    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
+    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
+    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
+    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.",
+    "Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule."
+  ],
+  "Chat and automation": [
+    "Chat and automation",
+    "Chat and automation",
+    "Chat and automation",
+    "Chat and automation",
+    "Chat and automation"
+  ],
+  "Chat and agents": [
+    "Chat and agents",
+    "Chat and agents",
+    "Chat and agents",
+    "Chat and agents",
+    "Chat and agents"
+  ],
+  "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.": [
+    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
+    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
+    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
+    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.",
+    "Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart."
+  ],
+  "Launching other ACP agents": [
+    "Launching other ACP agents",
+    "Launching other ACP agents",
+    "Launching other ACP agents",
+    "Launching other ACP agents",
+    "Launching other ACP agents"
+  ],
+  "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.": [
+    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
+    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
+    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
+    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find.",
+    "Start an Agent Client Protocol CLI in GladTerm, configure a custom ACP launcher and check which executable the host can find."
+  ],
+  "CLI and Lua": [
+    "CLI and Lua",
+    "CLI and Lua",
+    "CLI and Lua",
+    "CLI and Lua",
+    "CLI and Lua"
+  ],
+  "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.": [
+    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
+    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
+    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
+    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.",
+    "Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts."
+  ],
+  "Automating GladTerm": [
+    "Automating GladTerm",
+    "Automating GladTerm",
+    "Automating GladTerm",
+    "Automating GladTerm",
+    "Automating GladTerm"
+  ],
+  "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.": [
+    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
+    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
+    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
+    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions.",
+    "Choose between CLI commands, window actions, Lua events and Rust plugins to automate projects, layouts and detached terminal sessions."
+  ],
+  "Remote control": [
+    "Remote control",
+    "Remote control",
+    "Remote control",
+    "Remote control",
+    "Remote control"
+  ],
+  "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.": [
+    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
+    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
+    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
+    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input.",
+    "Compare LAN pairing, a user-managed Cloudflare Tunnel and SSH. Forward a control socket, reconnect to a remote agent and hand off input."
+  ],
+  "GladTerm MCP server": [
+    "GladTerm MCP server",
+    "GladTerm MCP server",
+    "GladTerm MCP server",
+    "GladTerm MCP server",
+    "GladTerm MCP server"
+  ],
+  "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.": [
+    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
+    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
+    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
+    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window.",
+    "Connect an MCP client to inspect local GladTerm windows and optionally allow it to focus and rearrange panes in a single window."
+  ],
+  "Extensions": [
+    "Extensions",
+    "Extensions",
+    "Extensions",
+    "Extensions",
+    "Extensions"
+  ],
+  "Extension guide": [
+    "Extension guide",
+    "Extension guide",
+    "Extension guide",
+    "Extension guide",
+    "Extension guide"
+  ],
+  "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.": [
+    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
+    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
+    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
+    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use.",
+    "Choose an extension interface, install and recover plugins, build a dock view and understand which data a GladTerm extension can use."
+  ],
+  "PTY startup": [
+    "PTY startup",
+    "PTY startup",
+    "PTY startup",
+    "PTY startup",
+    "PTY startup"
+  ],
+  "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.": [
+    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
+    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
+    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
+    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs.",
+    "Trace how the host selects startup rules for a new PTY, changes launch parameters and handles errors before the program runs."
+  ],
+  "Chat adapters and hooks": [
+    "Chat adapters and hooks",
+    "Chat adapters and hooks",
+    "Chat adapters and hooks",
+    "Chat adapters and hooks",
+    "Chat adapters and hooks"
+  ],
+  "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.": [
+    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
+    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
+    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
+    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions.",
+    "Build a first adapter without a model, handle Chat hooks and connect managed Claude Code, Codex or live ACP sessions."
+  ],
+  "Extend GladTerm": [
+    "Extend GladTerm",
+    "Extend GladTerm",
+    "Extend GladTerm",
+    "Extend GladTerm",
+    "Extend GladTerm"
+  ],
+  "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.": [
+    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
+    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
+    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
+    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace.",
+    "Build a custom docked view, add a keyboard action or connect Lua hooks and Rust plugins to a GladTerm workspace."
+  ],
+  "Add GladTerm Chat to a program": [
+    "Add GladTerm Chat to a program",
+    "Add GladTerm Chat to a program",
+    "Add GladTerm Chat to a program",
+    "Add GladTerm Chat to a program",
+    "Add GladTerm Chat to a program"
+  ],
+  "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.": [
+    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
+    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
+    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
+    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view.",
+    "Write a Lua Chat adapter for a CLI with structured events and map its messages, tools and drafts into the conversation view."
+  ],
+  "Engineering notes": [
+    "Engineering notes",
+    "Engineering notes",
+    "Engineering notes",
+    "Engineering notes",
+    "Engineering notes"
+  ],
+  "Architecture": [
+    "Architecture",
+    "Architecture",
+    "Architecture",
+    "Architecture",
+    "Architecture"
+  ],
+  "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.": [
+    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
+    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
+    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
+    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.",
+    "See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change."
+  ],
+  "Check Chinese input on Linux": [
+    "Check Chinese input on Linux",
+    "Check Chinese input on Linux",
+    "Check Chinese input on Linux",
+    "Check Chinese input on Linux",
+    "Check Chinese input on Linux"
+  ],
+  "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.": [
+    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
+    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
+    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
+    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland.",
+    "Test Chinese text composition and focus changes in a local GladTerm build with Fcitx on X11 and native Wayland."
+  ],
+  "Client design": [
+    "Client design",
+    "Client design",
+    "Client design",
+    "Client design",
+    "Client design"
+  ],
+  "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.": [
+    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
+    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
+    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
+    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm.",
+    "Read the original desktop client comparison and measurements for rendering, input routing and terminal workloads in GladTerm."
+  ],
+  "Terminal engine": [
+    "Terminal engine",
+    "Terminal engine",
+    "Terminal engine",
+    "Terminal engine",
+    "Terminal engine"
+  ],
+  "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.": [
+    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
+    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
+    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
+    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need.",
+    "Compare the two terminal engines, libghostty and Alacritty: how to choose one, what differs, and how much time and memory they need."
+  ],
+  "Early prototypes": [
+    "Early prototypes",
+    "Early prototypes",
+    "Early prototypes",
+    "Early prototypes",
+    "Early prototypes"
+  ],
+  "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.": [
+    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
+    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
+    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
+    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service.",
+    "Follow the six phases of the original GladTerm prototype and the choices that shaped the Linux desktop and background service."
+  ],
+  "Rust dependency licenses": [
+    "Rust dependency licenses",
+    "Rust dependency licenses",
+    "Rust dependency licenses",
+    "Rust dependency licenses",
+    "Rust dependency licenses"
+  ],
+  "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.": [
+    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
+    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
+    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
+    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop.",
+    "Find the Rust packages used by GladTerm, their versions, source links and licensing information for the application and desktop."
+  ]
+}

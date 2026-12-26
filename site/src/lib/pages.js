@@ -1,4 +1,4 @@
-import { guides } from './guides';
+import { guides, translations } from './guides';
 import { languages, homePath, space } from './languages';
 import { translator } from './locales';
 
@@ -16,5 +16,9 @@ export const homes = Object.keys(languages).map((locale) => {
   };
 });
 export const home = homes[0];
-export const pages = [...homes, ...guides];
-export const shareId = (page) => (page.href === '/' ? 'gladterm' : page.href.slice(1, -1));
+// Pages with a text of their own. A guide without a translation points to the English page.
+export const pages = [...homes, ...guides, ...translations];
+// Translated guides share the image of the English guide.
+export const shared = [...homes, ...guides];
+export const shareId = ({ english, href }) =>
+  href === '/' ? 'gladterm' : (english?.href ?? href).slice(1, -1);

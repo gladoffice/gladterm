@@ -1,14 +1,19 @@
+import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { Marked, Renderer } from 'marked';
 import GithubSlugger from 'github-slugger';
-import { repo, url } from './links';
+import revisions from '../../../docs/i18n/sources.json';
+import { defaultLocale, homePath, languages } from './languages';
+import { repo } from './links';
+import { traditional, translator } from './locales';
 
+const root = '../../../docs/';
 const sources = import.meta.glob('../../../docs/**/*.md', {
   eager: true,
   query: '?raw',
   import: 'default',
 });
-export const sections = [
+const sections = [
   [
     'Start here',
     [
@@ -235,19 +240,76 @@ export const sections = [
     ],
   ],
 ];
-function link(id) {
-  return url('docs/' + (id === 'guide/README' ? '' : id.replace(/\/README$/, '') + '/'));
-}
+const path = (id) => 'docs/' + (id === 'guide/README' ? '' : id.replace(/\/README$/, '') + '/');
 export const guides = sections.flatMap(([group, entries]) =>
-  entries.map(([id, title, description]) => ({
-    id,
-    group,
-    title,
-    description,
-    href: link(id),
-    source: sources['../../../docs/' + id + '.md'],
-  })),
+  entries.map(([id, title, description]) => {
+    const guide = {
+      id,
+      group,
+      title,
+      description,
+      href: homePath(defaultLocale) + path(id),
+      canonical: homePath(defaultLocale) + path(id),
+      locale: defaultLocale,
+      // The language of the text, which is English in every edition without a translation.
+      lang: defaultLocale,
+      file: id + '.md',
+      source: sources[root + id + '.md'],
+    };
+    guide.english = guide;
+    return guide;
+  }),
 );
+
+// The name that Git gives to the content of a file.
+const blob = (text) =>
+  createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+
+// Code stays as it is. A split at code leaves prose, the code and its backticks in turn.
+function traditionalMarkdown(texts) {
+  const parts = texts.map((text = '') => text.split(/((?<!`)(`+)(?!`)[^]*?(?<!`)\2(?!`))/));
+  const prose = traditional(parts.map((list) => list.filter((_, i) => i % 3 === 0)));
+  return parts.map((list, n) =>
+    list.map((part, i) => [prose[n][i / 3], part, ''][i % 3]).join(''),
+  );
+}
+
+// Every language has all guides, in the same order.
+export const editions = Object.fromEntries(
+  Object.keys(languages).map((locale) => {
+    if (locale === defaultLocale) return [locale, guides];
+    const t = translator(locale);
+    const folder = (locale === 'zh-Hant' ? 'zh' : locale) + '/';
+    const files = guides.map((guide) => sources[root + 'i18n/' + folder + guide.file]);
+    const texts = locale === 'zh-Hant' ? traditionalMarkdown(files) : files;
+    return [
+      locale,
+      guides.map((english, i) => {
+        const href = homePath(locale) + path(english.id);
+        const guide = {
+          ...english,
+          group: t(english.group),
+          title: t(english.title),
+          description: t(english.description),
+          href,
+          locale,
+        };
+        if (!texts[i]) return guide;
+        return {
+          ...guide,
+          canonical: href,
+          lang: locale,
+          file: 'i18n/' + folder + english.file,
+          source: texts[i],
+          outdated: revisions[folder + english.file] !== blob(english.source),
+        };
+      }),
+    ];
+  }),
+);
+export const translations = Object.values(editions)
+  .flat()
+  .filter((guide) => guide.locale !== defaultLocale && guide.lang === guide.locale);
 
 function resolveLink(guide, href) {
   if (/^([a-z]+:|\/)/i.test(href)) return href;
@@ -255,7 +317,7 @@ function resolveLink(guide, href) {
   const file = path
     ? posix.join('docs', posix.dirname(guide.id), path)
     : 'docs/' + guide.id + '.md';
-  const target = guides.find((g) => file === 'docs/' + g.id + '.md');
+  const target = editions[guide.locale].find((g) => file === 'docs/' + g.id + '.md');
   const pathUrl = target?.href || repo + '/blob/main/' + file;
   return pathUrl + (fragment ? '#' + fragment : '');
 }
@@ -282,7 +344,11 @@ export function plain(html, gap = '') {
     .replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => entities[name]);
 }
 
+const rendered = new Map();
 export function render(guide) {
+  if (rendered.has(guide)) return rendered.get(guide);
+  // A translation has the section IDs of the English headings, so links work in every language.
+  const originals = guide.lang === defaultLocale ? null : render(guide.english).headings;
   const renderer = new Renderer();
   const slugger = new GithubSlugger();
   const headings = [];
@@ -293,10 +359,33 @@ export function render(guide) {
   renderer.heading = function ({ tokens, depth }) {
     const html = this.parser.parseInline(tokens);
     const text = plain(html);
-    const id = slugger.slug(text);
-    if (depth === 2) headings.push({ id, text });
+    const id = originals ? originals[headings.length]?.id : slugger.slug(text);
+    headings.push({ id, text, depth });
     return '<h' + depth + ' id="' + id + '">' + html + '</h' + depth + '>';
   };
   const html = new Marked({ renderer }).parse(guide.source);
-  return { html, headings };
+  rendered.set(guide, { html, headings });
+  return rendered.get(guide);
 }
+
+const show = (heading) =>
+  heading ? '“' + '#'.repeat(heading.depth) + ' ' + heading.text + '”' : 'missing';
+const problems = Object.keys(sources)
+  .filter((name) => name.startsWith(root + 'i18n/'))
+  .filter((name) => !sources[root + name.match(/\/i18n\/(?:fr|es|zh|ja|ko)\/(.+)/)?.[1]])
+  .map((name) => name.slice('../../../'.length) + ' has no English original');
+for (const guide of translations) {
+  if (guide.locale === 'zh-Hant') continue;
+  const { headings } = render(guide);
+  const expected = render(guide.english).headings;
+  for (let i = 0; i < Math.max(headings.length, expected.length); i++) {
+    if (headings[i]?.depth === expected[i]?.depth) continue;
+    problems.push(
+      `docs/${guide.file}: heading ${i + 1} is ${show(headings[i])}, in English it is ${show(expected[i])}`,
+    );
+    break;
+  }
+}
+if (problems.length) throw new Error('Check the translated guides:\n' + problems.join('\n'));
+const outdated = new Set(translations.filter((g) => g.outdated).map((g) => 'docs/' + g.file));
+if (outdated.size) console.warn('Outdated translations:\n' + [...outdated].join('\n'));

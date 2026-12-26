@@ -51,7 +51,7 @@ import DemoSession from './DemoSession.astro';
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
 import TerminalMessage from './TerminalMessage.astro';
-import { url } from '../lib/links';
+import { homePath } from '../lib/languages';
 import { added, conversation } from '../lib/conversation';
 import { translator } from '../lib/locales';
 import '../styles/demo.css';
@@ -268,7 +268,7 @@ const previews = [
           icon={Wrench}
           size={19}
           id="demo-tools"
-          data-guide={url('docs/guide/terminal/')}
+          data-guide={homePath(locale) + 'docs/guide/terminal/'}
         />
         <Button
           label={`${messages.unread} (1)`}
@@ -684,7 +684,7 @@ const previews = [
       {demos.map(({ mode, hint, guide, link }) => (
         <div class="details" data-details={mode} hidden={mode !== 'chat'}>
           <p>{t(hint)}</p>
-          <a class="btn" href={url('docs/' + guide)}>
+          <a class="btn" href={homePath(locale) + 'docs/' + guide}>
             <Icon icon={BookOpen} size={19} /> {t(link)}
           </a>
         </div>

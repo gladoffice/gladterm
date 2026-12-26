@@ -19,15 +19,33 @@ After installing the site dependencies, run `node scripts/logo-kit.mjs` from the
 
 ## Translate the homepage
 
-The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh/`, `/zh-Hant/`, `/ja/` and `/ko/`. The book icon in the header and the Documentation link below the version both open the English guides.
+The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh/`, `/zh-Hant/`, `/ja/` and `/ko/`. The book icon in the header and the Documentation link below the version both open the guides of the same language.
 
 Use Sol for bulk translations. The catalogs in `src/i18n/` map English text to French, Spanish, Simplified Chinese, Japanese and Korean, in that order. Keep placeholders unchanged. The build generates Traditional Chinese from Simplified Chinese with OpenCC’s `s2twp.json` Taiwan phrase dictionary. Each locale has its own HTML, Markdown and social preview image.
 
+## Translate the guides
+
+A translation of `docs/guide/workspace.md` is `docs/i18n/<fr|es|zh|ja|ko>/guide/workspace.md`. Keep the headings in the same order and level, the code blocks and all link targets exactly as in the English file. The build then does the rest:
+
+- Sections get the IDs of the English headings by position. The build fails and lists the files when the number or levels of headings differ or a file has no English original. After changing the headings of an English guide, update its translations or delete them to show the English text.
+- Relative links lead to the guide in the language of the reader.
+- Traditional Chinese comes from Simplified Chinese through OpenCC, except for code.
+- A guide without a translation shows the English text with a note. Its canonical address is the English page, and the sitemap omits it.
+- Titles, summaries and labels around the text are in `src/i18n/docs.json`.
+
+[sources.json](../docs/i18n/sources.json) records the Git blob of the English file behind each translation. After adding or updating translations, record the commit that the translator worked from:
+
+```sh
+python3 scripts/translated_docs.py COMMIT docs/i18n/zh/guide/*.md
+```
+
+Run it in the repository root. When the English file has changed since then or the record is missing, the page shows a hint with a link to the English page and the build lists the file. To see what changed, run `git diff BLOB HEAD:docs/guide/workspace.md` with the recorded value.
+
 ## Publish a guide
 
-Add the English Markdown file under `docs/` at the repository root. Add its source ID without the extension, a short page title and a one-sentence summary to the appropriate section in [guides.js](src/lib/guides.js). Use relative Markdown links between guides. The build generates the sidebar, search index, HTML, Markdown, social preview, sitemap and AI reference files from that entry.
+Add the English Markdown file under `docs/` at the repository root. Add its source ID without the extension, a short page title and a one-sentence summary to the appropriate section in [guides.js](src/lib/guides.js). Add the title and summary to `src/i18n/docs.json` too. Use relative Markdown links between guides. The build generates the sidebar, search index, HTML, Markdown, social preview, sitemap and AI reference files from that entry.
 
-A guide published at `/docs/theme/` has a text version at `/docs/theme/index.md` and a sharing image at `/share/docs/theme.png`. Only the canonical HTML pages belong in the sitemap. The homepage uses `/share/gladterm.png`. The images use the bundled Geist fonts and a transparent render of the homepage robot in `src/assets/robot.webp`. This image is also the homepage poster. Update it when changing the model in `src/lib/robot.js`.
+A guide published at `/docs/theme/` has a text version at `/docs/theme/index.md` and a sharing image at `/share/docs/theme.png`. Translations use the image of the English guide. Only the canonical HTML pages belong in the sitemap. The homepage uses `/share/gladterm.png`. The images use the bundled Geist fonts and a transparent render of the homepage robot in `src/assets/robot.webp`. This image is also the homepage poster. Update it when changing the model in `src/lib/robot.js`.
 
 The homepage loads Three.js on the first tap or mouse or pen movement over the intro or demo while the robot is visible. After turning toward a tap, the robot holds its pose for 1.2 seconds before returning to rest. Scrolling alone leaves the poster in place. Closing the demo tilts the robot back and shows a blue sleeping face. The robot ignores pointer movement until the demo reopens. Visitors who prefer reduced motion, have no WebGL or close the demo before the 3D renderer starts see a static rendering of the same pose. The sleeping poster loads only when needed. Astro generates responsive images and packs the main desktop fonts as WOFF2 in `.astro/webfonts/`. The generated files stay out of version control. Only content-hashed assets under `/_astro/` receive a year of immutable caching.
 

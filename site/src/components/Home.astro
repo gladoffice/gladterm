@@ -8,7 +8,8 @@ import Workshop from './Workshop.astro';
 import Downloads from './Downloads.astro';
 import linux from '../assets/linux.svg?raw';
 import { Download, Terminal } from 'lucide';
-import { url, release, version, phase } from '../lib/links';
+import { homePath } from '../lib/languages';
+import { release, version, phase } from '../lib/links';
 import { translator } from '../lib/locales';
 const { page: home } = Astro.props;
 const { locale } = home;
@@ -56,7 +57,7 @@ import '../styles/landing.css';
       </div>
       <div class="release-info">
         <a class="version" href={release}>v{version} ({t(phase)})</a>
-        <a href={url('docs/')}>{t('Documentation')}</a>
+        <a href={homePath(locale) + 'docs/'}>{t('Documentation')}</a>
       </div>
     </div>
   </section>

@@ -1,13 +1,11 @@
-import { guides, sections } from '../lib/guides';
+import { guides } from '../lib/guides';
 import { overview } from '../lib/overview';
 
 export function GET({ site }) {
-  const groups = sections.map(([group]) => {
-    const links = guides
-      .filter((g) => g.group === group)
-      .map(
-        (g) => '- [' + g.title + '](' + new URL(g.href + 'index.md', site) + '): ' + g.description,
-      );
+  const groups = Array.from(Map.groupBy(guides, (g) => g.group), ([group, list]) => {
+    const links = list.map(
+      (g) => '- [' + g.title + '](' + new URL(g.href + 'index.md', site) + '): ' + g.description,
+    );
     const note =
       group === 'Engineering notes'
         ? 'The architecture guide describes the current code. The client, engine and prototype reports describe earlier experiments. Use the user guide and preview notes for current behavior.\n\n'

@@ -1,8 +1,8 @@
 import { card } from '../../lib/artwork';
-import { pages, shareId } from '../../lib/pages';
+import { shared, shareId } from '../../lib/pages';
 
 export function getStaticPaths() {
-  return pages.map((page) => ({
+  return shared.map((page) => ({
     params: { id: shareId(page) },
     props: { page },
   }));

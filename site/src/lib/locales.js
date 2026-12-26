@@ -19,19 +19,20 @@ for (const catalog of Object.values(catalogs)) {
     rows.set(source, translations);
   }
 }
-// Use the Taiwan software term for “customize” before OpenCC converts the text.
-const simplified = Array.from(rows.values(), (row) =>
-  row[columns.indexOf('zh')].replaceAll('定制', '自订'),
-);
-const traditional = JSON.parse(
-  execFileSync('opencc', ['-c', 's2twp.json'], {
-    input: JSON.stringify(simplified),
-    encoding: 'utf8',
-  }),
-);
+// Convert all strings in a list. Use the Taiwan software term for “customize” before OpenCC.
+export const traditional = (simplified) =>
+  JSON.parse(
+    execFileSync('opencc', ['-c', 's2twp.json'], {
+      input: JSON.stringify(simplified).replaceAll('定制', '自订'),
+      encoding: 'utf8',
+      maxBuffer: Infinity,
+    }),
+  );
+const column = columns.indexOf('zh');
+const converted = traditional(Array.from(rows.values(), (row) => row[column]));
 columns.push('zh-Hant');
 let index = 0;
-for (const [key, row] of rows) rows.set(key, [...row, traditional[index++]]);
+for (const [key, row] of rows) rows.set(key, [...row, converted[index++]]);
 
 export function translator(locale = defaultLocale) {
   const column = columns.indexOf(locale);

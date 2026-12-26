@@ -1033,3 +1033,45 @@ fn hidden_directions_show_in_a_diff_and_copy_as_they_are() {
     let file = patch.files[0].path_in_project.as_deref();
     assert_eq!(file, Some(root.join(name).as_path()));
 }
+
+#[test]
+fn an_office_document_shows_its_pages_and_rich_text_opens_as_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let odt = dir.path().join("a.bin");
+    let mut document = office::tests::text_document("Pictures/none.png");
+    document.rewind().unwrap();
+    std::io::copy(&mut document, &mut fs::File::create(&odt).unwrap()).unwrap();
+    let rtf = dir.path().join("a.rtf");
+    fs::write(&rtf, r"{\rtf1 One\page Two}").unwrap();
+    let load = |path: &Path, view| load_view(dir.path(), Some(path), view).unwrap();
+    if !office::installed() {
+        // Nothing hints at a program that is missing.
+        let description = load(&odt, View::Code).inspection;
+        let mime = "application/vnd.oasis.opendocument.text";
+        assert!(matches!(description, Some(Inspection::Description(text)) if text == mime));
+        assert!(load(&rtf, View::Code).inspection.is_none());
+        return;
+    }
+    let text = load(&rtf, View::Code);
+    let choice = text.inspection.unwrap();
+    assert!(choice.mode().is_some() && !choice.first());
+    assert!(text.source.unwrap().text.is_some());
+    if Command::new("pdfinfo").output().is_err() {
+        return;
+    }
+    assert!(load(&odt, View::Code).inspection.unwrap().first());
+    let second = load(&rtf, View::Pdf(2));
+    assert!(second.source.unwrap().text.is_some());
+    let pages = second.inspection.unwrap();
+    assert!(
+        matches!(
+            pages,
+            Inspection::Media {
+                page: 2,
+                total: 2,
+                ..
+            }
+        ),
+        "{pages:?}"
+    );
+}

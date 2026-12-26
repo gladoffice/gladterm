@@ -497,9 +497,15 @@ impl Views {
         } else {
             self.root.clone()
         };
+        // The next page comes from the same PDF file.
+        let converted = match self.page.as_ref() {
+            Some(Load::Ready(page)) => page.inspection().and_then(|i| i.converted()),
+            _ => None,
+        };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
         let job = cx.background_spawn(async move {
+            let _converted = converted;
             process::cancelable(canceled, || {
                 let doc = data::load_view(&root, file.as_deref(), view)?;
                 let widest = widest_row(&doc.rows);
@@ -515,8 +521,9 @@ impl Views {
                     Ok((mut doc, widest)) => {
                         if kind == Kind::Editor {
                             // Loading a Markdown file again keeps the chosen mode.
-                            views.show_preview = auto && views.show_preview && views.markdown_file()
-                                || auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
+                            let first = doc.inspection.as_ref().is_some_and(|i| i.first());
+                            let kept = views.show_preview && views.markdown_file();
+                            views.show_preview = auto && (kept || first);
                         }
                         if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection
                             && !turned
@@ -542,6 +549,16 @@ impl Views {
             });
         });
         self.page = Some(Load::Pending { _task: task });
+    }
+
+    /// Convert a text for which the preview was chosen.
+    fn convert_shown(&mut self, cx: &mut Context<Self>) {
+        if self.show_preview
+            && let Some(Load::Ready(page)) = &self.page
+            && matches!(page.inspection(), Some(inspection::Inspection::Convertible))
+        {
+            self.load_page(View::Pdf(1), cx);
+        }
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -768,6 +785,7 @@ impl Views {
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let kind = self.kind;
         self.sync_markdown(cx);
+        self.convert_shown(cx);
         self.follow_sound(cx);
         self.find_place(cx);
         self.translate_draft(cx);

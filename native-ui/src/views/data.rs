@@ -14,6 +14,7 @@ use crate::{
     platform::{
         archive::Kind,
         files::{self, Inspect, Metadata, MetadataExt},
+        office,
     },
 };
 use crop::{Rope, RopeBuilder};
@@ -407,7 +408,10 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     (&mut f).take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
     let raster = image::is_raster(&bytes);
     let mime = inspection::mime(&bytes);
-    let media = raster || mime.is_some_and(|m| media::supports(m) || Kind::supports(m));
+    let office = mime.and_then(|mime| office::document(&f, mime));
+    let media = raster
+        || office.is_some_and(|mime| mime != office::RTF)
+        || mime.is_some_and(|m| media::supports(m) || Kind::supports(m));
     let truncated = bytes.len() > BYTES;
     let page = if let View::Pdf(page) = kind { page } else { 1 };
     let decoded = if let View::Encoded(encoding) = kind {
@@ -461,8 +465,14 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
                     encoding,
                     chosen: matches!(kind, View::Encoded(_)),
                 };
+                let inspection = match office {
+                    Some(mime) if matches!(kind, View::Pdf(_)) => {
+                        Some(Inspection::office(&f, mime, page))
+                    }
+                    _ => inspection(&source),
+                };
                 return Ok(Document {
-                    inspection: inspection(&source),
+                    inspection,
                     source: Some(source),
                     ..Default::default()
                 });
@@ -472,6 +482,8 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     let inspection = if raster {
         f.rewind()?;
         Inspection::Image(image::load(f))
+    } else if let Some(mime) = office {
+        Inspection::office(&f, mime, page)
     } else {
         Inspection::binary(&f, mime, page)
     };
@@ -601,12 +613,22 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
     }
     match &source.text {
         Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
-            Some(image::from_svg(text))
+            Some(Inspection::Image(image::from_svg(text)))
         }
-        None if image::is_raster(&source.bytes) => Some(image::from_bytes(&source.bytes)),
+        Some(text)
+            if text
+                .chunks()
+                .next()
+                .is_some_and(|start| start.starts_with(r"{\rtf"))
+                && office::installed() =>
+        {
+            Some(Inspection::Convertible)
+        }
+        None if image::is_raster(&source.bytes) => {
+            Some(Inspection::Image(image::from_bytes(&source.bytes)))
+        }
         _ => None,
     }
-    .map(Inspection::Image)
 }
 
 impl Source {

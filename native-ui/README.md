@@ -29,7 +29,7 @@ These features are missing or differ:
 - Scroll select has no source of pictures and there is no primary selection. Menus leave both out.
 - Files cannot open SFTP folders mounted by GVfs. Mount an SSH file system instead.
 - The system hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
-- Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew. The memory limit of these tools is checked at intervals.
+- Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew. Office documents need LibreOffice in Applications. The memory limit of these tools is checked at intervals.
 - File systems without persistent file IDs, such as exFAT, check the real path of an opened folder again before each use.
 
 ### Windows

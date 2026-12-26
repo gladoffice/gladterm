@@ -166,7 +166,8 @@ document.addEventListener('pointerdown', (e) => {
 });
 
 function showPane(name) {
-  if (name !== 'running') $('.' + name).hidden = false;
+  if (name === 'running') filesOnly(false);
+  else $('.' + name).hidden = false;
   state.pane = name;
   for (const button of all('button[data-pane]')) press(button, button.dataset.pane === name);
 }
@@ -266,11 +267,22 @@ const panes = $('.panes');
 const handles = all('[data-resize]');
 // The layout of the demo about panes has Editor above the session.
 const above = (name) => name === 'editor' && panes.classList.contains('stacked');
+const property = (name) =>
+  above(name) ? '--above' : panes.classList.contains('files-only') ? '--wide' : '--' + name;
+let usualView = 'list';
+// The demo about files leaves out the session until something asks for it.
+function filesOnly(on) {
+  if (panes.classList.contains('files-only') === on) return;
+  if (on) usualView = editor.view();
+  panes.classList.toggle('files-only', on);
+  editor.show(on ? 'detail' : usualView);
+  announceSizes();
+}
 function announceSizes() {
   const style = getComputedStyle(screen);
   for (const handle of handles) {
     const across = above(handle.dataset.resize);
-    const size = parseFloat(style.getPropertyValue(across ? '--above' : '--' + handle.dataset.resize));
+    const size = parseFloat(style.getPropertyValue(property(handle.dataset.resize)));
     handle.setAttribute('aria-valuenow', Math.round(size));
     handle.setAttribute('aria-orientation', across ? 'horizontal' : 'vertical');
   }
@@ -283,10 +295,10 @@ function resize(name, size) {
   }
   const total = panes.clientWidth;
   const other = name === 'files' ? $('.editor') : $('.files');
-  const stacked = panes.classList.contains('stacked');
-  const limit = total - (stacked ? 0 : other.offsetWidth) - 300;
+  const beside = !panes.matches('.stacked, .files-only');
+  const limit = total - (beside ? other.offsetWidth : 0) - 300;
   screen.style.setProperty(
-    '--' + name,
+    property(name),
     (Math.max(145, Math.min(size, limit)) / total) * 100 + '%',
   );
   announceSizes();
@@ -434,6 +446,7 @@ function showDemo(key) {
   announceSizes();
   mode(key === 'chat' || key === 'files' ? 'chat' : 'terminal');
   if (key === 'files') editor.openAt('src/city.rs', 1);
+  filesOnly(key === 'files');
   if (narrow.matches && tools) showPane('files');
   highlight(key);
   screen.scrollIntoView({ block: 'nearest' });
@@ -443,7 +456,7 @@ for (const b of all('[data-show]')) b.onclick = () => showDemo(b.dataset.show);
 function restoreLayout() {
   picker.hidden = true;
   if (screen.classList.contains('maximized')) maximize();
-  for (const prop of ['--files', '--editor', '--above', '--zoom']) screen.style.removeProperty(prop);
+  for (const prop of ['--files', '--editor', '--above', '--wide', '--zoom']) screen.style.removeProperty(prop);
   panes.classList.remove('reverse');
   press($('[data-pin="files"]'), true);
   press($('[data-pin="editor"]'), true);

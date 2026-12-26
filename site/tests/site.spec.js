@@ -301,13 +301,51 @@ test('put Editor above the session for the card about layouts only', async ({ pa
   await demo.getByLabel('Move session pane').press('Enter');
   await demo.locator('.files [data-hide]').click();
   expect((await box('.editor')).width).toBeGreaterThan(editor.width);
-  for (const name of [/Files and Editor/, /TUI/]) {
-    await card(/Flexible layout/).click();
-    await card(name).click();
-    [editor, session] = await Promise.all(['.editor', '.running'].map(box));
-    expect(session.x).toBeGreaterThan(editor.x);
-    expect(session.y).toBeCloseTo(editor.y, 0);
-  }
+  await card(/Flexible layout/).click();
+  await card(/TUI/).click();
+  [editor, session] = await Promise.all(['.editor', '.running'].map(box));
+  expect(session.x).toBeGreaterThan(editor.x);
+  expect(session.y).toBeCloseTo(editor.y, 0);
+});
+
+test('show only Files and Editor with every view of the files', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.locator('#tour');
+  const card = (name) => demo.getByRole('button', { name });
+  const session = demo.locator('.running');
+  const view = async (name) => {
+    await demo.locator('#files-view').click();
+    await demo.locator('.popup').getByText(name).click();
+  };
+  await card(/Files and Editor/).click();
+  await expect(session).toBeHidden();
+  await expect(demo.getByLabel('Demo editor')).toHaveValue(/pub struct City/);
+  const file = demo.locator('.tree [data-path="src/city.rs"]');
+  await expect(demo.locator('.columns')).toHaveText(/Name\s*Size\s*Modified/);
+  await expect(file).toHaveAttribute('data-size', '232 B');
+  await expect(demo.locator('.tree [data-path=".github"]')).toHaveAttribute('data-size', '1 item');
+
+  await view('Icon view');
+  await expect(file).toBeHidden();
+  await demo.locator('.tree [data-path="src"]').click();
+  await expect(file).toBeVisible();
+  await demo.getByLabel('Parent folder').click();
+  await expect(file).toBeHidden();
+  await view('Detail view');
+  await expect(demo.locator('.columns')).toBeVisible();
+
+  // Anything about the session brings it back, with the usual view.
+  await demo.getByLabel('Terminal mode').click();
+  await expect(session).toBeVisible();
+  await expect(demo.locator('.columns')).toBeHidden();
+  await card(/Files and Editor/).click();
+  await expect(session).toBeHidden();
+  await card(/Flexible layout/).click();
+  await expect(session).toBeVisible();
+  await expect(demo.locator('.columns')).toBeHidden();
+  await card(/Files and Editor/).click();
+  await demo.locator('.files [data-hide]').click();
+  await expect(session).toBeVisible();
 });
 
 test('restore the original demo layout without losing edits or session drafts', async ({

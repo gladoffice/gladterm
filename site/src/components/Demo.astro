@@ -39,6 +39,8 @@ import {
   Wrench,
   Check,
   ListTree,
+  LayoutGrid,
+  TableProperties,
   MessageSquareWarning,
   MoveHorizontal,
   BookOpen,
@@ -109,7 +111,11 @@ const messages = {
   openBash: t('Open Bash'),
   chatWithClaude: t('Chat with Claude Code'),
   view: t('View'),
+  iconView: t('Icon view'),
   listView: t('List view'),
+  detailView: t('Detail view'),
+  item: t('1 item'),
+  items: t('{number} items'),
   filterNames: t('Filter names'),
   showHidden: t('Show hidden files'),
   recentEditor: t('Most recent editor'),
@@ -406,7 +412,9 @@ const previews = [
               <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
               <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
               <Button class="dropdown" label={messages.view} id="files-view">
+                <Icon icon={LayoutGrid} size={16} />
                 <Icon icon={ListTree} size={16} />
+                <Icon icon={TableProperties} size={16} />
                 <Icon icon={ChevronDown} size={13} />
               </Button>
               <Button class="dropdown" label={t('Choose which editor opens files')} id="files-editor">

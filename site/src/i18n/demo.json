@@ -1,4 +1,46 @@
 {
+  "1 item": [
+    "1 élément",
+    "1 elemento",
+    "1项",
+    "1項目",
+    "항목 1개"
+  ],
+  "Icon view": [
+    "Vue en icônes",
+    "Vista de iconos",
+    "图标视图",
+    "アイコン表示",
+    "아이콘 보기"
+  ],
+  "Detail view": [
+    "Vue détaillée",
+    "Vista de detalles",
+    "详细视图",
+    "詳細表示",
+    "자세히 보기"
+  ],
+  "{number} items": [
+    "{number} éléments",
+    "{number} elementos",
+    "{number}项",
+    "{number}項目",
+    "항목 {number}개"
+  ],
+  "Name": [
+    "Nom",
+    "Nombre",
+    "名称",
+    "名前",
+    "이름"
+  ],
+  "Modified": [
+    "Modifié",
+    "Modificado",
+    "修改时间",
+    "更新日時",
+    "수정한 날짜"
+  ],
   "Guide for Chat": [
     "Guide for Chat",
     "Guide for Chat",
@@ -806,19 +848,31 @@
     "Allow or decline the edit, then switch to Terminal. Both views show the same session."
   ],
   "Menu": ["Menu", "Menu", "Menu", "Menu", "Menu"],
-  "Size": ["Size", "Size", "Size", "Size", "Size"],
+  "Size": [
+    "Taille",
+    "Tamaño",
+    "大小",
+    "サイズ",
+    "크기"
+  ],
   "View": ["View", "View", "View", "View", "View"],
   "Folder": ["Folder", "Folder", "Folder", "Folder", "Folder"],
   "Lines": ["Lines", "Lines", "Lines", "Lines", "Lines"],
   "Properties": ["Properties", "Properties", "Properties", "Properties", "Properties"],
-  "List view": ["List view", "List view", "List view", "List view", "List view"],
+  "List view": [
+    "Vue en liste",
+    "Vista de lista",
+    "列表视图",
+    "リスト表示",
+    "목록 보기"
+  ],
   "Filter names": ["Filter names", "Filter names", "Filter names", "Filter names", "Filter names"],
   "Show hidden files": [
-    "Show hidden files",
-    "Show hidden files",
-    "Show hidden files",
-    "Show hidden files",
-    "Show hidden files"
+    "Afficher les fichiers cachés",
+    "Mostrar archivos ocultos",
+    "显示隐藏文件",
+    "隠しファイルを表示",
+    "숨김 파일 표시"
   ],
   "Most recent editor": [
     "Most recent editor",

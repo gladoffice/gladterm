@@ -40,6 +40,8 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   let current = $('.tree [aria-current]'),
     selected = current;
   let hiddenFiles = true;
+  // One of icon, list and detail, as in the app.
+  let view = 'list';
   let root = '',
     position = 0;
   const visited = [''];
@@ -49,14 +51,23 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     selected = row;
     row.setAttribute('aria-current', 'true');
     const folder = isFolder(row);
+    measure(row);
     $('#permissions').textContent = folder
       ? 'drwxr-xr-x  0755'
       : path(row).endsWith('.sh')
         ? '-rwxr-xr-x  0755'
         : '-rw-r--r--  0644';
-    const size = folder ? 0 : new TextEncoder().encode(text(row)).length;
-    $('#file-size').textContent = folder
-      ? ''
+    $('#file-size').textContent = folder ? '' : row.dataset.size;
+  }
+  // The size of a folder is the number of its entries.
+  function measure(row) {
+    const size = isFolder(row)
+      ? rows().filter((other) => parent(path(other)) === path(row)).length
+      : new TextEncoder().encode(text(row)).length;
+    row.dataset.size = isFolder(row)
+      ? size === 1
+        ? messages.item
+        : messages.items.replace('{number}', String(size))
       : size >= 1024
         ? (size / 1024).toFixed(1) + ' KiB'
         : size + ' B';
@@ -68,21 +79,28 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       row.hidden =
         (root && !key.startsWith(root + '/')) ||
         (!hiddenFiles && /(^|\/)\./.test(key)) ||
-        covered.some((p) => key.startsWith(p + '/'));
+        (view === 'icon' ? parent(key) !== root : covered.some((p) => key.startsWith(p + '/')));
       if (row.hidden) continue;
+      measure(row);
       row.style.paddingLeft =
         5 + 14 * (key.split('/').length - (root ? root.split('/').length : 0) - 1) + 'px';
       if (row.getAttribute('aria-expanded') === 'false') covered.push(key);
     }
     for (const field of all('.address[data-folder]'))
       field.textContent = '~/atlas' + (root ? '/' + root : '');
-    $('#collapse').disabled = !folders().some(
+    $('#collapse').disabled = view === 'icon' || !folders().some(
       (row) => !row.hidden && row.getAttribute('aria-expanded') === 'true',
     );
     $('#tree-back').disabled = position === 0;
     $('#tree-forward').disabled = position === visited.length - 1;
     $('#tree-up').disabled = !root;
     if (selected.hidden) info(rows().find((row) => !row.hidden));
+  }
+  function show(next) {
+    view = $('.explorer').dataset.view = next;
+    tree.scrollTop = tree.scrollLeft = 0;
+    render();
+    reveal(selected);
   }
   function navigate(folder, record = true) {
     if (record && root !== folder) visited.splice(++position, Infinity, folder);
@@ -133,6 +151,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
           () => {
             const row = $('#new-file').content.firstElementChild.cloneNode(true);
             row.dataset.path = row.title = key;
+            row.dataset.modified = new Date().toLocaleString('sv').slice(0, 16);
             row.append(value);
             if (root) node(root).after(row);
             else tree.append(row);
@@ -191,7 +210,11 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   );
   click('files-view', (e) =>
     popup(e.currentTarget, null, [
-      [messages.listView, true, () => {}],
+      ...['icon', 'list', 'detail'].map((name) => [
+        messages[name + 'View'],
+        view === name,
+        () => show(name),
+      ]),
       null,
       [messages.filterNames, 'Ctrl+F', () => choose(messages.findProjectFile, results())],
       [
@@ -209,7 +232,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   );
   click('editor-menu', (e) =>
     popup(e.currentTarget, null, [
-      [messages.showInFiles, '', () => reveal(current)],
+      [messages.showInFiles, '', () => (reveal(current), sidebar('files'))],
       null,
       [messages.properties, '', () => properties(current)],
     ]),
@@ -253,12 +276,13 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   }
   // Show a row in the tree with the folders around it open.
   function reveal(row) {
-    if (root && !path(row).startsWith(root + '/')) navigate('');
+    const folder = parent(path(row));
+    if (view === 'icon' && root !== folder) navigate(folder);
+    else if (root && !path(row).startsWith(root + '/')) navigate('');
     for (const dir of folders())
       if (path(row).startsWith(path(dir) + '/')) dir.setAttribute('aria-expanded', 'true');
     info(row);
     render();
-    sidebar('files');
     if (
       row.offsetTop < tree.scrollTop ||
       row.offsetTop + row.offsetHeight > tree.scrollTop + tree.clientHeight
@@ -268,6 +292,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   function open(row) {
     current = row;
     reveal(row);
+    sidebar('files');
     showPane('editor');
     display();
   }
@@ -276,6 +301,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
     if (!row) return;
     if (!isFolder(row)) return open(row);
     info(row);
+    if (view === 'icon') return navigate(path(row));
     row.setAttribute('aria-expanded', String(row.getAttribute('aria-expanded') !== 'true'));
     render();
   };
@@ -353,6 +379,8 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   display();
   return {
     results,
+    show,
+    view: () => view,
     openAt: (key, number) => {
       open(node(key));
       goTo(Math.min(number, lines.childElementCount));

@@ -36,6 +36,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Outcome | The app's tests fixed in `dd3f7e15` and the commit that completes this entry. The website's fixed in `9175dab3` and `5a088285` |
 | Later | Claude Sonnet 5.6 read the permission request and the status line of the demo (`cf679aa7..794fb313`) and tried all seven languages at three widths. 1 P3, a squeezed French title, fixed in `af74aa9e` together with a missing test of a translated request |
 | Later | Claude Sonnet 5.6 also read `80fd3bb8`, `40352a64`, `40d99221` and `079d1baf`: checks on Windows and macOS and new click positions in window tests. 3 optional P3 about the Windows window test, left as they are |
+| Later | Claude Sonnet 5.6 read `81f49657` and `eb25a1ea`: guides without the Daily profile, a smaller enum and the xz test. 2 P3, a redirect without its final slash and one Japanese sentence, fixed in the commit that adds this line |
 | Translations | `3103f662`: 32 guides and 170 website texts in five languages by GPT-6.2 Astra, each file read by a second worker. The coordinating model checked the structure with a script and looked at samples, mostly in Chinese |
 
 ### 2026-12-26 · Line of facts below the viewers

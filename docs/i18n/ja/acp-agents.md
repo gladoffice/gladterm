@@ -42,7 +42,7 @@ OpenCode、Claude Agent、Codexには[組み込みのコマンド](agents.md#two
 
 以下は2026年12月16日時点の[ACPレジストリ](https://github.com/agentclientprotocol/registry)と[配布用メタデータ](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)に基づく候補一覧です。コミュニティ製ブリッジや旧IDも含みます。掲載されているだけで互換性、提供元の推奨、ロゴの再配布権が保証されるわけではありません。
 
-識別のため、エージェント名からレジストリの画像にリンクしています。[レジストリは単色のアイコンを要求します](https://github.com/agentclientprotocol/registry/blob/main/CONTRIBUTING.md)。どのビルドでも、新規メニュー、タブ、チャットのいずれでも、用意されている場合は同じ[同梱のカラーロゴ](../NOTICE.md#product-names-trademarks-and-fair-use)を使います。一部は製品系列のロゴを使います。たとえばKimi CodeはKimi、Cortex CodeはSnowflake、DeepAgentsはLangChainのロゴです。表にはLinux x86-64の実行ファイル名があればそれを、なければパッケージ名を記載しました。パッケージの場合、インストールされるコマンドはそのドキュメントで確認してください。パッケージ名やレジストリIDがコマンド名とは限りません。引数を使う前に手元のバージョンのヘルプを確認し、引数のない項目では区切りも省いてください。GladTermが接続するのは、標準入出力経由で動作するACP v1サーバーです。モデル、使用量、タスクのデータはサーバーから提供されない場合があります。
+識別のため、エージェント名からレジストリの画像にリンクしています。[レジストリは単色のアイコンを要求します](https://github.com/agentclientprotocol/registry/blob/main/CONTRIBUTING.md)。どのビルドでも、新規メニュー、タブ、チャットでは、用意されている場合は同じ[同梱のカラーロゴ](../NOTICE.md#product-names-trademarks-and-fair-use)を使います。一部は製品系列のロゴを使います。たとえばKimi CodeはKimi、Cortex CodeはSnowflake、DeepAgentsはLangChainのロゴです。表にはLinux x86-64の実行ファイル名があればそれを、なければパッケージ名を記載しました。パッケージの場合、インストールされるコマンドはそのドキュメントで確認してください。パッケージ名やレジストリIDがコマンド名とは限りません。引数を使う前に手元のバージョンのヘルプを確認し、引数のない項目では区切りも省いてください。GladTermが接続するのは、標準入出力経由で動作するACP v1サーバーです。モデル、使用量、タスクのデータはサーバーから提供されない場合があります。
 
 | エージェント | レジストリID | 実行ファイルまたはパッケージ | 引数 |
 |---|---|---|---|

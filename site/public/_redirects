@@ -1,2 +1,4 @@
+/docs/daily /docs/linux-release/ 301
 /docs/daily/ /docs/linux-release/ 301
+/:lang/docs/daily /:lang/docs/linux-release/ 301
 /:lang/docs/daily/ /:lang/docs/linux-release/ 301

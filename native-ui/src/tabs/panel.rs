@@ -1556,6 +1556,7 @@ impl Tabs {
                                     .on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx))),
                             )
                         })
+                        .child(div().flex_1())
                         .when_some(self.access_target(route,list,cx), |row, current| {
                             let id = current.view.id;
                             let (action, hint, icon) = if current.view.watching() {

@@ -1146,7 +1146,10 @@ impl SearchWindow {
                     }
                     if hit.directory {
                         let views = tabs.files_at_path(tabs.builtin(Kind::Files), w, cx);
-                        views.update(cx, |v, cx| v.navigate(hit.path, cx));
+                        views.update(cx, |v, cx| {
+                            v.pin_directory(cx);
+                            v.navigate(hit.path, cx);
+                        });
                     } else {
                         let views = tabs.ensure_views(Kind::Editor, w, cx);
                         views.update(cx, |v, cx| {

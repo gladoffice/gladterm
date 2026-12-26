@@ -28,19 +28,6 @@ pub(super) enum Subscription {
     },
 }
 
-impl super::Pane {
-    /// Files leaves for a window without its terminals and stays with the last.
-    pub(in crate::tabs) fn keep_session(&self, cx: &mut gpui::App) {
-        if let Some(Subscription::Terminal { source, .. }) = &self.following {
-            self.view.update(cx, |v, _| {
-                if v.follow == Follow::Active {
-                    v.follow = source.clone();
-                }
-            });
-        }
-    }
-}
-
 impl Tabs {
     // A folder command can only target a visible, previously focused shell.
     pub(in crate::tabs) fn file_terminal(&self) -> Option<&(u64, Entity<crate::Client>)> {
@@ -246,19 +233,30 @@ impl Tabs {
             pane.following = Some(sub);
             return;
         }
-        if source == Follow::Active {
+        let source = if source == Follow::Active {
             // A tab without a local terminal stays with the last one. Only who
             // has just chosen this hears that there is none.
             if *mode == Follow::Auto {
                 pane.following = None;
-            } else if asked {
+                return;
+            }
+            if asked {
+                pane.last_followed = None;
                 views.update(cx, |v, cx| {
                     let error = tr("Choose a local terminal to follow.");
                     v.follow_directory(Err(error.into()), cx);
                 });
             }
-            return;
-        }
+            match pane.last_followed.clone() {
+                Some(last) => last,
+                None => return,
+            }
+        } else {
+            if *mode == Follow::Active {
+                pane.last_followed = Some(source.clone());
+            }
+            source
+        };
         if matches!(&pane.following, Some(Subscription::Terminal { source: watched, .. }) if *watched == source)
         {
             return;

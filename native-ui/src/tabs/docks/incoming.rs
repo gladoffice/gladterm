@@ -284,6 +284,8 @@ impl Tabs {
             if kind == Kind::Files
                 && let Some(folder) = folder.take()
             {
+                // A terminal that it follows would cancel the choice.
+                v.pin_directory(cx);
                 v.navigate(folder, cx);
             }
             // Editors share the edits of a file that is open in several.
@@ -306,7 +308,10 @@ impl Tabs {
             let files = self.shown_files();
             self.open_tool(files.clone(), w, cx);
             let view = &self.docks.panes[&files].view;
-            view.update(cx, |v, cx| v.navigate(folder, cx));
+            view.update(cx, |v, cx| {
+                v.pin_directory(cx);
+                v.navigate(folder, cx);
+            });
             self.open_tool(item, w, cx);
         }
     }

@@ -332,6 +332,8 @@ pub(super) struct Pane {
     pub(super) view: Entity<Views>,
     focus: gpui::FocusHandle,
     following: Option<follow::Subscription>,
+    /// The terminal that a pane with the active one had last.
+    pub(super) last_followed: Option<crate::views::Follow>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 

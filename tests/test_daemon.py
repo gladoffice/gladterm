@@ -98,12 +98,12 @@ class DaemonTests(unittest.TestCase):
             text=True,
         )
 
-    def spawn_long_update(self, then):
-        """Draw an update that takes the service about a second or more."""
+    def spawn_long_update(self, then, fills=12000):
+        """Draw an update that takes the service half a second or more."""
         self.spawn(
-            """
+            f"""
 import os, time
-data = b"\\x1b[?2026h" + b"\\x1b#8" * 12000 + b"\\x1b[2J\\x1b[Hafter\\r\\n\\x1b[?2026l"
+data = b"\\x1b[?2026h" + b"\\x1b#8" * {fills} + b"\\x1b[2J\\x1b[Hafter\\r\\n\\x1b[?2026l"
 while data:
     data = data[os.write(1, data):]
 open("sent", "w").close()
@@ -947,12 +947,16 @@ input()
             time.sleep(0.01)
 
     def test_input_that_waits_for_the_screen_never_reaches_the_next_program(self):
-        self.spawn_long_update("""
+        # The command has to arrive and still be waiting when the program changes.
+        self.spawn_long_update(
+            """
 while not os.path.exists("go"):
     time.sleep(0.01)
 os.remove("go")
 os.execlp("cat", "cat")
-""")
+""",
+            fills=25000,
+        )
         name = Path(sys.executable).resolve().name
         sending = self.cli("terminal", "send", "wrong", "--enter", "--program", name)
         time.sleep(0.3)

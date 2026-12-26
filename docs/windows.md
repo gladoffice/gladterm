@@ -182,8 +182,7 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 - Programs that a terminal opened as another user or with more rights do not end with it.
 - Command Prompt and Git Bash do not tell GladTerm whether a built-in command such as `copy` runs. GladTerm therefore asks before it closes them once you have typed something. The same applies to PowerShell without PSReadLine. PowerShell with it asks only while a command runs.
 - GladTerm cannot see that a program reads a password without showing it. A [screen reader](guide/terminal.md#use-a-screen-reader) then still gets the text of the terminal, though not the hidden characters.
-- New sessions use the libghostty engine. Nobody has used it on Windows yet, and its developers do not test this build for ARM64. Settings > Terminal > Terminal engine also offers Alacritty.
-- Files cannot list a tar archive with names outside the system code page of the computer, such as Chinese names on an English system. ZIP archives have no such limit.
+- New sessions use the libghostty engine. Nobody has used it on Windows yet, and its developers do not test this build for ARM64. **Settings → Terminal → Terminal engine** also offers Alacritty.
 
 ## Build and test the service
 

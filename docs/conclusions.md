@@ -1,6 +1,6 @@
 # GladTerm · From architecture prototype to MVP
 
-> These decisions date from the end of the six-phase proof of concept. The Linux MVP has since added [tabs and input method handoff](../native-ui/README.md), [single-writer access and SSH control](remote.md), [startup scripts](startup.md), and [plugins in native Rust, Lua, and standalone programs](worker.md). The measurements below reflect the implementation at the time.
+> These decisions date from the end of the six-phase proof of concept. The Linux MVP has since added [tabs and input method handoff](../native-ui/README.md), [single-writer access and SSH control](remote.md), [startup scripts](startup.md), and [plugins in native Rust, Lua, and standalone programs](worker.md). The measurements below reflect the implementation at the time. libghostty has since become the [default terminal engine](vt.md).
 
 **Recommendation.** Continue with a Linux MVP for one person working locally with a single writer. First make it reliable enough for everyday work across dozens of terminals. Then pick one application with an official integration API and build deeper support for it. Users can already switch between the terminal grid and a reflowed view of the same running process. Whether we can build a full graphical client for an application depends on the events and editing APIs it exposes.
 

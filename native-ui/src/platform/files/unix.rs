@@ -46,6 +46,11 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize()
 }
 
+/// A path that other programs accept as their folder.
+pub fn for_programs(path: &Path) -> &Path {
+    path
+}
+
 /// The entry without links in the folders above it.
 pub fn entry_path(path: &Path) -> io::Result<PathBuf> {
     let real = match (path.parent(), path.file_name()) {

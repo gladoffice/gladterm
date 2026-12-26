@@ -8,6 +8,7 @@ use crate::tabs::dialog::{self, Dialog, Prompt};
 use gpui::{App, Context, Div, Entity, FocusHandle, Task, Window, div, prelude::*, rgb};
 use std::{
     collections::{HashMap, HashSet},
+    ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -116,7 +117,7 @@ impl Moved {
     }
 }
 
-fn some(items: Vec<String>) -> String {
+pub(super) fn some(items: Vec<String>) -> String {
     let first = items[..items.len().min(3)].join(", ");
     if items.len() > 3 {
         format!("{first}…")
@@ -125,7 +126,7 @@ fn some(items: Vec<String>) -> String {
     }
 }
 
-fn names(entries: &[Entry]) -> String {
+pub(super) fn names(entries: &[Entry]) -> String {
     let name = |e: &Entry| display_path(Path::new(e.path.file_name().unwrap_or_default()));
     let names = some(entries.iter().map(name).collect());
     match entries.len() {
@@ -193,23 +194,34 @@ struct Progress {
     error: Option<String>,
 }
 
-/// "name copy.ext", then "name copy 2.ext". A folder has no extension.
-fn copy_name(path: &Path, is_dir: bool, n: usize) -> PathBuf {
-    let (stem, extension) = if is_dir {
-        (path.file_name(), None)
-    } else {
-        (path.file_stem(), path.extension())
-    };
-    let mut name = stem.unwrap_or_default().to_owned();
-    name.push(" copy");
+/// The path with `word` and a number from two on at the end of its name. A
+/// folder has no extension, and that of "a.tar.gz" has two parts.
+pub(super) fn numbered(path: &Path, is_dir: bool, word: &str, n: usize) -> PathBuf {
+    let whole = Path::new(path.file_name().unwrap_or_default());
+    let (mut stem, mut extension) = (whole, OsString::new());
+    while !is_dir && let Some(end) = stem.extension() {
+        // Only "tar" can come before another one.
+        if !extension.is_empty() && end != "tar" {
+            break;
+        }
+        extension = [OsStr::new("."), end, &extension].into_iter().collect();
+        stem = Path::new(stem.file_stem().unwrap_or_default());
+    }
+    let mut name = stem.as_os_str().to_owned();
+    name.push(word);
     if n > 1 {
         name.push(format!(" {n}"));
     }
-    if let Some(extension) = extension {
-        name.push(".");
-        name.push(extension);
-    }
+    name.push(extension);
     path.with_file_name(name)
+}
+
+/// Run `op` with a path through the real folder of an entry, which stays the
+/// same one meanwhile. No folder above may be a link.
+pub(super) fn pinned<T>(path: &Path, op: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+    // The drive on Windows.
+    let root = path.ancestors().last().unwrap();
+    files::with_project_file(root, path.strip_prefix(root).unwrap(), op)
 }
 
 fn taken(old: &Path) -> String {
@@ -346,7 +358,7 @@ impl Change {
             Self::Back(old) => Some(old[path].clone()),
             // The copy below still refuses a name that is taken in between.
             Self::Duplicate => (1..)
-                .map(|n| copy_name(path, item.is_dir, n))
+                .map(|n| numbered(path, item.is_dir, " copy", n))
                 .find(|path| path.symlink_metadata().is_err()),
             Self::Transfer(_, folder) => {
                 let folder = files::canonicalize(folder).map_err(error)?;
@@ -362,14 +374,7 @@ impl Change {
         };
         // Clipboard entries survive navigating to a different root. Open both
         // parent paths without following symlinks, including after a refresh.
-        let below = |path: &Path| {
-            // The drive on Windows.
-            let root = path.ancestors().last().unwrap().to_owned();
-            let relative = path.strip_prefix(&root).unwrap().to_owned();
-            (root, relative)
-        };
-        let (root, relative) = below(path);
-        let written = files::with_project_file(&root, &relative, |source| {
+        let written = pinned(path, |source| {
             let meta = files::link_info(source)?;
             if !item.identifies(&meta) {
                 return Err(io::Error::other(tr(
@@ -377,8 +382,7 @@ impl Change {
                 )));
             }
             if let Some(target) = &dest {
-                let (root, relative) = below(target);
-                files::with_project_file(&root, &relative, |new| {
+                pinned(target, |new| {
                     if self.copies() {
                         files::copy_into(source, new, canceled)
                     } else {
@@ -461,9 +465,9 @@ impl Views {
         dialog: gpui::WeakEntity<Dialog>,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<dialog::Outcome> {
-        anyhow::ensure!(!self.busy(), tr("Updating files…"));
+        anyhow::ensure!(!self.updating(), tr("Updating files…"));
         self.change_entries(entries, change, Some(dialog), cx);
-        Ok(if self.busy() {
+        Ok(if self.updating() {
             dialog::Outcome::Pending
         } else {
             dialog::Outcome::Done
@@ -481,7 +485,7 @@ impl Views {
 
     /// What the last move did, with a way back.
     pub(super) fn last_move(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
-        let moved = self.moved.as_ref().filter(|_| !self.busy())?;
+        let moved = self.moved.as_ref().filter(|_| !self.updating())?;
         let undo = button(ui, "Undo", false).on_click(cx.listener(|v, _, _, cx| v.undo_move(cx)));
         let close = super::browser::tool("Close", crate::icon!("x", 14.), ui).on_click(
             cx.listener(|v, _, _, cx| {
@@ -533,7 +537,7 @@ impl Views {
         rename: bool,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.busy() {
+        if self.updating() {
             return false;
         }
         if let Some((editor, target)) = Self::unsaved(entries, rename, cx) {
@@ -560,7 +564,7 @@ impl Views {
         let remove = !change.copies();
         let transfer = matches!(change, Change::Transfer(Transfer::Move, _));
         let undo = matches!(change, Change::Back(_));
-        if self.changing.is_some() || remove && !self.can_change(&entries, rename, cx) {
+        if self.updating() || remove && !self.can_change(&entries, rename, cx) {
             return;
         }
         self.notice = None;
@@ -660,31 +664,17 @@ impl Views {
                         v.moved = None;
                     }
                 }
-                let mut refresh = HashSet::new();
+                let mut changed = HashSet::new();
                 for (item, dest) in &result.completed {
                     if remove && let Some(parent) = item.path.parent() {
-                        refresh.insert(parent);
+                        changed.insert(parent);
                     }
                     if let Some(parent) = dest.as_deref().and_then(Path::parent) {
-                        refresh.insert(parent);
-                    }
-                }
-                Self::refresh_worktrees(&refresh, cx);
-                for files in files_views(cx) {
-                    if files.entity_id() != cx.entity_id() {
-                        files.update(cx, |view, cx| view.refresh_folders(&refresh, cx));
+                        changed.insert(parent);
                     }
                 }
                 let target = result.completed[0].1.as_deref().and_then(Path::parent);
-                if let Some(target) = target
-                    && target.starts_with(&v.root)
-                    && !v.dirs.contains_key(target)
-                {
-                    v.expand(target.to_owned(), cx);
-                    refresh.remove(target);
-                }
-                v.refresh_folders(&refresh, cx);
-                cx.notify();
+                v.show_changed(changed, target, cx);
             });
         });
         self.changing = Some(Running {
@@ -693,6 +683,30 @@ impl Views {
             moving,
             report: None,
         });
+        cx.notify();
+    }
+
+    /// Read these folders again everywhere, and open `target` in this pane.
+    pub(super) fn show_changed(
+        &mut self,
+        mut folders: HashSet<&Path>,
+        target: Option<&Path>,
+        cx: &mut Context<Self>,
+    ) {
+        Self::refresh_worktrees(&folders, cx);
+        for files in files_views(cx) {
+            if files.entity_id() != cx.entity_id() {
+                files.update(cx, |view, cx| view.refresh_folders(&folders, cx));
+            }
+        }
+        if let Some(target) = target
+            && target.starts_with(&self.root)
+            && !self.dirs.contains_key(target)
+        {
+            self.expand(target.to_owned(), cx);
+            folders.remove(target);
+        }
+        self.refresh_folders(&folders, cx);
         cx.notify();
     }
 
@@ -750,16 +764,24 @@ impl Views {
         }
     }
 
-    /// A file operation is still running, or a canceled copy is cleaning up.
-    pub(crate) fn busy(&self) -> bool {
+    /// A change of files is running. The next one has to wait.
+    pub(super) fn updating(&self) -> bool {
         self.changing.is_some()
+    }
+
+    /// A file operation is still running, or a canceled one is cleaning up.
+    pub(crate) fn busy(&self) -> bool {
+        self.updating() || !self.archives.is_empty()
     }
 
     pub(crate) fn cancel_transfer(&mut self, cx: &mut Context<Self>) {
         if let Some(copy) = self.changing.as_ref().and_then(|r| r.copy.as_ref()) {
             copy.cancel();
-            cx.notify();
         }
+        for job in &self.archives {
+            job.cancel();
+        }
+        cx.notify();
     }
 
     pub(super) fn transfer_status(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
@@ -798,6 +820,22 @@ mod tests {
             path: path.into(),
             is_dir: metadata.is_dir(),
             link: false,
+        }
+    }
+
+    #[test]
+    fn a_number_goes_before_the_whole_extension() {
+        for (name, is_dir, word, n, expected) in [
+            ("a.txt", false, " copy", 1, "a copy.txt"),
+            ("a.txt", false, " copy", 2, "a copy 2.txt"),
+            ("a.txt", true, " copy", 1, "a.txt copy"),
+            ("a.txt", false, "", 1, "a.txt"),
+            ("a.tar.gz", false, "", 2, "a 2.tar.gz"),
+            (".profile", false, "", 3, ".profile 3"),
+            ("项目.zip", false, "", 2, "项目 2.zip"),
+        ] {
+            let path = numbered(&Path::new("/x").join(name), is_dir, word, n);
+            assert_eq!(path, Path::new("/x").join(expected));
         }
     }
 

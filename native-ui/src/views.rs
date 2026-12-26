@@ -203,6 +203,7 @@ pub(crate) struct Views {
     nav: navigation::Navigation,
     pub(crate) editor_target: Option<u64>,
     changing: Option<transfer::Running>,
+    archives: Vec<archive::Job>,
     moved: Option<transfer::Moved>,
     drag: Option<drop::Drag>,
     pub(crate) follow: Follow,
@@ -266,6 +267,7 @@ impl Views {
             nav: navigation::Navigation::new(&root, cx),
             editor_target: None,
             changing: None,
+            archives: Vec::new(),
             follow_asked: false,
             follow: if kind == Kind::Git {
                 Follow::Auto
@@ -800,6 +802,9 @@ impl Views {
                             .child(error.clone()),
                     )
                 })
+            })
+            .when(kind == Kind::Editor, |s| {
+                s.children(self.archive_status(ui, cx))
             })
             .child(if kind == Kind::Files {
                 self.files(ui, cx)

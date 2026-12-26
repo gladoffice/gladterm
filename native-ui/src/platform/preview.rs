@@ -2,13 +2,14 @@
 pub use super::process::STDIN;
 use super::{files, process};
 use std::{
+    ffi::OsStr,
     fs::File,
     io,
     process::{Command, Stdio},
 };
 
 /// Homebrew and MacPorts install the tools that macOS lacks.
-const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
+pub(super) const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
     &[
         ("LC_ALL", "en_US.UTF-8"),
         (
@@ -24,11 +25,51 @@ const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
 /// Limit decoder allocations independently of the size of the returned preview.
 const MEMORY: u64 = 1 << 30;
 
+/// A helper with a fixed environment, so that its output is in English.
+pub(super) fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.env_clear()
+        .envs(process::needed())
+        .envs(ENVIRONMENT.iter().copied());
+    cmd
+}
+
 /// Tools that need a seekable filename can open STDIN.
-pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::Result<Vec<u8>> {
+pub fn run(
+    file: &File,
+    program: impl AsRef<OsStr>,
+    args: &[&str],
+    max_bytes: usize,
+) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    write(file, program, args, max_bytes, &mut out)?;
+    Ok(out)
+}
+
+/// Only the first bytes of the output.
+pub(super) fn start(
+    file: &File,
+    program: impl AsRef<OsStr>,
+    args: &[&str],
+    bytes: usize,
+) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    match write(file, program, args, bytes, &mut out) {
+        Err(e) if e.kind() != io::ErrorKind::FileTooLarge => Err(e),
+        _ => Ok(out),
+    }
+}
+
+fn write(
+    file: &File,
+    program: impl AsRef<OsStr>,
+    args: &[&str],
+    max_bytes: usize,
+    out: &mut Vec<u8>,
+) -> io::Result<()> {
     // Reopen the descriptor to start at zero without sharing the browser's offset.
     let input = files::reopen(file)?;
-    let mut cmd = Command::new(program);
+    let mut cmd = command(program);
     #[cfg(windows)]
     let path = files::path(file)?;
     #[cfg(windows)]
@@ -37,9 +78,6 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
         arg => arg.as_ref(),
     });
     cmd.args(args)
-        .env_clear()
-        .envs(process::needed())
-        .envs(ENVIRONMENT.iter().copied())
         .current_dir("/")
         .stdin(input)
         .stdout(Stdio::piped())
@@ -49,15 +87,14 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
 
     let mut child = cmd.spawn()?;
     process::adopt(&child)?;
-    let mut out = Vec::new();
-    let status = process::output_within(&mut child, &mut out, &mut Vec::new(), max_bytes, MEMORY)?;
+    let status = process::output_within(&mut child, out, &mut Vec::new(), max_bytes, MEMORY)?;
     if !status.success() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             status.to_string(),
         ));
     }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(all(test, unix))]
@@ -81,6 +118,11 @@ mod tests {
         assert_eq!(
             run(file.as_file(), "yes", &[], 1024).unwrap_err().kind(),
             io::ErrorKind::FileTooLarge
+        );
+        assert!(
+            start(file.as_file(), "yes", &[], 1024)
+                .unwrap()
+                .starts_with(&b"y\n".repeat(512))
         );
         assert_eq!(
             run(file.as_file(), "false", &[], 1024).unwrap_err().kind(),

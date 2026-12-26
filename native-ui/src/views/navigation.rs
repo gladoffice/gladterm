@@ -245,6 +245,9 @@ impl Views {
 
     pub(super) fn restore_file_address(&mut self, cx: &mut Context<Self>) {
         self.nav.file_error = None;
+        if self.kind == Kind::Editor {
+            self.notice = None;
+        }
         let text = self.shown_file();
         self.nav
             .file_address
@@ -496,7 +499,7 @@ impl Views {
                     Operation::Trash => Change::Trash,
                 };
                 views.update(cx, |v, cx| {
-                    anyhow::ensure!(!v.busy(), tr("Updating files…"));
+                    anyhow::ensure!(!v.updating(), tr("Updating files…"));
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
                     if !matches!(change, Change::Trash)

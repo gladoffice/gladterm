@@ -134,6 +134,13 @@ pub(crate) enum Prompt {
         value: String,
         select: usize,
     },
+    /// Several controls. The fields among them share Enter, and the first one
+    /// gets the keyboard.
+    Form {
+        action: &'static str,
+        fields: Vec<Entity<Draft>>,
+        view: gpui::AnyView,
+    },
     /// Something to read, with a button to close it.
     View(gpui::AnyView),
     /// The keys of an action with their labels. After them comes a new key.
@@ -221,7 +228,12 @@ impl Dialog {
                         field
                     }))
                 } else {
-                    w.focus(&focus, cx);
+                    let first = match &prompt {
+                        Prompt::Form { fields, .. } => fields.first(),
+                        _ => None,
+                    };
+                    let first = first.map(|field| field.read(cx).focus.clone());
+                    w.focus(first.as_ref().unwrap_or(&focus), cx);
                     None
                 };
                 Self {
@@ -241,6 +253,21 @@ impl Dialog {
             });
             Self::install(Some(entity), w, cx);
         });
+    }
+
+    /// Whether a dialog has the window, which another one would replace.
+    pub(crate) fn is_open(w: &Window, cx: &App) -> bool {
+        let tabs = w.root::<Tabs>().flatten();
+        tabs.is_some_and(|tabs| tabs.read(cx).dialog.is_some())
+    }
+
+    fn composing(&self, cx: &App) -> bool {
+        let fields = match &self.prompt {
+            Prompt::Form { fields, .. } => fields.as_slice(),
+            _ => self.input.as_slice(),
+        };
+        let mut fields = fields.iter();
+        fields.any(|field| field.read(cx).canceling_composition())
     }
 
     fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
@@ -302,12 +329,7 @@ impl Dialog {
     }
 
     fn accept(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.busy
-            || self
-                .input
-                .as_ref()
-                .is_some_and(|field| field.read(cx).canceling_composition())
-        {
+        if self.busy || self.composing(cx) {
             return;
         }
         let value = self
@@ -328,19 +350,19 @@ impl Dialog {
     }
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if !w.is_window_active()
-            || self
-                .input
-                .as_ref()
-                .is_some_and(|d| d.read(cx).canceling_composition())
-        {
+        if !w.is_window_active() || self.composing(cx) {
             return;
         }
         let k = &e.keystroke;
         let plain = k.modifiers == Modifiers::default();
-        if self.busy
-            || e.is_held && (self.input.is_none() || matches!(k.key.as_str(), "enter" | "escape"))
-        {
+        let typing = match &self.prompt {
+            Prompt::Form { fields, .. } => {
+                let mut fields = fields.iter();
+                fields.any(|field| field.read(cx).focus.is_focused(w))
+            }
+            _ => self.input.is_some(),
+        };
+        if self.busy || e.is_held && (!typing || matches!(k.key.as_str(), "enter" | "escape")) {
             // Held keys cannot accept a newly opened prompt.
         } else if k.key == "escape" {
             self.close(w, cx);
@@ -373,6 +395,15 @@ impl Dialog {
                 return;
             }
             self.accept(w, cx);
+        } else if let Prompt::Form { .. } = self.prompt {
+            if k.key == "tab" {
+                step(k.modifiers.shift, w, cx);
+            } else if k.key == "enter" && plain && (typing || self.focus.is_focused(w)) {
+                self.accept(w, cx);
+            } else {
+                // Fields and buttons have their own keys.
+                return;
+            }
         } else if let Prompt::View(_) = self.prompt {
             let press = matches!(k.key.as_str(), "enter" | "space");
             if plain && press && !self.focus.is_focused(w) {
@@ -545,6 +576,10 @@ impl Render for Dialog {
                 }
                 Prompt::Input { action, .. } => {
                     content = content.child(div().mt_3().child(self.input.clone().unwrap()));
+                    action
+                }
+                Prompt::Form { action, view, .. } => {
+                    content = content.child(div().mt_3().child(view.clone()));
                     action
                 }
                 Prompt::View(_) | Prompt::Shortcut { .. } => unreachable!(),

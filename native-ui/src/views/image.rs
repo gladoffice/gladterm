@@ -948,7 +948,7 @@ pub(super) fn check(text: &str, with_fonts: bool) -> Result<(), Failure> {
         } else {
             &[CHECK_SVG]
         };
-        preview::run(file.as_file(), &program.to_string_lossy(), args, 4096)
+        preview::run(file.as_file(), program, args, 4096)
     };
     use std::io::ErrorKind::{Interrupted, InvalidData, OutOfMemory, TimedOut};
     let result = match run() {

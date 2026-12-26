@@ -273,6 +273,8 @@ pub(crate) struct Draft {
     pub(crate) path: bool,
     /// Show a button that clears the text.
     clearable: bool,
+    /// A password, and whether it is shown. A button switches that.
+    secret: Option<bool>,
     field_face: Face,
 }
 
@@ -311,6 +313,26 @@ impl Draft {
     pub(crate) fn clearable(mut self) -> Self {
         self.clearable = true;
         self
+    }
+
+    /// Hide the text of a one-row field until a button shows it.
+    pub(crate) fn secret(mut self) -> Self {
+        self.secret = Some(false);
+        self
+    }
+
+    fn hidden(&self) -> bool {
+        self.secret == Some(false)
+    }
+
+    /// The text as anybody may see it. Every byte keeps its place.
+    fn visible_text(&self) -> Cow<'_, str> {
+        let text = self.buffer.text.input();
+        if self.hidden() {
+            "*".repeat(text.len()).into()
+        } else {
+            text.into()
+        }
     }
 
     pub fn pane_field(placeholder: impl Into<String>, cx: &App) -> Self {
@@ -353,6 +375,7 @@ impl Draft {
             keep_breaks: false,
             path: false,
             clearable: false,
+            secret: None,
             field_face: Face::Interface,
         }
     }
@@ -582,6 +605,7 @@ impl Draft {
                     cx.emit(PictureRefused);
                 }
             }
+            TextEdit::Copy | TextEdit::Cut if self.hidden() => {}
             TextEdit::Copy | TextEdit::Cut => {
                 if !self.buffer.extra.is_empty() {
                     let text = self.buffer.copy_multi();
@@ -1018,7 +1042,7 @@ impl Render for Draft {
             // padding leaves room for the caret at the end.
             buf.text.input().to_owned()
         } else {
-            format!("{} ", buf.text.slice(0..buf.text.len()))
+            format!("{} ", self.visible_text())
         };
         let styled = {
             let highlight = if let Some(mark) = &buf.mark {
@@ -1107,7 +1131,9 @@ impl Render for Draft {
 
         let input = div()
             .id("draft")
-            .role(if single {
+            .role(if self.hidden() {
+                gpui::Role::PasswordInput
+            } else if single {
                 gpui::Role::TextInput
             } else {
                 gpui::Role::MultilineTextInput
@@ -1124,7 +1150,7 @@ impl Render for Draft {
             ))
             .when(window.is_a11y_active(), |s| {
                 let caret = Some(buf.head);
-                let text = crate::speech::Text::field(buf.text.input(), caret, buf.selection());
+                let text = crate::speech::Text::field(&self.visible_text(), caret, buf.selection());
                 s.a11y_synthetic_children(move |tree| text.expose(tree))
                     .when_some(editor, |s, c| {
                         s.aria_placeholder(crate::platform::shortcuts::words(c.placeholder.clone()))
@@ -1218,9 +1244,17 @@ impl Render for Draft {
                     )
                     .child(cursor),
             );
-        let input = if self.clearable {
+        let extra = if let Some(shown) = self.secret {
+            Some(if shown {
+                (tr("Hide password"), crate::icon!("eye-off", 14.))
+            } else {
+                (tr("Show password"), crate::icon!("eye", 14.))
+            })
+        } else {
+            (self.clearable).then(|| (tr("Clear"), crate::icon!("x", 14.)))
+        };
+        let input = if let Some((label, icon)) = extra {
             let ui = theme.ui();
-            let label = tr("Clear");
             // The button has its own room, so that text never runs under it.
             div()
                 .flex()
@@ -1230,9 +1264,9 @@ impl Render for Draft {
                 .border_color(rgb(0x334457))
                 .rounded_md()
                 .child(input.border_0().h(height - px(2.)).flex_1().min_w_0())
-                .when(!buf.text.is_empty(), |s| {
+                .when(!buf.text.is_empty() || self.secret.is_some(), |s| {
                     s.child(
-                        crate::button::button("clear-field", label)
+                        crate::button::button("field-button", label)
                             .flex_none()
                             .flex()
                             .items_center()
@@ -1244,8 +1278,15 @@ impl Render for Draft {
                             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                             .tooltip(crate::tabs::tip(label))
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                            .on_click(cx.listener(|this, _, w, cx| this.clear(w, cx)))
-                            .child(crate::icon!("x", 14.)),
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                if let Some(shown) = &mut this.secret {
+                                    *shown = !*shown;
+                                    cx.notify();
+                                } else {
+                                    this.clear(w, cx);
+                                }
+                            }))
+                            .child(icon),
                     )
                 })
                 .into_any_element()

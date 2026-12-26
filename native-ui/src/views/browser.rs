@@ -1,4 +1,5 @@
 //! Commands act on the captured entry, even if a directory refresh reorders the tree.
+use super::archive::Extract;
 use super::dropdown::Place;
 use super::look::Column;
 use super::multi::Batch;
@@ -28,6 +29,8 @@ pub(super) enum Action {
     Move,
     Rename,
     Trash,
+    Extract(Extract),
+    Compress,
     Store(Transfer),
     Paste,
     Mode(Mode),
@@ -76,7 +79,8 @@ const COPY: Binding = ("Copy", "Ctrl+C", Action::Store(Transfer::Copy));
 const CLIPBOARD: &[Binding] = &[CUT, COPY, PASTE];
 const MOVE: Binding = ("Move to…", "Ctrl+M", Action::Move);
 const DUPLICATE: Binding = ("Duplicate", "Ctrl+D", Action::Duplicate);
-const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), DUPLICATE, MOVE];
+const COMPRESS: Binding = ("Compress…", "", Action::Compress);
+const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), DUPLICATE, MOVE, COMPRESS];
 const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
 const PROPERTIES: &[Binding] = &[("Properties", "Alt+Enter", Action::Properties)];
 /// The menu of the root. Keys reach it while nothing is selected, so commands
@@ -94,6 +98,7 @@ const ROOT: &[&[Binding]] = &[
         ("Rename…", "", Action::Rename),
         ("Duplicate", "", Action::Duplicate),
         ("Move to…", "", Action::Move),
+        COMPRESS,
     ],
     &[("Move to Trash…", "", Action::Trash)],
     PROPERTIES,
@@ -101,7 +106,7 @@ const ROOT: &[&[Binding]] = &[
 
 fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
     match entries {
-        [_, _, ..] => &[PATHS, &[CUT, COPY], &[DUPLICATE, MOVE], TRASH],
+        [_, _, ..] => &[PATHS, &[CUT, COPY], &[DUPLICATE, MOVE, COMPRESS], TRASH],
         [e] if e.is_dir => &[
             FOLDER,
             FOLDER_PATHS,
@@ -213,6 +218,7 @@ impl Views {
             | Action::Rename
             | Action::Duplicate
             | Action::Move
+            | Action::Compress
             | Action::Trash => !entries.is_empty() || self.root.file_name().is_some(),
             _ => true,
         }
@@ -236,6 +242,16 @@ impl Views {
         let mut actions = Actions::wide(position);
         for (group, &items) in groups(&entries).iter().enumerate() {
             for (i, (label, shortcut, action)) in items.iter().enumerate() {
+                if matches!(action, Action::Compress)
+                    && let [item] = &*entries
+                    && super::archive::named_like_one(item)
+                {
+                    let mut rows = Actions::wide(position);
+                    for how in Extract::ALL {
+                        rows.push(how.label(&item.path), "", Some(Action::Extract(how)));
+                    }
+                    actions.submenu(tr("Extract"), rows);
+                }
                 let enabled = self.available(action, &entries, cx);
                 let row = actions.push(tr(label), *shortcut, enabled.then(|| action.clone()));
                 row.divider = group > 0 && i == 0;
@@ -452,6 +468,8 @@ impl Views {
                 let entries = super::multi::roots(&entries);
                 self.change_entries(entries, Change::Duplicate, None, cx);
             }
+            Action::Extract(how) => self.extract(item.path, how, w, cx),
+            Action::Compress => self.ask_compress(super::multi::roots(&entries), w, cx),
             Action::Default(path) => self.open_external(path, cx),
             Action::Show(path) => cx.emit(ShowInFiles(path)),
             Action::Containing(path) => self.open_containing(path, cx),

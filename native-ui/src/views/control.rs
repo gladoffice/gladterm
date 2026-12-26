@@ -745,7 +745,10 @@ impl Views {
         cx: &mut Context<Self>,
     ) -> Result<async_channel::Receiver<Report>> {
         let Planned { entries, change } = planned;
-        ensure!(!self.busy(), failed("Files is busy with another change."));
+        ensure!(
+            !self.updating(),
+            failed("Files is busy with another change.")
+        );
         let rename = matches!(change, Change::Rename(_));
         if !matches!(
             change,

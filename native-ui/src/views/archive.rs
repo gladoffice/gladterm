@@ -1,55 +1,42 @@
 //! Read only the table of contents. Member names are display text, never filesystem paths.
-use crate::{i18n::tr, platform::archive};
+mod jobs;
+mod work;
+
+pub(super) use jobs::{Extract, Job, named_like_one};
+
+use crate::{
+    i18n::tr,
+    platform::archive::{self, Kind},
+};
 use std::{fs::File, io::ErrorKind};
 
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 const ROWS: usize = 4096;
 const WIDTH: usize = 1024;
 
-fn tar(mime: &str) -> bool {
-    matches!(
-        mime,
-        "application/x-tar"
-            | "application/gzip"
-            | "application/x-bzip2"
-            | "application/x-xz"
-            | "application/zstd"
-    )
-}
-
-pub(super) fn supports(mime: &str) -> bool {
-    tar(mime)
-        || matches!(
-            mime,
-            "application/zip" | "application/x-7z-compressed" | "application/vnd.rar"
-        )
-}
+const NO_TAR: &str = "Install GNU tar to open tar archives.";
+const NO_SEVEN_ZIP: &str = "Install 7-Zip (7z or 7zz) to open archives.";
 
 pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
-    let is_tar = archive::reads_all() || tar(mime);
-    let output = archive::list(file, is_tar, MAX_OUTPUT);
+    let kind = Kind::of(file, mime).unwrap_or(Kind::Members);
+    if kind == Kind::Single {
+        return Ok(vec![tr("One compressed file without a list.").into()]);
+    }
+    let is_tar = kind == Kind::Tar;
     let failed = || {
-        if tar(mime) {
-            tr("Could not list this file as a tar archive. Try opening it in an archive manager.")
-        } else {
-            tr(
-                "Could not list this archive. Check for damage or open it in an archive manager if a password is required.",
-            )
-        }
+        tr(
+            "Could not list this archive. It is damaged, or its names are encrypted. Extract it to enter a password.",
+        )
     };
-    let bytes = output.map_err(|error| match error.kind() {
-        ErrorKind::NotFound if is_tar => tr("Install GNU tar to list tar archive contents."),
-        ErrorKind::NotFound => tr("Install 7-Zip (7z or 7zz) to list archive contents."),
+    let bytes = archive::list(file, kind, MAX_OUTPUT).map_err(|error| match error.kind() {
+        ErrorKind::NotFound if is_tar => tr(NO_TAR),
+        ErrorKind::NotFound => tr(NO_SEVEN_ZIP),
         ErrorKind::FileTooLarge | ErrorKind::TimedOut => {
-            tr("The listing exceeds the preview limit. Open the file in an archive manager.")
+            tr("The archive has too many names to list them here. You can extract it.")
         }
         _ => failed(),
     })?;
     let text = String::from_utf8_lossy(&bytes);
-    // A short standalone compressed stream can make tar succeed without finding any entries.
-    if text.is_empty() && is_tar && mime != "application/x-tar" {
-        return Err(failed().into());
-    }
     let records = text.split_terminator(if is_tar { "\n" } else { "\n\n" });
     let mut rows = Vec::new();
     let mut clipped = false;
@@ -73,9 +60,7 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
     }
     if clipped {
         rows.truncate(ROWS - 1);
-        rows.push(
-            tr("Partial listing. Open the archive in an archive manager to see all names.").into(),
-        );
+        rows.push(tr("Partial listing. Extract the archive to see all names.").into());
     }
     if rows.is_empty() {
         rows.push(tr("This archive is empty.").into());
@@ -150,7 +135,7 @@ mod tests {
             fs::rename(root.join(archive), &path).unwrap();
             fs::remove_file(root.join(name)).unwrap();
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
-            assert!(supports(mime));
+            assert!(Kind::supports(mime));
             let rows = list(&File::open(&path).unwrap(), mime).unwrap();
             let shown = name.replace('\u{202e}', archive::INVISIBLE);
             assert_eq!(rows, [format!("           5 B  {shown}")]);

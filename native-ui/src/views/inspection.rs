@@ -2,6 +2,7 @@
 //! start a helper process, except for an SVG with patterns or the like. A
 //! failed preview leaves the byte editor available.
 use super::{browser::tool, image::Picture, *};
+use crate::platform::archive::Kind;
 use crate::{
     chat_view::{Draft, TextEdit},
     sound::player::Sound,
@@ -17,7 +18,8 @@ pub(crate) enum Inspection {
         total: usize,
         mime: &'static str,
     },
-    Archive(Vec<String>),
+    /// The names, or why they are missing.
+    Archive(Result<Vec<String>, String>),
     Sound(Sound),
     Description(String),
 }
@@ -41,8 +43,8 @@ impl Inspection {
                 total,
                 mime,
             })
-        } else if archive::supports(mime) {
-            archive::list(file, mime).map(Self::Archive)
+        } else if Kind::supports(mime) {
+            Ok(Self::Archive(archive::list(file, mime)))
         } else if let Some(sound) = Sound::read(file, mime) {
             Ok(Self::Sound(sound))
         } else {
@@ -67,18 +69,23 @@ impl Inspection {
             Self::Image(picture) => picture.render(viewport, true, ui, cx),
             Self::Sound(sound) => views.player(sound, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
-            Self::Archive(entries) => div()
+            Self::Archive(list) => div()
                 .flex_1()
                 .min_h_0()
-                .child(
-                    uniform_list(
+                .flex()
+                .flex_col()
+                .children(views.extract_buttons(ui, cx))
+                .children(views.notice.as_ref().map(|text| note(ui, text)))
+                .child(match list {
+                    Err(message) => note(ui, message).into_any_element(),
+                    Ok(entries) => uniform_list(
                         "archive-entries",
                         entries.len(),
                         cx.processor(move |views, range: std::ops::Range<usize>, _, _| {
                             let Some(Load::Ready(page)) = views.page.as_ref() else {
                                 return Vec::new();
                             };
-                            let Some(Self::Archive(entries)) = page.inspection() else {
+                            let Some(Self::Archive(Ok(entries))) = page.inspection() else {
                                 return Vec::new();
                             };
                             range
@@ -105,8 +112,10 @@ impl Inspection {
                         }),
                     )
                     .track_scroll(&viewport.archive)
-                    .size_full(),
-                )
+                    .flex_1()
+                    .min_h_0()
+                    .into_any_element(),
+                })
                 .children(crate::scrollbar::vertical(&viewport.archive, cx))
                 .into_any_element(),
             Self::Media {

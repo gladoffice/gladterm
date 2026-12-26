@@ -20,6 +20,8 @@ use std::{
     },
 };
 
+#[cfg(windows)]
+pub(super) use system::in_background;
 pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
 #[cfg(windows)]
 pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
@@ -83,6 +85,21 @@ pub fn limit_heap() {
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
         libc::mallopt(libc::M_TRIM_THRESHOLD, 2 << 20);
+    }
+}
+
+/// Start a long helper that leaves the processor to others and ends with this
+/// process.
+#[cfg(unix)]
+pub(super) fn in_background(cmd: &mut process::Command) {
+    use std::os::unix::process::CommandExt as _;
+    kill_with_parent(cmd);
+    // SAFETY: only system calls that change this child run after fork.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::nice(10);
+            Ok(())
+        });
     }
 }
 

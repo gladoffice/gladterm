@@ -431,6 +431,7 @@ impl Views {
         }
         pane = pane
             .children(self.transfer_status(ui, cx))
+            .children(self.archive_status(ui, cx))
             .children(self.filter_bar(ui, cx))
             .children(self.name_input(cx));
         if self.look.mode == Mode::Details {

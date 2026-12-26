@@ -1,54 +1,22 @@
-//! The tar of Windows prints names in the code page of the system and fails
-//! at names outside of it, so read the table of contents of a ZIP file here.
-use super::zip;
-use crate::platform::{files, preview};
-use std::{
-    fmt::Write as _,
-    fs::File,
-    io::{self, BufRead as _, BufReader, ErrorKind},
-};
+//! The tar of Windows prints names in the code page of the system.
+use super::NAMES;
+use crate::platform::preview;
+use std::{fs::File, io};
 use windows::Win32::Globalization::{
-    GetLocaleInfoEx, LOCALE_IDEFAULTANSICODEPAGE, LOCALE_IDEFAULTCODEPAGE,
-    LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_RETURN_NUMBER, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
-    MultiByteToWideChar,
+    GetLocaleInfoEx, LOCALE_IDEFAULTANSICODEPAGE, LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_RETURN_NUMBER,
+    MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar,
 };
 
 pub fn list(file: &File, program: &str, max_bytes: usize) -> io::Result<Vec<u8>> {
-    let mut input = BufReader::new(files::reopen(file)?);
-    if input.fill_buf()?.starts_with(b"PK") {
-        return rows(&zip::table(&mut input)?, max_bytes);
-    }
-    // Without this option the names in a tar file count as old text.
-    let options = "hdrcharset=UTF-8";
-    let args = ["--numeric-owner", "--options", options, "-tvf", "-"];
+    let [option, names] = NAMES;
+    let args = ["--numeric-owner", option, names, "-tvf", "-"];
     let rows = preview::run(file, program, &args, max_bytes)?;
-    Ok(decode(LOCALE_IDEFAULTANSICODEPAGE, &rows)
-        .replace("\r\n", "\n")
-        .into_bytes())
+    Ok(decode(&rows).replace("\r\n", "\n").into_bytes())
 }
 
-/// Rows like those of tar.
-fn rows(table: &[u8], max_bytes: usize) -> io::Result<Vec<u8>> {
-    let mut rows = String::new();
-    for file in zip::files(table) {
-        let (name, size) = file?;
-        // Old programs wrote names in the code page of their system.
-        let name = match std::str::from_utf8(name) {
-            Ok(name) => name.to_owned(),
-            Err(_) => decode(LOCALE_IDEFAULTCODEPAGE, name),
-        };
-        let name = name.replace(['\r', '\n'], "\u{fffd}");
-        _ = writeln!(rows, "- 0 0 0 {size} 0 0 0 {name}");
-        if rows.len() > max_bytes {
-            return Err(ErrorKind::FileTooLarge.into());
-        }
-    }
-    Ok(rows.into_bytes())
-}
-
-/// Text in a code page of the system. The manifest of GladTerm selects UTF-8
+/// Text in the code page of the system. The manifest of GladTerm selects UTF-8
 /// for this process alone, so CP_ACP does not name the one of other programs.
-fn decode(page: u32, text: &[u8]) -> String {
+fn decode(text: &[u8]) -> String {
     // A character takes at least one byte.
     let mut wide = vec![0; text.len()];
     if text.is_empty() {
@@ -59,7 +27,7 @@ fn decode(page: u32, text: &[u8]) -> String {
     unsafe {
         GetLocaleInfoEx(
             LOCALE_NAME_SYSTEM_DEFAULT,
-            page | LOCALE_RETURN_NUMBER,
+            LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
             Some(&mut number),
         )
     };

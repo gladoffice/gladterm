@@ -5,13 +5,16 @@ mod paged;
 pub(crate) mod syntax;
 
 use super::{
-    archive, image,
+    image,
     inspection::{self, Inspection},
     media,
 };
 use crate::{
     i18n::{msg, tr},
-    platform::files::{self, Inspect, Metadata, MetadataExt},
+    platform::{
+        archive::Kind,
+        files::{self, Inspect, Metadata, MetadataExt},
+    },
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
@@ -404,7 +407,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     (&mut f).take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
     let raster = image::is_raster(&bytes);
     let mime = inspection::mime(&bytes);
-    let media = raster || mime.is_some_and(|m| media::supports(m) || archive::supports(m));
+    let media = raster || mime.is_some_and(|m| media::supports(m) || Kind::supports(m));
     let truncated = bytes.len() > BYTES;
     let page = if let View::Pdf(page) = kind { page } else { 1 };
     let decoded = if let View::Encoded(encoding) = kind {

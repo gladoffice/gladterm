@@ -7,3 +7,5 @@ menu.files.CopyName = replaces the clipboard of the user; the paths are in file 
 menu.files.CopyTree = replaces the clipboard of the user; a shell lists folders
 project.choose = opens a list for the user; file folder takes the path
 menu.folder.Pick = opens a folder dialog; file folder takes the path
+menu.files.Extract = pending
+menu.files.Compress = pending

@@ -55,6 +55,11 @@ pub fn kill_with_parent(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW.0);
 }
 
+/// The same for a long helper that leaves the processor to others.
+pub fn in_background(cmd: &mut Command) {
+    cmd.creation_flags((CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS).0);
+}
+
 struct Job(HANDLE);
 // SAFETY: every thread can use a job.
 unsafe impl Send for Job {}

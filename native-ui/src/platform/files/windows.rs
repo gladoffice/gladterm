@@ -292,6 +292,11 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize().map(plain)
 }
 
+/// A path that other programs accept as their folder.
+pub fn for_programs(path: &Path) -> PathBuf {
+    plain(path.to_owned())
+}
+
 /// The entry with its name as stored and without links in the folders above.
 pub fn entry_path(entry: &Path) -> io::Result<PathBuf> {
     let entry = File::options()

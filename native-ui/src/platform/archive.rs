@@ -1,22 +1,35 @@
-//! The programs that list an archive, and how each prints a row.
-use super::preview;
+//! The programs that read and write archives. 7-Zip comes with GladTerm and
+//! handles ZIP, 7z and RAR. The tar of the system reads the tar family.
+use super::{files, preview, process};
 use std::{
-    fs::File,
-    io::{self, ErrorKind},
+    env,
+    ffi::OsStr,
+    fs::{self, File},
+    io::{self, ErrorKind, Read, Write as _},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 
+pub mod staging;
 #[cfg(windows)]
 mod windows;
-#[cfg(any(windows, test))]
-mod zip;
 
 /// Windows has the same tar.
 const BSD: bool = cfg!(any(target_os = "macos", windows));
+/// Without this option the names in a tar file count as old text on Windows.
+const NAMES: [&str; 2] = ["--options", "hdrcharset=UTF-8"];
+/// The first lines of a failure explain it.
+const ERRORS: usize = 4096;
 
 /// The tar of the system, not that of Homebrew or Git.
 pub fn tar_program() -> String {
     if cfg!(windows) {
-        let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let system = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         system + r"\System32\tar.exe"
     } else if BSD {
         "/usr/bin/tar".into()
@@ -25,31 +38,430 @@ pub fn tar_program() -> String {
     }
 }
 
-/// The tar of macOS and Windows also reads the formats of 7-Zip.
-pub fn reads_all() -> bool {
-    BSD
+/// The program beside this one, or that of the system.
+fn find(name: &str) -> Option<PathBuf> {
+    let name = format!("{name}{}", env::consts::EXE_SUFFIX);
+    let beside = env::current_exe().ok().map(|own| own.with_file_name(&name));
+    let fixed = preview::ENVIRONMENT.iter().find(|(key, _)| *key == "PATH");
+    let folders = fixed
+        .map(|(_, folders)| (*folders).into())
+        .or_else(|| env::var_os("PATH"))
+        .unwrap_or_default();
+    beside
+        .into_iter()
+        .chain(
+            env::split_paths(&folders)
+                .filter(|folder| folder.is_absolute())
+                .map(|folder| folder.join(&name)),
+        )
+        .find(|path| path.is_file())
 }
 
-pub fn list(file: &File, tar: bool, max_bytes: usize) -> io::Result<Vec<u8>> {
+/// A checkout can use the 7-Zip of the system.
+fn seven_zip() -> Option<PathBuf> {
+    find("7zz").or_else(|| find("7z"))
+}
+
+/// How to read an archive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Tar, compressed or not.
+    Tar,
+    /// One compressed file without a list of names.
+    Single,
+    /// ZIP, 7z and RAR.
+    Members,
+}
+
+impl Kind {
+    pub fn supports(mime: &str) -> bool {
+        Self::plain(mime).is_some()
+    }
+
+    fn plain(mime: &str) -> Option<Self> {
+        Some(match mime {
+            "application/x-tar" => Self::Tar,
+            "application/gzip"
+            | "application/x-bzip2"
+            | "application/x-xz"
+            | "application/zstd" => Self::Single,
+            "application/zip" | "application/x-7z-compressed" | "application/vnd.rar" => {
+                Self::Members
+            }
+            _ => return None,
+        })
+    }
+
+    /// Look into a compressed file, because its name can say anything.
+    pub fn of(file: &File, mime: &str) -> Option<Self> {
+        let kind = Self::plain(mime)?;
+        // Without 7-Zip only tar can say more.
+        let tar = kind == Self::Single && holds_tar(file).unwrap_or(true);
+        Some(if tar { Self::Tar } else { kind })
+    }
+}
+
+fn holds_tar(file: &File) -> io::Result<bool> {
+    let args = ["x", "-so", "-bd", preview::STDIN];
+    let program = seven_zip().ok_or(ErrorKind::NotFound)?;
+    let start = preview::start(file, program, &args, 512)?;
+    Ok(infer::archive::is_tar(&start))
+}
+
+/// Rows of names and sizes, by `tar_row` or as 7-Zip describes them.
+pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
+    if kind != Kind::Tar {
+        let args = ["l", "-ba", "-slt", "-sccUTF-8", preview::STDIN];
+        let program = seven_zip().ok_or(ErrorKind::NotFound)?;
+        return preview::run(file, program, &args, max_bytes);
+    }
     #[cfg(windows)]
     if BSD {
         return windows::list(file, &tar_program(), max_bytes);
     }
     if BSD {
         let args = ["--numeric-owner", "-tvf", "-"];
-        return preview::run(file, &tar_program(), &args, max_bytes);
+        return preview::run(file, tar_program(), &args, max_bytes);
     }
-    if tar {
-        // GNU tar recognizes the compression stream when given a seekable filename.
-        let quoting = "--quoting-style=escape";
-        let args = ["--numeric-owner", quoting, "-tvf", preview::STDIN];
-        return preview::run(file, "tar", &args, max_bytes);
+    // GNU tar recognizes the compression stream when given a seekable filename.
+    let quoting = "--quoting-style=escape";
+    let args = ["--numeric-owner", quoting, "-tvf", preview::STDIN];
+    preview::run(file, "tar", &args, max_bytes)
+}
+
+/// Why a helper did not finish.
+#[derive(Debug)]
+pub enum Failure {
+    /// The archive needs a password, or a different one.
+    Password {
+        wrong: bool,
+    },
+    DiskFull,
+    NoTar,
+    NoSevenZip,
+    /// What the helper says.
+    Helper(String),
+    Io(io::Error),
+}
+
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Self::DiskFull,
+            _ => Self::Io(error),
+        }
     }
-    let args = ["l", "-ba", "-slt", "-sccUTF-8", preview::STDIN];
-    match preview::run(file, "7z", &args, max_bytes) {
-        Err(e) if e.kind() == ErrorKind::NotFound => preview::run(file, "7zz", &args, max_bytes),
-        result => result,
+}
+
+/// Unpack everything into an empty folder. Without a password an encrypted
+/// archive fails.
+pub fn extract(
+    path: &Path,
+    file: &File,
+    kind: Kind,
+    into: &Path,
+    password: Option<&str>,
+    canceled: &AtomicBool,
+) -> Result<(), Failure> {
+    let mut input = Vec::new();
+    let mut cmd;
+    if kind == Kind::Tar {
+        cmd = preview::command(tar_program());
+        // Other options are for the user who made the archive.
+        cmd.args(["--no-same-owner", "--no-same-permissions"]);
+        if cfg!(windows) {
+            cmd.args(NAMES);
+        }
+        cmd.args(["-xf", if BSD { "-" } else { preview::STDIN }])
+            .stdin(files::reopen(file)?);
+    } else {
+        cmd = preview::command(seven_zip().ok_or(Failure::NoSevenZip)?);
+        // It reads a password only if it needs one. Links may lead to another
+        // folder of the archive.
+        cmd.args(["x", "-y", "-bd", "-bso0", "-bsp0", "-sccUTF-8"])
+            .args(["-spd", "-snld"]);
+        if cfg!(windows) {
+            // Files from the Internet keep their mark.
+            cmd.arg("-snz");
+        }
+        cmd.arg("--").arg(path).stdin(Stdio::null());
+        if let Some(password) = password {
+            input = format!("{password}\n").into_bytes();
+            cmd.stdin(Stdio::piped());
+        }
     }
+    cmd.current_dir(files::for_programs(into))
+        .stdout(Stdio::null());
+    let ended = run(vec![cmd], &input, canceled).map_err(|e| match e.kind() {
+        ErrorKind::NotFound if kind == Kind::Tar => Failure::NoTar,
+        _ => e.into(),
+    })?;
+    let code = ended.codes[0];
+    // 7-Zip has warnings, for example about data after the end.
+    if code == Some(0) || kind != Kind::Tar && code == Some(1) {
+        return Ok(());
+    }
+    if kind != Kind::Tar && password.is_none() && code == Some(255) {
+        return Err(Failure::Password { wrong: false });
+    }
+    Err(ended.failure(into))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    Zip,
+    SevenZip,
+    TarGz,
+    TarXz,
+    TarZst,
+}
+
+impl Format {
+    /// 7-Zip does not write zstd, and the tar of macOS and Windows needs the
+    /// same program for it.
+    pub fn available() -> Vec<Self> {
+        let mut all = vec![Self::Zip, Self::SevenZip, Self::TarGz, Self::TarXz];
+        if find("zstd").is_some() {
+            all.push(Self::TarZst);
+        }
+        all
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::SevenZip => "7z",
+            Self::TarGz => "tar.gz",
+            Self::TarXz => "tar.xz",
+            Self::TarZst => "tar.zst",
+        }
+    }
+
+    /// The name that people know.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Zip => "ZIP",
+            other => other.extension(),
+        }
+    }
+
+    pub fn encrypts(self) -> bool {
+        matches!(self, Self::Zip | Self::SevenZip)
+    }
+
+    /// 7-Zip refuses other passwords for ZIP, and its prompt ends at a line.
+    pub fn accepts(self, password: &str) -> bool {
+        match self {
+            Self::Zip => password.len() < 100 && password.bytes().all(|b| matches!(b, b' '..=b'~')),
+            _ => !password.contains(char::is_control),
+        }
+    }
+}
+
+pub struct Lock<'a> {
+    pub password: &'a str,
+    pub hide_names: bool,
+}
+
+/// Write `names`, which are below `folder`, to a new file. `output` is below it
+/// as well.
+pub fn compress(
+    folder: &Path,
+    names: &[PathBuf],
+    output: &Path,
+    format: Format,
+    lock: Option<Lock>,
+    canceled: &AtomicBool,
+) -> Result<(), Failure> {
+    let program = seven_zip().ok_or(Failure::NoSevenZip)?;
+    let seven = |args: &[&str]| {
+        let mut cmd = preview::command(&program);
+        // Store links as links.
+        cmd.args(["a", "-bd", "-bso0", "-bsp0", "-sccUTF-8", "-snl", "-spd"])
+            .args(args)
+            .current_dir(files::for_programs(folder))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        cmd
+    };
+    let mut input = Vec::new();
+    let mut last = None;
+    let mut written = output.to_owned();
+    let mut first = match format {
+        Format::Zip => seven(&["-tzip"]),
+        Format::SevenZip => seven(&["-t7z"]),
+        _ => {
+            // 7-Zip wants a name even if it writes to its output.
+            written = output.with_file_name("stream");
+            let mut packer = match format {
+                Format::TarGz => seven(&["-tgzip", "-si", "-so"]),
+                Format::TarXz => seven(&["-txz", "-si", "-so"]),
+                _ => {
+                    let program =
+                        find("zstd").ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
+                    let mut cmd = preview::command(program);
+                    cmd.args(["-q", "-c"]);
+                    cmd
+                }
+            };
+            if format != Format::TarZst {
+                packer.arg("--").arg(&written);
+            }
+            packer.stdout(File::create_new(folder.join(output))?);
+            last = Some(packer);
+            let mut tar = seven(&["-ttar", "-so"]);
+            tar.stdout(Stdio::piped());
+            tar
+        }
+    };
+    if let Some(lock) = lock.filter(|_| format.encrypts()) {
+        // The prompt can ask twice. A password in an argument is public.
+        input = format!("{0}\n{0}\n", lock.password).into_bytes();
+        first.arg("-p").stdin(Stdio::piped());
+        if format == Format::Zip {
+            first.arg("-mem=AES256");
+        } else if lock.hide_names {
+            first.arg("-mhe=on");
+        }
+    }
+    if cfg!(windows) {
+        // Many names do not fit into a command line there.
+        let list = output.with_file_name("names");
+        let mut file = File::create_new(folder.join(&list))?;
+        for name in names {
+            writeln!(file, "\"{}\"", name.display())?;
+        }
+        let mut option = OsStr::new("-i@").to_owned();
+        option.push(list);
+        first.arg(option).arg("--").arg(written);
+    } else {
+        first.arg("--").arg(written).args(names);
+    }
+    let commands = [first].into_iter().chain(last).collect();
+    let ended = run(commands, &input, canceled)?;
+    if ended.codes.iter().all(|code| *code == Some(0)) {
+        return Ok(());
+    }
+    Err(ended.failure(folder))
+}
+
+/// Dropping them ends them.
+struct Helpers(Vec<Child>);
+
+impl Drop for Helpers {
+    fn drop(&mut self) {
+        for child in &mut self.0 {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+struct Ended {
+    codes: Vec<Option<i32>>,
+    errors: String,
+}
+
+const WRONG: &str = "Wrong password";
+
+impl Ended {
+    fn failure(self, folder: &Path) -> Failure {
+        if self.errors.contains(WRONG) {
+            return Failure::Password { wrong: true };
+        }
+        // Windows translates its message.
+        let full = ["No space left", "quota exceeded"]
+            .iter()
+            .any(|text| self.errors.contains(text));
+        if full || files::free_space(folder).is_ok_and(|free| free < 1 << 20) {
+            return Failure::DiskFull;
+        }
+        let lines = self.errors.lines().map(str::trim);
+        let lines = lines.filter(|line| !line.is_empty() && !line.contains("Removing leading"));
+        Failure::Helper(lines.take(3).collect::<Vec<_>>().join(" "))
+    }
+}
+
+/// Run helpers, each with the output of the one before it, until all have
+/// ended. Ends them if the user cancels or a password is wrong.
+fn run(mut commands: Vec<Command>, input: &[u8], canceled: &AtomicBool) -> io::Result<Ended> {
+    let (mut pipe, sink) = io::pipe()?;
+    let mut helpers = Helpers(Vec::new());
+    for cmd in &mut commands {
+        if let Some(before) = helpers.0.last_mut() {
+            cmd.stdin(before.stdout.take().unwrap());
+        }
+        cmd.stderr(sink.try_clone()?);
+        process::in_background(cmd);
+        let child = cmd.spawn()?;
+        helpers.0.push(child);
+        process::adopt(helpers.0.last().unwrap())?;
+    }
+    // Only the helpers may keep the pipe open.
+    drop((commands, sink));
+    let errors = Arc::new(Mutex::new(Vec::new()));
+    let kept = errors.clone();
+    let reader = std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while let Ok(count @ 1..) = pipe.read(&mut buffer) {
+            let mut kept = kept.lock().unwrap();
+            let room = ERRORS - kept.len();
+            kept.extend_from_slice(&buffer[..count.min(room)]);
+        }
+    });
+    let text = || String::from_utf8_lossy(&errors.lock().unwrap()).into_owned();
+    if let Some(mut stdin) = helpers.0[0].stdin.take() {
+        // A helper that has ended says why.
+        let _ = stdin.write_all(input);
+    }
+    loop {
+        if canceled.load(Ordering::Relaxed) {
+            return Err(ErrorKind::Interrupted.into());
+        }
+        let mut codes = Vec::new();
+        for child in &mut helpers.0 {
+            codes.extend(child.try_wait()?.map(|status| status.code()));
+        }
+        if codes.len() == helpers.0.len() {
+            let _ = reader.join();
+            let errors = text();
+            return Ok(Ended { codes, errors });
+        }
+        // 7-Zip would go on with the other files.
+        if !input.is_empty() && text().contains(WRONG) {
+            let codes = vec![None; helpers.0.len()];
+            return Ok(Ended {
+                codes,
+                errors: WRONG.into(),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+/// Every folder of a tree with its contents, without following links. `root`
+/// itself comes first, and entries directly inside it have the depth 0.
+pub fn walk(
+    root: &Path,
+    mut visit: impl FnMut(&Path, &fs::Metadata, usize) -> io::Result<()>,
+) -> io::Result<()> {
+    let info = root.symlink_metadata()?;
+    visit(root, &info, 0)?;
+    let mut folders = Vec::new();
+    if info.is_dir() {
+        folders.push((root.to_owned(), 0));
+    }
+    while let Some((folder, depth)) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let path = entry?.path();
+            let info = path.symlink_metadata()?;
+            visit(&path, &info, depth)?;
+            if info.is_dir() {
+                folders.push((path, depth + 1));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The size and the name in a row of tar.

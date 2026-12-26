@@ -1,0 +1,554 @@
+//! Extract and compress for the menu, the buttons in Editor and commands. The
+//! work happens in a private folder beside the result. Nothing is replaced.
+use super::super::{
+    display_path, filename, inspection, msg,
+    navigation::named_path,
+    tr,
+    transfer::{numbered, pinned},
+};
+use crate::platform::{
+    archive::{self, Format, Kind, Lock, staging},
+    files,
+};
+use gladterm_control::commands;
+use std::{
+    ffi::{OsStr, OsString},
+    fs,
+    io::{self, ErrorKind, Read as _},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+#[derive(Clone)]
+pub(crate) enum Work {
+    Extract {
+        archive: PathBuf,
+        /// The folder for the contents. Without it they get one of their own
+        /// beside the archive.
+        to: Option<PathBuf>,
+        password: Option<String>,
+    },
+    Compress {
+        paths: Vec<PathBuf>,
+        /// Without an extension.
+        name: String,
+        format: Format,
+        password: Option<String>,
+        hide_names: bool,
+    },
+}
+
+#[derive(Debug)]
+pub(crate) struct Done {
+    pub paths: Vec<PathBuf>,
+    /// Links that lead out of the folder, and devices.
+    pub removed: Vec<PathBuf>,
+}
+
+#[derive(Debug)]
+pub(crate) enum Failure {
+    /// The archive needs a password, or a different one.
+    Password {
+        wrong: bool,
+    },
+    Canceled,
+    Refused(commands::Failure),
+    Message(String),
+}
+
+impl Failure {
+    pub fn text(self) -> Option<String> {
+        Some(match self {
+            Self::Password { wrong: true } => tr("Wrong password.").into(),
+            Self::Password { wrong: false } => tr("This archive needs a password.").into(),
+            Self::Canceled => return None,
+            Self::Refused(error) => error.to_string(),
+            Self::Message(text) => text,
+        })
+    }
+}
+
+/// Whether a command may put something at a path.
+type Allowed<'a> = &'a dyn Fn(&Path) -> Result<(), commands::Failure>;
+
+/// The name without the endings of archives.
+pub(super) fn stem(name: &OsStr) -> OsString {
+    let path = Path::new(name);
+    if !name.to_str().is_some_and(crate::worker::archive) {
+        return name.into();
+    }
+    let stem = path.file_stem().unwrap_or(name);
+    let tar = Path::new(stem).extension().is_some_and(|ext| ext == "tar");
+    let stem = if tar {
+        Path::new(stem).file_stem()
+    } else {
+        Some(stem)
+    };
+    stem.unwrap_or(name).into()
+}
+
+/// The folder that holds all of them.
+pub(super) fn common_folder(paths: &[PathBuf]) -> Option<&Path> {
+    let mut folders = paths.first()?.ancestors().skip(1);
+    folders.find(|folder| paths.iter().all(|path| path.starts_with(folder)))
+}
+
+impl Work {
+    /// The archive.
+    pub fn title(&self) -> String {
+        match self {
+            Self::Extract { archive, .. } => filename(archive),
+            Self::Compress { name, format, .. } => {
+                display_path(Path::new(&format!("{name}.{}", format.extension())))
+            }
+        }
+    }
+
+    /// What a dialog can say before the work starts.
+    pub fn check(&self) -> Result<(), String> {
+        let Self::Compress {
+            name,
+            format,
+            password,
+            hide_names,
+            ..
+        } = self
+        else {
+            return Ok(());
+        };
+        named_path(Path::new(""), name)?;
+        let Some(password) = password else {
+            if *hide_names {
+                return Err(tr("Enter a password to hide the file names.").into());
+            }
+            return Ok(());
+        };
+        if format.accepts(password) {
+            return Ok(());
+        }
+        Err(if *format == Format::Zip {
+            tr("A ZIP password has up to 99 letters, digits and symbols of a US keyboard. Change it or choose 7z.")
+        } else {
+            tr("A password must fit on one line.")
+        }
+        .into())
+    }
+
+    /// Blocks until the work ends.
+    pub fn run(&self, canceled: &AtomicBool, allowed: Allowed) -> Result<Done, Failure> {
+        match self {
+            Self::Extract {
+                archive,
+                to,
+                password,
+            } => extract(
+                archive,
+                to.as_deref(),
+                password.as_deref(),
+                canceled,
+                allowed,
+            ),
+            Self::Compress { .. } => self.compress(canceled, allowed),
+        }
+    }
+
+    fn compress(&self, canceled: &AtomicBool, allowed: Allowed) -> Result<Done, Failure> {
+        let Self::Compress {
+            paths,
+            name,
+            format,
+            password,
+            hide_names,
+        } = self
+        else {
+            unreachable!()
+        };
+        self.check().map_err(Failure::Message)?;
+        let title = self.title();
+        let cannot = |e| explain(e, "Cannot compress {}. {}", &title);
+        let paths = paths
+            .iter()
+            .map(|path| files::entry_path(path))
+            .collect::<io::Result<Vec<_>>>()
+            .map_err(|e| cannot(e.into()))?;
+        let folder = common_folder(&paths).ok_or(Failure::Canceled)?;
+        let name = named_path(folder, &format!("{name}.{}", format.extension()))
+            .map_err(Failure::Message)?;
+        for path in &paths {
+            archive::walk(path, |path, info, _| {
+                if canceled.load(Ordering::Relaxed) {
+                    return Err(ErrorKind::Interrupted.into());
+                }
+                let kind = info.file_type();
+                // Reading a pipe would never end.
+                if kind.is_dir() || kind.is_file() || kind.is_symlink() {
+                    return Ok(());
+                }
+                Err(io::Error::other(msg(
+                    "{} is a device, pipe or socket.",
+                    &[&display_path(path)],
+                )))
+            })
+            .map_err(|e| cannot(e.into()))?;
+        }
+        let names: Vec<_> = paths
+            .iter()
+            .map(|path| path.strip_prefix(folder).unwrap().to_owned())
+            .collect();
+        staged(folder, allowed, |staging, pinned| {
+            let file = format!("archive.{}", format.extension());
+            let output = staging.contents().join(file);
+            let relative = output.strip_prefix(pinned).unwrap();
+            let lock = password.as_deref().map(|password| Lock {
+                password,
+                hide_names: *hide_names,
+            });
+            archive::compress(pinned, &names, relative, *format, lock, canceled).map_err(cannot)?;
+            let name = name.file_name().unwrap();
+            let path = publish(&output, pinned, folder, name, false, allowed)?;
+            Ok(Done {
+                paths: vec![path],
+                removed: Vec::new(),
+            })
+        })
+    }
+}
+
+fn explain(error: archive::Failure, text: &'static str, name: &str) -> Failure {
+    let reason = match error {
+        archive::Failure::Password { wrong } => return Failure::Password { wrong },
+        archive::Failure::DiskFull => {
+            return Failure::Message(tr("The disk is full. Free some space and try again.").into());
+        }
+        archive::Failure::Io(e) if e.kind() == ErrorKind::Interrupted => return Failure::Canceled,
+        archive::Failure::Io(e) => e.to_string(),
+        archive::Failure::NoTar => tr(super::NO_TAR).into(),
+        archive::Failure::NoSevenZip => tr(super::NO_SEVEN_ZIP).into(),
+        archive::Failure::Helper(text) => display_path(Path::new(&text)),
+    };
+    Failure::Message(msg(text, &[&name, &reason]))
+}
+
+fn cannot_write(folder: &Path, error: io::Error) -> Failure {
+    explain(
+        error.into(),
+        "Cannot write to {}. Check the folder and its permissions. {}",
+        &display_path(folder),
+    )
+}
+
+/// Work in a private folder inside `folder`, which stays the same one even if
+/// somebody moves it. The second argument leads there.
+fn staged<T>(
+    folder: &Path,
+    allowed: Allowed,
+    work: impl FnOnce(&staging::Staging, &Path) -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let entry = folder.join(".gladterm-archive");
+    allowed(&entry).map_err(Failure::Refused)?;
+    pinned(&entry, |entry| {
+        let folder = entry.parent().unwrap();
+        let staging = staging::Staging::new(folder)?;
+        Ok(work(&staging, folder))
+    })
+    .map_err(|e| cannot_write(folder, e))?
+}
+
+/// Give `from` a free name in the folder.
+fn publish(
+    from: &Path,
+    pinned: &Path,
+    folder: &Path,
+    name: &OsStr,
+    is_dir: bool,
+    allowed: Allowed,
+) -> Result<PathBuf, Failure> {
+    for n in 1..1000 {
+        let path = numbered(&folder.join(name), is_dir, "", n);
+        allowed(&path).map_err(Failure::Refused)?;
+        match files::rename_new(from, &pinned.join(path.file_name().unwrap())) {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(cannot_write(folder, e)),
+        }
+    }
+    Err(Failure::Message(
+        tr("That name is taken. Choose a different folder.").into(),
+    ))
+}
+
+fn extract(
+    path: &Path,
+    to: Option<&Path>,
+    password: Option<&str>,
+    canceled: &AtomicBool,
+    allowed: Allowed,
+) -> Result<Done, Failure> {
+    let title = filename(path);
+    let cannot = |e| explain(e, "Cannot extract {}. {}", &title);
+    let open = || {
+        let real = files::canonicalize(path)?;
+        let file = files::open_no_follow(&real)?;
+        let mut start = Vec::new();
+        if file.metadata()?.is_file() {
+            (&file).take(8192).read_to_end(&mut start)?;
+        }
+        Ok((real, file, start))
+    };
+    let (real, file, start) = open().map_err(|e: io::Error| cannot(e.into()))?;
+    let kind = inspection::mime(&start).and_then(|mime| Kind::of(&file, mime));
+    let kind = kind.ok_or_else(|| {
+        let reason = tr("The file is not an archive that GladTerm knows.").to_owned();
+        cannot(archive::Failure::Helper(reason))
+    })?;
+    let folder = to.or(path.parent()).unwrap_or(Path::new("/"));
+    let folder = &files::canonicalize(folder).map_err(|e| cannot_write(folder, e))?;
+    staged(folder, allowed, |staging, pinned| {
+        let contents = staging.contents();
+        archive::extract(&real, &file, kind, &contents, password, canceled).map_err(cannot)?;
+        let broken = |e: io::Error| cannot(e.into());
+        staging::unlock(&contents).map_err(broken)?;
+        let items = || {
+            fs::read_dir(&contents)?
+                .map(|entry| {
+                    let entry = entry?;
+                    Ok((entry.file_name(), entry.file_type()?.is_dir()))
+                })
+                .collect::<io::Result<Vec<_>>>()
+        };
+        let mut items = items().map_err(broken)?;
+        if items.is_empty() {
+            return Err(Failure::Message(tr("This archive is empty.").into()));
+        }
+        if to.is_none() {
+            let name = stem(path.file_name().unwrap_or_default());
+            let own = items == [(name.clone(), true)];
+            let root = if own { contents.join(&name) } else { contents };
+            let removed = staging::tidy(&root).map_err(broken)?;
+            stop_if(canceled)?;
+            let path = publish(&root, pinned, folder, &name, true, allowed)?;
+            return Ok(Done {
+                paths: vec![path],
+                removed,
+            });
+        }
+        let removed = staging::tidy(&contents).map_err(broken)?;
+        items.retain(|(name, _)| !removed.iter().any(|gone| gone == Path::new(name)));
+        items.sort();
+        stop_if(canceled)?;
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for (name, is_dir) in &items {
+            match publish(&contents.join(name), pinned, folder, name, *is_dir, allowed) {
+                Ok(path) => paths.push(path),
+                Err(error) => {
+                    // They go with the private folder.
+                    for (path, (name, _)) in paths.iter().zip(&items) {
+                        let placed = pinned.join(path.file_name().unwrap());
+                        let _ = files::rename_new(&placed, &contents.join(name));
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(Done { paths, removed })
+    })
+}
+
+fn stop_if(canceled: &AtomicBool) -> Result<(), Failure> {
+    if canceled.load(Ordering::Relaxed) {
+        return Err(Failure::Canceled);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write as _;
+
+    fn run(work: &Work) -> Result<Done, Failure> {
+        work.run(&AtomicBool::new(false), &|_| Ok(()))
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_folder_has_the_name_without_the_endings_of_an_archive() {
+        for (name, expected) in [
+            ("foo.zip", "foo"),
+            ("foo.tar.gz", "foo"),
+            ("foo.TGZ", "foo"),
+            ("foo-1.2.tar.xz", "foo-1.2"),
+            ("notes.txt.gz", "notes.txt"),
+            ("项目.7z", "项目"),
+            (".zip", ".zip"),
+            ("renamed", "renamed"),
+        ] {
+            assert_eq!(stem(OsStr::new(name)), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_new_archive_goes_into_the_folder_of_all_items() {
+        let paths = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+        for (items, folder) in [
+            (&["/a/b"][..], "/a"),
+            (&["/a/b", "/a/c"], "/a"),
+            (&["/a/b/c", "/a/d/e/f"], "/a"),
+        ] {
+            assert_eq!(common_folder(&paths(items)), Some(Path::new(folder)));
+        }
+    }
+
+    #[test]
+    fn items_come_back_from_every_format_without_replacing_anything() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        fs::create_dir_all(root.join("项目/empty")).unwrap();
+        fs::write(root.join("项目/a b.txt"), "hello").unwrap();
+        fs::write(root.join("@list"), "second").unwrap();
+        for (n, format) in Format::available().into_iter().enumerate() {
+            let make = || Work::Compress {
+                paths: vec![root.join("项目"), root.join("@list")],
+                name: "all".into(),
+                format,
+                password: format.encrypts().then(|| "p w".into()),
+                hide_names: format == Format::SevenZip,
+            };
+            let first = match run(&make()) {
+                // This computer has no 7-Zip.
+                Err(Failure::Message(text)) if text.contains(super::super::NO_SEVEN_ZIP) => return,
+                result => result.unwrap().paths,
+            };
+            let extension = format.extension();
+            assert_eq!(first, [root.join(format!("all.{extension}"))]);
+            let second = run(&make()).unwrap().paths;
+            assert_eq!(second, [root.join(format!("all 2.{extension}"))]);
+            let open = |password: Option<&str>, to: Option<PathBuf>| {
+                run(&Work::Extract {
+                    archive: first[0].clone(),
+                    to,
+                    password: password.map(Into::into),
+                })
+            };
+            if format.encrypts() {
+                assert!(matches!(
+                    open(None, None),
+                    Err(Failure::Password { wrong: false })
+                ));
+                assert!(matches!(
+                    open(Some("no"), None),
+                    Err(Failure::Password { wrong: true })
+                ));
+            }
+            let done = open(Some("p w"), None).unwrap();
+            let folder = &done.paths[0];
+            assert_eq!(*folder, numbered(&root.join("all"), true, "", n + 1));
+            assert_eq!(names(folder), ["@list", "项目"]);
+            assert_eq!(
+                fs::read_to_string(folder.join("项目/a b.txt")).unwrap(),
+                "hello"
+            );
+            assert!(folder.join("项目/empty").is_dir());
+            let loose = open(Some("p w"), Some(folder.clone())).unwrap().paths;
+            assert_eq!(loose, [folder.join("@list 2"), folder.join("项目 2")]);
+        }
+        assert!(names(&root).iter().all(|name| !name.starts_with('.')));
+    }
+
+    /// Members with their contents, links to the second value, and the folder of
+    /// the archive "foo.zip". None if this computer has no 7-Zip.
+    fn unpack(
+        members: &[(&str, &str)],
+        links: &[(&str, &str)],
+    ) -> Option<(tempfile::TempDir, PathBuf, Result<Done, Failure>)> {
+        use zip::{ZipWriter, write::SimpleFileOptions};
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap().join("in");
+        fs::create_dir(&root).unwrap();
+        let archive = root.join("foo.zip");
+        let mut zip = ZipWriter::new(fs::File::create(&archive).unwrap());
+        let options = SimpleFileOptions::default();
+        for (name, text) in members {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        for (name, target) in links {
+            zip.add_symlink(*name, *target, options).unwrap();
+        }
+        zip.finish().unwrap();
+        let done = run(&Work::Extract {
+            archive,
+            to: None,
+            password: None,
+        });
+        let missing = matches!(&done, Err(Failure::Message(text)) if text.contains(super::super::NO_SEVEN_ZIP));
+        (!missing).then_some((dir, root, done))
+    }
+
+    #[test]
+    fn a_folder_of_the_same_name_is_not_nested() {
+        let Some((_dir, root, done)) = unpack(&[("foo/a", "1"), ("foo/b/c", "2")], &[]) else {
+            return;
+        };
+        assert_eq!(done.unwrap().paths, [root.join("foo")]);
+        assert_eq!(names(&root.join("foo")), ["a", "b"]);
+        let (_dir, root, done) = unpack(&[("foo/a", "1"), ("b", "2")], &[]).unwrap();
+        assert_eq!(done.unwrap().paths, [root.join("foo")]);
+        assert_eq!(names(&root.join("foo")), ["b", "foo"]);
+    }
+
+    #[test]
+    fn nothing_leaves_the_folder_of_a_hostile_archive() {
+        let members = [("../up", "1"), ("/top", "2"), ("a/../../b", "3")];
+        let Some((dir, root, done)) = unpack(&members, &[]) else {
+            return;
+        };
+        // 7-Zip can put them inside or refuse them.
+        let mut expected = vec!["foo.zip"];
+        if done.is_ok() {
+            expected.insert(0, "foo");
+        }
+        assert_eq!(names(&root), expected);
+        assert_eq!(names(dir.path()), ["in"]);
+        for target in ["../../secret", "/etc/passwd"] {
+            let (dir, root, done) = unpack(&[("ok", "1")], &[("out", target)]).unwrap();
+            assert_eq!(names(dir.path()), ["in"]);
+            assert!(!root.join("foo/out").is_symlink());
+            match done {
+                Ok(done) => assert_eq!(done.removed, [PathBuf::from("out")]),
+                Err(_) => assert_eq!(names(&root), ["foo.zip"]),
+            }
+        }
+    }
+
+    #[test]
+    fn a_canceled_or_failed_extraction_leaves_nothing() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        let archive = root.join("broken.zip");
+        fs::write(&archive, b"PK\x03\x04 nothing").unwrap();
+        let work = Work::Extract {
+            archive,
+            to: None,
+            password: None,
+        };
+        assert!(matches!(run(&work), Err(Failure::Message(_))));
+        let result = work.run(&AtomicBool::new(true), &|_| Ok(()));
+        assert!(matches!(
+            result,
+            Err(Failure::Canceled | Failure::Message(_))
+        ));
+        let denied = |_: &Path| Err(commands::Failure::denied("no"));
+        let result = work.run(&AtomicBool::new(false), &denied);
+        assert!(matches!(result, Err(Failure::Refused(_))));
+        assert_eq!(names(&root), ["broken.zip"]);
+    }
+}

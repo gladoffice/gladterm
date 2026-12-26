@@ -215,7 +215,7 @@ class Composer(unittest.TestCase):
             self.assertGreater(edge(image, 34, 387), edge(image, 34, 362) + 25)
             click(892, 340)
             wait("Copy code keeps the spaces", lambda: clipboard() == lines)
-            click(821, 225)
+            click(859, 225)
             wait(
                 "Copy reply keeps both originals",
                 lambda: lines.splitlines()[1] in clipboard() and "```" in clipboard(),

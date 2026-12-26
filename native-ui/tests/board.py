@@ -55,7 +55,7 @@ def bell():
 
 
 def first_row(panel):
-    return panel, 73, panel + 398, 133
+    return panel, 73, panel + 348, 133
 
 
 def exercise(api):

@@ -118,7 +118,7 @@ def notifications_panel():
     left = 0
     for same, run in groupby(colors):
         width = len(list(run))
-        if same and 380 <= width <= 400:
+        if same and 340 <= width <= 356:
             return left
         left += width
     return None
@@ -134,7 +134,7 @@ def notifications_closed():
 
 
 def clear_all(panel):
-    click(panel + 360, 58)
+    click(panel + 309, 58)
 
 
 def click_notification(panel, row=0):

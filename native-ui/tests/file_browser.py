@@ -814,7 +814,6 @@ class FileBrowser(ProjectDesktop):
             x("type", "cd src")
             keys("Return", "ctrl+shift+b")
             wait("Files", lambda: file_visible(0))
-            follow_active()
             src = {"follow": "active", "folder": str(root / "src")}
             wait("shell in src", lambda: files_view(wid).items() >= src.items())
             choose_root("trash")
@@ -852,6 +851,17 @@ class FileBrowser(ProjectDesktop):
             )
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
+            # Files goes along with the tabs from the start.
+            active = {"follow": "active", "folder": str(Path.cwd())}
+            wait("second shell", lambda: files_view(wid).items() >= active.items())
+            keys("ctrl+Tab")
+            title(wid, "Session 1")
+            src = active | {"folder": str(self.source.parent.resolve())}
+            wait("first shell", lambda: files_view(wid).items() >= src.items())
+            keys("ctrl+Tab")
+            title(wid, "Session 2")
+            wait("second again", lambda: files_view(wid).items() >= active.items())
+            wait("its tree", lambda: src_folder() and not file_visible(1))
             follow(1)
             wait("show background tab files", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
@@ -1017,8 +1027,6 @@ class FileBrowser(ProjectDesktop):
             x("type", "pwd")
             keys("Return")
             wait("shell changed directory", lambda: f"\n{Path.cwd()}/src\n" in output())
-            copy_path(0, Path.cwd() / "src")  # Fixed until the user enables follow.
-            follow_active()
             wait("follow Bash into src", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             click(370, 340)

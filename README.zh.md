@@ -54,7 +54,7 @@ cargo build --release --locked
 
 点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框的顶部，可以查看后面仍在刷新的窗格。搜索和命令面板在独立窗口中打开，可以移到一旁。
 
-- 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**Git**和**会话**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。点击路径或其左侧的图标，可[同时更换**文件**和**Git**的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)，或[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
+- 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**Git**和**会话**页签。默认显示文件，跟随当前本地终端的工作目录。没有选中终端时，文件从`/`开始浏览。点击路径或其左侧的图标，可[同时更换**文件**和**Git**的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)，或[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
 
 在Mac上，这些快捷键大多用Command代替Ctrl，例如按**Command+N**打开新窗口。**Ctrl+Tab**保持不变。不同的按键请查看[macOS键盘表](docs/macos.md#keyboard)。

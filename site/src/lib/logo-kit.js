@@ -36,7 +36,7 @@ export async function logoKit(root) {
   const body = inner(read('gladterm-horizontal.svg'));
   const word = body.split('</g>')[1].trim();
   const horizontal = svg(147.46, 34, body);
-  const stacked = svg(112, 86, place(30, 2, 3.25, art) + place(-36.73, 49, 1, word));
+  const stacked = svg(112, 86, place(30, 4, 3.25, art) + place(-36.73, 55.65, 1, word));
   const lettering = svg(109.46, 22, place(-38, -6, 1, word));
   const night = (source) => source.replace(palette.black, palette.white);
   const tile = (bg, radius, scale = 41) => {

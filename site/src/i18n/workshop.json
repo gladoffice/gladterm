@@ -29,13 +29,6 @@
     "ウィンドウとチャットの配色を選び、端末とエディターのライトテーマとダークテーマを自由に組み合わせます。設定一式を1つのファイルで保存・共有できます。",
     "창과 채팅의 색을 고르고 터미널과 편집기의 밝은 테마와 어두운 테마를 자유롭게 조합하세요. 전체 설정을 파일 하나로 저장하거나 공유할 수 있습니다."
   ],
-  "Import themes from VS Code, Zed, iTerm2, Ghostty and other apps, or export yours. Choose Material, Catppuccin, Symbols or Seti icons for your files.": [
-    "Importez les thèmes de VS Code, Zed, iTerm2, Ghostty et d’autres applications, ou exportez les vôtres. Choisissez les icônes Material, Catppuccin, Symbols ou Seti pour vos fichiers.",
-    "Importa temas de VS Code, Zed, iTerm2, Ghostty y otras aplicaciones, o exporta los tuyos. Elige los iconos Material, Catppuccin, Symbols o Seti para tus archivos.",
-    "可以导入VS Code、Zed、iTerm2、Ghostty等软件的主题，也能导出自己的主题。文件图标有Material、Catppuccin、Symbols和Seti可选。",
-    "VS Code、Zed、iTerm2、Ghosttyなどのテーマをインポートでき、自分のテーマもエクスポートできます。ファイルアイコンはMaterial、Catppuccin、Symbols、Setiから選べます。",
-    "VS Code, Zed, iTerm2, Ghostty 등의 테마를 가져오거나 직접 만든 테마를 내보낼 수 있습니다. 파일 아이콘은 Material, Catppuccin, Symbols, Seti 중에서 고르세요."
-  ],
   "UI scheme": [
     "Palette d’interface",
     "Esquema de la interfaz",
@@ -245,13 +238,6 @@
     "自分のエージェントを使う",
     "내 에이전트 연결"
   ],
-  "Register an ACP command or write a Chat adapter. Your CLI handles sign-in and approvals.": [
-    "Enregistrez une commande ACP ou écrivez un adaptateur pour le Chat. Votre CLI gère la connexion et les approbations.",
-    "Registra un comando de ACP o escribe un adaptador para Chat. Tu CLI gestiona el inicio de sesión y las aprobaciones.",
-    "注册ACP命令或编写对话适配器。登录与审批由原CLI处理。",
-    "ACPコマンドを登録するか、チャットアダプターを作成できます。ログインと承認はお使いのCLIが処理します。",
-    "ACP 명령을 등록하거나 채팅 어댑터를 작성하세요. 로그인과 승인은 기존 CLI가 처리합니다."
-  ],
   "Remap your shortcuts": [
     "Redéfinir vos raccourcis",
     "Cambiar tus atajos",
@@ -337,5 +323,103 @@
     "查看基准测试",
     "ベンチマークを見る",
     "벤치마크 보기"
+  ],
+  "Open more than text": [
+    "Open more than text",
+    "Open more than text",
+    "Open more than text",
+    "Open more than text",
+    "Open more than text"
+  ],
+  "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.": [
+    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
+    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
+    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
+    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
+    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice."
+  ],
+  "Unpack, compress and inspect": [
+    "Unpack, compress and inspect",
+    "Unpack, compress and inspect",
+    "Unpack, compress and inspect",
+    "Unpack, compress and inspect",
+    "Unpack, compress and inspect"
+  ],
+  "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.": [
+    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
+    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
+    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
+    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.",
+    "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums."
+  ],
+  "Annotate pictures": [
+    "Annotate pictures",
+    "Annotate pictures",
+    "Annotate pictures",
+    "Annotate pictures",
+    "Annotate pictures"
+  ],
+  "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.": [
+    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
+    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
+    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
+    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.",
+    "Crop, resize and rotate a picture or a new screenshot. Draw on it and add text."
+  ],
+  "See which agent needs you": [
+    "See which agent needs you",
+    "See which agent needs you",
+    "See which agent needs you",
+    "See which agent needs you",
+    "See which agent needs you"
+  ],
+  "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.": [
+    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
+    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
+    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
+    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.",
+    "The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you."
+  ],
+  "Control it with commands": [
+    "Control it with commands",
+    "Control it with commands",
+    "Control it with commands",
+    "Control it with commands",
+    "Control it with commands"
+  ],
+  "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.": [
+    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
+    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
+    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
+    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.",
+    "Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands."
+  ],
+  "Choose the terminal engine": [
+    "Choose the terminal engine",
+    "Choose the terminal engine",
+    "Choose the terminal engine",
+    "Choose the terminal engine",
+    "Choose the terminal engine"
+  ],
+  "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.": [
+    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
+    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
+    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
+    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.",
+    "New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings."
+  ],
+  "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.": [
+    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
+    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
+    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
+    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.",
+    "Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter."
+  ],
+  "Import themes from VS Code, Zed, iTerm2, Ghostty and other apps, or export yours. Choose Material, Catppuccin, Symbols or Seti icons for your files.": [
+    "Importez les thèmes de VS Code, Zed, iTerm2, Ghostty et d’autres applications, ou exportez les vôtres. Choisissez les icônes Material, Catppuccin, Symbols ou Seti pour vos fichiers.",
+    "Importa temas de VS Code, Zed, iTerm2, Ghostty y otras aplicaciones, o exporta los tuyos. Elige los iconos Material, Catppuccin, Symbols o Seti para tus archivos.",
+    "可以导入VS Code、Zed、iTerm2、Ghostty等软件的主题，也能导出自己的主题。文件图标有Material、Catppuccin、Symbols和Seti可选。",
+    "VS Code、Zed、iTerm2、Ghosttyなどのテーマをインポートでき、自分のテーマもエクスポートできます。ファイルアイコンはMaterial、Catppuccin、Symbols、Setiから選べます。",
+    "VS Code, Zed, iTerm2, Ghostty 등의 테마를 가져오거나 직접 만든 테마를 내보낼 수 있습니다. 파일 아이콘은 Material, Catppuccin, Symbols, Seti 중에서 고르세요."
   ]
 }

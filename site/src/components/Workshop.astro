@@ -14,6 +14,12 @@ import {
   Cable,
   Network,
   Keyboard,
+  Archive,
+  Bell,
+  Brush,
+  Cpu,
+  Play,
+  SquareTerminal,
 } from 'lucide';
 import Icon from './Icon.astro';
 import TypeSpecimen from './TypeSpecimen.astro';
@@ -31,6 +37,42 @@ const lines = example
   .split('\n')
   .filter((line) => !line.startsWith('--'));
 const links = [
+  [
+    Play,
+    'Open more than text',
+    'See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.',
+    'guide/workspace/#preview-other-formats',
+  ],
+  [
+    Archive,
+    'Unpack, compress and inspect',
+    'Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.',
+    'guide/workspace/#extract-and-compress-archives',
+  ],
+  [
+    Brush,
+    'Annotate pictures',
+    'Crop, resize and rotate a picture or a new screenshot. Draw on it and add text.',
+    'guide/workspace/#edit-a-picture',
+  ],
+  [
+    Bell,
+    'See which agent needs you',
+    'The bell lists agents that ask for approval or have finished. While you use another program, a desktop notification tells you.',
+    'guide/workspace/#read-notifications',
+  ],
+  [
+    SquareTerminal,
+    'Control it with commands',
+    'Open tabs, split panes and read terminals from a script. GladTerm asks you before an agent uses most commands.',
+    'cli/',
+  ],
+  [
+    Cpu,
+    'Choose the terminal engine',
+    'New sessions use libghostty. If a program looks wrong, choose Alacritty in Settings.',
+    'vt/',
+  ],
   [
     Search,
     'Search across terminals',
@@ -52,7 +94,7 @@ const links = [
   [
     Cable,
     'Bring your own agent',
-    'Register an ACP command or write a Chat adapter. Your CLI handles sign-in and approvals.',
+    'Choose which agents the + menu shows and with which options. Add an ACP command or a Chat adapter.',
     'acp-agents/',
   ],
   [
@@ -98,7 +140,8 @@ function token(text) {
             .replace('{themes}', String(themes.length))}
         </h3>
         <p>
-          {t('Choose colors for the window and Chat. Mix and match light and dark themes for the terminal and editor. Save or share the whole set as one file.')}
+          {t('Choose colors for the window and Chat. Mix and match light and dark themes for the terminal and editor. Save or share the whole set as one file.')}{' '}
+          {t('Import themes from VS Code, Zed, iTerm2, Ghostty and other apps, or export yours. Choose Material, Catppuccin, Symbols or Seti icons for your files.')}
         </p>
         <div class="switches">
           <label>

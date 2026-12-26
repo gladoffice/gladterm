@@ -13,12 +13,12 @@
     "カスタム自在な端末",
     "맞춤형 터미널"
   ],
-  "Customize your terminal on Linux, macOS and Windows with Lua, themes and fonts. Keep shells running across windows and switch between Terminal and Chat for Claude Code and Codex.": [
-    "Personnalisez votre terminal sous Linux, macOS et Windows avec Lua, des thèmes et des polices. Gardez vos shells actifs d’une fenêtre à l’autre et passez du terminal au chat pour Claude Code et Codex.",
-    "Personaliza tu terminal en Linux, macOS y Windows con Lua, temas y fuentes. Mantén tus shells en ejecución al cambiar de ventana y alterna entre Terminal y Chat con Claude Code y Codex.",
-    "用Lua、主题和字体定制Linux、macOS和Windows上的终端。在不同窗口中继续使用运行中的Shell，并为Claude Code和Codex切换终端与对话视图。",
-    "Lua、テーマ、フォントでLinux、macOS、Windowsのターミナルをカスタマイズ。ウィンドウを切り替えてもシェルを動かし続け、Claude CodeとCodexを端末とチャットの両方で使えます。",
-    "Lua, 테마, 글꼴로 Linux, macOS, Windows의 터미널을 꾸며 보세요. 창을 바꿔도 셸을 계속 실행하고 Claude Code와 Codex를 터미널과 채팅에서 번갈아 사용할 수 있습니다."
+  "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.": [
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents."
   ],
   "GladTerm’s square-faced robot with a red smile": [
     "Le robot de GladTerm au visage carré et au sourire rouge",
@@ -39,13 +39,6 @@
   "Beta": ["Bêta", "Beta", "Beta", "ベータ", "베타"],
   "RC": ["RC", "RC", "候选版", "リリース候補", "릴리스 후보"],
   "Stable": ["Stable", "Estable", "正式版", "安定版", "안정판"],
-  "GPU-accelerated, scriptable with Lua, and built for both traditional shells and AI coding agents.": [
-    "Accéléré par le GPU et programmable en Lua, pour les shells classiques et les agents de programmation IA.",
-    "Con aceleración por GPU y scripts de Lua, pensado para shells tradicionales y agentes de programación con IA.",
-    "支持GPU加速和Lua脚本，适用于传统Shell和AI编程智能体。",
-    "GPUアクセラレーションとLuaスクリプトに対応し、従来のシェルとAIコーディングエージェントの両方に使えます。",
-    "GPU 가속과 Lua 스크립트를 지원하며, 기존 셸과 AI 코딩 에이전트를 모두 사용할 수 있습니다."
-  ],
   "Download ({package})": [
     "Télécharger ({package})",
     "Descargar ({package})",
@@ -150,13 +143,6 @@
     "GladTermはRustとGPUIで開発されたターミナルエミュレーターです。Linuxを優先して開発しており、macOS版とWindows版は初期プレビューです。ウィンドウを閉じても、バックグラウンドサービスがセッションを維持します。サービスを停止すると、それらのセッションは終了します。",
     "GladTerm은 Rust와 GPUI로 만든 터미널 에뮬레이터입니다. Linux를 우선으로 개발하며 macOS와 Windows용은 초기 미리보기입니다. 창을 닫아도 백그라운드 서비스가 세션을 유지합니다. 서비스를 중지하면 해당 세션이 종료됩니다."
   ],
-  "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
-    "La version actuelle est la v{version}. Elle propose des paquets pour Linux x64 et ARM64, macOS 11 ou une version ultérieure et Windows 11 x64 et ARM64. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
-    "La versión actual es la v{version}. Incluye paquetes para Linux x64 y ARM64, macOS 11 o posterior y Windows 11 x64 y ARM64. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
-    "当前版本为v{version}，提供适用于Linux x64和ARM64、macOS 11或更高版本以及Windows 11（x64和ARM64）的安装包。请从发布页面任选一个安装包。编程智能体的命令行工具需单独安装。Claude Code和Codex各自可以在终端和对话视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
-    "現在のリリースはv{version}です。Linux（x64とARM64）、macOS 11以降、Windows 11（x64とARM64）向けのパッケージがあります。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションを端末とチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
-    "현재 버전은 v{version}입니다. Linux x64 및 ARM64, macOS 11 이상, Windows 11 x64 및 ARM64용 패키지가 있습니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
-  ],
   "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],
   "Homepage": ["Accueil", "Inicio", "首页", "ホーム", "홈"],
   "Early preview, unsigned": [
@@ -217,5 +203,19 @@
     "所有指南（EN）",
     "すべてのガイド（英語）",
     "모든 가이드 (영어)"
+  ],
+  "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents": [
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents"
+  ],
+  "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
+    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
+    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
+    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
+    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",
+    "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session."
   ]
 }

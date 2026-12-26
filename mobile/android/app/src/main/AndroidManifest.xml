@@ -3,7 +3,7 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/gladterm"
+        android:icon="@mipmap/gladterm"
         android:label="GladTerm"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/GladTerm"

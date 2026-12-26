@@ -13,7 +13,7 @@ On the development server, open [the download preview](http://127.0.0.1:4391/pre
 
 ## Export the logo kit
 
-The footer links to [Logo kit (ZIP)](https://gladterm.com/GladTerm-logo-kit.zip). Astro builds this archive from the desktop [robot](../assets/gladterm.svg), [horizontal logo](../assets/gladterm-horizontal.svg), [palette and usage guide](../assets/brand/README.md) and bundled Geist font. All lettering in the logo files is outlined.
+The footer links to [Logo kit (ZIP)](https://gladterm.com/GladTerm-logo-kit.zip). Astro builds this archive from the desktop [mark](../assets/gladterm.svg), [horizontal logo](../assets/gladterm-horizontal.svg), [palette and usage guide](../assets/brand/README.md) and bundled Geist font. All lettering in the logo files is outlined.
 
 After installing the site dependencies, run `node scripts/logo-kit.mjs` from the repository root to write `target/GladTerm-logo-kit/` and `target/GladTerm-logo-kit.zip`. Open `preview-sheet.png` in the generated folder to inspect the designs. Keep the generated files out of Git.
 

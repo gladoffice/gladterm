@@ -31,6 +31,7 @@ export async function logoKit(root) {
   const read = (file) => readFileSync(join(root, 'assets', file), 'utf8');
   const palette = JSON.parse(read('brand/palette.json'));
   const mark = read('gladterm.svg');
+  const small = read('gladterm-16.svg');
   const art = inner(mark);
   const body = inner(read('gladterm-horizontal.svg'));
   const word = body.split('</g>')[1].trim();
@@ -38,7 +39,7 @@ export async function logoKit(root) {
   const stacked = svg(112, 86, place(30, 2, 3.25, art) + place(-36.73, 49, 1, word));
   const lettering = svg(109.46, 22, place(-38, -6, 1, word));
   const night = (source) => source.replace(palette.black, palette.white);
-  const tile = (bg, radius, scale = 40) => {
+  const tile = (bg, radius, scale = 41) => {
     const inset = 512 - 8 * scale;
     return svg(1024, 1024, rect(0, 0, 1024, 1024, radius, bg) + place(inset, inset, scale, art));
   };
@@ -100,7 +101,7 @@ export async function logoKit(root) {
   add('web/safari-pinned-tab.svg', monochrome(mark, palette.black));
   const favicons = [];
   for (const width of [16, 32, 48]) {
-    const image = await png(mark, width);
+    const image = await png(width === 16 ? small : mark, width);
     add(`web/favicon-${width}.png`, image);
     favicons.push(image);
   }
@@ -114,7 +115,7 @@ export async function logoKit(root) {
     const icon = { src: `/${name}.png`, sizes: `${size}x${size}`, type: 'image/png' };
     if (mask) icon.purpose = 'maskable';
     icons.push(icon);
-    add('web' + icon.src, await png(tile(palette.midnight, 0, mask ? 35 : 40), size, true));
+    add('web' + icon.src, await png(tile(palette.midnight, 0, mask ? 35 : 41), size, true));
   }
   add('web/apple-touch-icon.png', await png(tile(palette.midnight, 0), 180, true));
   add(

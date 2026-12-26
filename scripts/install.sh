@@ -14,7 +14,7 @@ if [[ $# == 1 && $1 == --payload ]]; then
     printf '%s\n' "${notices[@]}" assets/lucide/LICENSE licenses/theme-licenses.txt
     printf 'assets/fonts/%s\n' "${font_licenses[@]}"
     printf 'shell/%s\n' "${shell_files[@]}"
-    printf '%s\n' native-ui/target/release/gladterm-ui assets/gladterm.svg "${gtk_files[@]}"
+    printf '%s\n' native-ui/target/release/gladterm-ui packaging/linux/gladterm.svg "${gtk_files[@]}"
     printf '%s\n' scripts/install.sh SECURITY.md docs/linux-release.md \
         docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md
     exit 0
@@ -82,7 +82,7 @@ install -m755 native-ui/target/release/gladterm-ui "$stage/"
 for file in "${shell_files[@]}"; do
     install -Dm644 "shell/$file" "$stage/$file"
 done
-install -m644 assets/gladterm.svg "${notices[@]}" licenses/theme-licenses.txt "$stage/"
+install -m644 packaging/linux/gladterm.svg "${notices[@]}" licenses/theme-licenses.txt "$stage/"
 install -m644 assets/lucide/LICENSE "$stage/lucide-license"
 for file in "${font_licenses[@]}"; do
     install -m644 "assets/fonts/$file" "$stage/$file"

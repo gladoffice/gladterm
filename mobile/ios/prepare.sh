@@ -32,7 +32,9 @@ cat > "$icons/Contents.json" <<'EOF'
   "info":{"author":"xcode","version":1}
 }
 EOF
-rsvg-convert -b '#0C1320' -w 1024 -h 1024 -o "$icons/GladTerm.png" ../../assets/gladterm.svg
+# iOS cuts the corners of the icon. Leave a margin for that.
+sed 's/viewBox="0 0 16 16"/viewBox="-4.5 -4.5 25 25"/' ../../assets/gladterm.svg |
+    rsvg-convert -b '#0C1320' -w 1024 -h 1024 -o "$icons/GladTerm.png"
 mark="$out/Assets.xcassets/GladTermMark.imageset"
 mkdir -p "$mark"
 cp ../../assets/gladterm.svg "$mark/GladTerm.svg"

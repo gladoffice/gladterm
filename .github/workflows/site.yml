@@ -10,6 +10,7 @@ on:
       - assets/files/**
       - LICENSE
       - assets/gladterm.svg
+      - assets/gladterm-16.svg
       - assets/gladterm-horizontal.svg
       - licenses/theme-licenses.txt
       - native-ui/src/theme/builtins.json

@@ -86,7 +86,7 @@ def exercise():
         assert f'Exec="{client}" %F\n' in entry and "\nMimeType=text/plain;\n" in entry
         assert (
             "Icon=gladterm" in entry
-            and icon.read_bytes() == (ROOT / "assets/gladterm.svg").read_bytes()
+            and icon.read_bytes() == (ROOT / "packaging/linux/gladterm.svg").read_bytes()
         )
         sp.run(["gio", "launch", desktop], cwd=home, timeout=10, check=True)
         wid = x("search", "--sync", "--onlyvisible", "--name", "GladTerm").splitlines()[

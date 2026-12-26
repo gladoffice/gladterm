@@ -145,7 +145,7 @@ for format in deb rpm arch; do
     grep -Fxq 'Exec=/usr/bin/gladterm %F' "$desktop"
     grep -Fxq 'MimeType=text/plain;' "$desktop"
     grep -Fxq 'Exec=/usr/bin/gladterm open --ui gpui' "$desktop"
-    cmp "$preview/assets/gladterm.svg" "$usr/share/icons/hicolor/scalable/apps/gladterm.svg"
+    cmp "$preview/packaging/linux/gladterm.svg" "$usr/share/icons/hicolor/scalable/apps/gladterm.svg"
     cmp "$preview/LICENSE" "$docs/copyright"
     cmp "$preview/assets/lucide/LICENSE" "$docs/lucide-license"
     cmp "$preview/licenses/theme-licenses.txt" "$docs/licenses/theme-licenses.txt"

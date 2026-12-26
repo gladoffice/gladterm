@@ -416,12 +416,12 @@ Preview never uses the network. A picture on the web appears as a link with its 
 #### Inspect bytes and images
 
 - **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
-- **Image** shows all of a PNG, JPEG, GIF, WebP, BMP, ICO, TIFF or SVG picture in the pane. Use **Ctrl+wheel** or the zoom buttons to change scale. Drag an enlarged picture to move it, or use the wheel and **Shift+wheel**. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit width** fills the width. A whole picture then starts at its top, so you can scroll through a tall one. **Fit to pane** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
+- **Image** shows all of a PNG, JPEG, GIF, WebP, BMP, ICO, TIFF or SVG picture and of a [HEIC photo](#preview-other-formats) in the pane. Use **Ctrl+wheel** or the zoom buttons to change scale. Drag an enlarged picture to move it, or use the wheel and **Shift+wheel**. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit width** fills the width. A whole picture then starts at its top, so you can scroll through a tall one. **Fit to pane** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
 - Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images. One text on an edited picture can have up to 100 lines and 2,000 characters, and anything typed or pasted beyond that is left out.
 
 #### Edit a picture
 
-Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations (including animated PNG and WebP), stereo and panorama JPEG files with several pictures, SVG, ICO, TIFF and document pages.
+Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations (including animated PNG and WebP), stereo and panorama JPEG files with several pictures, SVG, ICO, TIFF, HEIC, AVIF and document pages.
 
 | Tool | How to use it |
 |---|---|
@@ -453,6 +453,7 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 | Format | Local tool | What you can do |
 |---|---|---|
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
+| HEIC, HEIF and AVIF photos | FFmpeg, included. AVIF needs the `ffmpeg` of your system. | View them in **Image**. The colors of a photo with a color profile, such as Display P3 from an iPhone, are converted to sRGB. A photo over 8,192 pixels on a side or about 33 million in total appears smaller. Depth maps, gain maps and transparency do not show, and of a sequence only the first picture. HDR photos from some cameras look pale. |
 | Video | FFmpeg, included | [Play it](#play-a-video). |
 | Opus, M4A and AAC sound | FFmpeg, included | [Play it](#play-a-sound-file). Other sounds need no tool. |
 | TTF, OTF, TTC, WOFF, WOFF2 fonts | Built in | See letters and digits, sentences in several sizes and a line for every writing system that the font supports, in the colors of the theme. A symbol or icon font shows its first 200 glyphs. The arrows above the page switch between the fonts of a collection. |

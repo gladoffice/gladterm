@@ -5,6 +5,7 @@ mod editor;
 mod exif;
 mod fonts;
 mod glyphs;
+pub(super) mod heif;
 mod profile;
 mod render;
 pub(super) use editor::{ImageEditor, Opened};
@@ -472,6 +473,19 @@ impl Picture {
         }))
     }
 
+    /// A still picture that another program decoded.
+    pub(super) fn decoded(image: RgbaImage, label: String) -> Self {
+        let mut frames = vec![Frame::new(image)];
+        swap_channels(&mut frames);
+        Self(Ok(Decoded {
+            image: Arc::new(RenderImage::new(frames)),
+            tint: None,
+            rounds: None,
+            label,
+            editable: false,
+        }))
+    }
+
     pub(super) fn size(&self) -> Option<Size<f32>> {
         let picture = self.0.as_ref().ok()?;
         Some(picture.image.size(0).map(|side| side.0 as f32))
@@ -703,6 +717,9 @@ pub(super) struct Header {
 
 /// `profile` also reads the color profile, which lists of files do not need.
 pub(super) fn header(mut file: &File, profile: bool) -> Option<Header> {
+    if let Some(header) = heif::header(file) {
+        return Some(header);
+    }
     // Few photos have more than this before their size.
     for limit in [128 * 1024, 1024 * 1024] {
         let mut start = Vec::new();
@@ -838,6 +855,16 @@ pub(crate) fn fits(path: &std::path::Path) -> bool {
 
 fn within_limits(width: u32, height: u32) -> bool {
     width.max(height) <= MAX_SIDE && u64::from(width) * u64::from(height) * 4 <= MAX_DECODED
+}
+
+/// The size of a photo after shrinking it to fit a square, or to the limits.
+fn fitted(width: u32, height: u32, side: Option<u32>) -> (u32, u32) {
+    let (w, h) = (f64::from(width), f64::from(height));
+    let side = f64::from(side.unwrap_or(MAX_SIDE)) / w.max(h);
+    let memory = (MAX_DECODED as f64 / (w * h * 4.)).sqrt();
+    let scale = side.min(memory).min(1.);
+    let shrunk = |length: f64| ((length * scale).round() as u32).max(1);
+    (shrunk(w), shrunk(h))
 }
 
 /// RenderImage expects straight-alpha BGRA, including SVG output.

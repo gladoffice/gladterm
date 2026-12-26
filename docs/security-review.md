@@ -40,7 +40,7 @@ Paths in the third column are relative to the repository root.
 | Frames and events of a remote service | SSH host | `native-ui/src/wire.rs`, `native-ui/src/grid/pictures.rs`, `native-ui/src/tabs/remote.rs`, `native-ui/src/platform/ssh.rs` |
 | Pairing | Network | `pair/src/lib.rs`, `src/bin/gladterm/share.rs`, `src/bin/gladterm/mobile.rs`, `mobile/core/src/lib.rs` |
 | Text, Markdown, formulas and diagrams | Opened files | `native-ui/src/views/data.rs`, `native-ui/src/views/markdown/` |
-| Pictures, PDF, video, archives | Opened files | `native-ui/src/views/image.rs`, `native-ui/src/views/thumbnails.rs`, `native-ui/src/views/media.rs`, `native-ui/src/views/facts.rs`, `native-ui/src/platform/preview.rs` |
+| Pictures, PDF, video, archives | Opened files | `native-ui/src/views/image.rs`, `native-ui/src/views/image/heif.rs`, `native-ui/src/views/thumbnails.rs`, `native-ui/src/views/media.rs`, `native-ui/src/views/facts.rs`, `native-ui/src/platform/preview.rs` |
 | Playing videos and sounds | Opened files | `native-ui/src/video.rs`, `native-ui/src/sound/`, `native-ui/src/platform/video.rs`, `scripts/build_ffmpeg.py` |
 | Listing, extracting and making archives | Opened files | `native-ui/src/views/archive.rs`, `native-ui/src/views/archive/`, `native-ui/src/platform/archive.rs`, `native-ui/src/platform/archive/`, `scripts/fetch_7zip.py` |
 | Git repositories | Opened folders | `native-ui/src/views/data/git.rs`, `native-ui/src/views/data/git/` |

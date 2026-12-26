@@ -1,6 +1,6 @@
 //! Only the selected file is inspected. Text and ordinary image files do not
-//! start a helper process, except for an SVG with patterns or the like. A
-//! failed preview leaves the byte editor available.
+//! start a helper process, except for a HEIC photo or an SVG with patterns or the
+//! like. A failed preview leaves the byte editor available.
 use super::{browser::tool, image::Picture, *};
 use crate::platform::archive::Kind;
 use crate::{
@@ -38,7 +38,8 @@ pub(super) fn mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.get(4..12) == Some(b"ftypM4B ") {
         return Some("audio/m4a");
     }
-    infer::get(bytes).map(|t| t.mime_type())
+    let known = infer::get(bytes).map(|t| t.mime_type());
+    known.or_else(|| image::heif::has_brand(bytes).then_some("image/heif"))
 }
 
 /// Digital television and camcorders. Each packet starts with the same letter,
@@ -58,6 +59,8 @@ impl Inspection {
         };
         let result = if let Some(player) = media::player(file, mime) {
             player
+        } else if let Some(photo) = media::still(file, mime) {
+            photo.map(Self::Image)
         } else if media::supports(mime) {
             media::render(file, mime, page).map(|(image, total)| Self::Media {
                 image,

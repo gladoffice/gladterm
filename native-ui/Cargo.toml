@@ -56,6 +56,8 @@ merman = { version = "0.13", default-features = false, features = [
     "svg",
 ] }
 md-5 = { version = "0.11", default-features = false }
+# The image crate already uses it.
+moxcms = "0.8"
 mlua = { version = "=0.12.3", features = ["lua54", "vendored", "serde"] }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false }

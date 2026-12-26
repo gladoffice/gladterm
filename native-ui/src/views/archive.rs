@@ -23,7 +23,7 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
     if kind == Kind::Single {
         return Ok(vec![tr("One compressed file without a list.").into()]);
     }
-    let is_tar = kind == Kind::Tar;
+    let is_tar = kind.needs_tar();
     let failed = || {
         tr(
             "Could not list this archive. It is damaged, or its names are encrypted. Extract it to enter a password.",
@@ -97,7 +97,7 @@ fn seven_zip_row(record: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, io::Write as _, process::Command};
+    use std::{fs, io::Write as _, path::Path, sync::atomic::AtomicBool};
 
     #[test]
     fn opening_renamed_archives_lists_names_and_sizes_without_unpacking() {
@@ -105,13 +105,7 @@ mod tests {
         let root = dir.path();
         let path = root.join("renamed");
         for zip in [false, true] {
-            // The tar of Windows is limited to the code page of the system.
-            let small = cfg!(windows) && !zip;
-            let name = if small {
-                "Grüße = é.txt"
-            } else {
-                "项目 = \u{202e}文件.txt"
-            };
+            let name = "项目 = \u{202e}文件.txt";
             let members = [(name, "hello"), ("second", "more text")];
             if zip {
                 let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
@@ -121,28 +115,25 @@ mod tests {
                     zip.write_all(text.as_bytes()).unwrap();
                 }
                 zip.finish().unwrap();
-            } else if small {
-                let made = include_bytes!("../../tests/data/unicode.tar.gz");
-                fs::write(&path, made).unwrap();
             } else {
                 for (name, text) in members {
                     fs::write(root.join(name), text).unwrap();
                 }
-                let output = Command::new(archive::tar_program())
-                    .current_dir(root)
-                    .env("LC_ALL", archive::UTF8)
-                    .args(["-czf", "renamed"])
-                    .args(members.map(|(name, _)| name))
-                    .output()
-                    .unwrap();
-                assert!(output.status.success(), "{output:?}");
+                fs::create_dir(root.join("made")).unwrap();
+                let names = members.map(|(name, _)| name.into());
+                let (output, canceled) = (Path::new("made/new"), AtomicBool::new(false));
+                let format = archive::Format::TarGz;
+                archive::compress(root, &names, output, format, None, &canceled).unwrap();
+                fs::rename(root.join(output), &path).unwrap();
+                fs::remove_dir_all(root.join("made")).unwrap();
                 for (name, _) in members {
                     fs::remove_file(root.join(name)).unwrap();
                 }
             }
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(Kind::supports(mime));
-            let rows = list(&File::open(&path).unwrap(), mime).unwrap();
+            let mut rows = list(&File::open(&path).unwrap(), mime).unwrap();
+            rows.sort();
             let shown = name.replace('\u{202e}', archive::INVISIBLE);
             assert_eq!(
                 rows,

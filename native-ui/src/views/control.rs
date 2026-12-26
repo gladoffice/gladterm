@@ -1002,17 +1002,14 @@ mod tests {
         std::fs::write(root.join("new/gladterm/init.lua"), "").unwrap();
         std::fs::write(root.join("new/init.lua"), "").unwrap();
         let pack = |path: &str, member: &str| {
-            let status = std::process::Command::new(crate::platform::archive::tar_program())
-                .current_dir(root.join("new"))
-                .arg("-cf")
-                .arg(root.join(path))
-                .arg(member)
-                .status();
-            assert!(status.unwrap().success());
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(root.join(path)).unwrap());
+            zip.start_file(member, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.finish().unwrap();
         };
-        pack("config/gladterm.tar", "init.lua");
-        pack("work/other.tar", "gladterm/init.lua");
-        pack("config/gladterm/own.tar", "init.lua");
+        pack("config/gladterm.zip", "init.lua");
+        pack("work/other.zip", "gladterm/init.lua");
+        pack("config/gladterm/own.zip", "init.lua");
         let guard = Guard(Some(root.join("config/gladterm")));
         let names = |folder: &str| {
             let entries = std::fs::read_dir(root.join(folder)).unwrap();
@@ -1029,13 +1026,13 @@ mod tests {
             made(result)
         };
         for (path, to, here) in [
-            ("config/gladterm.tar", None, false),
-            ("work/other.tar", Some("config"), false),
-            ("work/other.tar", Some("work/link"), false),
-            ("work/other.tar", Some("config/gladterm"), false),
-            ("work/other.tar", Some("work/link/gladterm"), false),
-            ("config/gladterm/own.tar", Some("work"), false),
-            ("config/gladterm/own.tar", None, true),
+            ("config/gladterm.zip", None, false),
+            ("work/other.zip", Some("config"), false),
+            ("work/other.zip", Some("work/link"), false),
+            ("work/other.zip", Some("config/gladterm"), false),
+            ("work/other.zip", Some("work/link/gladterm"), false),
+            ("config/gladterm/own.zip", Some("work"), false),
+            ("config/gladterm/own.zip", None, true),
         ] {
             let error = extract(path, to, here).unwrap_err();
             assert_eq!(error.code, Code::Denied, "{path} {to:?}: {error}");
@@ -1052,8 +1049,8 @@ mod tests {
             Code::Denied
         );
         assert_eq!(folders.map(names), before);
-        let done = extract("work/other.tar", None, false).unwrap();
-        assert_eq!(done.paths, [text(&root.join("work/other"))]);
+        let done = extract("work/other.zip", None, false).unwrap();
+        assert_eq!(done.paths, [text(&root.join("work").join("other"))]);
     }
 
     #[test]

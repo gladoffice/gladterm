@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Extracting and compressing archives
+
+| | |
+|---|---|
+| Code read | Extracting and compressing archives in Files, Editor and the CLI, with the bundled 7-Zip: the commits up to `2034c179`. No release contains it yet |
+| Models | Claude Opus 5.6, in four rounds, which had written none of it |
+| Not reviewed | The commit that adds this entry, which reads tar archives on Windows with 7-Zip |
+| Findings | 8 in the first round, 3 in the second, 6 in the third and 1 about speed in the fourth. Among them, harmless archives with links to other links were refused, and some absolute links led to a wrong place |
+| Outcome | All fixed, the last one in the commit that adds this entry. Known limits: a link in a subfolder can lead to an older entry if the extracted one had to be renamed. A link that 7-Zip made can stay without its target if that was left out. An absolute link that 7-Zip shortened stays if its shortened target exists |
+
 ### 2026-12-26 · Sound player
 
 | | |

@@ -15,7 +15,7 @@ use crate::platform::{
 };
 use gladterm_control::commands;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::{OsStr, OsString},
     fs,
     io::{self, ErrorKind, Read as _},
@@ -389,25 +389,37 @@ fn extract(
                 removed,
             });
         }
-        items.retain(|(name, _)| !removed.all().any(|gone| gone == Path::new(name)));
+        let gone: HashSet<_> = removed.all().map(PathBuf::as_path).collect();
+        items.retain(|(name, _)| !gone.contains(Path::new(name)));
+        // Links by the first name on their way.
+        let mut links = HashMap::<_, Vec<_>>::new();
+        for (name, _) in &items {
+            if let Ok(target) = fs::read_link(contents.join(name)) {
+                let mut parts = target.components();
+                if let Some(first) = parts.find(|part| *part != Component::CurDir) {
+                    let first = first.as_os_str().to_owned();
+                    links.entry(first).or_default().push(name.clone());
+                }
+            }
+        }
         // These get another name. A link to one would lead to the older entry.
-        let mut taken: HashSet<_> = items
+        let mut taken: Vec<_> = items
             .iter()
             .map(|(name, _)| name.clone())
             .filter(|name| pinned.join(name).symlink_metadata().is_ok())
             .collect();
-        while let Some(at) = items.iter().position(|(name, _)| {
-            fs::read_link(contents.join(name)).is_ok_and(|target| {
-                let mut parts = target.components();
-                let first = parts.find(|part| *part != Component::CurDir);
-                first.is_some_and(|part| taken.contains(part.as_os_str()))
-            })
-        }) {
-            stop_if(canceled)?;
-            let (name, _) = items.remove(at);
-            removed.outside.push((&name).into());
-            taken.insert(name);
+        let mut left_out = HashSet::new();
+        while let Some(name) = taken.pop() {
+            for link in links.remove(&name).unwrap_or_default() {
+                left_out.insert(link.clone());
+                taken.push(link);
+            }
         }
+        items.retain(|(name, _)| !left_out.contains(name));
+        removed
+            .outside
+            .extend(left_out.into_iter().map(PathBuf::from));
+        removed.outside.sort();
         items.sort();
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
@@ -685,8 +697,7 @@ mod tests {
                 to: Some(to.clone()),
                 password: None,
             });
-            let mut outside = done.unwrap().removed.outside;
-            outside.sort();
+            let outside = done.unwrap().removed.outside;
             if old == "lib.1" {
                 assert_eq!(outside, [PathBuf::from("lib")]);
                 assert_eq!(names(&to), ["lib 2.1", "lib.1", "lib.1.2", "ok", "other"]);
@@ -823,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tar_with_a_hard_link_to_the_outside_is_refused() {
+    fn a_tar_never_gets_a_hard_link_to_the_outside() {
         let dir = files::tempdir().unwrap();
         let root = files::canonicalize(dir.path()).unwrap().join("in");
         fs::create_dir(&root).unwrap();
@@ -854,8 +865,13 @@ mod tests {
             password: None,
         };
         for to in [None, Some(root.clone())] {
-            assert!(matches!(run(&work(to)), Err(Failure::Message(_))));
-            assert_eq!(names(&root), ["foo.tar"]);
+            let done = run(&work(to));
+            if Kind::Tar.needs_tar() {
+                assert!(matches!(done, Err(Failure::Message(_))));
+                assert_eq!(names(&root), ["foo.tar"]);
+            } else {
+                assert_eq!(done.unwrap().removed.outside, [PathBuf::from("same")]);
+            }
         }
         assert_eq!(names(dir.path()), ["in", "secret"]);
     }

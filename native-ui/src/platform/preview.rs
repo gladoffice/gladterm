@@ -67,8 +67,15 @@ fn write(
     max_bytes: usize,
     out: &mut Vec<u8>,
 ) -> io::Result<()> {
-    // Reopen the descriptor to start at zero without sharing the browser's offset.
-    let input = files::reopen(file)?;
+    output(on_file(file, program, args)?, max_bytes, out)
+}
+
+/// A helper that reads the file as its input or opens it as STDIN.
+pub(super) fn on_file(
+    file: &File,
+    program: impl AsRef<OsStr>,
+    args: &[&str],
+) -> io::Result<Command> {
     let mut cmd = command(program);
     #[cfg(windows)]
     let path = files::path(file)?;
@@ -77,9 +84,14 @@ fn write(
         STDIN => path.as_os_str(),
         arg => arg.as_ref(),
     });
-    cmd.args(args)
-        .current_dir("/")
-        .stdin(input)
+    // Reopen the descriptor to start at zero without sharing the browser's offset.
+    cmd.args(args).stdin(files::reopen(file)?);
+    Ok(cmd)
+}
+
+/// Read what a helper prints. Its input is set.
+pub(super) fn output(mut cmd: Command, max_bytes: usize, out: &mut Vec<u8>) -> io::Result<()> {
+    cmd.current_dir("/")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     process::kill_with_parent(&mut cmd);

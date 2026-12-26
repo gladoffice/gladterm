@@ -1,5 +1,6 @@
 //! The programs that read and write archives. 7-Zip comes with GladTerm and
-//! handles ZIP, 7z and RAR. The tar of the system reads the tar family.
+//! handles ZIP, 7z and RAR. The tar of the system reads the tar family, except
+//! on Windows, where it knows only the names of one language.
 use super::{files, preview, process};
 use std::{
     collections::HashMap,
@@ -17,27 +18,13 @@ use std::{
 };
 
 pub mod staging;
-#[cfg(windows)]
-mod windows;
 
-/// Windows has the same tar.
-const BSD: bool = cfg!(any(target_os = "macos", windows));
-/// Without this option the names in a tar file count as old text on Windows.
-const NAMES: [&str; 2] = ["--options", "hdrcharset=UTF-8"];
+const BSD: bool = cfg!(target_os = "macos");
 /// An archive of programs for macOS can have hundreds of links in the messages.
 const ERRORS: usize = 1 << 20;
 
 /// The tar of the system, not that of Homebrew or Git.
-pub fn tar_program() -> String {
-    if cfg!(windows) {
-        let system = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        system + r"\System32\tar.exe"
-    } else if BSD {
-        "/usr/bin/tar".into()
-    } else {
-        "tar".into()
-    }
-}
+const TAR: &str = if BSD { "/usr/bin/tar" } else { "tar" };
 
 /// The program beside this one, or that of the system.
 fn find(name: &str) -> Option<PathBuf> {
@@ -57,6 +44,9 @@ fn find(name: &str) -> Option<PathBuf> {
         )
         .find(|path| path.is_file())
 }
+
+/// 7-Zip reads a tar from its input.
+const PIPED_TAR: [&str; 2] = ["-si", "-ttar"];
 
 /// A checkout can use the 7-Zip of the system.
 fn seven_zip() -> Option<PathBuf> {
@@ -100,6 +90,24 @@ impl Kind {
         let tar = kind == Self::Single && holds_tar(file).unwrap_or(true);
         Some(if tar { Self::Tar } else { kind })
     }
+
+    /// Whether the tar of the system reads it, not 7-Zip.
+    pub fn needs_tar(self) -> bool {
+        self == Self::Tar && !cfg!(windows)
+    }
+}
+
+/// 7-Zip that prints the tar inside of a compressed file. None if there is no
+/// need for it.
+fn unpacker(program: &Path, file: &File, kind: Kind) -> io::Result<Option<Command>> {
+    let mut start = Vec::new();
+    files::reopen(file)?.take(512).read_to_end(&mut start)?;
+    if kind != Kind::Tar || infer::archive::is_tar(&start) {
+        return Ok(None);
+    }
+    let mut cmd = preview::on_file(file, program, &["x", "-so", "-bd", preview::STDIN])?;
+    cmd.stdout(Stdio::piped());
+    Ok(Some(cmd))
 }
 
 fn holds_tar(file: &File) -> io::Result<bool> {
@@ -111,28 +119,41 @@ fn holds_tar(file: &File) -> io::Result<bool> {
 
 /// Rows of names and sizes, by `tar_row` or as 7-Zip describes them.
 pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
-    if kind != Kind::Tar {
-        let args = ["l", "-ba", "-slt", "-sccUTF-8", preview::STDIN];
+    if !kind.needs_tar() {
         let program = seven_zip().ok_or(ErrorKind::NotFound)?;
-        let rows = preview::run(file, program, &args, max_bytes)?;
+        let args = ["l", "-ba", "-slt", "-sccUTF-8"];
+        let mut rows = Vec::new();
+        if let Some(mut unpacker) = unpacker(&program, file, kind)? {
+            unpacker.stderr(Stdio::null());
+            process::in_background(&mut unpacker);
+            let mut helpers = Helpers(vec![unpacker.spawn()?]);
+            process::adopt(&helpers.0[0])?;
+            let mut cmd = preview::command(program);
+            cmd.args(args)
+                .args(PIPED_TAR)
+                .stdin(helpers.0[0].stdout.take().unwrap());
+            preview::output(cmd, max_bytes, &mut rows)?;
+            if !helpers.0[0].wait()?.success() {
+                return Err(ErrorKind::InvalidData.into());
+            }
+        } else {
+            let args = [&args[..], &[preview::STDIN]].concat();
+            rows = preview::run(file, program, &args, max_bytes)?;
+        }
         return Ok(if cfg!(windows) {
             unix_lines(&rows)
         } else {
             rows
         });
     }
-    #[cfg(windows)]
-    if BSD {
-        return windows::list(file, &tar_program(), max_bytes);
-    }
     if BSD {
         let args = ["--numeric-owner", "-tvf", "-"];
-        return preview::run(file, tar_program(), &args, max_bytes);
+        return preview::run(file, TAR, &args, max_bytes);
     }
     // GNU tar recognizes the compression stream when given a seekable filename.
     let quoting = "--quoting-style=escape";
     let args = ["--numeric-owner", quoting, "-tvf", preview::STDIN];
-    preview::run(file, "tar", &args, max_bytes)
+    preview::run(file, TAR, &args, max_bytes)
 }
 
 /// The programs of Windows end a line with two characters.
@@ -178,18 +199,18 @@ pub fn extract(
 ) -> Result<Ignored, Failure> {
     let mut input = Vec::new();
     let mut report = tempfile::tempfile()?;
+    let mut first = None;
     let mut cmd;
-    if kind == Kind::Tar {
-        cmd = preview::command(tar_program());
+    if kind.needs_tar() {
+        cmd = preview::command(TAR);
         // Other options are for the user who made the archive.
         cmd.args(["--no-same-owner", "--no-same-permissions"]);
-        if cfg!(windows) {
-            cmd.args(NAMES);
-        }
         cmd.args(["-xf", if BSD { "-" } else { preview::STDIN }])
             .stdin(files::reopen(file)?);
     } else {
-        cmd = preview::command(seven_zip().ok_or(Failure::NoSevenZip)?);
+        let program = seven_zip().ok_or(Failure::NoSevenZip)?;
+        first = unpacker(&program, file, kind)?;
+        cmd = preview::command(program);
         // It reads a password only if it needs one. Links may lead to another
         // folder of the archive. Higher levels of -snld are not safe: 7-Zip
         // sets the times of folders last, and a link in place of a folder, or
@@ -199,37 +220,40 @@ pub fn extract(
             // Files from the Internet keep their mark.
             cmd.arg("-snz");
         }
-        cmd.arg("--").arg(path).stdin(Stdio::null());
-        if let Some(password) = password {
+        if first.is_some() {
+            cmd.args(PIPED_TAR);
+        } else {
+            cmd.arg("--").arg(path).stdin(Stdio::null());
+        }
+        if let Some(password) = password.filter(|_| kind == Kind::Members) {
             input = format!("{password}\n").into_bytes();
             cmd.stdin(Stdio::piped());
         }
     }
     cmd.current_dir(files::for_programs(into))
         .stdout(report.try_clone()?);
-    let ended = run(vec![cmd], &input, canceled).map_err(|e| match e.kind() {
-        ErrorKind::NotFound if kind == Kind::Tar => Failure::NoTar,
+    let commands = first.into_iter().chain([cmd]).collect();
+    let ended = run(commands, &input, canceled).map_err(|e| match e.kind() {
+        ErrorKind::NotFound if kind.needs_tar() => Failure::NoTar,
         _ => e.into(),
     })?;
-    let code = ended.codes[0];
     // 7-Zip has warnings, for example about data after the end.
-    if code == Some(0) || kind != Kind::Tar && code == Some(1) {
+    let fine = |code| code == Some(0) || !kind.needs_tar() && code == Some(1);
+    let (&code, unpacked) = ended.codes.split_last().unwrap();
+    if !unpacked.iter().all(|code| fine(*code)) {
+        return Err(ended.failure(into));
+    }
+    if fine(code) {
         return Ok(Ignored::new());
     }
-    if kind != Kind::Tar
+    if !kind.needs_tar()
         && code == Some(2)
         && !ended.cut
-        && let Some(mut links) = ignored_links(&ended.errors, error_count(&mut report)?)
+        && let Some(links) = ignored_links(&ended.errors, error_count(&mut report)?)
     {
-        let mut start = Vec::new();
-        files::reopen(file)?.take(8).read_to_end(&mut start)?;
-        if infer::archive::is_rar(&start) {
-            // Some can be hard links, which look the same in a message.
-            links.values_mut().for_each(|target| *target = None);
-        }
         return Ok(links);
     }
-    if kind != Kind::Tar && password.is_none() && code == Some(255) {
+    if kind == Kind::Members && password.is_none() && code == Some(255) {
         return Err(Failure::Password { wrong: false });
     }
     Err(ended.failure(into))
@@ -578,10 +602,6 @@ fn bsd_row(line: &str) -> Option<(u64, &str)> {
     };
     Some((size, rest))
 }
-
-/// A locale that every system of this kind has.
-#[cfg(test)]
-pub const UTF8: &str = if BSD { "en_US.UTF-8" } else { "C.UTF-8" };
 
 /// How a listing shows an invisible character. The tar of macOS escapes parts
 /// of it itself.

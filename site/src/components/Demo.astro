@@ -41,6 +41,7 @@ import {
   ListTree,
   MessageSquareWarning,
   MoveHorizontal,
+  BookOpen,
 } from 'lucide';
 import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
@@ -159,7 +160,7 @@ const demos = [
     summary: 'Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.',
     hint: 'Allow or decline the edit, then switch to Terminal. Both views show the same session.',
     guide: 'agents/',
-    link: 'Read the guide for Chat',
+    link: 'Guide for Chat',
   },
   {
     mode: 'session',
@@ -168,7 +169,7 @@ const demos = [
     summary: 'Close the window. Keep the shell.',
     hint: 'Type ls, close the demo window, then reopen it. Your shell output stays put.',
     guide: 'guide/workspace/#reattach-and-restore',
-    link: 'Read the guide for persistent sessions',
+    link: 'Guide for persistent sessions',
   },
   {
     mode: 'split',
@@ -177,7 +178,7 @@ const demos = [
     summary: 'Any terminal or tool can be a split pane, a tab or a window.',
     hint: 'Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.',
     guide: 'guide/workspace/',
-    link: 'Read the guide for layouts',
+    link: 'Guide for layouts',
   },
   {
     mode: 'files',
@@ -186,7 +187,7 @@ const demos = [
     summary: 'Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.',
     hint: 'Open a folder, choose a file and try editing it. Your changes stay in this demo.',
     guide: 'guide/workspace/#browse-local-folders',
-    link: 'Read the guide for Files and Editor',
+    link: 'Guide for Files and Editor',
   },
 ];
 const previews = [
@@ -684,7 +685,7 @@ const previews = [
         <div class="details" data-details={mode} hidden={mode !== 'chat'}>
           <p>{t(hint)}</p>
           <a class="btn" href={url('docs/' + guide)}>
-            {t(link)} <Icon icon={ArrowRight} size={17} />
+            <Icon icon={BookOpen} size={19} /> {t(link)}
           </a>
         </div>
       ))}

@@ -1038,7 +1038,6 @@ test('all generated pages and section links resolve on narrow screens', async ({
   const targets = new Set(),
     links = new Set();
   targets.add('/licenses.txt');
-  targets.add('/GladTerm-logo-kit.zip');
   for (const url of pages) {
     const res = await page.goto(url);
     expect(res.status()).toBe(200);

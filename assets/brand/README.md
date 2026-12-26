@@ -1,6 +1,6 @@
 # GladTerm logo kit
 
-Download the [GladTerm logo kit](https://gladterm.com/GladTerm-logo-kit.zip) and open `preview-sheet.png` to compare the designs.
+Open `preview-sheet.png` to compare the designs.
 
 Use the horizontal logo in a website header or footer, in an empty workspace, or wherever a new reader needs the name. Use the square mark by itself in a compact toolbar or launcher. Preserve the proportions and the space between the mark and the lettering.
 

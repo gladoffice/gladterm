@@ -2,14 +2,10 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { unzipSync } from 'three/addons/libs/fflate.module.js';
+import { logoKit } from '../src/lib/logo-kit.js';
 
-test('download the logo kit and open its designs without external fonts', async ({ page }) => {
-  await page.goto('/');
-  const pending = page.waitForEvent('download');
-  await page.locator('footer').getByRole('link', { name: 'Logo kit (ZIP)' }).click();
-  const download = await pending;
-  expect(download.suggestedFilename()).toBe('GladTerm-logo-kit.zip');
-  const files = unzipSync(readFileSync(await download.path()));
+test('the logo kit has its designs without external fonts', async () => {
+  const files = unzipSync((await logoKit('..')).archive);
   const file = (name) => Buffer.from(files['GladTerm-logo-kit/' + name]);
   expect(file('svg/mark/gladterm-color.svg')).toEqual(readFileSync('../assets/gladterm.svg'));
   expect(file('Geist-OFL.txt')).toEqual(readFileSync('../assets/fonts/Geist-OFL.txt'));

@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Warnings for agent options, ACP mark and keyboard in moved Chat tabs
+
+| | |
+|---|---|
+| Code read | The options that make an agent stop asking, a list for each agent: `f85b4061` and `c23deaf6`. The ACP mark in the New menu: `6cb0acc7`. Typing in Chat after its tab moves to another window: `221f383f` and `02eff331` |
+| Models | Claude Sonnet 5.6 for the option lists, then Claude Opus 5.6 for all of it, twice. Neither had written the code |
+| Not reviewed | `f17af0fa`, one line for a window with only a dock left, which the reviewer had proposed. The options of 16 agents come from their documentation and source, not from a trial |
+| Findings | No P0 or P1. The first option lists were less careful than before when a conversation continues. The first keyboard fix could take the keyboard from another Chat and left the old window without one |
+| Outcome | Fixed and read again. `chat_recovery.py` passed 40 of 40 runs. Before the fix about one in 15 failed. Known limits: options in a settings file are not seen, and a harmless match can make a later resume ask less |
+
 ### 2026-12-26 · Notifications as a list below the bell
 
 | | |

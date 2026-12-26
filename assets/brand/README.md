@@ -15,7 +15,7 @@ Use the horizontal logo in a website header or footer, in an empty workspace, or
 
 ## Grid and margins
 
-- The mark uses a 16-unit grid. The frame fills it, is 2 units thick and has a radius of 2.5 outside and 0.5 inside. The prompt and the smile are 1.5 units thick with round ends. Their ends and corners sit on whole units, and they leave 1.25 units free to the frame on every side.
+- The mark uses a 16-unit grid. The frame fills it, is 2 units thick and has a radius of 2.5 outside and 0.5 inside. The prompt and the smile are 1.5 units thick with round ends. The smile sits on whole units and the prompt half a unit below them. They leave 1.25 units free to the frame, and 1.75 units above the prompt, which looks crowded with less.
 - At 16 px the site and Windows use a version drawn pixel by pixel.
 - The frame fills this share of the canvas:
 

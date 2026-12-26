@@ -49,6 +49,7 @@ fn symbol_action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
         "Preview" => crate::icon!("book-open", 16.),
         "Copy" => crate::icon!("copy", 15.),
         "Quote" => crate::icon!("quote", 15.),
+        "Find in conversation" => crate::icon!(own "search", 16.),
         _ => crate::icon!("rotate-ccw-clock", 15.),
     };
     button(cx, label)
@@ -862,13 +863,11 @@ impl Client {
                         })),
                 )
             })
-            .when(px(pane.w) >= crate::theme::ui_width(cx, 590.), |row| {
-                row.child(
-                    action(cx, "Find in conversation")
-                        .text_color(rgb(theme.chat.ink(0xb6c9df)))
-                        .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
-                )
-            });
+            .child(
+                symbol_action(cx, "Find in conversation")
+                    .text_color(rgb(theme.chat.ink(0xb6c9df)))
+                    .on_click(cx.listener(|client, _, w, cx| client.find_messages(w, cx))),
+            );
         let mut root = div()
             .flex()
             .flex_col()

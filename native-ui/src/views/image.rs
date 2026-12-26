@@ -5,11 +5,13 @@ mod editor;
 mod exif;
 mod fonts;
 mod glyphs;
+mod profile;
 mod render;
 pub(super) use editor::{ImageEditor, Opened};
 #[cfg(test)]
 pub(super) use exif::tests::sample as sample_exif;
 pub(super) use exif::{photo, photographed};
+pub(super) use profile::profile_name;
 pub(super) use render::Typefaces;
 
 use super::{
@@ -645,9 +647,11 @@ pub(super) struct Header {
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) exif: Option<Vec<u8>>,
+    pub(super) profile: Option<Vec<u8>>,
 }
 
-pub(super) fn header(mut file: &File) -> Option<Header> {
+/// `profile` also reads the color profile, which lists of files do not need.
+pub(super) fn header(mut file: &File, profile: bool) -> Option<Header> {
     // Few photos have more than this before their size.
     for limit in [128 * 1024, 1024 * 1024] {
         let mut start = Vec::new();
@@ -656,17 +660,17 @@ pub(super) fn header(mut file: &File) -> Option<Header> {
         let format = raster_format(&start)?;
         if format != ImageFormat::Jpeg {
             file.rewind().ok()?;
-            return read_header(BufReader::new(file), format);
+            return read_header(BufReader::new(file), format, profile);
         }
         // This decoder keeps all of its input, but the header comes first.
-        if let Some(header) = read_header(Cursor::new(start), format) {
+        if let Some(header) = read_header(Cursor::new(start), format, profile) {
             return Some(header);
         }
     }
     None
 }
 
-fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header> {
+fn read_header(input: impl BufRead + Seek, format: ImageFormat, profile: bool) -> Option<Header> {
     let mut reader = ImageReader::with_format(input, format);
     // Report the size of a picture that is too large to show as well.
     let mut limits = Limits::default();
@@ -683,6 +687,9 @@ fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header
         width,
         height,
         exif,
+        profile: profile
+            .then(|| decoder.icc_profile().ok().flatten())
+            .flatten(),
     })
 }
 

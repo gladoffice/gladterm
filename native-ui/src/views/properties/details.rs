@@ -1,6 +1,9 @@
 //! What only the dialog tells about the contents of a file. The columns of a
 //! list never ask for it. Every file can be damaged or hostile, so sizes have
 //! limits and a value that makes no sense is left out.
+mod office;
+mod program;
+
 use super::{GENERAL, Row};
 use crate::{
     i18n::{msg, tr},
@@ -17,7 +20,11 @@ use crate::{
         media,
     },
 };
-use skrifa::{FontRef, MetadataProvider, raw::TableProvider, string::StringId};
+use skrifa::{
+    FontRef, MetadataProvider, Tag,
+    raw::{FileRef, TableProvider},
+    string::StringId,
+};
 use std::{
     fs::File,
     io::{Read, Seek},
@@ -75,17 +82,23 @@ fn contents(path: &Path, rows: &mut Rows) -> Option<()> {
     let length = file.metadata().ok().filter(|info| info.is_file())?.len();
     let marks = status::of(path);
     rows.add(Column::Git.title(), marks.as_ref().map(columns::git_text));
-    let mime = inspection::mime(&facts::start(&file)?);
+    let start = facts::start(&file)?;
+    let mime = inspection::mime(&start);
     rows.add("MIME type", mime.map(str::to_owned));
-    if let Some(header) = image::header(&file) {
+    if let Some(header) = image::header(&file, true) {
         picture(&file, &header, rows);
+        return Some(());
+    }
+    if mime.is_some_and(|mime| office::possible(path, mime)) && office::read(&file, rows).is_some()
+        || program::read(&file, &start, rows).is_some()
+    {
         return Some(());
     }
     match mime {
         Some("application/pdf") => document(&file, rows),
         Some("application/font-sfnt") => font(&file, length, rows),
         Some(mime) if media::container(mime).is_some() => sound_or_video(&file, mime, rows),
-        Some(mime) if Kind::supports(mime) => list(&file, mime, rows),
+        Some(mime) if Kind::supports(mime) => list(&file, mime, length, rows),
         _ if length > 0 => text(&file, length, rows),
         _ => None,
     }
@@ -110,6 +123,8 @@ fn picture(file: &File, header: &image::Header, rows: &mut Rows) {
         rows.add("Color depth", Some(depth));
         rows.add("Alpha channel", colors.alpha.then(|| tr("Yes").into()));
     }
+    let profile = header.profile.as_deref().and_then(image::profile_name);
+    rows.add("Color profile", profile);
     rows.facts(&facts, &[Column::DatePhotographed]);
     for (title, text) in exif.map(image::photo).unwrap_or_default() {
         rows.add(title, Some(text));
@@ -178,7 +193,31 @@ fn streams(report: &str, rows: &mut Rows) -> Option<()> {
         });
         rows.add("Channels", channels);
     }
+    rows.add("Subtitles", subtitles(streams));
     Some(())
+}
+
+/// The languages, or only the number of the tracks.
+fn subtitles<'a>(streams: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut count = 0;
+    let mut languages = Vec::new();
+    for (stream, _) in streams.filter_map(|text| text.split_once(": Subtitle: ")) {
+        count += 1;
+        // "  Stream #0:3[0x4](eng)"
+        let language = stream
+            .rsplit_once('(')
+            .and_then(|(_, end)| end.strip_suffix(')'));
+        if let Some(language) = language
+            && language != "und"
+            && !languages.contains(&language)
+        {
+            languages.push(language);
+        }
+    }
+    if languages.is_empty() {
+        return (count > 0).then(|| count.to_string());
+    }
+    line(&languages.join(", "))
 }
 
 /// "h264 (High) (avc1 / 0x31637661), yuv420p" is H264 (High).
@@ -312,7 +351,7 @@ fn line_endings(text: &str) -> Option<&'static str> {
     }
 }
 
-fn list(file: &File, mime: &str, rows: &mut Rows) -> Option<()> {
+fn list(file: &File, mime: &str, length: u64, rows: &mut Rows) -> Option<()> {
     rows.section = "Archive";
     let name = match mime {
         "application/x-tar" => "TAR",
@@ -347,36 +386,47 @@ fn list(file: &File, mime: &str, rows: &mut Rows) -> Option<()> {
         "Folders",
         (sum.folders > 0).then(|| sum.folders.to_string()),
     );
-    rows.add("Unpacked size", Some(exact_size(sum.bytes)));
+    rows.add("Unpacked size", sum.bytes.map(exact_size));
+    let part = sum.bytes.filter(|bytes| *bytes > 0);
+    let part = part.map(|bytes| format!("{:.0} %", length as f64 * 100. / bytes as f64));
+    rows.add("Packed to", part);
     rows.add("Encrypted", sum.encrypted.then(|| tr("Yes").into()));
     Some(())
 }
 
 struct Member {
     folder: bool,
-    bytes: u64,
+    /// Some formats do not know it.
+    bytes: Option<u64>,
     encrypted: bool,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, PartialEq)]
 struct Sum {
     files: u64,
     folders: u64,
-    bytes: u64,
+    /// None if one size is unknown.
+    bytes: Option<u64>,
     encrypted: bool,
 }
 
 impl Sum {
     /// None if one of the members is unclear, because then the sum is wrong.
     fn of(members: impl Iterator<Item = Option<Member>>) -> Option<Self> {
-        let mut sum = Self::default();
+        let mut sum = Self {
+            files: 0,
+            folders: 0,
+            bytes: Some(0),
+            encrypted: false,
+        };
         for member in members {
             let member = member?;
             if member.folder {
                 sum.folders += 1;
             } else {
                 sum.files += 1;
-                sum.bytes = sum.bytes.saturating_add(member.bytes);
+                let both = sum.bytes.zip(member.bytes);
+                sum.bytes = both.map(|(all, one)| all.saturating_add(one));
             }
             sum.encrypted |= member.encrypted;
         }
@@ -388,7 +438,7 @@ fn tar_entry(row: &str) -> Option<Member> {
     let (bytes, _) = archive::tar_row(row)?;
     Some(Member {
         folder: row.starts_with('d'),
-        bytes,
+        bytes: Some(bytes),
         encrypted: false,
     })
 }
@@ -401,8 +451,7 @@ fn member(record: &str) -> Option<Member> {
     let folder = |line: &str| line == "Folder = +" || line.starts_with("Attributes = D");
     Some(Member {
         folder: about().any(folder),
-        // Some formats do not know it.
-        bytes: bytes.parse().unwrap_or_default(),
+        bytes: bytes.parse().ok(),
         encrypted: about().any(|line| line == "Encrypted = +"),
     })
 }
@@ -414,7 +463,11 @@ fn font(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
     let mut bytes = Vec::new();
     file.rewind().ok()?;
     file.take(MAX_FONT).read_to_end(&mut bytes).ok()?;
-    // The first one of a collection.
+    // The first one of a collection stands for all.
+    let count = match FileRef::new(&bytes).ok()? {
+        FileRef::Font(_) => 1,
+        FileRef::Collection(fonts) => fonts.len(),
+    };
     let font = FontRef::from_index(&bytes, 0).ok()?;
     rows.section = "Font";
     let text = |names: &[StringId]| {
@@ -433,6 +486,23 @@ fn font(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
     rows.add("Version", text(&[StringId::VERSION_STRING]));
     rows.add("Designer", text(&[StringId::DESIGNER]));
     rows.add("Copyright", text(&[StringId::COPYRIGHT_NOTICE]));
+    rows.add("License", text(&[StringId::LICENSE_DESCRIPTION]));
+    let weight = font.os2().ok().map(|table| table.us_weight_class());
+    rows.add("Weight", weight.map(|weight| weight.to_string()));
+    let fixed = font.post().is_ok_and(|table| table.is_fixed_pitch() != 0);
+    rows.add("Monospace", fixed.then(|| tr("Yes").into()));
+    let axes = font.axes().iter().take(32).map(|axis| {
+        let name = text(&[axis.name_id()]).unwrap_or_else(|| axis.tag().to_string());
+        format!("{name} {}–{}", axis.min_value(), axis.max_value())
+    });
+    let axes = axes.collect::<Vec<_>>().join(", ");
+    rows.add("Variable axes", line(&axes));
+    let tables = [b"COLR", b"CBDT", b"sbix", b"SVG "];
+    let color = tables
+        .iter()
+        .any(|name| font.table_data(Tag::new(name)).is_some());
+    rows.add("Color font", color.then(|| tr("Yes").into()));
+    rows.add("Fonts in this file", (count > 1).then(|| count.to_string()));
     let glyphs = font.maxp().ok().map(|table| table.num_glyphs().to_string());
     rows.add("Glyph count", glyphs);
     Some(())
@@ -524,7 +594,16 @@ mod tests {
         let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/fonts");
         let rows = plain(&read(&fonts.join("Inter-SemiBold.ttf")), "Font");
         assert!(rows.contains(&("Font family", "Inter".into())), "{rows:?}");
+        assert!(rows.contains(&("Weight", "600".into())), "{rows:?}");
         assert_eq!(rows.last().unwrap().0, "Glyph count");
+        let has = |name: &str, row: &str| {
+            let rows = plain(&read(&fonts.join(name)), "Font");
+            rows.iter().any(|(title, _)| *title == row)
+        };
+        assert!(has("JetBrainsMono-Regular.ttf", "Monospace"));
+        assert!(!has("Inter-Regular.ttf", "Monospace"));
+        assert!(has("NotoColorEmoji.ttf", "Color font"));
+        assert!(has("SourceHanSans-Regular.ttc", "Fonts in this file"));
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cut.ttf");
         let bytes = fs::read(fonts.join("Inter-SemiBold.ttf")).unwrap();
@@ -552,6 +631,9 @@ mod tests {
   Stream #0:1[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 1920x1080
   Stream #0:2[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, 5.1(side), fltp, 2 kb/s
   Stream #0:3[0x2](und): Audio: mp3 (mp3float), 48000 Hz, stereo
+  Stream #0:4[0x4](eng): Subtitle: mov_text (tx3g / 0x67337874), 0 kb/s (default)
+  Stream #0:5[0x5](ger): Subtitle: mov_text (tx3g / 0x67337874), 0 kb/s
+  Stream #0:6[0x6](und): Subtitle: mov_text (tx3g / 0x67337874), 0 kb/s
 At least one output file must be specified
   Stream #0:4: Video: late
 "
@@ -561,6 +643,7 @@ At least one output file must be specified
                 ("Audio codec", "AAC (LC)"),
                 ("Sample rate", "44.1 kHz"),
                 ("Channels", "5.1(side)"),
+                ("Subtitles", "eng, ger"),
             ])
         );
         for (about, name) in [
@@ -574,6 +657,8 @@ At least one output file must be specified
             assert_eq!(codec(about).as_deref(), Some(name));
         }
         assert!(about("fd:: Invalid data found").is_empty());
+        let plain = about("Input #0, matroska\n  Stream #0:0: Subtitle: subrip\n");
+        assert_eq!(plain, known([("Subtitles", "1")]));
         let strange = about("Input #0, x\n  Stream #0:0: Audio: none, 0 Hz\n");
         assert_eq!(strange, known([("Audio codec", "NONE")]));
     }
@@ -662,10 +747,12 @@ Encrypted = +
             Some(Sum {
                 files: 3,
                 folders: 1,
-                bytes: u64::MAX,
+                bytes: None,
                 encrypted: true,
             })
         );
+        let known = list.split_terminator("\n\n").take(3).map(member);
+        assert_eq!(Sum::of(known).unwrap().bytes, Some(u64::MAX));
         assert_eq!(Sum::of(["Path = a"].into_iter().map(member)), None);
     }
 }

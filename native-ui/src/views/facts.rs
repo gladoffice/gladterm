@@ -206,7 +206,7 @@ pub(super) fn start(file: &File) -> Option<Vec<u8>> {
 }
 
 fn picture(mut file: &File) -> Option<Facts> {
-    if let Some(header) = image::header(file) {
+    if let Some(header) = image::header(file, false) {
         return Some(Facts {
             width: Some(header.width),
             height: Some(header.height),

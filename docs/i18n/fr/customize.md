@@ -3,8 +3,7 @@
 Ouvrez GladTerm et utilisez un shell local. Lancez chaque exemple dans le
 répertoire du code source de GladTerm, où vous trouverez `examples/` et `plugins/`. Si
 votre shell ne trouve pas `gladterm`, utilisez `~/.local/bin/gladterm` ou, dans une copie compilée du dépôt,
-`./gladterm`. [GladTerm Daily](daily.md#what-stays-separate) possède sa propre
-commande et ses propres dossiers. N’exécutez que des scripts de confiance.
+`./gladterm`. N’exécutez que des scripts de confiance.
 
 ## Ouvrir trois shells avec un seul script
 

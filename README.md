@@ -46,7 +46,7 @@ cargo build --release --locked
 
 Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Files**, **Git** and **Sessions** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
 
-See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu. It keeps its own command, binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing GladTerm](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
+See the [Linux preview and rollback guide](docs/linux-release.md). Try the [beginner’s guide to customizing GladTerm](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
 Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish commands, options and action names with **Tab**.
 
@@ -344,6 +344,6 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-GladTerm is licensed under [Apache-2.0](LICENSE). See [third-party notices](NOTICE.md) for dependencies, tools and artwork under their own terms. The [launcher icon inventory](NOTICE.md#product-names-trademarks-and-fair-use) identifies the third-party marks used in New, tabs and Chat. Daily and packaged builds use the same launcher icons. Linux archives exclude screenshots.
+GladTerm is licensed under [Apache-2.0](LICENSE). See [third-party notices](NOTICE.md) for dependencies, tools and artwork under their own terms. The [launcher icon inventory](NOTICE.md#product-names-trademarks-and-fair-use) identifies the third-party marks used in New, tabs and Chat. All builds use the same launcher icons. Linux archives exclude screenshots.
 
 Run `./gladterm --version` to identify a build. A build from a Git checkout also prints its commit.

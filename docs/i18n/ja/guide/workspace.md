@@ -759,4 +759,4 @@ printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
 - ローカルな下書きの扱いを尋ねられたら、**編集を続ける**を選び、閉じる前にコピーしてください。レイアウトファイルにはローカルパスとセッション参照が含まれます。エージェントのペインの場合は会話IDとフォルダーも含みます。[再開方法を報告するエージェント](../agents.md#programs-that-report-how-to-resume-them)では、IDの代わりに報告されたコマンドが入ります。下書き、端末の出力、ほかのプログラムの引数、プラグインのパスは含まれません。セッションの復元時に元のコマンドが再実行されることはありません。
 - サービスまたはコンピューターが再起動した場合は、Claude Code、Codex、チャット対応のOpenCode、対応するACPエージェントの各ペインで[以前の会話を再開](../agents.md#continuing-after-a-restart)します。各エージェントは再起動後にそのタブを初めて表示したときに起動します。それ以外のセッションは復元できません。
 
-インストールごとにレイアウトは別々に保存されます。[GladTerm Daily](../daily.md#what-stays-separate)は専用のディレクトリを使います。通常のデスクトップ版は最後のレイアウトを`$XDG_STATE_HOME/gladterm/last-window.json`（通常は`~/.local/state/gladterm/last-window.json`）に書き込みます。サービスが入れ替わると、以前と同じセッション番号が再利用されることがあります。GladTermは再接続の前にサービスのインスタンスを確認します。
+デスクトップ版は最後のレイアウトを`$XDG_STATE_HOME/gladterm/last-window.json`（通常は`~/.local/state/gladterm/last-window.json`）に書き込みます。サービスが入れ替わると、以前と同じセッション番号が再利用されることがあります。GladTermは再接続の前にサービスのインスタンスを確認します。

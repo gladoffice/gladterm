@@ -46,7 +46,7 @@ cargo build --release --locked
 
 构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动默认只打开一个终端。以后启动时会尽可能恢复上次的布局。点击**新建窗格**可在左栏打开**文件**、**Git**和**会话**。要新开一个窗口并保留主窗口的布局，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
-要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**。它有独立的命令、程序、设置、插件、窗口布局和会话。跟着[GladTerm自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
+参见[Linux预览版与回滚指南](docs/linux-release.md)。跟着[GladTerm自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
 可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全命令、选项和窗口动作名称。
 
@@ -344,6 +344,6 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。新建菜单、标签页和对话中使用的第三方标志见[启动器图标清单](NOTICE.md#product-names-trademarks-and-fair-use)。Daily和发行包使用相同的启动器图标。Linux安装包不含截图。
+GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。新建菜单、标签页和对话中使用的第三方标志见[启动器图标清单](NOTICE.md#product-names-trademarks-and-fair-use)。所有构建使用相同的启动器图标。Linux安装包不含截图。
 
 运行`./gladterm --version`查看构建版本。从Git仓库构建时，还会显示对应的提交。

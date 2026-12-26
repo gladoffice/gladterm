@@ -6,7 +6,7 @@
 | 同じ一時ビューアーを別のネットワークから使う | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | 自分で管理するトンネル、ホスト名、コネクター。 |
 | すべての機能を使えるリモートタブや構造化されたチャットを利用する、デスクトップから繰り返し接続する | [SSH](#full-desktop-tabs-over-ssh) | 接続可能なSSHサーバーと、バージョンが一致するLinuxビルド。 |
 
-Linuxアーカイブには、接続する側と受ける側の両方のデスクトップ機能が含まれます。[スマートフォン用アプリ](../mobile/README.md)は別のプレビュー版です。[GladTerm Daily](daily.md#what-stays-separate)はホスト上で専用のコマンドとソケットを使います。
+Linuxアーカイブには、接続する側と受ける側の両方のデスクトップ機能が含まれます。[スマートフォン用アプリ](../mobile/README.md)は別のプレビュー版です。
 
 ## SSHを使わずにペアリングする
 

@@ -155,7 +155,7 @@ Con Homebrew, ejecuta en su lugar `brew uninstall --cask gladterm`. Añade `--za
 
 ## Limitaciones
 
-- El cliente GTK y el perfil Daily necesitan Linux.
+- El cliente GTK necesita Linux.
 - El Bash 3.2 incluido cambia de carpeta cuando lo solicita Archivos, pero su prompt conserva el nombre anterior hasta que vuelvas a pulsar Intro. La función de autocompletado de Bash requiere Bash 4 o posterior. Zsh no está afectado.
 - Un programa que lee líneas completas recibe como máximo 1023 bytes por línea. GladTerm rechaza un pegado de mayor longitud en vez de dejar que macOS lo recorte.
 - Cuando un shell termina, macOS desconecta de la terminal sus programas en segundo plano. Siguen ejecutándose, pero se pierde su salida posterior.

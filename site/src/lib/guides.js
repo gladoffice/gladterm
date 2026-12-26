@@ -24,7 +24,7 @@ const sections = [
       ],
       [
         'linux-release',
-        'Install and update',
+        'GladTerm on Linux',
         'Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.',
       ],
       [
@@ -36,21 +36,6 @@ const sections = [
         'windows',
         'GladTerm on Windows',
         'Install the new, unsigned Windows preview despite the SmartScreen warning, update it with running sessions and check what is missing.',
-      ],
-      [
-        'alpha-notes',
-        'Preview notes',
-        'Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.',
-      ],
-      [
-        'daily',
-        'GladTerm Daily',
-        'Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.',
-      ],
-      [
-        'wezterm',
-        'Moving from WezTerm to GladTerm',
-        'Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.',
       ],
     ],
   ],
@@ -107,6 +92,11 @@ const sections = [
         'Troubleshooting',
         'Diagnose startup failures, missing sessions, Bash redraw issues after resizing, keyboard input and display problems in GladTerm.',
       ],
+      [
+        'alpha-notes',
+        'Preview notes',
+        'Check what is new in the current GladTerm release, try the main terminal and Chat workflows and review known limitations before upgrading.',
+      ],
     ],
   ],
   [
@@ -136,6 +126,11 @@ const sections = [
         'startup',
         'Global PTY startup',
         'Customize how the host launches new terminal sessions with startup.lua or a compiled program. See examples and how to bypass a startup rule.',
+      ],
+      [
+        'wezterm',
+        'Moving from WezTerm to GladTerm',
+        'Move a WezTerm workflow to GladTerm by porting Lua scripts, key bindings, window events and CLI commands. Check what works differently.',
       ],
     ],
   ],

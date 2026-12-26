@@ -155,7 +155,7 @@ With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to dele
 
 ## Limitations
 
-- The GTK client and the Daily profile need Linux.
+- The GTK client needs Linux.
 - The bundled Bash 3.2 changes the folder when Files asks for it, but its prompt keeps the old name until the next Enter. Bash completion needs Bash 4 or later. Zsh is not affected.
 - A program that reads whole lines gets at most 1023 bytes per line. GladTerm refuses a longer paste instead of letting macOS cut it.
 - When a shell exits, macOS disconnects its background programs from the terminal. They keep running, but later output is lost.

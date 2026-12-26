@@ -42,7 +42,7 @@ OpenCode, Claude Agent, Codex에는 [내장 명령](agents.md#two-way-acp)을 �
 
 다음 후보는 2026년 12월 16일 기준 [ACP 레지스트리](https://github.com/agentclientprotocol/registry)와 [배포 메타데이터](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)에서 가져왔습니다. 항목에는 커뮤니티 브리지와 이전 ID도 포함됩니다. 목록에 있다고 해서 호환성, 공급사의 보증 또는 로고 재배포 권리가 확인된 것은 아닙니다.
 
-에이전트 이름에는 식별을 위해 레지스트리 이미지 링크가 제공됩니다. [레지스트리에서는 단색 아이콘을 요구합니다](https://github.com/agentclientprotocol/registry/blob/main/CONTRIBUTING.md). Daily 및 패키지 빌드에서는 사용할 수 있는 경우 새로 만들기, 탭, 채팅에서 동일한 [번들에 포함된 컬러 마크](../NOTICE.md#product-names-trademarks-and-fair-use)를 사용합니다. 일부 항목은 제품군 로고를 사용합니다. Kimi Code에는 Kimi, Cortex Code에는 Snowflake, DeepAgents에는 LangChain 로고를 사용합니다. 표에는 가능한 경우 Linux x86-64용 실행 파일 이름을, 그렇지 않으면 패키지 이름을 표시합니다. 패키지의 경우 문서에서 실제 설치되는 명령을 확인하세요. 패키지 이름과 레지스트리 ID가 반드시 명령 이름인 것은 아닙니다. 이 인수를 사용하기 전에 현재 버전의 도움말을 확인하세요. 인수가 표시되지 않으면 구분 기호를 생략하세요. GladTerm은 표준 입력과 출력으로 통신하는 ACP v1 서버를 요구합니다. 서버에서 모델, 사용량 또는 작업 데이터를 제공하지 않을 수도 있습니다.
+에이전트 이름에는 식별을 위해 레지스트리 이미지 링크가 제공됩니다. [레지스트리에서는 단색 아이콘을 요구합니다](https://github.com/agentclientprotocol/registry/blob/main/CONTRIBUTING.md). 모든 빌드에서는 사용할 수 있는 경우 새로 만들기, 탭, 채팅에서 동일한 [번들에 포함된 컬러 마크](../NOTICE.md#product-names-trademarks-and-fair-use)를 사용합니다. 일부 항목은 제품군 로고를 사용합니다. Kimi Code에는 Kimi, Cortex Code에는 Snowflake, DeepAgents에는 LangChain 로고를 사용합니다. 표에는 가능한 경우 Linux x86-64용 실행 파일 이름을, 그렇지 않으면 패키지 이름을 표시합니다. 패키지의 경우 문서에서 실제 설치되는 명령을 확인하세요. 패키지 이름과 레지스트리 ID가 반드시 명령 이름인 것은 아닙니다. 이 인수를 사용하기 전에 현재 버전의 도움말을 확인하세요. 인수가 표시되지 않으면 구분 기호를 생략하세요. GladTerm은 표준 입력과 출력으로 통신하는 ACP v1 서버를 요구합니다. 서버에서 모델, 사용량 또는 작업 데이터를 제공하지 않을 수도 있습니다.
 
 | 에이전트 | 레지스트리 ID | 실행 파일 또는 패키지 | 인수 |
 |---|---|---|---|

@@ -183,7 +183,7 @@ Intel用とApple silicon用のディスクイメージを提供しています�
 - **Homebrewでのインストール。** `brew install --cask gladoffice/tap/gladterm`でプロセッサに合ったバージョンが選択されます。初回起動は引き続きmacOSによってブロックされます。
 - **ほとんどテストされていません。** 自動テストはmacOS 15のGitHubのMacのみで実行され、Intel版についてはmacOS 11で1人が試しました。Apple silicon版はまだ誰も手動で使用していません。
 - **CommandはGladTermで使い、Controlは端末内のプログラムで使います。** Command+Nでウィンドウ、Command+Tでタブ、Command+Dで分割を開きます。**Ctrl+Tab**は引き続きタブの切り替えに使います。Linuxとは一部のキーが異なるので、[キーボードの表](macos.md#keyboard)を確認してください。メニューやヒントには「⇧⌘P」などMacで通常使われる記号でショートカットが表示されます。
-- **一部の機能がありません。** たとえば**スクロールスクリーンショット**、GladTerm Daily、ウィンドウやタブの画像、GNOMEのSFTPフォルダーがありません。[制限事項](macos.md#limitations)の全体を確認してください。
+- **一部の機能がありません。** たとえば**スクロールスクリーンショット**、ウィンドウやタブの画像、GNOMEのSFTPフォルダーがありません。[制限事項](macos.md#limitations)の全体を確認してください。
 
 ### 最初のWindowsプレビュー
 
@@ -193,7 +193,7 @@ Windows 11向けにインストーラーとポータブルZIPを提供してい�
 - **新しいもので、実際のコンピューターではほとんど試されていません。** 自動テストはx64版ではGitHubのWindows Server、ARM64版ではGitHubのWindows 11でのみ実施され、グラフィックスカードはありませんでした。
 - **更新してもセッションを維持できます。** インストーラーが[セッションを維持するか、終了するかを確認します](windows.md#update)。ZIP版を更新するには、先にセッションを終了してください。
 - **管理者権限では動作しません。** 代わりに[タブ内の`sudo`](windows.md#administrator-rights)を使ってください。
-- **一部の機能がありません。** たとえば**スクロールスクリーンショット**、範囲のスクリーンショット、カラーピッカー、GladTerm Dailyがありません。実行中のシェルで**F6**を押してチャットを開けるのはACPエージェントのみです。Claude CodeとCodexについては、`gladterm claude`または`gladterm codex`で新しいタブを開いてください。OpenCodeには「**+**」メニューを使います。[デスクトップ](windows.md#desktop)の動作の違いやその他の[制限事項](windows.md#limitations)を確認してください。
+- **一部の機能がありません。** たとえば**スクロールスクリーンショット**、範囲のスクリーンショット、カラーピッカーがありません。実行中のシェルで**F6**を押してチャットを開けるのはACPエージェントのみです。Claude CodeとCodexについては、`gladterm claude`または`gladterm codex`で新しいタブを開いてください。OpenCodeには「**+**」メニューを使います。[デスクトップ](windows.md#desktop)の動作の違いやその他の[制限事項](windows.md#limitations)を確認してください。
 
 ### 速度とメモリ
 

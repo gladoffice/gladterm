@@ -75,7 +75,6 @@ GladTermはインストールに使った方法で更新してください。パ
 | macOSアプリ | GladTermを終了し、「アプリケーション」フォルダー内のものを置き換えます |
 | Homebrew | `brew update && brew upgrade --cask gladterm`を実行します |
 | WindowsのインストーラーまたはZIP | [新しいインストーラーを実行するか、フォルダーを置き換えます](../windows.md#update) |
-| GladTerm Daily | [Dailyのインストール手順をもう一度実行します](../daily.md#update-or-remove) |
 | ソースのチェックアウト | 新しいリリースをチェックアウトし、以下の手順に従います |
 
 開いているウィンドウと実行中のサービスは、読み込み済みのバージョンを使い続けます。新しいバージョンを使うには[再起動して](#restart-after-an-update)ください。

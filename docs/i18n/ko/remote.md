@@ -6,7 +6,7 @@
 | 다른 네트워크에서 동일한 단기 뷰어 사용 | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | 자체 터널, 호스트 이름, 커넥터. |
 | 모든 기능을 지원하는 원격 탭, 구조화된 채팅 또는 반복적인 데스크톱 접속 | [SSH](#full-desktop-tabs-over-ssh) | 접속할 수 있는 SSH 서버 및 같은 버전의 Linux 빌드. |
 
-Linux 아카이브에는 데스크톱 연결의 양쪽 프로그램이 모두 포함되어 있습니다. [스마트폰 앱](../mobile/README.md)은 별도의 프리뷰 버전입니다. [GladTerm Daily](daily.md#what-stays-separate)는 호스트에서 별도의 명령과 소켓을 사용합니다.
+Linux 아카이브에는 데스크톱 연결의 양쪽 프로그램이 모두 포함되어 있습니다. [스마트폰 앱](../mobile/README.md)은 별도의 프리뷰 버전입니다.
 
 ## SSH 없이 페어링하기
 

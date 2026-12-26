@@ -183,7 +183,7 @@ Cette version propose une image disque pour les processeurs Intel et une pour le
 - **Installer avec Homebrew.** `brew install --cask gladoffice/tap/gladterm` sélectionne la version correspondant à votre processeur. macOS bloque malgré tout le premier lancement.
 - **Cette version a été très peu testée.** Les tests automatisés n’ont été exécutés que sur les Mac de GitHub, sous macOS 15. Une seule personne a essayé la version Intel sous macOS 11. Personne n’a encore testé manuellement la version pour puces Apple.
 - **Command est réservé à GladTerm et Control au programme dans le terminal.** Command+N ouvre une fenêtre, Command+T un onglet et Command+D scinde le volet. **Ctrl+Tab** permet toujours de changer d’onglet. Certaines combinaisons diffèrent de celles sous Linux ; consultez le [tableau des raccourcis](macos.md#keyboard). Les menus et les indications affichent les raccourcis avec les symboles habituels du Mac, par exemple ⇧⌘P.
-- **Certaines fonctions sont absentes**, notamment **Capture d’écran défilante**, GladTerm Daily, les captures de fenêtre ou d’onglet et les dossiers SFTP de GNOME. Consultez la [liste des limites](macos.md#limitations).
+- **Certaines fonctions sont absentes**, notamment **Capture d’écran défilante**, les captures de fenêtre ou d’onglet et les dossiers SFTP de GNOME. Consultez la [liste des limites](macos.md#limitations).
 
 ### Première version préliminaire pour Windows
 
@@ -193,7 +193,7 @@ Pour Windows 11, cette version propose un programme d’installation et un ZIP 
 - **Cette version est nouvelle et a été très peu testée sur des machines réelles.** Les tests automatisés n’ont été exécutés que sur les machines de GitHub : Windows Server pour x64 et Windows 11 pour ARM64, sans carte graphique.
 - **Une mise à jour peut préserver vos sessions.** Le programme d’installation [vous demande s’il faut les conserver ou les terminer](windows.md#update). Si vous mettez à jour le ZIP, terminez d’abord vos sessions.
 - **L’application ne s’exécute pas en tant qu’administrateur.** Utilisez plutôt [`sudo` dans un onglet](windows.md#administrator-rights).
-- **Certaines fonctions sont absentes**, notamment **Capture d’écran défilante**, les captures d’une zone, la pipette à couleurs et GladTerm Daily. Dans un shell déjà ouvert, **F6** n’ouvre Chat que pour les agents ACP. Pour Claude Code et Codex, ouvrez un nouvel onglet avec `gladterm claude` ou `gladterm codex`. Pour OpenCode, utilisez le menu **+**. Voyez les différences concernant le [bureau](windows.md#desktop) et les autres [limites](windows.md#limitations).
+- **Certaines fonctions sont absentes**, notamment **Capture d’écran défilante**, les captures d’une zone et la pipette à couleurs. Dans un shell déjà ouvert, **F6** n’ouvre Chat que pour les agents ACP. Pour Claude Code et Codex, ouvrez un nouvel onglet avec `gladterm claude` ou `gladterm codex`. Pour OpenCode, utilisez le menu **+**. Voyez les différences concernant le [bureau](windows.md#desktop) et les autres [limites](windows.md#limitations).
 
 ### Vitesse et mémoire
 

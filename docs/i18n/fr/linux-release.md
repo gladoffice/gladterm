@@ -20,7 +20,7 @@ Le processus de publication compile les exécutables une fois par architecture s
 
 Les commandes ci-dessous utilisent les noms de fichiers x64. Pour ARM64, remplacez le suffixe par celui de la seconde ligne. Tous les formats nécessitent des bibliothèques système compatibles, un pilote graphique et un bureau X11 ou Wayland. Même une AppImage nécessite une glibc compatible et les bibliothèques d’exécution XCB et xkbcommon.
 
-- **tar.gz** installe l’application dans votre répertoire personnel sans privilèges d’administration. Ce format prend également en charge [Daily](daily.md).
+- **tar.gz** installe l’application dans votre répertoire personnel sans privilèges d’administration.
 - **AppImage** s’exécute sans sudo ni entrée dans le menu des applications. Elle partage le profil habituel.
 - **deb**, **rpm** et **pkg.tar.zst** installent `/usr/bin/gladterm` et une entrée dans le menu des applications pour tous les utilisateurs. Votre gestionnaire de paquets vérifie les versions des bibliothèques. Un fichier `~/.local/bin/gladterm` existant peut prendre le dessus. Vérifiez avec `command -v gladterm` avant de changer de méthode. Toutes les installations ordinaires partagent les mêmes paramètres et sessions.
 
@@ -51,7 +51,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 La commande avec le tube exécute du code provenant du site web. Pour lire le script exact avant de l’exécuter, enregistrez-le avec `curl -fsSL https://gladterm.com/install.sh -o install.sh`, inspectez-le et exécutez `sh install.sh`. Pour vérifier indépendamment l’attestation de provenance signée, [vérifiez vous-même l’archive](#verify-the-download) et suivez les instructions d’installation manuelle de l’archive.
 
-Ouvrez **GladTerm** depuis le menu des applications ou exécutez `~/.local/bin/gladterm`. L’installateur ne touche ni à la configuration de votre shell, ni aux sessions actives, ni à votre installation Daily. Si `gladterm` lance une autre version, vérifiez `command -v gladterm` et votre `PATH`.
+Ouvrez **GladTerm** depuis le menu des applications ou exécutez `~/.local/bin/gladterm`. L’installateur ne touche ni à la configuration de votre shell, ni aux sessions actives. Si `gladterm` lance une autre version, vérifiez `command -v gladterm` et votre `PATH`.
 
 Pour mettre à jour, [changez de service](#switch-the-daemon) et réexécutez la commande du site web. Pour désinstaller, arrêtez le service et exécutez `sh install.sh --uninstall` avec le script enregistré ou utilisez la commande suivante. La désinstallation télécharge l’archive vérifiée pour en exécuter le désinstallateur. Vos paramètres et dispositions restent en place.
 
@@ -157,7 +157,7 @@ tar -xzf "$bundle.tar.gz" &&
 
 Après l’installation, ouvrez un shell avec **Ctrl+Shift+T** et saisissez `pwd`. Fermez son onglet et choisissez **Laisser tourner**. Appuyez sur **Ctrl+Shift+O** pour ouvrir Sessions, sélectionnez ce shell et appuyez sur **Entrée** pour retrouver le même processus.
 
-Installez sous votre propre compte utilisateur. Conservez le répertoire extrait pour la désinstallation ou un retour en arrière. L’archive comprend les [notes de préversion](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, les [crédits des thèmes](../licenses/theme-licenses.txt) et les licences des polices dans `assets/fonts/`. L’installateur place aussi la licence et les mentions des tiers dans `~/.local/lib/gladterm/` ou le [dossier de Daily](daily.md#what-stays-separate). Les liens vers le code source et les guides de développement dans ces documents font référence au dépôt complet.
+Installez sous votre propre compte utilisateur. Conservez le répertoire extrait pour la désinstallation ou un retour en arrière. L’archive comprend les [notes de préversion](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, les [crédits des thèmes](../licenses/theme-licenses.txt) et les licences des polices dans `assets/fonts/`. L’installateur place aussi la licence et les mentions des tiers dans `~/.local/lib/gladterm/`. Les liens vers le code source et les guides de développement dans ces documents font référence au dépôt complet.
 
 ## Build a preview archive
 
@@ -205,7 +205,7 @@ cargo build --release --locked
 
 Avec les paramètres de démarrage par défaut, le premier lancement ouvre un shell. Exécutez `pwd`, fermez toute la fenêtre et choisissez **Laisser tourner**. Exécutez `~/.local/bin/gladterm` depuis votre terminal d’origine. Le shell devrait se rouvrir avec le résultat de `pwd` encore visible. Pour ouvrir une nouvelle fenêtre sans modifier la disposition enregistrée, exécutez `~/.local/bin/gladterm open`.
 
-L’installation ordinaire partage les sessions et les paramètres avec la copie de travail du code source. Pour garder vos terminaux de travail à part, suivez plutôt les [instructions de Daily](daily.md). Les mises à jour de l’installation ordinaire ne touchent pas Daily.
+L’installation ordinaire partage les sessions et les paramètres avec la copie de travail du code source.
 
 ## Mettre à niveau sans interrompre le travail
 

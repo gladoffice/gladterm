@@ -75,7 +75,6 @@ Update GladTerm the way you installed it. The [installation guide](../linux-rele
 | macOS app | Quit GladTerm and replace it in Applications |
 | Homebrew | Run `brew update && brew upgrade --cask gladterm` |
 | Windows installer or ZIP | [Run the new installer or replace the folder](../windows.md#update) |
-| GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
 | Source checkout | Check out the new release and follow the steps below |
 
 Open windows and the running service keep the version they loaded. [Restart them](#restart-after-an-update) to use the new one.

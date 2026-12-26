@@ -21,7 +21,7 @@ if [[ $# == 1 && $1 == --payload ]]; then
     printf 'native-ui/target/release/%s\n' "${desktop_bins[@]}"
     printf '%s\n' packaging/linux/gladterm.svg "${gtk_files[@]}"
     printf '%s\n' scripts/install.sh SECURITY.md docs/linux-release.md \
-        docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md
+        docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md
     exit 0
 fi
 # Archives combine dependency, artwork and syntax notices into a single file.

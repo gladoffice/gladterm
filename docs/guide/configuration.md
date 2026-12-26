@@ -17,7 +17,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and Agents, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
 
-The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. On Windows, look in `%LOCALAPPDATA%\gladterm\`. See [the workspace guide](workspace.md) for what reopens. The [last inputs of the search window](terminal.md#what-search-remembers) are in `search.json` in the same folder. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
+The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. On Windows, look in `%LOCALAPPDATA%\gladterm\`. See [the workspace guide](workspace.md) for what reopens. The [last inputs of the search window](terminal.md#what-search-remembers) are in `search.json` in the same folder.
 
 ### Changes from other programs
 

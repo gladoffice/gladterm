@@ -42,7 +42,7 @@ gladterm run qwen --acp -- --acp --experimental-skills
 
 这些候选程序来自截至2026年12月16日的[ACP注册表](https://github.com/agentclientprotocol/registry)及其[分发元数据](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)。条目包含社区桥接程序和旧版ID。列入注册表并不代表兼容、得到供应商认可或拥有重新分发图标的权利。
 
-智能体名称链接到注册表中的图形，以便识别。[注册表要求使用单色图标](https://github.com/agentclientprotocol/registry/blob/main/CONTRIBUTING.md)。如果有随附的[彩色标识](../NOTICE.md#product-names-trademarks-and-fair-use)，Daily版本和打包版本的新建菜单、标签页及对话会统一使用它。部分条目使用产品系列的标志，例如Kimi Code使用Kimi、Cortex Code使用Snowflake、DeepAgents使用LangChain。下表在有Linux x86-64可执行文件名时显示该名称，否则显示软件包名。对于软件包，请在其文档中查询安装后的命令。软件包名和注册表ID不一定是命令。使用这些参数前，请查阅你所用版本的帮助信息。如果未列出参数，请省略分隔符。GladTerm要求ACP v1服务器通过标准输入和标准输出进行通信。服务器可以省略模型、用量或任务数据。
+智能体名称链接到注册表中的图形，以便识别。[注册表要求使用单色图标](https://github.com/agentclientprotocol/registry/blob/main/CONTRIBUTING.md)。如果有随附的[彩色标识](../NOTICE.md#product-names-trademarks-and-fair-use)，所有版本的新建菜单、标签页及对话会统一使用它。部分条目使用产品系列的标志，例如Kimi Code使用Kimi、Cortex Code使用Snowflake、DeepAgents使用LangChain。下表在有Linux x86-64可执行文件名时显示该名称，否则显示软件包名。对于软件包，请在其文档中查询安装后的命令。软件包名和注册表ID不一定是命令。使用这些参数前，请查阅你所用版本的帮助信息。如果未列出参数，请省略分隔符。GladTerm要求ACP v1服务器通过标准输入和标准输出进行通信。服务器可以省略模型、用量或任务数据。
 
 | 智能体 | 注册表ID | 可执行文件或软件包 | 参数 |
 |---|---|---|---|

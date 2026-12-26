@@ -20,7 +20,7 @@
 
 下文命令展示的是x64文件名。ARM64请替换为第二行的后缀。所有格式均需要兼容的系统库、显卡驱动及X11或Wayland桌面环境。AppImage仍然需要兼容的glibc及XCB和xkbcommon运行库。
 
-- **tar.gz**安装到你的主目录，无需管理员权限，也支持[Daily版](daily.md)。
+- **tar.gz**安装到你的主目录，无需管理员权限。
 - **AppImage**无需sudo或桌面菜单项即可运行。它与普通版共用配置。
 - **deb**、**rpm**和**pkg.tar.zst**安装`/usr/bin/gladterm`和供所有用户使用的桌面菜单项。软件包管理器会检查库的版本。现有的`~/.local/bin/gladterm`可能优先于新安装的版本。更换安装方式前请运行`command -v gladterm`检查。所有普通版安装方式共用设置和会话。
 
@@ -51,7 +51,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 上述管道命令会执行来自网站的代码。如果希望先阅读将要运行的脚本，可以用`curl -fsSL https://gladterm.com/install.sh -o install.sh`将其保存下来，检查后再运行`sh install.sh`。要独立检查已签名的构建来源，请[自行验证压缩包](#verify-the-download)，并按照手动安装压缩包的说明操作。
 
-从应用菜单打开**GladTerm**，或运行`~/.local/bin/gladterm`。安装程序不会改动Shell配置、运行中的会话或Daily版安装。如果`gladterm`启动的是其他构建版本，请检查`command -v gladterm`和你的`PATH`。
+从应用菜单打开**GladTerm**，或运行`~/.local/bin/gladterm`。安装程序不会改动Shell配置或运行中的会话。如果`gladterm`启动的是其他构建版本，请检查`command -v gladterm`和你的`PATH`。
 
 更新时，请[切换服务](#switch-the-daemon)，再运行网站命令。卸载时，先停止服务，再用保存的脚本运行`sh install.sh --uninstall`，或使用以下命令。卸载过程会下载并验证压缩包，以运行其中的卸载程序。你的设置和布局保持不变。
 
@@ -157,7 +157,7 @@ tar -xzf "$bundle.tar.gz" &&
 
 安装之后，按**Ctrl+Shift+T**打开Shell，输入`pwd`。关闭其标签页并选择**保持运行**。按**Ctrl+Shift+O**打开会话，选择该Shell并按**回车**，即可回到同一进程。
 
-请以自己的用户身份进行安装。保留解压目录，以便卸载或回退版本。压缩包包含[预览版说明](alpha-notes.md)、LICENSE、NOTICE.md、SECURITY.md、THIRD-PARTY-LICENSES.txt、[主题署名](../licenses/theme-licenses.txt)及`assets/fonts/`中的字体许可证。安装程序还将许可证和第三方声明放在`~/.local/lib/gladterm/`或[Daily版文件夹](daily.md#what-stays-separate)中。文档中的源码和开发指南链接指向完整仓库。
+请以自己的用户身份进行安装。保留解压目录，以便卸载或回退版本。压缩包包含[预览版说明](alpha-notes.md)、LICENSE、NOTICE.md、SECURITY.md、THIRD-PARTY-LICENSES.txt、[主题署名](../licenses/theme-licenses.txt)及`assets/fonts/`中的字体许可证。安装程序还将许可证和第三方声明放在`~/.local/lib/gladterm/`中。文档中的源码和开发指南链接指向完整仓库。
 
 ## Build a preview archive
 
@@ -205,7 +205,7 @@ cargo build --release --locked
 
 采用默认启动设置时，首次启动会打开一个Shell。运行`pwd`，关闭整个窗口并选择**保持运行**。从原来的终端运行`~/.local/bin/gladterm`。Shell应当重新打开，且仍显示`pwd`的输出。要创建不改变已保存布局的新窗口，请运行`~/.local/bin/gladterm open`。
 
-普通版安装与源码目录共用会话及设置。若要让工作的终端保持独立，请改为参照[Daily版说明](daily.md)。更新普通版不会改动Daily版。
+普通版安装与源码目录共用会话及设置。
 
 ## 不中断工作地升级
 

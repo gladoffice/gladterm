@@ -17,7 +17,7 @@ La configuración se guarda en `~/.config/gladterm/`. Si has definido una ruta a
 
 El botón de código abre el JSON de la página actual. En Atajos de teclado, Hosts y Agentes, **Ctrl+S** valida y guarda el archivo, y vuelve al formulario. **Esc** descarta los cambios del JSON. Guarda o cancela antes de cambiar de página. El botón de carpeta de Complementos abre la ubicación de los adaptadores instalados en el gestor de archivos.
 
-La última disposición de la ventana se guarda por separado en `~/.local/state/gladterm/last-window.json` o en `XDG_STATE_HOME`. En Windows, búscala en `%LOCALAPPDATA%\gladterm\`. Consulta la [guía del espacio de trabajo](workspace.md) para saber qué se vuelve a abrir. Los [últimos datos introducidos en la ventana de búsqueda](terminal.md#what-search-remembers) se guardan en `search.json` en esa misma carpeta. [GladTerm Daily](../daily.md#what-stays-separate) tiene sus propios directorios.
+La última disposición de la ventana se guarda por separado en `~/.local/state/gladterm/last-window.json` o en `XDG_STATE_HOME`. En Windows, búscala en `%LOCALAPPDATA%\gladterm\`. Consulta la [guía del espacio de trabajo](workspace.md) para saber qué se vuelve a abrir. Los [últimos datos introducidos en la ventana de búsqueda](terminal.md#what-search-remembers) se guardan en `search.json` en esa misma carpeta.
 
 ### Cambios desde otros programas
 

@@ -20,7 +20,7 @@ The release workflow builds the executables once per architecture on native Ubun
 
 The commands below show x64 filenames. For ARM64, substitute the suffix from the second row. All formats require compatible system libraries, a graphics driver and an X11 or Wayland desktop. An AppImage still needs a compatible glibc and the XCB and xkbcommon runtime libraries.
 
-- **tar.gz** installs into your home directory without administrator privileges. It also supports [Daily](daily.md).
+- **tar.gz** installs into your home directory without administrator privileges.
 - **AppImage** runs without sudo or a desktop entry. It shares the regular profile.
 - **deb**, **rpm** and **pkg.tar.zst** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. All regular installations share settings and sessions.
 
@@ -51,7 +51,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 The pipe executes code from the website. To read the exact script before running it, save it with `curl -fsSL https://gladterm.com/install.sh -o install.sh`, inspect it and run `sh install.sh`. For an independent check of the signed build provenance, [verify the archive yourself](#verify-the-download) and use the manual archive instructions.
 
-Open **GladTerm** from the app menu or run `~/.local/bin/gladterm`. The installer leaves your shell configuration, running sessions and Daily installation alone. If `gladterm` starts a different build, check `command -v gladterm` and your `PATH`.
+Open **GladTerm** from the app menu or run `~/.local/bin/gladterm`. The installer leaves your shell configuration and running sessions alone. If `gladterm` starts a different build, check `command -v gladterm` and your `PATH`.
 
 To update, [switch the daemon](#switch-the-daemon) and run the website command again. To uninstall, stop the daemon and run `sh install.sh --uninstall` with the saved script or use the following command. Removal downloads the verified archive to run its uninstaller. Your settings and layouts stay in place.
 
@@ -157,7 +157,7 @@ tar -xzf "$bundle.tar.gz" &&
 
 After installation, open a shell with **Ctrl+Shift+T** and type `pwd`. Close its tab and choose **Keep running**. Press **Ctrl+Shift+O** to open Sessions, select that shell and press **Enter** to return to the same process.
 
-Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. The installer also puts the license and third-party notices in `~/.local/lib/gladterm/` or the [folder of Daily](daily.md#what-stays-separate). Source and development guide links in these documents refer to the full repository.
+Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. The installer also puts the license and third-party notices in `~/.local/lib/gladterm/`. Source and development guide links in these documents refer to the full repository.
 
 ## Build a preview archive
 
@@ -205,7 +205,7 @@ cargo build --release --locked
 
 With the default startup settings, the first launch opens a shell. Run `pwd`, close the entire window and choose **Keep running**. Run `~/.local/bin/gladterm` from your original terminal. The shell should reopen with the output of `pwd` still visible. For a fresh window that leaves the saved layout untouched, run `~/.local/bin/gladterm open`.
 
-The regular install shares sessions and settings with the source checkout. To keep your working terminals separate, follow the [Daily instructions](daily.md) instead. Updating the regular install leaves Daily alone.
+The regular install shares sessions and settings with the source checkout.
 
 ## Upgrade without interrupting work
 

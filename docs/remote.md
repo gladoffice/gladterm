@@ -6,7 +6,7 @@
 | Use the same short-lived viewer across networks | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Your own tunnel, hostname and connector. |
 | Use full remote tabs, structured Chat or repeat desktop access | [SSH](#full-desktop-tabs-over-ssh) | An accessible SSH server and matching Linux builds. |
 
-The Linux archive includes both desktop ends. The [phone app](../mobile/README.md) is a separate preview. [GladTerm Daily](daily.md#what-stays-separate) has its own command and socket on the host.
+The Linux archive includes both desktop ends. The [phone app](../mobile/README.md) is a separate preview.
 
 ## Pair without SSH
 

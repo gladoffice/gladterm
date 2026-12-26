@@ -1,6 +1,6 @@
 # 在Linux上自定义GladTerm
 
-打开GladTerm并使用本地Shell。请在GladTerm源代码目录中开始每个示例，该目录中应当能看到`examples/`和`plugins/`。如果Shell找不到`gladterm`，请使用`~/.local/bin/gladterm`，或在已构建的检出目录中使用`./gladterm`。[GladTerm Daily](daily.md#what-stays-separate)有自己的命令和文件夹。只运行你信任的脚本。
+打开GladTerm并使用本地Shell。请在GladTerm源代码目录中开始每个示例，该目录中应当能看到`examples/`和`plugins/`。如果Shell找不到`gladterm`，请使用`~/.local/bin/gladterm`，或在已构建的检出目录中使用`./gladterm`。只运行你信任的脚本。
 
 ## 用一个脚本打开三个Shell
 

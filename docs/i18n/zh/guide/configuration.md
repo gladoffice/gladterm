@@ -17,7 +17,7 @@
 
 代码按钮可以打开当前页面对应的JSON。在键盘快捷键、主机和智能体页面，按**Ctrl+S**验证并保存文件，然后返回表单。按**Esc**放弃对JSON的编辑。切换页面前，请先保存或取消。插件页面的文件夹按钮会在文件管理器中打开已安装的适配器。
 
-上次的窗口布局单独保存在`~/.local/state/gladterm/last-window.json`或`XDG_STATE_HOME`目录下。Windows上请查看`%LOCALAPPDATA%\gladterm\`。哪些内容会重新打开，见[工作区指南](workspace.md)。搜索窗口[上次输入的内容](terminal.md#what-search-remembers)保存在同一文件夹的`search.json`中。[GladTerm Daily](../daily.md#what-stays-separate)使用自己的目录。
+上次的窗口布局单独保存在`~/.local/state/gladterm/last-window.json`或`XDG_STATE_HOME`目录下。Windows上请查看`%LOCALAPPDATA%\gladterm\`。哪些内容会重新打开，见[工作区指南](workspace.md)。搜索窗口[上次输入的内容](terminal.md#what-search-remembers)保存在同一文件夹的`search.json`中。
 
 ### 其他程序作出的更改
 

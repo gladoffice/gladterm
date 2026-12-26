@@ -183,7 +183,7 @@ La versión tiene una imagen de disco para Intel y otra para Apple silicon, para
 - **Instalar con Homebrew.** `brew install --cask gladoffice/tap/gladterm` elige la versión para tu procesador. macOS sigue bloqueando el primer lanzamiento.
 - **Apenas se ha probado.** Las pruebas automatizadas se ejecutaron solo en los Mac de GitHub con macOS 15, y una persona probó la versión Intel en macOS 11. Nadie ha usado todavía manualmente la versión de Apple silicon.
 - **Command corresponde a GladTerm y Control al programa de la terminal.** Command+N abre una ventana, Command+T una pestaña y Command+D divide el panel. **Ctrl+Tab** sigue cambiando de pestaña. Algunas teclas difieren de Linux, así que consulta la [tabla de teclado](macos.md#keyboard). Los menús y las ayudas muestran los atajos con los símbolos habituales del Mac, como ⇧⌘P.
-- **Faltan algunas funciones**, como **Captura con desplazamiento**, GladTerm Daily, las capturas de una ventana o pestaña y las carpetas SFTP de GNOME. Consulta todas las [limitaciones](macos.md#limitations).
+- **Faltan algunas funciones**, como **Captura con desplazamiento**, las capturas de una ventana o pestaña y las carpetas SFTP de GNOME. Consulta todas las [limitaciones](macos.md#limitations).
 
 ### Primera versión preliminar para Windows
 
@@ -193,7 +193,7 @@ La versión tiene un instalador y un ZIP portátil para Windows 11, ambos para x
 - **Es nueva y apenas se ha probado en ordenadores reales.** Las pruebas automatizadas se ejecutaron únicamente en Windows Server de GitHub para x64 y Windows 11 para ARM64, sin tarjeta gráfica.
 - **Una actualización puede conservar tus sesiones.** El instalador [pregunta si quieres conservarlas o finalizarlas](windows.md#update). Para actualizar el ZIP, finaliza primero las sesiones.
 - **No se ejecuta como administrador.** Usa en su lugar [`sudo` en una pestaña](windows.md#administrator-rights).
-- **Faltan algunas funciones**, como **Captura con desplazamiento**, las capturas de una zona, el selector de color y GladTerm Daily. En un shell en ejecución, **F6** abre Chat solo para agentes ACP. Para Claude Code y Codex, inicia una pestaña nueva con `gladterm claude` o `gladterm codex`. Para OpenCode, usa el menú **+**. Consulta las diferencias en [la aplicación de escritorio](windows.md#desktop) y las demás [limitaciones](windows.md#limitations).
+- **Faltan algunas funciones**, como **Captura con desplazamiento**, las capturas de una zona y el selector de color. En un shell en ejecución, **F6** abre Chat solo para agentes ACP. Para Claude Code y Codex, inicia una pestaña nueva con `gladterm claude` o `gladterm codex`. Para OpenCode, usa el menú **+**. Consulta las diferencias en [la aplicación de escritorio](windows.md#desktop) y las demás [limitaciones](windows.md#limitations).
 
 ### Velocidad y memoria
 

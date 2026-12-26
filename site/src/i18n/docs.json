@@ -104,12 +104,12 @@
     "GladTermをインストールし、最初のシェルを開き、ペインを分割します。デスクトップウィンドウを閉じた後も実行中のセッションに再接続できます。",
     "GladTerm을 설치하고 첫 셸을 열어 창 영역을 분할하고, 데스크톱 창을 닫은 후 실행 중인 세션에 다시 연결하는 방법을 알아보세요."
   ],
-  "Install and update": [
-    "Installation et mise à jour",
-    "Instalación y actualización",
-    "安装与更新",
-    "インストールと更新",
-    "설치 및 업데이트"
+  "GladTerm on Linux": [
+    "GladTerm sous Linux",
+    "GladTerm en Linux",
+    "Linux上的GladTerm",
+    "Linux版GladTerm",
+    "Linux에서 GladTerm 사용하기"
   ],
   "Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.": [
     "Choisissez un paquet Linux x64 ou ARM64, vérifiez la provenance du paquet compilé, installez GladTerm et changez de version ou revenez en arrière sans perdre vos paramètres.",
@@ -159,20 +159,6 @@
     "了解当前GladTerm版本的新内容，试用主要的终端与对话工作流程，并在升级前查看已知限制。",
     "現在のGladTermリリースの新機能を確認し、端末とチャットの主な使い方を試すことができます。更新前に既知の制限事項を確認してください。",
     "현재 GladTerm 릴리스의 새로운 기능을 확인하고 주요 터미널 및 채팅 작업 방식을 시험해 보세요. 업그레이드 전에 알려진 제한 사항을 검토하세요."
-  ],
-  "GladTerm Daily": [
-    "GladTerm Daily",
-    "GladTerm Daily",
-    "GladTerm Daily",
-    "GladTerm Daily",
-    "GladTerm Daily"
-  ],
-  "Install a separate GladTerm Daily profile for everyday Linux sessions and keep its workspaces and settings separate from development builds.": [
-    "Installez un profil GladTerm Daily distinct pour vos sessions Linux quotidiennes et gardez ses espaces de travail et ses paramètres séparés des versions de développement.",
-    "Instala un perfil independiente de GladTerm Daily para tus sesiones habituales en Linux. Sus espacios de trabajo y ajustes se mantienen separados de los de las versiones de desarrollo.",
-    "为Linux上的日常会话安装使用独立配置的GladTerm Daily，将工作区和设置与开发版分开。",
-    "日常的なLinuxセッションに使うため、独立したGladTerm Dailyプロファイルをインストールします。開発ビルドとは別にワークスペースや設定を管理できます。",
-    "일상적인 Linux 세션에 사용할 별도의 GladTerm Daily 프로필을 설치하고 작업 공간과 설정을 개발용 빌드와 분리하세요."
   ],
   "Moving from WezTerm to GladTerm": [
     "Passer de WezTerm à GladTerm",

@@ -20,7 +20,7 @@
 
 아래의 명령에는 x64 파일 이름이 나옵니다. ARM64에서는 두 번째 행의 접미사로 바꾸세요. 모든 형식에는 호환되는 시스템 라이브러리, 그래픽 드라이버, X11 또는 Wayland 데스크톱이 필요합니다. AppImage도 호환되는 glibc와 XCB 및 xkbcommon 런타임 라이브러리가 필요합니다.
 
-- **tar.gz**는 관리자 권한 없이 홈 디렉터리에 설치합니다. [Daily](daily.md)도 지원합니다.
+- **tar.gz**는 관리자 권한 없이 홈 디렉터리에 설치합니다.
 - **AppImage**는 sudo나 데스크톱 메뉴 항목 없이 실행합니다. 일반 프로필을 공유합니다.
 - **deb**, **rpm**, **pkg.tar.zst**는 모든 사용자에 대해 `/usr/bin/gladterm`과 데스크톱 메뉴 항목을 설치합니다. 패키지 관리자는 라이브러리 버전을 확인합니다. 이미 있는 `~/.local/bin/gladterm`이 우선할 수 있습니다. 설치 방법을 변경하기 전에 `command -v gladterm`으로 확인하세요. 모든 일반 설치는 설정과 세션을 공유합니다.
 
@@ -51,7 +51,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 파이프는 웹사이트의 코드를 실행합니다. 실제 스크립트를 실행하기 전에 읽으려면 `curl -fsSL https://gladterm.com/install.sh -o install.sh`로 저장하고 내용을 확인한 뒤 `sh install.sh`를 실행하세요. 서명된 빌드 출처 증명을 독립적으로 확인하려면 [직접 압축 파일을 검증](#verify-the-download)한 뒤 수동 설치 안내를 따르세요.
 
-앱 메뉴에서 **GladTerm**을 열거나 `~/.local/bin/gladterm`을 실행하세요. 설치 프로그램은 셸 설정, 실행 중인 세션, Daily 설치를 그대로 둡니다. `gladterm`으로 다른 빌드가 시작된다면 `command -v gladterm`과 `PATH`를 확인하세요.
+앱 메뉴에서 **GladTerm**을 열거나 `~/.local/bin/gladterm`을 실행하세요. 설치 프로그램은 셸 설정과 실행 중인 세션을 그대로 둡니다. `gladterm`으로 다른 빌드가 시작된다면 `command -v gladterm`과 `PATH`를 확인하세요.
 
 업데이트하려면 [데몬 전환](#switch-the-daemon) 후 웹사이트 명령을 다시 실행하세요. 제거하려면 데몬을 중지하고 저장해 둔 스크립트에서 `sh install.sh --uninstall`을 실행하거나 다음 명령을 사용하세요. 제거 작업은 검증된 압축 파일을 다운로드해 그 안의 제거 프로그램을 실행합니다. 설정과 레이아웃은 그대로 남습니다.
 
@@ -157,7 +157,7 @@ tar -xzf "$bundle.tar.gz" &&
 
 설치한 뒤 **Ctrl+Shift+T**로 셸을 열고 `pwd`를 입력하세요. 탭을 닫고 **계속 실행**을 선택합니다. **Ctrl+Shift+O**로 세션을 열고 해당 셸을 선택한 다음 **Enter**를 눌러 같은 프로세스로 돌아가세요.
 
-자신의 사용자 계정으로 설치하세요. 제거하거나 이전 버전으로 되돌릴 때 쓰도록 압축을 푼 디렉터리를 보관하세요. 압축 파일에는 [프리뷰 릴리스 정보](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [테마 크레디트](../licenses/theme-licenses.txt), `assets/fonts/`의 글꼴 라이선스가 들어 있습니다. 설치 프로그램은 라이선스와 제3자 고지 사항을 `~/.local/lib/gladterm/` 또는 [Daily의 폴더](daily.md#what-stays-separate)에도 배치합니다. 이 문서의 소스 및 개발 가이드 링크는 전체 저장소를 가리킵니다.
+자신의 사용자 계정으로 설치하세요. 제거하거나 이전 버전으로 되돌릴 때 쓰도록 압축을 푼 디렉터리를 보관하세요. 압축 파일에는 [프리뷰 릴리스 정보](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [테마 크레디트](../licenses/theme-licenses.txt), `assets/fonts/`의 글꼴 라이선스가 들어 있습니다. 설치 프로그램은 라이선스와 제3자 고지 사항을 `~/.local/lib/gladterm/`에도 배치합니다. 이 문서의 소스 및 개발 가이드 링크는 전체 저장소를 가리킵니다.
 
 ## Build a preview archive
 
@@ -205,7 +205,7 @@ cargo build --release --locked
 
 기본 시작 설정에서는 처음 실행하면 셸 하나가 열립니다. `pwd`를 실행하고 창 전체를 닫은 뒤 **계속 실행**을 선택하세요. 원래 사용하던 터미널에서 `~/.local/bin/gladterm`을 실행하세요. 셸이 다시 열리고 `pwd`의 출력이 남아 있어야 합니다. 저장된 레이아웃은 그대로 두고 새 창을 열려면 `~/.local/bin/gladterm open`을 실행하세요.
 
-일반 설치는 소스 코드 체크아웃과 세션 및 설정을 공유합니다. 사용 중인 터미널을 별도로 유지하려면 [Daily 안내](daily.md)를 따르세요. 일반 설치를 업데이트해도 Daily는 그대로 남습니다.
+일반 설치는 소스 코드 체크아웃과 세션 및 설정을 공유합니다.
 
 ## 작업을 중단하지 않고 업그레이드하기
 

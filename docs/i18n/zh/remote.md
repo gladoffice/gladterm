@@ -6,7 +6,7 @@
 | 跨网络使用同一个临时查看器 | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | 你自己的隧道、主机名及连接器。 |
 | 使用完整的远程标签页、结构化对话，或经常从桌面端访问 | [SSH](#full-desktop-tabs-over-ssh) | 可访问的SSH服务器和版本一致的Linux构建。 |
 
-Linux压缩包包含主机和桌面客户端两端的程序。[手机应用](../mobile/README.md)为独立预览版。[GladTerm Daily](daily.md#what-stays-separate)在主机上有专用命令和套接字。
+Linux压缩包包含主机和桌面客户端两端的程序。[手机应用](../mobile/README.md)为独立预览版。
 
 ## 不通过SSH进行配对
 

@@ -155,7 +155,7 @@ rm -r ~/.config/gladterm ~/.local/state/gladterm
 
 ## 限制
 
-- GTK客户端和Daily配置文件需要Linux。
+- GTK客户端需要Linux。
 - macOS自带的Bash 3.2可以按文件面板的要求切换文件夹，但提示符会保留旧名称，直到下一次按Enter。Bash补全需要Bash 4或更高版本。Zsh不受影响。
 - 按整行读取内容的程序每行最多接收1023字节。GladTerm拒绝较长的粘贴内容，而不是让macOS将其截断。
 - Shell退出时，macOS会断开其后台程序与终端的连接。程序继续运行，但后续输出会丢失。

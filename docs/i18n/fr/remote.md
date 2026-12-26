@@ -6,7 +6,7 @@
 | Utiliser la même vue temporaire à travers différents réseaux | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Vos propres tunnel, nom d’hôte et connecteur. |
 | Utiliser des onglets distants complets, le chat structuré ou accéder régulièrement au bureau distant | [SSH](#full-desktop-tabs-over-ssh) | Un serveur SSH accessible et des versions Linux correspondantes. |
 
-L’archive Linux comprend les deux composants de bureau. L’[application pour téléphone](../mobile/README.md) constitue un aperçu distinct. [GladTerm Daily](daily.md#what-stays-separate) possède sa propre commande et son propre socket sur l’hôte.
+L’archive Linux comprend les deux composants de bureau. L’[application pour téléphone](../mobile/README.md) constitue un aperçu distinct.
 
 ## Appairer sans SSH
 

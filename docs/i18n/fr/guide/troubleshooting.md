@@ -18,9 +18,9 @@ Dans une session Claude Code ou Codex gérée par GladTerm, utilisez **F6** pour
 
 ## Une nouvelle fonctionnalité manque après une mise à jour
 
-Vérifiez d’abord le lanceur. La commande `gladterm --version` affiche la version installée. [GladTerm Daily](../daily.md) s’installe séparément et dispose de sa propre commande. **Redémarrer la fenêtre**, dans **Paramètres → À propos et mises à jour**, charge le client mis à jour. Un service déjà lancé conserve son ancien code et ses pseudo-terminaux. Par exemple, la nouvelle application de bureau peut [enregistrer une zone sélectionnée](terminal.md#save-a-screenshot) alors que l’ancien service ne sait pas encore exporter l’historique.
+Vérifiez d’abord le lanceur. La commande `gladterm --version` affiche la version installée. **Redémarrer la fenêtre**, dans **Paramètres → À propos et mises à jour**, charge le client mis à jour. Un service déjà lancé conserve son ancien code et ses pseudo-terminaux. Par exemple, la nouvelle application de bureau peut [enregistrer une zone sélectionnée](terminal.md#save-a-screenshot) alors que l’ancien service ne sait pas encore exporter l’historique.
 
-Utilisez le même profil pour lister les sessions et vérifier si un travail est en cours dans les shells détachés. Pour remplacer le service, utilisez [Redémarrer le service](README.md#restart-after-an-update), qui demande confirmation avant tout arrêt, ou suivez les [instructions pour Daily](../daily.md#update-or-remove). Pour SSH, vérifiez le service sur l’hôte distant. Ne terminez jamais une session dans le seul but de diagnostiquer un écart de version.
+Utilisez le même profil pour lister les sessions et vérifier si un travail est en cours dans les shells détachés. Pour remplacer le service, utilisez [Redémarrer le service](README.md#restart-after-an-update), qui demande confirmation avant tout arrêt. Pour SSH, vérifiez le service sur l’hôte distant. Ne terminez jamais une session dans le seul but de diagnostiquer un écart de version.
 
 ## Du texte reste affiché dans Bash après un redimensionnement
 

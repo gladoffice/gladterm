@@ -183,7 +183,7 @@ dev.8也会忽略一项操作绑定了多个快捷键的设置。Claude Code和C
 - **用Homebrew安装**。`brew install --cask gladoffice/tap/gladterm`会选择适合你处理器的版本。macOS仍会阻止首次启动。
 - **测试非常有限**。自动化测试只在GitHub运行macOS 15的Mac上执行过；另有一人在macOS 11上试过Intel版。Apple芯片版尚未经过人工试用。
 - **Command键由GladTerm处理，Control键交给终端中的程序**。Command+N打开窗口，Command+T打开标签页，Command+D分屏。**Ctrl+Tab**仍用于切换标签页。部分按键与Linux不同，请查阅[键盘对照表](macos.md#keyboard)。菜单和提示中的快捷键使用Mac常用符号，如⇧⌘P。
-- **部分功能尚未提供**，例如**滚动截图**、GladTerm Daily、窗口或标签页的截图，以及GNOME的SFTP文件夹。详见[全部限制](macos.md#limitations)。
+- **部分功能尚未提供**，例如**滚动截图**、窗口或标签页的截图，以及GNOME的SFTP文件夹。详见[全部限制](macos.md#limitations)。
 
 ### 首个Windows预览版
 
@@ -193,7 +193,7 @@ dev.8也会忽略一项操作绑定了多个快捷键的设置。Claude Code和C
 - **这是新版本，几乎没有经过真机测试**。自动化测试仅在GitHub的x64版Windows Server和ARM64版Windows 11上运行过，均未配备显卡。
 - **更新时可以保留会话**。安装程序会[询问保留还是结束会话](windows.md#update)。更新便携ZIP版本前，则应先结束会话。
 - **不以管理员身份运行**。请改为[在标签页内使用`sudo`](windows.md#administrator-rights)。
-- **部分功能尚未提供**，例如**滚动截图**、区域截图、取色器和GladTerm Daily。在已运行的Shell中，**F6**只对ACP智能体打开对话视图。Claude Code或Codex要用`gladterm claude`或`gladterm codex`启动新标签页；OpenCode则从加号菜单（**+**）启动。另见[桌面功能差异](windows.md#desktop)及其他[限制](windows.md#limitations)。
+- **部分功能尚未提供**，例如**滚动截图**、区域截图和取色器。在已运行的Shell中，**F6**只对ACP智能体打开对话视图。Claude Code或Codex要用`gladterm claude`或`gladterm codex`启动新标签页；OpenCode则从加号菜单（**+**）启动。另见[桌面功能差异](windows.md#desktop)及其他[限制](windows.md#limitations)。
 
 ### 速度和内存
 

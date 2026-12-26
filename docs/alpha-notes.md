@@ -183,7 +183,7 @@ The release has a disk image for Intel and one for Apple silicon, for macOS 11 o
 - **Install with Homebrew.** `brew install --cask gladoffice/tap/gladterm` picks the version for your processor. macOS still blocks the first launch.
 - **It is barely tested.** Automated tests ran only on GitHub's Macs with macOS 15, and one person tried the Intel version on macOS 11. Nobody has used the Apple silicon version by hand yet.
 - **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard). Menus and hints show shortcuts with the usual Mac symbols, such as ⇧⌘P.
-- **Some features are missing**, such as **Scroll select**, GladTerm Daily, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
+- **Some features are missing**, such as **Scroll select**, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
 
 ### First Windows preview
 
@@ -193,7 +193,7 @@ The release has an installer and a portable ZIP for Windows 11, each for x64 and
 - **It is new and hardly tried on real computers.** Automated tests ran only on GitHub's Windows Server for x64 and Windows 11 for ARM64, without a graphics card.
 - **An update can keep your sessions.** The installer [asks whether to keep or end them](windows.md#update). To update the ZIP, end your sessions first.
 - **It does not run as administrator.** Use [`sudo` in a tab](windows.md#administrator-rights) instead.
-- **Some features are missing**, such as **Scroll select**, screenshots of an area, the color picker and GladTerm Daily. In a running shell, **F6** opens Chat only for ACP agents. For Claude Code and Codex, start a new tab with `gladterm claude` or `gladterm codex`. For OpenCode, use the **+** menu. See what differs on the [desktop](windows.md#desktop) and the other [limitations](windows.md#limitations).
+- **Some features are missing**, such as **Scroll select**, screenshots of an area and the color picker. In a running shell, **F6** opens Chat only for ACP agents. For Claude Code and Codex, start a new tab with `gladterm claude` or `gladterm codex`. For OpenCode, use the **+** menu. See what differs on the [desktop](windows.md#desktop) and the other [limitations](windows.md#limitations).
 
 ### Speed and memory
 

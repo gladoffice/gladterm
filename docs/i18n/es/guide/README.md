@@ -75,7 +75,6 @@ Actualiza GladTerm del mismo modo que lo instalaste. La [guía de instalación](
 | Aplicación macOS | Sal de GladTerm y sustitúyelo en Aplicaciones |
 | Homebrew | Ejecuta `brew update && brew upgrade --cask gladterm` |
 | Instalador de Windows o ZIP | [Ejecuta el nuevo instalador o sustituye la carpeta](../windows.md#update) |
-| GladTerm Daily | [Repite la instalación de Daily](../daily.md#update-or-remove) |
 | Copia del código fuente | Obtén la nueva versión y sigue los pasos de abajo |
 
 Las ventanas abiertas y el servicio en ejecución conservan la versión que cargaron. [Reinícialos](#restart-after-an-update) para usar la nueva.

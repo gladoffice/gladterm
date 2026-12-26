@@ -75,7 +75,6 @@ cargo build --release --locked
 | macOS应用 | 退出GladTerm，然后替换Applications（应用程序）中的副本 |
 | Homebrew | 运行`brew update && brew upgrade --cask gladterm` |
 | Windows安装程序或ZIP | [运行新的安装程序或替换文件夹](../windows.md#update) |
-| GladTerm Daily | [重复Daily安装步骤](../daily.md#update-or-remove) |
 | 本地源码 | 检出新版本并按以下步骤操作 |
 
 已打开的窗口和正在运行的服务保留已加载的版本。[重启窗口和服务](#restart-after-an-update)后即可使用新版。

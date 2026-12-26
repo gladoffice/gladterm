@@ -3,8 +3,7 @@
 GladTermを開き、ローカルシェルを使用します。各例は、
 `examples/`と`plugins/`が見えるGladTermのソースディレクトリで開始してください。
 シェルから`gladterm`が見つからない場合は`~/.local/bin/gladterm`を使用するか、
-ビルド済みのチェックアウトであれば`./gladterm`を使用します。[GladTerm Daily](daily.md#what-stays-separate)には、
-専用のコマンドとフォルダーがあります。信頼できるスクリプトだけを実行してください。
+ビルド済みのチェックアウトであれば`./gladterm`を使用します。信頼できるスクリプトだけを実行してください。
 
 ## 1つのスクリプトで3つのシェルを開く
 

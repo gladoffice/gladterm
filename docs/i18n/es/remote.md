@@ -6,7 +6,7 @@
 | Usar el mismo visor temporal a través de distintas redes | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Tu propio túnel, nombre de host y conector. |
 | Usar pestañas remotas completas, el chat estructurado o conectarse repetidamente desde el escritorio | [SSH](#full-desktop-tabs-over-ssh) | Un servidor SSH accesible y compilaciones de Linux de la misma versión. |
 
-El archivo comprimido de Linux incluye los dos extremos de escritorio. La [aplicación móvil](../mobile/README.md) es una versión preliminar independiente. [GladTerm Daily](daily.md#what-stays-separate) tiene su propio comando y socket en el host.
+El archivo comprimido de Linux incluye los dos extremos de escritorio. La [aplicación móvil](../mobile/README.md) es una versión preliminar independiente.
 
 ## Emparejar sin SSH
 

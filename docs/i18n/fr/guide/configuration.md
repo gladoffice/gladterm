@@ -17,7 +17,7 @@ La configuration se trouve dans `~/.config/gladterm/`. Un chemin absolu dans `XD
 
 Le bouton de code ouvre le JSON de la page actuelle. Dans Raccourcis clavier, Hôtes et Agents, **Ctrl+S** valide et enregistre ce fichier, puis revient au formulaire. **Esc** abandonne les modifications du JSON. Enregistrez-les ou annulez-les avant de changer de page. Le bouton de dossier de la page Extensions ouvre les adaptateurs installés dans votre gestionnaire de fichiers.
 
-La dernière disposition de fenêtre est conservée à part dans `~/.local/state/gladterm/last-window.json` ou sous `XDG_STATE_HOME`. Sous Windows, cherchez dans `%LOCALAPPDATA%\gladterm\`. Le [guide des espaces de travail](workspace.md) explique ce qui se rouvre. Les [dernières saisies de la fenêtre de recherche](terminal.md#what-search-remembers) se trouvent dans `search.json`, dans le même dossier. [GladTerm Daily](../daily.md#what-stays-separate) possède ses propres répertoires.
+La dernière disposition de fenêtre est conservée à part dans `~/.local/state/gladterm/last-window.json` ou sous `XDG_STATE_HOME`. Sous Windows, cherchez dans `%LOCALAPPDATA%\gladterm\`. Le [guide des espaces de travail](workspace.md) explique ce qui se rouvre. Les [dernières saisies de la fenêtre de recherche](terminal.md#what-search-remembers) se trouvent dans `search.json`, dans le même dossier.
 
 ### Modifications effectuées par d’autres programmes
 

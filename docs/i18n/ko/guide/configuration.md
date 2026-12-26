@@ -17,7 +17,7 @@
 
 코드 버튼을 누르면 현재 페이지의 JSON이 열립니다. 키보드 단축키, 호스트, 에이전트 페이지에서는 **Ctrl+S**로 해당 파일을 검증하고 저장한 뒤 양식으로 돌아갑니다. **Esc**를 누르면 JSON 편집 내용을 버립니다. 페이지를 전환하기 전에 저장하거나 취소하세요. 플러그인 페이지의 폴더 버튼을 누르면 파일 관리자에서 설치된 어댑터를 열어 볼 수 있습니다.
 
-마지막 창 레이아웃은 `~/.local/state/gladterm/last-window.json` 또는 `XDG_STATE_HOME` 아래에 별도로 저장됩니다. Windows에서는 `%LOCALAPPDATA%\gladterm\`에 있습니다. 무엇이 다시 열리는지는 [작업 공간 가이드](workspace.md)를 확인하세요. [검색 창에 마지막으로 입력한 내용](terminal.md#what-search-remembers)은 같은 폴더의 `search.json`에 저장됩니다. [GladTerm Daily](../daily.md#what-stays-separate)는 자체 디렉터리를 사용합니다.
+마지막 창 레이아웃은 `~/.local/state/gladterm/last-window.json` 또는 `XDG_STATE_HOME` 아래에 별도로 저장됩니다. Windows에서는 `%LOCALAPPDATA%\gladterm\`에 있습니다. 무엇이 다시 열리는지는 [작업 공간 가이드](workspace.md)를 확인하세요. [검색 창에 마지막으로 입력한 내용](terminal.md#what-search-remembers)은 같은 폴더의 `search.json`에 저장됩니다.
 
 ### 다른 프로그램에서 설정을 바꾼 경우
 

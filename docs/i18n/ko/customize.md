@@ -3,8 +3,7 @@
 GladTerm을 열고 로컬 셸을 사용하세요. 각 예제는
 `examples/`와 `plugins/`가 있는 GladTerm 소스 디렉터리에서 실행하세요.
 셸에서 `gladterm`을 찾지 못하면 `~/.local/bin/gladterm`을 사용하거나 빌드한
-체크아웃 디렉터리에서 `./gladterm`을 사용하세요. [GladTerm Daily](daily.md#what-stays-separate)는 자체
-명령과 폴더를 사용합니다. 신뢰할 수 있는 스크립트만 실행하세요.
+체크아웃 디렉터리에서 `./gladterm`을 사용하세요. 신뢰할 수 있는 스크립트만 실행하세요.
 
 ## 하나의 스크립트로 셸 세 개 열기
 

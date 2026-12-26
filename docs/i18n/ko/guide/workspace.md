@@ -759,4 +759,4 @@ printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
 - 로컬 초안에 대한 안내가 나오면 **계속 편집**을 선택해 닫기 전에 복사하세요. 레이아웃 파일에는 로컬 경로와 세션 참조가 들어 있습니다. 에이전트 창 영역에서는 대화 ID와 폴더도 기록됩니다. [재개 방법을 알려 주는 에이전트](../agents.md#programs-that-report-how-to-resume-them)의 경우에는 ID 대신 에이전트가 알려 준 명령을 담습니다. 초안, 터미널 출력, 다른 프로그램의 인수, 플러그인 경로는 담지 않습니다. 세션을 복원할 때 기존 명령을 다시 실행하지는 않습니다.
 - 서비스나 컴퓨터가 다시 시작됐다면 Claude Code, Codex, 채팅을 사용하는 OpenCode 및 지원되는 ACP 에이전트의 창 영역은 [기존 대화를 이어갑니다](../agents.md#continuing-after-a-restart). 각 에이전트는 해당 탭을 처음 표시할 때 시작합니다. 그 밖의 세션은 복원할 수 없습니다.
 
-설치본마다 별도의 레이아웃을 저장합니다. [GladTerm Daily](../daily.md#what-stays-separate)는 자체 디렉터리를 사용합니다. 일반 데스크톱 버전은 마지막 레이아웃을 `$XDG_STATE_HOME/gladterm/last-window.json`에 기록하며 보통 `~/.local/state/gladterm/last-window.json`입니다. 다른 서비스 인스턴스가 같은 세션 번호를 다시 사용할 수 있으므로 GladTerm은 재연결하기 전에 서비스 인스턴스를 확인합니다.
+데스크톱 앱은 마지막 레이아웃을 `$XDG_STATE_HOME/gladterm/last-window.json`에 기록하며 보통 `~/.local/state/gladterm/last-window.json`입니다. 다른 서비스 인스턴스가 같은 세션 번호를 다시 사용할 수 있으므로 GladTerm은 재연결하기 전에 서비스 인스턴스를 확인합니다.

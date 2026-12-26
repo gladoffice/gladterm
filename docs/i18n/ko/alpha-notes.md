@@ -183,7 +183,7 @@ dev.8은 여러 키 조합이 할당된 동작도 무시합니다. Claude Code�
 - **Homebrew로 설치.** `brew install --cask gladoffice/tap/gladterm`은 프로세서에 맞는 버전을 선택합니다. macOS는 여전히 첫 실행을 차단합니다.
 - **테스트가 거의 이루어지지 않았습니다.** GitHub의 macOS 15 Mac에서만 자동 테스트를 실행했으며 한 사람이 macOS 11의 Intel 버전을 사용해 보았습니다. 아직 아무도 Apple silicon 버전을 직접 사용해 보지 않았습니다.
 - **Command는 GladTerm에서, Control은 터미널 프로그램에서 사용합니다.** Command+N으로 창을, Command+T로 탭을 열고 Command+D로 분할합니다. **Ctrl+Tab**은 계속 탭을 전환합니다. 일부 키는 Linux와 다르므로 [키보드 표](macos.md#keyboard)를 확인하세요. 메뉴와 힌트에는 ⇧⌘P와 같이 일반 Mac 기호로 단축키가 표시됩니다.
-- **일부 기능이 없습니다.** 예를 들어 **스크롤 스크린샷**, GladTerm Daily, 창이나 탭의 스크린샷, GNOME의 SFTP 폴더가 없습니다. 모든 [제한 사항](macos.md#limitations)을 확인하세요.
+- **일부 기능이 없습니다.** 예를 들어 **스크롤 스크린샷**, 창이나 탭의 스크린샷, GNOME의 SFTP 폴더가 없습니다. 모든 [제한 사항](macos.md#limitations)을 확인하세요.
 
 ### 첫 Windows 프리뷰
 
@@ -193,7 +193,7 @@ dev.8은 여러 키 조합이 할당된 동작도 무시합니다. Claude Code�
 - **새 버전이며 실제 컴퓨터에서 거의 테스트되지 않았습니다.** 자동 테스트는 그래픽 카드 없는 GitHub의 x64용 Windows Server 및 ARM64용 Windows 11에서만 실행했습니다.
 - **업데이트 시 세션을 유지할 수 있습니다.** 설치 프로그램은 [계속 유지할지 종료할지 묻습니다](windows.md#update). ZIP을 업데이트할 때는 먼저 세션을 종료하세요.
 - **관리자 권한으로 실행하지 않습니다.** 대신 [탭에서 `sudo`를 사용](windows.md#administrator-rights)하세요.
-- **일부 기능이 없습니다.** 예를 들어 **스크롤 스크린샷**, 영역 스크린샷, 색상 선택 도구 및 GladTerm Daily가 없습니다. 실행 중인 셸에서는 ACP 에이전트만 **F6**으로 채팅을 열 수 있습니다. Claude Code와 Codex는 `gladterm claude` 또는 `gladterm codex`로 새 탭을 시작하세요. OpenCode에는 **+** 메뉴를 사용하세요. [데스크톱의 차이점](windows.md#desktop) 및 나머지 [제한 사항](windows.md#limitations)을 확인하세요.
+- **일부 기능이 없습니다.** 예를 들어 **스크롤 스크린샷**, 영역 스크린샷 및 색상 선택 도구가 없습니다. 실행 중인 셸에서는 ACP 에이전트만 **F6**으로 채팅을 열 수 있습니다. Claude Code와 Codex는 `gladterm claude` 또는 `gladterm codex`로 새 탭을 시작하세요. OpenCode에는 **+** 메뉴를 사용하세요. [데스크톱의 차이점](windows.md#desktop) 및 나머지 [제한 사항](windows.md#limitations)을 확인하세요.
 
 ### 속도 및 메모리
 

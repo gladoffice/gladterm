@@ -18,9 +18,9 @@ Usa **F6** para alternar entre el programa original y Chat en una sesión gestio
 
 ## Falta una función nueva tras actualizar
 
-Comprueba primero el lanzador. `gladterm --version` imprime la versión instalada. [GladTerm Daily](../daily.md) es una instalación independiente con su propio comando. **Reiniciar ventana** en **Ajustes → Acerca de y actualizaciones** carga un cliente actualizado. Un servicio que ya estaba en ejecución conserva su código y PTY anteriores. Por ejemplo, la nueva aplicación de escritorio puede [guardar una zona seleccionada](terminal.md#save-a-screenshot) aunque el servicio anterior todavía no permita exportar el historial.
+Comprueba primero el lanzador. `gladterm --version` imprime la versión instalada. **Reiniciar ventana** en **Ajustes → Acerca de y actualizaciones** carga un cliente actualizado. Un servicio que ya estaba en ejecución conserva su código y PTY anteriores. Por ejemplo, la nueva aplicación de escritorio puede [guardar una zona seleccionada](terminal.md#save-a-screenshot) aunque el servicio anterior todavía no permita exportar el historial.
 
-Utiliza el mismo perfil para enumerar sesiones y comprobar si hay trabajo en los shells desvinculados. Para sustituir el servicio, utiliza [Reiniciar servicio](README.md#restart-after-an-update), que pide confirmación antes de terminar nada, o sigue las [instrucciones de Daily](../daily.md#update-or-remove). Para SSH, comprueba el servicio en el host remoto. Nunca finalices una sesión solo para diagnosticar una diferencia de versiones.
+Utiliza el mismo perfil para enumerar sesiones y comprobar si hay trabajo en los shells desvinculados. Para sustituir el servicio, utiliza [Reiniciar servicio](README.md#restart-after-an-update), que pide confirmación antes de terminar nada. Para SSH, comprueba el servicio en el host remoto. Nunca finalices una sesión solo para diagnosticar una diferencia de versiones.
 
 ## Bash deja restos de texto al cambiar el tamaño
 

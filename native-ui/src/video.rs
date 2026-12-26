@@ -6,7 +6,10 @@ use crate::{
         sound::Output,
         video::{self, programs},
     },
-    sound::{clock::Clock, player::SETTLE},
+    sound::{
+        clock::Clock,
+        player::{self, SETTLE},
+    },
 };
 use anyhow::{Error, Result, anyhow};
 use async_channel::Sender;
@@ -30,8 +33,6 @@ const RATE: f64 = 30.;
 const MOST: (u32, u32) = (1920, 1080);
 /// FFmpeg mixes every sound down to this.
 const SOUND: (u32, u16) = (48_000, 2);
-/// The outputs take pieces of 50 ms.
-const PIECE: usize = SOUND.0 as usize / 20 * SOUND.1 as usize * 2;
 /// Even a computer that is too slow shows a new picture this often.
 const SLOWEST: Duration = Duration::from_millis(250);
 /// Decoding never catches up from here.
@@ -220,7 +221,7 @@ impl Video {
         let sound = async {
             let _ = first.recv().await;
             if self.sound
-                && let Err(error) = self.play_sound(from, clock).await
+                && let Err(error) = play_sound(&self.file, self.demuxers, SOUND, from, clock).await
             {
                 let _ = events.send(Event::Silent(error.to_string())).await;
             }
@@ -261,53 +262,6 @@ impl Video {
             program: self.program.clone(),
             ..*self
         })
-    }
-
-    /// Without a sound that some program can decode, this does nothing.
-    async fn play_sound(&self, from: Duration, clock: &Clock) -> Result<()> {
-        let at = seek(from);
-        let (rate, channels) = (SOUND.0.to_string(), SOUND.1.to_string());
-        let mut args = vec!["-nostdin", "-loglevel", "quiet", "-threads", "1"];
-        args.extend(at.iter().map(String::as_str));
-        args.extend(input(self.demuxers));
-        // Silence fills what is missing at the start and in between.
-        args.extend(["-map", "0:a:0", "-af", "aresample=async=1:first_pts=0"]);
-        args.extend(["-ar", &rate, "-ac", &channels, "-f", "s16le", "pipe:1"]);
-        for program in programs() {
-            let mut decoder = match video::Output::start(&program, &self.file, &args) {
-                Err(error) if error.kind() == ErrorKind::NotFound => continue,
-                decoder => decoder?,
-            };
-            let mut part = vec![0; PIECE];
-            let mut output = None;
-            let mut written = 0_u64;
-            let time = |frames: u64| from + Duration::from_secs_f64(frames as f64 / 48_000.);
-            loop {
-                let count = decoder.read(&mut part).await?;
-                let sound: Vec<i16> = part[..count]
-                    .as_chunks()
-                    .0
-                    .iter()
-                    .map(|sample| i16::from_le_bytes(*sample))
-                    .collect();
-                if sound.is_empty() {
-                    break;
-                }
-                let output = match &mut output {
-                    Some(output) => output,
-                    None => output.insert(Output::open(SOUND.0, SOUND.1)?),
-                };
-                output.write(&sound).await?;
-                written += sound.len() as u64 / u64::from(SOUND.1);
-                clock.hear(time(written.saturating_sub(output.waiting())));
-            }
-            if let Some(output) = output {
-                output.end().await?;
-                clock.hear(time(written));
-                break;
-            }
-        }
-        Ok(())
     }
 
     /// The last picture stays while the sound goes on.
@@ -377,6 +331,63 @@ impl Video {
             }
         }
     }
+}
+
+/// Play the first sound of a file with this rate and one or two channels. Returns
+/// false if no program could decode anything.
+pub async fn play_sound(
+    file: &File,
+    demuxers: &str,
+    (rate, channels): (u32, u16),
+    from: Duration,
+    clock: &Clock,
+) -> Result<bool> {
+    let at = seek(from);
+    let (to_rate, to_channels) = (rate.to_string(), channels.to_string());
+    let mut args = vec!["-nostdin", "-loglevel", "quiet", "-threads", "1"];
+    args.extend(at.iter().map(String::as_str));
+    args.extend(input(demuxers));
+    // Silence fills what is missing at the start and in between.
+    args.extend(["-map", "0:a:0", "-af", "aresample=async=1:first_pts=0"]);
+    args.extend(["-ar", &to_rate, "-ac", &to_channels, "-f", "s16le"]);
+    args.push("pipe:1");
+    // The outputs take pieces of 50 ms.
+    let mut part = vec![0; rate as usize / 20 * usize::from(channels) * 2];
+    let time = |frames: u64| from + Duration::from_secs_f64(frames as f64 / f64::from(rate));
+    for program in programs() {
+        let mut decoder = match video::Output::start(&program, file, &args) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            decoder => decoder.map_err(|_| player::failed())?,
+        };
+        let mut output = None;
+        let mut written = 0_u64;
+        loop {
+            let count = decoder.read(&mut part).await;
+            let count = count.map_err(|_| player::failed())?;
+            let sound: Vec<i16> = part[..count]
+                .as_chunks()
+                .0
+                .iter()
+                .map(|sample| i16::from_le_bytes(*sample))
+                .collect();
+            if sound.is_empty() {
+                break;
+            }
+            let output = match &mut output {
+                Some(output) => output,
+                None => output.insert(Output::open(rate, channels)?),
+            };
+            output.write(&sound).await?;
+            written += sound.len() as u64 / u64::from(channels);
+            clock.hear(time(written.saturating_sub(output.waiting())));
+        }
+        if let Some(output) = output {
+            output.end().await?;
+            clock.hear(time(written));
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A whole picture, unless this is the end.

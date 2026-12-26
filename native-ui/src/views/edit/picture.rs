@@ -45,6 +45,8 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 match result {
                     Ok((source, image, typefaces)) => {
+                        // It could play again since then.
+                        v.close_player(cx);
                         let viewport = std::mem::take(&mut v.viewport);
                         let opened = Opened {
                             image,

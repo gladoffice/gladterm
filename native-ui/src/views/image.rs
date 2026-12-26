@@ -48,7 +48,7 @@ use std::{
     num::NonZeroU32,
     panic::resume_unwind,
     rc::Rc,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     time::{Duration, Instant},
 };
 
@@ -74,7 +74,7 @@ struct Decoded {
     /// A still picture in a format that can be written.
     editable: bool,
     /// The moving part of a Live Photo.
-    live: Option<Box<Video>>,
+    live: OnceLock<Box<Video>>,
 }
 
 #[derive(Debug)]
@@ -144,6 +144,8 @@ pub(super) struct Viewport {
     /// Waits for its next frame.
     alarm: Option<Task<()>>,
     pub(super) player: super::player::Player,
+    /// Looks for the video of a Live Photo.
+    pub(super) search: Option<Task<()>>,
 }
 
 impl Default for Viewport {
@@ -157,6 +159,7 @@ impl Default for Viewport {
             playback: Default::default(),
             alarm: None,
             player: Default::default(),
+            search: None,
         }
     }
 }
@@ -473,7 +476,7 @@ impl Picture {
             format: String::new(),
             original: None,
             editable: false,
-            live: None,
+            live: OnceLock::new(),
         }))
     }
 
@@ -488,20 +491,25 @@ impl Picture {
             format,
             original,
             editable: false,
-            live: None,
+            live: OnceLock::new(),
         }))
     }
 
-    /// With the short video that its camera took around it.
-    pub(super) fn with_live(mut self, video: Option<Video>) -> Self {
-        if let Ok(picture) = &mut self.0 {
-            picture.live = video.map(Box::new);
+    /// Whether an iPhone stores its Live Photos in this format.
+    pub(super) fn can_be_live(&self) -> bool {
+        let format = self.0.as_ref().map(|picture| picture.format.as_str());
+        matches!(format, Ok("JPG" | "HEIC" | "HEIF"))
+    }
+
+    /// Add the short video that the camera took around the photo.
+    pub(super) fn set_live(&self, video: Video) {
+        if let Ok(picture) = &self.0 {
+            let _ = picture.live.set(Box::new(video));
         }
-        self
     }
 
     pub(super) fn live(&self) -> Option<&Video> {
-        self.0.as_ref().ok()?.live.as_deref()
+        Some(self.0.as_ref().ok()?.live.get()?)
     }
 
     pub(super) fn size(&self) -> Option<Size<f32>> {
@@ -593,6 +601,7 @@ impl Picture {
                 .absolute()
                 .size_full()
                 .child(shown)
+                .children(live.map(|video| viewport.player.place(video)))
                 .child(hand(&viewport.scroll)),
             cx,
         )
@@ -709,7 +718,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
         editable: format
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
-        live: None,
+        live: OnceLock::new(),
         image: Arc::new(RenderImage::new(frames)),
         tint: None,
         rounds,

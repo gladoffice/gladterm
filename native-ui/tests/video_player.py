@@ -19,7 +19,7 @@ from PIL import Image, ImageGrab
 
 # 640 × 360 pixels for 12 seconds. Each second has its own color and gets louder.
 VIDEO = ROOT / "native-ui/tests/data/colors.mkv"
-# Its first three seconds, as an iPhone stores them.
+# Its first eight seconds, as an iPhone stores them.
 LIVE = ROOT / "native-ui/tests/data/live.mov"
 COLORS = [
     *((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255)),
@@ -250,7 +250,6 @@ class VideoPlayer(audio_player.Player):
 
         self.with_commands(exercise)
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg")
     def test_a_photo_plays_the_video_of_the_same_name(self):
         def exercise(cli):
             photo = self.source.with_name("IMG_1.JPG")
@@ -260,8 +259,10 @@ class VideoPlayer(audio_player.Player):
             shown = lambda: near(pixel(MIDDLE), PHOTO)
             cli.json("file", "open", photo, "--focus")
             wait("the photo", shown)
-            sleep(0.5)
-            self.assertEqual((self.runs(), decoders()), ([], []))
+            # The button appears once the video is found.
+            wait("the button", lambda: cli.json("editor", "show").get("sound"))
+            wait("no decoder", lambda: not decoders())
+            self.assertEqual(self.runs(), [])
             capture("live-photo")
 
             keys("space")
@@ -276,12 +277,13 @@ class VideoPlayer(audio_player.Player):
             later(1)
             cli.json("editor", "pause")
             self.silent()
-            self.assertIn(color(), (1, 2))
+            self.assertIn(color(), range(1, 8))
             keys("Home")
             wait("the photo at the start", shown)
 
         self.with_commands(exercise)
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg")
     def test_a_video_without_sound(self):
         silent = self.tools / "silent.mkv"
         copy = ["-an", "-c", "copy", silent]

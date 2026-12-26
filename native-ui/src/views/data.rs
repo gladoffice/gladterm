@@ -16,6 +16,7 @@ use crate::{
         files::{self, Inspect, Metadata, MetadataExt},
         office,
     },
+    video::Video,
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
@@ -374,6 +375,12 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
     }
 }
 
+/// The moving part of a Live Photo, if this is one.
+pub(super) fn live_video(root: &Path, photo: &Path) -> Option<Video> {
+    let relative = relative_file(root, photo).ok()?;
+    files::with_project_file(root, relative, |photo| Ok(media::live(photo))).ok()?
+}
+
 /// Read a whole picture to edit it. A preview keeps only the start of its file.
 pub(super) fn load_picture(root: &Path, path: &Path) -> Result<(Source, image::Picture), String> {
     let relative = relative_file(root, path)?;
@@ -486,12 +493,6 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
         Inspection::office(&f, mime, page)
     } else {
         Inspection::binary(&f, &bytes, mime, page)
-    };
-    let inspection = match (inspection, mime) {
-        (Inspection::Image(photo), Some("image/jpeg" | "image/heif")) => {
-            Inspection::Image(photo.with_live(media::live(path)))
-        }
-        (other, _) => other,
     };
     let mut doc = if truncated {
         Document {

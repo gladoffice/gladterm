@@ -560,6 +560,7 @@ impl Views {
                 };
                 views.page = Some(state);
                 if kind == Kind::Editor {
+                    views.find_live_video(cx);
                     views.jump_to_location(cx);
                 } else {
                     views.head_from_history();
@@ -568,6 +569,39 @@ impl Views {
             });
         });
         self.page = Some(Load::Pending { _task: task });
+    }
+
+    /// The photo does not wait for this.
+    fn find_live_video(&mut self, cx: &mut Context<Self>) {
+        use inspection::Inspection::Image;
+        let Some(Load::Ready(page)) = &self.page else {
+            return;
+        };
+        let Some(Image(photo)) = page.inspection() else {
+            return;
+        };
+        let Some(path) = self.file.clone().filter(|_| photo.can_be_live()) else {
+            return;
+        };
+        let cancel = process::CancelOnDrop::default();
+        let canceled = cancel.flag();
+        let (root, file) = (self.documents.root.clone(), path.clone());
+        let job = cx.background_spawn(async move {
+            process::cancelable(canceled, || data::live_video(&root, &file))
+        });
+        self.viewport.search = Some(cx.spawn(async move |this, cx| {
+            let _cancel = cancel;
+            let Some(video) = job.await else { return };
+            let _ = this.update(cx, |views, cx| {
+                if views.file.as_ref() == Some(&path)
+                    && let Some(Load::Ready(page)) = &views.page
+                    && let Some(Image(photo)) = page.inspection()
+                {
+                    photo.set_live(video);
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     /// Convert a text for which the preview was chosen.

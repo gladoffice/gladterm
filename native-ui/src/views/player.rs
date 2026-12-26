@@ -33,6 +33,8 @@ use std::{
 
 /// The arrow keys move this far.
 const STEP: Duration = Duration::from_secs(5);
+/// The same for a Live Photo, which has only a few seconds.
+const LIVE_STEP: Duration = Duration::from_millis(500);
 const TICK: Duration = Duration::from_millis(250);
 /// Pictures that are not drawn for so long are out of sight.
 const UNSEEN: Duration = Duration::from_secs(1);
@@ -114,6 +116,17 @@ impl Player {
             || !self.position().is_zero()
     }
 
+    /// Tells how large the video will be, while the photo is still in its place.
+    pub(super) fn place(&self, video: &Video) -> impl IntoElement + use<> {
+        let (stage, shape) = (self.stage.clone(), video.shown());
+        canvas(
+            move |bounds, w, _| stage.show(drawn(fit(shape, bounds), w)),
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
+
     fn position(&self) -> Duration {
         self.clock.now()
     }
@@ -144,6 +157,17 @@ impl Track<'_> {
             Self::Video(video) => video.length,
         }
     }
+}
+
+/// Where a picture of this shape goes.
+fn fit(shape: Size<f32>, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+    ObjectFit::Contain.get_bounds(bounds, shape.map(|side| DevicePixels(side as i32)))
+}
+
+/// The pixels of the screen in this area.
+fn drawn(area: Bounds<Pixels>, w: &Window) -> (u32, u32) {
+    let side = |side: Pixels| (f32::from(side) * w.scale_factor()).round() as u32;
+    (side(area.size.width), side(area.size.height))
 }
 
 /// Rounding would show a second before it was heard.
@@ -332,6 +356,7 @@ impl Views {
                     Ok(()) => {
                         player.move_to(Duration::ZERO);
                         views.show_picture(None, cx);
+                        views.show_photo();
                     }
                     Err(e) => player.error = Some(e.to_string()),
                 }
@@ -355,6 +380,18 @@ impl Views {
         cx.notify();
     }
 
+    /// A Live Photo at its start is a photo again, also after a message.
+    fn show_photo(&mut self) {
+        if self.is_live() {
+            self.viewport.player.error = None;
+        }
+    }
+
+    fn is_live(&self) -> bool {
+        matches!(&self.page, Some(super::Load::Ready(page))
+            if matches!(page.inspection(), Some(Inspection::Image(_))))
+    }
+
     /// Show where a video that does not play stands.
     fn find_picture(&mut self, at: Duration, cx: &mut Context<Self>) {
         let Some(Track::Video(video)) = self.track() else {
@@ -362,6 +399,7 @@ impl Views {
         };
         if at.is_zero() {
             self.show_picture(None, cx);
+            self.show_photo();
             return;
         }
         let picture = video.picture(at, &self.viewport.player.stage, cx);
@@ -377,10 +415,11 @@ impl Views {
             return;
         }
         let at = self.viewport.player.position();
+        let step = if self.is_live() { LIVE_STEP } else { STEP };
         let to = if back {
-            at.saturating_sub(STEP)
+            at.saturating_sub(step)
         } else {
-            at + STEP
+            at + step
         };
         self.seek_sound(to, cx);
     }
@@ -428,6 +467,7 @@ impl Views {
             .px_2()
             .rounded_md()
             .hover(move |s| s.bg(rgb(ui.hover)))
+            .aria_keyshortcuts("Space")
             .child(crate::icon!("play", 14.))
             .child(tr("Live Photo"))
             .on_click(cx.listener(|views, _, w, cx| {
@@ -466,7 +506,12 @@ impl Views {
             .tooltip(tip(tr(label)))
             .aria_keyshortcuts("Space")
             .child(icon)
-            .on_click(cx.listener(|views, _, _, cx| views.toggle_sound(cx)));
+            .on_click(cx.listener(|views, event: &ClickEvent, _, cx| {
+                // The first press of a double-click was on the button of the photo.
+                if !views.is_live() || event.click_count() < 2 {
+                    views.toggle_sound(cx);
+                }
+            }));
         div()
             .flex()
             .items_center()
@@ -577,7 +622,7 @@ impl Views {
             .id("video")
             .absolute()
             .size_full()
-            .children(picture.map(|(picture, shape)| self.screen(shape, picture)))
+            .children(picture.map(|(picture, shape)| self.screen(video, shape, picture)))
             .child(image::hand(&self.viewport.scroll))
             .on_click(cx.listener(|views, event: &ClickEvent, _, cx| {
                 let ClickEvent::Mouse(mouse) = event else {
@@ -604,19 +649,22 @@ impl Views {
     }
 
     /// Paints one picture and tells the player that somebody sees it.
-    fn screen(&self, shape: Size<f32>, picture: Arc<RenderImage>) -> impl IntoElement + use<> {
+    fn screen(
+        &self,
+        video: &Video,
+        shape: Size<f32>,
+        picture: Arc<RenderImage>,
+    ) -> impl IntoElement + use<> {
         let (stage, seen) = (
             self.viewport.player.stage.clone(),
             self.viewport.player.seen.clone(),
         );
-        let shape = shape.map(|side| DevicePixels(side as i32));
+        let shown = video.shown();
         canvas(
             move |bounds, w, _| {
-                let area = ObjectFit::Contain.get_bounds(bounds, shape);
-                let side = |side: Pixels| (f32::from(side) * w.scale_factor()).round() as u32;
-                stage.show((side(area.size.width), side(area.size.height)));
+                stage.show(drawn(fit(shown, bounds), w));
                 seen.set(Some((Instant::now(), 0)));
-                area
+                fit(shape, bounds)
             },
             move |bounds, area, w, _| {
                 let _ = w.paint_image(bounds, area, Default::default(), picture, 0, false);

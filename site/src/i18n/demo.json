@@ -63,12 +63,12 @@
     "Flexible layout",
     "Flexible layout"
   ],
-  "Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window.": [
-    "Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window.",
-    "Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window.",
-    "Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window.",
-    "Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window.",
-    "Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window."
+  "Any terminal or tool can be a split pane, a tab or a window. Tools can also be a fixed sidebar.": [
+    "Any terminal or tool can be a split pane, a tab or a window. Tools can also be a fixed sidebar.",
+    "Any terminal or tool can be a split pane, a tab or a window. Tools can also be a fixed sidebar.",
+    "Any terminal or tool can be a split pane, a tab or a window. Tools can also be a fixed sidebar.",
+    "Any terminal or tool can be a split pane, a tab or a window. Tools can also be a fixed sidebar.",
+    "Any terminal or tool can be a split pane, a tab or a window. Tools can also be a fixed sidebar."
   ],
   "Open a folder, choose a file and try editing it. Your changes stay in this demo.": [
     "Ouvrez un dossier, choisissez un fichier et essayez de le modifier. Vos modifications restent dans cette démo.",
@@ -86,12 +86,12 @@
     "글꼴, 합자, CJK 글자 모양을 세밀하게 조정하세요."
   ],
   "Themes": ["Thèmes", "Temas", "主题", "テーマ", "테마"],
-  "Mix, match and share your colors.": [
-    "Combinez vos couleurs et partagez-les.",
-    "Combina tus colores y compártelos.",
-    "自由搭配并分享配色。",
-    "配色を自由に組み合わせて共有できます。",
-    "색상을 조합하고 공유하세요."
+  "Beautiful color schemes, well-known themes and Material icons.": [
+    "Beautiful color schemes, well-known themes and Material icons.",
+    "Beautiful color schemes, well-known themes and Material icons.",
+    "Beautiful color schemes, well-known themes and Material icons.",
+    "Beautiful color schemes, well-known themes and Material icons.",
+    "Beautiful color schemes, well-known themes and Material icons."
   ],
   "Lua scripting": ["Scripts Lua", "Scripts de Lua", "Lua脚本", "Luaスクリプト", "Lua 스크립트"],
   "Launch a workspace with one script.": [

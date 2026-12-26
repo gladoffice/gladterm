@@ -29,6 +29,9 @@ pub fn kill_with_parent(cmd: &mut Command) {
 
 /// Fail allocations of the child beyond this size.
 pub fn limit_memory(cmd: &mut Command, bytes: u64) {
+    // The limit counts addresses. The GNU C library reserves 64 MiB of them for
+    // each thread, nearly 2 GiB for FFmpeg. One arena is enough and as fast.
+    cmd.env("MALLOC_ARENA_MAX", "1");
     // SAFETY: only the Linux resource limit syscall runs in the child before exec.
     unsafe {
         cmd.pre_exec(move || {

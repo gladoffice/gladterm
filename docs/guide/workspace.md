@@ -467,7 +467,7 @@ Nothing plays by itself. Playing another sound or video pauses this one, and at 
 
 The FFmpeg in GladTerm plays MP4, MOV, MKV, WebM, AVI and MPEG transport streams with H.264, H.265, VP8, VP9, MPEG-4 or Motion JPEG pictures and AAC, MP3, Opus, Vorbis, AC-3, FLAC or uncompressed sound. For anything else, such as AV1, MPEG-2, WMV or FLV, GladTerm tries the `ffmpeg` of your system. It has to be recent enough to read files through `fd:`. If nothing can decode the sound, or your computer has no working sound output, the pictures play without it. In the second case, a message above the picture says why.
 
-Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per second. A slow computer skips some of them to stay with the sound. HDR videos look pale, because their colors are not converted. FFmpeg may use 2 GiB of memory. On Linux, 8K videos can reach that limit, and their pictures then stop. If a file does not say how long it is, only the elapsed time appears and you cannot move the slider.
+Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per second. A slow computer skips some of them to stay with the sound. HDR videos look pale, because their colors are not converted. FFmpeg may use 2 GiB of memory, and the pictures stop if a video needs more. An 8K video takes up to about 1.5 GiB. If a file does not say how long it is, only the elapsed time appears and you cannot move the slider.
 
 `gladterm editor play`, `pause` and `show` work for videos too.
 

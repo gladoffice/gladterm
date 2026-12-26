@@ -171,7 +171,8 @@ impl Video {
             size.0,
             size.1
         );
-        let mut args = vec!["-nostdin", "-loglevel", "quiet", "-threads", "2"];
+        // Two threads are hardly fast enough for 4K.
+        let mut args = vec!["-nostdin", "-loglevel", "quiet", "-threads", "4"];
         args.extend(["-filter_threads", "1"]);
         let from = seek(at);
         args.extend(from.iter().map(String::as_str));

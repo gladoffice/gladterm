@@ -129,6 +129,26 @@ mod tests {
     }
 
     #[test]
+    fn a_decoder_stays_far_below_the_memory_limit() {
+        let Some(program) = programs().find(|program| {
+            let run = std::process::Command::new(program).arg("-version").output();
+            run.is_ok_and(|run| run.status.success())
+        }) else {
+            return;
+        };
+        let file = File::open("tests/data/colors.mkv").unwrap();
+        let args = "-nostdin -threads 4 -i fd: -map 0:V:0 -f rawvideo -vf format=bgra pipe:1";
+        let args: Vec<_> = args.split(' ').collect();
+        let mut output = Output::start(&program, &file, &args).unwrap();
+        block_on(output.read(&mut vec![0; 640 * 360 * 4 * 9])).unwrap();
+        let status = format!("/proc/{}/status", output.child.id());
+        let status = std::fs::read_to_string(status).unwrap();
+        let peak = status.lines().find_map(|line| line.strip_prefix("VmPeak:"));
+        let peak = peak.unwrap().trim().trim_end_matches(" kB");
+        assert!(peak.parse::<u64>().unwrap() * 1024 < MEMORY / 2, "{status}");
+    }
+
+    #[test]
     fn a_program_that_never_ends_stops_when_nobody_listens() {
         // One writes all the time, and the other one never.
         for script in ["exec yes", "exec sleep 60"] {

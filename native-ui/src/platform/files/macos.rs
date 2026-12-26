@@ -367,6 +367,9 @@ mod tests {
         fs::create_dir(&old)?;
         fs::write(path.join("file"), "text")?;
         assert_eq!(fs::read(root.path().join("new/file"))?, b"text");
+        let real = super::super::canonicalize(&path.join("file"))?;
+        assert_eq!(real, root.path().canonicalize()?.join("new/file"));
+        assert!(super::super::canonicalize(&path.join("missing")).is_err());
         assert_eq!(old.read_dir()?.count(), 0);
         Ok(())
     }

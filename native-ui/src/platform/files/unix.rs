@@ -43,6 +43,15 @@ pub fn link_info(path: &Path) -> io::Result<Metadata> {
 
 /// The path without links.
 pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+    // The folders above a pinned path do not exist, and realpath wants them.
+    #[cfg(target_os = "macos")]
+    if path.starts_with("/.vol") {
+        let entry = File::options()
+            .read(true)
+            .custom_flags(libc::O_EVTONLY | libc::O_NONBLOCK)
+            .open(path)?;
+        return system::real_path(&entry);
+    }
     path.canonicalize()
 }
 

@@ -32,7 +32,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 |---|---|
 | Code read | Playing videos in the Editor pane, and the small FFmpeg with its build and packages: `8b565e3c..c2f3b601`, read as `4ddaf187` before a rebase. The second reading covered everything up to `7162b4c7` |
 | Models | Claude Opus, which had not written the code |
-| Not reviewed | The fix that followed the second reading |
+| Later | The commits up to `cc3cd5c7` that followed the second reading (the picture of a paused hidden video, memory for 4K videos, the zoom buttons and window tests) were read by the coordinating model, which had not written them. No findings |
 | Findings | 5 in the first reading. A hidden video could not start again, and one whose sound was over went back to its start when its tab was hidden. A video with sound did not play at all without a working sound output. macOS and Windows checked the memory limit too rarely, and FFmpeg 8.0.1 was not the latest of its branch. The second reading found 1 display fault: a video paused while hidden kept an older picture than its slider showed |
 | Outcome | All fixed, the first five in `d0946d52` and `7162b4c7` and the last one in the commit that adds this entry |
 
@@ -42,7 +42,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 |---|---|
 | Code read | Extracting and compressing archives in Files, Editor and the CLI, with the bundled 7-Zip: the commits up to `a4c61116`, then the later ones up to `8b565e3c`. No release contains it yet |
 | Models | Claude Opus 5.6, in five rounds, which had written none of it. Later rounds read the changes after them |
-| Not reviewed | The fixes of the fifth round |
+| Later | The fixes of the fifth round and the macOS path in `8b565e3c` were read by the coordinating model, which had not written them. No findings |
 | Findings | 8 in the first round, 3 in the second, 6 in the third, 1 about speed in the fourth and 4 in the fifth, which read the use of 7-Zip for tar archives on Windows. Among them, harmless archives with links to other links were refused, and some absolute links led to a wrong place. On Windows, a damaged tar in an intact compressed file lost entries without a message. A later round read three fixes of the interface and had 1 finding. Others were about the separators in link targets on Windows and about the path of the private folder on macOS, where every extraction failed |
 | Outcome | All fixed, those of the fifth round in the commit after `a4c61116`, the separators in `7ff65f92` and the macOS path in `8b565e3c`. A Mac proved the cause of the last one: `realpath` fails below `/.vol`. Known limits: a link in a subfolder can lead to an older entry if the extracted one had to be renamed. A link that 7-Zip made can stay without its target if that was left out. An absolute link that 7-Zip shortened stays if its shortened target exists |
 

@@ -442,6 +442,7 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 |---|---|---|
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
 | Video | FFmpeg, included | [Play it](#play-a-video). |
+| Opus, M4A and AAC sound | FFmpeg, included | [Play it](#play-a-sound-file). Other sounds need no tool. |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
 | ZIP, 7z, RAR | 7-Zip, included | Read sizes and names. Click a row to copy it. [Extract](#extract-and-compress-archives) with the buttons above the list. |
 | One file compressed with gzip, bzip2, xz or zstd | 7-Zip, included | Extract it with the same buttons. |
@@ -451,9 +452,11 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 #### Play a sound file
 
-**Player** plays WAV, MP3, OGG Vorbis, FLAC and AIFF files. It shows the title and artist from the file, or its name, with the format, sample rate, channels and length. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
+**Player** plays WAV, MP3, OGG Vorbis, FLAC, AIFF, Opus, M4A, M4B and AAC files. It shows the title and artist from the file, or its name, with the format, sample rate, channels and length. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
 
-Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono. Some files, such as a cut OGG or a FLAC written into a pipe, do not say how long they are. For these, only the elapsed time appears and you cannot move the slider. Opus, AAC and M4A files open as bytes.
+Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono, or as stereo if FFmpeg decodes them. Some files, such as a cut OGG or a FLAC written into a pipe, do not say how long they are. For these, only the elapsed time appears and you cannot move the slider.
+
+The FFmpeg in GladTerm decodes Opus, M4A, M4B and AAC files, and videos without pictures, such as an MP4 with only a sound. A cover picture is not shown. For Apple Lossless (ALAC) in an M4A file, GladTerm tries the `ffmpeg` of your system, [as for videos](#play-a-video). Without it, **Player** opens but says that it cannot play this sound. Files with copy protection do not play.
 
 `gladterm editor play --at 30` plays the sound file in Editor from second 30, and `gladterm editor pause` pauses it. Both take the path of an open file, and `gladterm editor show` prints the position and the length.
 

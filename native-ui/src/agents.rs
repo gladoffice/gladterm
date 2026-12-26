@@ -164,7 +164,7 @@ impl Agent {
         let mut notes = Vec::new();
         let family = terminal::family(&self.program);
         if kind == Kind::Tui && !self.program.is_empty() && family.is_none() {
-            let note = tr("GladTerm does not know this program. It has no Chat and status.");
+            let note = tr("GladTerm does not know this program. It has no Chat or status.");
             notes.push((true, note.into()));
         }
         if kind == Kind::Tui

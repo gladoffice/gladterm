@@ -1744,7 +1744,7 @@
   "Not installed ({})": "未安装（{}）",
   "Show {} in the New menu": "在新建菜单中显示{}",
   "Remove {}. GladTerm sets it itself for Chat.": "请移除{}。GladTerm会为对话自行设置该参数。",
-  "GladTerm does not know this program. It has no Chat and status.": "GladTerm无法识别此程序，因此没有对话和状态。",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm无法识别此程序，因此没有对话和状态。",
   "OpenCode has no Chat with these arguments.": "使用这些参数时，OpenCode没有对话。",
   "{} has no ACP of its own. This entry needs the separate program {}.": "{}本身不支持ACP。此项需要另行安装程序{}。",
   "With {}, the agent runs commands without asking you.": "使用{}时，智能体执行命令前不会询问你。"

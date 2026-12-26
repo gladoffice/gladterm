@@ -1,4 +1,4 @@
-// Modified by GladTerm for private, same-process workspace drags. See NOTICE.md.
+// Modified by GladTerm for private, same-process workspace drags and file drags to other programs. See NOTICE.md.
 use anyhow::{Context as _, anyhow};
 use calloop::ping::Ping;
 use x11rb::connection::RequestConnection;
@@ -55,6 +55,8 @@ x11rb::atom_manager! {
         XdndFinished,
         XdndTypeList,
         XdndActionCopy,
+        XdndProxy,
+        TARGETS,
         TextUriList: b"text/uri-list",
         UTF8_STRING,
         TEXT,
@@ -1925,14 +1927,11 @@ impl PlatformWindow for X11Window {
 
     fn start_external_drag(&self, payload: &gpui::ExternalDragPayload) -> bool {
         let gpui::ExternalDragPayload::Files(paths) = payload;
-        if !paths.entries().is_empty() {
-            return false;
-        }
         let Some(client) = self.0.state.borrow().client.get_client() else {
             return false;
         };
-        client.0.borrow_mut().workspace_drag = Some((self.0.x_window, None));
-        true
+        let started = client.0.borrow_mut().start_drag(self.0.x_window, paths);
+        started
     }
 
     fn start_window_move(&self) {

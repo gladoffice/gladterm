@@ -58,14 +58,18 @@ class Player(ProjectDesktop):
         self.enterContext(patch.dict(os.environ, PATH=path))
 
     @contextmanager
+    def picture_of_failure(self):
+        try:
+            yield
+        except Exception:
+            name = f"failed-{Path(sys.argv[0]).stem}-{self._testMethodName}.png"
+            screen().save(ROOT / "native-ui/target" / name)
+            raise
+
+    @contextmanager
     def project_window(self):
-        with super().project_window() as app:
-            try:
-                yield app
-            except Exception:
-                name = f"failed-{Path(sys.argv[0]).stem}-{self._testMethodName}.png"
-                screen().save(ROOT / "native-ui/target" / name)
-                raise
+        with super().project_window() as app, self.picture_of_failure():
+            yield app
 
     def runs(self):
         """Every player that was started, with the loudness of all it played."""
@@ -88,6 +92,9 @@ class Player(ProjectDesktop):
 
     def open_player(self):
         open_row(58, 1)
+        self.find_player()
+
+    def find_player(self):
         wait("play button", lambda: count(classic.ACCENT, PANE) > 500)
         shot = screen()
         spots = [

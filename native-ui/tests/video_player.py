@@ -1,10 +1,10 @@
 """Play a video in Editor with a sound player that only writes down what it gets."""
 
-import json
 import os
 import shutil
 import subprocess as sp
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -12,6 +12,7 @@ import audio_player
 import classic
 from audio_player import PANE
 from builtin_views import open_row
+from cli import main
 from editor import keys
 from flow import ROOT, capture, click, count, wait, x
 from PIL import ImageGrab
@@ -58,20 +59,34 @@ def decoders():
     return found
 
 
-def gladterm(*args):
-    command = [ROOT / "gladterm", *args, "--json"]
-    return json.loads(sp.check_output(command, timeout=30))
-
-
-def memory(app):
+def memory(pid):
     """What belongs to the window alone, in MiB."""
-    text = Path(f"/proc/{app.pid}/smaps_rollup").read_text()
+    text = Path(f"/proc/{pid}/smaps_rollup").read_text()
     return int(text.split("Private_Dirty:")[1].split()[0]) // 1024
 
 
 class VideoPlayer(audio_player.Player):
-    def open_video(self, video=VIDEO):
+    @contextmanager
+    def project_window(self, video=VIDEO):
         shutil.copy(video, self.source.with_name("a.mkv"))
+        with super().project_window() as app:
+            yield app
+
+    def with_commands(self, exercise):
+        """In a window of its own service, because only that takes commands."""
+        video = self.source.with_name("a.mkv")
+        shutil.copy(VIDEO, video)
+
+        def start(cli):
+            with self.picture_of_failure():
+                cli.json("file", "open", video, "--focus")
+                self.find_player()
+                wait("first picture", lambda: color() == 0)
+                exercise(cli)
+
+        main(start)
+
+    def open_video(self):
         self.open_player()
         wait("first picture", lambda: color() == 0)
 
@@ -159,41 +174,40 @@ class VideoPlayer(audio_player.Player):
             click(380, 380)
 
     def test_pictures_leave_the_memory(self):
-        with self.project_window() as app:
-            self.open_video()
-            command = [ROOT / "gladterm", "editor", "set", "--zoom", "100"]
-            sp.run(command, check=True, stdout=sp.DEVNULL)
+        def exercise(cli):
+            cli.json("editor", "set", "--zoom", "100")
             keys("space")
             later(2)
-            used = [memory(app)]
+            used = [memory(cli.window)]
             while self.running():
-                used.append(memory(app))
+                used.append(memory(cli.window))
                 sleep(0.3)
             print("MiB of the window while it plays", used)
             # All of the pictures together would need about 200 MiB.
             self.assertLess(max(used) - used[0], 90)
             self.silence()
-            click(380, 380)
+
+        self.with_commands(exercise)
 
     def test_hiding_and_closing_the_editor(self):
-        with self.project_window():
-            self.open_video()
+        def exercise(cli):
             keys("space")
             self.plays(1)
             later(1)
             # Git covers the Editor, and only the sound goes on.
-            gladterm("dock", "new", "git", "--to", "right")
+            cli.json("dock", "new", "git", "--to", "right")
             wait("covered", lambda: color() is None)
-            sleep(2.5)
+            wait("pictures at rest", lambda: len(decoders()) == 1)
+            sleep(1.2)
             self.assertTrue(self.running())
-            paused = gladterm("editor", "pause")
+            paused = cli.json("editor", "pause")
             self.assertEqual(paused["sound"], "paused")
             wait("silence", lambda: not self.running())
-            gladterm("dock", "show", "editor")
+            cli.json("dock", "show", "editor")
             # The next picture can belong to the next second.
             at = paused["position"]
             wait("its picture", lambda: color() in (int(at), int(at + 0.05)))
-            sp.run([ROOT / "gladterm", "dock", "hide", "git"], check=True, timeout=30)
+            cli.text("dock", "hide", "git")
 
             click(*self.button)
             self.plays(2)
@@ -201,29 +215,31 @@ class VideoPlayer(audio_player.Player):
             wait("silence", lambda: not self.running())
             wait("no decoder", lambda: not decoders())
             wait("closed", lambda: not count(classic.ACCENT, PANE))
-            click(380, 380)
+
+        self.with_commands(exercise)
 
     def test_a_computer_without_sound_shows_the_pictures(self):
         for name in ("pw-play", "paplay", "aplay"):
             (self.tools / f"{name}-refuses").touch()
-        with self.project_window():
-            self.open_video()
-            self.assertEqual(gladterm("editor", "play")["sound"], "playing")
+
+        def exercise(cli):
+            self.assertEqual(cli.json("editor", "play")["sound"], "playing")
             later(2)
             # The message above the picture leaves the picture alone.
-            self.assertTrue(gladterm("editor", "show")["error"])
+            self.assertTrue(cli.json("editor", "show")["error"])
             capture("video-player-no-sound")
             wait("the end", lambda: self.icon() == self.idle)
             wait("the start", lambda: color() == 0)
-            click(380, 380)
+
+        self.with_commands(exercise)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg")
     def test_a_video_without_sound(self):
         silent = self.tools / "silent.mkv"
         copy = ["-an", "-c", "copy", silent]
         sp.run(["ffmpeg", "-v", "error", "-i", VIDEO, *copy], check=True)
-        with self.project_window():
-            self.open_video(silent)
+        with self.project_window(silent):
+            self.open_video()
             keys("space")
             later(1)
             x("mousemove", 760, 800)

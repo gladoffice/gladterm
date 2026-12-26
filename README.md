@@ -195,7 +195,7 @@ The Claude Code and Codex launchers connect to local session events. Claude Code
 
 For the original CLI without managed observers, use `./gladterm open -- codex` or `./gladterm open -- claude`. You can start other installed programs the same way, such as `./gladterm open -- vim`. Applications keep their own sign-in and permission flows.
 
-[Codex with a local model](docs/agents.md) has been tested with live questions, streaming replies, reading, interruption and F6 switching on the same PTY. [Claude Code tests](research/claude-live/README.md) covered two turns with fixed local replies. Cloud conversations remain unverified.
+[Codex with a local model](docs/agents.md) has been tested with live questions, streaming replies, reading, interruption and F6 switching on the same PTY. [Claude Code tests](research/claude-live/README.md) covered two turns with fixed local replies. Conversations with a signed-in Claude Code account were tried by hand, including its questions and plan approvals.
 
 ## Extend GladTerm
 

@@ -373,7 +373,7 @@ A private directory (0700) next to the control socket holds `settings.json` and 
 
 **Requirements and tests**
 
-Chat needs the [MessageDisplay hook, introduced in 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152), and permission to run session hooks. [Tests](../research/claude-live/README.md) used the original program with local, fixed responses. Cloud conversations and real approvals with a signed-in account remain untested.
+Chat needs the [MessageDisplay hook, introduced in 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152), and permission to run session hooks. [Tests](../research/claude-live/README.md) used the original program with local, fixed responses. Conversations, questions and plan approvals with a signed-in account were tried by hand. Permission prompts were tested only with local responses.
 
 ## OpenCode in Chat
 

@@ -195,7 +195,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 
 用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，不接入会话事件。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
 
-[原版Codex和本地模型](docs/agents.md)已跑通真实问答、流式回复、阅读、中断和同一PTY内的**F6**切换。[Claude Code测试](research/claude-live/README.md)用原版CLI和本机固定回复验证了两轮对话，尚未验证云端对话。
+[原版Codex和本地模型](docs/agents.md)已跑通真实问答、流式回复、阅读、中断和同一PTY内的**F6**切换。[Claude Code测试](research/claude-live/README.md)用原版CLI和本机固定回复验证了两轮对话。已登录账号的Claude Code对话经过人工试用，包括它的提问和计划审批。
 
 ## 扩展GladTerm
 

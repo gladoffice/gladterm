@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Stop and Shift+Tab in Chat, and two tests
+
+| | |
+|---|---|
+| Code read | Escape twice, the Stop button and Shift+Tab in Chat for terminals: `82e232cf` and `6d81f16c`. The daemon test for late input and the names of pictures taken in the same millisecond: the commits from `e91a2cd9` to `d2a3829e` |
+| Models | Claude Opus 5.6 for Chat, twice, and Claude Sonnet 5.6 for the rest. Neither had written the code |
+| Not reviewed | Other keys of the original programs, which Chat does not send |
+| Findings | No P0, 1 P1 in a test, 1 P2 and some notes. Stop did nothing while a Shift+Tab was waiting. They were read from the code |
+| Outcome | P1 and P2 fixed and read again. One note stays open: going to the terminal and back within two seconds after Stop allows a second Escape |
+
 ### 2026-12-26 · Status line of Chat and the first message to Antigravity
 
 | | |

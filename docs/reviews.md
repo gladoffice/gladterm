@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Checksums of files
+
+| | |
+|---|---|
+| Commits | `8cc2b37a`, `5f0ac9f1` |
+| Model | Opus 5.6, independent of the author |
+| Read in full | The checksum engine, lists, the window, menus, the dialog changes and the guide. |
+| Not reviewed | The commands `file checksum` and `file verify-checksums`, the fixes of this review and the translations. |
+| Outcome | 7 P2 and 5 P3 from reading the code. All fixed, except that rows of a list are no Tab stops. |
+
 ### 2026-12-26 · Symbols in Chat and the demo on the home page
 
 | | |

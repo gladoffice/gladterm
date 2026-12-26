@@ -369,7 +369,9 @@ def exercise(cli):
     assert code == DENIED and not (ROOT / "src/one.txt").exists()
     code, _, _ = agent.run("file", "compress", ROOT / "b.txt")
     assert code == DENIED and not (ROOT / "b.zip").exists()
-    code, _, _ = agent.run("file", "checksum", ROOT / "b.txt", "--save", ROOT / "MD5SUMS")
+    code, _, _ = agent.run(
+        "file", "checksum", ROOT / "b.txt", "--save", ROOT / "MD5SUMS"
+    )
     assert code == DENIED and not (ROOT / "MD5SUMS").exists()
     code, out, err = agent.run("file", "checksum", ROOT / "b.txt")
     assert code == 0 and "  b.txt" in out, (out, err)

@@ -193,6 +193,8 @@ gladterm file move notes.txt --to archive
 gladterm file compress notes docs --name backup --format tar.gz
 gladterm file extract backup.tar.gz --to /tmp
 gladterm file extract private.7z --password-stdin < password.txt
+gladterm file checksum dist --save dist/SHA256SUMS
+gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
@@ -204,6 +206,7 @@ gladterm git history src/main.rs
 - **파일 변경.** `file rename`, `move`, `copy`, `duplicate`, `trash`는 파일을 절대 덮어쓰지 않습니다. 열려 있는 문서는 이름 변경이나 이동을 따라갑니다. 파일에 저장하지 않은 편집 내용이 있으면 이동하거나 휴지통에 넣을 수 없습니다. 복사본에는 저장된 내용만 포함됩니다. 이동 후 표시된 파일 보기에서는 **실행 취소**를 제공합니다. `Documents`나 `.config` 같은 표준 폴더와 이를 포함하는 폴더에는 `--standard-folders`가 필요합니다.
 - **압축 파일.** `file extract`와 `file compress`는 [파일 보기의 메뉴](guide/workspace.md#extract-and-compress-archives)와 같습니다. 작업이 끝날 때까지 기다리고 만든 파일을 출력하며 파일을 절대 덮어쓰지 않습니다. 명령을 종료하면 작업을 취소합니다. 암호가 없거나 틀리면 대화 상자를 열지 않고 오류를 반환합니다. 다른 프로그램에서 명령줄을 볼 수 있으므로 `--password-stdin`은 파일이나 파이프의 첫 줄에서 암호를 읽습니다. `--level fast` 또는 `--level smallest`로 `file compress`의 압축 강도를 조절합니다. 에이전트에는 `file copy`와 같은 권한이 필요합니다.
 - **속성.** `file properties PATH`는 파일 보기의 [**속성**](guide/workspace.md#find-duplicate-and-inspect-entries)에 표시되는 내용을 출력합니다. `--total`은 폴더의 총 크기를 계산하고 `--checksum`은 파일의 SHA-256 체크섬을 계산합니다.
+- **체크섬.** `file checksum PATH...`는 파일과 폴더 안의 모든 항목에 대한 SHA-256 체크섬 목록을 출력합니다. `--algorithm md5`로 다른 알고리즘을 선택할 수 있으며 이 옵션은 반복해서 지정할 수 있습니다. `--save SHA256SUMS`는 목록을 파일에 쓰며, 이름은 그 파일이 있는 폴더를 기준으로 합니다. 리디렉션보다 이 옵션을 사용하세요. 출력한 목록의 이름은 모든 경로를 포함하는 폴더를 기준으로 하고, 폴더 하나만 지정하면 그 폴더 안을 기준으로 하므로 현재 폴더가 아닐 수 있습니다. 기존 목록을 바꾸려면 `--replace`가 필요하고, 에이전트가 저장하려면 입력 권한이 필요합니다. `file verify-checksums SHA256SUMS`는 파일을 목록과 비교하고 각 문제를 이유와 함께 출력합니다. 경로를 추가하면 목록에 없는 파일도 찾고, `--all`을 사용하면 일치하는 파일도 보여 줍니다. 파일이 다르거나, 없거나, 읽을 수 없거나, 목록의 폴더 밖에 있어도 명령은 결과를 출력하고 종료 코드 1로 끝납니다. `file checksum`이 파일을 읽을 수 없을 때도 같습니다. MD5, SHA-1 및 그 밖의 오래되었거나 짧은 체크섬은 손상을 찾아내지만, 누구나 같은 값을 가진 다른 파일을 만들 수 있습니다. 게시된 값과 비교할 때만 사용하세요.
 - **편집기.** 이 명령들은 열린 문서에 작용하며 문서 텍스트를 출력하지 않습니다. 텍스트를 변경하는 명령에는 경로나 `--untitled`를 지정해야 합니다. 편집 내용은 `editor save`를 실행하기 전까지 편집기에만 남습니다. 다른 프로그램에서 파일을 변경했으면 저장에 실패합니다. `editor close`는 저장하지 않은 편집 내용이 있으면 거부하며, `editor revert`로 편집 내용을 잃으려면 `--discard`가 필요합니다. `--focus` 없이는 키보드 포커스가 있는 편집기의 커서를 움직이지 않습니다. 뒤쪽 탭의 문서는 먼저 불러와야 할 수 있습니다. 예를 들어 `editor show PATH --focus`를 사용하세요. `editor play`와 `editor pause`는 열린 [오디오 파일](guide/workspace.md#play-a-sound-file)이나 [동영상](guide/workspace.md#play-a-video)을 제어하고 `editor show`는 재생 위치와 길이를 알려 줍니다.
 - **Git.** 이 명령들은 조회만 수행합니다. 스테이징, 커밋, 푸시는 하지 않습니다. 응답은 변경한 파일을 나열합니다. diff 텍스트는 Git 자체를 사용해 확인하세요. 명령으로 표시하는 저장소를 바꾼 뒤에는 `git follow auto`를 실행하기 전까지 보기가 해당 저장소에 머뭅니다.
 

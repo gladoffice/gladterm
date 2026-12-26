@@ -193,6 +193,8 @@ gladterm file move notes.txt --to archive
 gladterm file compress notes docs --name backup --format tar.gz
 gladterm file extract backup.tar.gz --to /tmp
 gladterm file extract private.7z --password-stdin < password.txt
+gladterm file checksum dist --save dist/SHA256SUMS
+gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
@@ -204,6 +206,7 @@ gladterm git history src/main.rs
 - **ファイルの変更。** `file rename`、`move`、`copy`、`duplicate`、`trash`は既存のファイルを上書きしません。開いている文書も名前の変更や移動に追随します。ファイルに未保存の編集内容がある場合、移動やゴミ箱への移動は拒否されます。コピーに含まれるのは保存済みの内容だけです。移動後、表示中の「ファイル」ビューには**元に戻す**が表示されます。`Documents`や`.config`などの標準フォルダー、およびそれらを含むフォルダーには`--standard-folders`が必要です。
 - **アーカイブ。** `file extract`と`file compress`は[「ファイル」のメニュー](guide/workspace.md#extract-and-compress-archives)と同じ処理をします。処理の終了を待ち、作成したものを表示し、既存のファイルは上書きしません。コマンドを終了すると処理が取り消されます。パスワードがない場合や正しくない場合はエラーとなり、ダイアログは開きません。コマンドラインはほかのプログラムから見える可能性があるため、`--password-stdin`はファイルまたはパイプの最初の1行からパスワードを読み取ります。`--level fast`または`--level smallest`で`file compress`の圧縮レベルを変更できます。エージェントには`file copy`と同じ権限が必要です。
 - **プロパティ。** `file properties PATH`は[「ファイル」の**プロパティ**](guide/workspace.md#find-duplicate-and-inspect-entries)に表示される内容を出力します。`--total`でフォルダーの内容の合計サイズを求め、`--checksum`でファイルのSHA-256チェックサムを求めます。
+- **チェックサム。** `file checksum PATH...`は、ファイルとフォルダー内のすべてのSHA-256チェックサムの一覧を出力します。`--algorithm md5`で別のアルゴリズムを選べ、このオプションは繰り返し指定できます。`--save SHA256SUMS`は一覧をファイルに書き込み、名前はそのファイルがあるフォルダーを起点にします。リダイレクトよりもこちらを使ってください。出力される一覧の名前は、すべてのパスを含むフォルダーが起点になり、フォルダーを1つだけ指定した場合はその中が起点になるため、現在のフォルダーとは限りません。既存の一覧を置き換えるには`--replace`が必要で、エージェントが保存するには入力の権限が必要です。`file verify-checksums SHA256SUMS`はファイルを一覧と照合し、問題を理由とともに出力します。パスを追加すると一覧にないファイルも検出し、`--all`を付けると一致したファイルも表示します。ファイルが一致しない、見つからない、読み取れない、または一覧のフォルダーの外にある場合も、コマンドは結果を出力し、終了コード1で終了します。`file checksum`がファイルを読み取れない場合も同じです。MD5、SHA-1などの古いまたは短いチェックサムは破損を検出できますが、同じ値になる別のファイルは誰でも作れます。公開されている値との照合にだけ使ってください。
 - **エディター。** これらのコマンドは開いている文書に対して動作し、文書のテキストは出力しません。テキストを変更するコマンドにはパスまたは`--untitled`が必要です。編集内容は`editor save`までエディターに留まります。ほかのプログラムがファイルを変更していた場合、保存は失敗します。未保存の編集内容があると`editor close`は拒否され、`editor revert`で変更を破棄するには`--discard`が必要です。`--focus`を付けなければ、キーボードフォーカスのあるエディターのカーソルは動きません。背面のタブにある文書は、先に`editor show PATH --focus`などで読み込む必要があることがあります。`editor play`と`editor pause`で開いている[音声ファイル](guide/workspace.md#play-a-sound-file)または[動画](guide/workspace.md#play-a-video)を操作でき、`editor show`で現在位置と長さを確認できます。
 - **Git。** これらのコマンドは表示するだけです。ステージ、コミット、プッシュは行いません。応答には変更されたファイルの一覧が含まれます。差分のテキストを取得したい場合は、Git自体を使ってください。コマンドで表示するリポジトリを変更したあとは、`git follow auto`までビューはそのリポジトリに留まります。
 

@@ -193,6 +193,8 @@ gladterm file move notes.txt --to archive
 gladterm file compress notes docs --name backup --format tar.gz
 gladterm file extract backup.tar.gz --to /tmp
 gladterm file extract private.7z --password-stdin < password.txt
+gladterm file checksum dist --save dist/SHA256SUMS
+gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
@@ -204,6 +206,7 @@ gladterm git history src/main.rs
 - **更改文件**。`file rename`、`move`、`copy`、`duplicate`和`trash`绝不会覆盖已有文件。重命名或移动时，已打开的文档会随之更新。文件有未保存的更改时，不能移动或移入回收站；复制只包含已保存的内容。移动后，可在可见的文件视图中选择**撤销**。要操作`Documents`、`.config`等标准文件夹或其上级文件夹，需加上`--standard-folders`。
 - **压缩包**。`file extract`和`file compress`与[文件视图中的菜单](guide/workspace.md#extract-and-compress-archives)作用相同。命令会一直等到操作完成，列出生成的内容，不会覆盖已有文件。结束命令就会取消操作。密码缺失或错误时，命令会报错，不会弹出对话框。其他程序可能看到命令行，因此可用`--password-stdin`从文件或管道的第一行读取密码。`--level fast`或`--level smallest`可调整`file compress`的压缩强度。智能体需要的权限与`file copy`相同。
 - **属性**。`file properties PATH`输出[文件视图中的**属性**](guide/workspace.md#find-duplicate-and-inspect-entries)所显示的信息。`--total`统计文件夹的总大小，`--checksum`计算文件的SHA-256校验和。
+- **校验和**。`file checksum PATH...`输出文件及文件夹中所有内容的SHA-256校验和列表。`--algorithm md5`可选择其他算法，该选项可重复使用。`--save SHA256SUMS`将列表写入文件，其中的名称以该文件所在的文件夹为起点。建议使用它而不是重定向：直接输出的列表中，名称以包含所有路径的文件夹为起点；如果只指定一个文件夹，则以该文件夹内部为起点，而这未必是你当前所在的文件夹。覆盖已有列表需要`--replace`，智能体保存列表需要输入权限。`file verify-checksums SHA256SUMS`将文件与列表比对，并输出每个问题及其原因。加上路径还可找出列表中没有的文件，加上`--all`可查看相符的文件。如果有文件不相符、缺失、无法读取或位于列表所在文件夹之外，命令仍会输出结果，并以退出码1结束。`file checksum`无法读取某个文件时也是如此。MD5、SHA-1以及其他陈旧或较短的校验和能发现损坏，但任何人都能制作出值相同的另一个文件。它们只应用于与公布的值比对。
 - **编辑器**。这些命令对已打开的文档生效，不会输出文档正文。修改文本时，必须指定路径或`--untitled`。编辑内容留在编辑器中，直到运行`editor save`；如果其他程序改动过文件，保存会失败。有未保存的更改时，`editor close`会拒绝关闭，`editor revert`需要加`--discard`才能放弃更改。如果编辑器已有键盘焦点，不加`--focus`的命令不会移动其中的光标。后台标签页里的文档可能要先加载，例如用`editor show PATH --focus`。`editor play`和`editor pause`可控制已打开的[音频](guide/workspace.md#play-a-sound-file)或[视频](guide/workspace.md#play-a-video)，`editor show`可查看播放位置和时长。
 - **Git**。这些命令只用于查看，不会暂存、提交或推送。返回的结果会列出有改动的文件。要看差异的正文，请直接用Git。用命令切换视图所显示的仓库后，视图会停留在该仓库，直到运行`git follow auto`。
 

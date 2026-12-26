@@ -5,6 +5,7 @@ import os
 import subprocess as sp
 import tarfile
 import unittest
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from time import sleep
@@ -12,10 +13,10 @@ from zipfile import ZipFile
 
 from builtin_views import ProjectDesktop, text_at
 from editor import clipboard, keys
-from flow import ROOT, at_rest, capture, click, screen, wait, x
+from flow import ROOT, at_rest, capture, click, count, screen, wait, x
 
 # The rows below in the menu of an entry, counted from its end.
-EXTRACT, COMPRESS = 4, 3
+EXTRACT, COMPRESS = 5, 4
 
 
 def seven_zip(*args):
@@ -174,6 +175,43 @@ class Archives(ProjectDesktop):
             self.assertEqual(above, ["hello", "secret"])
             click(370, 340)
 
+    def test_checksums_of_a_file_and_of_a_list(self):
+        Path("one.txt").write_text("abc")
+        lines = {
+            "one.txt": sha256(b"abc").hexdigest(),
+            "gone.txt": sha256(b"1").hexdigest(),
+        }
+        sums = "".join(f"{value}  {name}\n" for name, value in lines.items())
+        Path("SHA256SUMS").write_text(sums)
+
+        def marked():
+            """The row of the algorithm whose value was pasted."""
+            return count((58, 73, 81), (70, 230, 850, 740)) > 5000
+
+        with self.project_window():
+            select("one.txt")
+            menu(2, "shift+76")
+            keys("Return")
+            wait("dialog", dialog)
+            sleep(1)
+            # The field has the keyboard. MD5 of the file, then of another one.
+            x("type", "--delay", 10, "900150983cd24fb0d6963f7d28e17f72")
+            wait("the same", marked)
+            capture("checksums-same")
+            keys("BackSpace", "3")
+            wait("different", lambda: not marked())
+            keys("Escape")
+            closed()
+            select("SHA256SUMS")
+            menu(3, "shift+76")
+            keys("Return")
+            wait("dialog", dialog)
+            sleep(1)
+            capture("checksums-verify")
+            keys("Escape")
+            closed()
+            click(370, 340)
+
     def test_compress_several_items_and_read_them_with_python(self):
         Path("one.txt").write_text("1")
         Path("two.txt").write_text("2")
@@ -183,7 +221,7 @@ class Archives(ProjectDesktop):
         with self.project_window():
             keys("ctrl+a")
             # Shift+F10. xdotool adds Alt if it gets the name of the key.
-            menu(2, "shift+76")  # Several entries have no Properties.
+            menu(3, "shift+76")  # Several entries have no Properties.
             keys("Return")
             wait("dialog", dialog)
             at_rest()

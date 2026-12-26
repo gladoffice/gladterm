@@ -379,7 +379,8 @@ mod tests {
     #[test]
     fn special_files_and_rights_go_and_locked_folders_do_not_stay() {
         use std::os::unix::{fs::PermissionsExt, net::UnixListener};
-        let dir = files::tempdir().unwrap();
+        // The path of a socket must be short.
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
         let staging = Staging::new(dir.path()).unwrap();
         let root = staging.contents();
         let program = root.join("program");

@@ -227,6 +227,8 @@ class Archives(ProjectDesktop):
             keys("b", "Return")
             wait("7z archive", Path("src.7z").exists)
             seven_zip("t", "-pab", "src.7z")
+            with self.assertRaises(sp.CalledProcessError):
+                seven_zip("t", "-pa", "src.7z")
             click(370, 340)
 
     def test_cancel_leaves_no_archive(self):

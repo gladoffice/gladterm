@@ -538,7 +538,10 @@ impl Views {
                         if kind == Kind::Editor {
                             // Loading a Markdown file again keeps the chosen mode.
                             let first = doc.inspection.as_ref().is_some_and(|i| i.first());
-                            let kept = views.show_preview && views.markdown_file();
+                            // Bytes under such a name have no preview.
+                            let kept = views.show_preview
+                                && views.markdown_file()
+                                && doc.inspection.is_none();
                             views.show_preview = auto && (kept || first);
                         }
                         if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection

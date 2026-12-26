@@ -179,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn bytes_saved_in_another_editor_show_themselves() {
+    fn saved_bytes_have_no_description() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.zip");
         fs::write(&path, b"PK\x05\x06\0\0\x01\x02\xff").unwrap();

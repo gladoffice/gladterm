@@ -32,7 +32,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 |---|---|
 | Code read | The line with the **…** button in Editor: `576df405`, `04e396b8` and `cf2469be`. Also the last fixes of Properties (`b6382d05`, `757ea33f`), of HEIC photos (`2a08f859`) and of the Office preview (`0b486816`) |
 | Models | Claude Opus 5.6, which had not written the code. It read the code without building it |
-| Later | `f69b802b` was written by the coordinating model and has not been read by another |
+| Later | `f69b802b` was written by the coordinating model and was read by the reviewer afterwards: 1 more P3, a blank pane if a Markdown file turns into binary data, fixed in the commit that changes this entry |
 | Findings | No P0 or P1, 1 P2 and 6 P3. After saving bytes in the hex view, a second Editor of the same file could stay blank. Nothing in the last fixes was wrong enough to hold them back |
 | Outcome | The P2 and two P3 (hidden characters in an extension, a copy in a cropped photo) fixed in `f69b802b`, and the guide names the exception of Markdown. Left: in a very narrow pane the button pushes the language of a text out of view, a slow network drive hides the sample rate of a sound, and the crop by FFmpeg has no test of its own |
 

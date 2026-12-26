@@ -1,6 +1,8 @@
 //! The agents of the New menu: terminal programs and commands for Chat over
 //! ACP. The files keep only what differs from the built-in entries. Looking up
 //! an entry never starts its executable.
+pub mod options;
+
 use crate::{
     i18n::{msg, tr},
     opencode_config,
@@ -8,7 +10,7 @@ use crate::{
     worker::profile::Harness,
 };
 use anyhow::{Context, Result, ensure};
-use gpui::{Image, ImageFormat};
+use gpui::{Image, ImageFormat, SharedString};
 use resvg::usvg;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -33,7 +35,8 @@ pub struct Agent {
     pub name: String,
     pub program: String,
     pub args: Vec<String>,
-    pub svg: String,
+    /// Up to 256 KiB, shared by all copies of the agent.
+    pub svg: SharedString,
     pub icon: Option<Arc<Image>>,
     /// Missing in the New menu and the command palette. Its name still works.
     pub off: bool,
@@ -52,7 +55,7 @@ struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     args: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    svg: Option<String>,
+    svg: Option<SharedString>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     off: bool,
 }
@@ -94,14 +97,6 @@ pub fn acp_label(name: &str) -> String {
     }
 }
 
-/// Whether the program gets this option, also as `--flag=value`.
-fn uses(args: &[String], flag: &str) -> bool {
-    args.iter()
-        .take_while(|arg| *arg != "--")
-        .filter_map(|arg| arg.strip_prefix(flag))
-        .any(|rest| rest.is_empty() || rest.starts_with('='))
-}
-
 impl Agent {
     /// The program and its arguments as in a shell.
     pub fn command_line(&self) -> String {
@@ -137,17 +132,12 @@ impl Agent {
             "{}",
             tr("Choose an executable program.")
         );
-        if kind == Kind::Tui {
-            // The launcher passes its own value for these.
-            let taken = match terminal::family(&self.program) {
-                Some("claude") => "--settings",
-                Some("codex") => "--remote",
-                _ => return Ok(()),
-            };
-            ensure!(
-                !uses(&self.args, taken),
+        if kind == Kind::Tui
+            && let Some(option) = options::refused(terminal::family(&self.program), &self.args)
+        {
+            anyhow::bail!(
                 "argv · {}",
-                msg("Remove {}. GladTerm sets it itself for Chat.", &[&taken])
+                msg("Remove {}. GladTerm sets it itself for Chat.", &[&option])
             );
         }
         Ok(())
@@ -156,11 +146,6 @@ impl Agent {
     /// What to know about this command before saving it. The first value of
     /// each marks a warning.
     pub fn notes(&self, kind: Kind) -> Vec<(bool, String)> {
-        const UNASKED: [&str; 3] = [
-            "--dangerously-skip-permissions",
-            "--dangerously-bypass-approvals-and-sandbox",
-            "--yolo",
-        ];
         let mut notes = Vec::new();
         let family = terminal::family(&self.program);
         if kind == Kind::Tui && !self.program.is_empty() && family.is_none() {
@@ -187,7 +172,7 @@ impl Agent {
             );
             notes.push((false, note));
         }
-        if let Some(flag) = UNASKED.into_iter().find(|flag| uses(&self.args, flag)) {
+        if let Some(flag) = options::unasked(family, &self.args) {
             let note = msg(
                 "With {}, the agent runs commands without asking you.",
                 &[&flag],
@@ -447,6 +432,14 @@ impl Kind {
         self.save(agents)
     }
 
+    /// Delete an agent of the user, or bring back a built-in one. That one stays
+    /// on or off.
+    pub fn remove(self, id: &str) -> Result<()> {
+        let off = self.find(id, |_, agent| agent.off).unwrap_or_default();
+        let preset = self.preset(id).map(|agent| Agent { off, ..agent });
+        self.update(id, preset)
+    }
+
     /// Show this agent in the New menu and the command palette, or leave it out.
     pub fn switch(self, id: &str, off: bool) -> Result<()> {
         let saved = self.load().map_err(named(self))?;
@@ -609,6 +602,7 @@ mod tests {
             ("claude", ["--model", "opus"], 0),
             ("claude", ["-c", "--dangerously-skip-permissions"], 1),
             ("codex", ["-c", "--yolo"], 1),
+            ("claude", ["--permission-mode", "bypassPermissions"], 1),
             ("opencode", ["--session", "x"], 0),
             ("opencode", ["--model", "x"], 1),
             ("other", ["a", "b"], 1),

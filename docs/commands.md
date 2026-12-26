@@ -5236,7 +5236,7 @@ Permission: manage
 Usage: gladterm settings remove-agent ID [--tui] [OPTIONS]
 Remove a saved agent.
 
-A built-in agent returns to its defaults.
+A built-in agent returns to its defaults and stays on or off.
 
 Arguments
   ID                       ID from settings agents.

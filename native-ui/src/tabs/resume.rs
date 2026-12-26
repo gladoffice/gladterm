@@ -5,7 +5,7 @@ use super::{
     wire, workspace::Snapshot,
 };
 use crate::{
-    agents::Kind,
+    agents::{Agent, Kind},
     chat::Harness,
     feed::Location,
     i18n::{msg, tr},
@@ -78,7 +78,7 @@ impl Sleeping {
 
     pub fn mark(&self, size: f32) -> Div {
         let name = match self.conversation.argv.is_empty() {
-            true => &launcher::terminal::continued(&self.conversation),
+            true => &launcher::terminal::anew(&self.conversation),
             false => program_name(&self.conversation),
         };
         crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
@@ -199,11 +199,12 @@ impl Client {
         self.agent.restore(saved);
     }
 
-    /// The note of a launcher does not say which entry of the user it was.
+    /// The note of a launcher does not say which entry it was. Nothing was
+    /// launched here if somebody typed the program in a shell.
     fn learn_agent(&mut self, mut found: Option<Conversation>, closing: bool) {
         if let (Some(found), Some(entry)) = (&mut found, &self.launched)
             && found.launcher
-            && *entry != found.agent
+            && launcher::terminal::runs(entry, &found.agent)
         {
             found.entry.clone_from(entry);
         }
@@ -440,14 +441,16 @@ fn already_running() -> String {
 }
 
 /// The program and its arguments. Nothing here passes through a shell.
-fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>, String> {
-    let paths = AgentPath::detect();
+fn command(
+    conversation: &Conversation,
+    launchers: &Path,
+    paths: &AgentPath,
+    resolve: impl Fn(&str) -> Option<Agent>,
+) -> Result<Vec<String>, String> {
     let (name, program, extra) = if let Some(program) = conversation.argv.first() {
         let name = program_name(conversation).to_owned();
         (name, program.clone(), vec![])
-    } else if let Some(agent) =
-        launcher::terminal::resumed(conversation, |id| Kind::Tui.resolve(id))
-    {
+    } else if let Some(agent) = launcher::terminal::resumed(conversation, resolve) {
         (agent.name, agent.program, agent.args)
     } else if let Some(harness) = Harness::lookup(&conversation.agent) {
         (
@@ -524,7 +527,8 @@ async fn open(
     if !conversation.directory.is_dir() {
         return Err(msg("The folder {} no longer exists.", &[&directory]).into());
     }
-    let argv = command(conversation, launchers)?;
+    let paths = AgentPath::detect();
+    let argv = command(conversation, launchers, &paths, |id| Kind::Tui.resolve(id))?;
     // The arguments of a running program can differ from those that
     // resume it. The service knows what each one reported.
     let reported = if conversation.argv.is_empty() {
@@ -912,10 +916,8 @@ impl Tabs {
             tabs.check_resumed(key, &watched, &page, w, cx);
         });
         page.update(cx, |page, _| {
-            if saved.conversation.launcher && saved.conversation.acp().is_none() {
-                let entry = launcher::terminal::continued(&saved.conversation);
-                page.launched = launcher::terminal::entry(&entry).map(str::to_owned);
-            }
+            let entry = &saved.conversation.entry;
+            page.launched = (!entry.is_empty()).then(|| entry.clone());
             page.agent = Memory {
                 known: Some(saved.conversation.clone()),
                 resumed: Some(Instant::now()),
@@ -1138,6 +1140,83 @@ mod tests {
             argv: vec![],
             directory: "/tmp".into(),
             launcher: true,
+        }
+    }
+
+    #[test]
+    fn a_resumed_conversation_gets_the_options_of_its_entry() {
+        let bin = tempfile::tempdir().unwrap();
+        let path = |name: &str| {
+            let file = bin.path().join(gladterm_control::program_name(name));
+            file.into_os_string().into_string().unwrap()
+        };
+        let helpers = ["gladterm-claude", "gladterm-codex", "gladterm-acp"];
+        for name in ["claude", "codex", "opencode"].iter().chain(&helpers) {
+            std::fs::write(path(name), "").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = std::fs::Permissions::from_mode(0o700);
+                std::fs::set_permissions(path(name), mode).unwrap();
+            }
+        }
+        let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+        let argv = |agent: &str, entry: &str, args: &str| {
+            let saved = Conversation {
+                agent: agent.into(),
+                entry: entry.into(),
+                ..conversation(id)
+            };
+            let own = Agent {
+                id: "own".into(),
+                program: agent.into(),
+                args: shlex::split(args).unwrap(),
+                ..Default::default()
+            };
+            let resolve = |id: &str| Some(own.clone()).filter(|own| own.id == id);
+            let paths = AgentPath::only(bin.path());
+            command(&saved, bin.path(), &paths, resolve).unwrap()
+        };
+        for (agent, helper, options, prompt) in [
+            (
+                "claude",
+                vec![path("gladterm-claude"), "/tmp".into(), path("claude")],
+                "--model opus --add-dir a b",
+                "--model opus /review",
+            ),
+            (
+                "codex",
+                vec![path("gladterm-codex"), "/tmp".into(), path("codex")],
+                "-m gpt --sandbox=read-only",
+                "resume --last",
+            ),
+            (
+                "opencode",
+                vec![
+                    path("gladterm-acp"),
+                    "--opencode".into(),
+                    "/tmp".into(),
+                    path("opencode"),
+                ],
+                "--auto",
+                "--auto --prompt x",
+            ),
+        ] {
+            let resume = match agent {
+                "claude" => "--resume",
+                "codex" => "resume",
+                _ => "--session",
+            };
+            let mut plain = helper;
+            plain.extend([resume.to_owned(), id.to_owned()]);
+            let mut full = plain.clone();
+            full.extend(options.split(' ').map(str::to_owned));
+            assert_eq!(argv(agent, "own", options), full);
+            assert_eq!(argv(agent, "own", prompt), plain);
+            // Typed in a shell, saved by an earlier version, or removed.
+            for entry in ["", "gone"] {
+                assert_eq!(argv(agent, entry, options), plain);
+            }
         }
     }
 

@@ -34,6 +34,9 @@ struct Terminal {
     chat: bool,
     /// The launcher that started it, such as `claude`, `tui:amp` or `acp:opencode`.
     launcher: Option<String>,
+    /// The entry of the New menu that started it. Only this one may give its
+    /// arguments to the conversation.
+    launched: Option<String>,
     conversation: Option<Conversation>,
     /// Shared with the search for it, which can still go on.
     folder: wire::LastFolder,
@@ -239,10 +242,12 @@ impl Tabs {
             let events = page.feed.as_ref().filter(|feed| {
                 page.frame.inline.is_none() && matches!(feed.location, Location::Local(_))
             });
-            let entry = page.launched.as_deref();
-            let launcher = entry
+            let launcher = page
+                .launched_entry()
                 .map(launcher::terminal::reader)
-                .or_else(|| events.map(|feed| feed.plugin.clone()));
+                .or_else(|| events.map(|feed| feed.plugin.clone()))
+                // Say that it is missing instead of opening a shell.
+                .or_else(|| page.launched.as_deref().map(launcher::terminal::reader));
             let conversation = page
                 .agent
                 .last()
@@ -258,6 +263,7 @@ impl Tabs {
                     font: page.grid.metrics.font as u8,
                     chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
                     launcher,
+                    launched: page.launched.clone(),
                     conversation,
                     folder: page.view.folder.clone(),
                 }),
@@ -394,7 +400,7 @@ impl Tabs {
                                 self.primary.clone(),
                                 local_instance.clone(),
                                 None,
-                                agent.launcher.then(|| launcher::terminal::continued(agent)),
+                                agent.launcher.then(|| launcher::terminal::anew(agent)),
                                 folder,
                             )),
                             saved.font,
@@ -529,11 +535,7 @@ impl Tabs {
                                 Fate::Attach(access) => {
                                     start.resume = Some((t.id, access));
                                     // The service does not know who started it.
-                                    launched = t
-                                        .launcher
-                                        .as_deref()
-                                        .and_then(launcher::terminal::entry)
-                                        .map(str::to_owned);
+                                    launched = t.launched;
                                     (start, t.font, t.chat, t.conversation)
                                 }
                                 Fate::Shell(folder) => {
@@ -716,6 +718,7 @@ mod tests {
             font: 14,
             chat: false,
             launcher: None,
+            launched: None,
             conversation: None,
             folder: wire::LastFolder::default(),
         }

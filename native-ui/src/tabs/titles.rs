@@ -111,9 +111,14 @@ impl Mark {
 }
 
 impl Client {
+    /// The entry of the New menu that started this terminal, if it still exists.
+    pub(super) fn launched_entry(&self) -> Option<&str> {
+        self.launched.as_deref().filter(|id| Kind::Tui.known(id))
+    }
+
     /// The agent in this terminal, for its logo.
     pub(super) fn terminal_agent(&self) -> Option<String> {
-        let launched = self.launched.as_deref().map(launcher::terminal::reader);
+        let launched = self.launched_entry().map(launcher::terminal::reader);
         launched.or_else(|| self.recognized.map(str::to_owned))
     }
 
@@ -179,15 +184,12 @@ impl Header<'_> {
     pub(super) fn mark(&self) -> Mark {
         match self {
             Self::Tool(item, _) => Mark::Tool((*item).clone()),
-            Self::Terminal(page) => {
-                let launched = page.launched.as_deref().filter(|id| Kind::Tui.known(id));
-                match (launched, &page.chat, page.recognized) {
-                    (Some(id), ..) => Mark::Agent(launcher::terminal::reader(id).into()),
-                    (_, Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
-                    (.., Some(program)) => Mark::Agent(program.into()),
-                    _ => Mark::Terminal,
-                }
-            }
+            Self::Terminal(page) => match (page.launched_entry(), &page.chat, page.recognized) {
+                (Some(id), ..) => Mark::Agent(launcher::terminal::reader(id).into()),
+                (_, Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
+                (.., Some(program)) => Mark::Agent(program.into()),
+                _ => Mark::Terminal,
+            },
         }
     }
 

@@ -2,7 +2,7 @@
 //! recognizes them there and reads their status with screen rules.
 use super::acp;
 use crate::{
-    agents::{Agent, Kind, acp_label},
+    agents::{Agent, Kind, acp_label, options},
     i18n::tr,
     opencode_config::Folders,
     worker::profile::Harness,
@@ -72,6 +72,12 @@ pub fn family(program: &str) -> Option<&'static str> {
     self::program(name?.to_str()?)
 }
 
+/// Whether an entry starts this agent and not, for example, a shell for it.
+pub fn runs(id: &str, agent: &str) -> bool {
+    let entry = Kind::Tui.resolve(id);
+    entry.is_some_and(|entry| family(&entry.program) == Some(agent))
+}
+
 /// The agent whose launcher starts this program, so that it has Chat.
 pub fn chat(program: &str) -> Option<Harness> {
     Harness::lookup(family(program)?).filter(|harness| {
@@ -103,44 +109,41 @@ pub fn entry(reader: &str) -> Option<&str> {
     reader.strip_prefix("tui:").or(harness)
 }
 
-/// The launcher entry with which a conversation started.
-pub fn continued(conversation: &Conversation) -> String {
+/// The launcher entry that starts the agent of a conversation anew.
+pub fn anew(conversation: &Conversation) -> String {
     match conversation.entry.as_str() {
-        "" => conversation.agent.clone(),
-        id => reader(id),
+        id if Kind::Tui.known(id) => reader(id),
+        _ => conversation.agent.clone(),
     }
 }
 
-/// The agent whose program and arguments continue a conversation. If its own
-/// entry is gone or runs another program now, the built-in agent does.
+/// The recorded entry of a conversation if it still runs that agent. Without it,
+/// as for a program typed in a shell, no arguments belong to the conversation.
 pub fn resumed(
     conversation: &Conversation,
     resolve: impl Fn(&str) -> Option<Agent>,
 ) -> Option<Agent> {
-    if !conversation.launcher {
-        return None;
-    }
-    let mut agent = [&conversation.entry, &conversation.agent]
-        .into_iter()
-        .filter_map(|id| resolve(id))
-        .find(|agent| family(&agent.program) == Some(conversation.agent.as_str()))?;
-    // These would open the latest conversation. In Codex, `-c` is a setting.
-    if conversation.agent != "codex" {
-        agent.args.retain(|arg| arg != "--continue" && arg != "-c");
+    let mut agent = resolve(&conversation.entry).filter(|_| conversation.launcher)?;
+    let family = family(&agent.program).filter(|name| *name == conversation.agent)?;
+    if !options::repeatable(Some(family), &agent.args) {
+        agent.args.clear();
     }
     Some(agent)
 }
 
-/// The arguments of one start follow those of the agent. Codex refuses a second
-/// model, so the later one replaces the first.
-pub fn join(argv: &mut Vec<String>, mut args: Vec<String>) {
-    if args.first().is_some_and(|arg| arg == "--model") {
-        if let Some(at) = argv.iter().position(|arg| arg == "--model" || arg == "-m") {
-            argv.drain(at..(at + 2).min(argv.len()));
+/// The arguments of one start come before those of the agent, which can end with
+/// a prompt. Codex refuses a second model, so the one of this start replaces it.
+pub fn join(start: Vec<String>, mut args: Vec<String>) -> Vec<String> {
+    if start.first().is_some_and(|arg| arg == "--model") {
+        let end = args.iter().position(|arg| arg == "--");
+        let rest = args.split_off(end.unwrap_or(args.len()));
+        while let Some(at) = args.iter().position(|arg| arg == "--model" || arg == "-m") {
+            args.drain(at..(at + 2).min(args.len()));
         }
-        argv.retain(|arg| !arg.starts_with("--model="));
+        args.retain(|arg| !arg.starts_with("--model=") && !arg.starts_with("-m="));
+        args.extend(rest);
     }
-    argv.append(&mut args);
+    start.into_iter().chain(args).collect()
 }
 
 pub fn program(name: &str) -> Option<&'static str> {
@@ -384,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn a_conversation_continues_with_the_arguments_of_its_agent() {
+    fn only_the_recorded_entry_gives_arguments_to_a_conversation() {
         let mut conversation = Conversation {
             agent: "claude".into(),
             entry: "opus".into(),
@@ -393,50 +396,60 @@ mod tests {
             directory: "/tmp".into(),
             launcher: true,
         };
-        let agent = |id: &str, program: &str, arg: &str| Agent {
+        let agent = |id: &str, program: &str, args: &[&str]| Agent {
             id: id.into(),
             program: program.into(),
-            args: vec![arg.into()],
+            args: args.iter().map(|arg| arg.to_string()).collect(),
             ..Default::default()
         };
         let list = [
-            agent("claude", "claude", "-a"),
-            agent("opus", "claude", "-b"),
+            agent("claude", "claude", &["--dangerously-skip-permissions"]),
+            agent("opus", "/opt/claude", &["--model", "opus"]),
         ];
-        let args = |conversation: &Conversation, list: &[Agent]| {
+        let resumed = |conversation: &Conversation, list: &[Agent]| {
             let resolve = |id: &str| list.iter().find(|agent| agent.id == id).cloned();
-            resumed(conversation, resolve).map(|agent| agent.args.join(" "))
+            super::resumed(conversation, resolve)
+                .map(|agent| format!("{} {}", agent.program, agent.args.join(" ")))
         };
-        assert_eq!(continued(&conversation), "tui:opus");
-        assert_eq!(args(&conversation, &list).as_deref(), Some("-b"));
-        assert_eq!(args(&conversation, &list[..1]).as_deref(), Some("-a"));
-        let other = [list[0].clone(), agent("opus", "codex", "-b")];
-        assert_eq!(args(&conversation, &other).as_deref(), Some("-a"));
+        let own = Some("/opt/claude --model opus".to_owned());
+        assert_eq!(resumed(&conversation, &list), own);
+        // The entry is gone or runs another program now.
+        assert_eq!(resumed(&conversation, &list[..1]), None);
+        let other = [list[0].clone(), agent("opus", "codex", &["--yolo"])];
+        assert_eq!(resumed(&conversation, &other), None);
+        // A prompt would run a second time.
+        let prompt = [agent(
+            "opus",
+            "/opt/claude",
+            &["--model", "opus", "/review"],
+        )];
+        let plain = Some("/opt/claude ".to_owned());
+        assert_eq!(resumed(&conversation, &prompt), plain);
+        // The launcher also starts what somebody types in a shell. Files of
+        // earlier versions look the same.
         conversation.entry.clear();
-        assert_eq!(continued(&conversation), "claude");
-        assert_eq!(args(&conversation, &list).as_deref(), Some("-a"));
-        let latest = [agent("claude", "claude", "--continue")];
-        assert_eq!(args(&conversation, &latest).as_deref(), Some(""));
-        // Nobody configured a program that was typed in a shell.
+        assert_eq!(resumed(&conversation, &list), None);
+        conversation.entry = "claude".into();
+        let built_in = Some("claude --dangerously-skip-permissions".to_owned());
+        assert_eq!(resumed(&conversation, &list), built_in);
         conversation.launcher = false;
-        assert_eq!(args(&conversation, &list), None);
+        assert_eq!(resumed(&conversation, &list), None);
     }
 
     #[test]
     fn a_model_for_one_start_replaces_that_of_the_agent() {
-        let joined = |argv: &[&str], args: &[&str]| {
-            let owned = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
-            let mut argv = owned(argv);
-            join(&mut argv, owned(args));
-            argv.join(" ")
+        let joined = |args: &str, start: &str| {
+            let words = |line: &str| shlex::split(line).unwrap();
+            join(words(start), words(args)).join(" ")
         };
-        let model = ["--model", "b"];
+        let start = "--model b";
+        assert_eq!(joined("--model a --yolo", start), "--model b --yolo");
+        assert_eq!(joined("-m a", start), "--model b");
+        assert_eq!(joined("--model=a", start), "--model b");
         assert_eq!(
-            joined(&["x", "--model", "a", "--yolo"], &model),
-            "x --yolo --model b"
+            joined("--yolo -- --model", start),
+            "--model b --yolo -- --model"
         );
-        assert_eq!(joined(&["x", "-m", "a"], &model), "x --model b");
-        assert_eq!(joined(&["x", "--model=a"], &model), "x --model b");
-        assert_eq!(joined(&["x", "--model", "a"], &[]), "x --model a");
+        assert_eq!(joined("--model a", ""), "--model a");
     }
 }

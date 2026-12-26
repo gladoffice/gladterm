@@ -36,7 +36,7 @@ Open **Settings → Agents** and choose **ACP**, or press **Ctrl+,**, **Ctrl+4**
 
 **Check adapter** or **Ctrl+Enter** requests ACP v1 initialization only, with a 90-second timeout. It does not create a session or send a prompt. A successful response does not test login or model access. **Save** or **Ctrl+S** makes the launcher available in all windows. **Discard** drops unsaved changes to the form. Press **Esc** to return to Settings. Hover over **+** and click the logo to start a new conversation. If the agent also has a terminal program, right-click the logo and choose the entry that ends in **ACP**. An override changes only the ACP command. The **TUI** tab has the terminal program.
 
-Select a saved entry and use **Reset** to restore a built-in launcher or **Remove** to delete a custom one. Confirm the change. Existing processes keep their launch arguments. Only the fields that differ from the preset are saved, in `acp.json` in the [profile configuration directory](guide/configuration.md). Explicit command-line launches use their own arguments.
+Select a saved entry and use **Reset** to restore a built-in launcher, which stays on or off, or **Remove** to delete a custom one. Confirm the change. Existing processes keep their launch arguments. Only the fields that differ from the preset are saved, in `acp.json` in the [profile configuration directory](guide/configuration.md). Explicit command-line launches use their own arguments.
 
 ## Finding an entry point
 

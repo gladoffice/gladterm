@@ -601,6 +601,7 @@ impl Tabs {
                     }
                     agent.name = name;
                 }
+                let started = !command.is_empty();
                 if let Some((program, args)) = command.split_first() {
                     agent.program.clone_from(program);
                     agent.args = args.to_vec();
@@ -613,12 +614,17 @@ impl Tabs {
                 agent.off = off || agent.off && !on;
                 let work: gpui::Task<Result<AgentEntry>> = cx.background_spawn(async move {
                     if let Some(file) = svg {
-                        agent.svg = import(file)?;
+                        agent.svg = import(file)?.into();
                     } else if no_svg {
-                        agent.svg.clear();
+                        agent.svg = Default::default();
                     }
                     agent.validate(kind)?;
-                    save_agent(kind, agent.clone())?;
+                    if started {
+                        save_agent(kind, agent.clone())?;
+                    } else {
+                        // Its program can be missing here.
+                        kind.update(&agent.id, Some(agent.clone()))?;
+                    }
                     Ok(describe_agent(kind, &agent))
                 });
                 let task = cx.spawn(async move |_, cx| {
@@ -632,14 +638,14 @@ impl Tabs {
                 let kind = kind(tui);
                 agents_readable(kind)?;
                 agent_unlocked(kind, &id, cx)?;
-                if kind.get(&id).is_none() {
+                if kind.place(&id).is_none() {
                     known_agent(kind, &id)?;
                     return Err(Failure::missing(format!(
                         "{id} is built in and has no saved changes."
                     ))
                     .into());
                 }
-                kind.update(&id, None)?;
+                kind.remove(&id)?;
                 show_agent(kind, &id, cx);
                 Answer::now(Nothing)
             }

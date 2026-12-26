@@ -942,12 +942,7 @@ impl Tabs {
                 }
                 None => {
                     let (argv, events) = match &reader {
-                        Some(plugin) => {
-                            let (mut argv, events) =
-                                launcher::command(plugin, launchers.as_deref())?;
-                            launcher::terminal::join(&mut argv, args);
-                            (argv, events)
-                        }
+                        Some(plugin) => launcher::command(plugin, args, launchers.as_deref())?,
                         None => {
                             if args.is_empty()
                                 && let Some(bin) = launchers

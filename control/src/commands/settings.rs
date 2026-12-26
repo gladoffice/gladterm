@@ -434,7 +434,7 @@ commands! {
         }
         /// Remove a saved agent.
         ///
-        /// A built-in agent returns to its defaults.
+        /// A built-in agent returns to its defaults and stays on or off.
         RemoveAgent "remove-agent" Manage on Nothing -> super::Nothing, covers [] {
             /// ID from settings agents.
             id: String = "ID",

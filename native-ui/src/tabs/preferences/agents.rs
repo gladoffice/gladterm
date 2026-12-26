@@ -63,7 +63,13 @@ pub(super) struct Form {
 /// The texts of the fields for an agent.
 fn texts(agent: &Agent) -> [String; 5] {
     let args = shlex::try_join(agent.args.iter().map(String::as_str)).unwrap_or_default();
-    let texts = [&agent.id, &agent.name, &agent.program, &args, &agent.svg];
+    let texts = [
+        &agent.id,
+        &agent.name,
+        &agent.program,
+        &args,
+        agent.svg.as_str(),
+    ];
     texts.map(|text| text.trim().to_owned())
 }
 
@@ -140,7 +146,7 @@ impl Form {
             selected,
             _changes: changes,
             preview: item.icon,
-            svg: item.svg,
+            svg: item.svg.into(),
             error: failed.is_some(),
             notice: failed.unwrap_or_default(),
             check: None,
@@ -165,7 +171,8 @@ impl Form {
     }
 
     pub(super) fn edited(&self, cx: &App) -> bool {
-        self.values(cx) != self.saved
+        let mut fields = self.fields.iter().zip(&self.saved);
+        fields.any(|(field, saved)| field.read(cx).text().trim() != saved)
     }
 
     /// The installed agents, then the others as a group. Nothing until the
@@ -241,7 +248,7 @@ impl Form {
             name,
             program,
             args,
-            svg,
+            svg: svg.into(),
             icon: None,
             off,
         };
@@ -256,11 +263,12 @@ impl Form {
 
     /// What to know about the command as it is in the form.
     fn notes(&self, cx: &App) -> Vec<(bool, String)> {
-        let [id, _, program, args, _] = self.values(cx);
+        let [id, _, program, args, _] = &self.fields;
+        let text = |field: &Entity<Draft>| field.read(cx).text().trim().to_owned();
         let agent = Agent {
-            id,
-            program,
-            args: shlex::split(&args).unwrap_or_default(),
+            id: text(id),
+            program: text(program),
+            args: shlex::split(&text(args)).unwrap_or_default(),
             ..Default::default()
         };
         agent.notes(self.kind)
@@ -574,7 +582,7 @@ impl Form {
             .as_deref()
             .filter(|id| self.kind.place(id).is_some());
         let selected = self.selected.clone();
-        let discard = (self.values(cx) != self.saved).then(|| {
+        let discard = self.edited(cx).then(|| {
             button(cx, ui, tr("Discard"))
                 .on_click(cx.listener(move |t, _, w, cx| t.agent_form(selected.clone(), w, cx)))
         });
@@ -882,7 +890,7 @@ impl SettingsWindow {
             w,
             cx,
             move |_, _, w, cx| {
-                kind.update(&id, None)?;
+                kind.remove(&id)?;
                 parent.update(cx, |s, cx| {
                     s.agent_form(kind.known(&id).then(|| id.clone()), w, cx);
                     s.look_for_agents(cx);

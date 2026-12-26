@@ -72,17 +72,24 @@ fn fits_sfv(name: &str) -> bool {
     !name.contains(['\n', '\r']) && !name.starts_with(';') && name.trim() == name
 }
 
-/// The text of a list. Several algorithms need lines that name them.
-pub fn write(algorithms: &[Algorithm], entries: &[Entry]) -> String {
+/// The text of a list, for a file with this name if there is one. Lines name their
+/// algorithm if there are several or the name of the list says something else.
+pub fn write(algorithms: &[Algorithm], entries: &[Entry], path: Option<&Path>) -> String {
+    let hint = path.and_then(hinted).flatten();
+    let plain = match algorithms {
+        [one @ Algorithm::Crc32] => path.is_none() || hint == Some(*one),
+        [one] => hint.is_none_or(|hint| hint == *one),
+        _ => false,
+    };
     let mut text = String::new();
     for Entry { name, size, values } in entries {
         for (algorithm, value) in algorithms.iter().zip(values) {
             let _ = match algorithms {
-                [Algorithm::Ed2k] => writeln!(text, "{}", ed2k_link(name, *size, value)),
-                [Algorithm::Crc32] if fits_sfv(name) => {
+                [Algorithm::Ed2k] if plain => writeln!(text, "{}", ed2k_link(name, *size, value)),
+                [Algorithm::Crc32] if plain && fits_sfv(name) => {
                     writeln!(text, "{name} {}", value.to_uppercase())
                 }
-                [_] => {
+                [_] if plain => {
                     let (mark, name) = escape(name);
                     writeln!(text, "{mark}{value}  {name}")
                 }
@@ -104,9 +111,8 @@ pub fn write(algorithms: &[Algorithm], entries: &[Entry]) -> String {
     text
 }
 
-/// What eMule opens. It takes only the name of a file, not its folder.
+/// What eMule opens. A folder in the name is encoded, so that a list keeps it.
 pub fn ed2k_link(name: &str, size: u64, value: &str) -> String {
-    let name = name.rsplit('/').next().unwrap_or(name);
     let mut text = String::new();
     for byte in name.bytes() {
         let _ = match byte {
@@ -146,56 +152,70 @@ fn read_link(text: &str) -> Option<(String, &str)> {
 /// can come from. It can be a link, some lines of a list or a value in groups.
 pub fn pasted(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
     let text = text.trim();
-    let alone = |text: &str| {
-        let value: String = text.split_whitespace().collect();
+    let found = |value: String| {
         let algorithms = Algorithm::matching(&value);
         (!algorithms.is_empty()).then_some((algorithms, value))
     };
-    if let Some(found) = alone(text) {
-        return Some(found);
+    let grouped = |text: &str| found(text.split_whitespace().collect());
+    if let Some(value) = beside(text, name).or_else(|| grouped(text)) {
+        return Some(value);
     }
-    // The field puts lines beside each other. Shorter words can be names.
-    let long = |word: &&str| word.len() >= 32 && !Algorithm::matching(word).is_empty();
-    let mut values = text.split_whitespace().filter(long);
-    let first = values.next();
-    if first.is_some() && values.next().is_some() {
-        return beside(text, name);
+    let words = text.split_whitespace();
+    if words
+        .filter(|word| !Algorithm::matching(word).is_empty())
+        .count()
+        > 1
+    {
+        // None of them is for this file.
+        return None;
     }
-    // "SHA-256: 9f86..."
-    let titled = || {
-        let (title, value) = text.rsplit_once(':')?;
-        let (algorithms, value) = alone(value)?;
-        let known = Algorithm::named(title.trim()).filter(|one| algorithms.contains(one));
-        Some((known.map_or(algorithms, |one| vec![one]), value))
-    };
-    let line = || read_line(text, None).map(|(_, algorithms, value)| (algorithms, value));
-    titled().or_else(line)
+    // "SHA-256: 9f86...", but not the name of an unknown algorithm.
+    if let Some((title, value)) = text.rsplit_once(':')
+        && let Some((algorithms, value)) = grouped(value)
+    {
+        return match Algorithm::named(title.trim()) {
+            Some(one) => one.accepts(&value).then(|| (vec![one], value)),
+            None => (!title.contains(|c: char| c.is_ascii_digit())).then_some((algorithms, value)),
+        };
+    }
+    read_line(text, None).map(|(_, algorithms, value)| (algorithms, value))
 }
 
-/// The value of this file among several.
+/// The value right beside this name. The field for it puts lines beside each other.
 fn beside(text: &str, name: &str) -> Option<(Vec<Algorithm>, String)> {
-    let mut rest = text;
-    while let Some(word) = rest.split_whitespace().next() {
-        let start = rest.find(word)?;
-        let before = &text[..text.len() - rest.len() + start];
-        rest = &rest[start + word.len()..];
+    if name.is_empty() {
+        return None;
+    }
+    let first = text.split_whitespace().next()?;
+    // Only SFV starts with a name and has the values after the names.
+    let sfv = Algorithm::matching(first).is_empty();
+    let mut end = 0;
+    for word in text.split_whitespace() {
+        let start = end + text[end..].find(word)?;
+        end = start + word.len();
         let algorithms = Algorithm::matching(word);
         if algorithms.is_empty() {
             continue;
         }
-        let after = rest.trim_start().trim_start_matches('*').strip_prefix(name);
-        if after.is_some_and(|after| after.is_empty() || after.starts_with(' ')) {
-            return Some((algorithms, word.into()));
-        }
+        let (before, after) = (text[..start].trim_end(), text[end..].trim_start());
         // SHA256 (name) = value
-        if let Some(tag) = before.trim_end().strip_suffix(&format!("({name}) ="))
+        if let Some(tag) = before.strip_suffix(&format!("({name}) ="))
             && let Some(one) = tag
                 .split_whitespace()
                 .next_back()
                 .and_then(Algorithm::named)
-            && one.accepts(word)
         {
-            return Some((vec![one], word.into()));
+            return one.accepts(word).then(|| (vec![one], word.into()));
+        }
+        let is_here = if sfv {
+            let rest = before.strip_suffix(name);
+            rest.is_some_and(|rest| rest.is_empty() || rest.ends_with(' '))
+        } else {
+            let rest = after.trim_start_matches('*').strip_prefix(name);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        };
+        if is_here {
+            return Some((algorithms, word.into()));
         }
     }
     None
@@ -219,11 +239,7 @@ fn read_line(line: &str, hint: Option<Algorithm>) -> Option<Parts> {
         let fits = value.len() == 8 && !algorithms.is_empty() && !file.trim_end().is_empty();
         fits.then(|| (file.trim_end().into(), algorithms, value.into()))
     };
-    if hint == Some(Algorithm::Crc32)
-        && let Some(parts) = last(line)
-    {
-        return Some(parts);
-    }
+    let whole = line;
     let (escaped, line) = match line.strip_prefix('\\') {
         Some(line) => (true, line),
         None => (false, line),
@@ -244,6 +260,11 @@ fn read_line(line: &str, hint: Option<Algorithm>) -> Option<Parts> {
     {
         return Some((name(file), vec![algorithm], value.trim().into()));
     }
+    if hint == Some(Algorithm::Crc32)
+        && let Some(parts) = last(whole)
+    {
+        return Some(parts);
+    }
     // The second mark means that the file was read as bytes.
     if let Some((value, file)) = line.split_once(' ')
         && let algorithms = candidates(value)
@@ -253,7 +274,7 @@ fn read_line(line: &str, hint: Option<Algorithm>) -> Option<Parts> {
     {
         return Some((name(file), algorithms, value.into()));
     }
-    last(line)
+    last(whole)
 }
 
 /// Whether the name of a file is one that lists have.
@@ -459,7 +480,7 @@ mod tests {
                 size: 3,
                 values: vec![A.into(), M.into()],
             });
-            let text = write(algorithms, &entries);
+            let text = write(algorithms, &entries, None);
             let list = read(&text, Path::new(&file_name(algorithms)));
             assert_eq!(list.unknown, [0; 0], "{text}");
             let read: Vec<_> = list
@@ -483,8 +504,34 @@ mod tests {
                 size: 3,
                 values: vec!["352441c2".into()],
             };
-            let text = write(&[Algorithm::Crc32], &[entry]);
+            let text = write(&[Algorithm::Crc32], &[entry], None);
             assert_eq!(one(&text, "x.sfv").0, name, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_list_verifies_under_any_name() {
+        let names = ["20240101 a.mp4", "#a", "docs/a", "docs/b/a"];
+        for (algorithm, value) in [
+            (Algorithm::Crc32, "352441c2"),
+            (Algorithm::Blake3, A),
+            (Algorithm::Ed2k, M),
+        ] {
+            let entries = names.map(|name| Entry {
+                name: name.into(),
+                size: 3,
+                values: vec![value.into()],
+            });
+            for path in ["SHA256SUMS", "x.txt", "x.sfv", "ed2k.txt", "x.crc32"].map(Path::new) {
+                let text = write(&[algorithm], &entries, Some(path));
+                let list = read(&text, path);
+                assert_eq!(list.unknown, [0; 0], "{text}");
+                for (line, name) in list.lines.iter().zip(names) {
+                    assert_eq!(line.name, name, "{text}");
+                    assert!(line.algorithms.contains(&algorithm), "{text}");
+                }
+                assert_eq!(list.lines.len(), names.len());
+            }
         }
     }
 
@@ -534,6 +581,14 @@ mod tests {
         // A value in groups is not a short value with a name.
         let groups = format!("{} {} {}", &A[..8], &A[8..32], &A[32..]);
         assert_eq!(pasted(&groups, "").unwrap().1, A);
+        // A file can have the name of its value.
+        assert_eq!(pasted(&format!("{M}  {M}"), M).unwrap().1, M);
+        assert_eq!(pasted(&format!("BLAKE2b-256: {A}"), "a"), None);
+        for text in ["a 352441C2 b.zip 11223344", "352441c2  a 11223344  b.zip"] {
+            assert_eq!(pasted(text, "a").unwrap().1.to_lowercase(), "352441c2");
+            assert_eq!(pasted(text, "b.zip").unwrap().1, "11223344");
+            assert_eq!(pasted(text, "c"), None);
+        }
         // Of several lines, the one of this file counts.
         let other = A.replace('b', "c");
         for text in [

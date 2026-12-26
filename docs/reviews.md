@@ -33,8 +33,9 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Commits | `8cc2b37a`, `5f0ac9f1` |
 | Model | Opus 5.6, independent of the author |
 | Read in full | The checksum engine, lists, the window, menus, the dialog changes and the guide. |
-| Not reviewed | The commands `file checksum` and `file verify-checksums`, the fixes of this review and the translations. |
+| Not reviewed | The translations. |
 | Outcome | 7 P2 and 5 P3 from reading the code. All fixed, except that rows of a list are no Tab stops. |
+| Later | Claude Opus 5.6 read the fixes and the commands up to `b940b500`. 5 P2, such as lists that did not verify under every file name, and 3 P3. All fixed in the commit that adds this line |
 
 ### 2026-12-26 · Symbols in Chat and the demo on the home page
 

@@ -1,12 +1,12 @@
 //! Find the files to calculate, and compare files with a list.
-use super::{Algorithm, List, of_file, read};
+use super::{Algorithm, Entry, List, of_file, read, write};
 use crate::{
     i18n::tr,
     platform::{files, process::load_canceled},
 };
 use std::{
     collections::{HashMap, HashSet},
-    io::{self, Read},
+    io::{self, Read, Write as _},
     path::{Path, PathBuf},
     sync::atomic::AtomicU64,
 };
@@ -51,6 +51,7 @@ pub fn folder_of(paths: &[PathBuf]) -> Option<&Path> {
 /// What cannot be read has an error. Only canceling ends this early.
 pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
     let mut seen = HashSet::new();
+    let single = matches!(paths, [one] if !one.is_dir());
     let mut found = Vec::new();
     let mut waiting: Vec<_> = paths
         .iter()
@@ -73,7 +74,9 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
             size = info.len();
             match info.is_file() {
                 // A list could not name it.
-                true if path.to_str().is_none() => Err(io::Error::other(tr("Use a UTF-8 path."))),
+                true if !single && name_in(folder, &path).contains('\u{fffd}') => {
+                    Err(io::Error::other(tr("Use a UTF-8 path.")))
+                }
                 false if chosen => Err(io::Error::other(tr("Choose a regular file."))),
                 regular => Ok(regular),
             }
@@ -93,6 +96,52 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
         }
     }
     Ok(found)
+}
+
+/// Write a list of these files, whose names start from `folder`. If the place of the
+/// list has all of them, the names start there, and the result is true.
+pub fn save(
+    path: &Path,
+    folder: &Path,
+    entries: Vec<(PathBuf, Entry)>,
+    algorithms: &[Algorithm],
+    replace: bool,
+) -> io::Result<bool> {
+    let real = |path: &Path| files::canonicalize(path);
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let to = real(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    // An older list can have another spelling, or a link leads to it.
+    let path = real(path).unwrap_or_else(|_| to.join(name));
+    let to = path.parent().unwrap();
+    let start = real(folder)?;
+    let entries = entries.into_iter().map(|(file, entry)| {
+        let inside = file.strip_prefix(folder).map(|name| start.join(name));
+        (inside.unwrap_or(file), entry)
+    });
+    // It is about to change, so it cannot name itself.
+    let entries: Vec<_> = entries.filter(|(file, _)| *file != path).collect();
+    let fits = entries.iter().all(|(file, _)| file.starts_with(to));
+    let base = if fits { to } else { &start };
+    let entries = entries.into_iter().map(|(file, entry)| Entry {
+        name: name_in(base, &file),
+        ..entry
+    });
+    let text = write(algorithms, &entries.collect::<Vec<_>>(), Some(&path));
+    let mut staged = tempfile::Builder::new();
+    // Others may read a list, unlike other temporary files.
+    #[cfg(unix)]
+    staged.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+    let mut file = staged.tempfile_in(to)?;
+    file.write_all(text.as_bytes())?;
+    if load_canceled() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    if replace {
+        files::publish(file, &path)?;
+    } else {
+        file.persist_noclobber(&path)?;
+    }
+    Ok(fits)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,7 +247,7 @@ pub fn verify(
         if !listed.contains(&real(&item.path)) {
             found(Checked {
                 name: item.name,
-                verdict: item.error.map_or(Verdict::Unlisted, Verdict::Unreadable),
+                verdict: Verdict::Unlisted,
             });
         }
     }
@@ -208,7 +257,6 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::checksums::{Entry, write};
     use std::fs;
 
     #[test]
@@ -237,7 +285,8 @@ mod tests {
             })
             .collect();
         let path = root.join("CHECKSUMS");
-        let text = write(&algorithms, &entries) + "MD5 (../e) = 900150983cd24fb0d6963f7d28e17f72\n";
+        let text =
+            write(&algorithms, &entries, None) + "MD5 (../e) = 900150983cd24fb0d6963f7d28e17f72\n";
         fs::write(&path, text).unwrap();
         fs::write(root.join("a"), "A").unwrap();
         fs::remove_file(root.join("b")).unwrap();

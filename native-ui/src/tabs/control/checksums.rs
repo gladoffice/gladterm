@@ -3,6 +3,7 @@
 use super::theme::export_target;
 use crate::{
     checksums::{self, Algorithm, Entry, folder_of, gather, of_file, read_list},
+    platform::files,
     views::control::{existing_folder, listed, unavailable},
 };
 use gladterm_control::commands::{
@@ -10,8 +11,7 @@ use gladterm_control::commands::{
     file::{Checksums, FileChecksums, Verdict, Verification, VerifiedFile},
 };
 use std::{
-    fs::File,
-    io::{ErrorKind, Write},
+    io::ErrorKind,
     path::{Path, PathBuf},
     sync::atomic::AtomicU64,
 };
@@ -79,8 +79,12 @@ pub(super) fn calculate(
         folder = parent;
     }
     let mut items = gather(folder, &paths)?;
-    // The list cannot contain itself.
-    items.retain(|item| save.as_ref().is_none_or(|(path, _)| item.path != *path));
+    // The list cannot name itself, whatever its spelling.
+    if let Some((path, _)) = &save
+        && let Ok(old) = files::canonicalize(path)
+    {
+        items.retain(|item| item.path != old);
+    }
     if items.is_empty() {
         return Err(Failure::new(
             Code::Failed,
@@ -105,31 +109,29 @@ pub(super) fn calculate(
             Ok(values) => {
                 let names = algorithms.iter().map(|one| one.name().to_owned());
                 file.checksums = names.zip(values.iter().cloned()).collect();
-                entries.push(Entry {
+                let entry = Entry {
                     name: item.name,
                     size: item.size,
                     values,
-                });
+                };
+                entries.push((item.path, entry));
             }
             Err(e) if e.kind() == ErrorKind::Interrupted => return Err(e.into()),
             Err(e) => file.error = Some(e.to_string()),
         }
         files.push(file);
     }
-    let text = checksums::write(algorithms, &entries);
     let (list, saved) = match &save {
-        None => (Some(text), None),
+        None => {
+            let entries: Vec<_> = entries.into_iter().map(|(_, entry)| entry).collect();
+            (Some(checksums::write(algorithms, &entries, None)), None)
+        }
         Some(_) if entries.is_empty() => (None, None),
         Some((path, replace)) => {
-            let mut how = File::options();
-            // Others may read a list, unlike the temporary files of exports.
-            let how = how.write(true).truncate(*replace);
-            let file = how.create(*replace).create_new(!replace).open(path);
-            file.and_then(|mut file| file.write_all(text.as_bytes()))
-                .map_err(|e| {
-                    let message = format!("Cannot write {}. {e}", path.display());
-                    Failure::new(Code::Failed, message)
-                })?;
+            checksums::save(path, folder, entries, algorithms, *replace).map_err(|e| {
+                let message = format!("Cannot write {}. {e}", path.display());
+                Failure::new(Code::Failed, message)
+            })?;
             (None, Some(path.to_string_lossy().into_owned()))
         }
     };
@@ -176,7 +178,6 @@ pub(super) fn verify(path: &Path, paths: &[PathBuf], all: bool) -> Result<Verifi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::files;
     use std::fs;
 
     #[test]
@@ -258,7 +259,7 @@ mod tests {
 
         fs::set_permissions(root.join("b"), fs::Permissions::from_mode(0o0)).unwrap();
         // Root can read everything.
-        if File::open(root.join("b")).is_ok() {
+        if fs::File::open(root.join("b")).is_ok() {
             return;
         }
         let found = calculate(

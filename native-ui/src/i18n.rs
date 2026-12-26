@@ -171,6 +171,21 @@ pub fn set_language(lang: Language) {
     CURRENT.store(lang as u8, Ordering::Relaxed);
 }
 
+/// The address of a page in the documentation, such as guide/workspace/#docks. The
+/// website has it in some of the languages.
+pub fn guide(page: &str) -> String {
+    let folder = match Language::current() {
+        Language::Fr => "fr/",
+        Language::Es => "es/",
+        Language::ZhCn => "zh/",
+        Language::ZhTw => "zh-Hant/",
+        Language::Ja => "ja/",
+        Language::Ko => "ko/",
+        _ => "",
+    };
+    format!("https://gladterm.com/{folder}docs/{page}")
+}
+
 pub fn tr(key: &str) -> &str {
     match Language::current().catalog().and_then(|d| d.get(key)) {
         // Other words can look like a key in a translation.

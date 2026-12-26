@@ -538,7 +538,7 @@ impl Render for Dialog {
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .tooltip(super::toolbar::tip(tr("Help")))
                             .child(crate::icon!("info", 16.))
-                            .on_click(move |_, _, cx| cx.open_url(help))
+                            .on_click(move |_, _, cx| cx.open_url(&crate::i18n::guide(help)))
                     }))
                 },
             )

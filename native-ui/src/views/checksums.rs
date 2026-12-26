@@ -38,7 +38,7 @@ use std::{
     time::Duration,
 };
 
-const HELP: &str = "https://gladterm.com/docs/workspace/#checksums-of-files";
+const HELP: &str = "guide/workspace/#checksums-of-files";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -494,7 +494,7 @@ impl Tool {
 
     fn copy_list(&mut self, cx: &mut Context<Self>) {
         let entries = self.entries().into_iter().map(|(_, entry)| entry);
-        let text = checksums::write(&self.algorithms, &entries.collect::<Vec<_>>());
+        let text = checksums::write(&self.algorithms, &entries.collect::<Vec<_>>(), None);
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         let copied = [Some(tr("Copied").to_owned()), self.left_out()];
         self.note = Some(copied.into_iter().flatten().collect::<Vec<_>>().join(". "));
@@ -511,7 +511,7 @@ impl Tool {
             let Some(path) = picked.flatten() else {
                 return Ok(None);
             };
-            let fits = save(&path, &folder, entries, &algorithms);
+            let fits = checksums::save(&path, &folder, entries, &algorithms, true);
             Ok::<_, String>(Some((path, fits.map_err(|e| e.to_string())?)))
         });
         cx.spawn(async move |this, cx| {
@@ -562,36 +562,6 @@ impl Tool {
         })
         .detach();
     }
-}
-
-/// Write a list for the files in this folder, and tell whether the names fit the
-/// place of the list.
-fn save(
-    path: &Path,
-    folder: &Path,
-    entries: Vec<(PathBuf, Entry)>,
-    algorithms: &[Algorithm],
-) -> io::Result<bool> {
-    let to = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    // An older list in this place is about to change.
-    let entries: Vec<_> = entries
-        .into_iter()
-        .filter(|(file, _)| file != path)
-        .collect();
-    let fits = entries.iter().all(|(file, _)| file.starts_with(to));
-    let base = if fits { to } else { folder };
-    let entries = entries.into_iter().map(|(file, entry)| Entry {
-        name: checksums::name_in(base, &file),
-        ..entry
-    });
-    let text = checksums::write(algorithms, &entries.collect::<Vec<_>>());
-    let mut staged = tempfile::Builder::new();
-    #[cfg(unix)]
-    staged.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
-    let mut file = staged.tempfile_in(to)?;
-    file.write_all(text.as_bytes())?;
-    files::publish(file, path)?;
-    Ok(fits)
 }
 
 fn copy_text(place: usize, text: String, tool: &mut Tool, cx: &mut Context<Tool>) {
@@ -840,7 +810,7 @@ impl Tool {
                 let copied = self.copied == Some(index);
                 let copy = value.map(|value| match one {
                     // With the name and size, eMule can open it.
-                    Algorithm::Ed2k => ed2k_link(&item.name, item.size, value),
+                    Algorithm::Ed2k => ed2k_link(&filename(&item.path), item.size, value),
                     _ => value.clone(),
                 });
                 let whole = format!("{} · {}: {text}", item.name, one.name());

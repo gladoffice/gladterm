@@ -2,7 +2,7 @@
 mod check;
 mod list;
 
-pub use check::{Checked, Item, Verdict, folder_of, gather, name_in, read_list, verify};
+pub use check::{Checked, Item, Verdict, folder_of, gather, read_list, save, verify};
 pub use list::{Entry, List, ed2k_link, file_name, named_like_one, pasted, read, write};
 
 use crate::{

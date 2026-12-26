@@ -111,6 +111,11 @@ macro_rules! choices {
             const KIND: $crate::commands::Kind =
                 $crate::commands::Kind::Choice(&[$($text),+]);
         }
+
+        impl $name {
+            /// Each choice with its name.
+            pub const NAMES: &'static [(Self, &'static str)] = &[$((Self::$variant, $text)),+];
+        }
     };
 }
 

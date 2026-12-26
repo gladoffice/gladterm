@@ -68,15 +68,6 @@ choices! {
 }
 
 impl Verdict {
-    const NAMES: [(Self, &str); 6] = [
-        (Self::Same, "same"),
-        (Self::Different, "different"),
-        (Self::Missing, "missing"),
-        (Self::Unreadable, "unreadable"),
-        (Self::Outside, "outside"),
-        (Self::Unlisted, "unlisted"),
-    ];
-
     fn name(self) -> &'static str {
         Self::NAMES.iter().find(|(one, _)| *one == self).unwrap().1
     }
@@ -534,11 +525,13 @@ record! {
 impl Verification {
     pub fn new(files: Vec<VerifiedFile>, unknown_lines: Vec<usize>, all: bool) -> Self {
         let count = |verdict| files.iter().filter(|file| file.verdict == verdict).count();
-        let counts = Verdict::NAMES.map(|(verdict, name)| (name.to_owned(), count(verdict)));
+        let counts = Verdict::NAMES
+            .iter()
+            .map(|&(verdict, name)| (name.to_owned(), count(verdict)));
         let fine = |file: &VerifiedFile| matches!(file.verdict, Verdict::Same | Verdict::Unlisted);
         Self {
             ok: files.iter().all(fine),
-            counts: counts.into(),
+            counts: counts.collect(),
             files,
             unknown_lines,
             all,

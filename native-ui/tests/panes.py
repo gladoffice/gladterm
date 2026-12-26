@@ -24,7 +24,6 @@ from flow import (
     count,
     drag,
     drag_to_new_window,
-    notifications_window,
     pick,
     screen,
     visible_windows,
@@ -982,9 +981,6 @@ class Panes(unittest.TestCase):
             click(260, 26)
             wait("Files in the left dock", src_folder)
             before = self.size(1)
-            # The Notifications window closes with the main one.
-            x("key", "ctrl+shift+m")
-            notifications_window(wid)
             close_window(wid)
             wait("saved", self.saved.is_file)
         # Notifications were a tool named Inbox until 1.0.0-alpha.0.dev.8. Put it

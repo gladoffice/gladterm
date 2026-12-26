@@ -8,14 +8,15 @@ from time import sleep
 from crash import serve, shell, window
 from flow import (
     CLI,
+    clear_all,
     click,
-    click_in,
+    click_notification,
     count,
-    notifications_window,
-    return_to_main,
+    notifications_closed,
+    notifications_panel,
+    open_notifications,
     screen,
     terminal_active,
-    visible_windows,
     wait,
     x,
 )
@@ -46,12 +47,15 @@ def dot():
     return None
 
 
-def inside(child, *area):
-    """These bounds of a window, on the screen."""
-    geometry = x("getwindowgeometry", "--shell", child).splitlines()
-    place = dict(line.split("=") for line in geometry)
-    left, top = int(place["X"]), int(place["Y"])
-    return area[0] + left, area[1] + top, area[2] + left, area[3] + top
+def bell():
+    """Where the bell is while it has a number of one digit."""
+    left, top, right, bottom = wait("number on the bell", dot)
+    assert right - left < 16 and bottom - top < 16, "one digit"
+    return (left + right) // 2 - 10
+
+
+def first_row(panel):
+    return panel, 73, panel + 398, 133
 
 
 def exercise(api):
@@ -152,31 +156,27 @@ def exercise(api):
                 "completed after closing Sessions",
                 lambda: sessions()[2]["state"] == "ready",
             )
-            x("key", "ctrl+shift+m")
-            child = notifications_window(wid)
-            listed = inside(child, 12, 60, 540, 300)
-            wait("completed in Notifications", lambda: count(COMPLETED, listed) > 8)
-            # The dot of an unread row is left of its title and status.
-            dots = inside(child, 12, 60, 33, 300)
-            status = inside(child, 33, 60, 540, 300)
-            assert count(APPROVAL, status) == 0, "the completion replaces the request"
+            panel = open_notifications()
+            row = first_row(panel)
+            wait("completed in the list", lambda: count(COMPLETED, row) > 8)
+            assert count(APPROVAL, row) == 0, "the completion replaces the request"
             sleep(3)
-            assert dot() and count(APPROVAL, dots) > 20, "an open Notifications window reads nothing"
+            assert dot() and notifications_panel(), "an open list reads nothing"
             assert count(APPROVAL, LOGO) == 0
             screen().save("native-ui/target/board-notifications.png")
-            click_in(child, 100, 90)
+            click_notification(panel)
             title(wid, "Session 3")
+            notifications_closed()
             assert sessions()[2]["controlled"]
             assert len(sessions()) == 3
-            wait("read", lambda: not dot() and count(APPROVAL, dots) == 0)
-            assert count(COMPLETED, listed) > 8, "the entry stays"
-            x("windowfocus", "--sync", child, "key", "Home", "Up", "Return")
-            wait("read entries cleared", lambda: count(COMPLETED, listed) == 0)
+            wait("read", lambda: not dot())
+            row = first_row(open_notifications())
+            assert count(COMPLETED, row) == 0, "a read notification is gone"
             x("key", "Escape")
-            return_to_main(wid)
+            notifications_closed()
             assert "submitted" not in text(3)
 
-            # Notifications arrive while neither Sessions nor their window is open. Then the
+            # Notifications arrive while neither Sessions nor their list is open. Then the
             # window looks every five seconds.
             title(wid, "Session 3")
 
@@ -190,7 +190,7 @@ def exercise(api):
             sleep(1)
             assert not dot(), "seen before the tab changed"
 
-            # Behind another tab it stays unread until the user selects it.
+            # Behind another tab it stays in the list until the user selects it.
             event(event="hook", name="Stop")
             wait("dot for a hidden session", dot)
             x("key", "ctrl+alt+3")
@@ -211,35 +211,60 @@ def exercise(api):
                 sleep(6)
             assert count(APPROVAL, LOGO) == 0
             marked = screen()
-            left, top, right, bottom = wait("dot on the Notifications button", dot)
-            assert right - left < 16 and bottom - top < 16, "one digit"
-            button = (left + right) // 2 - 8
-            click(button, 26)
-            child = notifications_window(wid)
-            wait("collected completion", lambda: count(COMPLETED, listed) > 8)
-            assert count(APPROVAL, status) == 0, "one notification per session"
+            button = bell()
+
+            # Hovering shows the list. The way into it does not close it, leaving does.
+            x("mousemove", button, 26)
+            panel = wait("list from hovering", notifications_panel)
+            row = first_row(panel)
+            wait("collected completion", lambda: count(COMPLETED, row) > 8)
+            assert count(APPROVAL, row) == 0, "one notification per session"
+            for y in (34, 40, 42, 44, 58, 71, 100):
+                x("mousemove", button, y, "sleep", 0.1)
+                assert notifications_panel() == panel, "the list stays open"
+            x("sleep", 0.6)
+            assert notifications_panel() == panel and dot(), "still unread"
+            x("mousemove", 200, 600)
+            notifications_closed()
             assert dot(), "still unread"
-            x("key", "Tab", "Return")  # Mark all read.
-            wait("dot gone", lambda: not dot())
+
+            # A click keeps it open. Another one closes it for as long as the
+            # pointer stays.
+            click(button, 26)
+            wait("clicked open", notifications_panel)
+            x("sleep", 0.6)
+            assert notifications_panel() == panel
+            x("mousemove", button, 26, "click", 1, "sleep", 0.6)
+            assert notifications_panel() is None
+            x("mousemove", 200, 600, "sleep", 0.3)
+
+            assert open_notifications() == panel
+            clear_all(panel)
+            wait("no number", lambda: not dot())
+            assert count(COMPLETED, row) == 0 and notifications_panel() == panel
+            x("key", "Escape")
+            notifications_closed()
+            x("mousemove", button, 26, "sleep", 0.6, "key", "Escape")
+            notifications_closed()
+            x("mousemove", 1200, 980, "sleep", 0.3)
             icon = (button - 12, 26, button + 12, 40)
             same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()
             assert same, "the icon stays in place"
 
-            # The button brings the open window to the front and never closes it.
-            click(button, 26)
-            x("sleep", 0.5)
-            assert sorted(visible_windows(wid)) == sorted([wid, child])
-            x("windowfocus", "--sync", child)
-            assert count(COMPLETED, listed) > 8
-
             # The keyboard follows the row to the next notification of the session.
-            x("key", "Down")
             event(event="submitted")
             event(event="tool", phase="PermissionRequest", name="AskUserQuestion")
-            wait("replaced notification", lambda: count(APPROVAL, status) > 8)
-            x("key", "Delete")
-            wait("Delete removes the new row", lambda: count(APPROVAL, status) == 0)
-            print("Session groups, type filters, Watch and attaching from Notifications passed")
+            wait("number of the request", dot)
+            row = first_row(open_notifications())
+            wait("request", lambda: count(APPROVAL, row) > 8)
+            event(event="hook", name="Stop")
+            wait("replaced notification", lambda: count(COMPLETED, row) > 8)
+            x("key", "Return")
+            title(wid, "Session 3")
+            wait("read by the keyboard", lambda: not dot())
+            print(
+                "Session groups, type filters, Watch and attaching from Notifications passed"
+            )
         except Exception:
             screen().save("native-ui/target/board-error.png")
             raise

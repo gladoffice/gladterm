@@ -12,7 +12,8 @@ from cli_notification import DESKTOP, SHOWN, WITHDRAWN, desktop, nothing_shown
 from flow import (
     ROOT,
     capture,
-    notifications_window,
+    notifications_closed,
+    open_notifications,
     return_to_main,
     settings_window,
     wait,
@@ -85,15 +86,13 @@ def exercise(cli):
 
     # Opening it selects the pane and tells the program once.
     cli.text("cli", "activate-pane", "--pane-id", first)
-    x("key", "ctrl+shift+m")
-    child = notifications_window(cli.wid)
+    open_notifications()
     x("sleep", 1)
-    assert not entries()[0]["read"], "an open Notifications window reads nothing"
-    x("key", "Down", "Return")
+    assert len(entries()) == 1, "an open list reads nothing"
+    x("key", "Return")
     wait("pane of the program", lambda: cli.active() == pane)
-    x("windowfocus", "--sync", child, "key", "Escape")
-    return_to_main(cli.wid)
-    assert entries()[0]["read"]
+    notifications_closed()
+    assert entries() == []
     replies("i=1;", "i=1:p=close;")
 
     # A newer one replaces the older one, and the program can take it back.
@@ -101,9 +100,9 @@ def exercise(cli):
     wait("10%", lambda: texts()[0] == ("10%", None))
     send("i=2;20%")
     wait("20%", lambda: texts()[0] == ("20%", None))
-    assert len(texts()) == 2
+    assert len(texts()) == 1
     send("i=2:p=close;")
-    wait("nothing new", lambda: len(texts()) == 1)
+    wait("nothing new", lambda: texts() == [])
 
     # The user empties the list.
     send("i=3:c=1;Bye")
@@ -120,16 +119,15 @@ def exercise(cli):
     wait("a tab in the background", lambda: texts() == [("Now", None)])
 
     # Looking at the terminal is enough to read what its program said.
-    assert not entries()[0]["read"]
     cli.text("cli", "activate-pane", "--pane-id", pane)
-    wait("read in the terminal", lambda: entries()[0]["read"])
+    wait("read in the terminal", lambda: entries() == [])
     cli.text("cli", "activate-pane", "--pane-id", first)
 
-    # Nothing pops up for a muted terminal.
+    # Nothing pops up for a muted terminal, and nothing is listed.
     cli.text("notification", "mute", "--pane", pane)
     send("i=7;Quiet")
-    wait("Quiet", lambda: texts()[0] == ("Quiet", None))
-    assert entries()[0]["read"]
+    x("sleep", 1)
+    assert texts() == []
     cli.text("notification", "unmute", "--pane", pane)
 
     cli.text("notification", "clear")

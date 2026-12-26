@@ -12,7 +12,14 @@ import gi
 from accessibility import accessibility_bus, descendants
 from chat_links import CLI
 from crash import serve, shell, window
-from flow import notifications_window, return_to_main, screen, settings_window, wait, x
+from flow import (
+    open_notifications,
+    return_to_main,
+    screen,
+    settings_window,
+    wait,
+    x,
+)
 from history_search import transcript
 from hosts import local_service
 from workspace import send
@@ -308,7 +315,7 @@ def notifications():
 
     def listed():
         rows = [n for n in nodes() if "  ·  Session" in n.get_name()]
-        kind = re.compile(r"(Unread · )?\d\d:\d\d · Message · [~/].*")
+        kind = re.compile(r"\d\d:\d\d · Message · [~/].*")
         return next((n for n in rows if kind.fullmatch(n.get_description())), None)
 
     def look():
@@ -316,42 +323,34 @@ def notifications():
         return next((n for n in rows if " · " in n.get_description()), None)
 
     wait("terminal", lambda: (node := terminal()) and focused(node))
-    main = x("getwindowfocus")
-    send("printf '\\e]777;notify;Build;ready\\a'")
-    x("key", "ctrl+shift+m")
-    notifications_window(main)
+    send("sleep 1; printf '\\e]777;notify;Build;ready\\a'")
+    # What happens in the visible terminal counts as read.
+    x("key", "ctrl+shift+t")
+    wait("second terminal", lambda: find(Atspi.Role.TERMINAL, "PTY 2"))
+    open_notifications()
     row = wait("notification", listed)
     title = row.get_name()
     assert "Session" in title, title
     sp.check_call([CLI[0], "notification", "show", "Look here"])
-    unread = wait("unread message", look).get_description()
-    assert unread.startswith("Unread · "), unread
+    wait("message", look)
 
     def press(key, name):
         x("key", key)
         wait(f"focus on {name}", lambda: pressed_by_enter() == name)
 
-    # From the top the arrow keys go to the rows, the newest first.
-    press("Down", "Look here")
-    press("End", title)
+    # The shortcut selected the only row there was. Home and End follow the list.
     press("Home", "Look here")
-    x("key", "Up")
-    header = "Mark all read", "Clear read"
-    wait("a button above the rows", lambda: pressed_by_enter() in header)
-    if pressed_by_enter() == "Clear read":
-        press("Up", "Mark all read")
+    press("Down", title)
+    press("Up", "Look here")
+    press("End", title)
+    press("Tab", "Clear all")
     x("key", "Return")
-    wait("read", lambda: not look().get_description().startswith("Unread"))
-    press("Tab", "Clear read")
-    press("Down", "Look here")
-    press("Delete", title)
-    assert look() is None
-    press("Up", "Clear read")
-    x("key", "Return")
-    wait("no notifications", lambda: listed() is None)
+    wait("no notifications", lambda: listed() is None and look() is None)
     x("key", "Escape")
-    return_to_main(main)
-    wait("focus back in the terminal", lambda: focused(terminal()))
+    wait(
+        "focus back in the terminal",
+        lambda: focused(find(Atspi.Role.TERMINAL, "PTY 2")),
+    )
 
 
 def unsaved():

@@ -8,7 +8,7 @@ import classic
 from accessibility import accessibility_bus, descendants
 from cli import APP, HOME, main
 from editor import clipboard
-from flow import notifications_window, screen, wait, x
+from flow import open_notifications, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -156,8 +156,7 @@ def top_bar(wid, answers, sessions, text):
     wait("typing in cat", lambda: text(1).count("after") == 2)
     assert text(1).count("^[") == escapes, "a held Escape reached the terminal"
     # The same goes for one that leaves the list.
-    x("key", "ctrl+shift+m")
-    notifications_window(wid)
+    open_notifications()
     hold("Escape")
     title(wid, "Session 1")
     send("last")

@@ -6,6 +6,7 @@ import signal
 import subprocess as sp
 import unittest
 from contextlib import chdir, contextmanager
+from itertools import groupby
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -105,8 +106,40 @@ def settings_window(wid, name=None):
     return child
 
 
-def notifications_window(wid):
-    return settings_window(wid, "GladTerm · Notifications")
+# The bell in the title bar while the window has one tab without Chat.
+BELL = 368
+
+
+def notifications_panel():
+    """The left edge of the list below the bell, or None while it is closed."""
+    # Nothing but the panel is in this line between its title and the first row.
+    row = screen().crop((0, 71, 940, 72))
+    colors = [row.getpixel((left, 0)) == classic.TOOLBAR for left in range(row.width)]
+    left = 0
+    for same, run in groupby(colors):
+        width = len(list(run))
+        if same and 380 <= width <= 400:
+            return left
+        left += width
+    return None
+
+
+def open_notifications():
+    x("key", "ctrl+shift+m")
+    return wait("list of notifications", notifications_panel)
+
+
+def notifications_closed():
+    wait("no list of notifications", lambda: notifications_panel() is None)
+
+
+def clear_all(panel):
+    click(panel + 360, 58)
+
+
+def click_notification(panel, row=0):
+    """Click a row above which there are only changes of a status."""
+    click(panel + 100, 103 + 64 * row)
 
 
 def click_in(child, xpos, ypos):

@@ -10,8 +10,8 @@ from editor import check_draft, keys
 from flow import (
     at_rest,
     click,
-    notifications_window,
-    return_to_main,
+    notifications_closed,
+    open_notifications,
     screen,
     title,
     wait,
@@ -56,20 +56,19 @@ def exercise(cli):
     keys("ctrl+a", "Delete", "ctrl+z", "ctrl+shift+z", "ctrl+z", "ctrl+s")
     wait("undo, redo and save", lambda: source.read_text() == "one\ntwo")
 
-    # Git and the Notifications window take the keyboard. Escape gives it back.
+    # Git and the list of notifications take the keyboard. Escape gives it back.
     terminal()
     keys("ctrl+shift+g")
     wait("Git opened", lambda: shown("git"))
     x("type", "touch leaked")
     keys("Return", "Escape")
     reaches_shell("after-git")
-    # The shortcut that opened that window closes it as well.
+    # The shortcut that opened the list closes it as well.
     for number, key in enumerate(("Escape", "ctrl+shift+m")):
-        keys("ctrl+shift+m")
-        notifications_window(wid)
+        open_notifications()
         x("type", "touch leaked")
         keys("Return", key)
-        return_to_main(wid)
+        notifications_closed()
         reaches_shell(f"after-notifications-{number}")
     assert not (HOME / "leaked").exists()
 

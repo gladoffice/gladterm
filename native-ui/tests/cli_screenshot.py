@@ -5,7 +5,7 @@ import subprocess as sp
 import sys
 
 from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
-from flow import ROOT, focused, notifications_window, return_to_main, wait, x
+from flow import ROOT, focused, wait, x
 from PIL import Image
 from tools import BUS
 
@@ -114,14 +114,8 @@ def pictures(cli):
     cli.fails(USAGE, "screenshot", "color", window["width"], 0)
     cli.fails(MISSING, "screenshot", "window", "--of", "search")
 
-    # Notifications are a window of their own.
-    cli.fails(MISSING, "screenshot", "window", "--of", "notifications")
-    cli.text("notification", "open")
-    notifications_window(cli.wid)
-    listed = cli.json("screenshot", "window", "--of", "notifications")
-    assert (listed["width"], listed["height"]) != (window["width"], window["height"])
-    x("key", "Escape")
-    return_to_main(cli.wid)
+    # The notifications have no window of their own.
+    cli.fails(USAGE, "screenshot", "window", "--of", "notifications")
 
 
 def background(cli):

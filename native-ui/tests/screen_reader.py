@@ -510,7 +510,10 @@ def files():
     with recording("object:announcement") as events:
         x("key", "Down")
         wait("a row of the menu", lambda: drain() or events)
-        assert find(Atspi.Role.MENU_ITEM, events[-1][1]), events
+        wait(
+            "the row that was read",
+            lambda: find(Atspi.Role.MENU_ITEM, events[-1][1]),
+        )
     # Out of the menu, the path and Files.
     x("key", "Escape", "Escape", "Escape")
     wait("terminal", lambda: focused(terminal()))

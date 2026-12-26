@@ -18,7 +18,7 @@ from flow import capture, click, count, screen, wait, x
 
 RATE = 8000
 # Below the path and above the end of the pane.
-PANE = (604, 140, 936, 850)
+PANE = (586, 140, 936, 850)
 # The same for an Editor on top of Files in the left dock.
 LEFT = (4, 140, 250, 850)
 # Reads as fast as the sound would last and notes the loudness of each part.

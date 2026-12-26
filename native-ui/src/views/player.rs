@@ -342,6 +342,7 @@ impl Views {
             .justify_center()
             .child(
                 div()
+                    .relative()
                     .w_full()
                     .max_w(px(440.))
                     .flex()
@@ -366,7 +367,12 @@ impl Views {
                             .child(div().flex_none().child(times)),
                     )
                     .children(player.error.clone().map(|error| {
+                        // The button stays under the mouse.
                         div()
+                            .absolute()
+                            .top_full()
+                            .left_0()
+                            .right_0()
                             .pt_2()
                             .whitespace_normal()
                             .text_color(rgb(ui.error))

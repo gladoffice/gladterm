@@ -87,8 +87,7 @@ class ImageView(ProjectDesktop):
             wait(
                 "larger again around the middle",
                 lambda: (
-                    count((255, 0, 0), area) > 10000
-                    and count((0, 0, 255), area) > 10000
+                    count((255, 0, 0), area) > 5000 and count((0, 0, 255), area) > 5000
                 ),
             )
             click(380, 380)

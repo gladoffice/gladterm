@@ -251,6 +251,8 @@ class Archives(ProjectDesktop):
     def test_the_buttons_in_editor(self):
         with ZipFile("foo.zip", "w") as archive:
             archive.writestr("a.txt", "one")
+            archive.writestr("folder/", "")
+            archive.writestr("long/" * 40 + "name.rs", "x" * 2000)
         with self.project_window():
             select("foo.zip")
             keys("Return")

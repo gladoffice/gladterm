@@ -1,5 +1,6 @@
 //! Read only the table of contents. Member names are display text, never filesystem paths.
 mod jobs;
+mod table;
 mod work;
 
 pub(super) use jobs::{Extract, Job, named_like_one};
@@ -7,8 +8,9 @@ pub(crate) use work::{Done, Failure, Work, default_name};
 
 use crate::{
     i18n::tr,
-    platform::archive::{self, Kind},
+    platform::archive::{self, Kind, Member},
 };
+use gpui::SharedString;
 use std::{fs::File, io::ErrorKind};
 
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
@@ -19,7 +21,24 @@ const NO_TAR: &str = "Install GNU tar to open tar archives.";
 const NO_SEVEN_ZIP: &str =
     "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.";
 
-pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
+/// The table of contents.
+#[derive(Debug, Default)]
+pub(crate) struct Listing {
+    rows: Vec<Row>,
+    /// What the rows do not say.
+    notice: Option<&'static str>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Row {
+    name: SharedString,
+    /// Where a link leads.
+    target: Option<SharedString>,
+    size: u64,
+    is_dir: bool,
+}
+
+pub(super) fn list(file: &File, mime: &str) -> Result<Listing, String> {
     let failed = || {
         tr(
             "Could not list this archive. It is damaged, or its names are encrypted. Extract it to enter a password.",
@@ -28,7 +47,10 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
     let kind = Kind::of(file, mime).map_err(|_| failed())?;
     let kind = kind.unwrap_or(Kind::Members);
     if kind == Kind::Single {
-        return Ok(vec![tr("One compressed file without a list.").into()]);
+        return Ok(Listing {
+            notice: Some(tr("One compressed file without a list.")),
+            ..Listing::default()
+        });
     }
     let is_tar = kind.needs_tar();
     let bytes = archive::list(file, kind, MAX_OUTPUT).map_err(|error| match error.kind() {
@@ -48,52 +70,68 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
             clipped = true;
             break;
         }
-        let mut row = if is_tar {
-            archive::tar_row(record).map(|(size, name)| row(size, name))
+        let member = if is_tar {
+            archive::tar_row(record)
         } else {
             seven_zip_row(record)
         }
         .ok_or_else(failed)?;
-        if row.len() > WIDTH {
-            row.truncate(row.floor_char_boundary(WIDTH - '…'.len_utf8()));
-            row.push('…');
-            clipped = true;
-        }
-        rows.push(row);
+        let mut shown = |text: &str| {
+            let (text, cut) = shown(text);
+            clipped |= cut;
+            text
+        };
+        rows.push(Row {
+            // Only the root of an absolute path is nothing but a slash.
+            name: shown(match member.name.trim_end_matches('/') {
+                "" => member.name,
+                name => name,
+            }),
+            target: member.target.map(shown),
+            size: member.size,
+            is_dir: member.is_dir,
+        });
     }
-    if clipped {
-        rows.truncate(ROWS - 1);
-        rows.push(tr("Partial listing. Extract the archive to see all names.").into());
-    }
-    if rows.is_empty() {
-        rows.push(tr("This archive is empty.").into());
-    }
-    Ok(rows)
+    let notice = if clipped {
+        Some(tr("Partial listing. Extract the archive to see all names."))
+    } else if rows.is_empty() {
+        Some(tr("This archive is empty."))
+    } else {
+        None
+    };
+    Ok(Listing { rows, notice })
 }
 
-fn row(size: u64, name: &str) -> String {
-    let name = name.replace(
+/// Safe to show, and whether the start is missing. The end has the file name.
+fn shown(text: &str) -> (SharedString, bool) {
+    let mut text = text.replace(
         |c: char| c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'),
         "�",
     );
-    format!("{size:>12} B  {name}")
+    let cut = text.len() > WIDTH;
+    if cut {
+        let start = text.ceil_char_boundary(text.len() - WIDTH + '…'.len_utf8());
+        text.replace_range(..start, "…");
+    }
+    (text.into(), cut)
 }
 
-fn seven_zip_row(record: &str) -> Option<String> {
+fn seven_zip_row(record: &str) -> Option<Member<'_>> {
     let mut lines = record.lines();
     let name = lines.next()?.strip_prefix("Path = ")?;
     let size = lines
         .find_map(|line| line.strip_prefix("Size = "))?
         .parse()
         .ok()?;
-    let mut text = row(size, name);
-    if record
+    let is_dir = record
         .lines()
-        .any(|line| line == "Folder = +" || line.starts_with("Attributes = D"))
-    {
-        text.push('/');
-    }
-    Some(text)
+        .any(|line| line == "Folder = +" || line.starts_with("Attributes = D"));
+    Some(Member {
+        name,
+        target: None,
+        size,
+        is_dir,
+    })
 }
 
 #[cfg(test)]
@@ -117,13 +155,16 @@ mod tests {
                         .unwrap();
                     zip.write_all(text.as_bytes()).unwrap();
                 }
+                zip.add_directory("made/folder", zip::write::SimpleFileOptions::default())
+                    .unwrap();
                 zip.finish().unwrap();
             } else {
                 for (name, text) in members {
                     fs::write(root.join(name), text).unwrap();
                 }
-                fs::create_dir(root.join("made")).unwrap();
-                let names = members.map(|(name, _)| name.into());
+                fs::create_dir_all(root.join("made/folder")).unwrap();
+                let mut names = members.map(|(name, _)| name.into()).to_vec();
+                names.push("made/folder".into());
                 let (output, canceled) = (Path::new("made/new"), AtomicBool::new(false));
                 let format = archive::Format::TarGz;
                 archive::compress(root, &names, output, format, None, &canceled).unwrap();
@@ -135,8 +176,9 @@ mod tests {
             }
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(Kind::supports(mime));
-            let mut rows = list(&File::open(&path).unwrap(), mime).unwrap();
-            rows.sort();
+            let Listing { mut rows, notice } = list(&File::open(&path).unwrap(), mime).unwrap();
+            assert_eq!(notice, None);
+            rows.sort_by(|a, b| b.name.cmp(&a.name));
             // The tar of macOS escapes a part of the character itself.
             let by_tar = !zip && Kind::Tar.needs_tar();
             let mark = if by_tar && cfg!(target_os = "macos") {
@@ -148,11 +190,27 @@ mod tests {
             assert_eq!(
                 rows,
                 [
-                    format!("           5 B  {shown}"),
-                    "           9 B  second".into()
+                    (&*shown, 5, false),
+                    ("second", 9, false),
+                    ("made/folder", 0, true)
                 ]
+                .map(|(name, size, is_dir)| Row {
+                    name: name.to_owned().into(),
+                    target: None,
+                    size,
+                    is_dir,
+                })
             );
             assert_eq!(fs::read_dir(root).unwrap().count(), 1);
         }
+    }
+
+    #[test]
+    fn a_long_path_keeps_its_file_name() {
+        let path = format!("{}/name.txt", "项目".repeat(WIDTH));
+        let (text, cut) = shown(&path);
+        assert!(cut && text.len() <= WIDTH);
+        assert!(text.starts_with("…") && text.ends_with("/name.txt"));
+        assert_eq!(shown("a\nb"), ("a�b".into(), false));
     }
 }

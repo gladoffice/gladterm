@@ -35,8 +35,49 @@ pub(super) struct Space {
 
 pub(super) const TILE_GAP: f32 = 4.;
 
-fn row_height(cx: &gpui::App) -> Pixels {
+pub(super) fn row_height(cx: &gpui::App) -> Pixels {
     pane_text(cx).max(px(17.)) + px(4.)
+}
+
+/// The frame around the column titles.
+pub(super) fn title_bar(ui: UiColors, cx: &gpui::App) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .overflow_hidden()
+        .h(row_height(cx) + px(4.))
+        .bg(rgb(ui.panel))
+        .border_b_1()
+        .border_color(rgb(ui.border))
+}
+
+pub(super) fn title(column: Column, ui: UiColors) -> Stateful<Div> {
+    let label = tr(column.title());
+    div()
+        .id(("column", column as usize))
+        .role(gpui::Role::ColumnHeader)
+        .aria_label(label)
+        .relative()
+        .h_full()
+        .flex()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .when(column.right(), |d| d.justify_end())
+        .border_r_1()
+        .border_color(rgb(ui.border))
+        .child(div().min_w_0().truncate().child(label))
+}
+
+/// What a row has in a column after the name.
+pub(super) fn value(column: Column, width: u16, text: String) -> Div {
+    div()
+        .w(px(width.into()))
+        .flex_none()
+        .px_2()
+        .truncate()
+        .when(column.right(), |d| d.text_right())
+        .child(text)
 }
 
 /// The lines that a page key moves by in a list of `lines`.
@@ -279,15 +320,7 @@ impl Views {
         let mut row = self.tree_row(index, Some(self.name_width()), ui, cx);
         for (column, width) in self.look.columns.clone() {
             let text = self.cell(&entry, column, cx);
-            row = row.child(
-                div()
-                    .w(px(width.into()))
-                    .flex_none()
-                    .px_2()
-                    .truncate()
-                    .when(column.right(), |d| d.text_right())
-                    .child(text),
-            );
+            row = row.child(value(column, width, text));
         }
         // The list is wider than its columns while it is scrolled sideways.
         row.w(self.table_width())
@@ -638,14 +671,7 @@ impl Views {
         for &(column, width) in &self.look.columns {
             titles = titles.child(self.title(column, width.into(), ui, cx));
         }
-        div()
-            .relative()
-            .flex_none()
-            .overflow_hidden()
-            .h(row_height(cx) + px(4.))
-            .bg(rgb(ui.panel))
-            .border_b_1()
-            .border_color(rgb(ui.border))
+        title_bar(ui, cx)
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
@@ -679,21 +705,9 @@ impl Views {
         } else {
             crate::icon!(own "sort-up", 9.)
         };
-        div()
-            .id(("column", column as usize))
-            .role(gpui::Role::ColumnHeader)
-            .aria_label(label)
-            .relative()
+        title(column, ui)
             .w(px(width))
-            .h_full()
             .flex_none()
-            .flex()
-            .items_center()
-            .gap_1()
-            .px_2()
-            .when(column.right(), |d| d.justify_end())
-            .border_r_1()
-            .border_color(rgb(ui.border))
             .cursor_pointer()
             .hover(move |s| s.bg(rgb(ui.hover)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -707,7 +721,6 @@ impl Views {
             .on_drop(cx.listener(move |v, moved: &Moved, _, cx| {
                 v.change_look(|look| look.move_before(moved.0, column), cx);
             }))
-            .child(div().min_w_0().truncate().child(label))
             .when(sorted, |d| d.child(arrow))
             .child(
                 div()

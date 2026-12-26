@@ -19,8 +19,8 @@ pub(crate) enum Inspection {
         total: usize,
         mime: &'static str,
     },
-    /// The names, or why they are missing.
-    Archive(Result<Vec<String>, String>),
+    /// The members, or why they are missing.
+    Archive(Result<archive::Listing, String>),
     Sound(Sound),
     /// With its first picture.
     Video(Video, Picture),
@@ -93,55 +93,7 @@ impl Inspection {
             Self::Sound(sound) => views.player(sound, ui, cx),
             Self::Video(video, first) => views.video(video, first, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
-            Self::Archive(list) => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(views.extract_buttons(ui, cx))
-                .children(views.notice.as_ref().map(|text| note(ui, text)))
-                .child(match list {
-                    Err(message) => note(ui, message).into_any_element(),
-                    Ok(entries) => uniform_list(
-                        "archive-entries",
-                        entries.len(),
-                        cx.processor(move |views, range: std::ops::Range<usize>, _, _| {
-                            let Some(Load::Ready(page)) = views.page.as_ref() else {
-                                return Vec::new();
-                            };
-                            let Some(Self::Archive(Ok(entries))) = page.inspection() else {
-                                return Vec::new();
-                            };
-                            range
-                                .map(|i| {
-                                    let row = entries[i].clone();
-                                    div()
-                                        .id(("entry", i))
-                                        .role(gpui::Role::ListItem)
-                                        .aria_label(row.clone())
-                                        .px_2()
-                                        .py_1()
-                                        .truncate()
-                                        .cursor_pointer()
-                                        .tooltip(tip(row.clone()))
-                                        .hover(move |s| s.bg(rgb(ui.hover)))
-                                        .child(row.clone())
-                                        .on_click(move |_, _, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                                row.clone(),
-                                            ))
-                                        })
-                                })
-                                .collect()
-                        }),
-                    )
-                    .track_scroll(&viewport.archive)
-                    .flex_1()
-                    .min_h_0()
-                    .into_any_element(),
-                })
-                .children(crate::scrollbar::vertical(&viewport.archive, cx))
-                .into_any_element(),
+            Self::Archive(listing) => views.archive_table(listing, ui, cx).into_any_element(),
             Self::Media {
                 image,
                 page,

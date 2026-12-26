@@ -26,6 +26,26 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Files follows the active terminal
+
+| | |
+|---|---|
+| Code read | What a new Files pane follows, and which requests keep it in a folder: `43173494`, `171c13f4` and `97cfd08d` |
+| Models | Claude Opus 5.6, three times, which had written none of it |
+| Not reviewed | Layout during a slow first connection, macOS and Windows |
+| Findings | No P0, 2 P1, 7 P2. A new pane left the project chosen in Git. It could also go to the folder of the terminal while a file or a dropped folder was still opening. A hidden or moved pane forgot its terminal |
+| Outcome | P1 and P2 fixed and read again. Known limits: a lost connection to a followed session is not reported, and **New pane** without a terminal starts at `/` even after a choice in Git |
+
+### 2026-12-26 · Dragging files out of Files
+
+| | |
+|---|---|
+| Code read | Files offered to other programs on X11, Wayland and Windows, with the changes to the vendored GPUI crates: the commits from `41f955f1` to `68e18b95` |
+| Models | Claude Opus 5.6, twice, which had written none of it |
+| Not reviewed | `NOTICE.md`, the sources of compositors, GTK, Qt and Chromium, and the later one-line fix `1431b448` |
+| Findings | Six in the first pass, about the order of Wayland events, blocking writes, the time of the X11 selection, links to remote folders and tests that could not fail. The second pass found one P3, a possible short pause with thousands of files |
+| Outcome | All six fixed. `file_drag_out.py` passes on X11. Not yet tried by hand on Wayland, Windows and macOS |
+
 ### 2026-12-26 · Warnings for agent options, ACP mark and keyboard in moved Chat tabs
 
 | | |

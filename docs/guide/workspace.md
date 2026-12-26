@@ -207,7 +207,7 @@ The size of a folder is its number of direct entries, for example **12 items**. 
   - Images: size, orientation, colors and color profile, and from the Exif data of a photo the date, camera, lens, exposure, flash, software, artist, copyright, description and GPS position. GladTerm never looks up the position.
   - Audio and video: tags, duration, size of the picture, container, codecs, sample rate, channels and the languages of subtitles. Most of it needs FFmpeg.
   - PDF documents: title, author, subject, keywords, programs, dates, pages and version. This needs Poppler.
-  - Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` and their templates): title, author, last editor, subject, keywords, description, program, dates and the number of pages, words, sheets or slides, as far as the program saved them. The old `.doc`, `.xls` and `.ppt` files have no such section.
+  - Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` and their templates): title, author, last editor, subject, keywords, description, program, dates and the number of pages, words, sheets or slides, as far as the program saved them. Documents above 128 MB, and the old `.doc`, `.xls` and `.ppt` files have no such section.
   - Texts: encoding, line endings, lines, words and characters. Above 4 MB, only the encoding.
   - Archives: format, number of files and folders, unpacked size, compression and whether they are encrypted. Listing stops after 5 seconds, so a large compressed tar may show only its format.
   - Fonts: family, style, version, designer, copyright, license, weight, axes of a variable font, number of glyphs, and whether it is monospaced or colored. WOFF and WOFF2 files have no such section yet.

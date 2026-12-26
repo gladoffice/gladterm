@@ -46,6 +46,8 @@ def photo_properties(cli):
     rows = cli.json("file", "properties", path, "--checksum")["properties"]
     found = [p["value"] for p in rows if p["column"] == "sha_256"]
     assert found == [sha256(path.read_bytes()).hexdigest()], rows
+    error = cli.fails(FAILED, "file", "properties", ROOT, "--checksum")
+    assert "Only regular files" in error, error
     path.unlink()
 
     path = ROOT / "plan.docx"

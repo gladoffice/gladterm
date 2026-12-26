@@ -53,6 +53,7 @@ impl Rows {
             section: self.section,
             title,
             text,
+            path: None,
         }));
     }
 
@@ -230,7 +231,7 @@ fn codec(about: &str) -> Option<String> {
     let plain = |part: &str| {
         let part = part.trim_end_matches(')');
         part.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
     };
     for part in parts.filter(|part| !part.contains(" / 0x") && !plain(part)) {
         text.push_str(" (");
@@ -653,6 +654,8 @@ At least one output file must be specified
                 "AV1 (Main)",
             ),
             ("dts (dca) (DTS-HD MA), 48000 Hz", "DTS (DTS-HD MA)"),
+            ("vp9 (libvpx-vp9) (Profile 0), yuv420p", "VP9 (Profile 0)"),
+            ("av1 (libaom-av1), yuv420p", "AV1"),
         ] {
             assert_eq!(codec(about).as_deref(), Some(name));
         }

@@ -194,8 +194,9 @@ class Desktop(unittest.TestCase):
         cls.bin = cls.home / "Glad Term 终端"
         cls.bin.mkdir()
         for folder in PROGRAMS:
-            for file in folder.glob("glad*.exe"):
-                shutil.copy(file, cls.bin)
+            for pattern in ("glad*.exe", "7z.exe", "7z.dll"):
+                for file in folder.glob(pattern):
+                    shutil.copy(file, cls.bin)
         cls.program = cls.bin / "gladterm.exe"
         cls.work = cls.home / "工作 folder"
         cls.work.mkdir()
@@ -479,6 +480,21 @@ class Desktop(unittest.TestCase):
             check=True,
         ).stdout
         self.assertIn("old 文件", found)
+
+    def test_the_7_zip_beside_the_programs_makes_and_reads_archives(self):
+        self.assertTrue((self.bin / "7z.dll").is_file())
+        folder = self.work / "归档"
+        folder.mkdir()
+        for name in ("one.txt", "二.txt"):
+            (folder / name).write_text(name, encoding="utf-8")
+        made = self.cli("file", "compress", folder, "--name", "all")["paths"]
+        self.assertEqual(made, [str(self.work / "all.zip")])
+        (out,) = self.cli("file", "extract", made[0])["paths"]
+        for name in ("one.txt", "二.txt"):
+            text = (Path(out) / "归档" / name).read_text(encoding="utf-8")
+            self.assertEqual(text, name)
+        self.cli("file", "open", made[0])
+        self.picture("archive")
 
     def test_the_editor_and_git_show_the_project(self):
         path = self.work / "声音.md"

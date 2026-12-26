@@ -62,6 +62,10 @@ CONTROL
 deb=gladterm-$version-linux-$debarch.deb
 dpkg-deb --build --root-owner-group -Zxz -z4 "$pkg" "$out/$deb"
 
+# 7-Zip has the licenses after the first one. SPDX knows no name for the last.
+licenses=(Apache-2.0 LGPL-2.1-or-later BSD-3-Clause BSD-2-Clause LicenseRef-UnRAR)
+license=$(printf ' AND %s' "${licenses[@]}")
+
 # Preserve the tested Rust executables byte for byte in every package.
 cat > gladterm.spec <<SPEC
 %global __os_install_post %{nil}
@@ -70,7 +74,7 @@ Name: gladterm
 Version: $revision
 Release: 1
 Summary: GPU-accelerated terminal with persistent sessions
-License: Apache-2.0
+License: ${license# AND }
 URL: https://github.com/gladoffice/gladterm
 Packager: Tom Chen & GladTerm contributors <packages@gladterm.com>
 Requires: libvulkan.so.1()(64bit), libfontconfig.so.1()(64bit), libwayland-client.so.0()(64bit)
@@ -104,7 +108,7 @@ pkgrel=1
 pkgdesc='GPU-accelerated terminal with persistent sessions'
 url='https://gladterm.com'
 arch=('$arch')
-license=('Apache-2.0')
+license=(${licenses[*]})
 depends=(bash glibc gcc-libs libxcb libxkbcommon libxkbcommon-x11 fontconfig vulkan-icd-loader wayland)
 options=(!strip !debug)
 package() {

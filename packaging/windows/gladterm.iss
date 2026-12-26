@@ -65,6 +65,8 @@ Name: "folder"; Description: "{cm:FolderTask}"; Flags: unchecked
 [InstallDelete]
 ; Programs that earlier updates moved aside. Those still running stay.
 Type: files; Name: "{app}\gladterm*.exe.old-*"
+Type: files; Name: "{app}\7z.exe.old-*"
+Type: files; Name: "{app}\7z.dll.old-*"
 
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
@@ -101,6 +103,8 @@ Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"
 
 [UninstallDelete]
 Type: files; Name: "{app}\gladterm*.exe.old-*"
+Type: files; Name: "{app}\7z.exe.old-*"
+Type: files; Name: "{app}\7z.dll.old-*"
 ; Setup leaves a folder that existed before the installation.
 Type: dirifempty; Name: "{app}"
 

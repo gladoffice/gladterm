@@ -391,6 +391,7 @@ Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editin
 
 | Tool | How to use it |
 |---|---|
+| Move picture | The first tool when you start. Drag to move an enlarged picture. |
 | Select | Click an object to select it, drag it to move it or drag a handle to resize it. **Delete** removes it. Double-click text to edit it. |
 | Brush, Rectangle, Ellipse | Drag on the picture. A new rectangle or ellipse stays selected. |
 | Text | Click where the text starts and type on the picture, with an input method if you use one. Click existing text to continue it there. The mouse, the arrow keys and the usual shortcuts select, copy and paste as in other text fields. **Enter** starts a new line. **Esc** or a click beside the text finishes. |
@@ -398,7 +399,7 @@ Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editin
 | Resize | Enter a width or height in pixels and press **Enter**. The link button keeps the proportions. |
 | Rotate | Turn the picture and everything on it left or right by 90 degrees. |
 
-The colors and the **−** and **+** buttons apply to the selected object and to the next one you draw. The last color button opens a color picker. For text, the button with the font name opens a list of all installed fonts, with the fonts of GladTerm first. Type a part of a name to find one, then press **Enter** or click it. Zooming and scrolling work as in the preview. **Esc** first leaves the current text, crop or selection, then returns to **Select**.
+The colors and the **−** and **+** buttons apply to the selected object and to the next one you draw. The last color button opens a color picker. For text, the button with the font name opens a list of all installed fonts, with the fonts of GladTerm first. Type a part of a name to find one, then press **Enter** or click it. Zooming and scrolling work as in the preview. **Esc** first leaves the current text, crop or selection, then returns to **Move picture**.
 
 **Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes. Drawn objects stay editable until you save. Saving with **Ctrl+S** or **Save** makes them part of the picture and closes the tools. If a crop or resize is still open, apply or cancel it before saving. **Discard**, unsaved changes when closing and changes by other programs work as for [text files](#edit-a-local-file). **Save as…** in the Editor menu writes a copy, never replaces a file and leaves the original unchanged. The extension you type selects the format.
 

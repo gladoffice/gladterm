@@ -8,6 +8,7 @@ use super::{
     fonts::FontMenu,
     frame,
     glyphs::Written,
+    hand,
     render::{Snapshot, Tiles, Typefaces},
     within_limits,
 };
@@ -47,6 +48,8 @@ const REACH: f32 = 7.;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tool {
+    /// Moves the view, not the objects.
+    Hand,
     Select,
     Brush,
     Rectangle,
@@ -208,7 +211,7 @@ impl ImageEditor {
             changing: None,
             tiles: Tiles::default(),
             place: Rc::default(),
-            tool: Tool::Select,
+            tool: Tool::Hand,
             color: Color(INKS[0].1),
             // Readable when the whole picture fits in the pane.
             line: (longest / 320.).round().clamp(3., 24.),
@@ -647,10 +650,10 @@ impl ImageEditor {
         } else if self.panel.take().is_some() {
             w.focus(&self.focus, cx);
         } else if self.selection.take().is_none() {
-            if self.tool == Tool::Select {
+            if self.tool == Tool::Hand {
                 return false;
             }
-            self.tool = Tool::Select;
+            self.tool = Tool::Hand;
         }
         cx.notify();
         true
@@ -745,6 +748,9 @@ impl ImageEditor {
             return;
         }
         self.panel = None;
+        if self.tool == Tool::Hand {
+            return;
+        }
         let selected =
             (self.selection).and_then(|i| Some((i, self.history.now().objects.get(i)?.clone())));
         if let Some((i, object)) = selected {
@@ -763,6 +769,7 @@ impl ImageEditor {
             }
         }
         match self.tool {
+            Tool::Hand => {}
             Tool::Select => {
                 self.selection = self.hit(at, slop);
                 if let Some(i) = self.selection {
@@ -902,6 +909,7 @@ impl ImageEditor {
         let field = self.typing.as_ref().map(|typing| typing.field.clone());
         let (image, picture, place) = (self.image.clone(), self.shown.size, self.place.clone());
         let cursor = match (crop, self.tool) {
+            (None, Tool::Hand) => CursorStyle::OpenHand,
             (None, Tool::Select) => CursorStyle::Arrow,
             (None, Tool::Text) => CursorStyle::IBeam,
             _ => CursorStyle::Crosshair,
@@ -1056,7 +1064,13 @@ impl ImageEditor {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(3.))
+            // All tools fit in one row of a pane with its first width.
+            .gap(px(1.))
+            .child(choice(
+                "Move picture",
+                crate::icon!("hand", 16.),
+                Tool::Hand,
+            ))
             .child(choice(
                 "Select",
                 crate::icon!("mouse-pointer-2", 16.),
@@ -1468,12 +1482,19 @@ impl Render for ImageEditor {
             .on_click(move |_, w, cx| {
                 let _ = views.update(cx, |views, cx| views.leave_picture(w, cx));
             });
+        let cropping = matches!(self.panel, Some(Panel::Crop(_)));
         let frame = frame(
             &self.viewport,
             |editor: &mut Self| &mut editor.viewport,
             size.map(|side| side as f32),
             format!("{} × {}", size.width, size.height),
-            self.picture(objects, open, ui, cx),
+            div()
+                .absolute()
+                .size_full()
+                .child(self.picture(objects, open, ui, cx))
+                .children(
+                    (self.tool == Tool::Hand && !cropping).then(|| hand(&self.viewport.scroll)),
+                ),
             leave,
             cx,
         );

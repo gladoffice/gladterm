@@ -201,7 +201,7 @@ fn centered(offset: f32, pane: f32, side: f32, old: f32, new: f32) -> f32 {
     pane / 2. - start(new) - middle * new
 }
 
-/// Covers the image view, where the hand moves a picture larger than its pane.
+/// Covers the area of a picture, so that the mouse moves one that is larger.
 #[track_caller]
 fn hand(scroll: &ScrollHandle) -> impl IntoElement {
     let caller = gpui::ElementId::CodeLocation(*std::panic::Location::caller());

@@ -122,7 +122,7 @@ cargo build --release --locked
 
 将窗格标题或终端底栏PTY编号左侧的六点手柄拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。将工具页签拖到固定栏内窗格的边缘，可在栏内左右或上下分屏。例如，[将文件和编辑器并排固定](docs/guide/workspace.md#split-a-pinned-dock)后，切换终端标签页时仍能看到两者。要与终端或对话叠放，请先点图钉取消固定。同一窗口内可以打开同一工具的多个实例。快捷键会切换到最近使用的实例，未打开时则在固定栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 
-拖动右侧滚动条即可浏览长输出。在**设置→外观→垂直滚动条**中可以将其隐藏。
+拖动右侧滚动条即可浏览长输出。在**设置→外观→滚动条**中可以将其隐藏。
 
 可在文件的文件夹菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 

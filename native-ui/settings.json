@@ -267,7 +267,7 @@
       "type": "icons", "value": "file_icons", "keywords": "material catppuccin symbols seti vscode vsix folder tree import export 文件 图标 主题 导入 导出"
     },
     "scrollbars": {
-      "title": "Vertical scrollbars", "description": "Show scrollbars when content overflows.",
+      "title": "Scrollbars", "description": "Show scrollbars when content overflows.",
       "type": "toggle", "value": "vertical_scrollbars", "keywords": "scrollbar scroll bar hide 滚动条"
     },
     "font": {

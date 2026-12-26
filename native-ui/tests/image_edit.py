@@ -20,7 +20,8 @@ RED = (255, 59, 48)
 PANE = (582, 215, 938, 825)
 
 PENCIL = (776, 842)
-RECTANGLE, TEXT, CROP, TURN_RIGHT = ((x, 151) for x in (654, 708, 739, 820))
+SELECT = (625, 151)
+RECTANGLE, TEXT, CROP, TURN_RIGHT = ((x, 151) for x in (675, 725, 752, 827))
 
 FONT = (780, 185)
 ZOOM_IN = (832, 842)
@@ -300,6 +301,27 @@ class ImageEdit(ProjectDesktop):
             click(*FONT)
             wait("menu closed", lambda: screen().getpixel(menu) == closed)
             keys("ctrl+z")
+            click(380, 380)
+
+    def test_the_first_tool_moves_an_enlarged_picture(self):
+        with self.project_window():
+            open_row(58, 1)
+            self.edit()
+            for _ in range(5):
+                click(*ZOOM_IN)
+            wait("mark outside of the pane", lambda: count(MARK, PANE) == 0)
+            for _ in range(2):
+                drag(880, 500, 640, 500)
+            wait("mark moved into the pane", lambda: count(MARK, PANE) > 1000)
+            capture_view("image-edit-hand")
+            at_rest(PANE)
+            before = bounds()
+            click(*SELECT)
+            drag(640, 500, 880, 500)
+            at_rest(PANE)
+            self.assertEqual(bounds(), before, "only the hand moves the picture")
+            click(924, 69)  # Close the Editor, which has no unsaved changes.
+            wait("closed", lambda: not bounds())
             click(380, 380)
 
     def test_compose_a_letter_on_the_picture(self):

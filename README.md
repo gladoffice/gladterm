@@ -122,7 +122,7 @@ Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quot
 
 Drag a pane header or the six-dot grip to the left of a terminal’s PTY number onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). In a pinned dock, drag a tool tab to an edge to split the dock horizontally or vertically. For example, [keep Files and Editor side by side](docs/guide/workspace.md#split-a-pinned-dock) across terminal tabs. Use the pin to unpin a tool stack before combining it with Terminal or Chat. You can open several instances of a tool in one window. Its shortcut focuses the one you used last or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
-Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Vertical scrollbars**.
+Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Scrollbars**.
 
 Open an [SSHFS or SFTP mount](docs/guide/remote.md#open-a-mounted-remote-folder) from the folder menu in Files. **Ctrl+Alt+F** searches the selected tree. To edit repeated text in a file, use [**Ctrl+D** or **Alt+click**](docs/guide/editing.md#multiple-selections-in-the-file-editor).
 

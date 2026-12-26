@@ -56,7 +56,7 @@
     },
     "vertical_scrollbars": {
       "type": "boolean",
-      "title": "Vertical scrollbars",
+      "title": "Scrollbars",
       "description": "Show scrollbars when content overflows.",
       "default": true
     },

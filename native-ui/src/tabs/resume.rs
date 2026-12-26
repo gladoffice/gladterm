@@ -1304,7 +1304,7 @@ mod tests {
             (argv[5..].join(" "), known)
         };
         let usual = || ("acp --process-per-session".to_owned(), true);
-        let own = |known| ("--acp --yolo".to_owned(), known);
+        let own = |known| ("--acp --dangerously-skip-permissions".to_owned(), known);
         assert_eq!(
             resume("agy", "acp -x", "acp:agy", false),
             ("acp -x".into(), true)
@@ -1312,15 +1312,47 @@ mod tests {
         // `gladterm run agy --acp`, or a file of an earlier version.
         assert_eq!(resume("agy", "acp -x", "", false), usual());
         // Settings skip questions only since the conversation started.
-        assert_eq!(resume("agy", "--acp --yolo", "acp:agy", false), usual());
-        assert_eq!(resume("agy", "--acp --yolo", "acp:agy", true), own(true));
-        // Nobody knows the original arguments of an agent of the user.
-        assert_eq!(resume("mine", "--acp --yolo", "", false), own(false));
         assert_eq!(
-            resume("mine", "--acp --yolo", "acp:mine", false),
+            resume(
+                "agy",
+                "--acp --dangerously-skip-permissions",
+                "acp:agy",
+                false
+            ),
+            usual()
+        );
+        assert_eq!(
+            resume(
+                "agy",
+                "--acp --dangerously-skip-permissions",
+                "acp:agy",
+                true
+            ),
+            own(true)
+        );
+        // Nobody knows the original arguments of an agent of the user.
+        assert_eq!(
+            resume("mine", "--acp --dangerously-skip-permissions", "", false),
             own(false)
         );
-        assert_eq!(resume("mine", "--acp --yolo", "acp:mine", true), own(true));
+        assert_eq!(
+            resume(
+                "mine",
+                "--acp --dangerously-skip-permissions",
+                "acp:mine",
+                false
+            ),
+            own(false)
+        );
+        assert_eq!(
+            resume(
+                "mine",
+                "--acp --dangerously-skip-permissions",
+                "acp:mine",
+                true
+            ),
+            own(true)
+        );
     }
 
     #[test]

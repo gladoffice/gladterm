@@ -49,7 +49,7 @@ class Window(Gtk.Window):
         root = Path(__file__).resolve().parents[1]
         logo = root / "gladterm.svg"
         if not logo.is_file():
-            logo = root / "assets/gladterm.svg"
+            logo = root / "packaging/linux/gladterm.svg"
         image = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(logo), 22, 22, True)
         bar.add(Gtk.Image.new_from_pixbuf(image))
         bar.add(Gtk.Label(label="GladTerm", name="brand"))

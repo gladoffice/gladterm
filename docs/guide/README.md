@@ -34,10 +34,10 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). On a Mac, follow [GladTerm on macOS](../macos.md) to install the early preview. For Windows 11, there is a new preview with an unsigned installer. See [GladTerm on Windows](../windows.md).
 
-To build GladTerm, use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
+To build GladTerm, use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, make, pkg-config, Python 3 with pip and, on x64, nasm for [the small FFmpeg](../../native-ui/README.md#build-and-run). The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
 
 ```bash
-sudo apt install build-essential pkg-config python3 pipx libxkbcommon-dev libxkbcommon-x11-dev \
+sudo apt install build-essential nasm pkg-config python3 python3-pip pipx libxkbcommon-dev libxkbcommon-x11-dev \
   libwayland-dev libfontconfig1-dev libfreetype-dev fonts-dejavu-core \
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
 ```

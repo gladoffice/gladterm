@@ -42,7 +42,7 @@ On Windows, build with `cargo build --release --locked` here and in the root, an
 
 ## Build and run
 
-Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, pkg-config, Python 3, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
+Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, make, pkg-config, Python 3 with pip, nasm on x64, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
 
 ```bash
 rustup toolchain install
@@ -51,7 +51,11 @@ cargo build --release --locked
 ./gladterm
 ```
 
-The desktop build script also downloads the official [7-Zip](../scripts/fetch_7zip.py) once, checks it and puts it beside the desktop program for [archives](../docs/guide/workspace.md#extract-and-compress-archives). A plain `cargo build` uses `7zz` or `7z` from your `PATH`. Use a recent version, because older ones lack options that GladTerm passes. The first command installs the Rust version named in `rust-toolchain.toml` if needed. The desktop build script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
+The desktop build script also downloads the official [7-Zip](../scripts/fetch_7zip.py) once, checks it and puts it beside the desktop program for [archives](../docs/guide/workspace.md#extract-and-compress-archives). A plain `cargo build` uses `7zz` or `7z` from your `PATH`. Use a recent version, because older ones lack options that GladTerm passes.
+
+It also [builds a small FFmpeg](../scripts/build_ffmpeg.py) for [videos](../docs/guide/workspace.md#play-a-video) and puts it there too. This needs make, pip and, on x64, nasm. The first time it downloads the source and a compiler and takes one to five minutes. Later builds reuse the result in `target/ffmpeg`. A plain `cargo build` uses the `ffmpeg` from your `PATH`. To add the small one, run `python3 scripts/build_ffmpeg.py`.
+
+The first command installs the Rust version named in `rust-toolchain.toml` if needed. The desktop build script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
 
 Install `libxkbcommon-x11-dev` for the X11 linker name. The original Ubuntu x86_64 test machine had only `libxkbcommon-x11.so.0`. If that exact file exists, you can create a checkout-local linker name for this build. The build script adds the directory to `LIBRARY_PATH` when it finds the link.
 

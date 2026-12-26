@@ -321,7 +321,7 @@ Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor,
 
 Without a file, Editor is an empty document that you can type in right away. **Save** asks for a path and never replaces an existing file. Once it contains text, closing it asks whether to save, as with any edited file.
 
-Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures, **Hex** or **Player** for [sound files](#play-a-sound-file) and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
+Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures, **Hex** or **Player** for [sound files](#play-a-sound-file) and [videos](#play-a-video) and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
 
 Click a document tab to return to it. Middle-click a tab or press **Ctrl+F4** in Editor to close a document. **Ctrl+Shift+F4** reopens the last closed file from disk. Press **Ctrl+S** or click **Save** to write the current document. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.
 
@@ -436,12 +436,12 @@ The colors and the **−** and **+** buttons apply to the selected object and to
 
 #### Preview other formats
 
-GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip but does not install the other programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
+GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip and a small FFmpeg but does not install the other programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
 
 | Format | Local tool | What you can do |
 |---|---|---|
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
-| Video | FFmpeg with seekable `fd` input | Check the first frame of a supported movie. |
+| Video | FFmpeg, included | [Play it](#play-a-video). |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
 | ZIP, 7z, RAR | 7-Zip, included | Read sizes and names. Click a row to copy it. [Extract](#extract-and-compress-archives) with the buttons above the list. |
 | One file compressed with gzip, bzip2, xz or zstd | 7-Zip, included | Extract it with the same buttons. |
@@ -458,6 +458,18 @@ Nothing plays until you ask for it. One sound plays at a time. It goes on while 
 `gladterm editor play --at 30` plays the sound file in Editor from second 30, and `gladterm editor pause` pauses it. Both take the path of an open file, and `gladterm editor show` prints the position and the length.
 
 On Linux, the sound goes through `pw-play`, `paplay` or `aplay`, whichever works first. macOS and Windows need no other program.
+
+#### Play a video
+
+A video opens in **Player** with its first picture. The button, the slider and the keys work as for [sounds](#play-a-sound-file), and a click on the picture also plays or pauses. The buttons at the right zoom as in **Image**, and you can drag an enlarged picture with the mouse.
+
+Nothing plays by itself. Playing another sound or video pauses this one, and at its end a video stands at the start again. While you use another tab, the sound goes on and the pictures rest. A video without sound pauses instead. Closing Editor or opening another file ends the video.
+
+The FFmpeg in GladTerm plays MP4, MOV, MKV, WebM, AVI and MPEG transport streams with H.264, H.265, VP8, VP9, MPEG-4 or Motion JPEG pictures and AAC, MP3, Opus, Vorbis, AC-3, FLAC or uncompressed sound. For anything else, such as AV1, MPEG-2, WMV or FLV, GladTerm tries the `ffmpeg` of your system. It has to be recent enough to read files through `fd:`. If nothing can decode the sound, the pictures play without it.
+
+Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per second. A slow computer skips some of them to stay with the sound. HDR videos look pale, because their colors are not converted. If a file does not say how long it is, only the elapsed time appears and you cannot move the slider.
+
+`gladterm editor play`, `pause` and `show` work for videos too.
 
 #### Save safely
 

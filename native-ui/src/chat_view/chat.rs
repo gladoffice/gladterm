@@ -44,11 +44,22 @@ pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div>
 
 /// A square button with a symbol. Its name is the tooltip.
 fn symbol_action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
+    symbol_with_keys(cx, label, "")
+}
+
+/// The tooltip also shows the keys that do the same.
+fn symbol_with_keys(cx: &gpui::App, label: &'static str, keys: &str) -> gpui::Stateful<Div> {
+    let tip = if keys.is_empty() {
+        tr(label).to_owned()
+    } else {
+        format!("{} ({keys})", tr(label))
+    };
     let icon = match label {
         "Source" => crate::icon!(own "markdown", 16.),
         "Preview" => crate::icon!("book-open", 16.),
         "Copy" => crate::icon!("copy", 15.),
         "Quote" => crate::icon!("quote", 15.),
+        "Stop" => crate::icon!("ban", 16.),
         "Find in conversation" => crate::icon!(own "search", 16.),
         _ => crate::icon!("rotate-ccw-clock", 15.),
     };
@@ -57,7 +68,7 @@ fn symbol_action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
         .w(px(27.))
         .px_0()
         .justify_center()
-        .tooltip(crate::tabs::tip(tr(label)))
+        .tooltip(crate::tabs::tip(tip))
         .child(icon)
 }
 
@@ -799,10 +810,9 @@ impl Client {
             )
             .when(running && !watching && self.frame.exit.is_none(), |row| {
                 row.child(
-                    action(cx, "Stop")
+                    symbol_with_keys(cx, "Stop", if native { "Esc Esc" } else { "" })
                         .text_color(rgb(0xffb7ac))
                         .bg(rgb(0x3c282d))
-                        .when(native, |s| s.tooltip(crate::tabs::tip("Esc Esc")))
                         .on_click(cx.listener(move |client, _, w, cx| {
                             if native {
                                 return client.press_key(true, w, cx);

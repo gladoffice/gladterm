@@ -64,7 +64,7 @@ def choose(row, command, *, folder=False):
         ["cut", "copy", "paste"],
         ["rename", "duplicate", "move", "compress"],
         ["trash"],
-        ["properties"],
+        ["checksums", "properties"],
     ]
 
     def opened():
@@ -102,6 +102,7 @@ ROOT = [
     "move",
     "compress",
     "trash",
+    "checksums",
     "properties",
 ]
 
@@ -412,20 +413,23 @@ class FileBrowser(ProjectDesktop):
     def test_folder_menu_fits_and_wheel_does_not_shift_commands(self):
         with self.project_window():
             y = file_row(0)
+            height = 20 * 32 + 6 * 9
+            top = min(y + 5, 866 - MARGIN - height)
+            last = top + height - 26, top + height - 2
             x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
-            wait("last command visible", lambda: text_at((164, y + 641, 490, y + 669)))
+            wait("last command visible", lambda: text_at((164, last[0], 490, last[1])))
             before = screen()
             # Check both sides of the divider and the last shortcut in the popup.
-            self.assertTrue(text_at((403, y + 12, 489, y + 32)))
-            self.assertTrue(text_at((404, y + 641, 489, y + 669)))
-            self.assertNotEqual(before.getpixel((320, y + 137)), classic.TOOLBAR)
-            box = (157, y + 5, 497, y + 667)
-            x("mousemove", 299, y + 210, "click", 5, "mousemove", 540, y)
+            self.assertTrue(text_at((403, top + 7, 489, top + 27)))
+            self.assertTrue(text_at((404, last[0], 489, last[1])))
+            self.assertNotEqual(before.getpixel((320, top + 132)), classic.TOOLBAR)
+            box = (157, top, 497, top + height)
+            x("mousemove", 299, top + 205, "click", 5, "mousemove", 540, y)
             wait(
                 "no scrolling or scrollbar",
                 lambda: screen().crop(box) == before.crop(box),
             )
-            keys("End", "Up", "Up", "Up", "Return", "ctrl+c")
+            keys("End", *["Up"] * 4, "Return", "ctrl+c")
             wait(
                 "moved across divider to Move to",
                 lambda: clipboard() == str(Path.cwd()),

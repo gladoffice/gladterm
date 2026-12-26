@@ -58,14 +58,16 @@ def packages(target):
 def texts(directory):
     root_license = False
     for path in sorted(directory.rglob("*")):
-        if not re.match(
+        # Some crates keep one file for each license in a folder of this name.
+        folder = path.parent == directory / "LICENSES"
+        if not folder and not re.match(
             r"^(unlicen[cs]e|licen[cs]e|copying|copyright|notices?|ftl)([._-]|$)",
             path.name,
             re.IGNORECASE,
         ):
             continue
         if path.is_file():
-            root_license |= path.parent == directory
+            root_license |= folder or path.parent == directory
             yield path.relative_to(directory), path.read_text()
     if not root_license:
         extra = ROOT / "licenses/rust" / (directory.name + ".txt")

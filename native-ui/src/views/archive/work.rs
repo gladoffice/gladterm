@@ -376,6 +376,9 @@ fn extract(
             }
             outside.extend(dangling);
         }
+        // On Windows 7-Zip does it.
+        #[cfg(target_os = "macos")]
+        files::copy_mark(&file, &root).map_err(broken)?;
         if own {
             for path in &mut outside {
                 *path = path.strip_prefix(&name).unwrap_or(path).to_owned();
@@ -599,6 +602,57 @@ mod tests {
         let (_dir, root, done) = unpack(&[("foo/a", "1"), ("b", "2")], &[]);
         assert_eq!(done.unwrap().paths, [root.join("foo")]);
         assert_eq!(names(&root.join("foo")), ["b", "foo"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn everything_from_a_downloaded_archive_keeps_its_mark() {
+        use std::{os::unix::fs::PermissionsExt, process::Command};
+        let mark = |path: &Path| {
+            let mut cmd = Command::new("/usr/bin/xattr");
+            let output = cmd.args(["-p", "com.apple.quarantine"]).arg(path).output();
+            String::from_utf8(output.unwrap().stdout).unwrap()
+        };
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::write(root.join("a/file"), "1").unwrap();
+        fs::write(root.join("a/b/nested"), "2").unwrap();
+        files::symlink("file", root.join("a/link")).unwrap();
+        fs::set_permissions(root.join("a/file"), fs::Permissions::from_mode(0o444)).unwrap();
+        for format in [Format::Zip, Format::SevenZip, Format::TarGz] {
+            let archive = run(&Work::Compress {
+                paths: vec![root.join("a")],
+                name: "new".into(),
+                format,
+                password: None,
+                hide_names: false,
+            });
+            let archive = archive.unwrap().paths.remove(0);
+            let extract = || {
+                let done = run(&Work::Extract {
+                    archive: archive.clone(),
+                    to: None,
+                    password: None,
+                });
+                done.unwrap().paths.remove(0)
+            };
+            assert_eq!(mark(&extract().join("a/file")), "");
+            let status = Command::new("/usr/bin/xattr")
+                .args(["-w", "com.apple.quarantine", "0081;65000000;Safari;"])
+                .arg(&archive)
+                .status();
+            assert!(status.unwrap().success());
+            let folder = extract();
+            let expected = mark(&archive);
+            assert!(!expected.is_empty());
+            for name in ["", "a", "a/file", "a/b", "a/b/nested"] {
+                assert_eq!(mark(&folder.join(name)), expected, "{format:?} {name}");
+            }
+            let mode = fs::metadata(folder.join("a/file")).unwrap().permissions();
+            assert_eq!(mode.mode() & 0o777, 0o444);
+            assert!(folder.join("a/link").is_symlink());
+        }
     }
 
     #[test]

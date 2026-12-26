@@ -1,20 +1,24 @@
 //! File system calls and desktop handlers on macOS.
 use super::{DirectoryInfo, unix::run};
+use crate::platform::archive::walk;
 use objc2_foundation::{
     NSArray, NSData, NSFileManager, NSPropertyListMutabilityOptions, NSPropertyListSerialization,
     NSString, NSURL,
 };
-use rustix::fs::{Mode, OFlags, getpath, openat};
+use rustix::{
+    fs::{Mode, OFlags, XattrFlags, fgetxattr, getpath, lsetxattr, openat},
+    io::Errno,
+};
 use std::{
     collections::BTreeMap,
     ffi::{CStr, CString, OsStr, OsString},
-    fs::File,
+    fs::{self, File},
     io,
     os::{
         fd::AsRawFd,
         unix::{
             ffi::{OsStrExt, OsStringExt},
-            fs::{MetadataExt, OpenOptionsExt},
+            fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
         },
     },
     path::{Component, Path, PathBuf},
@@ -259,6 +263,37 @@ pub fn labels(path: &Path) -> (Vec<String>, Option<String>) {
     )
 }
 
+/// Give all files and folders of a tree the mark of a downloaded archive, so
+/// that macOS checks programs from it before they open.
+pub fn copy_mark(archive: &File, root: &Path) -> io::Result<()> {
+    let name = c"com.apple.quarantine";
+    let mut mark = [0; 4096];
+    let size = match fgetxattr(archive, name, &mut mark) {
+        Err(Errno::NOATTR | Errno::NOTSUP) => return Ok(()),
+        size => size?,
+    };
+    // Some file systems keep the mark in another file, so list all of them first.
+    let mut entries = Vec::new();
+    walk(root, |path, info, _| {
+        if !info.is_symlink() {
+            entries.push((path.to_owned(), info.permissions()));
+        }
+        Ok(true)
+    })?;
+    for (path, rights) in entries {
+        // Not even the owner can mark a file without the right to write.
+        let locked = rights.mode() & 0o200 == 0;
+        if locked {
+            fs::set_permissions(&path, fs::Permissions::from_mode(rights.mode() | 0o200))?;
+        }
+        lsetxattr(&path, name, &mark[..size], XattrFlags::empty())?;
+        if locked {
+            fs::set_permissions(&path, rights)?;
+        }
+    }
+    Ok(())
+}
+
 /// The texts of a list. Other values are left out.
 fn property_list(bytes: &[u8]) -> Option<Vec<String>> {
     // SAFETY: a null format is allowed.
@@ -319,7 +354,6 @@ pub fn mounts() -> io::Result<Vec<Mounted>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn a_pinned_path_follows_a_renamed_directory() -> io::Result<()> {

@@ -616,12 +616,10 @@ async function copyText(button, text) {
     return; // The browser can refuse access to the clipboard.
   }
   const name = button.getAttribute('aria-label');
-  if (name) label(button, messages.copied);
-  else button.textContent = messages.copied;
+  label(button, messages.copied);
   button.classList.add('copied');
   setTimeout(() => {
-    if (name) label(button, name);
-    else button.textContent = messages.copy;
+    label(button, name);
     button.classList.remove('copied');
   }, 1400);
 }
@@ -643,6 +641,7 @@ thread.addEventListener('click', (e) => {
     message.lastElementChild.hidden = !open;
   } else if (raw != null) {
     source.hidden = !toggle(button);
+    label(button, source.hidden ? messages.source : messages.preview);
     source.previousElementSibling.hidden = !source.hidden;
   } else if (copy != null) copyText(button, copy);
   else if (copyMessage != null) copyText(button, source.textContent);

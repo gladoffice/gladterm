@@ -1041,7 +1041,18 @@
   }
   .who button {
     color: var(--muted);
-    padding: 0 0.55em;
+  }
+  .who [data-source] svg {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+  }
+  .who [data-source] svg + svg {
+    fill: none;
+  }
+  .who [data-source][aria-pressed='false'] svg + svg,
+  .who [data-source][aria-pressed='true'] svg:first-child {
+    display: none;
   }
   .who [data-fold] {
     flex: 0 1 auto;
@@ -1462,8 +1473,10 @@
     font-size: 0.94em;
     flex-wrap: wrap;
   }
-  .compose-tools button {
+  .compose-tools #send {
     padding: 0.2em 0.55em;
+  }
+  .compose-tools button {
     background: var(--control);
   }
   .compose-tools small,

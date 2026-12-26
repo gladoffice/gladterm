@@ -1,8 +1,10 @@
 ---
 // A message or a run of tool calls, drawn like in the desktop's Chat.
-import { ChevronDown, ChevronRight, CircleUserRound, TriangleAlert } from 'lucide';
+import { ChevronDown, ChevronRight, CircleUserRound, Copy, Eye, Quote, TriangleAlert } from 'lucide';
 import Claude from './Claude.astro';
+import Button from './DemoButton.astro';
 import Icon from './Icon.astro';
+import markdown from '../../../assets/markdown.svg?raw';
 import { describe, markup } from '../lib/conversation';
 import { translator } from '../lib/locales';
 
@@ -30,12 +32,13 @@ const failed = work && calls.some((call) => call.failed);
       <>
         <span class="space" />
         {who === 'claude' && (
-          <button data-source aria-pressed="false">
-            {t('Source')}
-          </button>
+          <Button label={t('Source')} data-source aria-pressed="false">
+            <Fragment set:html={markdown} />
+            <Icon icon={Eye} size={16} />
+          </Button>
         )}
-        <button data-copy-message>{t('Copy')}</button>
-        <button data-quote>{t('Quote')}</button>
+        <Button label={t('Copy')} icon={Copy} size={15} data-copy-message />
+        <Button label={t('Quote')} icon={Quote} size={15} data-quote />
       </>
     )}
   </div>

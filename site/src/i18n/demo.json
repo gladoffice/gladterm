@@ -1,4 +1,11 @@
 {
+  "Preview": [
+    "Aperçu",
+    "Vista previa",
+    "预览",
+    "プレビュー",
+    "미리 보기"
+  ],
   "Close tab?": [
     "Fermer l’onglet ?",
     "¿Cerrar la pestaña?",
@@ -851,7 +858,7 @@
   ],
   "Copy code": ["Copy code", "Copy code", "Copy code", "Copy code", "Copy code"],
   "You": ["You", "You", "You", "You", "You"],
-  "Source": ["Source", "Source", "Source", "Source", "Source"],
+  "Source": ["Source", "Origen", "源码", "ソース", "원본"],
   "Waiting for your answer": [
     "Waiting for your answer",
     "Waiting for your answer",

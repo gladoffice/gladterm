@@ -20,6 +20,8 @@ import {
   Minus,
   Pin,
   RotateCw,
+  RotateCcwClock,
+  Quote,
   ChevronDown,
   ChevronsDownUp,
   WrapText,
@@ -83,6 +85,8 @@ const messages = {
   messageHistory: t('Message history'),
   copied: t('Copied'),
   copy: t('Copy'),
+  source: t('Source'),
+  preview: t('Preview'),
   findInConversation: t('Find in conversation'),
   agentInfo: t('Claude Code · Offline demo'),
   showTerminal: t('Show original terminal'),
@@ -600,9 +604,9 @@ const previews = [
                 rows="2"
               ></textarea>
               <div class="compose-tools">
-                <button id="quote">{t('Quote')}</button>
-                <button id="copy">{messages.copy}</button>
-                <button id="history">{t('History')}</button>
+                <Button label={t('Quote')} icon={Quote} size={15} id="quote" />
+                <Button label={messages.copy} icon={Copy} size={15} id="copy" />
+                <Button label={t('History')} icon={RotateCcwClock} size={15} id="history" />
                 <small>{messages.waiting}</small>
                 <span class="space"></span>
                 <button id="send">

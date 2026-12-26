@@ -435,10 +435,10 @@ impl Sum {
 }
 
 fn tar_entry(row: &str) -> Option<Member> {
-    let (bytes, _) = archive::tar_row(row)?;
+    let member = archive::tar_row(row)?;
     Some(Member {
-        folder: row.starts_with('d'),
-        bytes: Some(bytes),
+        folder: member.is_dir,
+        bytes: Some(member.size),
         encrypted: false,
     })
 }

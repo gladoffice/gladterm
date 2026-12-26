@@ -106,6 +106,8 @@ cargo build --release --locked
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
 | 编辑图片 | 在编辑器中打开PNG、JPEG、WebP或BMP图片，点击下方的铅笔图标即可[裁剪、旋转、缩放或标注](docs/guide/workspace.md#edit-a-picture)。 |
 | 播放声音和视频 | 在编辑器中打开[声音](docs/guide/workspace.md#play-a-sound-file)或[视频](docs/guide/workspace.md#play-a-video)文件即可。播放常见格式无需另装FFmpeg。 |
+| 预览其他文件 | 编辑器还能显示[HEIC照片、字体和PDF文件](docs/guide/workspace.md#preview-other-formats)。装有LibreOffice时，也能预览[Office文档](docs/guide/workspace.md#preview-an-office-document)。PDF文件和Office文档需要Poppler。 |
+| 查看文件信息 | 在文件面板中按**Alt+Enter**打开[**属性**](docs/guide/workspace.md#find-duplicate-and-inspect-entries)，可查看照片的拍摄相机、视频时长等信息。 |
 | 解压或压缩 | 在文件面板中右键点击压缩包，选择**解压**，或选中文件后选择[**压缩…**](docs/guide/workspace.md#extract-and-compress-archives)。 |
 
 在**设置→语言**（**Ctrl+5**）中可选择[42种界面语言](docs/languages.md)，也可在同一页设置[CJK文字与西文的间距和CJK字符的地区字形](docs/theme.md#language)。阿拉伯语、希伯来语和波斯语从右向左排版的支持仍有限。

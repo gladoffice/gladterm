@@ -106,6 +106,8 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 | Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |
 | Edit a picture | Click the pencil below a PNG, JPEG, WebP or BMP picture in Editor to [crop, rotate, resize or draw on it](docs/guide/workspace.md#edit-a-picture). |
 | Play sounds and videos | Open a [sound](docs/guide/workspace.md#play-a-sound-file) or [video](docs/guide/workspace.md#play-a-video) in Editor. The common formats play without an FFmpeg of your own. |
+| Preview other files | Editor also shows [HEIC photos, fonts and PDF files](docs/guide/workspace.md#preview-other-formats), and [Office documents](docs/guide/workspace.md#preview-an-office-document) if LibreOffice is installed. PDF files and Office documents need Poppler. |
+| See what a file contains | Press **Alt+Enter** in Files for its [**Properties**](docs/guide/workspace.md#find-duplicate-and-inspect-entries), such as the camera of a photo or the length of a video. |
 | Extract or compress an archive | Right-click it in Files and choose **Extract**, or select files and choose [**Compress…**](docs/guide/workspace.md#extract-and-compress-archives). |
 
 In **Settings → Language** (**Ctrl+5**), choose one of [42 interface languages](docs/languages.md). Set the [spacing between CJK and Latin text and the regional form of CJK characters](docs/theme.md#language) on the same page. Right-to-left layout for Arabic, Hebrew and Persian is still limited.
@@ -244,7 +246,7 @@ For [short-lived text access](docs/remote.md#pair-without-ssh) from another desk
 
 For [Chat over SSH](docs/remote.md#pick-up-a-running-claude-code-or-codex-session), start `gladterm claude --detach` or `gladterm codex --detach` on the host. On the desktop, press **Ctrl+Shift+H**, connect to that host and select the session. Use **F6** to switch between Chat and the original program.
 
-To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and click the trash can in its row. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
+To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and click the trash can in its row. It ends a running program or removes a finished session. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
 
 If the service is busy, choose **Detach pane** in the command palette and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
 

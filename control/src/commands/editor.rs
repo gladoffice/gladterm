@@ -43,6 +43,12 @@ record! {
         pub page: Option<usize>,
         /// Number of pages of a PDF
         pub pages: Option<usize>,
+        /// playing or paused, for a sound file that its view shows
+        pub sound: Option<String>,
+        /// Where the sound is, in seconds
+        pub position: Option<f64>,
+        /// Length of the sound in seconds. None if the file does not say it
+        pub length: Option<f64>,
         /// First byte of the loaded page of a large file
         pub page_start: Option<u64>,
         /// Size of a large file in bytes
@@ -60,6 +66,13 @@ impl DocumentInfo {
         }
         if let (Some(page), Some(pages)) = (self.page, self.pages) {
             shows.push_str(&format!(" {page}/{pages}"));
+        }
+        if let (Some(sound), Some(position)) = (&self.sound, self.position) {
+            shows.push_str(&format!(" {sound} {position:.0}"));
+            if let Some(length) = self.length {
+                shows.push_str(&format!("/{length:.0}"));
+            }
+            shows.push_str(" s");
         }
         [
             format!("{}{}", self.view, if self.current { "*" } else { "" }),
@@ -320,6 +333,24 @@ commands! {
             /// Number of an Editor view.
             view: Option<u64> = "--view N",
         }
+        /// Play a sound file. Any other sound in GladTerm's Editors pauses.
+        ///
+        /// Continues where the sound was paused, and returns when it plays.
+        Play "play" Layout on Window -> DocumentInfo, covers [] {
+            /// Open sound file. Without it, the one that the view shows.
+            file: Option<FilePath> = "PATH",
+            /// Play from this time.
+            at: Option<f64> = "--at SECONDS",
+            /// Number of an Editor view.
+            view: Option<u64> = "--view N",
+        }
+        /// Pause the sound file of an Editor.
+        Pause "pause" Layout on Window -> DocumentInfo, covers [] {
+            /// Open sound file. Without it, the one that the view shows.
+            file: Option<FilePath> = "PATH",
+            /// Number of an Editor view.
+            view: Option<u64> = "--view N",
+        }
         /// Read a file again in another encoding, or change the encoding for saving.
         ///
         /// Needs --file or --untitled. Reading again is refused while there are unsaved edits.
@@ -434,6 +465,24 @@ mod tests {
         );
         assert_eq!(request("editor save", &[]).unwrap_err(), Code::Usage);
         assert_eq!(request("editor goto", &["x"]).unwrap_err(), Code::Usage);
+    }
+
+    #[test]
+    fn a_sound_says_where_it_is() {
+        let mut sound = DocumentInfo {
+            shows: "preview".into(),
+            sound: Some("playing".into()),
+            position: Some(12.4),
+            length: Some(60.),
+            ..DocumentInfo::default()
+        };
+        assert_eq!(sound.row()[3], "preview playing 12/60 s");
+        sound.length = None;
+        assert_eq!(sound.row()[3], "preview playing 12 s");
+        assert!(matches!(
+            request("editor play", &["--at", "1.5"]),
+            Ok(InWindow::Play { at: Some(1.5), .. })
+        ));
     }
 
     #[test]

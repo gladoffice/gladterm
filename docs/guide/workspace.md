@@ -432,6 +432,8 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono. Some files, such as a cut OGG or a FLAC written into a pipe, do not say how long they are. For these, only the elapsed time appears and you cannot move the slider. Opus, AAC and M4A files open as bytes.
 
+`gladterm editor play --at 30` plays the sound file in Editor from second 30, and `gladterm editor pause` pauses it. Both take the path of an open file, and `gladterm editor show` prints the position and the length.
+
 On Linux, the sound goes through `pw-play`, `paplay` or `aplay`, whichever works first. macOS and Windows need no other program.
 
 #### Save safely

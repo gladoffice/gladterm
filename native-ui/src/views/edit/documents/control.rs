@@ -192,6 +192,7 @@ impl Views {
                 || page.is_some_and(|page| page.inspection().is_some_and(|i| i.mode().is_some())));
         let mut info = self.info(self.file.as_deref(), page, preview, place, cx);
         info.current = true;
+        self.describe_sound(&mut info);
         if let Some(message) = message {
             info.shows = "message".into();
             info.error = Some(message.clone());

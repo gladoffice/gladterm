@@ -36,7 +36,7 @@ mod navigation;
 mod order;
 mod outline;
 mod place;
-mod player;
+pub(crate) mod player;
 pub(crate) mod project;
 mod properties;
 mod stats;

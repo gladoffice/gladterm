@@ -1,9 +1,15 @@
 """gladterm editor in a real window."""
 
+import os
+import wave
+
+from audio_player import PLAYER
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
 
 ROOT = HOME.resolve() / "work"
+TOOLS = HOME / "tools"
+PLAYERS = ("pw-play", "paplay", "aplay")
 
 
 def exercise(cli):
@@ -111,6 +117,39 @@ def exercise(cli):
     assert not cli.json("editor", "list")["wrap"]
     cli.fails(FAILED, "editor", "picture", a)
 
+    # A sound plays without the keyboard.
+    sound = ROOT / "a.wav"
+    with wave.open(str(sound), "wb") as file:
+        file.setparams((1, 2, 8000, 0, "NONE", ""))
+        file.writeframes(bytes(2 * 8000 * 60))
+    cli.json("file", "open", sound, "--keep")
+    for command in ("play", "pause"):
+        cli.fails(FAILED, "editor", command, a)
+    shown = cli.json("editor", "show", sound)
+    state = [shown[name] for name in ("sound", "position", "length")]
+    assert state == ["paused", 0, 60], shown
+    for time in (60, "x"):
+        cli.fails(USAGE, "editor", "play", "--at", time)
+    playing = cli.json("editor", "play", "--at", 20)
+    assert playing["sound"] == "playing", playing
+    assert 20 < playing["position"] < 30, playing
+    wait(
+        "later position",
+        lambda: cli.json("editor", "show", sound)["position"] > playing["position"],
+    )
+    paused = cli.json("editor", "pause", sound)
+    assert paused["sound"] == "paused", paused
+    again = cli.json("editor", "show", sound)
+    assert again["position"] == paused["position"], (paused, again)
+    assert cli.json("editor", "play")["position"] > paused["position"]
+    cli.json("editor", "pause")
+    for name in PLAYERS:
+        (TOOLS / f"{name}-refuses").touch()
+    cli.fails(FAILED, "editor", "play", sound)
+    assert cli.json("editor", "show", sound)["sound"] == "paused"
+    assert cli.active() == before
+    cli.text("editor", "close", sound)
+
     cli.text("editor", "close", b)
     assert str(b) not in [d["path"] for d in cli.json("editor", "list")["documents"]]
     assert cli.json("editor", "reopen")["path"] == str(b)
@@ -157,4 +196,11 @@ def exercise(cli):
 
 
 if __name__ == "__main__":
+    programs = TOOLS / "bin"
+    programs.mkdir(parents=True)
+    for name in PLAYERS:
+        (programs / name).write_text(PLAYER)
+        (programs / name).chmod(0o755)
+    # Only the window needs them.
+    os.environ["PATH"] = f"{programs}:{os.environ['PATH']}"
     main(exercise)

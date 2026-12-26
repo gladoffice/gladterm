@@ -2995,7 +2995,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3021,6 +3021,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3045,7 +3048,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3071,6 +3074,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3098,7 +3104,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3124,6 +3130,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3218,7 +3227,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: input
 ```
@@ -3244,6 +3253,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3263,7 +3275,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: input
 ```
@@ -3289,6 +3301,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3314,7 +3329,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3340,6 +3355,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3364,7 +3382,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3390,6 +3408,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3416,7 +3437,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3442,6 +3463,106 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
+| `page_start` | First byte of the loaded page of a large file |
+| `size` | Size of a large file in bytes |
+| `error` | Message, for example about a failed save |
+
+#### editor play
+
+```text
+Usage: gladterm editor play [PATH] [--at SECONDS] [--view N] [OPTIONS]
+Play a sound file. Any other sound in GladTerm's Editors pauses.
+
+Continues where the sound was paused, and returns when it plays.
+
+Arguments
+  PATH                     Open sound file. Without it, the one that the view shows.
+  --at SECONDS             Play from this time.
+  --view N                 Number of an Editor view.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `view` | Number of the Editor view, for --view |
+| `tab` | Tab with the view, from 1 |
+| `dock` | Dock with the view: left, right or bottom |
+| `visible` | Whether the view is on the screen. A hidden view loads its file when it is shown |
+| `path` | The file. None for a document that has no name yet |
+| `current` | Whether the view shows this document |
+| `temporary` | Whether the next opened file takes the place of this one |
+| `unsaved` | Whether it has edits that are not in the file |
+| `saving` | Whether it is being saved |
+| `shows` | text, hex, picture, preview, message, or unloaded |
+| `line` | Line of the cursor, from 1. In a large file it counts within the loaded page |
+| `column` | Column of the cursor in characters, from 1 |
+| `lines` | Number of lines, or of lines in the loaded page |
+| `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
+| `language` | Language for the colors |
+| `encoding` | Text encoding for the next save |
+| `page` | Page of a PDF |
+| `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
+| `page_start` | First byte of the loaded page of a large file |
+| `size` | Size of a large file in bytes |
+| `error` | Message, for example about a failed save |
+
+#### editor pause
+
+```text
+Usage: gladterm editor pause [PATH] [--view N] [OPTIONS]
+Pause the sound file of an Editor.
+
+Arguments
+  PATH                     Open sound file. Without it, the one that the view shows.
+  --view N                 Number of an Editor view.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `view` | Number of the Editor view, for --view |
+| `tab` | Tab with the view, from 1 |
+| `dock` | Dock with the view: left, right or bottom |
+| `visible` | Whether the view is on the screen. A hidden view loads its file when it is shown |
+| `path` | The file. None for a document that has no name yet |
+| `current` | Whether the view shows this document |
+| `temporary` | Whether the next opened file takes the place of this one |
+| `unsaved` | Whether it has edits that are not in the file |
+| `saving` | Whether it is being saved |
+| `shows` | text, hex, picture, preview, message, or unloaded |
+| `line` | Line of the cursor, from 1. In a large file it counts within the loaded page |
+| `column` | Column of the cursor in characters, from 1 |
+| `lines` | Number of lines, or of lines in the loaded page |
+| `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
+| `language` | Language for the colors |
+| `encoding` | Text encoding for the next save |
+| `page` | Page of a PDF |
+| `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3465,7 +3586,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: input
 ```
@@ -3491,6 +3612,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3512,7 +3636,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3538,6 +3662,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3558,7 +3685,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: input
 ```
@@ -3584,6 +3711,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3605,7 +3735,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: input
 ```
@@ -3631,6 +3761,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3652,7 +3785,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: manage
 ```
@@ -3678,6 +3811,9 @@ Permission: manage
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3716,7 +3852,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, page_start, size, error
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
 
 Permission: layout
 ```
@@ -3742,6 +3878,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound file that its view shows |
+| `position` | Where the sound is, in seconds |
+| `length` | Length of the sound in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |

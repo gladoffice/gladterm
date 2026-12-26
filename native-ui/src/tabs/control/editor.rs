@@ -6,7 +6,7 @@ use crate::{
     tabs::{Tabs, docks::Item},
     theme::Preferences,
     views::{
-        Kind, Views,
+        self, Kind, Views,
         control::{self, Guard, Matches, Query, failed, settle, settle_within},
     },
 };
@@ -508,6 +508,26 @@ impl Tabs {
                     if let Some(wrap) = wrap {
                         Views::wrap_lines(wrap.on(), cx)?;
                     }
+                    Ok(())
+                })
+            }
+            InWindow::Play { file, at, view } => {
+                let which = Which::new(file, false, view)?;
+                let task = cx.spawn_in(w, async move |tabs, cx| {
+                    let found = reach(&tabs, which, Use::Shown, false, cx).await?;
+                    let from = work(&tabs, &found, Use::Shown, false, cx, |v, _, _, cx| {
+                        v.play_from(at, cx)
+                    })?;
+                    views::player::started(&found.pane, from, cx).await?;
+                    document_answer(&tabs, &found, cx).await
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Pause { file, view } => {
+                let which = Which::new(file, false, view)?;
+                self.edit_document(which, Use::Shown, order, w, cx, |v, _, _, cx| {
+                    v.sound_length()?;
+                    v.pause_sound(cx);
                     Ok(())
                 })
             }

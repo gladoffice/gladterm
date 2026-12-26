@@ -1,6 +1,6 @@
 //! A small player for one sound file. Nothing runs before the user presses
 //! play, and only drawing keeps the clock going.
-use super::{Views, columns::show_duration, display_path, inspection::Inspection};
+use super::{Views, columns::show_duration, control::failed, display_path, inspection::Inspection};
 use crate::{
     i18n::{msg, tr},
     platform::process::CancelOnDrop,
@@ -8,10 +8,13 @@ use crate::{
     tabs::tip,
     theme::UiColors,
 };
+use anyhow::Result;
+use gladterm_control::commands::{Failure, editor::DocumentInfo};
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, FontWeight, KeyDownEvent, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, Task, WeakEntity,
-    Window, accesskit::Action, accesskit::ActionData, canvas, div, prelude::*, px, relative, rgb,
+    AnyElement, App, AsyncWindowContext, Bounds, Context, DispatchPhase, Entity, FontWeight,
+    KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Role, Task, WeakEntity, Window, accesskit::Action, accesskit::ActionData, canvas, div,
+    prelude::*, px, relative, rgb,
 };
 use std::{
     cell::Cell,
@@ -21,12 +24,37 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// The arrow keys move this far.
 const STEP: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(250);
+
+/// Wait until something is heard, or fail like the player. A hidden view draws
+/// nothing, so this has to look at the position itself.
+pub(crate) async fn started(
+    view: &Entity<Views>,
+    from: Duration,
+    cx: &mut AsyncWindowContext,
+) -> Result<()> {
+    let late = Instant::now() + Duration::from_secs(10);
+    loop {
+        let waiting = view.read_with(cx, |views, _| {
+            let player = &views.viewport.player;
+            match &player.error {
+                Some(error) => Err(failed(error.clone())),
+                None => Ok(player.playing.is_some() && player.position() <= from),
+            }
+        })?;
+        if !waiting || Instant::now() > late {
+            return Ok(());
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(50))
+            .await;
+    }
+}
 
 /// Where the user is in one file.
 #[derive(Default)]
@@ -105,17 +133,73 @@ impl Views {
 
     fn toggle_sound(&mut self, cx: &mut Context<Self>) {
         if self.viewport.player.playing.is_some() {
-            self.viewport.player.pause();
-            cx.notify();
+            self.pause_sound(cx);
         } else {
-            let length = self.sound().and_then(|sound| sound.facts.length);
-            let player = &mut self.viewport.player;
-            // The position has whole milliseconds.
-            if length.is_some_and(|end| player.position().as_millis() >= end.as_millis()) {
-                player.move_to(Duration::ZERO);
-            }
-            self.play_sound(false, cx);
+            self.start_sound(cx);
         }
+    }
+
+    pub(crate) fn pause_sound(&mut self, cx: &mut Context<Self>) {
+        self.viewport.player.pause();
+        cx.notify();
+    }
+
+    fn start_sound(&mut self, cx: &mut Context<Self>) {
+        let length = self.sound().and_then(|sound| sound.facts.length);
+        let player = &mut self.viewport.player;
+        // The position has whole milliseconds.
+        if length.is_some_and(|end| player.position().as_millis() >= end.as_millis()) {
+            player.move_to(Duration::ZERO);
+        }
+        self.play_sound(false, cx);
+    }
+
+    /// The length can be unknown. Fails if this Editor shows no sound file.
+    pub(crate) fn sound_length(&self) -> Result<Option<Duration>> {
+        let sound = self.sound().ok_or_else(|| {
+            failed("This Editor shows no sound file. Use editor show with a sound file first.")
+        })?;
+        Ok(sound.facts.length)
+    }
+
+    /// For `editor play`. Returns where the sound starts.
+    pub(crate) fn play_from(
+        &mut self,
+        at: Option<f64>,
+        cx: &mut Context<Self>,
+    ) -> Result<Duration> {
+        let length = self.sound_length()?;
+        if let Some(at) = at {
+            let at = Duration::try_from_secs_f64(at).ok();
+            let at = at.filter(|at| length.is_none_or(|end| *at < end));
+            let at = at.ok_or_else(|| {
+                Failure::usage(match length {
+                    Some(end) => format!(
+                        "Use a time from 0 to less than {:.1} seconds.",
+                        end.as_secs_f64()
+                    ),
+                    None => "Use a time of zero or more seconds.".into(),
+                })
+            })?;
+            self.viewport.player.pause();
+            self.viewport.player.move_to(at);
+        }
+        if self.viewport.player.playing.is_none() {
+            self.start_sound(cx);
+        }
+        Ok(self.viewport.player.position())
+    }
+
+    pub(super) fn describe_sound(&self, info: &mut DocumentInfo) {
+        let Some(sound) = self.sound() else { return };
+        let player = &self.viewport.player;
+        let playing = player.playing.is_some();
+        info.sound = Some(if playing { "playing" } else { "paused" }.into());
+        let length = sound.facts.length;
+        let at = player.position().min(length.unwrap_or(Duration::MAX));
+        info.position = Some(at.as_secs_f64());
+        info.length = length.map(|length| length.as_secs_f64());
+        info.error.clone_from(&player.error);
     }
 
     fn play_sound(&mut self, settle: bool, cx: &mut Context<Self>) {

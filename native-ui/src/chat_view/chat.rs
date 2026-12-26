@@ -46,7 +46,7 @@ pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div>
 fn symbol_action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
     let icon = match label {
         "Source" => crate::icon!(own "markdown", 16.),
-        "Preview" => crate::icon!("eye", 16.),
+        "Preview" => crate::icon!("book-open", 16.),
         "Copy" => crate::icon!("copy", 15.),
         "Quote" => crate::icon!("quote", 15.),
         _ => crate::icon!("rotate-ccw-clock", 15.),

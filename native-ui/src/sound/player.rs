@@ -94,7 +94,7 @@ impl Sound {
     pub fn read(file: &File, mime: &str) -> Option<Self> {
         let format = match mime {
             "audio/mpeg" => "MP3",
-            "audio/ogg" => "OGG",
+            "audio/ogg" => "Ogg",
             "audio/x-flac" => "FLAC",
             "audio/x-wav" => "WAV",
             "audio/x-aiff" => "AIFF",

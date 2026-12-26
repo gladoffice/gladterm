@@ -400,6 +400,8 @@ Point at the menu button at the right end of the address bar, click it or press 
 - **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
 - **Properties** shows the same dialog as [in Files](#find-duplicate-and-inspect-entries). It describes the file on disk, so save your edits first.
 
+A line at the bottom of every viewer sums up the file, such as `4032 × 3024 · HEIC · 2.1 MiB` for a photo or `ZIP · 128 files · 35.0 MiB unpacked` for an archive. The **…** button beside it also opens **Properties**. For a text, the button is beside the line and column.
+
 #### Read Markdown
 
 Open a `.md`, `.markdown`, `.mdown` or `.mkd` file and click **Preview** in the address bar to read it as a document. Click **Code** to edit the source. Every document opens in Code and keeps its own choice until you close it. Preview follows unsaved edits and changes on disk.
@@ -477,7 +479,7 @@ If LibreOffice is installed, it converts the document to a PDF file in the backg
 
 #### Play a sound file
 
-**Player** plays WAV, MP3, OGG Vorbis, FLAC, AIFF, Opus, M4A, M4B and AAC files. It shows the title and artist from the file, or its name, with the format, sample rate, channels and length. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
+**Player** plays WAV, MP3, OGG Vorbis, FLAC, AIFF, Opus, M4A, M4B and AAC files. The line at the bottom shows the title and artist from the file and its format. **Properties** also has the sample rate and channels. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
 
 Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono, or as stereo if FFmpeg decodes them. Some files, such as a cut OGG or a FLAC written into a pipe, do not say how long they are. For these, only the elapsed time appears and you cannot move the slider.
 

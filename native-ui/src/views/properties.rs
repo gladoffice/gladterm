@@ -1,7 +1,7 @@
 //! What is known about one entry, in a dialog. Only a click reads a whole folder.
 mod details;
 
-pub(super) use details::read as details;
+pub(super) use details::{program, read as details};
 
 use super::{
     Entry, Views,

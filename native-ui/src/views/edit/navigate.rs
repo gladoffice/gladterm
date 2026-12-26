@@ -13,7 +13,9 @@ use crate::{
     project_search::pattern,
     views::{
         browser::{tool, tool_icon},
-        strip, tip,
+        strip,
+        summary::properties_button,
+        tip,
     },
 };
 use gpui::{
@@ -91,6 +93,9 @@ impl Edit {
                     edit.open_prompt(Mode::Line, w, cx)
                 })),
         )
+        .when(!self.document.original.borrow().is_new(), |bar| {
+            bar.child(properties_button(ui, cx))
+        })
         .child(
             tool("Find", search, ui).on_click(Self::listener(cx, |edit, _, w, cx| {
                 edit.open_prompt(Mode::Find, w, cx)

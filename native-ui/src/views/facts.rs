@@ -386,6 +386,36 @@ pub(super) fn document(info: &[u8]) -> Facts {
     }
 }
 
+/// The size and the name of the first page in what pdfinfo says. "595.276 x
+/// 841.89 pts (A4) (rotated 0 degrees)" is 210 × 297 mm and A4. The angle stands
+/// in another line, and a quarter turn swaps the sides.
+pub(super) fn page_size(info: &str) -> Option<(String, Option<String>)> {
+    // These come after the title, which can have several lines.
+    let last = |name| info.lines().rev().find_map(|line| line.strip_prefix(name));
+    let (size, name) = last("Page size:")?.split_once(" pts")?;
+    let (mut width, mut height) = size.trim().split_once(" x ")?;
+    if last("Page rot:").is_some_and(|angle| matches!(angle.trim(), "90" | "270")) {
+        (width, height) = (height, width);
+    }
+    let side = |points: &str| {
+        let side = points.trim().parse::<f64>().ok()? * 25.4 / 72.;
+        (0.5..1e6).contains(&side).then(|| format!("{side:.0}"))
+    };
+    let size = format!("{} × {} mm", side(width)?, side(height)?);
+    let name = name
+        .trim()
+        .strip_prefix('(')
+        .and_then(|name| name.split(')').next())
+        .filter(|name| !name.starts_with("rotated"))
+        .and_then(line)
+        .map(|name| {
+            let mut letters = name.chars();
+            let first = letters.next().into_iter().flat_map(char::to_uppercase);
+            first.chain(letters).collect()
+        });
+    Some((size, name))
+}
+
 /// The text of a file from its start, up to the size limit.
 pub(super) fn text(mut file: &File) -> Option<(Encoding, String)> {
     file.rewind().ok()?;
@@ -679,6 +709,33 @@ At least one output file must be specified
                     "{name} {group:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_page_has_a_size_and_often_a_name() {
+        for (text, size) in [
+            (
+                "612 x 792 pts (letter)",
+                Some(("216 × 279 mm", Some("Letter"))),
+            ),
+            (
+                "100 x 200 pts (rotated 90 degrees)",
+                Some(("35 × 71 mm", None)),
+            ),
+            (
+                "612 x 792 pts (letter)\nPage rot: 90",
+                Some(("279 × 216 mm", Some("Letter"))),
+            ),
+            ("0 x 200 pts", None),
+            ("1e300 x inf pts", None),
+            ("NaN", None),
+        ] {
+            let found = page_size(&format!("Page size:  {text}\n"));
+            let found = found
+                .as_ref()
+                .map(|(size, name)| (&**size, name.as_deref()));
+            assert_eq!(found, size);
         }
     }
 }

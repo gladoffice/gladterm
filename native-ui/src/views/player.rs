@@ -4,12 +4,11 @@ use super::{
     Views,
     columns::show_duration,
     control::failed,
-    display_path,
     image::{self, Picture},
     inspection::Inspection,
 };
 use crate::{
-    i18n::{msg, tr},
+    i18n::tr,
     platform::process::CancelOnDrop,
     sound::{clock::Clock, player::Sound},
     tabs::tip,
@@ -20,13 +19,12 @@ use anyhow::Result;
 use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{
     AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, Context, DevicePixels, DispatchPhase,
-    Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Div, Entity, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ObjectFit, Pixels, RenderImage, Role, Task, WeakEntity, Window,
     accesskit::Action, accesskit::ActionData, canvas, div, prelude::*, px, relative, rgb,
 };
 use std::{
     cell::Cell,
-    path::Path,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -444,24 +442,6 @@ impl Views {
     }
 
     pub(super) fn player(&self, sound: &Sound, ui: UiColors, cx: &Context<Self>) -> AnyElement {
-        let facts = &sound.facts;
-        let title = facts.title.as_deref().map(|t| display_path(Path::new(t)));
-        let title = title.unwrap_or_else(|| super::document_name(self.file.as_deref()));
-        let artist = facts.artist.as_deref().map(|a| display_path(Path::new(a)));
-        let channels = match facts.channels {
-            1 => tr("Mono").to_owned(),
-            2 => tr("Stereo").to_owned(),
-            n => msg("{} channels", &[&n]),
-        };
-        let mut details = format!(
-            "{}  ·  {} kHz  ·  {channels}",
-            sound.format,
-            f64::from(facts.rate) / 1000.
-        );
-        if let Some(length) = facts.length {
-            details.push_str("  ·  ");
-            details.push_str(&clock_face(length));
-        }
         Self::player_pane(cx)
             .p_4()
             .items_center()
@@ -471,18 +451,7 @@ impl Views {
                     .relative()
                     .w_full()
                     .max_w(px(440.))
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .children(artist.map(|artist| div().truncate().child(artist)))
-                    .child(div().text_color(rgb(ui.muted)).child(details))
-                    .child(self.controls(facts.length, ui, cx).pt_2())
+                    .child(self.controls(sound.facts.length, ui, cx))
                     .children(self.viewport.player.error.clone().map(|error| {
                         // The button stays under the mouse.
                         div()
@@ -507,16 +476,17 @@ impl Views {
         cx: &Context<Self>,
     ) -> AnyElement {
         let player = &self.viewport.player;
-        let details = format!("{}  ·  {} × {}", video.format, video.size.0, video.size.1);
-        let header = div().flex_none().px_3().pt_1().text_center();
-        let header = match &player.error {
-            // The button below stays under the mouse.
-            Some(error) => header
+        // The button below stays under the mouse.
+        let error = player.error.clone().map(|error| {
+            div()
+                .flex_none()
+                .px_3()
+                .pt_1()
+                .text_center()
                 .whitespace_normal()
                 .text_color(rgb(ui.error))
-                .child(error.clone()),
-            None => header.truncate().child(details),
-        };
+                .child(error)
+        });
         let picture = player.picture.clone().or_else(|| first.still());
         let screen = div()
             .id("video")
@@ -536,7 +506,7 @@ impl Views {
             }));
         Self::player_pane(cx)
             .flex_col()
-            .child(header)
+            .children(error)
             .child(image::frame(
                 &self.viewport,
                 |views: &mut Views| &mut views.viewport,

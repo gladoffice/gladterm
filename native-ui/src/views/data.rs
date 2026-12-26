@@ -485,7 +485,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     } else if let Some(mime) = office {
         Inspection::office(&f, mime, page)
     } else {
-        Inspection::binary(&f, mime, page)
+        Inspection::binary(&f, &bytes, mime, page)
     };
     let mut doc = if truncated {
         Document {
@@ -631,6 +631,11 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
         }
         None if image::is_raster(&source.bytes) => {
             Some(Inspection::Image(image::from_bytes(&source.bytes)))
+        }
+        // The user saved the bytes, which are all there.
+        None => {
+            let mime = inspection::mime(&source.bytes);
+            Some(Inspection::unknown(None, &source.bytes, mime))
         }
         _ => None,
     }

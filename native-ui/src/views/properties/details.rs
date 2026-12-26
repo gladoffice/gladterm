@@ -2,7 +2,7 @@
 //! list never ask for it. Every file can be damaged or hostile, so sizes have
 //! limits and a value that makes no sense is left out.
 mod office;
-mod program;
+pub(in crate::views) mod program;
 
 use super::{GENERAL, Row};
 use crate::{
@@ -13,6 +13,7 @@ use crate::{
     },
     specimen,
     views::{
+        archive::{Sum, format},
         columns::{self, exact_size, fact_text, show_time},
         data::{Encoding, git::status},
         facts::{self, Facts, Group, line},
@@ -264,40 +265,14 @@ fn pdf(info: &[u8], rows: &mut Rows) {
     rows.add("Document created", time("CreationDate:"));
     rows.add("Document modified", time("ModDate:"));
     rows.facts(&facts, &[Column::PageCount]);
-    let turned = last("Page rot:").is_some_and(|angle| matches!(angle.trim(), "90" | "270"));
-    let size = last("Page size:").and_then(|size| page_size(size, turned));
+    let size = facts::page_size(&info).map(|(size, name)| match name {
+        Some(name) => format!("{size} ({name})"),
+        None => size,
+    });
     rows.add("Page size", size);
     rows.add("PDF version", last("PDF version:").and_then(line));
     let encrypted = last("Encrypted:").is_some_and(|text| text.trim().starts_with("yes"));
     rows.add("Encrypted", encrypted.then(|| tr("Yes").into()));
-}
-
-/// "595.276 x 841.89 pts (A4) (rotated 0 degrees)" is 210 × 297 mm (A4).
-/// The angle stands in another line and `turned` says that it swaps the sides.
-fn page_size(text: &str, turned: bool) -> Option<String> {
-    let (size, name) = text.split_once(" pts")?;
-    let (mut width, mut height) = size.trim().split_once(" x ")?;
-    if turned {
-        (width, height) = (height, width);
-    }
-    let side = |points: &str| {
-        let side = points.trim().parse::<f64>().ok()? * 25.4 / 72.;
-        (0.5..1e6).contains(&side).then(|| format!("{side:.0}"))
-    };
-    let mut text = format!("{} × {} mm", side(width)?, side(height)?);
-    let name = name
-        .trim()
-        .strip_prefix('(')
-        .and_then(|name| name.split(')').next());
-    if let Some(name) = name
-        .filter(|name| !name.starts_with("rotated"))
-        .and_then(line)
-    {
-        let mut letters = name.chars();
-        let first = letters.next()?.to_uppercase();
-        text.push_str(&format!(" ({first}{})", letters.as_str()));
-    }
-    Some(text)
 }
 
 fn text(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
@@ -344,34 +319,13 @@ fn line_endings(text: &str) -> Option<&'static str> {
 
 fn list(file: &File, mime: &str, length: u64, rows: &mut Rows) -> Option<()> {
     rows.section = "Archive";
-    let name = match mime {
-        "application/x-tar" => "TAR",
-        "application/gzip" => "gzip",
-        "application/x-bzip2" => "bzip2",
-        "application/x-xz" => "xz",
-        "application/zstd" => "Zstandard",
-        "application/zip" => "ZIP",
-        "application/x-7z-compressed" => "7z",
-        _ => "RAR",
-    };
     let kind = Kind::of(file, mime).ok().flatten();
     let kind = kind.filter(|kind| *kind != Kind::Single);
     let names = kind.and_then(|kind| Some((kind, archive::list(file, kind, MAX_LIST).ok()?)));
-    // A compressed file only counts as a tar once its names were read.
-    let tar = matches!(names, Some((Kind::Tar, _))) && name != "TAR";
-    let format = if tar {
-        format!("TAR, {name}")
-    } else {
-        name.into()
-    };
-    rows.add("Format", Some(format));
+    let tar = matches!(names, Some((Kind::Tar, _)));
+    rows.add("Format", Some(format(mime, tar)));
     let (kind, names) = names?;
-    let names = String::from_utf8_lossy(&names);
-    let sum = if kind.needs_tar() {
-        Sum::of(names.lines().map(tar_entry))
-    } else {
-        Sum::of(names.split_terminator("\n\n").map(member))
-    }?;
+    let sum = Sum::read(kind, &String::from_utf8_lossy(&names))?;
     rows.add("Files", Some(sum.files.to_string()));
     rows.add(
         "Folders",
@@ -383,68 +337,6 @@ fn list(file: &File, mime: &str, length: u64, rows: &mut Rows) -> Option<()> {
     rows.add("Packed to", part);
     rows.add("Encrypted", sum.encrypted.then(|| tr("Yes").into()));
     Some(())
-}
-
-struct Member {
-    folder: bool,
-    /// Some formats do not know it.
-    bytes: Option<u64>,
-    encrypted: bool,
-}
-
-#[derive(Debug, PartialEq)]
-struct Sum {
-    files: u64,
-    folders: u64,
-    /// None if one size is unknown.
-    bytes: Option<u64>,
-    encrypted: bool,
-}
-
-impl Sum {
-    /// None if one of the members is unclear, because then the sum is wrong.
-    fn of(members: impl Iterator<Item = Option<Member>>) -> Option<Self> {
-        let mut sum = Self {
-            files: 0,
-            folders: 0,
-            bytes: Some(0),
-            encrypted: false,
-        };
-        for member in members {
-            let member = member?;
-            if member.folder {
-                sum.folders += 1;
-            } else {
-                sum.files += 1;
-                let both = sum.bytes.zip(member.bytes);
-                sum.bytes = both.map(|(all, one)| all.saturating_add(one));
-            }
-            sum.encrypted |= member.encrypted;
-        }
-        Some(sum)
-    }
-}
-
-fn tar_entry(row: &str) -> Option<Member> {
-    let member = archive::tar_row(row)?;
-    Some(Member {
-        folder: member.is_dir,
-        bytes: Some(member.size),
-        encrypted: false,
-    })
-}
-
-/// What 7-Zip says about one member, in lines such as `Size = 12`.
-fn member(record: &str) -> Option<Member> {
-    // The name comes first and can look like anything.
-    let about = || record.lines().skip(1);
-    let bytes = about().find_map(|line| line.strip_prefix("Size = "))?;
-    let folder = |line: &str| line == "Folder = +" || line.starts_with("Attributes = D");
-    Some(Member {
-        folder: about().any(folder),
-        bytes: bytes.parse().ok(),
-        encrypted: about().any(|line| line == "Encrypted = +"),
-    })
 }
 
 fn font(file: &File, rows: &mut Rows) -> Option<()> {
@@ -713,17 +605,6 @@ PDF version:     1.7
                 ("PDF version", "1.7"),
             ])
         );
-        for (text, size) in [
-            ("612 x 792 pts (letter)", Some("216 × 279 mm (Letter)")),
-            ("100 x 200 pts (rotated 90 degrees)", Some("35 × 71 mm")),
-            ("0 x 200 pts", None),
-            ("1e300 x inf pts", None),
-            ("NaN", None),
-        ] {
-            assert_eq!(page_size(text, false).as_deref(), size);
-        }
-        let turned = page_size("612 x 792 pts (letter)", true);
-        assert_eq!(turned.as_deref(), Some("279 × 216 mm (Letter)"));
         let mut rows = Rows::new();
         pdf(
             b"Title:  A\nAuthor: Eve\nAuthor: Ada\nPages: 1\n",
@@ -733,38 +614,5 @@ PDF version:     1.7
             plain(&rows.rows, GENERAL),
             known([("Title", "A"), ("Page count", "1")])
         );
-    }
-
-    #[test]
-    fn the_members_of_an_archive_add_up() {
-        let list = "Path = Encrypted = +
-Folder = +
-Size = 0
-
-Path = a
-Folder = -
-Size = 18446744073709551615
-Encrypted = -
-
-Path = b
-Size = 12
-Attributes = A
-
-Path = c
-Size = ?
-Encrypted = +
-";
-        assert_eq!(
-            Sum::of(list.split_terminator("\n\n").map(member)),
-            Some(Sum {
-                files: 3,
-                folders: 1,
-                bytes: None,
-                encrypted: true,
-            })
-        );
-        let known = list.split_terminator("\n\n").take(3).map(member);
-        assert_eq!(Sum::of(known).unwrap().bytes, Some(u64::MAX));
-        assert_eq!(Sum::of(["Path = a"].into_iter().map(member)), None);
     }
 }

@@ -40,6 +40,7 @@ pub(crate) mod player;
 pub(crate) mod project;
 mod properties;
 mod stats;
+mod summary;
 mod thumbnails;
 mod transfer;
 
@@ -127,6 +128,21 @@ impl Preview {
             line: Default::default(),
             file: Default::default(),
         }
+    }
+
+    /// Whether something is missing, and what a click does or did.
+    fn status(&self, ui: UiColors) -> Div {
+        let mut status = if let Some(i) = self.copied {
+            msg("Copied line {}", &[&(i + 1)])
+        } else {
+            tr("Click a line to copy").into()
+        };
+        let mut color = ui.muted;
+        if self.doc.truncated {
+            status.insert_str(0, tr("Partial preview  ·  "));
+            color = ui.warning;
+        }
+        div().text_color(rgb(color)).truncate().child(status)
     }
 
     /// Rows of the message above the patch.
@@ -744,16 +760,6 @@ impl Views {
         .flex_1()
         .min_h_0()
         .font(crate::fonts::Face::Editor.current(cx));
-        let footer =
-            status_bar(ui, cx).text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
-        let mut status = if let Some(i) = page.copied {
-            msg("Copied line {}", &[&(i + 1)])
-        } else {
-            tr("Click a line to copy").into()
-        };
-        if doc.truncated {
-            status.insert_str(0, tr("Partial preview  ·  "));
-        }
         let details = doc.patch.as_ref().filter(|patch| !patch.message.is_empty());
         pane.children(details.map(|patch| {
             div()
@@ -771,15 +777,16 @@ impl Views {
         .child(list)
         .children(crate::scrollbar::vertical(&page.scroll, cx))
         .children(details.and_then(|_| crate::scrollbar::vertical(&page.details, cx)))
-        .child(
-            footer
+        // Below the bytes of a file, the line of facts has the status too.
+        .children((kind != Kind::Editor).then(|| {
+            status_bar(ui, cx)
                 .when_some(doc.patch.as_ref(), |footer, patch| {
                     footer
                         .child(self.diff_toggle(ui, cx))
                         .child(self.changed_files_button(patch, ui, cx))
                 })
-                .child(div().truncate().child(status)),
-        )
+                .child(page.status(ui))
+        }))
     }
 
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -840,13 +847,8 @@ impl Views {
                 self.document(ui, cx)
             })
             .when(kind == Kind::Editor, |pane| {
-                if let Some(Load::Ready(page)) = self.page.as_ref()
-                    && let Some(inspection::Inspection::Description(message)) = page.inspection()
-                {
-                    pane.child(note(ui, message))
-                } else {
-                    pane
-                }
+                pane.children(self.preview_error().map(|error| note(ui, error)))
+                    .children(self.facts_bar(ui, cx))
             })
             .into_any_element()
     }

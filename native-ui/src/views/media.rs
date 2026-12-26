@@ -159,26 +159,33 @@ fn run(file: &File, program: &str, args: &[&str], limit: usize) -> Result<Vec<u8
     Ok(output)
 }
 
-pub(super) fn render(file: &File, mime: &str, page: usize) -> Result<(Picture, usize), String> {
-    let render = || {
-        let (png, pages) = match format(mime).ok_or(Error::Failed)? {
-            Format::Pdf => {
-                let pages = String::from_utf8_lossy(&document(file, &[])?)
-                    .lines()
-                    .rev()
-                    .find_map(|line| line.strip_prefix("Pages:")?.trim().parse().ok())
-                    .filter(|pages| (1..=*pages).contains(&page))
-                    .ok_or(Error::Failed)?;
-                (pdf(file, page, SIDE)?, pages)
-            }
-            Format::Font => {
-                let (facts, pixels) = specimen::sheet(file, page).map_err(unreadable)?;
-                let name = format!("{} {}", facts.family, facts.style);
-                return Ok((Picture::text(pixels, name), facts.faces));
-            }
-            Format::Photo | Format::Video(..) => return Err(Error::Failed),
-        };
-        Ok((from_bytes(&png), pages))
+/// A page or a sample of a font, the number of all, and what Properties says
+/// about them in its shortest form.
+pub(super) fn render(
+    file: &File,
+    mime: &str,
+    page: usize,
+) -> Result<(Picture, usize, Vec<String>), String> {
+    let render = || match format(mime).ok_or(Error::Failed)? {
+        Format::Pdf => {
+            let info = document(file, &[])?;
+            let pages = facts::document(&info).pages.map(|pages| pages as usize);
+            let pages = pages
+                .filter(|pages| (1..=*pages).contains(&page))
+                .ok_or(Error::Failed)?;
+            let picture = from_bytes(&pdf(file, page, SIDE)?);
+            let size = facts::page_size(&String::from_utf8_lossy(&info));
+            let size = size.map(|(size, name)| name.unwrap_or(size));
+            Ok((picture, pages, size.into_iter().collect()))
+        }
+        Format::Font => {
+            let (font, pixels) = specimen::sheet(file, page).map_err(unreadable)?;
+            let glyphs = msg("{} glyphs", &[&font.glyphs]);
+            let facts = [facts::line(&font.family), facts::line(&font.style)];
+            let facts = facts.into_iter().flatten().chain([glyphs]).collect();
+            Ok((Picture::text(pixels), font.faces, facts))
+        }
+        Format::Photo | Format::Video(..) => Err(Error::Failed),
     };
     render().map_err(|error: Error| error.message())
 }
@@ -235,12 +242,14 @@ pub(super) fn still(file: &File, mime: &str) -> Option<Result<Picture, String>> 
         return None;
     };
     let photo = photo(file, None);
-    let photo = photo.map(|(image, label)| Picture::decoded(image, label));
+    let photo = photo.map(|(image, format, size)| Picture::decoded(image, format.into(), size));
     Some(photo.map_err(|error| error.message()))
 }
 
-/// The pixels and what they are, for people.
-fn photo(file: &File, side: Option<u32>) -> Result<(RgbaImage, String), Error> {
+/// The pixels and their format, for people. Nobody knows the size of a sequence.
+type Pixels = (RgbaImage, &'static str, Option<(u32, u32)>);
+
+fn photo(file: &File, side: Option<u32>) -> Result<Pixels, Error> {
     let Some(photo) = Photo::read(file, side) else {
         if !heif::is_sequence(file) {
             return Err(Error::Failed);
@@ -248,10 +257,8 @@ fn photo(file: &File, side: Option<u32>) -> Result<(RgbaImage, String), Error> {
         let side = side.unwrap_or(SIDE);
         let (_, first) = first_frame(file, "mov", side)?;
         let first = image::small(&first, side).map_err(|_| Error::Failed)?;
-        return Ok((first, "HEIF".into()));
+        return Ok((first, "HEIF", None));
     };
-    let (width, height) = photo.original;
-    let label = format!("{}  ·  {width} × {height}", photo.format);
     let mut stream = tempfile::NamedTempFile::new().map_err(|_| Error::Stopped)?;
     (stream.write_all(&photo.stream)).map_err(|_| Error::Stopped)?;
     let mut args = vec!["-nostdin", "-loglevel", "error", "-threads", "4"];
@@ -261,7 +268,9 @@ fn photo(file: &File, side: Option<u32>) -> Result<(RgbaImage, String), Error> {
     args.extend(["-f", "rawvideo", "pipe:1"]);
     let limit = photo.width as usize * photo.height as usize * 4;
     let (_, pixels) = frame(stream.as_file(), &args, limit)?;
-    Ok((photo.finish(pixels).ok_or(Error::Failed)?, label))
+    let (format, original) = (photo.format, photo.original);
+    let pixels = photo.finish(pixels).ok_or(Error::Failed)?;
+    Ok((pixels, format, Some(original)))
 }
 
 /// A video with its first picture, or a sound that only FFmpeg can decode.

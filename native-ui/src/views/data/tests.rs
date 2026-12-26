@@ -1048,7 +1048,10 @@ fn an_office_document_shows_its_pages_and_rich_text_opens_as_text() {
         // Nothing hints at a program that is missing.
         let description = load(&odt, View::Code).inspection;
         let mime = "application/vnd.oasis.opendocument.text";
-        assert!(matches!(description, Some(Inspection::Description(text)) if text == mime));
+        assert!(matches!(
+            description,
+            Some(Inspection::Description { facts, error: None }) if facts == [mime]
+        ));
         assert!(load(&rtf, View::Code).inspection.is_none());
         return;
     }

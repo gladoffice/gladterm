@@ -33,8 +33,8 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Code read | The drawing of blocks and lines in the status line of Chat, and Chat for an Antigravity terminal without a conversation: the commits from `8c843bf9` to `43e9b225` |
 | Models | Two Claude Opus 5.6 reviewers that had written none of it |
 | Not reviewed | Antigravity with its shared server, which nobody has tried |
-| Findings | No P0, 1 P1 in a test, 5 P2. A repeated attempt could reach a conversation that was resumed meanwhile, an open picker could close Chat with a wrong error, and a cut status line lost its ellipsis. They were read from the code. A picture of the window then showed letters under the shades, which the review had missed |
-| Outcome | P1 and P2 fixed and read again. The hidden letters were fixed after the review and checked with a picture |
+| Findings | No P0, 1 P1 in a test, 4 P2. A repeated attempt could reach a conversation that was resumed meanwhile, and an open picker could close Chat with a wrong error. They were read from the code. A picture of the window then showed letters under the shades, which the review had missed |
+| Outcome | P1 and P2 fixed and read again. The letters are hidden since then, which was read again and checked with a picture |
 
 ### 2026-12-25 · Folder actions of the root in Files
 

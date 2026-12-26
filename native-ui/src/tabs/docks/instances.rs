@@ -256,10 +256,10 @@ impl Tabs {
             .filter(|page| page.route.host().is_none() && self.launchers.is_some())
             .map(|page| Follow::session(&page.view));
         match mode {
+            // A project was chosen in Git while no Files pane was open.
+            _ if here && self.docks.chosen.is_some() => Follow::Fixed,
             Some(mode) if beside.as_ref() != Some(mode) => mode.clone(),
             Some(_) => Follow::Active,
-            // A project was chosen in Git while no Files pane was open.
-            None if self.docks.chosen.is_some() => Follow::Fixed,
             None => match &self.docks.closed_scope {
                 Some((follow, _)) if self.docks.closed_tree.is_some() => follow.clone(),
                 _ if beside.is_some() => Follow::Active,
@@ -449,6 +449,7 @@ impl Tabs {
                 view,
                 focus,
                 following: None,
+                last_followed: None,
                 _subscriptions: subscriptions,
             },
         );
@@ -521,18 +522,18 @@ impl Tabs {
             .update(cx, |v, cx| v.show_file(path, cx));
     }
 
-    /// Files for a path that somebody asked for. A pane that opens for it would
-    /// otherwise go to the folder of a terminal instead.
+    /// Files for a path that somebody asked for. A pane that comes into view for
+    /// it would otherwise go to the folder of a terminal instead.
     pub(in crate::tabs) fn files_at_path(
         &mut self,
         files: Item,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<Views> {
-        let new = !self.docks.panes.contains_key(&files);
+        let hidden = !self.tool_visible(&files);
         self.open_tool(files.clone(), w, cx);
         let view = self.docks.panes[&files].view.clone();
-        if new {
+        if hidden {
             view.update(cx, |v, cx| v.pin_directory(cx));
         }
         view

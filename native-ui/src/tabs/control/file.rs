@@ -109,9 +109,10 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(Item, Entity<Views>)> {
-        let new = self.find_view(Kind::Files, view)?.is_none();
+        let found = self.find_view(Kind::Files, view)?;
+        let hidden = !found.is_some_and(|item| self.tool_visible(&item));
         let (item, pane) = self.reveal_view(Kind::Files, view, order, w, cx)?;
-        if new {
+        if hidden {
             pane.update(cx, |v, cx| v.pin_directory(cx));
         }
         Ok((item, pane))

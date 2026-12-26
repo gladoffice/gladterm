@@ -4,7 +4,7 @@ use super::{
     Client, Group, Panel, Placement, Tabs, child_window::centered, control::Launch,
     cross_window::Landing, docks::Item, pane_drag::Source,
 };
-use crate::views::Kind;
+use crate::views::{Follow, Kind};
 use gpui::{Context, Entity, Task, Window, WindowBounds, WindowHandle, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
@@ -28,7 +28,8 @@ pub(super) struct Desktop {
 
 type Contents = (
     Vec<(u64, Entity<Client>)>,
-    Vec<(Item, gpui::Entity<crate::views::Views>)>,
+    // The last one is the terminal that Files followed.
+    Vec<(Item, Entity<crate::views::Views>, Option<Follow>)>,
 );
 
 impl Tabs {
@@ -253,8 +254,11 @@ impl Tabs {
             });
             self.attach_client(id, page, w, cx);
         }
-        for (item, view) in panes {
-            self.bind_pane(item, view, w, cx);
+        for (item, view, last) in panes {
+            self.bind_pane(item.clone(), view, w, cx);
+            if let Some(pane) = self.docks.panes.get_mut(&item) {
+                pane.last_followed = last;
+            }
         }
         let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
         self.arriving = true;
@@ -405,10 +409,7 @@ impl Tabs {
         }
         for (id, mut item) in moved {
             if let Some(pane) = self.docks.panes.remove(&item) {
-                if clients.is_empty() {
-                    pane.keep_session(cx);
-                }
-                panes.push((item.clone(), pane.view));
+                panes.push((item.clone(), pane.view, pane.last_followed));
             }
             if let Item::Plugin(name) = &item
                 && let Some(view) = self.docks.plugins.remove(name)

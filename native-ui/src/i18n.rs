@@ -366,7 +366,7 @@ mod tests {
     #[test]
     fn interface_text_is_in_the_catalogs() {
         // Same in every language.
-        const ALLOWED: [&str; 1] = ["SSH · Chat"];
+        const ALLOWED: [&str; 2] = ["SSH · Chat", "settings.json"];
         // Errors for authors of Lua scripts and plugins, and replies to the CLI.
         const DIAGNOSTICS: [&str; 8] = [
             "dock_plugin.rs",

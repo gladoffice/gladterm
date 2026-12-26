@@ -206,6 +206,16 @@ class Archives(ProjectDesktop):
             with tarfile.open("mine.tar.gz") as archive:
                 names = sorted(archive.getnames())
             self.assertEqual(names, ["src", "src/main.rs", "src/z.bin"])
+            select("src")
+            menu(COMPRESS)
+            keys("Return")
+            wait("dialog", dialog)
+            # The password field has the focus and goes away with tar.gz.
+            click(400, 497)
+            click(345, 455)
+            at_rest()
+            keys("Escape")
+            closed()
             click(370, 340)
 
     def test_cancel_leaves_no_archive(self):

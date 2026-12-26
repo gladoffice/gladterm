@@ -17,7 +17,8 @@ use crate::{
 };
 use gladterm_control::commands;
 use gpui::{
-    AnyWindowHandle, Context, Div, Entity, Role, SharedString, Task, Window, div, prelude::*, rgb,
+    AnyWindowHandle, ClickEvent, Context, Div, Entity, Role, SharedString, Task, Window, div,
+    prelude::*, rgb,
 };
 use std::{
     collections::HashSet,
@@ -450,8 +451,13 @@ impl Form {
             let selected = format == self.format;
             choice(format.extension(), format.label(), selected, ui)
                 .aria_selected(selected)
-                .on_click(cx.listener(move |form, _, _, cx| {
+                .on_click(cx.listener(move |form, e: &ClickEvent, w, cx| {
                     form.format = format;
+                    // The field or box with the focus may go with the old
+                    // format, and the dialog would get no more keys.
+                    if matches!(e, ClickEvent::Mouse(_)) {
+                        w.focus(&form.name.read(cx).focus.clone(), cx);
+                    }
                     cx.notify();
                 }))
         });

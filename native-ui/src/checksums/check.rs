@@ -21,6 +21,8 @@ pub struct Item {
     /// Relative to that folder, with slashes.
     pub name: String,
     pub size: u64,
+    /// Why it cannot be read.
+    pub error: Option<String>,
 }
 
 /// The name of a file in a list that lies in this folder.
@@ -34,32 +36,59 @@ pub fn name_in(folder: &Path, path: &Path) -> String {
     }
 }
 
-/// The folder that has all of these.
+/// The folder that has all of these. A single folder is that folder itself.
 pub fn folder_of(paths: &[PathBuf]) -> Option<&Path> {
+    if let [one] = paths
+        && one.is_dir()
+    {
+        return Some(one);
+    }
     let mut folders = paths.first()?.ancestors().skip(1);
     folders.find(|folder| paths.iter().all(|path| path.starts_with(folder)))
 }
 
-/// These files and all inside these folders, without links and devices.
+/// These files and all inside these folders. Links and devices inside are left out.
+/// What cannot be read has an error. Only canceling ends this early.
 pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
     let mut seen = HashSet::new();
     let mut found = Vec::new();
-    let mut waiting: Vec<_> = paths.iter().rev().cloned().collect();
-    while let Some(path) = waiting.pop() {
+    let mut waiting: Vec<_> = paths
+        .iter()
+        .rev()
+        .map(|path| (path.clone(), true))
+        .collect();
+    while let Some((path, chosen)) = waiting.pop() {
         if load_canceled() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let info = path.symlink_metadata()?;
-        if info.is_dir() {
-            let entries = path.read_dir()?.map(|entry| Ok(entry?.path()));
-            let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
-            entries.sort_unstable_by(|a, b| b.cmp(a));
-            waiting.extend(entries);
-        } else if info.is_file() && seen.insert(path.clone()) {
+        let mut size = 0;
+        let looked = path.symlink_metadata().and_then(|info| {
+            if info.is_dir() {
+                let entries = path.read_dir()?.map(|entry| Ok((entry?.path(), false)));
+                let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
+                entries.sort_unstable_by(|a, b| b.cmp(a));
+                waiting.extend(entries);
+                return Ok(false);
+            }
+            size = info.len();
+            match info.is_file() {
+                // A list could not name it.
+                true if path.to_str().is_none() => Err(io::Error::other(tr("Use a UTF-8 path."))),
+                false if chosen => Err(io::Error::other(tr("Choose a regular file."))),
+                regular => Ok(regular),
+            }
+        });
+        let error = match looked {
+            Ok(false) => continue,
+            Ok(true) => None,
+            Err(e) => Some(e.to_string()),
+        };
+        if seen.insert(path.clone()) {
             found.push(Item {
                 name: name_in(folder, &path),
-                size: info.len(),
+                size,
                 path,
+                error,
             });
         }
     }
@@ -121,7 +150,9 @@ pub fn verify(
         });
         groups[place].push(line);
     }
-    let mut listed = HashSet::from([path.to_owned()]);
+    // The same file can have several spellings.
+    let real = |path: &Path| files::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let mut listed = HashSet::from([real(path)]);
     for lines in groups {
         if load_canceled() {
             return Err(io::ErrorKind::Interrupted.into());
@@ -130,7 +161,9 @@ pub fn verify(
         let verdict = match &first.path {
             None => Verdict::Outside,
             Some(name) => {
-                listed.insert(folder.join(name));
+                if !chosen.is_empty() {
+                    listed.insert(real(&folder.join(name)));
+                }
                 let mut wanted: Vec<_> = lines.iter().flat_map(|line| &line.algorithms).collect();
                 wanted.sort_unstable();
                 wanted.dedup();
@@ -162,10 +195,10 @@ pub fn verify(
         });
     }
     for item in gather(folder, chosen)? {
-        if !listed.contains(&item.path) {
+        if !listed.contains(&real(&item.path)) {
             found(Checked {
                 name: item.name,
-                verdict: Verdict::Unlisted,
+                verdict: item.error.map_or(Verdict::Unlisted, Verdict::Unreadable),
             });
         }
     }

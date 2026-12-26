@@ -531,15 +531,15 @@ impl Render for Dialog {
                     _ => None,
                 },
                 |s, help| {
-                    s.child(
+                    s.child(crate::button::in_reach(cx, || {
                         crate::button::button("dialog-help", tr("Help"))
                             .rounded_md()
                             .p_1()
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .tooltip(super::toolbar::tip(tr("Help")))
                             .child(crate::icon!("info", 16.))
-                            .on_click(move |_, _, cx| cx.open_url(help)),
-                    )
+                            .on_click(move |_, _, cx| cx.open_url(help))
+                    }))
                 },
             )
             .child(

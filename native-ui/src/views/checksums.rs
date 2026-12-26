@@ -126,6 +126,8 @@ struct Tool {
     work: Option<Work>,
     error: Option<String>,
     note: Option<String>,
+    /// The last work came to its end.
+    complete: bool,
     /// The value that was copied last.
     copied: Option<usize>,
 
@@ -136,12 +138,16 @@ struct Tool {
     /// What is being calculated, or was.
     algorithms: Vec<Algorithm>,
     files: Vec<Item>,
+    /// Of all these files in bytes.
+    size: u64,
     values: Vec<Option<Result<Vec<String>, String>>>,
 
     list: Option<PathBuf>,
     listed: usize,
     unknown: usize,
     checked: Vec<Checked>,
+    /// Places of the files that are not the same.
+    problems: Vec<usize>,
     all: bool,
 
     scroll: ScrollHandle,
@@ -174,17 +180,20 @@ impl Tool {
             work: None,
             error: None,
             note: None,
+            complete: false,
             copied: None,
             field,
             _typing: typing,
             known: BTreeMap::new(),
             algorithms: Vec::new(),
             files: Vec::new(),
+            size: 0,
             values: Vec::new(),
             list,
             listed: 0,
             unknown: 0,
             checked: Vec::new(),
+            problems: Vec::new(),
             all: false,
             scroll: ScrollHandle::new(),
             rows: UniformListScrollHandle::new(),
@@ -240,7 +249,12 @@ impl Tool {
     }
 
     fn candidates(&self, cx: &App) -> Vec<Algorithm> {
-        pasted(self.field.read(cx).text()).map_or_else(Vec::new, |(algorithms, _)| algorithms)
+        self.pasted(cx)
+            .map_or_else(Vec::new, |(algorithms, _)| algorithms)
+    }
+
+    fn pasted(&self, cx: &App) -> Option<(Vec<Algorithm>, String)> {
+        pasted(self.field.read(cx).text(), &name_of(self.paths.first()?))
     }
 
     /// The pasted text can need values that were not chosen.
@@ -265,7 +279,7 @@ impl Tool {
         if text.trim().is_empty() {
             return None;
         }
-        let Some((algorithms, value)) = pasted(text) else {
+        let Some((algorithms, value)) = self.pasted(cx) else {
             return Some(Match::Unknown);
         };
         let same = algorithms.iter().find(|one| {
@@ -295,9 +309,12 @@ impl Tool {
             let files = gather(&folder, &paths)?;
             let _ = updates.try_send(Update::Files(files.clone()));
             for (index, file) in files.iter().enumerate() {
-                let values = match of_file(&file.path, &wanted, read) {
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
-                    values => values.map_err(|e| e.to_string()),
+                let values = match file.error.clone() {
+                    Some(error) => Err(error),
+                    None => match of_file(&file.path, &wanted, read) {
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
+                        values => values.map_err(|e| e.to_string()),
+                    },
                 };
                 let _ = updates.try_send(Update::Values(index, values));
             }
@@ -310,6 +327,8 @@ impl Tool {
             return;
         };
         self.checked.clear();
+        self.problems.clear();
+        self.unknown = 0;
         self.listed = 0;
         let chosen = self.paths.clone();
         self.run(cx, move |read, updates| {
@@ -332,6 +351,7 @@ impl Tool {
     ) {
         self.error = None;
         self.note = None;
+        self.complete = false;
         self.copied = None;
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
@@ -367,7 +387,11 @@ impl Tool {
             let result = job.await;
             let _ = this.update(cx, |tool, cx| {
                 tool.work = None;
-                tool.error = result.err();
+                // An error of the file itself is there already.
+                match result {
+                    Ok(()) => tool.complete = true,
+                    Err(error) => tool.error = Some(error),
+                }
                 cx.notify();
             });
         });
@@ -382,6 +406,7 @@ impl Tool {
     fn take(&mut self, update: Update) {
         match update {
             Update::Files(files) => {
+                self.size = files.iter().map(|file| file.size).sum();
                 self.values = files.iter().map(|_| None).collect();
                 self.files = files;
             }
@@ -400,7 +425,12 @@ impl Tool {
                 }
             }
             Update::List(files, unknown) => (self.listed, self.unknown) = (files, unknown),
-            Update::Checked(checked) => self.checked.push(checked),
+            Update::Checked(checked) => {
+                if !matches!(checked.verdict, Verdict::Same(_)) {
+                    self.problems.push(self.checked.len());
+                }
+                self.checked.push(checked);
+            }
         }
     }
 
@@ -410,8 +440,7 @@ impl Tool {
             let done = self.checked.len().min(self.listed);
             return Some(format!("{done} / {}", self.listed));
         }
-        let size: u64 = self.files.iter().map(|file| file.size).sum();
-        let part = work.read.load(Relaxed).saturating_mul(100) / size.max(1);
+        let part = work.read.load(Relaxed).saturating_mul(100) / self.size.max(1);
         Some(format!("{} %", part.min(100)))
     }
 
@@ -423,6 +452,7 @@ impl Tool {
         self.error = None;
         self.note = None;
         self.mode = mode;
+        self.complete = false;
         self.recall();
         if mode == Mode::Many || self.list.is_some() {
             self.start(cx);
@@ -430,22 +460,21 @@ impl Tool {
         cx.notify();
     }
 
-    fn text(&self, folder: &Path) -> String {
-        let entries = self
-            .files
-            .iter()
-            .zip(&self.values)
-            .filter_map(|(file, values)| {
-                let Some(Ok(values)) = values else {
-                    return None;
-                };
-                Some(Entry {
-                    name: checksums::name_in(folder, &file.path),
-                    size: file.size,
-                    values: values.clone(),
-                })
-            });
-        checksums::write(&self.algorithms, &entries.collect::<Vec<_>>())
+    /// The files with values and their places on the disk.
+    fn entries(&self) -> Vec<(PathBuf, Entry)> {
+        let both = self.files.iter().zip(&self.values);
+        let entries = both.filter_map(|(file, values)| {
+            let Some(Ok(values)) = values else {
+                return None;
+            };
+            let entry = Entry {
+                name: file.name.clone(),
+                size: file.size,
+                values: values.clone(),
+            };
+            Some((file.path.clone(), entry))
+        });
+        entries.collect()
     }
 
     /// Files that could not be read are not in the list.
@@ -464,7 +493,9 @@ impl Tool {
     }
 
     fn copy_list(&mut self, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(self.text(&self.folder)));
+        let entries = self.entries().into_iter().map(|(_, entry)| entry);
+        let text = checksums::write(&self.algorithms, &entries.collect::<Vec<_>>());
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
         let copied = [Some(tr("Copied").to_owned()), self.left_out()];
         self.note = Some(copied.into_iter().flatten().collect::<Vec<_>>().join(". "));
         cx.notify();
@@ -472,43 +503,40 @@ impl Tool {
 
     fn save_list(&mut self, cx: &mut Context<Self>) {
         let picker = cx.prompt_for_new_path(&self.folder, Some(&file_name(&self.algorithms)));
+        // The user can calculate again while the dialog is open.
+        let (entries, algorithms) = (self.entries(), self.algorithms.clone());
+        let (folder, left_out) = (self.folder.clone(), self.left_out());
+        let job = cx.background_spawn(async move {
+            let picked = picker.await.ok().transpose().map_err(|e| e.to_string())?;
+            let Some(path) = picked.flatten() else {
+                return Ok(None);
+            };
+            let fits = save(&path, &folder, entries, &algorithms);
+            Ok::<_, String>(Some((path, fits.map_err(|e| e.to_string())?)))
+        });
         cx.spawn(async move |this, cx| {
-            let picked = picker.await;
+            let result = job.await;
             let _ = this.update(cx, |tool, cx| {
-                let result = match picked {
-                    Ok(Ok(Some(path))) => tool.save_to(&path).map(|()| path),
-                    Ok(Ok(None)) | Err(_) => return,
-                    Ok(Err(error)) => Err(io::Error::other(error)),
-                };
                 match result {
-                    Ok(path) => {
+                    Ok(None) => return,
+                    Ok(Some((path, fits))) => {
                         let mut note = msg("Created {}", &[&display_path(&path)]);
-                        if !tool.folder.starts_with(path.parent().unwrap_or(&path)) {
+                        if !fits {
                             let folder = display_path(&tool.folder);
                             note.push_str(". ");
                             note.push_str(&msg("Move it to {} to verify it.", &[&folder]));
                         }
-                        note.extend(tool.left_out().map(|text| format!(". {text}")));
+                        note.extend(left_out.map(|text| format!(". {text}")));
                         tool.note = Some(note);
                         tool.error = None;
                         tool.list = Some(path);
                     }
-                    Err(e) => tool.error = Some(e.to_string()),
+                    Err(error) => tool.error = Some(error),
                 }
                 cx.notify();
             });
         })
         .detach();
-    }
-
-    fn save_to(&self, path: &Path) -> io::Result<()> {
-        let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        let names = if self.folder.starts_with(folder) {
-            folder
-        } else {
-            &self.folder
-        };
-        std::fs::write(path, self.text(names))
     }
 
     fn choose_list(&mut self, cx: &mut Context<Self>) {
@@ -534,6 +562,36 @@ impl Tool {
         })
         .detach();
     }
+}
+
+/// Write a list for the files in this folder, and tell whether the names fit the
+/// place of the list.
+fn save(
+    path: &Path,
+    folder: &Path,
+    entries: Vec<(PathBuf, Entry)>,
+    algorithms: &[Algorithm],
+) -> io::Result<bool> {
+    let to = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    // An older list in this place is about to change.
+    let entries: Vec<_> = entries
+        .into_iter()
+        .filter(|(file, _)| file != path)
+        .collect();
+    let fits = entries.iter().all(|(file, _)| file.starts_with(to));
+    let base = if fits { to } else { folder };
+    let entries = entries.into_iter().map(|(file, entry)| Entry {
+        name: checksums::name_in(base, &file),
+        ..entry
+    });
+    let text = checksums::write(algorithms, &entries.collect::<Vec<_>>());
+    let mut staged = tempfile::Builder::new();
+    #[cfg(unix)]
+    staged.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+    let mut file = staged.tempfile_in(to)?;
+    file.write_all(text.as_bytes())?;
+    files::publish(file, path)?;
+    Ok(fits)
 }
 
 fn copy_text(place: usize, text: String, tool: &mut Tool, cx: &mut Context<Tool>) {
@@ -634,7 +692,7 @@ impl Tool {
                 .items_center()
                 .gap_2()
                 .px_2()
-                .py(px(3.))
+                .min_h(px(28.))
                 .rounded_sm()
                 .when(same == Some(one), |s| s.bg(rgb(ui.selected)))
                 .child(self.checkbox(one, ui, cx).w(relative(0.24)))
@@ -706,7 +764,9 @@ impl Tool {
             .gap_3()
             .child(
                 div()
-                    .flex_none()
+                    .id("algorithms")
+                    .min_h(px(28.))
+                    .overflow_y_scroll()
                     .flex()
                     .flex_wrap()
                     .gap_x_4()
@@ -817,16 +877,16 @@ impl Tool {
             .collect()
     }
 
-    /// The files to show after verifying.
-    fn verdicts(&self) -> impl Iterator<Item = &Checked> {
-        let same = |one: &Checked| matches!(one.verdict, Verdict::Same(_));
-        (self.checked.iter()).filter(move |one| self.all || !same(one))
-    }
-
     fn verdict_rows(&self, range: Range<usize>, ui: UiColors) -> Vec<Stateful<Div>> {
-        let shown = self.verdicts().skip(range.start).take(range.len());
-        shown
-            .zip(range.start..)
+        range
+            .filter_map(|index| {
+                let place = if self.all {
+                    index
+                } else {
+                    *self.problems.get(index)?
+                };
+                Some((self.checked.get(place)?, index))
+            })
             .map(|(one, index)| {
                 let (icon, color, text) = match &one.verdict {
                     Verdict::Same(algorithms) => {
@@ -874,14 +934,12 @@ impl Tool {
 
     fn verifying(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let count = |wanted: fn(&Verdict) -> bool| {
-            self.checked
-                .iter()
-                .filter(|one| wanted(&one.verdict))
-                .count()
+            let problems = self.problems.iter().map(|place| &self.checked[*place]);
+            problems.filter(|one| wanted(&one.verdict)).count()
         };
         let part = |text, count: usize| (count > 0).then(|| msg(text, &[&count]));
         let parts = [
-            part("{} the same", count(|v| matches!(v, Verdict::Same(_)))),
+            part("{} the same", self.checked.len() - self.problems.len()),
             part("{} different", count(|v| *v == Verdict::Different)),
             part("{} missing", count(|v| *v == Verdict::Missing)),
             part(
@@ -893,12 +951,8 @@ impl Tool {
             part("{} lines are not checksums", self.unknown),
         ];
         let summary: Vec<_> = parts.into_iter().flatten().collect();
-        let bad = self
-            .checked
-            .iter()
-            .any(|one| !matches!(one.verdict, Verdict::Same(_)));
-        let done = self.work.is_none() && !self.checked.is_empty();
-        let color = match (done, bad) {
+        let bad = !self.problems.is_empty() || self.unknown > 0;
+        let color = match (self.complete, bad) {
             (true, true) => ui.error,
             (true, false) => ui.link,
             _ => ui.text,
@@ -909,7 +963,11 @@ impl Tool {
                 .text_color(rgb(ui.muted))
                 .child(tr("Choose a list of checksums, such as SHA256SUMS.")),
         };
-        let shown = self.verdicts().count();
+        let shown = if self.all {
+            self.checked.len()
+        } else {
+            self.problems.len()
+        };
         let all = self.all;
         div()
             .flex()
@@ -981,12 +1039,22 @@ impl Tool {
             _ if self.mode == Mode::One => None,
             _ => self.progress().map(|text| (text, ui.muted)),
         };
-        let ready = self.work.is_none() && self.values.iter().any(|v| matches!(v, Some(Ok(_))));
+        let ready = self.complete && self.values.iter().any(|v| matches!(v, Some(Ok(_))));
+        // GPUI takes only one hover style, so a main button has its own colors.
+        let main_colors = UiColors {
+            control: ui.accent,
+            text: ui.on_accent,
+            hover: ui.accent_hover,
+            ..ui
+        };
         let act = |label, enabled: bool, press: fn(&mut Self, &mut Context<Self>)| {
-            button(ui, label, false).flex_none().map(|s| match enabled {
-                true => s.on_click(cx.listener(move |tool, _, _, cx| press(tool, cx))),
-                false => crate::button::disabled(s).opacity(0.35),
-            })
+            let main = matches!(label, "Calculate" | "Verify");
+            button(if main { main_colors } else { ui }, label, false)
+                .flex_none()
+                .map(|s| match enabled {
+                    true => s.on_click(cx.listener(move |tool, _, _, cx| press(tool, cx))),
+                    false => crate::button::disabled(s).opacity(0.35),
+                })
         };
         let main = if self.work.is_some() {
             act("Cancel", true, |tool, cx| {

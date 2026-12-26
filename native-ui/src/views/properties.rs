@@ -15,7 +15,7 @@ use super::{
 use crate::{
     button::first_stop,
     platform::{
-        files::{self, Inspect, MetadataExt},
+        files::{Inspect, MetadataExt},
         process::{self, CancelOnDrop},
     },
     tabs::{

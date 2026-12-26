@@ -92,7 +92,7 @@ impl Algorithm {
             "sha2256" => "sha256",
             "sha2384" => "sha384",
             "sha2512" => "sha512",
-            "rmd160" | "ripemd160" => "ripemd160",
+            "rmd160" => "ripemd160",
             "blake2b512" | "b2" => "blake2b",
             "b3" => "blake3",
             "emule" | "edonkey" => "ed2k",

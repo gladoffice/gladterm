@@ -127,6 +127,7 @@ pub fn save(
         ..entry
     });
     let text = write(algorithms, &entries.collect::<Vec<_>>(), Some(&path));
+    #[cfg_attr(not(unix), expect(unused_mut))]
     let mut staged = tempfile::Builder::new();
     // Others may read a list, unlike other temporary files.
     #[cfg(unix)]

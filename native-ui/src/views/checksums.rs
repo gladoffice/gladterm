@@ -27,18 +27,18 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     io::{self, Write as _},
     ops::Range,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
 };
-
-const HELP: &str = "guide/workspace/#checksums-of-files";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -150,6 +150,8 @@ struct Tool {
     problems: Vec<usize>,
     all: bool,
 
+    /// The button in the title shows a short guide.
+    help: Rc<Cell<bool>>,
     scroll: ScrollHandle,
     rows: UniformListScrollHandle,
 }
@@ -195,6 +197,7 @@ impl Tool {
             checked: Vec::new(),
             problems: Vec::new(),
             all: false,
+            help: Rc::default(),
             scroll: ScrollHandle::new(),
             rows: UniformListScrollHandle::new(),
         };
@@ -1061,6 +1064,35 @@ impl Tool {
             .child(main)
     }
 
+    fn guide(&self, ui: UiColors) -> Div {
+        let compare = tr(
+            "Paste a checksum or an ed2k:// link to compare it with the file. GladTerm recognizes the algorithm by the length and calculates it even if it is not selected.",
+        );
+        let choose =
+            tr("Select algorithms and click Calculate. GladTerm remembers your selection.");
+        let create = tr(
+            "Create makes a list of all files, also of those in folders. Save it beside them to verify them later.",
+        );
+        let verify = tr(
+            "Verify compares files with a list, such as SHA256SUMS or an .sfv file. Files outside of its folder are never read.",
+        );
+        let shield = tr(
+            "A crossed-out shield marks algorithms that are not secure: anyone can make a different file with the same value. Use SHA-256 if you have the choice.",
+        );
+        let lines = match self.mode {
+            Mode::One => vec![compare, choose, shield],
+            Mode::Many => vec![create, choose, shield],
+            Mode::Verify => vec![verify],
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_1()
+            .text_color(rgb(ui.muted))
+            .children(lines.into_iter().map(|line| div().child(line)))
+    }
+
     fn contents(&self, cx: &Context<Self>) -> AnyElement {
         let ui = Theme::get(cx).ui();
         let tab = |mode, label: &'static str| {
@@ -1094,6 +1126,7 @@ impl Tool {
                         .child(tab(Mode::Verify, "Verify")),
                 )
             })
+            .when(self.help.get(), |s| s.child(self.guide(ui)))
             .child(match self.mode {
                 Mode::One => self.one(ui, cx),
                 Mode::Many => self.many(ui, cx),
@@ -1150,10 +1183,11 @@ impl Views {
             Mode::One => vec![view.read(cx).field.clone()],
             _ => Vec::new(),
         };
+        let help = view.read(cx).help.clone();
         let prompt = Prompt::Tool {
             fields,
             view: view.into(),
-            help: HELP,
+            help,
         };
         Dialog::open(tr("Checksums"), detail, prompt, w, cx, |_, _, _, _| {
             Ok(Outcome::Done)

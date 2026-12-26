@@ -144,11 +144,11 @@ pub(crate) enum Prompt {
     /// Something to read, with a button to close it and what scrolls it.
     View(gpui::AnyView, ScrollHandle),
     /// A tool with its own buttons that stays open. The first field gets the
-    /// keyboard, and `help` is a page of the guide.
+    /// keyboard. The button in the header switches the help inside the view.
     Tool {
         fields: Vec<Entity<Draft>>,
         view: gpui::AnyView,
-        help: &'static str,
+        help: Rc<Cell<bool>>,
     },
     /// The keys of an action with their labels. After them comes a new key.
     Shortcut {
@@ -527,7 +527,7 @@ impl Render for Dialog {
             )
             .when_some(
                 match &self.prompt {
-                    Prompt::Tool { help, .. } => Some(*help),
+                    Prompt::Tool { help, .. } => Some(help.clone()),
                     _ => None,
                 },
                 |s, help| {
@@ -535,10 +535,17 @@ impl Render for Dialog {
                         crate::button::button("dialog-help", tr("Help"))
                             .rounded_md()
                             .p_1()
+                            .aria_toggled(help.get().into())
+                            .when(help.get(), |s| {
+                                s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+                            })
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .tooltip(super::toolbar::tip(tr("Help")))
                             .child(crate::icon!("info", 16.))
-                            .on_click(move |_, _, cx| cx.open_url(&crate::i18n::guide(help)))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                help.set(!help.get());
+                                cx.notify();
+                            }))
                     }))
                 },
             )

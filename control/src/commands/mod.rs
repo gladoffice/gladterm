@@ -641,9 +641,10 @@ mod tests {
             call.args.insert("file".into(), "/tmp/new.json".into());
             assert_eq!(call.level(spec), Level::Input);
         }
+        let file = if cfg!(windows) { r"C:\a" } else { "/a" };
         let spec = find("file checksum").unwrap();
         let mut call = Call::new(spec);
-        call.args.insert("paths".into(), serde_json::json!(["/a"]));
+        call.args.insert("paths".into(), serde_json::json!([file]));
         spec.complete(&mut call.args).unwrap();
         assert_eq!(call.level(spec), Level::Layout);
         call.args.insert("save".into(), "/SHA256SUMS".into());

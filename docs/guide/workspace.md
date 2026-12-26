@@ -456,7 +456,7 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono, or as stereo if FFmpeg decodes them. Some files, such as a cut OGG or a FLAC written into a pipe, do not say how long they are. For these, only the elapsed time appears and you cannot move the slider.
 
-The FFmpeg in GladTerm decodes Opus, M4A, M4B and AAC files, and videos without pictures, such as an MP4 with only a sound. A cover picture is not shown. For Apple Lossless (ALAC) in an M4A file, GladTerm tries the `ffmpeg` of your system, [as for videos](#play-a-video). Without it, **Player** opens but says that it cannot play this sound. Files with copy protection do not play.
+The FFmpeg in GladTerm decodes Opus, M4A, M4B and AAC files, and videos without pictures, such as an MP4 with only a sound. A cover picture is not shown. For Apple Lossless (ALAC) in an M4A file, GladTerm tries the `ffmpeg` of your system, [as for videos](#play-a-video). Without it, **Player** opens but says that it cannot play this sound. Files with copy protection do not play. An AAC file with an ID3 tag at its start does not play either.
 
 `gladterm editor play --at 30` plays the sound file in Editor from second 30, and `gladterm editor pause` pauses it. Both take the path of an open file, and `gladterm editor show` prints the position and the length.
 

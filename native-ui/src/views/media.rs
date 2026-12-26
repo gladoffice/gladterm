@@ -228,7 +228,7 @@ pub(super) fn player(file: &File, mime: &str) -> Option<Result<Inspection, Strin
         _ => return None,
     };
     let open = || {
-        let report = probe(file, mime).unwrap_or_default();
+        let report = probe(file, mime)?;
         let facts = facts::sound_or_video(&report).unwrap_or_default();
         if let Some((rate, channels)) = only_sound(&report) {
             let length = match mime {

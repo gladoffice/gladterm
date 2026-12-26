@@ -672,6 +672,13 @@ test('use the menus of the demo as in the app', async ({ page }) => {
   await expect(demo.getByLabel('Demo command')).toBeVisible();
 });
 
+test('ask for permission in the language of the page', async ({ page }) => {
+  await page.goto('/ja/#tour');
+  await expect(page.locator('.ask legend')).toHaveText('main.rsを編集しますか？');
+  await page.getByRole('button', { name: '端末モード' }).click();
+  await expect(page.locator('.dialog')).toContainText('main.rsを編集しますか？');
+});
+
 test('read Chat on a narrow phone without scrolling sideways', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/#tour');

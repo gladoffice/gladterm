@@ -353,31 +353,39 @@ pub(super) fn frame<T: 'static>(
                 .justify_end()
                 .gap_1()
                 .child(start.flex_1())
-                .child(zoom(
-                    "Zoom out",
-                    crate::icon!("minus", 16.),
-                    |view, original, size| view.step(false, original, size),
-                ))
-                .child(zoom(
-                    "Zoom in",
-                    crate::icon!("plus", 16.),
-                    |view, original, size| view.step(true, original, size),
-                ))
-                .child(zoom(
-                    "Original size",
-                    div().text_size(px(12.)).child("1:1"),
-                    |_, original, _| Zoom::Scale(original),
-                ))
-                .child(zoom(
-                    "Fit width",
-                    crate::icon!("move-horizontal", 16.),
-                    |_, _, _| Zoom::Width,
-                ))
-                .child(zoom(
-                    "Fit to pane",
-                    crate::icon!("maximize", 16.),
-                    |_, _, _| Zoom::Pane,
-                )),
+                .child(
+                    // They stay together below other controls in a narrow pane.
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_end()
+                        .gap_1()
+                        .child(zoom(
+                            "Zoom out",
+                            crate::icon!("minus", 16.),
+                            |view, original, size| view.step(false, original, size),
+                        ))
+                        .child(zoom(
+                            "Zoom in",
+                            crate::icon!("plus", 16.),
+                            |view, original, size| view.step(true, original, size),
+                        ))
+                        .child(zoom(
+                            "Original size",
+                            div().text_size(px(12.)).child("1:1"),
+                            |_, original, _| Zoom::Scale(original),
+                        ))
+                        .child(zoom(
+                            "Fit width",
+                            crate::icon!("move-horizontal", 16.),
+                            |_, _, _| Zoom::Width,
+                        ))
+                        .child(zoom(
+                            "Fit to pane",
+                            crate::icon!("maximize", 16.),
+                            |_, _, _| Zoom::Pane,
+                        )),
+                ),
         )
 }
 

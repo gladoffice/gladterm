@@ -392,7 +392,6 @@ impl Views {
     ) -> impl IntoElement {
         let part = length.map_or(0., |end| at.as_secs_f32() / end.as_secs_f32().max(0.001));
         let bounds = self.viewport.player.slider.clone();
-        let held = self.viewport.player.held.is_some();
         let views = cx.weak_entity();
         let step = |back| {
             let step = cx.listener(move |views: &mut Self, (): &(), _, cx| {
@@ -458,11 +457,7 @@ impl Views {
             .child(
                 canvas(
                     move |new, _, _| bounds.set(new),
-                    move |_, (), w, _| {
-                        if held {
-                            follow_pointer(&views, w);
-                        }
-                    },
+                    move |_, (), w, _| follow_pointer(&views, w),
                 )
                 .absolute()
                 .inset_0(),
@@ -485,12 +480,16 @@ impl Views {
     }
 }
 
-/// The pointer may leave the slider while the user holds it.
+/// The pointer may leave the slider while the user holds it. Waiting for the
+/// press would lose moves that come before the next frame.
 fn follow_pointer(views: &WeakEntity<Views>, w: &mut Window) {
     let held = views.clone();
     w.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
         if phase == DispatchPhase::Bubble {
             let _ = held.update(cx, |views, cx| {
+                if views.viewport.player.held.is_none() {
+                    return;
+                }
                 if e.pressed_button == Some(MouseButton::Left) {
                     views.hold_sound(e.position.x, cx);
                 } else {

@@ -648,6 +648,9 @@ impl Client {
             return;
         }
         let escape = k.key == "escape" && k.modifiers == gpui::Modifiers::default();
+        if !escape && let Some(chat) = &mut self.chat {
+            chat.escaped = None;
+        }
         if escape && let Some(next) = self.handoff.clone() {
             if !self.composing(cx) {
                 self.complete(next, window, cx);
@@ -792,8 +795,7 @@ impl Client {
                     && self.takes_key().is_some() =>
             {
                 if !e.is_held {
-                    let until = std::time::Instant::now() + chat::PATIENCE;
-                    self.press_key(false, until, window, cx);
+                    self.press_key(false, window, cx);
                 }
             }
             // Tab goes from the composer to the form above it and back. The draft

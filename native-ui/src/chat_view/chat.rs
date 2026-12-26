@@ -785,8 +785,7 @@ impl Client {
                         .when(native, |s| s.tooltip(crate::tabs::tip("Esc Esc")))
                         .on_click(cx.listener(move |client, _, w, cx| {
                             if native {
-                                let until = std::time::Instant::now() + crate::chat::PATIENCE;
-                                return client.press_key(true, until, w, cx);
+                                return client.press_key(true, w, cx);
                             }
                             let command = match stop {
                                 Some(view) => crate::worker::acp::Command::Stop { view },

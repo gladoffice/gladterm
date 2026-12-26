@@ -451,23 +451,24 @@ def exercise(api):
         report("idle")
         wait("no Stop", lambda: not count((60, 40, 45), HEADER) > 200)
 
+        before = len(notes("key"))
         # The status can come before the dialog is drawn. Nothing is typed then.
         report("waiting", "input needed")
         wait("badge", asks)
         command = [APP, "agent", "message", "Hello", "--session", "1"]
         sent = sp.run(command, check=False, capture_output=True, text=True, timeout=60)
         assert sent.returncode == DENIED and "approval" in sent.stderr, sent
-        assert notes("key") == []
+        assert notes("key")[before:] == []
         report("idle")
         wait("badge gone", lambda: not asks())
 
         # Enter chooses the marked row first and confirms it the second time.
         ask("one")
         x("key", "Down", "Return")
-        assert notes("key") == []
+        assert notes("key")[before:] == []
         x("key", "Return")
         done(["Rice"])
-        assert notes("key") == ["\x1b[B", "\r"]
+        assert notes("key")[before:] == ["\x1b[B", "\r"]
 
         # Tab also leaves a draft for the form, and the draft stays.
         # A held Tab goes no further, and Enter right after it does nothing.

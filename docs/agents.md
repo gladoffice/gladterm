@@ -316,7 +316,7 @@ While Claude Code, Codex or Antigravity works in its terminal, click **Stop** ab
 
 Press **Shift+Tab** in the composer to pass that key to the program. Claude Code changes its permission mode with it. The line of the program below the composer shows the current one.
 
-Both keys need the original prompt on the screen, even if it holds a draft. While a dialog is open, use its form or the original prompt. For other keys, such as **Ctrl+O**, press **F6**.
+Both keys need the original prompt on the screen. While a dialog is open, use its form or the original prompt. For other keys, such as **Ctrl+O**, press **F6**.
 
 ### Native commands in Chat
 

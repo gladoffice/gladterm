@@ -18,7 +18,7 @@ use std::{
 };
 
 /// How long one press of Send keeps looking for a quiet moment.
-pub(crate) const PATIENCE: Duration = Duration::from_secs(3);
+const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
 use crate::worker::{BUSY, Live, SessionKey, acp, profile::Detector};
@@ -649,10 +649,10 @@ pub(crate) struct Chat {
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<Sent>,
     pending: Option<Task<()>>,
-    /// A key on its way to the original program.
-    pressing: Option<Task<()>>,
+    /// A key on its way to the original program, and whether it stops the turn.
+    pressing: Option<(bool, Task<()>)>,
     /// The first Escape of two that stop the turn.
-    escaped: Option<Instant>,
+    pub escaped: Option<Instant>,
 }
 impl Chat {
     pub fn new(name: &str, directory: Option<String>) -> Option<Self> {
@@ -801,6 +801,8 @@ impl Chat {
     }
 
     pub fn leave_pty_chat(&mut self) {
+        // A key that was not written yet is given up.
+        self.pressing = None;
         if !self.sending || self.harness.is_acp() || self.sends_directly() {
             return;
         }
@@ -1296,7 +1298,7 @@ impl Client {
         let chat = self.chat.as_mut().unwrap();
         let first = chat.escaped.take();
         if first.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
-            self.press_key(true, Instant::now() + PATIENCE, window, cx);
+            self.press_key(true, window, cx);
             return true;
         }
         chat.escaped = Some(Instant::now());
@@ -1306,9 +1308,19 @@ impl Client {
 
     /// Press Shift+Tab, or Escape to stop the turn, in the original program. As
     /// with a message, the write samples the screen first and can be refused.
-    pub(crate) fn press_key(
+    pub(crate) fn press_key(&mut self, stop: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = &self.chat else { return };
+        // Stop does not wait for a Shift+Tab that could not be written yet.
+        if chat.pressing.as_ref().is_none_or(|(busy, _)| stop && !busy) {
+            let session = chat.state.session;
+            self.write_key(stop, session, Instant::now() + PATIENCE, window, cx);
+        }
+    }
+
+    fn write_key(
         &mut self,
         stop: bool,
+        session: Option<SessionKey>,
         until: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1325,7 +1337,7 @@ impl Client {
             return;
         };
         if !window.is_window_active()
-            || self.chat.as_ref().unwrap().pressing.is_some()
+            || self.chat.as_ref().unwrap().state.left(session)
             || stop && !self.can_stop()
         {
             return;
@@ -1347,7 +1359,7 @@ impl Client {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
         };
-        self.chat.as_mut().unwrap().pressing = Some(cx.spawn_in(window, async move |this, cx| {
+        let task = cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
             let pause = match &received {
                 // Another Escape would clear a draft or open the list of turns.
@@ -1361,7 +1373,9 @@ impl Client {
                 match received {
                     Ok(Ok(_)) => {}
                     Ok(Err(reason)) => match refused_before_writing(&reason) {
-                        Some(_) if Instant::now() < until => this.press_key(stop, until, w, cx),
+                        Some(_) if Instant::now() < until => {
+                            this.write_key(stop, session, until, w, cx)
+                        }
                         Some(reason) => this.status(reason, cx),
                         None => this.status(reason, cx),
                     },
@@ -1371,7 +1385,8 @@ impl Client {
                     ),
                 }
             });
-        }));
+        });
+        self.chat.as_mut().unwrap().pressing = Some((stop, task));
     }
 
     // A busy program repaints between the check and the write. The service then
@@ -2418,7 +2433,10 @@ pub(crate) mod tests {
             assert!(!shown(Harness::Claude, text), "{text}");
         }
         for text in [codex::tests::RUN, codex::tests::ASK] {
-            assert!(!shown(Harness::Codex, text), "{text}");
+            // Codex hides the cursor in a dialog.
+            let mut dialog = page::frame(120, text);
+            dialog.cursor = None;
+            assert!(!Harness::Codex.shows_prompt(&dialog), "{text}");
         }
         for text in [agy::tests::COMMAND, agy::tests::COLORS] {
             assert!(!shown(Harness::Agy, text), "{text}");

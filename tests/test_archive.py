@@ -20,7 +20,8 @@ class SourceInstall(unittest.TestCase):
             (root / "scripts").mkdir(parents=True)
             script = shutil.copy(ROOT / "scripts/install.sh", root / "scripts")
             files = ("LICENSE", "NOTICE.md", "Cargo.toml")
-            for name in (*files, "assets", "licenses", "shell", "ui", "vendor"):
+            folders = ("assets", "licenses", "packaging", "shell", "ui", "vendor")
+            for name in (*files, *folders):
                 (root / name).symlink_to(ROOT / name)
             payload = subprocess.check_output([script, "--payload"], text=True)
             for name in payload.splitlines():

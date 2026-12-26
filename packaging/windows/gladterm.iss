@@ -67,6 +67,7 @@ Name: "folder"; Description: "{cm:FolderTask}"; Flags: unchecked
 Type: files; Name: "{app}\gladterm*.exe.old-*"
 Type: files; Name: "{app}\7z.exe.old-*"
 Type: files; Name: "{app}\7z.dll.old-*"
+Type: files; Name: "{app}\ffmpeg.exe.old-*"
 
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
@@ -105,6 +106,7 @@ Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"
 Type: files; Name: "{app}\gladterm*.exe.old-*"
 Type: files; Name: "{app}\7z.exe.old-*"
 Type: files; Name: "{app}\7z.dll.old-*"
+Type: files; Name: "{app}\ffmpeg.exe.old-*"
 ; Setup leaves a folder that existed before the installation.
 Type: dirifempty; Name: "{app}"
 

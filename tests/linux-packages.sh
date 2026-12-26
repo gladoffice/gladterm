@@ -141,6 +141,7 @@ for format in deb rpm arch; do
         cmp "$bin" "$lib/${bin##*/}"
     done
     "$lib/7zz" i > /dev/null
+    "$lib/ffmpeg" -version > /dev/null
     desktop=$usr/share/applications/gladterm.desktop
     desktop-file-validate "$desktop"
     grep -Fxq 'Exec=/usr/bin/gladterm %F' "$desktop"

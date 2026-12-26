@@ -67,13 +67,14 @@ fi
 "$cli" --version | grep -E '^GladTerm [^ ]+ \(.+\)$'
 test -x "$lib/gladterm-ui"
 "$lib/7zz" i > /dev/null
+"$lib/ffmpeg" -version > /dev/null
 test -s "$lib/gladterm-zsh/.zshenv"
 for notice in LICENSE NOTICE.md THIRD-PARTY-LICENSES.txt; do
     test -s "$lib/$notice"
     cmp "$preview/$notice" "$lib/$notice"
 done
 cmp "$preview/assets/lucide/LICENSE" "$lib/lucide-license"
-for license in theme-licenses.txt 7-Zip.txt; do
+for license in theme-licenses.txt 7-Zip.txt FFmpeg.txt; do
     cmp "$preview/licenses/$license" "$lib/$license"
 done
 for license in "$preview"/assets/fonts/*-OFL.txt; do

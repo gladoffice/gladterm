@@ -5,9 +5,9 @@ cd "$(dirname "$0")/.."
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
-# scripts/fetch_7zip.py puts the official 7-Zip there.
-desktop_bins=(gladterm-ui 7zz)
-other_licenses=(theme-licenses.txt 7-Zip.txt)
+# scripts/fetch_7zip.py and scripts/build_ffmpeg.py put the last two there.
+desktop_bins=(gladterm-ui 7zz ffmpeg)
+other_licenses=(theme-licenses.txt 7-Zip.txt FFmpeg.txt)
 shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
 font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.txt JetBrainsMono-OFL.txt JuliaMono-OFL.txt NotoColorEmoji-OFL.txt SourceHanSans-OFL.txt SymbolsNerdFont-LICENSE.txt)
 gtk_files=(ui/{app.py,grid.py,style.css,wire.py})

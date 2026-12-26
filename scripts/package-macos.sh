@@ -35,6 +35,7 @@ cargo build --release --locked --features ghostty --target "$target"
 if [[ $desktop ]]; then
     cargo build --manifest-path native-ui/Cargo.toml --release --locked --target "$target"
     python3 scripts/fetch_7zip.py --target "$target" "native-ui/target/$target/release"
+    python3 scripts/build_ffmpeg.py --target "$target" "native-ui/target/$target/release"
 else
     # The notices still cover the desktop.
     cargo fetch --manifest-path native-ui/Cargo.toml --locked --target "$target"

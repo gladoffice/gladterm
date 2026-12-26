@@ -3,6 +3,7 @@
 
 An x64 computer can build for both CPUs. Install Rust, Visual Studio Build Tools
 with the MSVC libraries for the target, a Windows SDK, pip, Git and Inno Setup 6.7.
+Build FFmpeg first on another system, as scripts/build_ffmpeg.py explains.
 """
 
 import argparse
@@ -101,12 +102,15 @@ def stage(folder, target, placeholder):
     licenses.mkdir(parents=True)
     extra = PROGRAMS / "target" / target / "release"
     shutil.copy(extra / "gladterm-start.exe", folder)
-    seven_zip = "native-ui/target/release/7zz"
+    others = {
+        "native-ui/target/release/7zz": "scripts/fetch_7zip.py",
+        "native-ui/target/release/ffmpeg": "scripts/build_ffmpeg.py",
+    }
     for name in payload():
         file = ROOT / name
-        if name == seven_zip:
+        if name in others:
             run(
-                *(sys.executable, "-X", "utf8", "scripts/fetch_7zip.py"),
+                *(sys.executable, "-X", "utf8", others[name]),
                 *("--target", target, folder),
             )
         elif "target/release/" in name:

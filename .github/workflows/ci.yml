@@ -123,6 +123,7 @@ jobs:
           save-if: false
 
       - uses: ./.github/actions/libghostty
+      - uses: ./.github/actions/ffmpeg
 
       - name: Build the daemon, tools and desktop
         run: |

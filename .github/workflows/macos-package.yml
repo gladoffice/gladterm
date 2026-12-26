@@ -47,6 +47,9 @@ jobs:
       - uses: ./.github/actions/libghostty
         with:
           target: aarch64-apple-darwin
+      - uses: ./.github/actions/ffmpeg
+        with:
+          target: ${{ matrix.arch }}-apple-darwin
 
       # docs/macos.md lists the secrets. Without them the application is signed
       # ad hoc and Gatekeeper asks before opening it.

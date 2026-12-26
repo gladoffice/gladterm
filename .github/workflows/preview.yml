@@ -73,6 +73,7 @@ jobs:
           echo "OLD_PREVIEW=$previous/gladterm-${BASELINE#v}-linux-$(uname -m)" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/libghostty
+      - uses: ./.github/actions/ffmpeg
 
       - name: Build and exercise the installed preview
         run: |

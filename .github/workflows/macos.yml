@@ -4,6 +4,7 @@ on:
     branches: [main]
     # Mac runners are scarce. Skip changes that cannot affect macOS.
     paths:
+      - .github/actions/ffmpeg/**
       - .github/actions/libghostty/**
       - .github/workflows/macos*.yml
       - Cargo.*
@@ -19,6 +20,7 @@ on:
       - packaging/macos/**
       - pair/**
       - plugins/**
+      - scripts/build_ffmpeg.py
       - scripts/build_ghostty.py
       - scripts/fetch_7zip.py
       - scripts/install.sh

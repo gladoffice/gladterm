@@ -3,8 +3,10 @@ on:
   push:
     branches: [main, 'feature/win-*', integrate/beta]
     paths:
+      - .github/actions/ffmpeg/**
       - .github/actions/libghostty/**
       - .github/actions/windows-rights/**
+      - .github/workflows/ffmpeg-windows.yml
       - .github/workflows/windows.yml
       - Cargo.*
       - build.rs
@@ -13,6 +15,7 @@ on:
       - native-ui/**
       - pair/**
       - plugins/**
+      - scripts/build_ffmpeg.py
       - scripts/build_ghostty.py
       - scripts/fetch_7zip.py
       - scripts/version.py
@@ -86,7 +89,11 @@ jobs:
         if: matrix.check == 'consoles'
         run: cargo build --release --locked --features ghostty && python tests/windows/test_service.py
 
+  ffmpeg:
+    uses: ./.github/workflows/ffmpeg-windows.yml
+
   desktop:
+    needs: ffmpeg
     strategy:
       fail-fast: false
       matrix:
@@ -104,7 +111,7 @@ jobs:
         id: programs
         with:
           path: target/programs
-          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'pair/**', 'plugins/**', 'scripts/build_ghostty.py', 'scripts/fetch_7zip.py', 'shared/**', 'shell/**', 'vendor/**') }}
+          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'pair/**', 'plugins/**', 'scripts/build_ffmpeg.py', 'scripts/build_ghostty.py', 'scripts/fetch_7zip.py', 'shared/**', 'shell/**', 'vendor/**') }}
       - if: steps.programs.outputs.cache-hit != 'true'
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
       - if: steps.programs.outputs.cache-hit != 'true'
@@ -116,6 +123,11 @@ jobs:
           cache-on-failure: true
       - if: steps.programs.outputs.cache-hit != 'true'
         uses: ./.github/actions/libghostty
+      - if: steps.programs.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffmpeg-windows
+          path: target/ffmpeg
       - name: Build the programs
         if: steps.programs.outputs.cache-hit != 'true'
         run: |
@@ -124,6 +136,7 @@ jobs:
           mkdir -p target/programs
           cp target/release/glad*.exe native-ui/target/release/glad*.exe target/programs
           python scripts/fetch_7zip.py target/programs
+          python scripts/build_ffmpeg.py target/programs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: programs-${{ matrix.os }}

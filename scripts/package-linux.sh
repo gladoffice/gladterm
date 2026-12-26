@@ -25,6 +25,7 @@ export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$P
 cargo build --release --locked --features ghostty
 cargo build --manifest-path native-ui/Cargo.toml --release --locked
 python3 scripts/fetch_7zip.py
+python3 scripts/build_ffmpeg.py
 
 read -r _ version _ < <(target/release/gladterm --version)
 name=gladterm-$version-linux-$arch

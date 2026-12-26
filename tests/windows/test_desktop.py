@@ -194,7 +194,7 @@ class Desktop(unittest.TestCase):
         cls.bin = cls.home / "Glad Term 终端"
         cls.bin.mkdir()
         for folder in PROGRAMS:
-            for pattern in ("glad*.exe", "7z.exe", "7z.dll"):
+            for pattern in ("glad*.exe", "7z.exe", "7z.dll", "ffmpeg.exe"):
                 for file in folder.glob(pattern):
                     shutil.copy(file, cls.bin)
         cls.program = cls.bin / "gladterm.exe"
@@ -504,6 +504,20 @@ class Desktop(unittest.TestCase):
             self.assertEqual(text, name)
         self.cli("file", "open", made[0])
         self.picture("archive")
+
+    def test_the_ffmpeg_beside_the_programs_reads_videos(self):
+        self.assertTrue((self.bin / "ffmpeg.exe").is_file())
+        video = self.work / "视频.mkv"
+        shutil.copy(ROOT / "native-ui/tests/data/colors.mkv", video)
+        self.cli("file", "open", video)
+
+        def shown():
+            document = self.cli("editor", "show", video)
+            return document["length"] and document
+
+        document = until(shown, "video")
+        self.assertEqual((document["sound"], document["length"]), ("paused", 12))
+        self.picture("video")
 
     def test_the_editor_and_git_show_the_project(self):
         path = self.work / "声音.md"

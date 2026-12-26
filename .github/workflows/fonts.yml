@@ -1,5 +1,6 @@
-# A failed run tells maintainers that a bundled symbol font or 7-Zip has a newer release.
-name: Bundled fonts and 7-Zip
+# A failed run tells maintainers that a bundled symbol font, 7-Zip or FFmpeg has a
+# newer release.
+name: Bundled fonts, 7-Zip and FFmpeg
 on:
   schedule:
     - cron: '17 6 1 * *'
@@ -18,3 +19,5 @@ jobs:
       - run: python3 scripts/update_fonts.py --check
       - if: ${{ !cancelled() }}
         run: python3 scripts/fetch_7zip.py --check
+      - if: ${{ !cancelled() }}
+        run: python3 scripts/build_ffmpeg.py --check

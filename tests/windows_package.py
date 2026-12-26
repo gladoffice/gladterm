@@ -135,8 +135,10 @@ def test_files(package):
     folder /= package.name
     for name in ("LICENSE", "NOTICE.md", "SECURITY.md"):
         assert (folder / "licenses" / name).stat().st_size
-    assert (folder / "licenses/7-Zip.txt").stat().st_size
-    subprocess.run([folder / "7z.exe", "i"], stdout=subprocess.DEVNULL, check=True)
+    for name in ("7-Zip.txt", "FFmpeg.txt"):
+        assert (folder / "licenses" / name).stat().st_size
+    for program in ([folder / "7z.exe", "i"], [folder / "ffmpeg.exe", "-version"]):
+        subprocess.run(program, stdout=subprocess.DEVNULL, check=True)
     notices = (folder / "licenses/THIRD-PARTY-LICENSES.txt").read_text("utf-8")
     assert notices.startswith("GladTerm Windows third-party notices")
     query = "$i = (Get-Item -LiteralPath $env:PROGRAM).VersionInfo; $i.ProductVersion; $i.FileDescription"

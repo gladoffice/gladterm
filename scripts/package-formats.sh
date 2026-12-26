@@ -30,7 +30,7 @@ install -m644 "$lib/gladterm.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/"
 cp -R "$src"/{SECURITY.md,docs,licenses} "$docs/"
 mv "$lib/LICENSE" "$docs/copyright"
 mv "$lib"/{NOTICE.md,THIRD-PARTY-LICENSES.txt,lucide-license,SymbolsNerdFont-LICENSE.txt,*-OFL.txt} "$docs/"
-rm "$lib"/{theme-licenses,7-Zip}.txt
+rm "$lib"/{theme-licenses,7-Zip,FFmpeg}.txt
 cat > debian/control <<CONTROL
 Source: gladterm
 Section: utils
@@ -62,8 +62,9 @@ CONTROL
 deb=gladterm-$version-linux-$debarch.deb
 dpkg-deb --build --root-owner-group -Zxz -z4 "$pkg" "$out/$deb"
 
-# 7-Zip has the licenses after the first one. SPDX knows no name for the last.
-licenses=(Apache-2.0 LGPL-2.1-or-later BSD-3-Clause BSD-2-Clause LicenseRef-UnRAR)
+# FFmpeg has the second and third license. 7-Zip has the second and those after
+# the third. SPDX knows no name for the last.
+licenses=(Apache-2.0 LGPL-2.1-or-later IJG BSD-3-Clause BSD-2-Clause LicenseRef-UnRAR)
 license=$(printf ' AND %s' "${licenses[@]}")
 
 # Preserve the tested Rust executables byte for byte in every package.

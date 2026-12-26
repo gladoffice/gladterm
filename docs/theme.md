@@ -100,10 +100,11 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 **Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
 
-Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto**, or use its clear button, to skip it. After your fonts, all roles use the regional Source Han Sans, the color emoji font, the bundled Symbols Nerd Font Mono for prompt and file icons, and then other system fonts. On Linux, the color font is the one that Fontconfig selects for `emoji`, or the bundled Noto Color Emoji when there is none.
+Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto**, or use its clear button, to skip it. After your fonts, all roles use the regional Source Han Sans (on macOS, the regional fonts of the system), the color emoji font, the bundled Symbols Nerd Font Mono for prompt and file icons, and then other system fonts. On Linux, the color font is the one that Fontconfig selects for `emoji`, or the bundled Noto Color Emoji when there is none.
 
 - A font you choose comes before the regional family. For example, a Japanese second font can supply **门** even with **CN** selected.
-- In the terminal, one-column symbols such as ⏺ and ✻ come from Symbols Nerd Font Mono or the bundled JuliaMono before the regional family. A symbol that is still wider than its cells shrinks to fit.
+- On Linux, a fallback font already in use also supplies the next missing character if it can, even if an earlier font in the list has it.
+- In the terminal, one-column symbols such as ⏺ and ✻ come from Symbols Nerd Font Mono or the bundled JuliaMono before the regional family. Emoji and flags use the color font first. A symbol that is still wider than its cells shrinks to fit.
 - The edges of prompt segments, such as the Powerline arrows, come from JetBrains Mono or JuliaMono when the terminal font has none.
 - Icons with private character codes come from the Symbols font, unless a monospaced font has its own.
 
@@ -118,7 +119,7 @@ All three font menus group families by spacing. **Terminal**, **Editor** and **C
 
 Chat statusline defaults to Geist Mono. Each other role defaults to the first font in its list. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the Terminal font and size.
 
-**Ligatures** is off by default for Terminal and on for the other seven roles. It affects both `fi` and operators such as `->`. For Geist Mono, turning it on selects the programming ligatures of the font. Colors, styles or terminal cell boundaries can split an operator. Scripts such as Arabic keep the shaping they need, and the original text never changes. Use the **−** and **+** controls to adjust each size independently.
+**Ligatures** is off by default for Terminal and on for the other seven roles. Turning it off disables the OpenType features `liga`, `clig` and `calt`, which can affect both `fi` and operators such as `->`. For Geist Mono, turning it on selects the programming ligatures of the font (`ss11`) and leaves `liga` off. Colors, styles or terminal cell boundaries can split an operator. Scripts such as Arabic keep the shaping they need, and the original text never changes. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|

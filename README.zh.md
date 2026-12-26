@@ -52,7 +52,7 @@ cargo build --release --locked
 
 ## 日常操作
 
-点左上角的Logo打开**设置**。按**Ctrl+Shift+P**打开命令面板，按名称查找操作。
+点左上角的Logo，在独立窗口中打开**设置**。按**Ctrl+Shift+P**打开命令面板，可按名称查找操作，例如**切换全屏**。
 
 - 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**Git**和**会话**页签。默认显示文件，跟随当前本地终端的工作目录。没有选中终端时，文件从`/`开始浏览。点击路径或其左侧的图标，可[同时更换**文件**和**Git**的项目](docs/guide/workspace.md#change-the-project-of-files-and-git)，或[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
@@ -105,7 +105,7 @@ cargo build --release --locked
 | 右键复制或粘贴 | 在**设置→终端**中启用右键复制或粘贴。右键会复制选区，无选区时粘贴。按住**Shift**点右键可打开菜单。 |
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
 | 编辑图片 | 在编辑器中打开PNG、JPEG、WebP或BMP图片，点击下方的铅笔图标即可[裁剪、旋转、缩放或标注](docs/guide/workspace.md#edit-a-picture)。 |
-| 播放声音和视频 | 在编辑器中打开文件即可。[大多数格式](docs/guide/workspace.md#preview-other-formats)不需要其他程序。 |
+| 播放声音和视频 | 在编辑器中打开[声音](docs/guide/workspace.md#play-a-sound-file)或[视频](docs/guide/workspace.md#play-a-video)文件即可。播放常见格式无需另装FFmpeg。 |
 | 解压或压缩 | 在文件面板中右键点击压缩包，选择**解压**，或选中文件后选择[**压缩…**](docs/guide/workspace.md#extract-and-compress-archives)。 |
 
 在**设置→语言**（**Ctrl+5**）中可选择[42种界面语言](docs/languages.md)，也可在同一页设置[CJK文字与西文的间距和CJK字符的地区字形](docs/theme.md#language)。阿拉伯语、希伯来语和波斯语从右向左排版的支持仍有限。

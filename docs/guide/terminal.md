@@ -6,7 +6,7 @@ A shell starts in **Terminal**. When GladTerm offers a second view, the title ba
 
 In the native window, programs can request a steady or blinking block, underline or vertical bar cursor with DECSCUSR. They can also switch blinking on or off with private mode 12. **Always blink** in Terminal settings overrides a program's request for a steady cursor. Unfocused panes show an outline.
 
-The grid draws single, double, wavy, dotted and dashed underlines. A syllable or emoji can occupy more than one cell. It is selected as a whole.
+The grid draws single, double, wavy, dotted and dashed underlines. A syllable or emoji can occupy more than one cell. If its cells share the same style, it is selected as a whole.
 
 The grid draws lines, frames, blocks, shades, Braille patterns, prompt segments and Git branch symbols itself, so they join without gaps at every font size and scale. The status line below the message in Chat does the same.
 

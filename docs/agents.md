@@ -198,7 +198,7 @@ Chat pauses sending when the original Claude Code or Codex input box contains te
 2. Choose **Edit in Terminal** to keep editing the original. If the terminal changed or the CLI ignored **Ctrl+U**, the copy stays in Chat. Press **F6** to check and clear the original before sending.
 3. Make sure the send button is active, review the draft, and press **Enter**. Switching views or importing text never submits a message. Save any Chat drafts you want to keep before closing the window.
 
-If the cursor is elsewhere, the input spans multiple lines, the text has styling, or a pasted block is collapsed, GladTerm may be unable to reconstruct the full input. Press F6 and handle it in the original program. The preview shows only visible text. It cannot recover attachments or hidden parts of a paste.
+If the cursor is elsewhere, the input spans multiple lines, the text has styling, or a pasted block is collapsed, GladTerm may be unable to reconstruct the full input. Press F6 and handle it in the original program. The preview shows only visible text. It cannot recover attachments or hidden parts of a paste. The theme, version and display mode of the program can also affect whether GladTerm recognizes its prompt.
 
 ### Developing GladTerm inside GladTerm
 
@@ -310,7 +310,7 @@ The desktop can open events for managed sessions locally or through the [SSH hos
 
 After `/new`, you may still see cards from the previous turn. When the event reader detects activity in another main conversation, it displays **Conversation changed** and pauses input. Click the original screen to keep working. To get live cards for the new conversation, start another `./gladterm codex` session.
 
-The [Rust launcher](../src/bin/gladterm-codex) uses the [Codex app-server protocol](https://developers.openai.com/codex/app-server/) over a separate local connection. The observer only verifies the thread, subscribes to events and filters them. It never creates turns or answers approval requests. The connection itself has broader privileges. Tests used only an [isolated local model](../research/codex-live/README.md), not cloud accounts.
+The [Rust launcher](../src/bin/gladterm-codex) uses the [Codex app-server protocol](https://developers.openai.com/codex/app-server/) over a separate local connection. The observer only verifies the thread, subscribes to events, and filters them. It never creates turns or answers approval requests. The connection itself has broader privileges. Tests used only an [isolated local model](../research/codex-live/README.md). Cloud accounts, real tool approvals, and other versions still need testing.
 
 ## Launching Claude Code in one step
 
@@ -416,9 +416,9 @@ Other ACP agents, Claude Code and Codex over ACP, and sessions over SSH have no 
 
 To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can also include text hidden by Chat display hooks.
 
-The built-in Claude Code, Codex, OpenCode and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns, so a very long turn can be missing from Chat. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Rebuilding the view never sends a prompt or answers a permission request.
+The built-in Claude Code, Codex, OpenCode and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. Up to 768 KiB of recent turns stay, so a single very long turn can be missing from Chat. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Rebuilding the view never sends a prompt or answers a permission request.
 
-The journal has a limit of 16 MiB. If a single turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
+A single event can be at most 1 MiB and the whole journal 16 MiB. If a turn exceeds a limit, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
 
 Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
 

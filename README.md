@@ -52,7 +52,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 ## Everyday controls
 
-Click the logo to open **Settings**. Press **Ctrl+Shift+P** for the command palette, which finds actions by name.
+Click the logo to open **Settings** in its own window. Press **Ctrl+Shift+P** for the command palette, which finds actions by name, such as **Toggle fullscreen**.
 
 - Click **+** for a new shell tab. Click **New pane** to add **Files**, **Git** and **Sessions** to the left dock. It opens only the missing tools. Files opens first and follows the working directory of the active local terminal. With no terminal selected, Files starts at `/`. Click the path or the icon before it to [change the project of **Files** and **Git**](docs/guide/workspace.md#change-the-project-of-files-and-git) or [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
 - Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Choose a tool again to create another instance. Tools can also stay pinned to the left, right or bottom across tabs. Each Files pane can [open files in a specific editor](docs/guide/workspace.md#choose-an-editor-for-a-file-tree), even in another window. **Esc** cancels.
@@ -105,7 +105,7 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 | Copy or paste by right-clicking | In **Settings → Terminal**, enable **Right-click to copy or paste**. Right-click copies selected text or pastes when nothing is selected. **Shift+right-click** opens the menu. |
 | Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |
 | Edit a picture | Click the pencil below a PNG, JPEG, WebP or BMP picture in Editor to [crop, rotate, resize or draw on it](docs/guide/workspace.md#edit-a-picture). |
-| Play sounds and videos | Open the file in Editor. [Most formats](docs/guide/workspace.md#preview-other-formats) need no other program. |
+| Play sounds and videos | Open a [sound](docs/guide/workspace.md#play-a-sound-file) or [video](docs/guide/workspace.md#play-a-video) in Editor. The common formats play without an FFmpeg of your own. |
 | Extract or compress an archive | Right-click it in Files and choose **Extract**, or select files and choose [**Compress…**](docs/guide/workspace.md#extract-and-compress-archives). |
 
 In **Settings → Language** (**Ctrl+5**), choose one of [42 interface languages](docs/languages.md). Set the [spacing between CJK and Latin text and the regional form of CJK characters](docs/theme.md#language) on the same page. Right-to-left layout for Arabic, Hebrew and Persian is still limited.

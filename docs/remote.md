@@ -32,7 +32,7 @@ cloudflared tunnel --url http://127.0.0.1:7676
 
 Use the printed `*.trycloudflare.com` hostname in step 2 below. Try a disposable, read-only session first. Stop sharing and quit the connector when done. A [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) address routes to a deployed Worker. It cannot provide this tunnel by itself.
 
-For a stable hostname, you need an existing Cloudflare account, a domain on Cloudflare and a running connector on the host. GladTerm does not provision a tunnel or ask for Cloudflare credentials.
+For a stable hostname, you need an existing Cloudflare account, a domain on Cloudflare and a running connector on the host. GladTerm does not provision a tunnel or ask for Cloudflare credentials. It has no hosted account service and does not switch between connection paths by itself.
 
 1. Follow [Cloudflare's setup guide](https://developers.cloudflare.com/tunnel/get-started/) to create a tunnel. Use a dedicated hostname, such as `term.example.com`. Set the service to HTTP at `127.0.0.1:7676` on the same machine as the GladTerm desktop. The client needs WebSocket upgrades and a publicly trusted certificate. Browser sign-in pages and interactive Cloudflare Access challenges are unsupported.
 2. In **Share this computer**, choose **Cloudflare Tunnel**. Enter just the public hostname, such as `term.example.com`, without a scheme or path. Keep **Read only** for the first test. Create a code and pair as above. The QR code alone does not verify the public route.
@@ -200,4 +200,4 @@ native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. It does not cover mobile input either. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.

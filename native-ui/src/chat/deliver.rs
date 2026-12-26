@@ -127,8 +127,10 @@ const APPROVAL: &str =
     "The agent waits for the user's approval. Only the user can answer it in the window.";
 const BUSY_AGENT: &str =
     "The agent is working. Wait for it with agent wait or stop it with agent interrupt.";
-const WATCHING: &str = "This window only watches the terminal. Take control in the window first.";
+pub(crate) const WATCHING: &str =
+    "This window only watches the terminal. Take control in the window first.";
 pub(crate) const MESSAGE_SENT: &str = "The message was sent";
+pub(crate) const WRITING: &str = "The user is writing to this agent.";
 const CLOSED: &str = "The pane of this agent was closed.";
 
 /// Why the log allows no message now. The service saw no request before, so
@@ -242,12 +244,8 @@ impl Recipient {
                 "The pane lost its connection. Reconnect it in the window first."
             } else if page.conversation.has_draft(cx) {
                 "The user has an unsent draft for this agent in Chat."
-            } else if page.composing(cx)
-                || page.handoff.is_some()
-                || page.chat.as_ref().is_some_and(|chat| chat.sending)
-                || matches!(page.mode, Mode::Sending { .. } | Mode::Review { .. })
-            {
-                "The user is writing to this agent."
+            } else if page.busy(cx) || page.chat.as_ref().is_some_and(|chat| chat.sending) {
+                WRITING
             } else {
                 return Ok(());
             }))
@@ -352,12 +350,7 @@ impl Recipient {
             Detector::Native(harness) => Some(harness),
             _ => None,
         };
-        let text = if profile.is_acp() {
-            text.to_owned()
-        } else {
-            chat_view::clean_paste(text)
-        };
-        profile.check_draft(&text).map_err(Failure::usage)?;
+        let text = profile.message(text).map_err(Failure::usage)?;
         let command = native.is_some() && text.starts_with(['!', '/']);
 
         if agent.state == State::Working && native != Some(Harness::Claude) {

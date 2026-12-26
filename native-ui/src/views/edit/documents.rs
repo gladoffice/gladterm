@@ -13,7 +13,7 @@ use crate::{
     theme::UiColors,
     views::{CloseDocument, View, display_path, document_name, filename, icons, image, tip},
 };
-pub(crate) use control::{Matches, Query};
+pub(crate) use control::{Matches, Query, Spot};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
 use std::{
     collections::HashMap,

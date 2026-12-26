@@ -82,6 +82,43 @@ def exercise(cli):
     assert not cli.json("editor", "revert", a, "--discard")["unsaved"]
     assert a.read_text().endswith("four\n")
 
+    # Insert at a place, at the end and at the cursor. Each is one step.
+    empty = ROOT / "empty.txt"
+    empty.touch()
+    cli.json("file", "open", empty, "--keep")
+    cli.json("editor", "show", empty, "--focus")
+    cli.text("pane", "focus", "--pane", before)
+    insert = lambda *args, file=empty: cli.json(
+        "editor", "insert", *args, "--file", file
+    )
+    document = insert("one\nthree\n")
+    assert (document["line"], document["column"]) == (3, 1), document
+    assert document["unsaved"] and empty.read_text() == ""
+    document = insert("two\n", "--line", 2)
+    assert (document["line"], document["column"]) == (3, 1), document
+    insert("!", "--line", 1, "--column", 4)
+    insert("?")
+    insert("four", "--end")
+    insert(".")
+    cli.fails(USAGE, "editor", "insert", "x")
+    cli.fails(USAGE, "editor", "insert", "", "--file", empty)
+    for place in (
+        ("--line", 0),
+        ("--line", 9),
+        ("--column", 2),
+        ("--line", 1, "--end"),
+    ):
+        cli.fails(USAGE, "editor", "insert", "x", *place, "--file", empty)
+    cli.fails(MISSING, "editor", "insert", "x", "--file", ROOT / "closed.txt")
+    cli.json("editor", "save", empty)
+    assert empty.read_text() == "one!?\ntwo\nthree\nfour."
+    for _ in range(6):
+        cli.json("editor", "undo", empty)
+    cli.fails(FAILED, "editor", "undo", empty)
+    cli.json("editor", "save", empty)
+    assert empty.read_text() == ""
+    cli.text("editor", "close", empty)
+
     # Folding. In Markdown a level keeps the headings above it.
     text = "# One\n## Two\ntext\n### Three\ntext\n# Last\n```\n# text\n```\n"
     c = ROOT / "c.md"
@@ -198,6 +235,8 @@ def exercise(cli):
     agent = Agent(cli.api)
     code, _, _ = agent.run("editor", "replace", "two", "2", "--file", a)
     assert code == DENIED
+    code, _, _ = agent.run("editor", "insert", "x", "--file", a)
+    assert code == DENIED
     code, _, _ = agent.run("editor", "revert", a, "--discard")
     assert code == DENIED
     code, out, err = agent.run("editor", "list", "--json")
@@ -210,6 +249,7 @@ def exercise(cli):
     view = str(cli.json("file", "open", settings, "--focus")["view"])
     for args in (
         ("replace", "allow", "deny", "--file", settings),
+        ("insert", "x", "--file", settings),
         ("undo", settings, "--view", view),
         ("save", settings, "--view", view),
         ("revert", settings, "--discard"),

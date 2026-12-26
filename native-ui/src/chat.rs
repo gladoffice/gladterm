@@ -552,6 +552,17 @@ impl Profile {
         chat_view::check_paste(text, multiline)
     }
 
+    /// The text as Send passes it on, or why it cannot be sent.
+    pub(crate) fn message(&self, text: &str) -> Result<String, &'static str> {
+        let text = if self.is_acp() {
+            text.to_owned()
+        } else {
+            chat_view::clean_paste(text)
+        };
+        self.check_draft(&text)?;
+        Ok(text)
+    }
+
     pub(crate) fn is_acp(&self) -> bool {
         matches!(self.detector, Detector::Acp(_))
     }

@@ -244,11 +244,19 @@ impl Tile {
     pub fn split_with(&mut self, old: u64, new: Tile, axis: Axis, before: bool) {
         if let Some(leaf) = self.leaf_mut(old) {
             let old = std::mem::replace(leaf, Self::Pane(0));
-            *leaf = Self::Split {
-                axis,
-                fraction: 0.5,
-                panes: Box::new(if before { [new, old] } else { [old, new] }),
-            };
+            *leaf = old.beside(new, axis, before);
+        }
+    }
+    /// Put a pane beside everything else.
+    pub fn split_root(&mut self, new: u64, axis: Axis, before: bool) {
+        let old = std::mem::replace(self, Self::Pane(0));
+        *self = old.beside(Self::Pane(new), axis, before);
+    }
+    fn beside(self, new: Tile, axis: Axis, before: bool) -> Self {
+        Self::Split {
+            axis,
+            fraction: 0.5,
+            panes: Box::new(if before { [new, self] } else { [self, new] }),
         }
     }
     /// Move a tab within its stack. A position after the end means the end.
@@ -505,6 +513,45 @@ mod tests {
         let g = g.retain(&mut HashSet::from([11])).unwrap();
         assert_eq!(g.selected, 11);
         assert!(matches!(g.tree, Tile::Pane(11)));
+    }
+
+    #[test]
+    fn a_split_of_the_root_spans_the_whole_tab() {
+        let r = Rect {
+            w: 606.,
+            h: 606.,
+            ..Rect::default()
+        };
+        for (axis, before) in [
+            (Axis::Down, false),
+            (Axis::Down, true),
+            (Axis::Across, false),
+            (Axis::Across, true),
+        ] {
+            let mut tree = Tile::Pane(1);
+            tree.split(1, 2, Axis::Across, false);
+            tree.split(2, 3, Axis::Down, false);
+            let old = serde_json::to_value(&tree).unwrap();
+            tree.split_root(4, axis, before);
+            // The saved form and the divider belong to the new pane.
+            let saved = serde_json::to_value(&tree).unwrap();
+            let mut tree: Tile = serde_json::from_value(saved).unwrap();
+            let (mut leaves, mut bars) = (vec![], vec![]);
+            tree.arrange(r, &mut leaves, &mut bars);
+            let area = leaves.iter().find(|(id, _)| *id == 4).unwrap().1;
+            let other = if axis == Axis::Down {
+                Axis::Across
+            } else {
+                Axis::Down
+            };
+            assert_eq!(
+                (area.length(axis), area.length(other)),
+                (300., r.length(other))
+            );
+            tree.drag(bars[0].second, 0.25);
+            assert!(tree.remove(4));
+            assert_eq!(serde_json::to_value(&tree).unwrap(), old);
+        }
     }
 
     #[test]

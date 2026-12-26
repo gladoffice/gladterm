@@ -592,7 +592,7 @@ impl Draft {
                     if self.one_line() {
                         self.insert(&join_lines(&text), cx);
                     } else if self.code.is_some() {
-                        self.buffer.paste_code(&text);
+                        self.buffer.paste_code(None, &text);
                         self.changed(cx);
                     } else {
                         self.insert(&text, cx);

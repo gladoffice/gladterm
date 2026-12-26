@@ -7,7 +7,7 @@ use crate::{
     theme::Preferences,
     views::{
         self, Kind, Views,
-        control::{self, Guard, Matches, Query, failed, settle, settle_within},
+        control::{self, Guard, Matches, Query, Spot, failed, settle, settle_within},
     },
 };
 use anyhow::{Result, ensure};
@@ -417,6 +417,34 @@ impl Tabs {
                 };
                 let which = Which::named(file, untitled, view)?.writes(self, order, cx)?;
                 self.search_document(which, Use::Cursor, query, order, w, cx)
+            }
+            InWindow::Insert {
+                text,
+                line,
+                column,
+                end,
+                file,
+                untitled,
+                view,
+            } => {
+                ensure!(!text.is_empty(), Failure::usage("TEXT is empty."));
+                ensure!(
+                    line != Some(0) && column != Some(0),
+                    Failure::usage("Lines and columns start at 1.")
+                );
+                let spot = match (line, column, end) {
+                    (None, None, false) => Spot::Cursor,
+                    (Some(line), column, false) => Spot::At(line, column.unwrap_or(1)),
+                    (None, None, true) => Spot::End,
+                    _ => {
+                        let message = "Use --line, also with --column, or --end.";
+                        return Err(Failure::usage(message).into());
+                    }
+                };
+                let which = Which::named(file, untitled, view)?.writes(self, order, cx)?;
+                self.edit_document(which, Use::Cursor, order, w, cx, move |v, focus, w, cx| {
+                    v.insert_text(focus, &text, spot, w, cx)
+                })
             }
             InWindow::Undo {
                 file,

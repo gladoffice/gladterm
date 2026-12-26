@@ -250,6 +250,31 @@ def tools(cli, first):
     assert cli.active() == first and x("getwindowname", cli.wid) == name
 
 
+def whole_tab(cli, first, second):
+    """A pane at an edge of the tab, beside all others."""
+    wide = panes(cli)
+    new = cli.json(
+        *("pane", "split", "down", "--whole-tab", "--size", 8, "--pane", second),
+        *("--", "/bin/sleep", "1000"),
+    )
+    assert new["rows"] == 8 and new["tab"] == 1
+    assert new["cols"] > wide[first]["cols"] + wide[second]["cols"], (new, wide)
+    wait("exact height", lambda: size(cli, new["pane"])[1] == 8)
+    for pane in (first, second):
+        down = cli.json("pane", "focus", "down", "--pane", pane)
+        assert down["pane"] == new["pane"]
+    cli.text("pane", "focus", "--pane", first)
+    left = cli.json("pane", "split", "left", "--whole-tab", "--tool", "files")
+    assert left["rows"] > new["rows"] + wide[first]["rows"] / 2, (left, new)
+    for side in ("left", "up", "down"):
+        cli.fails(MISSING, "pane", "focus", side, "--pane", left["pane"])
+    cli.text("pane", "focus", "--pane", first)
+    cli.fails(FAILED, "pane", "split", "up", "--whole-tab", "--size", 300)
+    cli.text("pane", "close", "--pane", left["pane"])
+    cli.text("pane", "close", "--end", "--force", "--pane", new["pane"])
+    assert cli.active() == first
+
+
 def agents(cli, first):
     rules(input="deny", manage="deny")
     agent = Agent(cli.api)
@@ -490,6 +515,7 @@ def exercise(cli):
     parallel(cli, first)
     close(cli, first)
     tools(cli, first)
+    whole_tab(cli, first, second)
     agents(cli, first)
     dialog(cli, first, second)
     waiting(cli, first)

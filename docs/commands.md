@@ -577,7 +577,7 @@ Permission: layout
 #### pane split
 
 ```text
-Usage: gladterm pane split SIDE [--size SIZE] [--directory DIR] [--env NAME=VALUE] [--agent NAME] [--tool TOOL] [-- COMMAND ...] [OPTIONS]
+Usage: gladterm pane split SIDE [--size SIZE] [--whole-tab] [--directory DIR] [--env NAME=VALUE] [--agent NAME] [--tool TOOL] [-- COMMAND ...] [OPTIONS]
 Open a new terminal, agent or tool beside a pane.
 
 It starts in the folder of that pane. Without a program it runs your shell.
@@ -586,7 +586,8 @@ Example: gladterm pane split right --size 40% -- make test
 
 Arguments
   SIDE                     Where the new pane appears. One of left, right, up, down.
-  --size SIZE              Columns, or lines for up and down, or percent of the divided pane. Half by default.
+  --size SIZE              Columns, or lines for up and down, or percent of the divided space. Half by default.
+  --whole-tab              Divide the whole tab instead of one pane, such as for a terminal below all panes.
   --directory DIR          Start in this folder.
   --env NAME=VALUE         Set an environment variable. Can be repeated.
   --agent NAME             Open Chat with this agent, such as claude, codex or opencode.
@@ -2125,6 +2126,73 @@ Permission: input
 | `certain` | Whether the agent reports the state itself |
 | `reply` | The reply with --wait, null if the agent wrote none |
 
+#### agent draft
+
+```text
+Usage: gladterm agent draft TEXT [--replace] [OPTIONS]
+Put text into the input box of Chat without sending it.
+
+The user reviews and sends it. Refused if the terminal does not show Chat, see
+agent view, or if the user has a draft there.
+
+Arguments
+  TEXT                     Text of the draft.
+  --replace                Take the place of an existing draft. Undo or Ctrl+R in the input box brings it back.
+
+Options
+  --current                The caller's own terminal, the default inside GladTerm
+  --session N              A session number from terminal list
+  --pane N                 The terminal in a pane of the window
+  --tab N                  The only terminal in a tab, from 1
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: session, pane, replaced
+
+Permission: input
+```
+
+| JSON field | Meaning |
+|---|---|
+| `session` | Number of the terminal session |
+| `pane` | Pane of the Chat |
+| `replaced` | Whether it took the place of another draft |
+
+#### agent view
+
+```text
+Usage: gladterm agent view [VIEW] [OPTIONS]
+Show an agent in Chat or in its original program, as F6 does.
+
+Without VIEW, print the current one. For an agent over ACP, terminal is the
+connection log. Drafts stay, and nothing is typed or sent. The pane with the
+keyboard needs --focus, because typed text would reach another place.
+Example: gladterm agent view chat --session 4
+
+Arguments
+  VIEW                     chat or terminal. One of chat, terminal.
+
+Options
+  --current                The caller's own terminal, the default inside GladTerm
+  --session N              A session number from terminal list
+  --pane N                 The terminal in a pane of the window
+  --tab N                  The only terminal in a tab, from 1
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+JSON fields: session, pane, view, pending
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `session` | Number of the terminal session |
+| `pane` | Pane of the terminal |
+| `view` | chat or terminal |
+| `pending` | Whether a switch still waits, for example for an input method. The pane says what to press |
+
 #### agent read
 
 ```text
@@ -3345,6 +3413,61 @@ Permission: input
 | `limited` | Whether more matches follow the selected ones |
 | `line` | Line of the first match, from 1 |
 | `column` | Column of the first match in characters, from 1 |
+
+#### editor insert
+
+```text
+Usage: gladterm editor insert TEXT [--line N] [--column N] [--end] [--file PATH] [--untitled] [--view N] [OPTIONS]
+Insert text. The file changes only with editor save.
+
+Needs --file or --untitled. Without a position, insert at the cursor. One editor undo takes it back.
+Example: gladterm editor insert "// Done" --line 3 --file main.rs
+
+Arguments
+  TEXT                     Text, also of several lines.
+  --line N                 Insert in this line, from 1.
+  --column N               Column in characters, from 1. The start of the line by default.
+  --end                    Insert at the end of the document.
+  --file PATH              Open document.
+  --untitled               The document without a name.
+  --view N                 Number of an Editor view.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: view, tab, dock, visible, path, current, temporary, unsaved, saving, shows, line, column, lines, selected, folds, language, encoding, page, pages, sound, position, length, page_start, size, error
+
+Permission: input
+```
+
+| JSON field | Meaning |
+|---|---|
+| `view` | Number of the Editor view, for --view |
+| `tab` | Tab with the view, from 1 |
+| `dock` | Dock with the view: left, right or bottom |
+| `visible` | Whether the view is on the screen. A hidden view loads its file when it is shown |
+| `path` | The file. None for a document that has no name yet |
+| `current` | Whether the view shows this document |
+| `temporary` | Whether the next opened file takes the place of this one |
+| `unsaved` | Whether it has edits that are not in the file |
+| `saving` | Whether it is being saved |
+| `shows` | text, hex, picture, preview, message, or unloaded |
+| `line` | Line of the cursor, from 1. In a large file it counts within the loaded page |
+| `column` | Column of the cursor in characters, from 1 |
+| `lines` | Number of lines, or of lines in the loaded page |
+| `selected` | Length of the selection in bytes |
+| `folds` | Number of folded blocks, with those inside other folded blocks |
+| `language` | Language for the colors |
+| `encoding` | Text encoding for the next save |
+| `page` | Page of a PDF |
+| `pages` | Number of pages of a PDF |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
+| `page_start` | First byte of the loaded page of a large file |
+| `size` | Size of a large file in bytes |
+| `error` | Message, for example about a failed save |
 
 #### editor undo
 

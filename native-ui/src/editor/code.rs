@@ -561,13 +561,13 @@ impl Buffer {
     }
 
     /// Text from another program follows the line endings of this file.
-    pub(super) fn paste_code(&mut self, text: &str) {
+    pub(super) fn paste_code(&mut self, range: Option<Range<usize>>, text: &str) {
         let text = match self.newline() {
             Some("\n") => text.replace("\r\n", "\n"),
             Some(newline) => text.replace("\r\n", "\n").replace('\n', newline),
             None => text.to_owned(),
         };
-        self.replace(None, &text);
+        self.replace(range, &text);
     }
 
     pub(super) fn line_break(&self, start: usize) -> String {
@@ -912,7 +912,7 @@ fn pasted_lines_take_the_line_endings_of_the_file() {
             text: super::Text::File(crop::Rope::from(file)),
             ..Default::default()
         };
-        buffer.paste_code(pasted);
+        buffer.paste_code(None, pasted);
         assert_eq!(buffer.text.file().to_string(), expected);
     }
 }

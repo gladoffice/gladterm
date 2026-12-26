@@ -361,6 +361,55 @@ impl Reply for SavedList {
     }
 }
 
+choices! {
+    /// What the pane of an agent can show.
+    pub enum View {
+        Chat "chat",
+        Terminal "terminal",
+    }
+}
+
+record! {
+    pub struct Shown {
+        /// Number of the terminal session
+        pub session: u64,
+        /// Pane of the terminal
+        pub pane: u64,
+        /// chat or terminal
+        pub view: String,
+        /// Whether a switch still waits, for example for an input method. The pane says what to press
+        pub pending: bool,
+    }
+}
+
+impl Reply for Shown {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        let pending = if self.pending { " (switch pending)" } else { "" };
+        format!("{}{pending}", self.view)
+    }
+}
+
+record! {
+    pub struct Drafted {
+        /// Number of the terminal session
+        pub session: u64,
+        /// Pane of the Chat
+        pub pane: u64,
+        /// Whether it took the place of another draft
+        pub replaced: bool,
+    }
+}
+
+impl Reply for Drafted {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        format!("Draft in pane {}, not sent", self.pane)
+    }
+}
+
 commands! {
     "agent" "Coding agents in terminals and their conversations.";
     window {
@@ -411,6 +460,28 @@ commands! {
             wait: bool = "--wait",
             /// Give up waiting after this time. The message stays sent.
             timeout: Option<f64> = "--timeout SECONDS",
+        }
+
+        /// Put text into the input box of Chat without sending it.
+        ///
+        /// The user reviews and sends it. Refused if the terminal does not show Chat, see
+        /// agent view, or if the user has a draft there.
+        Draft "draft" Input on Terminal -> Drafted, covers [] {
+            /// Text of the draft.
+            text: String = "TEXT",
+            /// Take the place of an existing draft. Undo or Ctrl+R in the input box brings it back.
+            replace: bool = "--replace",
+        }
+
+        /// Show an agent in Chat or in its original program, as F6 does.
+        ///
+        /// Without VIEW, print the current one. For an agent over ACP, terminal is the
+        /// connection log. Drafts stay, and nothing is typed or sent. The pane with the
+        /// keyboard needs --focus, because typed text would reach another place.
+        /// Example: gladterm agent view chat --session 4
+        View "view" Layout on Terminal focus -> Shown, covers ["chat.log"] {
+            /// chat or terminal.
+            view: Option<View> = "VIEW",
         }
 
         /// Read the conversation of a running agent.

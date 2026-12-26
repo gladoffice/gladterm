@@ -8,7 +8,7 @@ use super::{
 };
 pub(crate) use super::{
     archive::Work,
-    edit::{Matches, Query},
+    edit::{Matches, Query, Spot},
     git::GitTarget,
 };
 use crate::{
@@ -57,18 +57,18 @@ fn failure(message: impl Into<String>) -> Failure {
 }
 
 /// Wait until a view is ready. Nothing runs while it does not change.
-pub(crate) async fn settle(
-    view: &Entity<Views>,
-    ready: impl Fn(&Views, &App) -> bool,
+pub(crate) async fn settle<V: 'static>(
+    view: &Entity<V>,
+    ready: impl Fn(&V, &App) -> bool,
     cx: &mut AsyncWindowContext,
 ) -> Result<bool> {
     settle_within(PATIENCE, view, ready, cx).await
 }
 
-pub(crate) async fn settle_within(
+pub(crate) async fn settle_within<V: 'static>(
     limit: Duration,
-    view: &Entity<Views>,
-    ready: impl Fn(&Views, &App) -> bool,
+    view: &Entity<V>,
+    ready: impl Fn(&V, &App) -> bool,
     cx: &mut AsyncWindowContext,
 ) -> Result<bool> {
     let (tx, rx) = async_channel::bounded(1);

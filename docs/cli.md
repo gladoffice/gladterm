@@ -95,13 +95,14 @@ gladterm tab new --attach 7
 
 ```sh
 gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane split down --whole-tab --size 25%
 gladterm pane resize --pane 3 --cols +5
 gladterm pane move --pane 3 --beside 1 --side down
 gladterm pane swap --pane 3 --with 5
 gladterm pane close --pane 3 --end
 ```
 
-- `--size` of `split` is a number of columns or lines, or a percentage of the divided pane. For `resize`, a percentage refers to the whole tab. A pane that would become too small is refused before its program starts.
+- `--size` of `split` is a number of columns or lines, or a percentage of the divided pane. `--whole-tab` puts the new pane at an edge of the tab, beside all other panes. Docks take only tools, so this is the way to a terminal across the bottom. For `resize`, a percentage refers to the whole tab. A pane that would become too small is refused before its program starts.
 - `pane move`, `pane swap`, `dock move` and a `tab move` to another window refuse to take the pane with the keyboard away if typed text would then reach another pane. With `--focus`, the keyboard follows the moved pane.
 - `pane close` follows the closing setting. If that is "ask", choose `--keep` or `--end`. `--end` does not stop a running program without `--force`. Changed files need `--save` or `--discard`. A message draft needs `--discard`, or `--keep --save` to keep it for later. A commit message in Git needs `--discard`.
 
@@ -166,9 +167,13 @@ gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
 gladterm agent read --session 4 --last 6
 gladterm agent wait --session 4 --until ready --until failed --timeout 900
 gladterm agent interrupt --session 4
+gladterm agent view chat --session 4
+gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **A message is sent as in Chat.** Nothing is typed if the agent waits for approval, has an unsent draft or shows a dialog. Claude Code accepts messages while it works, other agents refuse them. With `--wait`, the agent must not be working. No command answers a permission request.
+- **Chat or the original program.** `agent view` changes what the pane shows, as F6 does. It never types into the program, and drafts stay. The pane with the keyboard needs `--focus`. If the input method has to finish first, `pending` is true and the pane says what to press.
+- **A draft is for the user.** `agent draft` fills the input box of Chat and sends nothing. It refuses to replace a draft without `--replace`. The old draft stays in the history of the input box.
 - **Exit code 4** means that the message may have arrived. Read the terminal and do not send it again. If `--wait` reaches its time limit, the message stays sent. If the first message of `agent start` fails, the agent keeps running and the error names its session.
 - **A state is not a result.** `certain` in the JSON is true only if the agent reported the state itself. A state from the screen has a question mark in `agent list`, and its `ready` does not prove that a turn ended. See [how GladTerm finds the status](agents.md#status-of-agents-without-events) and [exit codes of waiting](#wait-for-a-status).
 
@@ -196,6 +201,7 @@ gladterm file extract private.7z --password-stdin < password.txt
 gladterm file checksum dist --save dist/SHA256SUMS
 gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
+gladterm editor insert "Done" --end --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
 gladterm git history src/main.rs
@@ -207,7 +213,7 @@ gladterm git history src/main.rs
 - **Archives.** `file extract` and `file compress` do the same as [the menu in Files](guide/workspace.md#extract-and-compress-archives). They wait for the end, print what they made and never replace a file. Ending the command cancels the work. A missing or wrong password is an error and opens no dialog. `--password-stdin` reads the password from the first line of a file or pipe, because other programs can see a command line. `--level fast` or `--level smallest` changes how hard `file compress` works. An agent needs the same permission as for `file copy`.
 - **Properties.** `file properties PATH` prints what [**Properties** in Files](guide/workspace.md#find-duplicate-and-inspect-entries) shows. `--total` adds up a folder and `--checksum` calculates the SHA-256 checksum of a file.
 - **Checksums.** `file checksum PATH...` prints a list of SHA-256 checksums for files and everything in folders. `--algorithm md5` chooses another algorithm, and you can repeat it. `--save SHA256SUMS` writes the list to a file, with names that start from the folder of that file. Prefer it to a redirect: a printed list has names that start from the folder that contains all paths, or inside the folder if you name only one, which may not be the folder you are in. An existing list needs `--replace`, and an agent needs the permission Input to save. `file verify-checksums SHA256SUMS` compares the files with a list and prints each problem with its reason. Add paths to also find files that are not in the list, and `--all` to see the files that match. If a file is different, missing, unreadable or outside the folder of the list, the command still prints its result and ends with exit code 1. The same applies to `file checksum` when it cannot read a file. MD5, SHA-1 and the other old or short checksums find damage, but anyone can make a different file with the same value. Use them only to compare with a published value.
-- **Editor.** These commands work on open documents and never print their text. Commands that change text need the path or `--untitled`. Edits stay in the Editor until `editor save`, which fails if another program changed the file. `editor close` refuses unsaved edits, and `editor revert` needs `--discard` to lose them. Without `--focus`, a command does not move the cursor of an Editor that has the keyboard. A document in a tab behind may have to load first, for example with `editor show PATH --focus`. `editor play` and `editor pause` control an open [sound file](guide/workspace.md#play-a-sound-file) or [video](guide/workspace.md#play-a-video), and `editor show` tells its position and length.
+- **Editor.** These commands work on open documents and never print their text. Commands that change text need the path or `--untitled`. `editor insert` puts text at the cursor, at `--line` or at the `--end`. Edits stay in the Editor until `editor save`, which fails if another program changed the file. `editor close` refuses unsaved edits, and `editor revert` needs `--discard` to lose them. Without `--focus`, a command does not move the cursor of an Editor that has the keyboard. A document in a tab behind may have to load first, for example with `editor show PATH --focus`. `editor play` and `editor pause` control an open [sound file](guide/workspace.md#play-a-sound-file) or [video](guide/workspace.md#play-a-video), and `editor show` tells its position and length.
 - **Git.** These commands only show things. They never stage, commit or push. The answer lists the changed files. For the text of a diff, use Git itself. After a command changed the repository, the view stays there until `git follow auto`.
 
 ## Search

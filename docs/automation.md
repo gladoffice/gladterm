@@ -9,10 +9,11 @@ In a local GladTerm shell, run these commands. In a checkout use the absolute pa
 ```bash
 pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
 gladterm pane split right --pane "$pane"
+gladterm pane split down --whole-tab --size 25% --pane "$pane"
 gladterm window rename Monitoring
 ```
 
-The first command starts `top` in a new tab in the background. The split opens a shell to its right. The name helps you find the window in the desktop switcher. `gladterm window rename --reset` restores the automatic title. From outside GladTerm, add `--window N` with a number from `gladterm window list` if several windows are open. Names of commands and actions are the same in every interface language.
+The first command starts `top` in a new tab in the background. The first split opens a shell to its right, the second one a shell below both. The name helps you find the window in the desktop switcher. `gladterm window rename --reset` restores the automatic title. From outside GladTerm, add `--window N` with a number from `gladterm window list` if several windows are open. Names of commands and actions are the same in every interface language.
 
 [Lua](cli.md#trusted-lua-scripts) can retain the returned pane number, choose the next target and build up a whole layout. Try [the three-pane example](../examples/window.lua) in a disposable local window.
 

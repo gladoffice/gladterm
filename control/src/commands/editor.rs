@@ -257,6 +257,26 @@ commands! {
             /// Number of an Editor view.
             view: Option<u64> = "--view N",
         }
+        /// Insert text. The file changes only with editor save.
+        ///
+        /// Needs --file or --untitled. Without a position, insert at the cursor. One editor undo takes it back.
+        /// Example: gladterm editor insert "// Done" --line 3 --file main.rs
+        Insert "insert" Input on Window -> DocumentInfo, covers [] {
+            /// Text, also of several lines.
+            text: String = "TEXT",
+            /// Insert in this line, from 1.
+            line: Option<usize> = "--line N",
+            /// Column in characters, from 1. The start of the line by default.
+            column: Option<usize> = "--column N",
+            /// Insert at the end of the document.
+            end: bool = "--end",
+            /// Open document.
+            file: Option<FilePath> = "--file PATH",
+            /// The document without a name.
+            untitled: bool = "--untitled",
+            /// Number of an Editor view.
+            view: Option<u64> = "--view N",
+        }
         /// Undo the last edit. Needs a path or --untitled.
         Undo "undo" Input on Window -> DocumentInfo, covers ["menu.text.Undo"] {
             /// Open document.

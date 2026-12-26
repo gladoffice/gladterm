@@ -96,6 +96,11 @@ impl Client {
     }
 }
 
+/// Two panes fit into this space.
+pub(super) fn divisible(rect: Rect, axis: Axis) -> bool {
+    rect.length(axis) >= 2. * axis.minimum() + GAP
+}
+
 impl Tabs {
     pub(super) fn index(&self, id: u64) -> usize {
         self.pages.iter().position(|(sid, _)| *sid == id).unwrap()
@@ -135,9 +140,9 @@ impl Tabs {
         } else {
             Cow::Owned(self.divide(tree).0)
         };
-        panes.iter().any(|(id, rect)| {
-            members.contains(id) && rect.length(axis) >= 2. * axis.minimum() + GAP
-        })
+        panes
+            .iter()
+            .any(|(id, rect)| members.contains(id) && divisible(*rect, axis))
     }
 
     /// Divide the space of a tab, visible or not, without zoom.

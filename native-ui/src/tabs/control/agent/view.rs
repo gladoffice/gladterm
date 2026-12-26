@@ -1,0 +1,208 @@
+//! `agent view` and `agent draft`. Both work on the pane of an agent and never
+//! write to its program.
+use super::{Answer, Order};
+use crate::{
+    Client, Handoff, Mode, Projection,
+    chat::deliver::{WATCHING, WRITING},
+    platform::input::Switch,
+    tabs::Tabs,
+    views::control::{failed, settle},
+};
+use anyhow::{Result, ensure};
+use gladterm_control::commands::{
+    Failure,
+    agent::{Drafted, Shown, View},
+};
+use gpui::{App, Context, Entity, Window};
+
+fn no_chat() -> Failure {
+    Failure::missing("No agent with Chat runs in this terminal. See agent list.")
+}
+
+impl Client {
+    /// As the switch in the title bar. Chat sleeps while its tab is hidden.
+    fn shown(&self) -> View {
+        if matches!(self.mode, Mode::Chat(_) | Mode::Sleeping) {
+            View::Chat
+        } else {
+            View::Terminal
+        }
+    }
+
+    /// The user composes text, answers a review or has asked for a switch.
+    pub(crate) fn busy(&self, cx: &App) -> bool {
+        self.composing(cx)
+            || self.handoff.is_some()
+            || matches!(self.mode, Mode::Sending { .. } | Mode::Review { .. })
+    }
+
+    /// Whether `view` needs a switch, or why F6 would not make it now.
+    fn needs_switch(&self, view: View, cx: &App) -> Result<bool, Failure> {
+        match self.handoff {
+            Some(Handoff::Chat) if view == View::Chat => return Ok(false),
+            Some(Handoff::Terminal) if view == View::Terminal => return Ok(false),
+            None if view == self.shown() => return Ok(false),
+            _ => {}
+        }
+        if self.feed.is_none() {
+            return Err(no_chat());
+        }
+        Err(Failure::denied(
+            if matches!(self.mode, Mode::Disconnected) {
+                "The pane lost its connection. Reconnect it in the window first."
+            } else if self.busy(cx) || self.menu.is_some() {
+                "The user is typing or has something open in this pane. Try again later."
+            } else {
+                return Ok(true);
+            },
+        ))
+    }
+
+    fn show_as(&mut self, view: View, gate: Switch, w: &mut Window, cx: &mut Context<Self>) {
+        match view {
+            // It opens with its tab.
+            View::Chat if self.area.is_none() => self.switch(Mode::Sleeping, w, cx),
+            View::Chat => self.begin_handoff(Handoff::Chat, gate, w, cx),
+            View::Terminal => self.begin_handoff(Handoff::Terminal, gate, w, cx),
+        }
+    }
+
+    /// Fill the composer. Returns whether another draft was there.
+    fn put_draft(
+        &mut self,
+        text: &str,
+        replace: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<bool> {
+        let chat = self.chat.as_ref().ok_or_else(no_chat)?;
+        ensure!(
+            self.shown() == View::Chat,
+            failed("This terminal shows no Chat. Use agent view chat first.")
+        );
+        ensure!(!self.view.watching(), Failure::denied(WATCHING));
+        ensure!(
+            !self.busy(cx) && !chat.sending && !self.original_active(),
+            Failure::denied(WRITING)
+        );
+        let text = chat.harness.message(text).map_err(Failure::usage)?;
+        let replaced = self.conversation.has_draft(cx);
+        ensure!(
+            replace || !replaced,
+            Failure::denied(
+                "Chat has an unsent draft. Add --replace to put this text in its place."
+            )
+        );
+        if replaced {
+            // Too long for the history, it is still there for undo.
+            let _ = self.conversation.remember(cx);
+        }
+        let editor = self.conversation.editor.clone();
+        let before = editor.read(cx).text().to_owned();
+        ensure!(
+            self.conversation.transformed(&before, text, cx),
+            Failure::denied("The user is searching earlier drafts in Chat. Try again later.")
+        );
+        w.notify_text_input_changed(&editor.read(cx).focus);
+        if let Some(feed) = &mut self.feed {
+            feed.draft = true;
+        }
+        self.quiet = true;
+        self.configure_draft(true, w, cx);
+        self.quiet = false;
+        cx.notify();
+        Ok(replaced)
+    }
+}
+
+impl Tabs {
+    fn agent_pane(&self, order: &Order) -> Result<(u64, u64, Entity<Client>)> {
+        let session = order.session()?;
+        let missing = || {
+            Failure::missing(format!(
+                "No pane of this window shows session {session}. See agent list."
+            ))
+        };
+        let pane = order.pane().map_err(|_| missing())?;
+        let page = self.terminal_in(pane).ok_or_else(missing)?;
+        Ok((session, pane, page.clone()))
+    }
+
+    pub(super) fn draft_command(
+        &self,
+        text: &str,
+        replace: bool,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let (session, pane, page) = self.agent_pane(order)?;
+        let replaced = page.update(cx, |page, cx| page.put_draft(text, replace, w, cx))?;
+        Answer::now(Drafted {
+            session,
+            pane,
+            replaced,
+        })
+    }
+
+    pub(super) fn view_command(
+        &mut self,
+        view: Option<View>,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let (session, pane, page) = self.agent_pane(order)?;
+        let next = match view {
+            Some(view) => page.read(cx).needs_switch(view, cx)?.then_some(view),
+            None => None,
+        };
+        // Without the keyboard, no key for the old view can be on its way.
+        let typing = order.focus && w.is_window_active();
+        if order.focus {
+            self.check_free(cx)?;
+            self.select_view(pane, w, cx);
+            w.activate_window();
+        } else if next.is_some() {
+            let selected = self.active_page().is_some_and(|(key, _)| *key == pane);
+            ensure!(
+                !selected || self.focused_tool(w, cx).is_some(),
+                Failure::usage(
+                    "Add --focus to switch the pane with the keyboard, because typed text would reach another place otherwise."
+                )
+            );
+        }
+        if let Some(next) = next {
+            page.update(cx, |page, cx| {
+                let gate = page.ime.outside_switch(typing);
+                page.quiet = !order.focus;
+                page.show_as(next, gate, w, cx);
+            });
+        }
+        let work = cx.spawn_in(w, async move |_, cx| {
+            let ready = |page: &Client, _: &App| {
+                page.ime_check.is_none()
+                    && !matches!(page.mode, Mode::Chat(Projection::Resolving { .. }))
+            };
+            let settled = settle(&page, ready, cx).await;
+            page.update(cx, |page, _| {
+                page.quiet = false;
+                let pending = page.handoff.is_some() || !settled?;
+                let shown = page.shown();
+                ensure!(
+                    pending || view.is_none_or(|view| view == shown),
+                    failed("The view did not change. The pane shows the reason.")
+                );
+                let mut names = View::NAMES.iter();
+                Ok(Shown {
+                    session,
+                    pane,
+                    view: names.find(|(v, _)| *v == shown).unwrap().1.into(),
+                    pending,
+                })
+            })
+        });
+        // The end of the caller must not leave the pane half switched.
+        Answer::later(Self::settle(work, cx), cx)
+    }
+}

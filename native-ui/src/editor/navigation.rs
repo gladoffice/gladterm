@@ -256,6 +256,20 @@ impl Draft {
         }
     }
 
+    /// Insert text at a byte or at the cursor. Selected text stays.
+    pub(crate) fn insert_code(
+        &mut self,
+        at: Option<usize>,
+        text: &str,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = at.unwrap_or(self.buffer.head);
+        self.buffer.paste_code(Some(at..at), text);
+        self.changed(cx);
+        w.notify_text_selection_changed(&self.focus);
+    }
+
     pub(crate) fn find_text(
         &mut self,
         query: &str,

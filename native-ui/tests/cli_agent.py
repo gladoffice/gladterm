@@ -7,7 +7,7 @@ import signal
 from contextlib import closing
 from pathlib import Path
 
-from cli import DENIED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
+from cli import DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
 from flow import Connection, wait, x
 from history_search import transcript
 
@@ -20,7 +20,7 @@ OLD, OTHER = (f"0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}" for n in (1, 2))
 # Draws the prompt of Claude Code, keeps every byte it gets and reports its turns
 # through the hooks of the launcher. The message decides what a turn does.
 CLAUDE = r"""
-import json, os, re, subprocess, sys, time, tty, uuid
+import json, os, re, signal, subprocess, sys, time, tty, uuid
 
 args = sys.argv[1:]
 if "--settings" not in args:
@@ -85,6 +85,7 @@ tty.setraw(0)
 hook("SessionStart", source="resume" if resumed else "startup")
 draw()
 draft, buffer = "", b""
+signal.signal(signal.SIGWINCH, lambda *_: draw(draft=draft))
 with open(os.path.join(here, "received"), "wb", buffering=0) as received:
     while data := os.read(0, 4096):
         received.write(data)
@@ -268,6 +269,60 @@ def talk(cli, project):
     assert cli.active() == active, "the focus moved"
 
 
+def views(cli, project):
+    """Chat and the original program change places. A draft waits for the user."""
+    active = cli.active()
+    assert cli.text("agent", "view").strip() == "terminal"
+    cli.fails(MISSING, "agent", "view", "chat", "--session", 1)
+    cli.fails(MISSING, "agent", "draft", "x", "--session", 1)
+    cli.fails(MISSING, "agent", "view", "--session", 99)
+
+    def view(agent, *args):
+        shown = cli.json(*agent.on("view", *args))
+        assert (shown["pane"], shown["pending"]) == (agent.pane, False), shown
+        return shown["view"]
+
+    hidden = start(cli, "start", "claude", "--cwd", project)
+    split = start(cli, "start", "claude", "--cwd", project, "--split", "right")
+    for agent in (hidden, split):
+        wait("agent reads its input", (agent.dir / "received").exists)
+        assert view(agent, "terminal") == view(agent) == "terminal"
+        assert "agent view chat" in cli.fails(FAILED, *agent.on("draft", "x"))
+        assert view(agent, "chat") == view(agent) == "chat"
+        assert not cli.json(*agent.on("draft", "first"))["replaced"]
+        assert "--replace" in cli.fails(DENIED, *agent.on("draft", "x"))
+        assert "draft" in cli.fails(DENIED, *agent.on("message", "x"))
+        assert cli.json(*agent.on("draft", "two\nlines", "--replace"))["replaced"]
+        assert view(agent, "terminal") == "terminal"
+        assert view(agent, "chat") == "chat"
+        assert "--replace" in cli.fails(DENIED, *agent.on("draft", "x"))
+        assert agent.received() == b"", "a command wrote to the agent"
+        assert cli.active() == active, "the focus moved"
+
+    # The user types in the Editor beside the selected agent.
+    cli.text("pane", "focus", "--pane", split.pane)
+    assert "--focus" in cli.fails(USAGE, *split.on("view", "terminal"))
+    cli.json("editor", "show", "--focus")
+    for name in ("terminal", "chat"):
+        assert view(split, name) == name
+        x("type", "a")
+    typed = lambda: cli.json("editor", "show", "--untitled")["column"] == 3
+    wait("keyboard in the Editor", typed)
+    cli.json("editor", "save-as", project / "typed.txt")
+    assert (project / "typed.txt").read_text() == "aa"
+
+    # Only the user sends the draft.
+    for agent in (split, hidden):
+        assert view(agent, "chat", "--focus") == "chat"
+        assert cli.active() == agent.pane
+        assert agent.received() == b""
+        x("key", "Return")
+        wait("sent draft", lambda a=agent: a.received() == paste("two\nlines"))
+        cli.text(*agent.on("wait", "--timeout", 20))
+        cli.text("pane", "close", "--end", "--force", "--pane", agent.pane)
+    cli.text("pane", "focus", "--pane", active)
+
+
 def copy(cli):
     """A copied tab starts the same agent with a conversation of its own."""
     first = RUNNING[0]
@@ -415,6 +470,7 @@ def exercise(cli):
     saved(cli, project)
     talk(cli, project)
     refuse(cli)
+    views(cli, project)
     resume(cli, project)
     copy(cli)
     reopen(cli, project)

@@ -1,6 +1,6 @@
-menu.text.Cut = replaces the clipboard of the user, and commands do not write text into files
+menu.text.Cut = replaces the clipboard of the user
 menu.text.Copy = replaces the clipboard of the user, and commands do not print file contents
-menu.text.Paste = commands do not write text into files; a program edits the file itself
+menu.text.Paste = reads the clipboard of the user; editor insert takes the text itself
 menu.editor.Edit = editor select and the commands for text have these entries
 menu.editor.Location = copies the place for the clipboard of the user; editor list has path, line and column
 menu.editor.Related = shows Search beside the file; belongs to the search group

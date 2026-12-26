@@ -1,4 +1,6 @@
 //! `gladterm agent`
+mod view;
+
 use super::{
     Answer, Order,
     pane::{NEW, New},
@@ -291,6 +293,7 @@ impl Tabs {
                 .ok_or_else(|| Failure::missing("There is no pane to split. Leave out --split."))?,
             side,
             size: None,
+            whole: false,
             focus: order.focus,
         };
         self.divide_for(new, NEW, w, cx)?;
@@ -360,6 +363,8 @@ impl Tabs {
                 let limit = seconds(timeout)?;
                 self.message_agent(order.session()?, text, wait, limit, w, cx)
             }
+            InWindow::Draft { text, replace } => self.draft_command(&text, replace, order, w, cx),
+            InWindow::View { view } => self.view_command(view, order, w, cx),
             InWindow::Read {
                 message,
                 from,

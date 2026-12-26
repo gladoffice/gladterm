@@ -82,6 +82,7 @@ impl Tabs {
             InWindow::Split {
                 side,
                 size,
+                whole_tab,
                 directory,
                 env,
                 agent,
@@ -92,6 +93,7 @@ impl Tabs {
                     beside: pane,
                     side,
                     size,
+                    whole: whole_tab,
                     focus,
                 };
                 let program = open::Program {
@@ -112,6 +114,7 @@ impl Tabs {
                     beside: pane,
                     side: side.unwrap_or(Direction::Right),
                     size,
+                    whole: false,
                     focus,
                 };
                 self.attach_command(new, show, watch, turn, order, w, cx)

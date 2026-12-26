@@ -311,8 +311,10 @@ commands! {
             covers ["pane.split_right", "pane.split_down", "pane.split_left", "pane.split_up"] {
             /// Where the new pane appears.
             side: Direction = "SIDE",
-            /// Columns, or lines for up and down, or percent of the divided pane. Half by default.
+            /// Columns, or lines for up and down, or percent of the divided space. Half by default.
             size: Option<Size> = "--size SIZE",
+            /// Divide the whole tab instead of one pane, such as for a terminal below all panes.
+            whole_tab: bool = "--whole-tab",
             /// Start in this folder.
             directory: Option<FilePath> = "--directory DIR",
             /// Set an environment variable. Can be repeated.
@@ -501,10 +503,11 @@ mod tests {
 
     #[test]
     fn a_split_takes_a_size_variables_and_a_literal_program() {
-        let request = read("split left --size 30% --env A=1 --env B= -- make --size 3").unwrap();
+        let request = read("split left --size 30% --whole-tab --env A=1 --env B= -- make --size 3").unwrap();
         let InWindow::Split {
             side,
             size,
+            whole_tab: true,
             env,
             argv,
             ..

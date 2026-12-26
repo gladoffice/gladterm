@@ -2,7 +2,10 @@
 //! starts first, without a panel. The tab changes in one step afterwards.
 use super::{Answer, Order, narrow, queue::Turn, size::NEW, split, when_free};
 use crate::{
-    tabs::{Access, LaunchOrigin, Quiet, Route, Tabs, docks::Item, pane_drag::Source},
+    tabs::{
+        Access, LaunchOrigin, Quiet, Route, Tabs, docks::Item, layout::Tile, pane_drag::Source,
+        surface::divisible,
+    },
     views::{Follow, Kind},
     wire,
 };
@@ -22,7 +25,20 @@ pub(in crate::tabs::control) struct New {
     pub beside: u64,
     pub side: Direction,
     pub size: Option<Size>,
+    /// Divide the whole tab of `beside`.
+    pub whole: bool,
     pub focus: bool,
+}
+
+impl New {
+    fn divide(self, tree: &mut Tile, key: u64) {
+        let (axis, before) = split(self.side);
+        if self.whole {
+            tree.split_root(key, axis, before);
+        } else {
+            tree.split(self.beside, key, axis, before);
+        }
+    }
 }
 
 pub(super) struct Program {
@@ -196,12 +212,19 @@ impl Tabs {
         key: u64,
         w: &Window,
         cx: &App,
-    ) -> Result<(usize, super::Tile)> {
+    ) -> Result<(usize, Tile)> {
         let index = self.tab_with(new.beside).ok_or_else(super::closed)?;
-        let (axis, before) = split(new.side);
-        ensure!(self.room_for_split(new.beside, axis, w), narrow());
+        let (axis, _) = split(new.side);
+        if new.whole {
+            ensure!(
+                divisible(self.geometry.center, axis),
+                "The tab is too small to divide. Enlarge the window."
+            );
+        } else {
+            ensure!(self.room_for_split(new.beside, axis, w), narrow());
+        }
         let mut tree = self.groups[index].tree.clone();
-        tree.split(new.beside, key, axis, before);
+        new.divide(&mut tree, key);
         if let Some(size) = new.size {
             self.fit_new(&mut tree, key, new.beside, axis, size, cx)?;
         }
@@ -321,8 +344,13 @@ impl Tabs {
                 cx,
             )
             .ok_or_else(super::closed)?;
+        let index = self.tab_with(key).ok_or_else(super::closed)?;
+        if new.whole {
+            let tree = &mut self.groups[index].tree;
+            let _ = tree.remove(key);
+            new.divide(tree, key);
+        }
         if let Some(size) = new.size {
-            let index = self.tab_with(key).ok_or_else(super::closed)?;
             let mut tree = self.groups[index].tree.clone();
             // The size was possible above. Half is the honest rest.
             self.fit_new(&mut tree, key, new.beside, split(new.side).0, size, cx)?;

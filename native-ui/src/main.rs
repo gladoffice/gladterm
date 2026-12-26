@@ -172,6 +172,8 @@ struct Client {
     /// Why the last command did nothing. It covers the notice for a while.
     refusal: Option<(&'static str, Task<()>)>,
     agent: tabs::Memory,
+    /// A command switches the view. The keyboard stays where it is.
+    quiet: bool,
     /// Only while assistive technology is active.
     speech: Option<Box<speech::Speech>>,
 }
@@ -217,7 +219,9 @@ impl Client {
 
     fn can_focus_input(&self, window: &Window, cx: &App) -> bool {
         // Inline jobs can start or exit while a dock owns keyboard focus.
-        self.active && (self.frame.inline.is_none() || self.focus.contains_focused(window, cx))
+        self.active
+            && (self.frame.inline.is_none() && !self.quiet
+                || self.focus.contains_focused(window, cx))
     }
 
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,1 +1,0 @@
-chat.log = Changes only what the window shows. The command terminal read returns the text of that terminal.

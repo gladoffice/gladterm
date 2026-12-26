@@ -39,6 +39,15 @@ pub(crate) struct Query {
     pub in_selection: bool,
 }
 
+/// Where `editor insert` puts its text.
+#[derive(Clone, Copy)]
+pub(crate) enum Spot {
+    Cursor,
+    /// Line and column from 1.
+    At(usize, usize),
+    End,
+}
+
 /// A search on a copy of the text, for a background thread.
 pub(crate) struct Scan {
     code: Entity<Draft>,
@@ -76,6 +85,12 @@ pub(crate) fn parse_place(text: &str) -> Result<(usize, Option<usize>), Failure>
         None => Some((line, None)),
     });
     place.ok_or_else(|| Failure::usage(format!("Use LINE or LINE:COLUMN from 1, not {text:?}.")))
+}
+
+fn offset(draft: &Draft, line: usize, column: usize) -> Result<usize, Failure> {
+    draft
+        .offset_of(line, column)
+        .ok_or_else(|| Failure::usage(format!("Use a line from 1 to {}.", draft.line_count())))
 }
 
 fn unloaded() -> anyhow::Error {
@@ -360,12 +375,7 @@ impl Views {
             self.request_segment(Target::Location(line, column - 1), cx);
             return Ok(());
         }
-        let at = code.read(cx).offset_of(line, column).ok_or_else(|| {
-            Failure::usage(format!(
-                "Use a line from 1 to {}.",
-                code.read(cx).line_count()
-            ))
-        })?;
+        let at = offset(code.read(cx), line, column)?;
         code.update(cx, |code, cx| {
             code.apply_search(at..at, None, Vec::new(), w, cx);
         });
@@ -562,6 +572,33 @@ impl Views {
             line,
             column,
         })
+    }
+
+    pub(crate) fn insert_text(
+        &mut self,
+        focus: &FocusHandle,
+        text: &str,
+        spot: Spot,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let code = self.code_of(focus, cx)?;
+        let whole = (self.edit_of(focus)).is_some_and(|edit| edit.whole_text().is_some());
+        ensure!(
+            whole || matches!(spot, Spot::Cursor),
+            failed(
+                "Only a part of this large file is loaded. Use editor goto, then insert without a position."
+            )
+        );
+        let at = match spot {
+            Spot::Cursor => None,
+            Spot::At(line, column) => Some(offset(code.read(cx), line, column)?),
+            Spot::End => Some(code.read(cx).file().byte_len()),
+        };
+        code.update(cx, |code, cx| code.insert_code(at, text, w, cx));
+        self.show_source(focus);
+        cx.notify();
+        Ok(())
     }
 
     pub(crate) fn step_edits(

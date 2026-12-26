@@ -113,7 +113,8 @@ impl Mark {
 impl Client {
     /// The entry of the New menu that started this terminal, if it still exists.
     pub(super) fn launched_entry(&self) -> Option<&str> {
-        self.launched.as_deref().filter(|id| Kind::Tui.known(id))
+        let launched = self.launched.as_ref().map(|launch| launch.entry.as_str());
+        launched.filter(|id| Kind::Tui.known(id))
     }
 
     /// The agent in this terminal, for its logo.
@@ -124,8 +125,7 @@ impl Client {
 
     /// The name of the agent, as the user calls the entry that started it.
     pub(super) fn agent_name(&self) -> Option<String> {
-        let launched = self.launched.as_deref();
-        launched
+        self.launched_entry()
             .and_then(|id| Kind::Tui.name(id))
             .or_else(|| Some(self.chat.as_ref()?.harness.title.clone()))
             .or_else(|| Some(launcher::terminal::title(self.recognized?)?.to_owned()))

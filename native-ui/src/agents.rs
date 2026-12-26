@@ -10,6 +10,7 @@ use crate::{
     worker::profile::Harness,
 };
 use anyhow::{Context, Result, ensure};
+use gladterm_control::Conversation;
 use gpui::{Image, ImageFormat, SharedString};
 use resvg::usvg;
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,34 @@ impl Entry {
     }
 }
 
+/// How the program of a terminal started.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Launch {
+    /// The ID of its entry in the TUI tab, or `acp:ID`.
+    pub entry: String,
+    /// The arguments of the entry skipped permission prompts.
+    pub unasked: bool,
+}
+
+impl Launch {
+    /// What is known from a saved conversation.
+    pub fn of(conversation: &Conversation) -> Option<Self> {
+        (!conversation.entry.is_empty()).then(|| Self {
+            entry: conversation.entry.clone(),
+            unasked: conversation.unasked,
+        })
+    }
+
+    /// Note it for a conversation that a launcher reported.
+    pub fn record(&self, conversation: &mut Conversation) {
+        let agent = &conversation.agent;
+        if conversation.launcher && (self.entry == *agent || terminal::runs(&self.entry, agent)) {
+            conversation.entry.clone_from(&self.entry);
+            conversation.unasked = self.unasked;
+        }
+    }
+}
+
 /// Tells the ACP entry of an agent from its terminal program.
 pub fn acp_label(name: &str) -> String {
     match name.ends_with(" ACP") {
@@ -98,6 +127,11 @@ pub fn acp_label(name: &str) -> String {
 }
 
 impl Agent {
+    /// The first argument that skips permission prompts.
+    pub fn unasked(&self) -> Option<String> {
+        options::unasked(terminal::family(&self.program), &self.args)
+    }
+
     /// The program and its arguments as in a shell.
     pub fn command_line(&self) -> String {
         shlex::try_join(
@@ -158,6 +192,14 @@ impl Agent {
         {
             let note = tr("OpenCode has no Chat with these arguments.");
             notes.push((true, note.into()));
+        } else if kind == Kind::Tui
+            && family.and_then(Harness::lookup).is_some()
+            && !options::repeatable(family, &self.args)
+        {
+            let note = tr(
+                "GladTerm does not repeat these arguments when it continues a conversation after a restart.",
+            );
+            notes.push((false, note.into()));
         }
         if kind == Kind::Acp
             && let Some(name) = match self.id.as_str() {
@@ -172,7 +214,7 @@ impl Agent {
             );
             notes.push((false, note));
         }
-        if let Some(flag) = options::unasked(family, &self.args) {
+        if let Some(flag) = self.unasked() {
             let note = msg(
                 "With {}, the agent runs commands without asking you.",
                 &[&flag],
@@ -600,10 +642,10 @@ mod tests {
         }
         for (program, args, notes) in [
             ("claude", ["--model", "opus"], 0),
-            ("claude", ["-c", "--dangerously-skip-permissions"], 1),
-            ("codex", ["-c", "--yolo"], 1),
+            ("claude", ["-c", "--dangerously-skip-permissions"], 2),
+            ("codex", ["-s", "--yolo"], 2),
             ("claude", ["--permission-mode", "bypassPermissions"], 1),
-            ("opencode", ["--session", "x"], 0),
+            ("opencode", ["--session", "x"], 1),
             ("opencode", ["--model", "x"], 1),
             ("other", ["a", "b"], 1),
         ] {

@@ -48,6 +48,7 @@ impl Saved {
         let conversation = Conversation {
             agent,
             entry: String::new(),
+            unasked: false,
             id,
             argv: vec![],
             directory,

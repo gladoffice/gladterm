@@ -36,7 +36,7 @@ struct Terminal {
     launcher: Option<String>,
     /// The entry of the New menu that started it. Only this one may give its
     /// arguments to the conversation.
-    launched: Option<String>,
+    launched: Option<crate::agents::Launch>,
     conversation: Option<Conversation>,
     /// Shared with the search for it, which can still go on.
     folder: wire::LastFolder,
@@ -247,7 +247,10 @@ impl Tabs {
                 .map(launcher::terminal::reader)
                 .or_else(|| events.map(|feed| feed.plugin.clone()))
                 // Say that it is missing instead of opening a shell.
-                .or_else(|| page.launched.as_deref().map(launcher::terminal::reader));
+                .or_else(|| {
+                    let launched = page.launched.as_ref();
+                    launched.map(|launch| launcher::terminal::reader(&launch.entry))
+                });
             let conversation = page
                 .agent
                 .last()

@@ -385,6 +385,7 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let conversation = |agent: &str| Conversation {
         agent: agent.into(),
         entry: String::new(),
+        unasked: false,
         id: id.into(),
         argv: vec![],
         directory: "/tmp".into(),
@@ -479,6 +480,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let conversation = |agent: &str, argv: &[&str]| Conversation {
         agent: agent.into(),
         entry: String::new(),
+        unasked: false,
         id: if argv.is_empty() {
             id.into()
         } else {
@@ -588,6 +590,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let acp = Conversation {
         agent: "acp:codex".into(),
         entry: String::new(),
+        unasked: false,
         id: "short".into(),
         ..launcher.clone()
     };
@@ -666,6 +669,7 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
     let conversation = |agent: &str| Conversation {
         agent: agent.into(),
         entry: String::new(),
+        unasked: false,
         id: id.into(),
         argv: vec![],
         directory: root.clone(),

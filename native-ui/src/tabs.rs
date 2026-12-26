@@ -941,7 +941,7 @@ impl Tabs {
                     wire::Session::connect(&path, id, access, instance.as_deref()).await
                 }
                 None => {
-                    let (argv, events) = match &reader {
+                    let (argv, events, launched) = match &reader {
                         Some(plugin) => launcher::command(plugin, args, launchers.as_deref())?,
                         None => {
                             if args.is_empty()
@@ -949,7 +949,7 @@ impl Tabs {
                             {
                                 args = crate::desktop_shell::argv(&bin);
                             }
-                            (args, None)
+                            (args, None, None)
                         }
                     };
                     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
@@ -963,10 +963,7 @@ impl Tabs {
                         cwd.as_deref(),
                     )
                     .await?;
-                    session.launched = reader
-                        .as_deref()
-                        .and_then(launcher::terminal::entry)
-                        .map(str::to_owned);
+                    session.launched = launched;
                     Ok(session)
                 }
             }

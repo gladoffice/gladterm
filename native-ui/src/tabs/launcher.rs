@@ -12,7 +12,7 @@ use super::{
 use crate::views::Kind;
 use crate::{
     Handoff,
-    agents::{self, Agent},
+    agents::{self, Agent, Launch},
     button::{first_stop, keyboard, step},
     chat::Harness,
     context_menu,
@@ -103,7 +103,7 @@ pub(super) fn command(
     plugin: &str,
     start: Vec<String>,
     launchers: Option<&Path>,
-) -> io::Result<(Vec<String>, Option<String>)> {
+) -> io::Result<(Vec<String>, Option<String>, Option<Launch>)> {
     let launchers =
         launchers.ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?;
     if let Some(id) = terminal::entry(plugin) {
@@ -114,10 +114,15 @@ pub(super) fn command(
             ..Default::default()
         });
         let program = find(&agent.program, &agent.name)?;
+        let launch = Launch {
+            entry: id.into(),
+            unasked: agent.unasked().is_some(),
+        };
         let args = terminal::join(start, agent.args);
         let chat = terminal::chat(&agent.program);
         let helper = helper(launchers, chat.map_or("gladterm", helper_name))?;
-        return Ok(terminal_command(helper, chat, program, args));
+        let (argv, events) = terminal_command(helper, chat, program, args);
+        return Ok((argv, events, Some(launch)));
     }
     let acp = crate::worker::profile::acp_name(plugin).and_then(|id| agents::Kind::Acp.resolve(id));
     let name = if acp.is_some() {
@@ -133,12 +138,16 @@ pub(super) fn command(
             .ok_or_else(|| io::Error::other("Choose an installed Chat adapter."))?;
         argv.push(plugin.into());
         argv.extend(start);
-        return Ok((argv, Some(file.to_owned())));
+        return Ok((argv, Some(file.to_owned()), None));
     };
     argv.push(find(&agent.program, &agent.name)?);
+    let launch = Launch {
+        entry: plugin.into(),
+        unasked: agent.unasked().is_some(),
+    };
     argv.extend(agent.args);
     argv.extend(start);
-    Ok((argv, Some(plugin.to_owned())))
+    Ok((argv, Some(plugin.to_owned()), Some(launch)))
 }
 
 fn helper_name(harness: Harness) -> &'static str {

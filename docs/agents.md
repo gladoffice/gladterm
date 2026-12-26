@@ -248,11 +248,13 @@ A conversation that you started from the **+** menu, the command palette or `gla
 
 | Agent | Options that are repeated |
 |---|---|
-| Claude Code | `--model`, `--fallback-model`, `--effort`, `--agent`, `--permission-mode`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--add-dir`, `--allowedTools`, `--disallowedTools`, `--tools`, `--mcp-config`, `--strict-mcp-config`, `--setting-sources`, `--plugin-dir`, `--restricted`, `--safe-mode`, `--ax-screen-reader`, `--chrome`, `--no-chrome`, `--ide`, `--verbose` |
-| Codex | `--model`, `--profile`, `--config`, `--strict-config`, `--enable`, `--disable`, `--sandbox`, `--ask-for-approval`, `--approve-for-me`, `--yolo`, `--dangerously-bypass-approvals-and-sandbox`, `--add-dir`, `--oss`, `--local-provider`, `--search`, `--no-alt-screen` |
+| Claude Code | `--model`, `--fallback-model`, `--effort`, `--system-prompt`, `--append-system-prompt`, `--disable-slash-commands`, `--permission-mode`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--add-dir`, `--allowedTools`, `--disallowedTools`, `--tools`, `--mcp-config`, `--strict-mcp-config`, `--setting-sources`, `--plugin-dir`, `--restricted`, `--safe-mode`, `--ax-screen-reader`, `--chrome`, `--no-chrome`, `--ide`, `--verbose` |
+| Codex | `--model`, `--profile`, `--config`, `--strict-config`, `--enable`, `--disable`, `--sandbox`, `--ask-for-approval`, `--approve-for-me`, `--yolo`, `--dangerously-bypass-approvals-and-sandbox`, `--add-dir`, `--oss`, `--local-provider`, `--search`, `--no-alt-screen`, `--no-daemon` |
 | OpenCode | `--auto` |
 
-With anything else, such as a prompt, `--continue` or `--worktree`, the agent continues without any arguments. This way a restart never repeats a prompt or opens another conversation. The same applies if you typed the command in a shell, or if the entry was removed or now runs another program.
+With anything else, such as a prompt, `--continue` or `--worktree`, the agent continues without any arguments. This way a restart never repeats a prompt or opens another conversation. The same applies if you typed the command in a shell, or if the entry was removed or now runs another program. An agent that you started with `--detached`, or that had no message yet at a restart, also resumes without its arguments. If a conversation started with permission prompts and its entry skips them now, it continues without the arguments, so the prompts stay.
+
+An ACP agent repeats the arguments of its entry only if it started from there. Otherwise a built-in one gets its original arguments. For an agent that you added, GladTerm first asks you to choose **Continue here**.
 
 While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
 

@@ -583,7 +583,7 @@ pub struct Session {
     pub directory: Option<String>,
     pub events: Option<(PathBuf, String)>,
     /// The agent whose original program this window started here.
-    pub launched: Option<String>,
+    pub launched: Option<crate::agents::Launch>,
     access: Access,
     /// What the claim sent, or older ones.
     colors: Option<Colors>,

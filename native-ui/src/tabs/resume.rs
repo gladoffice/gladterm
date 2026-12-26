@@ -5,7 +5,7 @@ use super::{
     wire, workspace::Snapshot,
 };
 use crate::{
-    agents::{Agent, Kind},
+    agents::{Agent, Kind, Launch},
     chat::Harness,
     feed::Location,
     i18n::{msg, tr},
@@ -162,6 +162,7 @@ impl Check {
                 Some(Conversation {
                     agent,
                     entry: String::new(),
+                    unasked: false,
                     id: note.id?,
                     argv: vec![],
                     directory: note.directory,
@@ -179,6 +180,7 @@ impl Check {
                 found.map(|(id, directory)| Conversation {
                     agent,
                     entry: String::new(),
+                    unasked: false,
                     id,
                     argv: vec![],
                     directory,
@@ -193,8 +195,8 @@ impl Check {
 impl Client {
     /// Take over the saved conversation and which entry started it.
     pub(super) fn restore_agent(&mut self, saved: Option<Conversation>) {
-        if let Some(saved) = saved.as_ref().filter(|saved| !saved.entry.is_empty()) {
-            self.launched = Some(saved.entry.clone());
+        if let Some(launch) = saved.as_ref().and_then(Launch::of) {
+            self.launched = Some(launch);
         }
         self.agent.restore(saved);
     }
@@ -202,11 +204,8 @@ impl Client {
     /// The note of a launcher does not say which entry it was. Nothing was
     /// launched here if somebody typed the program in a shell.
     fn learn_agent(&mut self, mut found: Option<Conversation>, closing: bool) {
-        if let (Some(found), Some(entry)) = (&mut found, &self.launched)
-            && found.launcher
-            && launcher::terminal::runs(entry, &found.agent)
-        {
-            found.entry.clone_from(entry);
+        if let (Some(found), Some(launch)) = (&mut found, &self.launched) {
+            launch.record(found);
         }
         self.agent.learn(found, closing);
     }
@@ -266,6 +265,7 @@ fn conversation_of(program: &wire::Program) -> Option<Conversation> {
     let conversation = Conversation {
         agent: "program".into(),
         entry: String::new(),
+        unasked: false,
         id: String::new(),
         argv: program.argv.clone(),
         directory: program.directory.clone()?,
@@ -288,8 +288,17 @@ async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
     futures_lite::future::or(async { wire::programs(path).await.ok() }, late).await
 }
 
+/// Why only a click continues a conversation.
+#[derive(Clone, Copy)]
+enum Doubt {
+    /// It could be open in another program.
+    Elsewhere,
+    /// Nobody noted the arguments of an agent that the user added.
+    Arguments,
+}
+
 enum Refusal {
-    Unsure,
+    Unsure(Doubt),
     Reason(String),
     /// The service did not start it, or its answer was lost.
     Service(io::Error),
@@ -304,7 +313,7 @@ impl From<String> for Refusal {
 impl From<Refusal> for State {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::Unsure => Self::Unsure,
+            Refusal::Unsure(doubt) => Self::Unsure(doubt),
             Refusal::Reason(reason) => Self::Failed(reason, vec![]),
             Refusal::Service(e) => Self::Failed(e.to_string(), vec![]),
         }
@@ -314,8 +323,7 @@ impl From<Refusal> for State {
 enum State {
     Starting,
     Failed(String, Vec<String>),
-    /// It could be open in another program. Only a click continues it.
-    Unsure,
+    Unsure(Doubt),
 }
 
 #[derive(Default)]
@@ -440,17 +448,21 @@ fn already_running() -> String {
     tr("This conversation is already running. Look for it in another tab, in Sessions or in another terminal.").to_owned()
 }
 
-/// The program and its arguments. Nothing here passes through a shell.
+/// The program and its arguments, and whether they need no question. Nothing
+/// here passes through a shell.
 fn command(
     conversation: &Conversation,
     launchers: &Path,
     paths: &AgentPath,
-    resolve: impl Fn(&str) -> Option<Agent>,
-) -> Result<Vec<String>, String> {
+    resolve: impl Fn(Kind, &str) -> Option<Agent>,
+) -> Result<(Vec<String>, bool), String> {
+    let mut known = true;
     let (name, program, extra) = if let Some(program) = conversation.argv.first() {
         let name = program_name(conversation).to_owned();
         (name, program.clone(), vec![])
-    } else if let Some(agent) = launcher::terminal::resumed(conversation, resolve) {
+    } else if let Some(agent) =
+        launcher::terminal::resumed(conversation, |id| resolve(Kind::Tui, id))
+    {
         (agent.name, agent.program, agent.args)
     } else if let Some(harness) = Harness::lookup(&conversation.agent) {
         (
@@ -459,11 +471,10 @@ fn command(
             vec![],
         )
     } else {
-        let name = conversation.acp().unwrap_or(&conversation.agent);
-        match Kind::Acp.resolve(name) {
-            Some(agent) => (agent.name, agent.program, agent.args),
-            None => (name.to_owned(), name.to_owned(), vec![]),
-        }
+        let resolve = |id: &str| resolve(Kind::Acp, id);
+        let (agent, noted) = launcher::terminal::resumed_acp(conversation, resolve);
+        known = noted;
+        (agent.name, agent.program, agent.args)
     };
     let program = paths
         .find(&program)
@@ -476,7 +487,7 @@ fn command(
         })?;
     if !conversation.argv.is_empty() {
         let rest = conversation.argv[1..].iter().cloned();
-        return Ok(std::iter::once(program).chain(rest).collect());
+        return Ok((std::iter::once(program).chain(rest).collect(), known));
     }
     let directory = conversation.directory.to_string_lossy().into_owned();
     let resume = conversation.arguments().map(str::to_owned);
@@ -501,7 +512,7 @@ fn command(
             argv.extend(resume);
             argv.extend([directory, program]);
             argv.extend(extra);
-            return Ok(argv);
+            return Ok((argv, known));
         }
         if opencode {
             argv.push("--opencode".into());
@@ -511,7 +522,7 @@ fn command(
     argv.push(program);
     argv.extend(resume);
     argv.extend(extra);
-    Ok(argv)
+    Ok((argv, known))
 }
 
 /// Start the program of a conversation unless another program has it open.
@@ -528,7 +539,8 @@ async fn open(
         return Err(msg("The folder {} no longer exists.", &[&directory]).into());
     }
     let paths = AgentPath::detect();
-    let argv = command(conversation, launchers, &paths, |id| Kind::Tui.resolve(id))?;
+    let (argv, known_arguments) =
+        command(conversation, launchers, &paths, |kind, id| kind.resolve(id))?;
     // The arguments of a running program can differ from those that
     // resume it. The service knows what each one reported.
     let reported = if conversation.argv.is_empty() {
@@ -557,8 +569,11 @@ async fn open(
     match running {
         _ if elsewhere => return Err(already_running().into()),
         Running::Elsewhere => return Err(already_running().into()),
-        Running::Unknown if !confirmed => return Err(Refusal::Unsure),
+        Running::Unknown if !confirmed => return Err(Refusal::Unsure(Doubt::Elsewhere)),
         Running::Unknown | Running::No => {}
+    }
+    if !known_arguments && !confirmed {
+        return Err(Refusal::Unsure(Doubt::Arguments));
     }
     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
     let events = conversation.launcher.then_some(conversation.agent.as_str());
@@ -751,7 +766,10 @@ impl Tabs {
                 .map_err(|refusal| match refusal {
                     Refusal::Reason(reason) => Failure::denied(reason),
                     Refusal::Service(e) => control::failure(e.into()),
-                    Refusal::Unsure => Failure::new(
+                    Refusal::Unsure(Doubt::Arguments) => Failure::denied(
+                        "GladTerm does not know the arguments with which this conversation started. Open its saved tab and continue it there.",
+                    ),
+                    Refusal::Unsure(Doubt::Elsewhere) => Failure::new(
                         Code::Unknown,
                         "GladTerm cannot check whether this conversation is open in another program. Make sure that it is closed everywhere else and add --closed-elsewhere.",
                     ),
@@ -916,8 +934,7 @@ impl Tabs {
             tabs.check_resumed(key, &watched, &page, w, cx);
         });
         page.update(cx, |page, _| {
-            let entry = &saved.conversation.entry;
-            page.launched = (!entry.is_empty()).then(|| entry.clone());
+            page.launched = Launch::of(&saved.conversation);
             page.agent = Memory {
                 known: Some(saved.conversation.clone()),
                 resumed: Some(Instant::now()),
@@ -999,9 +1016,10 @@ impl Tabs {
         }
     }
 
-    /// The user knows that no other program has the conversation open.
+    /// The user knows that no other program has the conversation open, or agrees
+    /// to the arguments in Settings.
     fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.is_some() || !matches!(self.resume.states.get(&id), Some(State::Unsure)) {
+        if self.panel.is_some() || !matches!(self.resume.states.get(&id), Some(State::Unsure(_))) {
             return;
         }
         let saved = self.tools.values().find_map(|item| match item {
@@ -1083,12 +1101,19 @@ impl Tabs {
                     .child(saved.title.clone()),
             )
             .child(muted(saved.conversation.directory.display().to_string()));
-        let unsure = tr(
-            "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
-        );
         let (reason, output, unsure) = match self.resume.states.get(&id) {
             Some(State::Failed(reason, output)) => (reason.as_str(), output.as_slice(), false),
-            Some(State::Unsure) => (unsure, &[][..], true),
+            Some(State::Unsure(doubt)) => {
+                let reason = match doubt {
+                    Doubt::Elsewhere => tr(
+                        "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
+                    ),
+                    Doubt::Arguments => tr(
+                        "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.",
+                    ),
+                };
+                (reason, &[][..], true)
+            }
             Some(State::Starting) | None => {
                 return body.child(muted(tr("Continuing the conversation…").to_owned()));
             }
@@ -1136,6 +1161,7 @@ mod tests {
         Conversation {
             agent: "claude".into(),
             entry: String::new(),
+            unasked: false,
             id: id.into(),
             argv: vec![],
             directory: "/tmp".into(),
@@ -1143,28 +1169,38 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_resumed_conversation_gets_the_options_of_its_entry() {
-        let bin = tempfile::tempdir().unwrap();
-        let path = |name: &str| {
-            let file = bin.path().join(gladterm_control::program_name(name));
-            file.into_os_string().into_string().unwrap()
-        };
-        let helpers = ["gladterm-claude", "gladterm-codex", "gladterm-acp"];
-        for name in ["claude", "codex", "opencode"].iter().chain(&helpers) {
-            std::fs::write(path(name), "").unwrap();
+    fn installed(bin: &Path, name: &str) -> String {
+        let file = bin.join(gladterm_control::program_name(name));
+        file.into_os_string().into_string().unwrap()
+    }
+
+    fn install(bin: &Path, names: &[&str]) {
+        for name in names {
+            let file = installed(bin, name);
+            std::fs::write(&file, "").unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let mode = std::fs::Permissions::from_mode(0o700);
-                std::fs::set_permissions(path(name), mode).unwrap();
+                std::fs::set_permissions(&file, mode).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn a_resumed_conversation_gets_the_options_of_its_entry() {
+        let bin = tempfile::tempdir().unwrap();
+        let helpers = ["gladterm-claude", "gladterm-codex", "gladterm-acp"];
+        install(bin.path(), &helpers);
+        install(bin.path(), &["claude", "codex", "opencode"]);
+        let path = |name: &str| installed(bin.path(), name);
         let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
         let argv = |agent: &str, entry: &str, args: &str| {
             let saved = Conversation {
                 agent: agent.into(),
                 entry: entry.into(),
+                // OpenCode has only an option that skips questions.
+                unasked: agent == "opencode",
                 ..conversation(id)
             };
             let own = Agent {
@@ -1173,9 +1209,11 @@ mod tests {
                 args: shlex::split(args).unwrap(),
                 ..Default::default()
             };
-            let resolve = |id: &str| Some(own.clone()).filter(|own| own.id == id);
+            let resolve = |_, id: &str| Some(own.clone()).filter(|own| own.id == id);
             let paths = AgentPath::only(bin.path());
-            command(&saved, bin.path(), &paths, resolve).unwrap()
+            let (argv, known) = command(&saved, bin.path(), &paths, resolve).unwrap();
+            assert!(known);
+            argv
         };
         for (agent, helper, options, prompt) in [
             (
@@ -1218,6 +1256,89 @@ mod tests {
                 assert_eq!(argv(agent, entry, options), plain);
             }
         }
+    }
+
+    #[test]
+    fn a_resumed_acp_conversation_gets_only_known_arguments() {
+        let bin = tempfile::tempdir().unwrap();
+        install(bin.path(), &["gladterm-acp", "agy", "mine"]);
+        let resume = |id: &str, args: &str, entry: &str, unasked| {
+            let saved = Conversation {
+                agent: format!("acp:{id}"),
+                entry: entry.into(),
+                unasked,
+                ..conversation("session-1")
+            };
+            let agent = Agent {
+                program: id.into(),
+                args: shlex::split(args).unwrap(),
+                ..Default::default()
+            };
+            let paths = AgentPath::only(bin.path());
+            let resolve = |kind, _: &str| (kind == Kind::Acp).then(|| agent.clone());
+            let (argv, known) = command(&saved, bin.path(), &paths, resolve).unwrap();
+            let start = [
+                installed(bin.path(), "gladterm-acp"),
+                "--resume".into(),
+                "session-1".into(),
+                "/tmp".into(),
+                installed(bin.path(), id),
+            ];
+            assert_eq!(argv[..5], start);
+            (argv[5..].join(" "), known)
+        };
+        let usual = || ("acp --process-per-session".to_owned(), true);
+        let own = |known| ("--acp --yolo".to_owned(), known);
+        assert_eq!(
+            resume("agy", "acp -x", "acp:agy", false),
+            ("acp -x".into(), true)
+        );
+        // `gladterm run agy --acp`, or a file of an earlier version.
+        assert_eq!(resume("agy", "acp -x", "", false), usual());
+        // Settings skip questions only since the conversation started.
+        assert_eq!(resume("agy", "--acp --yolo", "acp:agy", false), usual());
+        assert_eq!(resume("agy", "--acp --yolo", "acp:agy", true), own(true));
+        // Nobody knows the original arguments of an agent of the user.
+        assert_eq!(resume("mine", "--acp --yolo", "", false), own(false));
+        assert_eq!(
+            resume("mine", "--acp --yolo", "acp:mine", false),
+            own(false)
+        );
+        assert_eq!(resume("mine", "--acp --yolo", "acp:mine", true), own(true));
+    }
+
+    #[test]
+    fn a_typed_agent_gets_no_entry_after_restarts() {
+        // What a pane learns when its program reports the conversation, and what
+        // the next window takes from the saved one.
+        let restart = |launch: Option<Launch>| {
+            let mut found = conversation("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01");
+            if let Some(launch) = &launch {
+                launch.record(&mut found);
+            }
+            let file = serde_json::to_string(&found).unwrap();
+            let saved: Conversation = serde_json::from_str(&file).unwrap();
+            (Launch::of(&saved), saved)
+        };
+        let mut typed = None;
+        let started = Launch {
+            entry: "claude".into(),
+            unasked: true,
+        };
+        let mut menu = Some(started.clone());
+        for _ in 0..3 {
+            let saved;
+            (typed, saved) = restart(typed);
+            assert!(typed.is_none() && saved.entry.is_empty() && !saved.unasked);
+            menu = restart(menu).0;
+            assert_eq!(menu.as_ref(), Some(&started));
+        }
+        // The entry of another program says nothing about this agent.
+        let other = Launch {
+            entry: "codex".into(),
+            unasked: true,
+        };
+        assert_eq!(restart(Some(other)).0, None);
     }
 
     #[test]

@@ -153,7 +153,7 @@ struct Client {
     chat: Option<Box<chat::Chat>>,
     acp_offer: Option<(String, Option<String>)>,
     /// The entry of the New menu that started the program in this terminal.
-    launched: Option<String>,
+    launched: Option<crate::agents::Launch>,
     /// The agent that the service sees in this terminal right now.
     recognized: Option<&'static str>,
     /// The name of the session, once a list of its service had it.

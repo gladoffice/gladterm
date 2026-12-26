@@ -40,9 +40,13 @@ impl Note {
 pub struct Conversation {
     /// `claude`, `codex`, `opencode`, `acp:NAME` or `program`.
     pub agent: String,
-    /// The user's own entry that started it, if it was not the built-in one.
+    /// The entry in Settings that started it, or `acp:NAME`. Empty for a typed
+    /// command.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub entry: String,
+    /// The arguments of that entry skipped permission prompts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unasked: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// What a `program` asked its terminal to run after a restart.
@@ -133,6 +137,7 @@ mod tests {
         Conversation {
             agent: agent.into(),
             entry: String::new(),
+            unasked: false,
             id: id.into(),
             argv: vec![],
             directory: crate::native("/tmp").into(),

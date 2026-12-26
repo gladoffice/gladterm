@@ -98,8 +98,8 @@ pub fn only(name: &str) -> bool {
 /// The launcher entry that starts this agent.
 pub fn reader(id: &str) -> String {
     match Harness::lookup(id) {
-        Some(_) => id.into(),
-        None => format!("tui:{id}"),
+        None if !id.starts_with("acp:") => format!("tui:{id}"),
+        _ => id.into(),
     }
 }
 
@@ -125,10 +125,36 @@ pub fn resumed(
 ) -> Option<Agent> {
     let mut agent = resolve(&conversation.entry).filter(|_| conversation.launcher)?;
     let family = family(&agent.program).filter(|name| *name == conversation.agent)?;
-    if !options::repeatable(Some(family), &agent.args) {
+    let unasked = agent.unasked().is_some() && !conversation.unasked;
+    if unasked || !options::repeatable(Some(family), &agent.args) {
         agent.args.clear();
     }
     Some(agent)
+}
+
+/// The ACP command that continues a conversation, and whether GladTerm knows
+/// enough to start it without asking. Without a record, a built-in agent gets
+/// its original arguments.
+pub fn resumed_acp(
+    conversation: &Conversation,
+    resolve: impl Fn(&str) -> Option<Agent>,
+) -> (Agent, bool) {
+    let id = conversation.acp().unwrap_or(&conversation.agent);
+    let mut agent = resolve(id).unwrap_or_else(|| Agent {
+        name: id.into(),
+        program: id.into(),
+        ..Default::default()
+    });
+    let recorded = conversation.entry == conversation.agent;
+    if recorded && (conversation.unasked || agent.unasked().is_none()) {
+        return (agent, true);
+    }
+    let preset = Kind::Acp.preset(id);
+    let known = preset.is_some();
+    if let Some(preset) = preset {
+        agent.args = preset.args;
+    }
+    (agent, known)
 }
 
 /// The arguments of one start come before those of the agent, which can end with
@@ -140,7 +166,7 @@ pub fn join(start: Vec<String>, mut args: Vec<String>) -> Vec<String> {
         while let Some(at) = args.iter().position(|arg| arg == "--model" || arg == "-m") {
             args.drain(at..(at + 2).min(args.len()));
         }
-        args.retain(|arg| !arg.starts_with("--model=") && !arg.starts_with("-m="));
+        args.retain(|arg| !arg.starts_with("--model=") && !arg.starts_with("-m"));
         args.extend(rest);
     }
     start.into_iter().chain(args).collect()
@@ -391,6 +417,7 @@ mod tests {
         let mut conversation = Conversation {
             agent: "claude".into(),
             entry: "opus".into(),
+            unasked: false,
             id: "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01".into(),
             argv: vec![],
             directory: "/tmp".into(),
@@ -430,6 +457,9 @@ mod tests {
         conversation.entry.clear();
         assert_eq!(resumed(&conversation, &list), None);
         conversation.entry = "claude".into();
+        // It started with questions, so it never continues without them.
+        assert_eq!(resumed(&conversation, &list).as_deref(), Some("claude "));
+        conversation.unasked = true;
         let built_in = Some("claude --dangerously-skip-permissions".to_owned());
         assert_eq!(resumed(&conversation, &list), built_in);
         conversation.launcher = false;
@@ -446,6 +476,7 @@ mod tests {
         assert_eq!(joined("--model a --yolo", start), "--model b --yolo");
         assert_eq!(joined("-m a", start), "--model b");
         assert_eq!(joined("--model=a", start), "--model b");
+        assert_eq!(joined("-ma --search", start), "--model b --search");
         assert_eq!(
             joined("--yolo -- --model", start),
             "--model b --yolo -- --model"

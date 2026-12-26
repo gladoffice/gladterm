@@ -1747,5 +1747,7 @@
   "GladTerm does not know this program. It has no Chat or status.": "GladTerm无法识别此程序，因此没有对话和状态。",
   "OpenCode has no Chat with these arguments.": "使用这些参数时，OpenCode没有对话。",
   "{} has no ACP of its own. This entry needs the separate program {}.": "{}本身不支持ACP。此项需要另行安装程序{}。",
-  "With {}, the agent runs commands without asking you.": "使用{}时，智能体执行命令前不会询问你。"
+  "With {}, the agent runs commands without asking you.": "使用{}时，智能体执行命令前不会询问你。",
+  "GladTerm does not repeat these arguments when it continues a conversation after a restart.": "重启后继续对话时，GladTerm不会再次使用这些参数。",
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm不知道此对话启动时使用的参数，将使用设置中的参数继续。"
 }

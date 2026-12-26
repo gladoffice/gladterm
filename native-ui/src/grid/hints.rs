@@ -221,10 +221,11 @@ impl Client {
         )
     }
 
-    // These are current PTY attachments. Never attribute them to a model turn.
-    pub(crate) fn attachments(&self, cx: &App) -> Option<gpui::Stateful<Div>> {
+    // Pictures now on the terminal's screen. Never attribute them to a model turn.
+    // Links are left out: messages have their own.
+    pub(crate) fn attachments(&self) -> Option<gpui::Stateful<Div>> {
         let frame = &self.frame;
-        if !self.in_chat() || (frame.pictures.is_empty() && frame.terminal.links.is_empty()) {
+        if !self.in_chat() || frame.pictures.is_empty() {
             return None;
         }
         let mut bar = div()
@@ -245,27 +246,6 @@ impl Client {
                     .w(px(90.))
                     .h(px(60.))
                     .aspect_ratio(1.5),
-            );
-        }
-        let mut seen = std::collections::HashSet::new();
-        for (i, l) in frame.terminal.links.iter().enumerate() {
-            if !seen.insert(&l.uri) {
-                continue;
-            }
-            let uri = l.uri.clone();
-            bar = bar.child(
-                div()
-                    .id(("pty-link", i))
-                    .role(gpui::Role::Link)
-                    .aria_label(uri.clone())
-                    .flex_none()
-                    .max_w(px(280.))
-                    .truncate()
-                    .cursor_pointer()
-                    .text_color(rgb(Theme::get(cx).ui().link))
-                    .tooltip(tip(uri.clone()))
-                    .child(uri.clone())
-                    .on_click(move |_, _, cx| browse(&uri, cx)),
             );
         }
         Some(bar)

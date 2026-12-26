@@ -279,7 +279,7 @@ def markdown_source(top):
         )
 
     y = wait("reply in source view", preview_button) + 13
-    # The message header can be clipped when the CLI shows a link above Chat.
+    # The message header can be clipped at the top of Chat.
     image = screen()
     first = next(i for i in range(y, y + 50) if image.getpixel((52, i)) == (11, 16, 24))
     select_heading(first + 12)

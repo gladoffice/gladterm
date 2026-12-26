@@ -426,11 +426,11 @@ impl Tabs {
         })
     }
 
-    /// Dialogs, menus and drags refer to positions of tabs. Sending and typing
-    /// belong to the selected pane.
     pub(super) const MENU_OPEN: &str =
         "The window has an open dialog or menu. The user has to finish it first.";
 
+    /// Dialogs, menus and drags refer to positions of tabs. Sending and typing
+    /// belong to the selected pane.
     pub(super) fn check_free(&self, cx: &App) -> Result<()> {
         ensure!(
             self.panel.is_none()

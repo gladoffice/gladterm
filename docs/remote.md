@@ -40,8 +40,6 @@ For a stable hostname, you need an existing Cloudflare account, a domain on Clou
 
 Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on this route traverses Cloudflare. The native clients use WSS and additionally authenticate the two endpoints using the invitation secret with Noise NNpsk0. The relay can observe connection metadata. The secret never goes in the network URL. The public endpoint accepts handshake attempts, so an unavailable or busy route can still prevent a connection. Do not expose the daemon socket. The pairing protocol has not received an independent security review.
 
-[T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/internals/06_t3-connect.md) provisions managed tunnel hostnames and handles accounts separately from normal WebSocket traffic. GladTerm uses a user-supplied hostname and a temporary invitation. It has no hosted account service, automatic path switching or managed tunnel allocation.
-
 ## Full desktop tabs over SSH
 
 **For SSH, use two Linux machines you control, both connecting to the same trusted account.** Use the same version on both machines. Host A runs `gladtermd`, the PTYs, the terminal engine, the shell, and your applications. It needs no graphical desktop. Client B runs the GUI, input method, clipboard, and Chat adapters, and stores your drafts locally. When you close the window on B, sessions keep running as long as the daemon on A stays up.
@@ -133,13 +131,7 @@ After a pause, GladTerm sends the first input event on its own. It can group ord
 
 Detaching a tab closes its input queue immediately. If a timeout and a late reply arrive together, the timeout wins. Neither action can recall bytes already sent. After reconnecting, inspect the prompt and clear any partial command before continuing.
 
-The [input queue experiment](../native-ui/tests/pressure.py) types 78 letters followed by Tab and Enter in a private Xvfb display. A proxy delays each input reply from the real daemon by 30 ms. The terminal application records the bytes it receives in a file.
-
-The experiment ran once before and once after GladTerm began batching adjacent keystrokes in the queue. The time from the start of typing to reading the final byte fell from 2,795 ms to 502 ms. Input requests dropped from 80 to 14. The recorded bytes were identical. This measures a burst of typing over a simulated link. It gives no estimate of the time from a single keystroke to a screen update.
-
-Under CPU contention the old batching rule sent 74 characters in the first request in one run. The revised test checks that the first letter and the final Enter each travel alone and the program still receives all 80 bytes in order. The [stalled input test](../native-ui/tests/crash.py) also pauses a private daemon while typing, detaches or times out, and checks both shells after resuming. Bytes still in the client queue must never appear in either shell.
-
-The same test file covers input loss when the daemon stalls completely. In the previous version, the application received Enter after only 130 of 211 characters came through. GladTerm now pauses input when the queue overflows and waits for you to resume it explicitly. The start of the command may already have reached the daemon. Check the screen and clear any incomplete command.
+If the service stops responding and the input queue overflows, GladTerm pauses input and waits for you to resume it. The start of the command may already have reached the service. Check the screen and clear any incomplete command.
 
 ## Hand off control between machines
 
@@ -208,12 +200,4 @@ native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 native-ui/tests/run.sh native-ui/tests/workspace.py
 ```
 
-The [Hosts panel test](../native-ui/tests/hosts.py) connects one window to two daemons, each with a PTY 1. It saves a host, attaches read-only, takes control, and starts a remote shell through the UI. After killing SSH, it presses **F5** to return to the same Bash process and checks the remote and local variables separately. Detaching the last remote tab removes the forwarding directory. The test reconnects through the saved host and verifies that forgetting it leaves an open remote tab usable. Reopening the window restores only the local layout.
-
-The tunnel test checks that the original Bash process, shell variables and scroll position survive reconnection without replaying local keystrokes.
-
-The [two-window handoff test](../native-ui/tests/sharing.py) transferred control twice between local and SSH clients. Calculations with the same Bash variable returned 42, 56, and 70 in turn. The observer could select and copy the other client's results with the mouse. Resizing, scrolling, pasting, and typing in the observer window left the PTY unchanged. An early takeover attempt failed. After the controller released the session, neither side could type until one explicitly took control.
-
-The [agent handoff test](../native-ui/tests/remote_agents.py) uses the installed CLIs in a temporary home. A GPUI window connected over OpenSSH moves the selection down in the Claude Code theme picker and the Codex login menu. After each remote window closes, a local window sees the selection in the same process and moves it back up. The test stops before confirming any choice. It covers neither authenticated conversations nor mobile input.
-
-The [structured Chat test](../native-ui/tests/remote_chat.py) uses the desktop host picker with a separate host daemon, OpenSSH and the original CLI pointed at a loopback model server. It submits a turn, applies a local display hook, closes the desktop and reconnects as a watcher. It checks copied history, original PTY identity and the absence of another submission. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.
+They cover hosts, reconnection to the same shell without replayed keystrokes, and handoff between two windows. The [agent handoff test](../native-ui/tests/remote_agents.py) stops before any choice is confirmed, so it covers no signed-in conversations. The [structured Chat test](../native-ui/tests/remote_chat.py) runs the original CLI with a local model server. See the [desktop test commands](../native-ui/README.md) to run it with each CLI.

@@ -200,8 +200,6 @@ Chat pauses sending when the original Claude Code or Codex input box contains te
 
 If the cursor is elsewhere, the input spans multiple lines, the text has styling, or a pasted block is collapsed, GladTerm may be unable to reconstruct the full input. Press F6 and handle it in the original program. The preview shows only visible text. It cannot recover attachments or hidden parts of a paste.
 
-Both built-in adapters use Rust to check the [prompt line and conditions for sending](../native-ui/src/chat.rs). Sending depends on the foreground process, event state, cursor, text styling, and paste mode. A prompt symbol alone cannot distinguish a permission screen from a regular message. The theme, version, and display mode can also affect detection. Lua adapters can provide event cards, drafts, and review conditions. They cannot yet register the full logic for Chat detection and direct sending.
-
 ### Developing GladTerm inside GladTerm
 
 After installation with `scripts/install.sh`, `~/.local/bin/gladterm` points to a separate copy under `~/.local/lib/gladterm/`. Run `./gladterm` in the repository to use the development build. Rebuilding leaves the installed files untouched. Both builds connect to the same daemon by default, so use the separate socket described below when testing daemon changes. Use `./gladterm` for both the program under test and the launcher.
@@ -298,23 +296,21 @@ Each PTY launched this way gets its own local app-server. A private directory (0
 
 **When you can send**
 
-The updated observer must report that it is ready or that the previous turn completed successfully, with no pending approvals. The default Alacritty backend preserves the faint attribute (SGR 2). This distinguishes a gray placeholder from a real draft where someone typed the same text and pressed Home. GladTerm also checks the alternate screen, single-line layout, bracketed paste, foreground program, and screen and event versions. If an older daemon or the experimental Ghostty backend lacks the faint attribute, use the original screen. After submitting, wait for the original program's turn event. If it never arrives, press F6 to check first. The client never resends automatically.
+The program must be ready or have completed the previous turn, with no pending approvals and an empty prompt on the original screen. GladTerm also checks the foreground program and that the screen has not changed in the meantime. After submitting, wait for the original program's turn event. If it never arrives, press F6 to check first. The client never resends automatically.
 
 **When input pauses**
 
-Press F6 to check the original input box. Handle any drafts or approvals there first. If the box is empty and GladTerm asks you to check `gladtermd`, an older daemon still running after an upgrade may have dropped the placeholder styling. Check your sessions with `gladterm list`, then follow the steps for [trying a new version while keeping the old daemon running](#trying-a-new-version-while-keeping-the-old-daemon-running). F5 reloads only the view. It cannot replace the daemon. With `NO_COLOR=1`, GladTerm allows blank lines with the default background to be compressed. The placeholder still needs the faint attribute.
+Press F6 to check the original input box. Handle any drafts or approvals there first. If the box is empty and GladTerm asks you to check `gladtermd`, an older service may still be running after an upgrade. [Restart it](guide/README.md#restart-after-an-update) when your sessions are finished, or [try the new version beside it](#trying-a-new-version-while-keeping-the-old-daemon-running). F5 reloads only the view.
 
 **Limits**
 
 The desktop can open events for managed sessions locally or through the [SSH host picker](remote.md#pick-up-a-running-claude-code-or-codex-session). A regular `./gladterm open -- codex` starts without an observer, and you cannot add live events to it later. Read-only sessions skip automatic Chat. In a managed SSH tab, use F6 to read the conversation. Each session follows one main conversation and may miss updates emitted before subscription.
 
-The [window test](../native-ui/tests/codex_chat.py) uses a temporary HOME and fixed local responses to check one-step launch, consecutive multiline submissions, Lua interception and reload, protection of drafts on the original screen, and switching back to the shell. The first message occasionally failed to send because the welcome animation kept changing the screen version after the input box appeared. On first connection, GladTerm now waits for the screen version to stay stable for at least 180 ms before enabling Send. The daemon still refuses to write if the screen redraws just as you submit. Check the draft and the original screen before sending again. The client never retries automatically.
-
 **Switching conversations**
 
 After `/new`, you may still see cards from the previous turn. When the event reader detects activity in another main conversation, it displays **Conversation changed** and pauses input. Click the original screen to keep working. To get live cards for the new conversation, start another `./gladterm codex` session.
 
-The [Rust launcher](../src/bin/gladterm-codex) uses the [Codex app-server protocol](https://developers.openai.com/codex/app-server/) over a separate local connection. The observer only verifies the thread, subscribes to events, and filters them. It never creates turns or answers approval requests. The connection itself has broader privileges. Tests covered questions, replies, and window reconnection only with an [isolated local model](../research/codex-live/README.md). Cloud accounts, real tool approvals, and other versions still need testing.
+The [Rust launcher](../src/bin/gladterm-codex) uses the [Codex app-server protocol](https://developers.openai.com/codex/app-server/) over a separate local connection. The observer only verifies the thread, subscribes to events and filters them. It never creates turns or answers approval requests. The connection itself has broader privileges. Tests used only an [isolated local model](../research/codex-live/README.md), not cloud accounts.
 
 ## Launching Claude Code in one step
 
@@ -375,18 +371,9 @@ The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://c
 
 A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). A `summaries` file remembers how much of the transcript was read for progress updates. An empty `agent-*` file marks each subagent that asked for approval. The upstream hooks keep running when you close the window or reading view, or disable plugins. GladTerm keeps [recent turns](#long-conversations-and-search) and stops following events on a malformed or oversized record. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. A managed SSH tab reads complete records through the host daemon. If the session ID changes in the same window, Chat refuses to mix records. Start another `./gladterm claude` session.
 
-**Test coverage**
+**Requirements and tests**
 
-[Isolated tests](../research/claude-live/README.md) with the original 2.1.346 release covered the first-run theme screen, startup events, coexistence with user hooks, concurrent projects, and reconnection. A separate [native window test](../native-ui/tests/claude_chat.py) started the original 2.1.347 release with a temporary HOME and routed model requests to a local server with fixed responses. It covered multiline submissions, two turns of replies, copying and quoting selections, protection of drafts on the original screen, and simulated permission events. Cloud conversations and real approvals with a signed-in account remain untested. Reading message text requires [MessageDisplay, introduced in 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152), and permission to run session hooks. The version number alone cannot tell you whether Chat will work.
-
-Run the window test from the repository root. It requires Xvfb, xdotool, xclip, and a standalone Claude Code executable.
-
-```bash
-export GLADTERM_CLAUDE="$(command -v claude)"
-native-ui/tests/run.sh native-ui/tests/claude_chat.py
-native-ui/tests/run.sh native-ui/tests/claude_busy.py
-native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
-```
+Chat needs the [MessageDisplay hook, introduced in 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152), and permission to run session hooks. [Tests](../research/claude-live/README.md) used the original program with local, fixed responses. Cloud conversations and real approvals with a signed-in account remain untested.
 
 ## OpenCode in Chat
 
@@ -429,11 +416,11 @@ Other ACP agents, Claude Code and Codex over ACP, and sessions over SSH have no 
 
 To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can also include text hidden by Chat display hooks.
 
-The built-in Claude Code, Codex, OpenCode and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
+The built-in Claude Code, Codex, OpenCode and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns, so a very long turn can be missing from Chat. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Rebuilding the view never sends a prompt or answers a permission request.
 
-A record can be at most 1 MiB including its newline. The journal has a 16 MiB ceiling with space reserved for an error. If a turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
+The journal has a limit of 16 MiB. If a single turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
 
-The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) share this format only for managed sessions. Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
+Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
 
 ### Search saved conversations
 
@@ -557,22 +544,6 @@ The event file stores assistant replies, submission markers, tool IDs, kinds and
 Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 90 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
 GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal requests are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
-
-### Reproducing the tests
-
-Tests ran with an isolated HOME, Xvfb, and Mesa software rendering, using the original OpenCode 2.0.32, Claude Agent ACP 0.117.1, and Codex ACP 2.15.0. A local HTTP test server supplied model responses. Cloud models, subscriptions, and real accounts were outside the scope of these tests. [Build GladTerm](../native-ui/README.md#build-and-run), put the relevant programs and bridges on PATH, then run these commands from the repository root.
-
-```bash
-python3 -m unittest -v tests.test_acp tests.opencode_children
-native-ui/tests/run.sh native-ui/tests/acp_status.py
-GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py
-native-ui/tests/run.sh tests/opencode_acp.py
-native-ui/tests/run.sh tests/opencode_acp.py --reattach
-native-ui/tests/run.sh tests/acp_bridges.py claude
-native-ui/tests/run.sh tests/acp_bridges.py codex
-```
-
-The [OpenCode tests](../tests/opencode_acp.py) cover real multiline input, copying during streaming, cancellation, rejection, and one-time permission to write a temporary file. They also cover closing and reattaching the window during an approval, loading hooks, and redrawing. The [bridge tests](../tests/acp_bridges.py) check actual submission and clipboard results. The [protocol error tests](../tests/test_acp.py) use a purpose-built peer to exercise wrong sessions, revocation, stale buttons, reused sequence numbers, and incompatible versions.
 
 ## ACP and the original program
 

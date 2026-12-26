@@ -30,8 +30,6 @@ Choose a **Terminal theme** (**Alt+7**) for the default foreground, background, 
 
 Open the [theme comparison](color-study.html) in your browser. If you are browsing GitHub, download the HTML file first. Pick a theme on the left, then use **Terminal theme** to compare it with another terminal palette. Hover over a swatch to see its color and contrast against the displayed background.
 
-After changing built-in palettes or their credits, run `python3 scripts/color_study.py` from the repository root to refresh the standalone page. Use `python3 scripts/color_study.py --check` to check for stale data.
-
 The 17 pairs are GladTerm (default), GitHub, Catppuccin, VS Code 2026, VS Code +, One Dark Pro, Dracula Official, Night Owl, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode. See the [credits](../NOTICE.md#editor-and-terminal-palettes) for the sources and adaptations.
 
 **Always use scheme background** is on by default. The terminal and editor share the window color scheme’s background and keep their own text, ANSI and syntax colors. Turn it off to use each theme’s own background. For GladTerm, both views use `#11151f` in Dark and `#f8fbff` in Light. The GitHub theme uses `#0d1117` and `#f7f7f7`. Export always uses the underlying palettes.
@@ -100,9 +98,14 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 ## Fonts & layout
 
-**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. Descriptions shown by **Help** in Settings use a subtle accent tint and appear 1 px smaller than Global UI, with a minimum size of 10 px. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
+**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
 
-Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All eight roles share the regional Source Han Sans family as their last bundled fallback, followed by the system’s color emoji font, the bundled Symbols Nerd Font Mono for prompt and file icons, and then other system fonts. On Linux, that is the color font Fontconfig selects for `emoji`, or the bundled Noto Color Emoji when there is none. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**. For one-column symbols such as ⏺ and ✻, the terminal tries Symbols Nerd Font Mono and the bundled JuliaMono just before the regional family. The edges of prompt segments, such as the Powerline arrows, come from JetBrains Mono or JuliaMono when the terminal font has none. Emoji and flags use the color font first. A symbol that is still wider than its cells shrinks to fit. Icons with private character codes come from the Symbols font even if a proportional font has glyphs for them, as Inter does. A monospaced font keeps its own icons.
+Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto**, or use its clear button, to skip it. After your fonts, all roles use the regional Source Han Sans, the color emoji font, the bundled Symbols Nerd Font Mono for prompt and file icons, and then other system fonts. On Linux, the color font is the one that Fontconfig selects for `emoji`, or the bundled Noto Color Emoji when there is none.
+
+- A font you choose comes before the regional family. For example, a Japanese second font can supply **门** even with **CN** selected.
+- In the terminal, one-column symbols such as ⏺ and ✻ come from Symbols Nerd Font Mono or the bundled JuliaMono before the regional family. A symbol that is still wider than its cells shrinks to fit.
+- The edges of prompt segments, such as the Powerline arrows, come from JetBrains Mono or JuliaMono when the terminal font has none.
+- Icons with private character codes come from the Symbols font, unless a monospaced font has its own.
 
 Choosing a font role also selects the corresponding example. Click another preview tab to compare the result while keeping the same font controls open. The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
 
@@ -115,7 +118,7 @@ All three font menus group families by spacing. **Terminal**, **Editor** and **C
 
 Chat statusline defaults to Geist Mono. Each other role defaults to the first font in its list. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the Terminal font and size.
 
-**Ligatures** is off by default for Terminal and on for the other seven roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on uses the font’s defaults except for Geist Mono. For that family, GladTerm selects its programming ligatures (OpenType `ss11`) and disables the standard ligatures that can overlap neighboring characters. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. When an operator wraps between two characters in the editor, each row shows its own part of the operator. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+**Ligatures** is off by default for Terminal and on for the other seven roles. It affects both `fi` and operators such as `->`. For Geist Mono, turning it on selects the programming ligatures of the font. Colors, styles or terminal cell boundaries can split an operator. Scripts such as Arabic keep the shaping they need, and the original text never changes. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
@@ -128,7 +131,7 @@ Chat statusline defaults to Geist Mono. Each other role defaults to the first fo
 | Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 12 | 10–24 |
 | Chat statusline | CLI status and ACP model and usage information in Chat | 14 | 10–24 |
 
-Every pane status bar uses the Status bar font size plus 14 px for line spacing and padding. At the default 12 px, each bar is 26 px tall. The Files and Editor address bars use **Tool panes**, including its fallback order and ligature setting. A long address shows the end of the path until you move the caret. Hover over a clipped address outside edit mode to see the full path. Controls, menus, keyboard hints and form fields use the selected size directly. **Input** controls the Chat draft. **Editor** also covers hex bytes and Git diffs. Git commit IDs, monospaced fields and Chat code use **Terminal**. Chat Markdown headings add 2 or 4 px to the Chat size. The size is the font’s em size, so different families can have different visible letter heights at the same setting.
+The Files and Editor address bars use **Tool panes**. **Editor** also covers hex bytes and Git diffs. Git commit IDs, monospaced fields and Chat code use **Terminal**. Headings in Chat are 2 or 4 px larger than the Chat size. Different families can have different visible letter heights at the same size.
 
 Right-click a text field to paste at the pointer or replace the selection. Cut and Copy require a selection in a field. In the file editor, Cut and Copy also work on the current line.
 
@@ -138,7 +141,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 **Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to all windows. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
@@ -263,7 +266,7 @@ Programs can ask for the terminal's colors with OSC 4 (colors 0–15), 10, 11 an
 
 GladTerm sends this report only to the program that set the mode, while it is in the foreground and reads single keys. If that is uncertain, it sends nothing, because the report would appear as typed text at a prompt. So shells get no reports, and neither do programs behind `ssh`, `docker`, `sudo` or a shell script. They still get an answer whenever they ask. If a command that you ran from an interactive program such as `python` turned the mode on and left it on, a report can still appear as typed text there. A program that you suspended misses a change and learns the next one after it continues.
 
-This needs a current window and a current service. An older service keeps answering with its dark colors, and so does the experimental Ghostty backend.
+This needs a current window and a current service. An older service keeps answering with its dark colors.
 
 ### Terminal text contrast
 
@@ -274,7 +277,3 @@ Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, a
 ### Limits of older services
 
 Older services may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the service on the host. You can change colors without ending active sessions.
-
-From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell, a sample Chat adapter and a keyboard-only pass on an isolated X11 display with a temporary home directory.
-
-Use the same test runner with [opacity.py](../native-ui/tests/opacity.py) for blending over a changing X11 background and the fallback when blur is unavailable, [appearance.py](../native-ui/tests/appearance.py) for switching and saving both palettes, [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.

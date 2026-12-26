@@ -134,6 +134,17 @@ fn files_status_scopes_changes_and_keeps_raw_names_and_deleted_counts() {
     assert_eq!(changes[&root].deleted, 2);
     assert!(!changes.contains_key(&src.join("deleted")));
     assert!(!changes.contains_key(&top.join("outside")));
+
+    // One file alone, whatever its name means to Git.
+    let star = src.join("*");
+    assert_eq!(git::status::of(&star), None);
+    fs::write(&star, "new").unwrap();
+    assert!(git::status::of(&star).unwrap().added);
+    assert_eq!(git::status::of(&raw), Some(changes[&raw].clone()));
+    assert!(git::status::of(&src.join("unchanged")).unwrap().modified);
+    run_git(top, &["add", "--all"]);
+    run_git(top, &["commit", "-qm", "more"]);
+    assert_eq!(git::status::of(&star), None);
 }
 
 #[test]

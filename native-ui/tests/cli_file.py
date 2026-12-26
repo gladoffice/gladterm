@@ -9,6 +9,8 @@ from builtin_views import text_at
 from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from editor import clipboard, keys
 from flow import click, wait, x
+from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 ROOT = HOME.resolve() / "work"
 
@@ -16,6 +18,31 @@ ROOT = HOME.resolve() / "work"
 def names(cli, *args):
     result = cli.json("file", "entries", *args)
     return [Path(entry["path"]).name for entry in result["entries"]]
+
+
+def photo_properties(cli):
+    """A made-up photo tells about its camera, and a text about its lines."""
+
+    def values(path, section):
+        rows = cli.json("file", "properties", path)["properties"]
+        assert rows[0]["section"] == "General", rows
+        return {p["column"]: p["value"] for p in rows if p["section"] == section}
+
+    path = ROOT / "photo.jpg"
+    exif = Image.Exif()
+    exif[0x010F] = "Glad"
+    exif[0x8769] = {0x829A: IFDRational(1, 250), 0x8827: 400}
+    Image.new("RGB", (640, 320), "teal").save(path, exif=exif)
+    image = values(path, "Image")
+    assert image["dimensions"] == "640 × 320", image
+    assert image["camera_maker"] == "Glad", image
+    assert (image["exposure_time"], image["iso"]) == ("1/250 s", "400"), image
+    assert values(path, "General")["mime_type"] == "image/jpeg"
+    path.write_text("one\ntwo words\n")
+    text = values(path, "Text")
+    assert (text["encoding"], text["line_endings"]) == ("UTF-8", "LF"), text
+    assert (text["line_count"], text["word_count"]) == ("2", "3"), text
+    path.unlink()
 
 
 def archives(cli):
@@ -205,6 +232,7 @@ def exercise(cli):
 
     properties = cli.json("file", "properties", ROOT / "b.txt")
     assert "size" in [p["column"] for p in properties["properties"]]
+    photo_properties(cli)
 
     # A failed request leaves the list, and after a click elsewhere the address
     # names the listed folder again.

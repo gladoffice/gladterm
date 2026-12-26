@@ -119,7 +119,7 @@ pub(super) fn exact_size(bytes: u64) -> String {
     }
 }
 
-fn git_text(marks: &Marks) -> String {
+pub(super) fn git_text(marks: &Marks) -> String {
     let mut words = Vec::new();
     for (set, word) in [
         (marks.conflict, "Conflict"),

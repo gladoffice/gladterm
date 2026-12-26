@@ -18,7 +18,7 @@ use std::{
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Count the lines and words of files up to this size.
-const MAX_TEXT: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_TEXT: u64 = 4 * 1024 * 1024;
 
 /// Facts that are read together. A column asks only for its own group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -175,7 +175,7 @@ impl Key for Request {
     }
 }
 
-fn read(path: &Path, group: Group) -> Option<Facts> {
+pub(super) fn read(path: &Path, group: Group) -> Option<Facts> {
     if group == Group::Attributes {
         return Some(attributes(path));
     }
@@ -192,14 +192,14 @@ fn read(path: &Path, group: Group) -> Option<Facts> {
         }
         Group::Document => {
             (inspection::mime(&start(&file)?)? == "application/pdf").then_some(())?;
-            Some(document(&media::document(&file).ok()?))
+            Some(document(&media::document(&file, &[]).ok()?))
         }
-        Group::Text => (info.len() <= MAX_TEXT).then(|| text(&file))?,
+        Group::Text => (info.len() <= MAX_TEXT).then(|| Some(counted(&text(&file)?.1)))?,
         Group::Attributes => None,
     }
 }
 
-fn start(file: &File) -> Option<Vec<u8>> {
+pub(super) fn start(file: &File) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(8192).read_to_end(&mut bytes).ok()?;
     Some(bytes)
@@ -228,11 +228,14 @@ fn picture(mut file: &File) -> Option<Facts> {
 }
 
 /// Keep a text from an unknown file on one line of a reasonable length.
-fn line(text: &str) -> Option<String> {
+pub(super) fn line(text: &str) -> Option<String> {
+    // Marks for the direction of writing could make it look like another text.
+    let hidden =
+        |c: char| c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let text: String = text
         .trim()
         .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| if hidden(c) { ' ' } else { c })
         .take(512)
         .collect();
     (!text.is_empty()).then_some(text)
@@ -367,7 +370,7 @@ fn picture_facts(about: &str, facts: &mut Facts) {
     }
 }
 
-fn document(info: &[u8]) -> Facts {
+pub(super) fn document(info: &[u8]) -> Facts {
     let info = String::from_utf8_lossy(info);
     let field = |name| info.lines().find_map(|line| line.strip_prefix(name));
     Facts {
@@ -383,18 +386,23 @@ fn document(info: &[u8]) -> Facts {
     }
 }
 
-fn text(file: &File) -> Option<Facts> {
+/// The text of a file from its start, up to the size limit.
+pub(super) fn text(mut file: &File) -> Option<(Encoding, String)> {
+    file.rewind().ok()?;
     // Decide by the start whether to read the rest of a binary file.
     let mut bytes = start(file)?;
     Encoding::detect(&bytes, bytes.len() == 8192)?;
     file.take(MAX_TEXT).read_to_end(&mut bytes).ok()?;
-    let (_, text) = Encoding::detect(&bytes, false)?;
-    Some(Facts {
+    Encoding::detect(&bytes, false)
+}
+
+pub(super) fn counted(text: &str) -> Facts {
+    Facts {
         lines: Some(text.lines().count()),
         // Every Chinese or Japanese character without a kana word counts.
         words: Some(text.unicode_words().count()),
         ..Facts::default()
-    })
+    }
 }
 
 fn attributes(path: &Path) -> Facts {

@@ -203,7 +203,14 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 - Type the start of a name to jump to it. Repeat a letter to go on to the next name with it. Input methods work here too.
 - Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too. A selected entry that the filter hides is not selected until its name shows again.
 - **Duplicate**, or **Ctrl+D**, copies the selected entries beside themselves as `name copy.ext`, then `name copy 2.ext`. It never overwrites a file.
-- **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group and permissions of an entry. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops the count.
+- **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group, permissions, further hard links, inode, tags, download address and Git status of an entry. Below them comes what the contents tell. Values that a file does not have are left out. Scroll with the wheel, the arrow keys, **Page Up**, **Page Down**, **Home** and **End**. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops the count.
+  - Images: size, orientation and colors, and from the Exif data of a photo the date, camera, lens, exposure, flash, software, artist, copyright, description and GPS position. GladTerm never looks up the position.
+  - Audio and video: tags, duration, size of the picture, container, codecs, sample rate and channels. Most of it needs FFmpeg.
+  - PDF documents: title, author, subject, keywords, programs, dates, pages and version. This needs Poppler.
+  - Texts: encoding, line endings, lines, words and characters. Above 4 MB, only the encoding.
+  - Archives: format, number of files and folders, unpacked size and whether they are encrypted.
+  - Fonts: family, style, version, designer, copyright and number of glyphs.
+  - On a network drive, only the general properties appear, because reading the contents could take long.
 - Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
 
 #### Extract and compress archives

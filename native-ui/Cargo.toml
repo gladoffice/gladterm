@@ -188,5 +188,6 @@ gpui_platform_linux = { path = "../vendor/gpui_platform_linux" }
 # Let color emoji fonts take their place in the font order. Windows share GPU
 # pipelines, since compiling them took most of the time to open one.
 gpui_renderer_wgpu = { path = "../vendor/gpui_renderer_wgpu" }
-# Find bundled fonts before those of Windows and draw their color emoji.
+# Find bundled fonts before those of Windows, draw their color emoji and offer
+# files that leave Files to other programs.
 gpui_platform_windows = { path = "../vendor/gpui_platform_windows" }

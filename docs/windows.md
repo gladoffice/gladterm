@@ -117,6 +117,7 @@ The Editor and Files keep these rules of Windows:
 - Saving keeps permissions, attributes and other streams of a file. If another program holds the file open, saving fails and the draft stays.
 - Network folders, and files that a cloud drive has not downloaded, get no thumbnails or details by themselves.
 - Files hides mode, owner and group, which Windows does not have.
+- Windows lets no normal program, and so not GladTerm, drop files on a program that runs as administrator.
 
 These commands are missing. Menus and the command palette leave them out:
 

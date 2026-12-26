@@ -15,7 +15,7 @@ use crate::{
 use gpui::{
     AnyWindowHandle, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, OperatingSystem, Pixels, Point, Role,
-    Stateful, WeakEntity, Window, div, point, prelude::*, px, rgb, rgba,
+    ScrollHandle, Stateful, WeakEntity, Window, div, point, prelude::*, px, rgb, rgba,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -170,6 +170,7 @@ pub(crate) struct Dialog {
     input: Option<Entity<Draft>>,
     previous: Option<FocusHandle>,
     motion: Motion,
+    scroll: ScrollHandle,
     confirm: bool,
     busy: bool,
     error: Option<String>,
@@ -246,6 +247,7 @@ impl Dialog {
                     focus,
                     input,
                     motion: Motion::default(),
+                    scroll: ScrollHandle::new(),
                     confirm: false,
                     busy: false,
                     error: None,
@@ -349,6 +351,25 @@ impl Dialog {
         cx.notify();
     }
 
+    /// Read on with the keyboard.
+    fn scroll(&self, key: &str, cx: &mut Context<Self>) {
+        let line = ui_text(cx) + px(6.);
+        let page = (self.scroll.bounds().size.height - line).max(line);
+        let most = self.scroll.max_offset().y;
+        let now = self.scroll.offset();
+        let y = match key {
+            "up" => now.y + line * 2.,
+            "down" => now.y - line * 2.,
+            "pageup" => now.y + page,
+            "pagedown" => now.y - page,
+            "home" => px(0.),
+            "end" => -most,
+            _ => return,
+        };
+        self.scroll.set_offset(point(now.x, y.clamp(-most, px(0.))));
+        cx.notify();
+    }
+
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if !w.is_window_active() || self.composing(cx) {
             return;
@@ -362,7 +383,11 @@ impl Dialog {
             }
             _ => self.input.is_some(),
         };
-        if self.busy || e.is_held && (!typing || matches!(k.key.as_str(), "enter" | "escape")) {
+        let reading = matches!(self.prompt, Prompt::View(_))
+            && !matches!(k.key.as_str(), "enter" | "space" | "escape" | "tab");
+        if self.busy
+            || e.is_held && !reading && (!typing || matches!(k.key.as_str(), "enter" | "escape"))
+        {
             // Held keys cannot accept a newly opened prompt.
         } else if k.key == "escape" {
             self.close(w, cx);
@@ -414,6 +439,8 @@ impl Dialog {
                 self.close(w, cx);
             } else if k.key == "tab" {
                 step(k.modifiers.shift, w, cx);
+            } else if plain {
+                self.scroll(&k.key, cx);
             }
         } else if plain || k.key == "tab" && k.modifiers == Modifiers::shift() {
             match k.key.as_str() {
@@ -490,6 +517,7 @@ impl Render for Dialog {
             .id("dialog-content")
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .child(div().text_color(rgb(ui.muted)).child(self.detail.clone()));
         let mut buttons = div()
             .flex()
@@ -555,7 +583,7 @@ impl Render for Dialog {
                     ))
                     .child(cancel);
         } else if let Prompt::View(view) = &self.prompt {
-            content = content.child(div().mt_3().child(view.clone()));
+            content = content.child(div().mt_3().pr_3().child(view.clone()));
             buttons = buttons.child(
                 button(cx, ui, tr("Close")).on_click(cx.listener(|d, _, w, cx| d.close(w, cx))),
             );
@@ -598,6 +626,7 @@ impl Render for Dialog {
         let card = root
             .child(header)
             .child(content)
+            .children(crate::scrollbar::vertical(&self.scroll, cx))
             .when_some(self.error.clone(), |s, error| {
                 s.child(
                     div()

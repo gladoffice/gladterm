@@ -1,8 +1,8 @@
 //! The menu at the end of the Editor toolbar. Hovering shows it without taking focus.
 //! A click or the shortcut focuses its view, so the arrow keys reach the menu.
-use super::browser::{Action, CONTAINING, Menu, OPEN_EXTERNAL, tool_icon};
+use super::browser::{Action, CONTAINING, Menu, OPEN_EXTERNAL, PROPERTIES, tool_icon};
 use super::multi::Batch;
-use super::{Div, Kind, UiColors, Views, tr};
+use super::{Div, Entry, Kind, UiColors, Views, tr};
 use crate::context_menu::{Actions, MENU_MARGIN, matches_shortcut};
 use crate::i18n::shortcut;
 use gpui::{
@@ -128,9 +128,18 @@ impl Views {
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
         }
+        let (label, _, action) = PROPERTIES[0].clone();
+        actions.push(tr(label), "", Some(action)).divider = true;
+        let entry = Entry {
+            inode: 0,
+            details: None,
+            path: file.clone(),
+            is_dir: false,
+            link: false,
+        };
         self.dropdown.over_popup = false;
         self.menu = Some(Menu {
-            entries: Batch::default(),
+            entries: Batch::from([entry]),
             actions,
             place,
         });

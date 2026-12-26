@@ -45,7 +45,7 @@ pub(super) enum Action {
     Properties,
 }
 
-type Binding = (&'static str, &'static str, Action);
+pub(super) type Binding = (&'static str, &'static str, Action);
 pub(super) const CONTAINING: &str = "Open containing folder";
 pub(super) const OPEN_EXTERNAL: &str = "Open with default app";
 const EXTERNAL: Binding = (OPEN_EXTERNAL, "Ctrl+Enter", Action::External);
@@ -82,7 +82,7 @@ const DUPLICATE: Binding = ("Duplicate", "Ctrl+D", Action::Duplicate);
 const COMPRESS: Binding = ("Compress…", "", Action::Compress);
 const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), DUPLICATE, MOVE, COMPRESS];
 const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
-const PROPERTIES: &[Binding] = &[("Properties", "Alt+Enter", Action::Properties)];
+pub(super) const PROPERTIES: &[Binding] = &[("Properties", "Alt+Enter", Action::Properties)];
 /// The menu of the root. Keys reach it while nothing is selected, so commands
 /// that could take away or copy the whole folder have none.
 const ROOT: &[&[Binding]] = &[

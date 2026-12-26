@@ -396,6 +396,7 @@ Point at the menu button at the right end of the address bar, click it or press 
 - **Open with default app** opens the file outside of GladTerm. The other app reads the file on disk, so save your edits first.
 - **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it stops following a terminal and shows the root of the file’s Git repository, or the parent folder outside a repository. Hidden and ignored files appear like any other. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
 - **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
+- **Properties** shows the same dialog as [in Files](#find-duplicate-and-inspect-entries). It describes the file on disk, so save your edits first.
 
 #### Read Markdown
 

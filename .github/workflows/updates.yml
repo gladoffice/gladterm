@@ -43,6 +43,7 @@ jobs:
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev dpkg-dev rpm squashfs-tools \
             pacman-package-manager makepkg fakeroot libarchive-tools zstd gettext
+      - uses: ./.github/actions/ffmpeg
       - name: Build and package both versions
         run: |
           git config user.name Test

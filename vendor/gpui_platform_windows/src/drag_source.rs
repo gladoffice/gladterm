@@ -29,7 +29,7 @@ use windows::{
 };
 
 /// The bytes of `CF_HDROP`: a `DROPFILES` header and names that end with a zero.
-pub(crate) fn file_list(paths: &FileDragPaths) -> Vec<u8> {
+pub fn file_list(paths: &FileDragPaths) -> Vec<u8> {
     const HEADER: u32 = 20;
     // The offset of the names, a point, no window frame and UTF-16 names.
     let header = [HEADER, 0, 0, 0, 1].map(u32::to_le_bytes);

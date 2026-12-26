@@ -183,6 +183,7 @@ strip = "debuginfo"
 [patch.crates-io]
 zed-xim = { path = "../vendor/zed-xim" }
 # Route process-local pane drags between Linux surfaces without exporting files.
+# Offer files that leave Files to other programs as copies.
 gpui_platform_linux = { path = "../vendor/gpui_platform_linux" }
 # Let color emoji fonts take their place in the font order. Windows share GPU
 # pipelines, since compiling them took most of the time to open one.

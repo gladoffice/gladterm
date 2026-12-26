@@ -7,9 +7,10 @@ use super::{
     multi::{self, Batch},
     transfer::{Change, Transfer},
 };
+use crate::platform::ssh::mounts::{self, Mount};
 use gpui::{
-    App, Bounds, Context, Div, DragMoveEvent, Pixels, Point, Stateful, Task, Window, div,
-    prelude::*, px, rgb,
+    App, Bounds, Context, Div, DragMoveEvent, ExternalDragPayload, FileDragPaths, Pixels, Point,
+    Stateful, Task, Window, div, prelude::*, px, rgb,
 };
 use std::{
     path::{Path, PathBuf},
@@ -47,6 +48,24 @@ fn far(w: &Window, cx: &App) -> bool {
 fn takes(folder: &Path, entries: &[Entry]) -> bool {
     !entries.iter().all(|e| e.path.parent() == Some(folder))
         && !entries.iter().any(|e| folder.starts_with(&e.path))
+}
+
+/// What other programs get when a drag leaves the window.
+pub(crate) fn offered(entries: &Batch) -> Option<ExternalDragPayload> {
+    let files = local_files(entries, &mounts::folders());
+    (!files.is_empty()).then(|| ExternalDragPayload::Files(FileDragPaths::new(files)))
+}
+
+/// Files and folders that still exist on this computer, and whether each is a
+/// folder. A selected folder already contains the selected entries below it.
+fn local_files(entries: &[Entry], remote: &[Mount]) -> Vec<(PathBuf, bool)> {
+    let mut entries = multi::roots(entries);
+    entries.retain(|entry| {
+        !remote.iter().any(|m| entry.path.starts_with(&m.path))
+            // Another program could wait forever for data from a pipe.
+            && std::fs::metadata(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir())
+    });
+    entries.into_iter().map(|e| (e.path, e.is_dir)).collect()
 }
 
 /// How far to scroll in one step. Closer to the edge is faster.
@@ -265,6 +284,59 @@ mod tests {
         ] {
             assert_eq!(takes(Path::new(target), &entries), expected, "{target}");
         }
+    }
+
+    #[test]
+    fn other_programs_get_only_files_of_this_computer() {
+        let home = tempfile::tempdir().unwrap();
+        let path = |name: &str| home.path().join(name);
+        let item = |name: &str, is_dir| entry(path(name).to_str().unwrap(), is_dir);
+        for folder in ["folder", "host"] {
+            std::fs::create_dir(path(folder)).unwrap();
+            std::fs::write(path(folder).join("inside"), "").unwrap();
+        }
+        std::fs::write(path("file"), "").unwrap();
+        let entries = [
+            item("folder", true),
+            item("folder/inside", false),
+            item("host/inside", false),
+            item("missing", false),
+            item("file", false),
+        ];
+        let remote = [Mount {
+            path: path("host"),
+            protocol: "SSHFS",
+            label: String::new(),
+            host: String::new(),
+        }];
+        assert_eq!(
+            local_files(&entries, &remote),
+            [(path("folder"), true), (path("file"), false)]
+        );
+        assert!(offered(&Batch::from([item("missing", false)])).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn uris_keep_every_character_of_a_name() {
+        let uris = |names: &[&str]| {
+            let paths = names.iter().map(|name| (PathBuf::from(name), false));
+            gpui_platform_linux::file_uri_list(&FileDragPaths::new(paths))
+        };
+        for (path, uri) in [
+            ("/a/b c.txt", "/a/b%20c.txt"),
+            ("/a/\u{4e2d}", "/a/%E4%B8%AD"),
+            ("/a/\"it's\"", "/a/%22it's%22"),
+            ("/a/100%25#1?", "/a/100%2525%231%3F"),
+            ("/a/two\r\nlines", "/a/two%0D%0Alines"),
+        ] {
+            assert_eq!(uris(&[path]), format!("file://{uri}\r\n"));
+        }
+        assert_eq!(
+            uris(&["/a", "relative", "/b"]),
+            "file:///a\r\nfile:///b\r\n"
+        );
+        assert_eq!(uris(&[]), "");
     }
 
     #[test]

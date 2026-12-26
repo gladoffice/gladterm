@@ -9,6 +9,7 @@ use super::{
 use crate::{
     i18n::{msg, tr},
     theme::{Theme, ui_text},
+    views::{Batch, offered},
 };
 use gpui::{
     App, Context, Div, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
@@ -60,7 +61,7 @@ impl Render for Preview {
     }
 }
 
-// File drags share GPUI's drag loop, but never offer a workspace move.
+// File drags share GPUI's drag loop, but never move a view to another window.
 pub(super) struct WorkspaceDrag(pub Option<gpui::WindowId>);
 impl gpui::Global for WorkspaceDrag {}
 
@@ -87,7 +88,11 @@ pub(crate) fn draggable<T: 'static>(el: Stateful<Div>, source: T, title: String)
         })
     })
     .external_drag_payload::<T>(|value, w, cx| {
-        let source = (value as &dyn std::any::Any).downcast_ref::<Source>()?;
+        let value: &dyn std::any::Any = value;
+        if let Some(entries) = value.downcast_ref::<Batch>() {
+            return offered(entries);
+        }
+        let source = value.downcast_ref::<Source>()?;
         super::cross_window::start(source.clone(), false, w, cx)
     })
 }

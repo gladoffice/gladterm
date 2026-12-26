@@ -1,4 +1,4 @@
-// Modified by GladTerm for private, same-process workspace drags. See NOTICE.md.
+// Modified by GladTerm for private, same-process workspace drags and copy-only file drags. See NOTICE.md.
 use std::{
     cell::{RefCell, RefMut},
     hash::Hash,
@@ -104,7 +104,7 @@ use crate::linux::{
 };
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, CursorStyle, DevicePixels, ExternalDragPayload,
-    FileDragPaths, FileDropEvent, ForegroundExecutor, GraphicalEnvironment, KeyDownEvent,
+    FileDropEvent, ForegroundExecutor, GraphicalEnvironment, KeyDownEvent,
     KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels, PlatformDisplay,
     PlatformFrameSignal, PlatformInput, PlatformKeyboardLayout, PlatformWindow, Point, ScrollDelta,
@@ -531,18 +531,6 @@ pub(crate) struct ExternalDrag {
 // Empty FileDragPaths opts in to a local gesture. No paths or pane data leave the process.
 const WORKSPACE_MIME: &str = "application/x-gladterm-workspace";
 
-fn file_uri_list(paths: &FileDragPaths) -> String {
-    paths
-        .entries()
-        .iter()
-        .filter_map(|(path, _)| Url::from_file_path(path).ok())
-        .fold(String::new(), |mut list, url| {
-            list.push_str(url.as_str());
-            list.push_str("\r\n");
-            list
-        })
-}
-
 pub struct ClickState {
     last_mouse_button: Option<MouseButton>,
     last_click: Instant,
@@ -707,7 +695,7 @@ impl WaylandClientStatePtr {
         };
 
         let ExternalDragPayload::Files(paths) = payload;
-        let uri_list = file_uri_list(paths);
+        let uri_list = crate::linux::file_uri_list(paths);
         if uri_list.is_empty() && !paths.entries().is_empty() {
             return false;
         }
@@ -723,7 +711,12 @@ impl WaylandClientStatePtr {
             }
             .to_string(),
         );
-        source.set_actions(DndAction::Copy | DndAction::Move);
+        // GladTerm: another program must never move or delete the original files.
+        source.set_actions(if uri_list.is_empty() {
+            DndAction::Copy | DndAction::Move
+        } else {
+            DndAction::Copy
+        });
         data_device.start_drag(Some(&source), surface, None, serial.as_raw());
 
         state.external_drag = Some(ExternalDrag {
@@ -3589,37 +3582,6 @@ mod tests {
         fn commit_ime_state(&self) {
             self.commit_count.set(self.commit_count.get() + 1);
         }
-    }
-
-    #[test]
-    fn builds_terminated_uri_list_for_each_dragged_path() {
-        let paths = FileDragPaths::new([
-            (PathBuf::from("/tmp/first"), false),
-            (PathBuf::from("/tmp/nested directory"), true),
-        ]);
-
-        assert_eq!(
-            file_uri_list(&paths),
-            "file:///tmp/first\r\nfile:///tmp/nested%20directory\r\n"
-        );
-    }
-
-    #[test]
-    fn skips_paths_that_have_no_file_url() {
-        let paths = FileDragPaths::new([
-            (PathBuf::from("relative/path"), false),
-            (PathBuf::from("/tmp/absolute"), false),
-        ]);
-
-        assert_eq!(file_uri_list(&paths), "file:///tmp/absolute\r\n");
-    }
-
-    #[test]
-    fn builds_empty_uri_list_without_convertible_paths() {
-        assert!(file_uri_list(&FileDragPaths::default()).is_empty());
-        assert!(
-            file_uri_list(&FileDragPaths::new([(PathBuf::from("relative"), false)])).is_empty()
-        );
     }
 
     fn ime_cursor_bounds(x: f32) -> Bounds<Pixels> {

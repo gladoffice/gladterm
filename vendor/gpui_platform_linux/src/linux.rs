@@ -45,6 +45,17 @@ fn workspace_pointer(position: gpui::Point<gpui::Pixels>) -> gpui::PlatformInput
     })
 }
 
+/// Added by GladTerm. The `text/uri-list` that other programs get in a file drag.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub fn file_uri_list(paths: &gpui::FileDragPaths) -> String {
+    paths
+        .entries()
+        .iter()
+        .filter_map(|(path, _)| http_client::Url::from_file_path(path).ok())
+        .map(|url| format!("{url}\r\n"))
+        .collect()
+}
+
 thread_local! {
     static ACTIVATION_TOKEN: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
 }

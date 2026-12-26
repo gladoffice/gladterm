@@ -333,6 +333,7 @@ impl Views {
 
     fn park(&mut self, cx: &mut Context<Self>) {
         self.documents.check = None;
+        self.viewport.player.pause();
         self.close_markdown(cx);
         if self.current_protected(cx) {
             self.keep_document(cx);
@@ -578,6 +579,7 @@ impl Views {
         if self.documents.preview == self.file {
             self.documents.preview = None;
         }
+        self.viewport.player = Default::default();
         // The next tab needs a preview with its own folder and focus.
         self.close_markdown(cx);
         self.page = None;

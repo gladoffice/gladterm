@@ -146,7 +146,7 @@ pub(crate) fn show_time(time: SystemTime) -> String {
     )
 }
 
-fn show_duration(time: std::time::Duration) -> String {
+pub(super) fn show_duration(time: std::time::Duration) -> String {
     let seconds = time.as_secs_f64().round() as u64;
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if hours > 0 {

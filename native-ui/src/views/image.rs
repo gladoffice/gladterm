@@ -102,6 +102,7 @@ pub(super) struct Viewport {
     playback: (usize, Playback),
     /// Waits for its next frame.
     alarm: Option<Task<()>>,
+    pub(super) player: super::player::Player,
 }
 
 impl Default for Viewport {
@@ -114,6 +115,7 @@ impl Default for Viewport {
             markdown: 0,
             playback: Default::default(),
             alarm: None,
+            player: Default::default(),
         }
     }
 }

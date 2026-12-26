@@ -1,5 +1,6 @@
 //! Turns a sound file of the user into a short WAV file. The players of the
 //! systems differ in what they read, and some take any file for raw sound.
+use super::decode::Decoder;
 use anyhow::{Context as _, Result, ensure};
 use std::{
     fs::{self, File},
@@ -7,13 +8,6 @@ use std::{
     io::Write as _,
     panic::catch_unwind,
     path::{Path, PathBuf},
-};
-use symphonia::core::{
-    codecs::audio::AudioDecoderOptions,
-    errors::Error,
-    formats::{FormatOptions, TrackType, probe::Hint},
-    io::MediaSourceStream,
-    meta::MetadataOptions,
 };
 
 const LARGEST: u64 = 20 << 20;
@@ -63,62 +57,15 @@ pub fn keep_only(sounds: &[PathBuf], folder: &Path) {
 }
 
 fn decode(file: File) -> Result<Vec<u8>> {
-    let stream = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut format = symphonia::default::get_probe().probe(
-        &Hint::new(),
-        stream,
-        FormatOptions::default(),
-        MetadataOptions::default(),
-    )?;
-    let track = format.default_track(TrackType::Audio).context("No sound")?;
-    let id = track.id;
-    let codec = track.codec_params.as_ref().and_then(|codec| codec.audio());
-    let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(codec.context("No codec")?, &AudioDecoderOptions::default())?;
-
-    let (mut rate, mut channels) = (0, 0);
+    let mut decoder = Decoder::open(file)?;
     let mut sound: Vec<i16> = Vec::new();
-    let mut part: Vec<i16> = Vec::new();
     let mut cut = false;
-    while !cut {
-        let packet = match format.next_packet() {
-            Ok(Some(packet)) => packet,
-            // Only the end of the file is missing.
-            Err(_) if !sound.is_empty() => break,
-            Ok(None) => break,
-            Err(e) => return Err(e.into()),
-        };
-        if packet.track_id != id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(decoded) => decoded,
-            Err(Error::DecodeError(_)) => continue,
-            Err(e) => return Err(e.into()),
-        };
-        if decoded.frames() == 0 {
-            continue;
-        }
-        let now = (decoded.spec().rate() as usize, decoded.num_planes());
-        if sound.is_empty() {
-            (rate, channels) = now;
-            ensure!((4_000..=384_000).contains(&rate) && channels > 0);
-        }
-        ensure!(now == (rate, channels));
-        decoded.copy_to_vec_interleaved(&mut part);
-        if channels <= 2 {
-            sound.extend(&part);
-        } else {
-            // Surround sound becomes one channel.
-            sound.extend(part.chunks_exact(channels).map(|frame| {
-                let sum: i32 = frame.iter().map(|s| i32::from(*s)).sum();
-                (sum / channels as i32) as i16
-            }));
-        }
-        cut = sound.len() > SECONDS * rate * if channels == 2 { 2 } else { 1 };
+    while !cut && let Some(part) = decoder.read()? {
+        sound.extend(part);
+        cut = sound.len() > SECONDS * decoder.rate() * decoder.channels();
     }
     ensure!(!sound.is_empty());
-    let channels = if channels == 2 { 2 } else { 1 };
+    let (rate, channels) = (decoder.rate(), decoder.channels());
     if cut {
         sound.truncate(SECONDS * rate * channels);
         // A sudden end would click.
@@ -134,7 +81,7 @@ fn decode(file: File) -> Result<Vec<u8>> {
 }
 
 /// 16-bit PCM.
-fn wav(sound: &[i16], rate: u32, channels: u16) -> Vec<u8> {
+pub(super) fn wav(sound: &[i16], rate: u32, channels: u16) -> Vec<u8> {
     let size = size_of_val(sound) as u32;
     let frame = 2 * channels;
     let mut file = Vec::with_capacity(44 + size as usize);

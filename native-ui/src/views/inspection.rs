@@ -2,7 +2,10 @@
 //! start a helper process, except for an SVG with patterns or the like. A
 //! failed preview leaves the byte editor available.
 use super::{browser::tool, image::Picture, *};
-use crate::chat_view::{Draft, TextEdit};
+use crate::{
+    chat_view::{Draft, TextEdit},
+    sound::player::Sound,
+};
 use std::fs::File;
 
 #[derive(Debug)]
@@ -15,6 +18,7 @@ pub(crate) enum Inspection {
         mime: &'static str,
     },
     Archive(Vec<String>),
+    Sound(Sound),
     Description(String),
 }
 
@@ -39,6 +43,8 @@ impl Inspection {
             })
         } else if archive::supports(mime) {
             archive::list(file, mime).map(Self::Archive)
+        } else if let Some(sound) = Sound::read(file, mime) {
+            Ok(Self::Sound(sound))
         } else {
             return Self::Description(mime.to_owned());
         };
@@ -50,18 +56,16 @@ impl Inspection {
         match self {
             Self::Image(_) => Some(("Image", crate::icon!("image", 16.))),
             Self::Media { .. } | Self::Archive(_) => Some(("Preview", crate::icon!("eye", 16.))),
+            Self::Sound(_) => Some(("Player", crate::icon!("audio-lines", 16.))),
             Self::Description(_) => None,
         }
     }
 
-    pub(super) fn render(
-        &self,
-        viewport: &image::Viewport,
-        ui: UiColors,
-        cx: &Context<Views>,
-    ) -> AnyElement {
+    pub(super) fn render(&self, views: &Views, ui: UiColors, cx: &Context<Views>) -> AnyElement {
+        let viewport = &views.viewport;
         match self {
             Self::Image(picture) => picture.render(viewport, true, ui, cx),
+            Self::Sound(sound) => views.player(sound, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
             Self::Archive(entries) => div()
                 .flex_1()

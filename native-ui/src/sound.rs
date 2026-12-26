@@ -8,6 +8,8 @@ use std::{
 };
 
 mod copy;
+mod decode;
+pub mod player;
 
 pub const OFF: &str = "off";
 pub const DEFAULT: &str = "marimba";

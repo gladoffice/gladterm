@@ -36,6 +36,7 @@ mod navigation;
 mod order;
 mod outline;
 mod place;
+mod player;
 pub(crate) mod project;
 mod properties;
 mod stats;
@@ -650,11 +651,11 @@ impl Views {
             && let Some(Load::Ready(page)) = state
             && let Some(preview) = page.inspection()
         {
-            return pane.track_focus(&self.editor_focus).child(preview.render(
-                &self.viewport,
-                ui,
-                cx,
-            ));
+            // The player gives the keyboard to its slider.
+            let sound = matches!(preview, inspection::Inspection::Sound(_));
+            return pane
+                .when(!sound, |pane| pane.track_focus(&self.editor_focus))
+                .child(preview.render(self, ui, cx));
         }
         if let Some(preview) = &self.markdown {
             return pane
@@ -757,6 +758,7 @@ impl Views {
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let kind = self.kind;
         self.sync_markdown(cx);
+        self.follow_sound(cx);
         self.find_place(cx);
         self.translate_draft(cx);
         let prefs = cx.global::<crate::theme::Preferences>();

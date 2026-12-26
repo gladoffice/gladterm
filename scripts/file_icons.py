@@ -132,7 +132,7 @@ def enlarged(svg, factor):
             for side in ("width", "height")
         )
     picture = sp.run(
-        ["resvg", "--quiet", "--width", "480", "-", "-c"],
+        ["resvg", "--resources-dir", str(sources), "--width", "480", "-", "-c"],
         input=svg.encode(),
         stdout=sp.PIPE,
         check=True,

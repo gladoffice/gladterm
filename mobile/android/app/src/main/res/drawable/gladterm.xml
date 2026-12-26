@@ -6,7 +6,7 @@
             M2.5 2Q2 2 2 2.5V13.5Q2 14 2.5 14H13.5Q14 14 14 13.5V2.5Q14 2 13.5 2Z" />
     <path android:strokeColor="#FF5A5F" android:strokeWidth="1.5"
         android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M9 11Q10.5 13 12 11" />
+        android:pathData="M8 11Q10 13 12 11" />
     <path android:strokeColor="#FF5A5F" android:strokeWidth="1.5"
         android:strokeLineCap="round" android:strokeLineJoin="round"
         android:pathData="M4 4L7 7L4 10" />

@@ -269,8 +269,26 @@ impl Tabs {
             if tabs.arriving {
                 Self::release_source(owner, w, cx);
             } else {
+                tabs.keep_typing(w, cx);
                 // Later, because the old window hands its duties to this one.
                 let _ = owner.update(cx, |_, old, cx| cx.defer_in(old, Self::close_vacant));
+            }
+        });
+    }
+
+    /// Until its first frame here, events of a page still ran in the old window.
+    /// If one opened the composer again meanwhile, that window got the focus.
+    fn keep_typing(&self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, page)) = self.active_page() else {
+            return;
+        };
+        page.clone().update(cx, |page, cx| {
+            let messages = page.conversation.focus();
+            let lost = w
+                .focused(cx)
+                .is_none_or(|focus| focus == page.focus || focus == *messages);
+            if lost && page.conversation.visible() {
+                page.conversation.focus_input(w, cx);
             }
         });
     }

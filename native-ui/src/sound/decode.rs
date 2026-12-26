@@ -2,7 +2,10 @@
 use anyhow::{Context as _, Result, ensure};
 use std::{io::ErrorKind, time::Duration};
 use symphonia::core::{
-    codecs::audio::{AudioDecoder, AudioDecoderOptions},
+    codecs::audio::{
+        AudioDecoder, AudioDecoderOptions,
+        well_known::{CODEC_ID_PCM_F32LE, CODEC_ID_PCM_F64LE},
+    },
     errors::{Error, SeekErrorKind},
     formats::{
         FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType, probe::Hint,
@@ -85,11 +88,16 @@ impl Decoder {
         let mut frames = track.num_frames;
         if self.format.format_info().format == FORMAT_ID_WAVE {
             // A program that writes into a pipe cannot know the length. The
-            // smallest header has 44 bytes, and formats without bits have 8.
-            let bits = codec.bits_per_sample.unwrap_or(8);
+            // smallest header has 44 bytes. Other formats without bits have 8.
+            let bits = codec.bits_per_sample.unwrap_or(match codec.codec {
+                CODEC_ID_PCM_F32LE => 32,
+                CODEC_ID_PCM_F64LE => 64,
+                _ => 8,
+            });
             let frame = u64::from(bits.div_ceil(8).max(1)) * channels as u64;
             let most = bytes.saturating_sub(44) / frame;
-            frames = Some(frames.map_or(most, |frames| frames.min(most)));
+            let stated = frames.filter(|frames| *frames > 0);
+            frames = Some(stated.map_or(most, |frames| frames.min(most)));
         }
         let length = frames.and_then(|frames| {
             let nanos = u128::from(frames) * 1_000_000_000 / u128::from(rate);

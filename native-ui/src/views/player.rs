@@ -9,7 +9,7 @@ use crate::{
     theme::UiColors,
 };
 use anyhow::Result;
-use gladterm_control::commands::{Failure, editor::DocumentInfo};
+use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{
     AnyElement, App, AsyncWindowContext, Bounds, Context, DispatchPhase, Entity, FontWeight,
     KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
@@ -47,8 +47,12 @@ pub(crate) async fn started(
                 None => Ok(player.playing.is_some() && player.position() <= from),
             }
         })?;
-        if !waiting || Instant::now() > late {
+        if !waiting {
             return Ok(());
+        }
+        if Instant::now() > late {
+            let text = "The sound did not start in time. Check the sound system.";
+            return Err(Failure::new(Code::Timeout, text).into());
         }
         cx.background_executor()
             .timer(Duration::from_millis(50))

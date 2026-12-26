@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Sound player
+
+| | |
+|---|---|
+| Code read | Playing WAV, MP3, OGG, FLAC and AIFF files in the Editor pane on three systems, and the commands `editor play` and `editor pause`: `d9ad98b2..b2b61301` |
+| Models | Claude Opus 5.6 for the first version and Claude Sonnet 5.6 for the fixes and commands. Neither had written the code |
+| Findings | No P0, 2 P1, 5 P2 and 2 P3 found by reading. A small AIFF file with thousands of channels used 300 MB when it was selected, and output came in uneven pieces |
+| Outcome | All fixed in `97d15990` and the commit that adds this entry |
+
 ### 2026-12-26 · Moving and zooming pictures
 
 | | |

@@ -134,7 +134,8 @@ mod brands {
                     .child(
                         img(OPENCODE.clone())
                             .object_fit(gpui::ObjectFit::Contain)
-                            .size_full(),
+                            .size_full()
+                            .aspect_square(),
                     ),
             ),
             "claude-agent-acp" => Some(Harness::Claude.mark(size)),
@@ -152,7 +153,12 @@ mod brands {
                         .flex_none()
                         .size(px(size))
                         .when_some(tile, |d, color| d.rounded(px(3.)).bg(rgb(color)).p(px(1.)))
-                        .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
+                        .child(
+                            img(icon)
+                                .object_fit(gpui::ObjectFit::Contain)
+                                .size_full()
+                                .aspect_square(),
+                        ),
                 )
             }),
         }
@@ -234,10 +240,12 @@ mod brands {
                 Self::OpenCode => return agent_mark("opencode", size).unwrap(),
                 Self::Agy => acp_icon(self.program()).unwrap(),
             };
-            div()
-                .flex_none()
-                .size(px(size))
-                .child(img(handle).object_fit(gpui::ObjectFit::Contain).size_full())
+            div().flex_none().size(px(size)).child(
+                img(handle)
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .size_full()
+                    .aspect_square(),
+            )
         }
     }
 }
@@ -252,7 +260,8 @@ pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
             div().flex_none().size(px(size)).child(
                 gpui::img(icon)
                     .object_fit(gpui::ObjectFit::Contain)
-                    .size_full(),
+                    .size_full()
+                    .aspect_square(),
             ),
         );
     }

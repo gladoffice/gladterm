@@ -243,7 +243,8 @@ impl Client {
                     .object_fit(gpui::ObjectFit::Contain)
                     .flex_none()
                     .w(px(90.))
-                    .h(px(60.)),
+                    .h(px(60.))
+                    .aspect_ratio(1.5),
             );
         }
         let mut seen = std::collections::HashSet::new();

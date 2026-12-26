@@ -8,8 +8,8 @@ from time import sleep, time
 
 from builtin_views import ProjectDesktop, file_row, text_at
 from editor import clipboard, keys
-from flow import at_rest, capture, click, count, wait, x
-from PIL import Image
+from flow import at_rest, capture, click, count, screen, wait, x
+from PIL import Image, ImageChops
 
 VIEW = (101, 103)
 # The title row of the detail view moves its entries down.
@@ -41,6 +41,13 @@ def listed(what, expected):
     except TimeoutError:
         raise AssertionError(f"{what}: {names()}") from None
     keys("Escape")
+
+
+def box(color, bounds):
+    """The corners of everything drawn in this color."""
+    shot = screen().crop(bounds)
+    apart = ImageChops.difference(shot, Image.new("RGB", shot.size, color))
+    return apart.convert("L").point(lambda n: 0 if n else 255).getbbox()
 
 
 def saved():
@@ -287,18 +294,25 @@ class FileViews(ProjectDesktop):
             click(370, 340)
 
     def test_pictures_show_previews_and_sort_by_dimensions(self):
-        blue, red = (20, 60, 230), (230, 30, 20)
+        blue, red, green = (20, 60, 230), (230, 30, 20), (20, 200, 60)
         Image.new("RGB", (300, 200), blue).save("large.png")
+        Image.new("RGB", (100, 400), green).save("tall.bmp")
         Image.new("RGB", (40, 40), red).save("tiny.png")
         old = time() - 60
-        for name in ["large.png", "tiny.png"]:
+        for name in ["large.png", "tall.bmp", "tiny.png"]:
             os.utime(name, (old, old))
         icons = (0, 165, 250, 830)
         with self.project_window():
             view(1)
             wait("preview", lambda: count(blue, icons) > 1000)
             wait("small picture", lambda: count(red, icons) > 200)
+            wait("tall picture", lambda: count(green, icons) > 900)
             capture("files-previews")
+            # Both share a line and stay in the middle of squares of 64 pixels.
+            large, tall = box(blue, icons), box(green, icons)
+            self.assertEqual(tall[3] - tall[1], 64)
+            self.assertLessEqual(tall[2] - tall[0], 17)
+            self.assertAlmostEqual(tall[1] + tall[3], large[1] + large[3], delta=2)
             view(3)
             # Show Dimensions, the second column of the third group.
             x("mousemove", 120, TITLES, "click", 3, "mousemove", 520, 700)

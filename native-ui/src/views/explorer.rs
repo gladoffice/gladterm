@@ -318,8 +318,10 @@ impl Views {
             None => State::None,
         };
         let picture = match preview {
+            // Without a ratio of its own, a tall picture makes the square taller.
             State::Ready(image) => img(image)
                 .size(side)
+                .aspect_square()
                 .object_fit(ObjectFit::ScaleDown)
                 .into_any_element(),
             State::Loading | State::None => icons::large(

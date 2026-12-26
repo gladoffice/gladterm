@@ -514,6 +514,7 @@ impl Form {
             mark.child(
                 img(icon.clone())
                     .size(px(48.))
+                    .aspect_square()
                     .object_fit(gpui::ObjectFit::Contain),
             )
         } else {

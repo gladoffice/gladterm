@@ -198,7 +198,7 @@
     box-shadow: inset 0 2px var(--accent);
   }
   .agent-tab button:first-child svg,
-  .chat-head svg,
+  .chat-head > svg,
   .who [data-fold='claude'] > svg:first-child,
   .banner svg {
     color: var(--warm);
@@ -973,12 +973,6 @@
     gap: 0.65em;
     padding: 0.6em 1em;
     border-bottom: 1px solid var(--edge);
-  }
-  #find-in-conversation {
-    flex-shrink: 1;
-    max-width: 40%;
-    white-space: normal;
-    text-align: end;
   }
   .ready {
     background: var(--chosen);

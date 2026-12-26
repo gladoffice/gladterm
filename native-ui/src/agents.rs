@@ -132,6 +132,11 @@ impl Agent {
         options::unasked(terminal::family(&self.program), &self.args)
     }
 
+    /// Whether the arguments could let it ask less than usual.
+    pub fn looser(&self) -> bool {
+        options::looser(terminal::family(&self.program), &self.args)
+    }
+
     /// The program and its arguments as in a shell.
     pub fn command_line(&self) -> String {
         shlex::try_join(

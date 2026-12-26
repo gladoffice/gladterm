@@ -125,8 +125,8 @@ pub fn resumed(
 ) -> Option<Agent> {
     let mut agent = resolve(&conversation.entry).filter(|_| conversation.launcher)?;
     let family = family(&agent.program).filter(|name| *name == conversation.agent)?;
-    let unasked = agent.unasked().is_some() && !conversation.unasked;
-    if unasked || !options::repeatable(Some(family), &agent.args) {
+    let looser = agent.looser() && !conversation.unasked;
+    if looser || !options::repeatable(Some(family), &agent.args) {
         agent.args.clear();
     }
     Some(agent)
@@ -146,7 +146,7 @@ pub fn resumed_acp(
         ..Default::default()
     });
     let recorded = conversation.entry == conversation.agent;
-    if recorded && (conversation.unasked || agent.unasked().is_none()) {
+    if recorded && (conversation.unasked || !agent.looser()) {
         return (agent, true);
     }
     let preset = Kind::Acp.preset(id);

@@ -116,7 +116,7 @@ pub(super) fn command(
         let program = find(&agent.program, &agent.name)?;
         let launch = Launch {
             entry: id.into(),
-            unasked: agent.unasked().is_some(),
+            unasked: agent.looser(),
         };
         let args = terminal::join(start, agent.args);
         let chat = terminal::chat(&agent.program);
@@ -143,7 +143,7 @@ pub(super) fn command(
     argv.push(find(&agent.program, &agent.name)?);
     let launch = Launch {
         entry: plugin.into(),
-        unasked: agent.unasked().is_some(),
+        unasked: agent.looser(),
     };
     argv.extend(agent.args);
     argv.extend(start);

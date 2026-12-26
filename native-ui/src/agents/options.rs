@@ -13,22 +13,26 @@ use Takes::{Many, Nothing, One};
 enum Rule {
     /// It only sets up the agent, so a resumed conversation gets it again.
     Again,
-    /// The same, but the agent then runs commands without a question.
+    /// The same, but the agent then runs commands without a question, unless the
+    /// value is `false`.
     Unasked,
-    /// The same with this value.
-    UnaskedIf(&'static str),
-    /// The same with a value from `CONFIG`.
+    /// The same with one of these values.
+    UnaskedIf(&'static [&'static str]),
+    /// With this value it never asks, but a sandbox or a refusal still holds
+    /// commands back. This deserves no warning.
+    QuietIf(&'static str),
+    /// The same as above without a value.
+    Quiet,
+    /// A setting of Codex as `key=value`.
     Config,
     /// The launcher passes its own value for Chat.
     Ours,
 }
-use Rule::{Again, Config, Ours, Unasked, UnaskedIf};
+use Rule::{Again, Config, Ours, Quiet, QuietIf, Unasked, UnaskedIf};
 
-/// Settings of Codex that skip questions.
-const CONFIG: [(&str, &str); 2] = [
-    ("approval_policy", "never"),
-    ("sandbox_mode", "danger-full-access"),
-];
+/// A setting of Codex that skips questions, and one that only never asks.
+const CONFIG_UNASKED: (&str, &str) = ("sandbox_mode", "danger-full-access");
+const CONFIG_QUIET: (&str, &str) = ("approval_policy", "never");
 
 /// Its names, its values and what GladTerm does with it.
 type Known = (&'static [&'static str], Takes, Rule);
@@ -37,7 +41,11 @@ const CLAUDE: &[Known] = &[
     (&["--settings"], One, Ours),
     (&["--dangerously-skip-permissions"], Nothing, Unasked),
     (&["--allow-dangerously-skip-permissions"], Nothing, Again),
-    (&["--permission-mode"], One, UnaskedIf("bypassPermissions")),
+    (
+        &["--permission-mode"],
+        One,
+        UnaskedIf(&["bypassPermissions"]),
+    ),
     (&["--model"], One, Again),
     (&["--fallback-model"], One, Again),
     (&["--effort"], One, Again),
@@ -68,8 +76,12 @@ const CODEX: &[Known] = &[
         Nothing,
         Unasked,
     ),
-    (&["--ask-for-approval", "-a"], One, UnaskedIf("never")),
-    (&["--sandbox", "-s"], One, UnaskedIf("danger-full-access")),
+    (&["--ask-for-approval", "-a"], One, QuietIf("never")),
+    (
+        &["--sandbox", "-s"],
+        One,
+        UnaskedIf(&["danger-full-access"]),
+    ),
     (&["--approve-for-me"], Nothing, Again),
     (&["--model", "-m"], One, Again),
     (&["--profile", "-p"], One, Again),
@@ -85,38 +97,165 @@ const CODEX: &[Known] = &[
     (&["--no-daemon"], Nothing, Again),
 ];
 
-const OPENCODE: &[Known] = &[(&["--auto"], Nothing, Unasked)];
+const OPENCODE: &[Known] = &[(
+    &["--auto", "--yolo", "--dangerously-skip-permissions"],
+    Nothing,
+    Unasked,
+)];
 
-/// Other agents have no launcher. These are only for the warning.
-const OTHERS: &[Known] = &[
-    (&["--dangerously-skip-permissions"], Nothing, Unasked),
+/// Agents without a launcher. These options are only for the warning. Each one
+/// was confirmed for the terminal interface in December 2026, in the source, the
+/// documentation or the published package of the agent. Do not add others by
+/// analogy: the same name can mean less elsewhere. Amp and pi never ask.
+const OTHERS: &[(&str, &[Known])] = &[
     (
-        &["--dangerously-bypass-approvals-and-sandbox"],
-        Nothing,
-        Unasked,
+        "agy",
+        &[(&["--dangerously-skip-permissions"], Nothing, Unasked)],
     ),
-    (&["--yolo"], Nothing, Unasked),
-    // Grok.
-    (&["--always-approve"], Nothing, Unasked),
-    (&["--permission-mode"], One, UnaskedIf("bypassPermissions")),
-    // Copilot and Amp.
-    (&["--allow-all", "--allow-all-tools"], Nothing, Unasked),
-    (&["--dangerously-allow-all"], Nothing, Unasked),
+    (
+        "cline",
+        &[
+            (&["--yolo", "-y"], Nothing, Unasked),
+            (&["--auto-approve", "--autoapprove"], One, Unasked),
+        ],
+    ),
+    (
+        "copilot",
+        &[
+            (
+                &["--allow-all", "--yolo", "--allow-all-tools"],
+                Nothing,
+                Unasked,
+            ),
+            (&["--allow-tool"], One, UnaskedIf(&["shell"])),
+        ],
+    ),
+    (
+        "cursor-agent",
+        &[(&["--force", "-f", "--yolo"], Nothing, Unasked)],
+    ),
+    (
+        "devin",
+        &[(
+            &["--permission-mode"],
+            One,
+            UnaskedIf(&["dangerous", "yolo", "bypass"]),
+        )],
+    ),
+    (
+        "droid",
+        &[
+            (&["--auto"], One, UnaskedIf(&["high"])),
+            // Only `droid exec` has it.
+            (&["--skip-permissions-unsafe"], Nothing, Quiet),
+        ],
+    ),
+    ("gemini", APPROVAL_MODE),
+    (
+        "grok",
+        &[
+            (
+                &[
+                    "--always-approve",
+                    "--yolo",
+                    "--dangerously-skip-permissions",
+                ],
+                Nothing,
+                Unasked,
+            ),
+            (
+                &["--permission-mode"],
+                One,
+                UnaskedIf(&["bypassPermissions"]),
+            ),
+        ],
+    ),
+    ("hermes", &[(&["--yolo"], Nothing, Unasked)]),
+    ("kilo", OPENCODE),
+    (
+        "kimi",
+        &[(
+            &["--auto", "--yolo", "-y", "--yes", "--auto-approve"],
+            Nothing,
+            Unasked,
+        )],
+    ),
+    ("kiro-cli", &[(&["--trust-all-tools"], Nothing, Unasked)]),
+    (
+        "letta",
+        &[
+            (&["--yolo"], Nothing, Unasked),
+            (
+                &["--permission-mode"],
+                One,
+                UnaskedIf(&["unrestricted", "bypassPermissions", "fullAccess"]),
+            ),
+        ],
+    ),
+    (
+        "maki",
+        &[(
+            &["--yolo", "--dangerously-skip-permissions"],
+            Nothing,
+            Unasked,
+        )],
+    ),
+    (
+        "muse",
+        &[
+            (&["--yolo"], Nothing, Unasked),
+            (
+                &["--permission-profile"],
+                One,
+                UnaskedIf(&[":unrestricted"]),
+            ),
+            (&["--disable-approval"], Nothing, Quiet),
+            (&["--approval-mode"], One, QuietIf("never")),
+        ],
+    ),
+    (
+        "qodercli",
+        &[
+            (
+                &["--yolo", "--dangerously-skip-permissions"],
+                Nothing,
+                Unasked,
+            ),
+            (
+                &["--permission-mode"],
+                One,
+                UnaskedIf(&["bypass_permissions", "bypassPermissions", "yolo"]),
+            ),
+        ],
+    ),
+    ("qwen", APPROVAL_MODE),
+];
+
+/// Gemini CLI and its descendant Qwen Code.
+const APPROVAL_MODE: &[Known] = &[
+    (&["--yolo", "-y"], Nothing, Unasked),
+    (&["--approval-mode"], One, UnaskedIf(&["yolo"])),
 ];
 
 fn table(family: Option<&str>) -> &'static [Known] {
-    match family.and_then(Harness::lookup) {
+    let Some(family) = family else {
+        return &[];
+    };
+    match Harness::lookup(family) {
         Some(Harness::Claude) => CLAUDE,
         Some(Harness::Codex) => CODEX,
         Some(Harness::OpenCode) => OPENCODE,
-        _ => OTHERS,
+        _ => {
+            let found = OTHERS.iter().find(|(id, _)| *id == family);
+            found.map_or(&[], |(_, table)| table)
+        }
     }
 }
 
 /// The option that an argument names, its name there and the value in
 /// `--flag=value`, `-f=value` or `-fvalue`.
 fn known<'a>(
-    family: Option<&str>,
+    table: &'static [Known],
     arg: &'a str,
 ) -> Option<(&'static Known, &'a str, Option<&'a str>)> {
     let short = arg
@@ -131,20 +270,19 @@ fn known<'a>(
         (None, Some((name, value))) => (name, Some(value)),
         (None, None) => (arg, None),
     };
-    let mut table = table(family).iter();
-    let option = table.find(|(names, ..)| names.contains(&name))?;
+    let option = table.iter().find(|(names, ..)| names.contains(&name))?;
     Some((option, name, value))
 }
 
 /// The options that GladTerm knows, each with its first value.
 fn used<'a>(
-    family: Option<&str>,
+    table: &'static [Known],
     args: &'a [String],
 ) -> impl Iterator<Item = (&'a str, &'static Rule, Option<&'a str>)> {
     let end = args.iter().position(|arg| arg == "--");
     let args = &args[..end.unwrap_or(args.len())];
     args.iter().enumerate().filter_map(move |(i, arg)| {
-        let ((_, takes, rule), name, value) = known(family, arg)?;
+        let ((_, takes, rule), name, value) = known(table, arg)?;
         let next = || args.get(i + 1).map(String::as_str);
         let value = value.or_else(|| next().filter(|_| !matches!(takes, Nothing)));
         Some((name, rule, value))
@@ -153,23 +291,63 @@ fn used<'a>(
 
 /// An option for which the launcher of this agent has its own value.
 pub fn refused<'a>(family: Option<&str>, args: &'a [String]) -> Option<&'a str> {
-    used(family, args).find_map(|(name, rule, _)| matches!(rule, Ours).then_some(name))
+    used(table(family), args).find_map(|(name, rule, _)| matches!(rule, Ours).then_some(name))
 }
 
-/// The first option with which the agent runs commands without a question.
+fn setting(value: Option<&str>) -> Option<(&str, &str)> {
+    let (key, value) = value?.split_once('=')?;
+    Some((key.trim(), value.trim().trim_matches(['"', '\''])))
+}
+
+/// The first option with which this agent runs commands without a question.
+/// Nobody knows this about the options of an unknown program.
 pub fn unasked(family: Option<&str>, args: &[String]) -> Option<String> {
-    used(family, args).find_map(|(name, rule, value)| match rule {
-        Unasked => Some(name.to_owned()),
-        UnaskedIf(risk) if value == Some(*risk) => Some(format!("{name} {risk}")),
-        Config => {
-            let (key, value) = value?.split_once('=')?;
-            let value = value.trim().trim_matches(['"', '\'']);
-            let setting = (key.trim(), value);
-            let unasked = CONFIG.contains(&setting);
-            unasked.then(|| format!("{name} {}={value}", setting.0))
+    first_unasked(table(family), args)
+}
+
+fn first_unasked(table: &'static [Known], args: &[String]) -> Option<String> {
+    used(table, args).find_map(|(name, rule, value)| match rule {
+        Unasked => {
+            let off = value.is_some_and(|value| value.eq_ignore_ascii_case("false"));
+            (!off).then(|| name.to_owned())
+        }
+        UnaskedIf(risks) => {
+            let risk = risks
+                .iter()
+                .find(|risk| value.is_some_and(|value| value.eq_ignore_ascii_case(risk)))?;
+            Some(format!("{name} {risk}"))
+        }
+        Config if setting(value) == Some(CONFIG_UNASKED) => {
+            let (key, value) = CONFIG_UNASKED;
+            Some(format!("{name} {key}={value}"))
         }
         _ => None,
     })
+}
+
+/// Whether the arguments could let the agent ask less. A conversation gets them
+/// back without a question only if it started so. For an unknown program, any
+/// option counts that does this for one of the agents.
+pub fn looser(family: Option<&str>, args: &[String]) -> bool {
+    let quiet = |table| {
+        used(table, args).any(|(_, rule, value)| match rule {
+            Quiet => true,
+            QuietIf(risk) => value == Some(*risk),
+            Config => setting(value) == Some(CONFIG_QUIET),
+            _ => false,
+        })
+    };
+    let loose = |table| first_unasked(table, args).is_some() || quiet(table);
+    match family {
+        Some(_) => loose(table(family)),
+        None => {
+            let others = OTHERS.iter().map(|(_, table)| *table);
+            [CLAUDE, CODEX, OPENCODE]
+                .into_iter()
+                .chain(others)
+                .any(loose)
+        }
+    }
 }
 
 /// Whether all arguments only set up the agent. Any other one could be a prompt
@@ -177,7 +355,7 @@ pub fn unasked(family: Option<&str>, args: &[String]) -> Option<String> {
 pub fn repeatable(family: Option<&str>, args: &[String]) -> bool {
     let mut args = args.iter().map(String::as_str).peekable();
     while let Some(arg) = args.next() {
-        let Some(((_, takes, rule), _, value)) = known(family, arg) else {
+        let Some(((_, takes, rule), _, value)) = known(table(family), arg) else {
             return false;
         };
         let mut word = || args.next_if(|arg| !arg.starts_with('-')).is_some();
@@ -270,30 +448,76 @@ mod tests {
             ("claude", "--permission-mode=bypassPermissions", true),
             ("claude", "--permission-mode plan", false),
             ("claude", "-- --dangerously-skip-permissions", false),
-            ("codex", "-a never", true),
-            ("codex", "--ask-for-approval=never", true),
+            // It never asks, but the sandbox stays.
+            ("codex", "-a never", false),
+            ("codex", "--ask-for-approval=never", false),
             ("codex", "-a on-request", false),
             ("codex", "-s danger-full-access", true),
             ("codex", "--sandbox=danger-full-access", true),
             ("codex", "-s read-only --yolo", true),
-            ("codex", "-anever", true),
+            ("codex", "-anever", false),
             ("codex", "-sdanger-full-access", true),
             ("codex", "-sread-only -mnever", false),
-            ("codex", "-c approval_policy=never", true),
-            ("codex", "--config='approval_policy = \"never\"'", true),
+            ("codex", "-c approval_policy=never", false),
+            (
+                "codex",
+                "--config='sandbox_mode = \"danger-full-access\"'",
+                true,
+            ),
             ("codex", "-csandbox_mode=\"'danger-full-access'\"", true),
             ("codex", "-c sandbox_mode=read-only", false),
             ("opencode", "--auto", true),
             ("claude", "--auto", false),
-            ("qwen", "--yolo", true),
+            ("opencode", "--yolo", true),
             ("agy", "--dangerously-skip-permissions", true),
-            ("grok", "--always-approve", true),
-            ("grok", "--permission-mode plan", false),
+            ("agy", "--yolo", false),
+            ("agy", "--mode auto", false),
+            ("amp", "--dangerously-allow-all", false),
+            ("cline", "-y", true),
+            ("cline", "--auto-approve", true),
+            ("cline", "--auto-approve True", true),
+            ("cline", "--auto-approve false", false),
+            ("cline", "--auto-approve=false", false),
             ("copilot", "--allow-all-tools", true),
+            ("copilot", "--allow-tool=shell", true),
+            ("copilot", "--allow-tool 'shell(git:*)'", false),
+            ("cursor-agent", "-f", true),
+            ("devin", "--permission-mode bypass", true),
+            ("devin", "--permission-mode auto", false),
+            ("devin", "--yolo", false),
+            ("droid", "--auto high", true),
+            ("droid", "--auto medium", false),
+            ("droid", "--skip-permissions-unsafe", false),
+            ("gemini", "--approval-mode=yolo", true),
+            ("gemini", "--approval-mode auto_edit", false),
+            ("grok", "--always-approve", true),
+            ("grok", "--permission-mode auto", false),
+            ("hermes", "--yolo", true),
+            ("kilo", "--auto", true),
+            ("kimi", "--yes", true),
+            ("kiro-cli", "--trust-all-tools", true),
+            ("letta", "--permission-mode fullAccess", true),
+            ("maki", "--yolo", true),
+            ("muse", "--permission-profile :unrestricted", true),
+            ("muse", "--disable-approval", false),
+            ("pi", "--approve", false),
+            ("qodercli", "--permission-mode BYPASS_PERMISSIONS", true),
+            ("qwen", "--yolo", true),
+            ("qwen", "--yolo=false", false),
         ] {
             let warned = unasked(Some(program), &words(line)).is_some();
             assert_eq!(warned, found, "{program} {line}");
         }
-        assert!(unasked(None, &words("--dangerously-skip-permissions")).is_some());
+        assert!(unasked(None, &words("--yolo")).is_none());
+        for (program, line, found) in [
+            (None, "--yolo", true),
+            (None, "-a never", true),
+            (None, "--model opus", false),
+            (Some("codex"), "-a never", true),
+            (Some("codex"), "-a on-request", false),
+            (Some("muse"), "--disable-approval", true),
+        ] {
+            assert_eq!(looser(program, &words(line)), found, "{program:?} {line}");
+        }
     }
 }

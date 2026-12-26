@@ -66,6 +66,13 @@ class ImageView(ProjectDesktop):
         area = (675, 345, 825, 530)
         with self.project_window():
             open_row(58, 1)
+
+            def whole():
+                parts = [count(color, area) for color in ((255, 0, 0), (0, 0, 255))]
+                return min(parts) > 5000
+
+            wait("whole image", whole)
+            click(888, 842)  # Fit width
             wait("top of image", lambda: count((255, 0, 0), area) > 25000)
             x("mousemove", 760, 440, "click", "--repeat", 35, "--delay", 40, 5)
             wait("bottom of image", lambda: count((0, 0, 255), area) > 25000)
@@ -95,7 +102,7 @@ class ImageView(ProjectDesktop):
 
         with self.project_window():
             open_row(58, 1)
-            wait("fit width", lambda: pixels() > 40000)
+            wait("fit to pane", lambda: pixels() > 40000)
             x("mousemove", 760, 440, "keydown", "ctrl")
             x("click", "--repeat", 20, "--delay", 30, 5)
             wait("smaller than the original", lambda: 0 < pixels() < 1200)

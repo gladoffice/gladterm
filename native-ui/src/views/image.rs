@@ -105,7 +105,7 @@ impl Default for Viewport {
     fn default() -> Self {
         Self {
             scroll: ScrollHandle::new(),
-            zoom: Zoom::Width,
+            zoom: Zoom::Pane,
             archive: Default::default(),
             page_field: None,
             markdown: 0,
@@ -174,9 +174,15 @@ impl Viewport {
         let scale = self.scale(zoom, picture) / self.scale(self.zoom, picture);
         let size = self.scroll.bounds().size;
         let offset = self.scroll.offset();
+        // Read a whole page from its top, and keep the middle otherwise.
+        let top = self.zoom == Zoom::Pane && zoom == Zoom::Width;
         self.scroll.set_offset(gpui::point(
             offset.x * scale + size.width * ((1. - scale) * 0.5),
-            offset.y * scale + size.height * ((1. - scale) * 0.5),
+            if top {
+                px(0.)
+            } else {
+                offset.y * scale + size.height * ((1. - scale) * 0.5)
+            },
         ));
         self.zoom = zoom;
     }

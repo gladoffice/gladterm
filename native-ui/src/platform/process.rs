@@ -105,6 +105,68 @@ pub(super) fn in_background(cmd: &mut process::Command) {
     }
 }
 
+/// A helper with all processes that it starts. Dropping it ends them.
+pub(super) struct Group {
+    child: Child,
+    memory: u64,
+    #[cfg(windows)]
+    _job: system::Job,
+}
+
+impl Group {
+    #[cfg(unix)]
+    pub fn spawn(cmd: &mut process::Command, memory: u64) -> io::Result<Self> {
+        use std::os::unix::process::CommandExt as _;
+        let child = cmd.process_group(0).spawn()?;
+        Ok(Self { child, memory })
+    }
+
+    #[cfg(windows)]
+    pub fn spawn(cmd: &mut process::Command, memory: u64) -> io::Result<Self> {
+        let job = system::Job::new(Some(memory)).ok_or(io::ErrorKind::Unsupported)?;
+        let group = Self {
+            child: cmd.spawn()?,
+            memory,
+            _job: job,
+        };
+        group._job.add(&group.child)?;
+        Ok(group)
+    }
+
+    /// Until it ends, the load is canceled or the time is over.
+    pub fn wait(mut self, patience: Duration) -> io::Result<process::ExitStatus> {
+        let deadline = Instant::now() + patience;
+        loop {
+            if let Some(status) = self.child.try_wait()? {
+                return Ok(status);
+            }
+            if load_canceled() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            if Instant::now() > deadline {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            if exceeds_memory(self.child.id(), self.memory) {
+                return Err(io::ErrorKind::OutOfMemory.into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        // The group keeps its number while any of its processes runs.
+        #[cfg(unix)]
+        let _ = rustix::process::kill_process_group(
+            rustix::process::Pid::from_child(&self.child),
+            rustix::process::Signal::KILL,
+        );
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 /// Return freed memory between used blocks to the system.
 pub fn trim_heap() {
     // SAFETY: glibc owns the heap and accepts any padding.

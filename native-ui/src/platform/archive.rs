@@ -27,7 +27,7 @@ const ERRORS: usize = 1 << 20;
 const TAR: &str = if BSD { "/usr/bin/tar" } else { "tar" };
 
 /// A program of the system.
-fn find(name: &str) -> Option<PathBuf> {
+pub(super) fn find(name: &str) -> Option<PathBuf> {
     let name = format!("{name}{}", env::consts::EXE_SUFFIX);
     let fixed = preview::ENVIRONMENT.iter().find(|(key, _)| *key == "PATH");
     let folders = fixed

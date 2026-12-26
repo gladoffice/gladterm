@@ -436,11 +436,12 @@ The colors and the **−** and **+** buttons apply to the selected object and to
 
 #### Preview other formats
 
-GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip and a small FFmpeg but does not install the other programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
+GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip and a small FFmpeg but does not install the other programs. If the tool is missing, check the message below the hex view. Only LibreOffice is optional without a message. Unknown files still open as bytes.
 
 | Format | Local tool | What you can do |
 |---|---|---|
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
+| Word, Excel, PowerPoint and OpenDocument files (docx, xlsx, pptx, doc, xls, ppt, odt, ods, odp), RTF | LibreOffice and Poppler | [Read the pages](#preview-an-office-document) as in a PDF. |
 | Video | FFmpeg, included | [Play it](#play-a-video). |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
 | ZIP, 7z, RAR | 7-Zip, included | Read sizes and names. Click a row to copy it. [Extract](#extract-and-compress-archives) with the buttons above the list. |
@@ -448,6 +449,17 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 | TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor. macOS and Windows include them. | List entries without extracting files, or extract them with the same buttons. |
 
 These previews are read-only. Choose **Hex** to inspect the underlying data. Previews run as your user with time and output limits. Treat files from unknown sources with care and keep your system tools up to date.
+
+#### Preview an office document
+
+If LibreOffice is installed, it converts the document to a PDF file in the background, and **Preview** shows the pages. An RTF file opens as text first. Without LibreOffice, documents open as before. Restart GladTerm after you install it.
+
+- On Linux, GladTerm uses the `soffice` or `libreoffice` in `PATH`. A Snap or Flatpak version is not used, because it cannot read the private temporary folder of the conversion. On macOS, LibreOffice has to be in **Applications**, and on Windows in its usual folder in `Program Files`.
+- LibreOffice works on a copy with a new, empty profile. It leaves your own profile and a LibreOffice window that you have open alone. Macros do not run, and pictures and objects that a document links to from the web or from your disk are not loaded.
+- The preview shows what LibreOffice would print. The layout can differ from that in Microsoft Office, and a wide sheet covers several pages.
+- A small document takes about a second. The conversion stops after two minutes or when you open another file. It uses up to 2 GiB of memory, and the document and the PDF file can have up to 256 MiB each. The PDF file is deleted when you close the document.
+- GladTerm does not ask for the password of a protected document. Open it in LibreOffice instead.
+- Files shows no thumbnails of documents.
 
 #### Play a sound file
 

@@ -2,13 +2,16 @@
 //! start a helper process, except for an SVG with patterns or the like. A
 //! failed preview leaves the byte editor available.
 use super::{browser::tool, image::Picture, *};
-use crate::platform::archive::Kind;
+use crate::platform::{
+    archive::Kind,
+    office::{self, Pdf},
+};
 use crate::{
     chat_view::{Draft, TextEdit},
     sound::player::Sound,
     video::Video,
 };
-use std::fs::File;
+use std::{fs::File, io::ErrorKind, sync::Arc};
 
 #[derive(Debug)]
 pub(crate) enum Inspection {
@@ -18,7 +21,11 @@ pub(crate) enum Inspection {
         page: usize,
         total: usize,
         mime: &'static str,
+        /// Kept for the next page of an office document.
+        converted: Option<Arc<Pdf>>,
     },
+    /// A text that LibreOffice converts once the user asks for the preview.
+    Convertible,
     /// The names, or why they are missing.
     Archive(Result<Vec<String>, String>),
     Sound(Sound),
@@ -60,6 +67,7 @@ impl Inspection {
                 page,
                 total,
                 mime,
+                converted: None,
             })
         } else if Kind::supports(mime) {
             Ok(Self::Archive(archive::list(file, mime)))
@@ -71,11 +79,51 @@ impl Inspection {
         result.unwrap_or_else(|e| Self::Description(format!("{mime} · {e}")))
     }
 
+    /// A page of an office document.
+    pub(super) fn office(file: &File, mime: &'static str, page: usize) -> Self {
+        let open = || {
+            let pdf = office::convert(file).map_err(|e| {
+                let text = match e.kind() {
+                    ErrorKind::InvalidData => tr(
+                        "LibreOffice cannot read this file. It may be damaged or protected with a password.",
+                    ),
+                    ErrorKind::TimedOut => tr("LibreOffice takes too long to convert this file."),
+                    ErrorKind::FileTooLarge => tr("This file is too large to convert."),
+                    _ => return msg("LibreOffice cannot convert this file. {}", &[&e]),
+                };
+                text.to_owned()
+            })?;
+            let (image, total) = media::render(&pdf.file, "application/pdf", page)?;
+            Ok::<_, String>(Self::Media {
+                image,
+                page,
+                total,
+                mime,
+                converted: Some(pdf),
+            })
+        };
+        open().unwrap_or_else(|e| Self::Description(format!("{mime} · {e}")))
+    }
+
+    /// Whether it opens before the text or the bytes.
+    pub(super) fn first(&self) -> bool {
+        !matches!(self, Self::Description(_) | Self::Convertible)
+    }
+
+    pub(super) fn converted(&self) -> Option<Arc<Pdf>> {
+        match self {
+            Self::Media { converted, .. } => converted.clone(),
+            _ => None,
+        }
+    }
+
     /// A description belongs under the bytes, so it is not a mode of its own.
     pub(super) fn mode(&self) -> Option<(&'static str, Div)> {
         match self {
             Self::Image(_) => Some(("Image", crate::icon!("image", 16.))),
-            Self::Media { .. } | Self::Archive(_) => Some(("Preview", crate::icon!("eye", 16.))),
+            Self::Media { .. } | Self::Archive(_) | Self::Convertible => {
+                Some(("Preview", crate::icon!("eye", 16.)))
+            }
             Self::Sound(_) => Some(("Player", crate::icon!("audio-lines", 16.))),
             Self::Video(..) => Some(("Player", crate::icon!("play", 16.))),
             Self::Description(_) => None,
@@ -89,6 +137,7 @@ impl Inspection {
             Self::Sound(sound) => views.player(sound, ui, cx),
             Self::Video(video, first) => views.video(video, first, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
+            Self::Convertible => note(ui, tr("Loading…")).into_any_element(),
             Self::Archive(list) => div()
                 .flex_1()
                 .min_h_0()
@@ -143,6 +192,7 @@ impl Inspection {
                 page,
                 total,
                 mime,
+                ..
             } => {
                 let (page, total) = (*page, *total);
                 let mut header = div()

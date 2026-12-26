@@ -120,6 +120,19 @@ def exercise(cli):
     assert not cli.json("editor", "list")["wrap"]
     cli.fails(FAILED, "editor", "picture", a)
 
+    # Rich text opens as text and is converted only for its preview.
+    if shutil.which("soffice") and shutil.which("pdftoppm"):
+        rich = ROOT / "a.rtf"
+        rich.write_text(r"{\rtf1 One\page Two}")
+        cli.json("file", "open", rich, "--keep")
+        wait("rich text", lambda: cli.json("editor", "show", rich)["shows"] == "text")
+        cli.json("editor", "set", rich, "--preview", "on")
+        wait("pages", lambda: cli.json("editor", "show", rich)["pages"] == 2)
+        assert cli.json("editor", "set", rich, "--page", 2)["shows"] == "preview"
+        wait("page 2", lambda: cli.json("editor", "show", rich)["page"] == 2)
+        assert cli.json("editor", "set", rich, "--preview", "off")["shows"] == "text"
+        cli.text("editor", "close", rich)
+
     # A sound plays without the keyboard.
     sound = ROOT / "a.wav"
     with wave.open(str(sound), "wb") as file:

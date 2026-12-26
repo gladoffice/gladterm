@@ -164,22 +164,36 @@ fn private_folder(root: &Path) -> io::Result<TempDir> {
     builder.tempdir_in(root)
 }
 
-/// Remove what a process of this user left when it crashed.
+/// Remove what a process of this user left when it crashed, and what this one
+/// could not remove while LibreOffice was still ending. Only for the thread that
+/// has the turn.
 fn sweep(root: &Path) -> io::Result<()> {
+    let recent = recent();
+    let in_use = |path: &Path| {
+        let mut folders = recent.iter().filter_map(|pdf| pdf.folder.as_ref());
+        folders.any(|folder| folder.path() == path)
+    };
     for entry in fs::read_dir(root)?.flatten() {
         let name = entry.file_name();
         let maker = name.to_str().and_then(|name| name.strip_prefix(FOLDER));
         let maker = maker.and_then(|name| name.split_once('-')?.0.parse().ok());
         // This does not follow a link.
-        let Some(info) = maker.and_then(|_: u32| entry.metadata().ok()) else {
+        let Some((pid, info)) = maker.and_then(|pid: u32| Some((pid, entry.metadata().ok()?)))
+        else {
             continue;
         };
         #[cfg(unix)]
         if std::os::unix::fs::MetadataExt::uid(&info) != rustix::process::geteuid().as_raw() {
             continue;
         }
-        if info.is_dir() && maker.is_some_and(|pid| !Processes::new().exists(pid)) {
-            let _ = fs::remove_dir_all(entry.path());
+        let path = entry.path();
+        let needed = if pid == std::process::id() {
+            in_use(&path)
+        } else {
+            Processes::new().exists(pid)
+        };
+        if info.is_dir() && !needed {
+            let _ = fs::remove_dir_all(path);
         }
     }
     Ok(())
@@ -230,13 +244,18 @@ pub fn clean() {
     ENDING.store(true, Ordering::Relaxed);
     // LibreOffice would make its folder again. A slow disk can delay the end.
     let deadline = Instant::now() + Duration::from_secs(1);
-    while turn().is_none() && Instant::now() < deadline {
+    let mut last = turn();
+    while last.is_none() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(10));
+        last = turn();
     }
     for pdf in recent() {
         if let Some(folder) = &pdf.folder {
             let _ = fs::remove_dir_all(folder.path());
         }
+    }
+    if last.is_some() {
+        let _ = sweep(&env::temp_dir());
     }
 }
 
@@ -363,7 +382,7 @@ fn settings() -> String {
     text + "</oor:items>"
 }
 
-/// Let the kernel stop a document that would fill the disk.
+/// Let the kernel stop a file that grows without an end.
 #[cfg(unix)]
 fn limit_files(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt as _;
@@ -449,7 +468,7 @@ pub mod tests {
     }
 
     #[test]
-    fn only_folders_of_a_process_that_ended_are_removed() {
+    fn only_folders_that_nothing_uses_are_removed() {
         let root = tempfile::tempdir().unwrap();
         let own = private_folder(root.path()).unwrap();
         #[cfg(unix)]
@@ -458,6 +477,14 @@ pub mod tests {
             let mode = own.path().metadata().unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o700);
         }
+        let kept = own.path().to_owned();
+        let pdf = Arc::new(Pdf {
+            file: tempfile::tempfile().unwrap(),
+            of: (0, 0, 0, None),
+            folder: Some(own),
+        });
+        RECENT.lock().unwrap().push(Arc::downgrade(&pdf));
+        let locked_before = private_folder(root.path()).unwrap().keep();
         let mut ended = std::process::Command::new(env::current_exe().unwrap())
             .arg("--list")
             .stdout(Stdio::null())
@@ -479,7 +506,7 @@ pub mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&others[0], &link).unwrap();
         sweep(root.path()).unwrap();
-        assert!(!left.exists() && own.path().exists());
+        assert!(!left.exists() && !locked_before.exists() && kept.exists());
         assert!(others.iter().all(|path| path.exists()));
         #[cfg(unix)]
         assert!(link.is_symlink());

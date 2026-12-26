@@ -162,7 +162,7 @@ impl Tabs {
             When::Unfocused => !focused,
             When::Invisible => !visible,
         };
-        // The user looks at this terminal and has read what it says.
+        // The user looks at this terminal.
         let seen = w.is_window_active() && self.pane_visible(pane);
         // Session numbers of another computer mean nothing here. Name it instead.
         let (from, title) = match client.route.host() {

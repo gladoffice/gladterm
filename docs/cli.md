@@ -252,7 +252,7 @@ A click selects the pane. The first line always names the sender and cannot be c
 
 A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The list keeps the last 64. Notifications of a muted session count as read, so no window lists them until you unmute it or close GladTerm. [Events](#events) still report them. An agent can mark or clear only what it sent itself without the Manage permission.
 
-Programs can also send notifications with OSC 9, OSC 777 and [OSC 99](guide/workspace.md#notifications-from-programs).
+Programs can also send notifications with OSC 9, OSC 777 and [OSC 99](guide/workspace.md#notifications-from-programs). Unlike those of `gladterm notification show`, they count as read once you go to their terminal, except critical ones of OSC 99.
 
 ## Events
 

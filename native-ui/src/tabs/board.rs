@@ -100,9 +100,19 @@ pub(super) type SessionPlace = (String, u64);
 /// Where a message leads.
 #[derive(Clone)]
 pub struct MessagePlace {
-    /// The pane and the local terminal in it.
+    /// The pane and the terminal in it.
     pane: u64,
     terminal: Option<SessionPlace>,
+    /// The terminal is on this computer.
+    local: bool,
+}
+
+impl MessagePlace {
+    /// Session numbers of another computer mean nothing here.
+    fn session(&self) -> Option<u64> {
+        let local = self.terminal.as_ref().filter(|_| self.local);
+        local.map(|(_, id)| *id)
+    }
 }
 
 /// What a program or the user sent with `gladterm notification show`.
@@ -638,19 +648,24 @@ impl Tabs {
 
     /// The user turned to this window or to other panes in it. The desktop need
     /// not point there any longer. What a program says about its own terminal is
-    /// now read. Another message can say something that is not on screen.
+    /// now read, unless it is critical: the terminal does not show it. For the same
+    /// reason the notice in the window stays for its time.
     pub(super) fn see_messages(&mut self, cx: &mut Context<Self>) {
         if !self.focused || self.messages.list.is_empty() {
             return;
         }
         let mut terminals = Vec::new();
         let mut sessions = Vec::new();
-        for (key, page) in self.pages.iter().filter(|(key, _)| self.pane_visible(*key)) {
-            terminals.extend(self.local_terminal(*key, cx));
+        for (_, page) in self.pages.iter().filter(|(key, _)| self.pane_visible(*key)) {
             let page = page.read(cx);
+            terminals.push((page.view.instance.clone(), page.view.id));
             sessions.push((page.route.path(), page.view.id));
         }
-        let read = self.program_notices.messages_of(&sessions);
+        let mut read = self.program_notices.messages_of(&sessions);
+        let critical = self.messages.list.iter();
+        let critical = critical.filter(|m| m.urgency == Urgency::Critical);
+        let critical: Vec<_> = critical.map(|m| m.number).collect();
+        read.retain(|number| !critical.contains(number));
         let seen = |message: &Message| match &message.place.terminal {
             Some(terminal) => terminals.contains(terminal),
             None => self.pane_visible(message.place.pane),
@@ -659,7 +674,8 @@ impl Tabs {
         for (message, _) in self.messages.list.iter_mut().zip(seen).filter(|(_, s)| *s) {
             message.withdraw(cx);
         }
-        if !read.is_empty() && !self.mark_notifications_read(&read, cx).is_empty() {
+        let event = "notification.read";
+        if !read.is_empty() && !self.remove_notifications(&read, event, cx).is_empty() {
             cx.notify();
         }
     }
@@ -1066,8 +1082,8 @@ impl Tabs {
 
     /// Add a message to the list and show it. The error is a sentence for the
     /// sender. Returns the number, and whether the window and the system show it.
-    /// One of a muted session counts as read, and so does one that is `seen`. The
-    /// window still shows the latter.
+    /// One of a muted session counts as read. So does one whose terminal the user
+    /// looks at, as `seen` says, if the window shows it and it is not critical.
     pub(super) fn add_message(
         &mut self,
         from: Caller,
@@ -1084,12 +1100,15 @@ impl Tabs {
         }
         let muted = from.session.is_some_and(|id| self.is_muted(id, cx));
         let number = next_number();
+        let terminal = self.pages.iter().find(|(key, _)| *key == pane);
+        let terminal = terminal.map(|(_, page)| page.read(cx));
         let mut message = Message {
             number,
             time: events::now(),
             place: MessagePlace {
                 pane,
-                terminal: self.local_terminal(pane, cx),
+                terminal: terminal.map(|page| (page.view.instance.clone(), page.view.id)),
+                local: terminal.is_some_and(|page| page.route.host().is_none()),
             },
             about: self.message_about(&from, pane, cx),
             from,
@@ -1104,7 +1123,7 @@ impl Tabs {
                 None => message.title.clone(),
             };
             json!({
-                "id":number, "pane":pane, "session":message.place.terminal.as_ref().map(|t| t.1),
+                "id":number, "pane":pane, "session":message.place.session(),
                 "from":message.from.session, "urgency":urgency, "text":text,
             })
         });
@@ -1118,7 +1137,7 @@ impl Tabs {
         }
         let popup = cx.global::<Preferences>().popup_notifications;
         let shown = popup && self.show_notification(&message, cx);
-        if seen {
+        if seen && shown && urgency != Urgency::Critical {
             self.changed("notification.read", || json!({"ids":[number]}));
             cx.notify();
             return Ok((number, shown, false));
@@ -1163,11 +1182,7 @@ impl Tabs {
         self.hide_notification(number, cx);
         // The terminal can have a new pane, and another one its old pane.
         let pane = match &place.terminal {
-            Some(terminal) => self
-                .pages
-                .iter()
-                .map(|(key, _)| *key)
-                .find(|key| self.local_terminal(*key, cx).as_ref() == Some(terminal)),
+            Some((instance, id)) => self.pane_showing(instance, *id, cx),
             None => Some(place.pane),
         };
         match pane.filter(|pane| self.groups.iter().any(|g| g.tree.contains(*pane))) {
@@ -1176,13 +1191,15 @@ impl Tabs {
         }
     }
 
-    /// What the user has read leaves the list. Returns what was there.
+    /// What the user has read leaves the list and the window. Returns what was there.
     pub(super) fn mark_notifications_read(
         &mut self,
         numbers: &[u64],
         cx: &mut Context<Self>,
     ) -> Vec<u64> {
-        self.remove_notifications(numbers, "notification.read", cx)
+        let read = self.remove_notifications(numbers, "notification.read", cx);
+        self.take_back_notifications(&read, cx);
+        read
     }
 
     /// The same without a look at them.
@@ -1191,7 +1208,16 @@ impl Tabs {
         numbers: &[u64],
         cx: &mut Context<Self>,
     ) -> Vec<u64> {
-        self.remove_notifications(numbers, "notification.cleared", cx)
+        let cleared = self.remove_notifications(numbers, "notification.cleared", cx);
+        self.take_back_notifications(&cleared, cx);
+        cleared
+    }
+
+    /// The notice in the window goes with its message.
+    fn take_back_notifications(&mut self, numbers: &[u64], cx: &mut Context<Self>) {
+        for number in numbers {
+            self.take_back_notification(*number, cx);
+        }
     }
 
     fn remove_notifications(
@@ -1220,10 +1246,6 @@ impl Tabs {
                 }
                 !remove
             });
-        }
-        // The notice in the window goes with its message.
-        for number in &removed {
-            self.take_back_notification(*number, cx);
         }
         if !removed.is_empty() {
             self.withdraw_popups(cx);
@@ -1254,7 +1276,7 @@ impl Tabs {
                 .from
                 .session
                 .map(|_| m.from.agent.clone().unwrap_or_else(|| "terminal".into())),
-            session: m.place.terminal.as_ref().map(|t| t.1),
+            session: m.place.session(),
             pane: Some(m.place.pane),
             status: None,
             urgency: Some(m.urgency),
@@ -1491,6 +1513,8 @@ fn open_from_system(tag: &str, cx: &mut App) {
         && let Ok(id) = id.parse()
     {
         open_session(instance, id, cx);
+    } else {
+        activate(cx);
     }
 }
 

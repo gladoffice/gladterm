@@ -51,6 +51,11 @@ pub fn for_programs(path: &Path) -> &Path {
     path
 }
 
+/// Every name of an existing entry is fine here. Windows has exceptions.
+pub fn special(_: &std::ffi::OsStr) -> bool {
+    false
+}
+
 /// The entry without links in the folders above it.
 pub fn entry_path(path: &Path) -> io::Result<PathBuf> {
     let real = match (path.parent(), path.file_name()) {

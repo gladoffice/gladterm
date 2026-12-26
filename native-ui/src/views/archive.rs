@@ -97,50 +97,61 @@ fn seven_zip_row(record: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, process::Command};
+    use std::{fs, io::Write as _, process::Command};
 
     #[test]
     fn opening_renamed_archives_lists_names_and_sizes_without_unpacking() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let wide = "项目 = \u{202e}文件.txt";
         let path = root.join("renamed");
-        for (program, args, archive) in [
-            (
-                &*archive::tar_program(),
-                &["-czf", "items.tar.gz"][..],
-                "items.tar.gz",
-            ),
-            ("7z", &["a", "items.zip"][..], "items.zip"),
-        ] {
+        for zip in [false, true] {
             // The tar of Windows is limited to the code page of the system.
-            let small = cfg!(windows) && archive.ends_with(".gz");
-            let name = if small { "Grüße = é.txt" } else { wide };
-            fs::write(root.join(name), "hello").unwrap();
-            if small {
-                let made = include_bytes!("../../tests/data/unicode.tar.gz");
-                fs::write(root.join(archive), made).unwrap();
+            let small = cfg!(windows) && !zip;
+            let name = if small {
+                "Grüße = é.txt"
             } else {
-                let output = Command::new(program)
+                "项目 = \u{202e}文件.txt"
+            };
+            let members = [(name, "hello"), ("second", "more text")];
+            if zip {
+                let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+                for (name, text) in members {
+                    zip.start_file(name, zip::write::SimpleFileOptions::default())
+                        .unwrap();
+                    zip.write_all(text.as_bytes()).unwrap();
+                }
+                zip.finish().unwrap();
+            } else if small {
+                let made = include_bytes!("../../tests/data/unicode.tar.gz");
+                fs::write(&path, made).unwrap();
+            } else {
+                for (name, text) in members {
+                    fs::write(root.join(name), text).unwrap();
+                }
+                let output = Command::new(archive::tar_program())
                     .current_dir(root)
                     .env("LC_ALL", archive::UTF8)
-                    .args(args)
-                    .arg(name)
-                    .output();
-                if matches!(&output, Err(e) if e.kind() == ErrorKind::NotFound) {
-                    continue;
+                    .args(["-czf", "renamed"])
+                    .args(members.map(|(name, _)| name))
+                    .output()
+                    .unwrap();
+                assert!(output.status.success(), "{output:?}");
+                for (name, _) in members {
+                    fs::remove_file(root.join(name)).unwrap();
                 }
-                let output = output.unwrap();
-                assert!(output.status.success(), "{program}: {output:?}");
             }
-            fs::rename(root.join(archive), &path).unwrap();
-            fs::remove_file(root.join(name)).unwrap();
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(Kind::supports(mime));
             let rows = list(&File::open(&path).unwrap(), mime).unwrap();
             let shown = name.replace('\u{202e}', archive::INVISIBLE);
-            assert_eq!(rows, [format!("           5 B  {shown}")]);
-            assert!(!root.join(name).exists());
+            assert_eq!(
+                rows,
+                [
+                    format!("           5 B  {shown}"),
+                    "           9 B  second".into()
+                ]
+            );
+            assert_eq!(fs::read_dir(root).unwrap().count(), 1);
         }
     }
 }

@@ -113,7 +113,12 @@ pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
     if kind != Kind::Tar {
         let args = ["l", "-ba", "-slt", "-sccUTF-8", preview::STDIN];
         let program = seven_zip().ok_or(ErrorKind::NotFound)?;
-        return preview::run(file, program, &args, max_bytes);
+        let rows = preview::run(file, program, &args, max_bytes)?;
+        return Ok(if cfg!(windows) {
+            unix_lines(&rows)
+        } else {
+            rows
+        });
     }
     #[cfg(windows)]
     if BSD {
@@ -127,6 +132,12 @@ pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
     let quoting = "--quoting-style=escape";
     let args = ["--numeric-owner", quoting, "-tvf", preview::STDIN];
     preview::run(file, "tar", &args, max_bytes)
+}
+
+/// The programs of Windows end a line with two characters.
+fn unix_lines(text: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(text);
+    text.replace("\r\n", "\n").into_bytes()
 }
 
 /// Why a helper did not finish.
@@ -154,7 +165,8 @@ impl From<io::Error> for Failure {
 }
 
 /// Unpack everything into an empty folder. Without a password an encrypted
-/// archive fails.
+/// archive fails. Returns the links that 7-Zip did not make because they lead
+/// outside. It leaves an empty file at each of these names.
 pub fn extract(
     path: &Path,
     file: &File,
@@ -162,7 +174,7 @@ pub fn extract(
     into: &Path,
     password: Option<&str>,
     canceled: &AtomicBool,
-) -> Result<(), Failure> {
+) -> Result<Vec<PathBuf>, Failure> {
     let mut input = Vec::new();
     let mut cmd;
     if kind == Kind::Tar {
@@ -199,12 +211,36 @@ pub fn extract(
     let code = ended.codes[0];
     // 7-Zip has warnings, for example about data after the end.
     if code == Some(0) || kind != Kind::Tar && code == Some(1) {
-        return Ok(());
+        return Ok(Vec::new());
+    }
+    if kind != Kind::Tar
+        && code == Some(2)
+        && let Some(links) = ignored_links(&ended.errors)
+    {
+        return Ok(links);
     }
     if kind != Kind::Tar && password.is_none() && code == Some(255) {
         return Err(Failure::Password { wrong: false });
     }
     Err(ended.failure(into))
+}
+
+/// The names in the errors of 7-Zip if all are about links that lead outside.
+/// None if there is any doubt about a name.
+fn ignored_links(errors: &str) -> Option<Vec<PathBuf>> {
+    // The rest is lost.
+    if errors.len() >= ERRORS {
+        return None;
+    }
+    let lines = errors.lines().filter(|line| !line.trim().is_empty());
+    let names = lines.map(|line| {
+        let link = line.strip_prefix("ERROR: Dangerous link path was ignored : ")?;
+        let (name, target) = link.split_once(" : ")?;
+        (!target.contains(" : ")).then(|| name.into())
+    });
+    names
+        .collect::<Option<Vec<_>>>()
+        .filter(|names| !names.is_empty())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -440,23 +476,22 @@ fn run(mut commands: Vec<Command>, input: &[u8], canceled: &AtomicBool) -> io::R
 }
 
 /// Every folder of a tree with its contents, without following links. `root`
-/// itself comes first, and entries directly inside it have the depth 0.
+/// itself comes first, and entries directly inside it have the depth 0. The
+/// contents of a folder come only if `visit` says so.
 pub fn walk(
     root: &Path,
-    mut visit: impl FnMut(&Path, &fs::Metadata, usize) -> io::Result<()>,
+    mut visit: impl FnMut(&Path, &fs::Metadata, usize) -> io::Result<bool>,
 ) -> io::Result<()> {
     let info = root.symlink_metadata()?;
-    visit(root, &info, 0)?;
     let mut folders = Vec::new();
-    if info.is_dir() {
+    if visit(root, &info, 0)? && info.is_dir() {
         folders.push((root.to_owned(), 0));
     }
     while let Some((folder, depth)) = folders.pop() {
         for entry in fs::read_dir(&folder)? {
             let path = entry?.path();
             let info = path.symlink_metadata()?;
-            visit(&path, &info, depth)?;
-            if info.is_dir() {
+            if visit(&path, &info, depth)? && info.is_dir() {
                 folders.push((path, depth + 1));
             }
         }
@@ -521,6 +556,36 @@ pub const INVISIBLE: &str = if cfg!(target_os = "macos") {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_of_windows_separate_the_records_too() {
+        let text = b"Path = a\r\nSize = 1\r\n\r\nPath = b\r\nSize = 2\r\n\r\n";
+        assert_eq!(
+            unix_lines(text),
+            b"Path = a\nSize = 1\n\nPath = b\nSize = 2\n\n"
+        );
+    }
+
+    #[test]
+    fn only_clear_messages_name_the_links_that_7_zip_left_out() {
+        let line = "ERROR: Dangerous link path was ignored : ";
+        let names = |text: String| ignored_links(&text);
+        assert_eq!(
+            names(format!(
+                "\n{line}a b : ../../x\r\n{line}d/c : ../../../y\r\n"
+            )),
+            Some(vec!["a b".into(), "d/c".into()])
+        );
+        for text in [
+            String::new(),
+            format!("{line}a : b : ../../x\n"),
+            format!("{line}a\nb : ../../x\n"),
+            format!("{line}a : ../../x\nERROR: Data Error : b\n"),
+            format!("{line}a : ../../x\n").repeat(200),
+        ] {
+            assert_eq!(names(text.clone()), None, "{text}");
+        }
+    }
 
     #[test]
     fn tar_listing_accepts_device_entries() {

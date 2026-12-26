@@ -71,11 +71,28 @@ impl Failure {
 /// Whether a command may put something at a path.
 type Allowed<'a> = &'a dyn Fn(&Path) -> Result<(), commands::Failure>;
 
+/// A name for a folder that every program of this system can handle.
+fn usable(name: &OsStr) -> OsString {
+    if !files::special(name) {
+        return name.into();
+    }
+    let text = name.to_string_lossy();
+    let text = text.trim_end_matches(['.', ' ']);
+    if text.is_empty() {
+        "archive".into()
+    } else if files::special(text.as_ref()) {
+        // Such as CON, also with an extension.
+        format!("_{text}").into()
+    } else {
+        text.into()
+    }
+}
+
 /// The name without the endings of archives.
 pub(super) fn stem(name: &OsStr) -> OsString {
     let path = Path::new(name);
     if !name.to_str().is_some_and(crate::worker::archive) {
-        return name.into();
+        return usable(name);
     }
     let stem = path.file_stem().unwrap_or(name);
     let tar = Path::new(stem).extension().is_some_and(|ext| ext == "tar");
@@ -84,7 +101,7 @@ pub(super) fn stem(name: &OsStr) -> OsString {
     } else {
         Some(stem)
     };
-    stem.unwrap_or(name).into()
+    usable(stem.unwrap_or(name))
 }
 
 /// The folder that holds all of them.
@@ -195,7 +212,7 @@ impl Work {
                 let kind = info.file_type();
                 // Reading a pipe would never end.
                 if kind.is_dir() || kind.is_file() || kind.is_symlink() {
-                    return Ok(());
+                    return Ok(true);
                 }
                 Err(io::Error::other(msg(
                     "{} is a device, pipe or socket.",
@@ -318,9 +335,14 @@ fn extract(
     let folder = &files::canonicalize(folder).map_err(|e| cannot_write(folder, e))?;
     staged(folder, allowed, |staging, pinned| {
         let contents = staging.contents();
-        archive::extract(&real, &file, kind, &contents, password, canceled).map_err(cannot)?;
+        let mut removed =
+            archive::extract(&real, &file, kind, &contents, password, canceled).map_err(cannot)?;
         let broken = |e: io::Error| cannot(e.into());
         staging::unlock(&contents).map_err(broken)?;
+        if !staging::remove_empty(&contents, &removed).map_err(broken)? {
+            let reason = "Dangerous link path".to_owned();
+            return Err(cannot(archive::Failure::Helper(reason)));
+        }
         let items = || {
             fs::read_dir(&contents)?
                 .map(|entry| {
@@ -330,14 +352,19 @@ fn extract(
                 .collect::<io::Result<Vec<_>>>()
         };
         let mut items = items().map_err(broken)?;
-        if items.is_empty() {
+        if items.is_empty() && removed.is_empty() {
             return Err(Failure::Message(tr("This archive is empty.").into()));
         }
         if to.is_none() {
             let name = stem(path.file_name().unwrap_or_default());
             let own = items == [(name.clone(), true)];
             let root = if own { contents.join(&name) } else { contents };
-            let removed = staging::tidy(&root).map_err(broken)?;
+            if own {
+                for path in &mut removed {
+                    *path = path.strip_prefix(&name).unwrap_or(path).to_owned();
+                }
+            }
+            removed.extend(staging::tidy(&root).map_err(broken)?);
             stop_if(canceled)?;
             let path = publish(&root, pinned, folder, &name, true, allowed)?;
             return Ok(Done {
@@ -345,7 +372,7 @@ fn extract(
                 removed,
             });
         }
-        let removed = staging::tidy(&contents).map_err(broken)?;
+        removed.extend(staging::tidy(&contents).map_err(broken)?);
         items.retain(|(name, _)| !removed.iter().any(|gone| gone == Path::new(name)));
         items.sort();
         stop_if(canceled)?;
@@ -406,6 +433,16 @@ mod tests {
         ] {
             assert_eq!(stem(OsStr::new(name)), expected, "{name}");
         }
+        #[cfg(windows)]
+        for (name, expected) in [
+            ("foo .zip", "foo"),
+            ("notes..zip", "notes"),
+            ("CON.zip", "_CON"),
+            ("nul.txt.gz", "_nul.txt"),
+            (" .zip", "archive"),
+        ] {
+            assert_eq!(stem(OsStr::new(name)), expected, "{name}");
+        }
     }
 
     #[test]
@@ -435,11 +472,7 @@ mod tests {
                 password: format.encrypts().then(|| "p w".into()),
                 hide_names: format == Format::SevenZip,
             };
-            let first = match run(&make()) {
-                // This computer has no 7-Zip.
-                Err(Failure::Message(text)) if text.contains(super::super::NO_SEVEN_ZIP) => return,
-                result => result.unwrap().paths,
-            };
+            let first = run(&make()).unwrap().paths;
             let extension = format.extension();
             assert_eq!(first, [root.join(format!("all.{extension}"))]);
             let second = run(&make()).unwrap().paths;
@@ -477,11 +510,11 @@ mod tests {
     }
 
     /// Members with their contents, links to the second value, and the folder of
-    /// the archive "foo.zip". None if this computer has no 7-Zip.
+    /// the archive "foo.zip".
     fn unpack(
         members: &[(&str, &str)],
         links: &[(&str, &str)],
-    ) -> Option<(tempfile::TempDir, PathBuf, Result<Done, Failure>)> {
+    ) -> (tempfile::TempDir, PathBuf, Result<Done, Failure>) {
         use zip::{ZipWriter, write::SimpleFileOptions};
         let dir = files::tempdir().unwrap();
         let root = files::canonicalize(dir.path()).unwrap().join("in");
@@ -502,44 +535,81 @@ mod tests {
             to: None,
             password: None,
         });
-        let missing = matches!(&done, Err(Failure::Message(text)) if text.contains(super::super::NO_SEVEN_ZIP));
-        (!missing).then_some((dir, root, done))
+        (dir, root, done)
     }
 
     #[test]
     fn a_folder_of_the_same_name_is_not_nested() {
-        let Some((_dir, root, done)) = unpack(&[("foo/a", "1"), ("foo/b/c", "2")], &[]) else {
-            return;
-        };
+        let (_dir, root, done) = unpack(&[("foo/a", "1"), ("foo/b/c", "2")], &[]);
         assert_eq!(done.unwrap().paths, [root.join("foo")]);
         assert_eq!(names(&root.join("foo")), ["a", "b"]);
-        let (_dir, root, done) = unpack(&[("foo/a", "1"), ("b", "2")], &[]).unwrap();
+        let (_dir, root, done) = unpack(&[("foo/a", "1"), ("b", "2")], &[]);
         assert_eq!(done.unwrap().paths, [root.join("foo")]);
         assert_eq!(names(&root.join("foo")), ["b", "foo"]);
     }
 
     #[test]
     fn nothing_leaves_the_folder_of_a_hostile_archive() {
+        // 7-Zip puts all of them inside.
         let members = [("../up", "1"), ("/top", "2"), ("a/../../b", "3")];
-        let Some((dir, root, done)) = unpack(&members, &[]) else {
-            return;
-        };
-        // 7-Zip can put them inside or refuse them.
-        let mut expected = vec!["foo.zip"];
-        if done.is_ok() {
-            expected.insert(0, "foo");
-        }
-        assert_eq!(names(&root), expected);
+        let (dir, root, done) = unpack(&members, &[]);
+        assert!(done.unwrap().removed.is_empty());
+        assert_eq!(names(&root), ["foo", "foo.zip"]);
         assert_eq!(names(dir.path()), ["in"]);
-        for target in ["../../secret", "/etc/passwd"] {
-            let (dir, root, done) = unpack(&[("ok", "1")], &[("out", target)]).unwrap();
-            assert_eq!(names(dir.path()), ["in"]);
-            assert!(!root.join("foo/out").is_symlink());
-            match done {
-                Ok(done) => assert_eq!(done.removed, [PathBuf::from("out")]),
-                Err(_) => assert_eq!(names(&root), ["foo.zip"]),
+        // 7-Zip refuses the first two and makes the last one. None stays, and
+        // the user learns about each.
+        for target in ["../../secret", "a/../../x", "/etc/passwd"] {
+            for folder in ["", "foo/"] {
+                let member = format!("{folder}ok");
+                let link = format!("{folder}out");
+                let (dir, root, done) = unpack(&[(&member, "1")], &[(&link, target)]);
+                assert_eq!(done.unwrap().removed, [PathBuf::from("out")], "{target}");
+                assert_eq!(names(&root.join("foo")), ["ok"]);
+                assert_eq!(names(dir.path()), ["in"]);
             }
         }
+        // Nobody can tell which name this is. Nothing stays.
+        let (_dir, root, done) = unpack(&[("ok", "1")], &[("a : b", "../../secret")]);
+        assert!(matches!(done, Err(Failure::Message(_))));
+        assert_eq!(names(&root), ["foo.zip"]);
+    }
+
+    #[test]
+    fn a_tar_with_a_hard_link_to_the_outside_is_refused() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap().join("in");
+        fs::create_dir(&root).unwrap();
+        fs::write(dir.path().join("secret"), "text").unwrap();
+        let mut tar = Vec::new();
+        for (name, kind, target) in [("ok", b'0', ""), ("same", b'1', "../../../secret")] {
+            let mut header = [0; 512];
+            let mut put =
+                |at: usize, text: &[u8]| header[at..at + text.len()].copy_from_slice(text);
+            put(0, name.as_bytes());
+            put(100, b"0000644\0" as &[u8]);
+            put(124, b"00000000000\0");
+            put(136, b"00000000000\0");
+            put(148, b"        ");
+            put(156, &[kind]);
+            put(157, target.as_bytes());
+            put(257, b"ustar\x0000");
+            let sum: u32 = header.iter().map(|byte| u32::from(*byte)).sum();
+            header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+            tar.extend(header);
+        }
+        tar.extend([0; 1024]);
+        let archive = root.join("foo.tar");
+        fs::write(&archive, tar).unwrap();
+        let work = |to| Work::Extract {
+            archive: archive.clone(),
+            to,
+            password: None,
+        };
+        for to in [None, Some(root.clone())] {
+            assert!(matches!(run(&work(to)), Err(Failure::Message(_))));
+            assert_eq!(names(&root), ["foo.tar"]);
+        }
+        assert_eq!(names(dir.path()), ["in", "secret"]);
     }
 
     #[test]

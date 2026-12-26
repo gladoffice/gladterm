@@ -3,7 +3,7 @@
 use super::walk;
 use crate::platform::files::{self, MetadataExt as _};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Component, Path, PathBuf},
 };
@@ -51,7 +51,7 @@ pub fn unlock(root: &Path) -> io::Result<()> {
         if info.is_dir() && mode & 0o700 != 0o700 {
             fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o700))?;
         }
-        Ok(())
+        Ok(true)
     })
 }
 
@@ -82,14 +82,39 @@ fn remove_link(path: &Path, _info: &fs::Metadata) -> io::Result<()> {
     fs::remove_file(path)
 }
 
-/// Remove links that lead out of the folder, devices and the like, and special
-/// rights of programs. Returns the names of what is gone.
+/// Remove the empty files that 7-Zip left in place of these links. False if one
+/// is not there.
+pub fn remove_empty(root: &Path, names: &[PathBuf]) -> io::Result<bool> {
+    let mut names: HashSet<_> = names.iter().map(|name| root.join(name)).collect();
+    if !names.is_empty() {
+        walk(root, |path, info, _| {
+            if info.is_file() && info.len() == 0 && names.remove(path) {
+                fs::remove_file(path)?;
+            }
+            Ok(true)
+        })?;
+    }
+    Ok(names.is_empty())
+}
+
+/// Remove links that lead out of the folder, devices and the like, names that
+/// Windows cannot handle, and special rights of programs. Returns the names of
+/// what is gone.
 pub fn tidy(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut removed = Vec::new();
     // Names of files that have several, by file.
     let mut shared = HashMap::<_, (u64, Vec<PathBuf>)>::new();
     walk(root, |path, info, depth| {
         let kind = info.file_type();
+        if path != root && files::special(path.file_name().unwrap()) {
+            if kind.is_dir() {
+                fs::remove_dir_all(path)?;
+            } else {
+                remove_link(path, info)?;
+            }
+            removed.push(path.strip_prefix(root).unwrap().to_owned());
+            return Ok(false);
+        }
         let keep = if kind.is_symlink() {
             stays_inside(&fs::read_link(path)?, depth)
         } else {
@@ -116,7 +141,7 @@ pub fn tidy(root: &Path) -> io::Result<Vec<PathBuf>> {
                 fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o777))?;
             }
         }
-        Ok(())
+        Ok(true)
     })?;
     // The other names are elsewhere.
     for (links, paths) in shared.into_values() {
@@ -192,6 +217,43 @@ mod tests {
             fs::read_to_string(dir.path().join("root/file")).unwrap(),
             "kept"
         );
+    }
+
+    #[test]
+    fn only_empty_files_go_in_place_of_links() {
+        let dir = files::tempdir().unwrap();
+        let root = dir.path().join("root");
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::write(root.join("a/link"), "").unwrap();
+        fs::write(root.join("full"), "text").unwrap();
+        fs::write(dir.path().join("outside"), "").unwrap();
+        files::symlink("a", root.join("b")).unwrap();
+        for name in ["full", "b/link", "../outside", "missing"] {
+            assert!(!remove_empty(&root, &[name.into()]).unwrap(), "{name}");
+        }
+        assert!(root.join("a/link").exists() && root.join("full").exists());
+        assert!(dir.path().join("outside").exists());
+        assert!(remove_empty(&root, &["a/link".into()]).unwrap());
+        assert!(!root.join("a/link").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn names_that_explorer_cannot_handle_go() {
+        let dir = files::tempdir().unwrap();
+        let mut root = std::ffi::OsString::from(r"\\?\");
+        root.push(std::path::absolute(dir.path()).unwrap());
+        let root = PathBuf::from(root);
+        for folder in ["fine", "bad ", r"bad \inner"] {
+            fs::create_dir(root.join(folder)).unwrap();
+        }
+        for file in ["CON", r"fine\end.", r"fine\kept", r"bad \inner\x"] {
+            fs::write(root.join(file), "").unwrap();
+        }
+        let mut removed = tidy(&root).unwrap();
+        removed.sort();
+        assert_eq!(removed, ["CON", "bad ", r"fine\end."].map(PathBuf::from));
+        assert!(root.join(r"fine\kept").exists());
     }
 
     #[cfg(unix)]

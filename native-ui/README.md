@@ -217,6 +217,7 @@ X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-dbus, dbus-da
 
 ```bash
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+python3 scripts/fetch_7zip.py native-ui/target/release/deps  # The archive tests need 7-Zip.
 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/spacing.py

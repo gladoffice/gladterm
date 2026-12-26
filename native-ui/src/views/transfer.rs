@@ -774,14 +774,19 @@ impl Views {
         self.updating() || !self.archives.is_empty()
     }
 
-    pub(crate) fn cancel_transfer(&mut self, cx: &mut Context<Self>) {
+    fn cancel_copy(&mut self, cx: &mut Context<Self>) {
         if let Some(copy) = self.changing.as_ref().and_then(|r| r.copy.as_ref()) {
             copy.cancel();
         }
+        cx.notify();
+    }
+
+    /// Everything that `busy` means, because the window closes.
+    pub(crate) fn cancel_transfer(&mut self, cx: &mut Context<Self>) {
+        self.cancel_copy(cx);
         for job in &self.archives {
             job.cancel();
         }
-        cx.notify();
     }
 
     pub(super) fn transfer_status(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
@@ -799,7 +804,7 @@ impl Views {
                 row.child(
                     button(ui, "Cancel", false)
                         .flex_none()
-                        .on_click(cx.listener(|v, _, _, cx| v.cancel_transfer(cx))),
+                        .on_click(cx.listener(|v, _, _, cx| v.cancel_copy(cx))),
                 )
             },
         ))

@@ -1291,13 +1291,6 @@
   .diff .added {
     background: light-dark(#d2ecdc, #153630);
   }
-  .ask .diff {
-    border-radius: 5px;
-    background: #181516;
-  }
-  .ask .diff span:first-child {
-    color: #ffc690;
-  }
   .ask fieldset {
     margin: 0;
     padding: 0;

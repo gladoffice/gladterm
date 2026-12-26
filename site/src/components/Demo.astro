@@ -573,12 +573,6 @@ const previews = [
                 <strong id="ask-title">{t('Tool permission requested')}</strong>
                 <span>Edit file</span>
               </div>
-              <div class="diff" tabindex="0" role="group" aria-label={talk.edit.file}>
-                <span>{talk.edit.file}</span>
-                {talk.edit.lines.map(([, sign, text]) => (
-                  <span class:list={{ added: sign === '+' }}>{sign + text}</span>
-                ))}
-              </div>
               <fieldset>
                 <legend>Do you want to make this edit to main.rs?</legend>
                 <label>

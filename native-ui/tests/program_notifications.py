@@ -144,6 +144,14 @@ def exercise(cli):
     assert texts() == []
     cli.text("notification", "unmute", "--pane", pane)
 
+    # A card in front of the user is enough for a normal message.
+    cli.text("cli", "activate-pane", "--pane-id", pane)
+    with listen("notification.added", "--text") as events:
+        send("i=8;In front")
+        assert events.next("notification.added")["text"] == "In front"
+    assert texts() == []
+    cli.text("cli", "activate-pane", "--pane-id", first)
+
     cli.text("notification", "clear")
     sessions_on_the_desktop(cli, entries)
     sounds(cli, send, first, pane)

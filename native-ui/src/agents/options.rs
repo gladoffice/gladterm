@@ -96,6 +96,12 @@ const OTHERS: &[Known] = &[
         Unasked,
     ),
     (&["--yolo"], Nothing, Unasked),
+    // Grok.
+    (&["--always-approve"], Nothing, Unasked),
+    (&["--permission-mode"], One, UnaskedIf("bypassPermissions")),
+    // Copilot and Amp.
+    (&["--allow-all", "--allow-all-tools"], Nothing, Unasked),
+    (&["--dangerously-allow-all"], Nothing, Unasked),
 ];
 
 fn table(family: Option<&str>) -> &'static [Known] {
@@ -280,6 +286,10 @@ mod tests {
             ("opencode", "--auto", true),
             ("claude", "--auto", false),
             ("qwen", "--yolo", true),
+            ("agy", "--dangerously-skip-permissions", true),
+            ("grok", "--always-approve", true),
+            ("grok", "--permission-mode plan", false),
+            ("copilot", "--allow-all-tools", true),
         ] {
             let warned = unasked(Some(program), &words(line)).is_some();
             assert_eq!(warned, found, "{program} {line}");

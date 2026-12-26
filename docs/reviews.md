@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Notifications as a list below the bell
+
+| | |
+|---|---|
+| Code read | The list that replaces the Notifications window, its commands and when a message counts as read: the commits from `fe921edc` to `7d38e0be` |
+| Models | Claude Opus 5.6, three times, which had written none of it |
+| Not reviewed | The translations, and how each desktop delivers a late click on its notification |
+| Findings | No P0, 2 P1, 3 P2. A command could open a notification while a menu had the keyboard. After the first fixes, an urgent message of a program could disappear before anybody had seen it. All were read from the code |
+| Outcome | P1 and P2 fixed and read again. Known limit: a program may hear "closed" instead of "opened" if the desktop activates the window before it delivers the click |
+
 ### 2026-12-26 · Agents page and the new order of Settings
 
 | | |
@@ -34,7 +44,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Claude Opus 5.6, three times, which had written none of it |
 | Not reviewed | The translations, and how each agent behaves when it continues a real conversation |
 | Findings | 2 P0, 1 P1, 6 P2 in the first round, before anybody could use it. A conversation could continue with arguments that it had not started with, such as one that skips permission questions, or send a prompt again. All were read from the code. The second round found the same P1 for ACP, which was older than the change |
-| Outcome | All P0, P1 and P2 fixed and read again, except the last one, a question that asked for one of two confirmations, which was fixed afterwards. Known limit: warnings cover the options of Claude Code, Codex and OpenCode and three common ones |
+| Outcome | All P0, P1 and P2 fixed and read again, except the last one, a question that asked for one of two confirmations, which was fixed afterwards. Known limit: warnings cover the options of Claude Code, Codex and OpenCode and a few common ones |
 
 ### 2026-12-26 · Size of the Seti file icons
 

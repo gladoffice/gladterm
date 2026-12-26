@@ -1,3 +1,4 @@
+// Modified by GladTerm to drag files to other programs. See NOTICE.md.
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use std::{
@@ -82,6 +83,8 @@ pub struct WindowsWindowState {
     /// Shared with [`WindowsPlatformState::cursor_visible`].
     pub cursor_visible: Arc<AtomicBool>,
     pub nc_button_pressed: Cell<Option<u32>>,
+    /// GladTerm: the `CF_HDROP` data of a file drag that is about to start.
+    pub(crate) dragged_files: Cell<Option<Vec<u8>>>,
 
     pub display: Cell<WindowsDisplay>,
     /// Shared with [`WindowsPlatformState::draw_coordinator`] and every other window.
@@ -187,6 +190,7 @@ impl WindowsWindowState {
             current_cursor: Cell::new(current_cursor),
             cursor_visible,
             nc_button_pressed: Cell::new(nc_button_pressed),
+            dragged_files: Cell::new(None),
             display: Cell::new(display),
             fullscreen: Cell::new(fullscreen),
             initial_placement: Cell::new(initial_placement),
@@ -1104,6 +1108,31 @@ impl PlatformWindow for WindowsWindow {
     fn play_system_bell(&self) {
         // MB_OK: The sound specified as the Windows Default Beep sound.
         let _ = unsafe { MessageBeep(MB_OK) };
+    }
+
+    fn can_start_external_drag(&self) -> bool {
+        true
+    }
+
+    /// GladTerm: the drag runs a message loop, and GPUI is borrowed here. Start
+    /// it from the next message instead.
+    fn start_external_drag(&self, payload: &ExternalDragPayload) -> bool {
+        let ExternalDragPayload::Files(paths) = payload;
+        if paths.entries().is_empty() {
+            return false;
+        }
+        let list = crate::drag_source::file_list(paths);
+        self.state.dragged_files.set(Some(list));
+        unsafe {
+            PostMessageW(
+                Some(self.hwnd),
+                WM_GPUI_START_FILE_DRAG,
+                WPARAM(self.validation_number),
+                LPARAM(0),
+            )
+        }
+        .log_err()
+        .is_some()
     }
 
     fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {

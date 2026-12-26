@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod clock;
 mod copy;
 mod decode;
 pub mod player;

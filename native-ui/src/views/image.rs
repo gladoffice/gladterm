@@ -18,7 +18,7 @@ use crate::{
     platform::preview,
 };
 use gpui::{
-    AnyElement, Context, CursorStyle, DispatchPhase, Div, HitboxBehavior, MouseButton,
+    AnyElement, App, Context, CursorStyle, DispatchPhase, Div, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, RenderImage, ScrollEvent,
     ScrollHandle, Size, Stateful, Task, Window, canvas, div, img, prelude::*, px,
 };
@@ -205,7 +205,7 @@ fn centered(offset: f32, pane: f32, side: f32, old: f32, new: f32) -> f32 {
 
 /// Covers the area of a picture, so that the mouse moves one that is larger.
 #[track_caller]
-fn hand(scroll: &ScrollHandle) -> impl IntoElement {
+pub(super) fn hand(scroll: &ScrollHandle) -> impl IntoElement {
     let caller = gpui::ElementId::CodeLocation(*std::panic::Location::caller());
     let area = scroll.clone();
     let scroll = scroll.clone();
@@ -267,15 +267,14 @@ fn hand(scroll: &ScrollHandle) -> impl IntoElement {
     .absolute()
 }
 
-/// The image view and the image editor have the same scrolling, zooming and
-/// footer. `access` finds the viewport again after an event.
-fn frame<T: 'static>(
+/// Everything that shows a picture has the same scrolling, zooming and footer,
+/// where `start` comes first. `access` finds the viewport again after an event.
+pub(super) fn frame<T: 'static>(
     viewport: &Viewport,
     access: fn(&mut T) -> &mut Viewport,
     size: Size<f32>,
-    label: String,
+    start: Div,
     picture: impl IntoElement,
-    edit: Stateful<Div>,
     cx: &Context<T>,
 ) -> Div {
     let ui = crate::theme::Theme::get(cx).ui();
@@ -349,17 +348,11 @@ fn frame<T: 'static>(
             div()
                 .flex()
                 .flex_none()
+                .flex_wrap()
                 .items_center()
+                .justify_end()
                 .gap_1()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(crate::theme::pane_text(cx))
-                        .truncate()
-                        .child(label),
-                )
-                .child(edit)
+                .child(start.flex_1())
                 .child(zoom(
                     "Zoom out",
                     crate::icon!("minus", 16.),
@@ -388,6 +381,24 @@ fn frame<T: 'static>(
         )
 }
 
+/// The start of the footer: what the picture is, and the button to edit it.
+fn about(label: String, edit: Stateful<Div>, cx: &App) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(
+            div()
+                // Only the text gives way in a narrow pane.
+                .w_0()
+                .flex_grow(1.)
+                .text_size(crate::theme::pane_text(cx))
+                .truncate()
+                .child(label),
+        )
+        .child(edit)
+}
+
 const EDIT: &str = "Edit picture";
 
 /// Why the edit button is off.
@@ -399,6 +410,11 @@ impl Picture {
     pub(super) fn size(&self) -> Option<Size<f32>> {
         let picture = self.0.as_ref().ok()?;
         Some(picture.image.size(0).map(|side| side.0 as f32))
+    }
+
+    /// The pixels, unless they could not be read.
+    pub(super) fn still(&self) -> Option<Arc<RenderImage>> {
+        Some(self.0.as_ref().ok()?.image.clone())
     }
 
     /// The pixels to edit.
@@ -450,13 +466,12 @@ impl Picture {
             viewport,
             |views: &mut Views| &mut views.viewport,
             image.size(0).map(|side| side.0 as f32),
-            picture.label.clone(),
+            about(picture.label.clone(), edit, cx),
             div()
                 .absolute()
                 .size_full()
                 .child(shown)
                 .child(hand(&viewport.scroll)),
-            edit,
             cx,
         )
         .into_any_element()

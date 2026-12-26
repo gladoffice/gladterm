@@ -34,6 +34,7 @@ pub mod ssh;
 pub mod stitch;
 pub mod text;
 pub mod transcript;
+pub mod video;
 pub mod window;
 
 /// Why this system cannot run a command. Menus and the palette leave it out.

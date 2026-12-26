@@ -109,6 +109,7 @@
   "Cannot compress {}. {}": "無法壓縮{}。{}",
   "Cannot extract {}. {}": "無法解壓{}。{}",
   "Cannot play this sound.": "無法播放此聲音。",
+  "Cannot play this video.": "無法播放此影片。",
   "Cannot write to {}. Check the folder and its permissions. {}": "無法寫入{}。請檢查資料夾及其許可權。{}",
   "Change settings and end sessions": "更改設定並結束會話",
   "CHECK": "待檢查",

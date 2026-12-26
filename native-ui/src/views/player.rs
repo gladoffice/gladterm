@@ -1,35 +1,44 @@
-//! A small player for one sound file. Nothing runs before the user presses
-//! play, and only drawing keeps the clock going.
-use super::{Views, columns::show_duration, control::failed, display_path, inspection::Inspection};
+//! A small player for one sound file or video. Nothing runs before the user
+//! presses play, and only drawing keeps the clock going.
+use super::{
+    Views,
+    columns::show_duration,
+    control::failed,
+    display_path,
+    image::{self, Picture},
+    inspection::Inspection,
+};
 use crate::{
     i18n::{msg, tr},
     platform::process::CancelOnDrop,
-    sound::player::Sound,
+    sound::{clock::Clock, player::Sound},
     tabs::tip,
     theme::UiColors,
+    video::{Stage, Video},
 };
 use anyhow::Result;
 use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{
-    AnyElement, App, AsyncWindowContext, Bounds, Context, DispatchPhase, Entity, FontWeight,
-    KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Role, Task, WeakEntity, Window, accesskit::Action, accesskit::ActionData, canvas, div,
-    prelude::*, px, relative, rgb,
+    AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, Context, DevicePixels, DispatchPhase,
+    Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ObjectFit, Pixels, RenderImage, Role, Task, WeakEntity, Window,
+    accesskit::Action, accesskit::ActionData, canvas, div, prelude::*, px, relative, rgb,
 };
 use std::{
     cell::Cell,
     path::Path,
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 /// The arrow keys move this far.
 const STEP: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(250);
+/// Pictures that are not drawn for so long are out of sight.
+const UNSEEN: Duration = Duration::from_secs(1);
+/// The mouse moves this little during a click.
+const CLICK: Pixels = px(4.);
 
 /// Wait until something is heard, or fail like the player. A hidden view draws
 /// nothing, so this has to look at the position itself.
@@ -51,7 +60,7 @@ pub(crate) async fn started(
             return Ok(());
         }
         if Instant::now() > late {
-            let text = "The sound did not start in time. Check the sound system.";
+            let text = "It did not start in time. Check the file and the sound system.";
             return Err(Failure::new(Code::Timeout, text).into());
         }
         cx.background_executor()
@@ -63,10 +72,17 @@ pub(crate) async fn started(
 /// Where the user is in one file.
 #[derive(Default)]
 pub(super) struct Player {
-    /// In milliseconds. The sound moves it on while it plays.
-    position: Arc<AtomicU64>,
-    /// The sound ends with this task.
+    /// The sound moves it on while it plays.
+    clock: Arc<Clock>,
+    /// The sound and the pictures end with this task.
     playing: Option<Task<()>>,
+    /// Where a video stands, unless that is at its start.
+    picture: Option<Arc<RenderImage>>,
+    /// Looks for that picture.
+    search: Option<Task<()>>,
+    stage: Arc<Stage>,
+    /// When the pictures were last drawn, and how many came since then.
+    seen: Rc<Cell<Option<(Instant, u32)>>>,
     /// Draws the next position.
     tick: Option<Task<()>>,
     /// Where the user holds the slider.
@@ -85,16 +101,17 @@ impl Player {
         self.playing = None;
         self.tick = None;
         self.held = None;
+        self.search = None;
         // The task that just ended can still write to the old one.
         self.move_to(position);
     }
 
     fn position(&self) -> Duration {
-        Duration::from_millis(self.position.load(Ordering::Relaxed))
+        self.clock.now()
     }
 
     fn move_to(&mut self, to: Duration) {
-        self.position = Arc::new(AtomicU64::new(to.as_millis() as u64));
+        self.clock = Arc::new(Clock::new(to));
     }
 
     /// The time below the pointer.
@@ -105,15 +122,68 @@ impl Player {
     }
 }
 
+/// What the player can play.
+#[derive(Clone, Copy)]
+enum Track<'a> {
+    Sound(&'a Sound),
+    Video(&'a Video),
+}
+
+impl Track<'_> {
+    fn length(self) -> Option<Duration> {
+        match self {
+            Self::Sound(sound) => sound.facts.length,
+            Self::Video(video) => video.length,
+        }
+    }
+}
+
+/// Rounding would show a second before it was heard.
+fn clock_face(time: Duration) -> String {
+    show_duration(Duration::from_secs(time.as_secs()))
+}
+
 impl Views {
-    fn sound(&self) -> Option<&Sound> {
+    fn track(&self) -> Option<Track<'_>> {
         match self.page.as_ref()? {
             super::Load::Ready(page) => match page.inspection()? {
-                Inspection::Sound(sound) => Some(sound),
+                Inspection::Sound(sound) => Some(Track::Sound(sound)),
+                Inspection::Video(video, _) => Some(Track::Video(video)),
                 _ => None,
             },
             _ => None,
         }
+    }
+
+    /// Exchange the picture of a video. The old one leaves the graphics card.
+    fn show_picture(&mut self, picture: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
+        let old = std::mem::replace(&mut self.viewport.player.picture, picture);
+        if let Some(old) = old {
+            cx.drop_image(old, None);
+        }
+        cx.notify();
+    }
+
+    /// The next picture of a video that plays.
+    fn next_picture(&mut self, picture: Arc<RenderImage>, cx: &mut Context<Self>) {
+        let player = &mut self.viewport.player;
+        // This drawing also moves the slider.
+        player.tick = None;
+        let (since, count) = player.seen.get().unwrap_or((Instant::now(), 0));
+        player.seen.set(Some((since, count + 1)));
+        if count > 1 && since.elapsed() > UNSEEN {
+            player.stage.hide();
+            if matches!(self.track(), Some(Track::Video(video)) if !video.sound) {
+                self.viewport.player.pause();
+            }
+        }
+        self.show_picture(Some(picture), cx);
+    }
+
+    /// The document is gone.
+    pub(super) fn close_player(&mut self, cx: &mut Context<Self>) {
+        self.show_picture(None, cx);
+        self.viewport.player = Player::default();
     }
 
     /// Before each frame: end a sound whose file is gone from the Editor, and
@@ -122,7 +192,7 @@ impl Views {
         if self.viewport.player.playing.is_none() {
             return;
         }
-        if self.sound().is_none() {
+        if self.track().is_none() {
             self.viewport.player.pause();
         } else if self.show_preview && self.viewport.player.tick.is_none() {
             self.viewport.player.tick = Some(cx.spawn(async move |this, cx| {
@@ -149,10 +219,9 @@ impl Views {
     }
 
     fn start_sound(&mut self, cx: &mut Context<Self>) {
-        let length = self.sound().and_then(|sound| sound.facts.length);
+        let length = self.track().and_then(Track::length);
         let player = &mut self.viewport.player;
-        // The position has whole milliseconds.
-        if length.is_some_and(|end| player.position().as_millis() >= end.as_millis()) {
+        if length.is_some_and(|end| player.position() >= end) {
             player.move_to(Duration::ZERO);
         }
         self.play_sound(false, cx);
@@ -160,10 +229,10 @@ impl Views {
 
     /// The length can be unknown. Fails if this Editor shows no sound file.
     pub(crate) fn sound_length(&self) -> Result<Option<Duration>> {
-        let sound = self.sound().ok_or_else(|| {
-            failed("This Editor shows no sound file. Use editor show with a sound file first.")
+        let track = self.track().ok_or_else(|| {
+            failed("This Editor shows no sound or video. Use editor show with such a file first.")
         })?;
-        Ok(sound.facts.length)
+        Ok(track.length())
     }
 
     /// For `editor play`. Returns where the sound starts.
@@ -195,11 +264,11 @@ impl Views {
     }
 
     pub(super) fn describe_sound(&self, info: &mut DocumentInfo) {
-        let Some(sound) = self.sound() else { return };
+        let Some(track) = self.track() else { return };
         let player = &self.viewport.player;
         let playing = player.playing.is_some();
         info.sound = Some(if playing { "playing" } else { "paused" }.into());
-        let length = sound.facts.length;
+        let length = track.length();
         let at = player.position().min(length.unwrap_or(Duration::MAX));
         info.position = Some(at.as_secs_f64());
         info.length = length.map(|length| length.as_secs_f64());
@@ -217,20 +286,32 @@ impl Views {
         }
         cx.set_global(Playing(this));
         self.viewport.player.pause();
-        let Some(sound) = self.sound() else { return };
+        let Some(track) = self.track() else { return };
         let player = &self.viewport.player;
         let cancel = CancelOnDrop::default();
-        let (from, position) = (player.position(), player.position.clone());
-        let sound = sound.play(from, settle, position, cancel.flag(), cx);
+        let (from, clock) = (player.position(), player.clock.clone());
+        let (send, pictures) = async_channel::bounded(1);
+        let sound = match track {
+            Track::Sound(sound) => sound.play(from, settle, clock, cancel.flag(), cx),
+            Track::Video(video) => video.play(from, settle, clock, player.stage.clone(), send, cx),
+        };
+        player.seen.set(None);
         self.viewport.player.error = None;
         self.viewport.player.playing = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
+            // The pictures end with the video, and a sound has none.
+            while let Ok(picture) = pictures.recv().await {
+                let _ = this.update(cx, |views, cx| views.next_picture(picture, cx));
+            }
             let result = sound.await;
             let _ = this.update(cx, |views, cx| {
                 let player = &mut views.viewport.player;
                 player.pause();
                 match result {
-                    Ok(()) => player.move_to(Duration::ZERO),
+                    Ok(()) => {
+                        player.move_to(Duration::ZERO);
+                        views.show_picture(None, cx);
+                    }
                     Err(e) => player.error = Some(e.to_string()),
                 }
                 cx.notify();
@@ -240,22 +321,38 @@ impl Views {
     }
 
     fn seek_sound(&mut self, to: Duration, cx: &mut Context<Self>) {
-        let Some(sound) = self.sound() else { return };
-        let to = to.min(sound.facts.length.unwrap_or(Duration::MAX));
+        let Some(track) = self.track() else { return };
+        let to = to.min(track.length().unwrap_or(Duration::MAX));
         let playing = self.viewport.player.playing.is_some();
         self.viewport.player.pause();
         self.viewport.player.move_to(to);
         if playing {
             self.play_sound(true, cx);
+        } else {
+            self.find_picture(to, cx);
         }
         cx.notify();
     }
 
+    /// Show where a video that does not play stands.
+    fn find_picture(&mut self, at: Duration, cx: &mut Context<Self>) {
+        let Some(Track::Video(video)) = self.track() else {
+            return;
+        };
+        if at.is_zero() {
+            self.show_picture(None, cx);
+            return;
+        }
+        let picture = video.picture(at, &self.viewport.player.stage, cx);
+        self.viewport.player.search = Some(cx.spawn(async move |this, cx| {
+            if let Ok(Some(picture)) = picture.await {
+                let _ = this.update(cx, |views, cx| views.show_picture(Some(picture), cx));
+            }
+        }));
+    }
+
     fn step_sound(&mut self, back: bool, cx: &mut Context<Self>) {
-        if self
-            .sound()
-            .is_none_or(|sound| sound.facts.length.is_none())
-        {
+        if self.track().and_then(Track::length).is_none() {
             return;
         }
         let at = self.viewport.player.position();
@@ -282,32 +379,15 @@ impl Views {
         cx.stop_propagation();
     }
 
-    pub(super) fn player(&self, sound: &Sound, ui: UiColors, cx: &Context<Self>) -> AnyElement {
+    /// The button, the slider and the times.
+    fn controls(&self, length: Option<Duration>, ui: UiColors, cx: &Context<Self>) -> Div {
         let player = &self.viewport.player;
-        let facts = &sound.facts;
         let at = player.held.unwrap_or_else(|| player.position());
-        let at = at.min(facts.length.unwrap_or(Duration::MAX));
-        let title = facts.title.as_deref().map(|t| display_path(Path::new(t)));
-        let title = title.unwrap_or_else(|| super::document_name(self.file.as_deref()));
-        let artist = facts.artist.as_deref().map(|a| display_path(Path::new(a)));
-        let channels = match facts.channels {
-            1 => tr("Mono").to_owned(),
-            2 => tr("Stereo").to_owned(),
-            n => msg("{} channels", &[&n]),
-        };
-        // Rounding would show a second before it was heard.
-        let clock = |time: Duration| show_duration(Duration::from_secs(time.as_secs()));
-        let mut details = format!(
-            "{}  ·  {} kHz  ·  {channels}",
-            sound.format,
-            f64::from(facts.rate) / 1000.
-        );
-        let mut times = clock(at);
-        if let Some(length) = facts.length.map(clock) {
-            details.push_str("  ·  ");
-            details.push_str(&length);
+        let at = at.min(length.unwrap_or(Duration::MAX));
+        let mut times = clock_face(at);
+        if let Some(length) = length {
             times.push_str(" / ");
-            times.push_str(&length);
+            times.push_str(&clock_face(length));
         }
         let (label, icon) = if player.playing.is_some() {
             ("Pause", crate::icon!("pause", 18.))
@@ -330,14 +410,47 @@ impl Views {
             .child(icon)
             .on_click(cx.listener(|views, _, _, cx| views.toggle_sound(cx)));
         div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(button)
+            .child(self.slider(at, length, &times, ui, cx))
+            .child(div().flex_none().child(times))
+    }
+
+    /// The pane around a player, with its keys.
+    fn player_pane(cx: &Context<Self>) -> Div {
+        div()
             .size_full()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|views, _, w, cx| w.focus(&views.editor_focus, cx)),
             )
             .on_key_down(cx.listener(Self::player_key))
-            .p_4()
             .flex()
+    }
+
+    pub(super) fn player(&self, sound: &Sound, ui: UiColors, cx: &Context<Self>) -> AnyElement {
+        let facts = &sound.facts;
+        let title = facts.title.as_deref().map(|t| display_path(Path::new(t)));
+        let title = title.unwrap_or_else(|| super::document_name(self.file.as_deref()));
+        let artist = facts.artist.as_deref().map(|a| display_path(Path::new(a)));
+        let channels = match facts.channels {
+            1 => tr("Mono").to_owned(),
+            2 => tr("Stereo").to_owned(),
+            n => msg("{} channels", &[&n]),
+        };
+        let mut details = format!(
+            "{}  ·  {} kHz  ·  {channels}",
+            sound.format,
+            f64::from(facts.rate) / 1000.
+        );
+        if let Some(length) = facts.length {
+            details.push_str("  ·  ");
+            details.push_str(&clock_face(length));
+        }
+        Self::player_pane(cx)
+            .p_4()
             .items_center()
             .justify_center()
             .child(
@@ -356,17 +469,8 @@ impl Views {
                     )
                     .children(artist.map(|artist| div().truncate().child(artist)))
                     .child(div().text_color(rgb(ui.muted)).child(details))
-                    .child(
-                        div()
-                            .pt_2()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .child(button)
-                            .child(self.slider(at, facts.length, &times, ui, cx))
-                            .child(div().flex_none().child(times)),
-                    )
-                    .children(player.error.clone().map(|error| {
+                    .child(self.controls(facts.length, ui, cx).pt_2())
+                    .children(self.viewport.player.error.clone().map(|error| {
                         // The button stays under the mouse.
                         div()
                             .absolute()
@@ -380,6 +484,78 @@ impl Views {
                     })),
             )
             .into_any_element()
+    }
+
+    pub(super) fn video(
+        &self,
+        video: &Video,
+        first: &Picture,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let player = &self.viewport.player;
+        let details = format!("{}  ·  {} × {}", video.format, video.size.0, video.size.1);
+        let header = div().flex_none().px_3().pt_1().text_center();
+        let header = match &player.error {
+            // The button below stays under the mouse.
+            Some(error) => header
+                .whitespace_normal()
+                .text_color(rgb(ui.error))
+                .child(error.clone()),
+            None => header.truncate().child(details),
+        };
+        let picture = player.picture.clone().or_else(|| first.still());
+        let screen = div()
+            .id("video")
+            .absolute()
+            .size_full()
+            .children(picture.map(|picture| self.screen(video, picture)))
+            .child(image::hand(&self.viewport.scroll))
+            .on_click(cx.listener(|views, event: &ClickEvent, _, cx| {
+                let ClickEvent::Mouse(mouse) = event else {
+                    return;
+                };
+                // The hand moved an enlarged picture.
+                let moved = mouse.up.position - mouse.down.position;
+                if moved.x.abs().max(moved.y.abs()) < CLICK {
+                    views.toggle_sound(cx);
+                }
+            }));
+        Self::player_pane(cx)
+            .flex_col()
+            .child(header)
+            .child(image::frame(
+                &self.viewport,
+                |views: &mut Views| &mut views.viewport,
+                video.shown(),
+                self.controls(video.length, ui, cx).min_w(px(230.)),
+                screen,
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    /// Paints one picture and tells the player that somebody sees it.
+    fn screen(&self, video: &Video, picture: Arc<RenderImage>) -> impl IntoElement + use<> {
+        let (stage, seen) = (
+            self.viewport.player.stage.clone(),
+            self.viewport.player.seen.clone(),
+        );
+        let shape = video.shown().map(|side| DevicePixels(side as i32));
+        canvas(
+            move |bounds, w, _| {
+                let area = ObjectFit::Contain.get_bounds(bounds, shape);
+                let side = |side: Pixels| (f32::from(side) * w.scale_factor()).round() as u32;
+                stage.show((side(area.size.width), side(area.size.height)));
+                seen.set(Some((Instant::now(), 0)));
+                area
+            },
+            move |bounds, area, w, _| {
+                let _ = w.paint_image(bounds, area, Default::default(), picture, 0, false);
+            },
+        )
+        .absolute()
+        .size_full()
     }
 
     fn slider(
@@ -465,7 +641,7 @@ impl Views {
     }
 
     fn hold_sound(&mut self, x: Pixels, cx: &mut Context<Self>) {
-        let Some(length) = self.sound().and_then(|sound| sound.facts.length) else {
+        let Some(length) = self.track().and_then(Track::length) else {
             return;
         };
         let to = self.viewport.player.time_at(x, length);

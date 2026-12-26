@@ -472,6 +472,7 @@ impl Views {
                 self.viewport.scroll = Default::default();
                 self.viewport.page_field = None;
             } else {
+                self.close_player(cx);
                 self.viewport = Default::default();
             }
         }
@@ -654,9 +655,10 @@ impl Views {
             && let Some(preview) = page.inspection()
         {
             // The player gives the keyboard to its slider.
-            let sound = matches!(preview, inspection::Inspection::Sound(_));
+            use inspection::Inspection::{Sound, Video};
+            let player = matches!(preview, Sound(_) | Video(..));
             return pane
-                .when(!sound, |pane| pane.track_focus(&self.editor_focus))
+                .when(!player, |pane| pane.track_focus(&self.editor_focus))
                 .child(preview.render(self, ui, cx));
         }
         if let Some(preview) = &self.markdown {

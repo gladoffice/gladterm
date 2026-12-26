@@ -3080,9 +3080,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3133,9 +3133,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3189,9 +3189,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3312,9 +3312,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3360,9 +3360,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3414,9 +3414,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3467,9 +3467,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3522,9 +3522,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3533,12 +3533,12 @@ Permission: layout
 
 ```text
 Usage: gladterm editor play [PATH] [--at SECONDS] [--view N] [OPTIONS]
-Play a sound file. Any other sound in GladTerm's Editors pauses.
+Play a sound or video file. Any other one in GladTerm's Editors pauses.
 
-Continues where the sound was paused, and returns when it plays.
+Continues where it was paused, and returns when it plays.
 
 Arguments
-  PATH                     Open sound file. Without it, the one that the view shows.
+  PATH                     Open sound or video file. Without it, the one that the view shows.
   --at SECONDS             Play from this time.
   --view N                 Number of an Editor view.
 
@@ -3572,9 +3572,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3583,10 +3583,10 @@ Permission: layout
 
 ```text
 Usage: gladterm editor pause [PATH] [--view N] [OPTIONS]
-Pause the sound file of an Editor.
+Pause the sound or video file of an Editor.
 
 Arguments
-  PATH                     Open sound file. Without it, the one that the view shows.
+  PATH                     Open sound or video file. Without it, the one that the view shows.
   --view N                 Number of an Editor view.
 
 Options
@@ -3619,9 +3619,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3671,9 +3671,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3721,9 +3721,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3770,9 +3770,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3820,9 +3820,9 @@ Permission: input
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3870,9 +3870,9 @@ Permission: manage
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |
@@ -3937,9 +3937,9 @@ Permission: layout
 | `encoding` | Text encoding for the next save |
 | `page` | Page of a PDF |
 | `pages` | Number of pages of a PDF |
-| `sound` | playing or paused, for a sound file that its view shows |
-| `position` | Where the sound is, in seconds |
-| `length` | Length of the sound in seconds. None if the file does not say it |
+| `sound` | playing or paused, for a sound or video file that its view shows |
+| `position` | Where the sound or video is, in seconds |
+| `length` | Length of the sound or video in seconds. None if the file does not say it |
 | `page_start` | First byte of the loaded page of a large file |
 | `size` | Size of a large file in bytes |
 | `error` | Message, for example about a failed save |

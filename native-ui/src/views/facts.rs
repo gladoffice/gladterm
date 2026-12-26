@@ -8,7 +8,6 @@ use super::{
 use crate::platform::files;
 use gpui::{App, Context, Task};
 use jiff::civil::DateTime;
-use serde_json::Value;
 use std::{
     fs::File,
     io::{Read, Seek},
@@ -26,7 +25,7 @@ const MAX_TEXT: u64 = 4 * 1024 * 1024;
 pub(super) enum Group {
     /// The size of a picture and when a photo was taken.
     Picture,
-    /// The properties of a sound or a video, from ffprobe.
+    /// The properties of a sound or a video, from FFmpeg.
     Media,
     /// The properties of a PDF file, from pdfinfo.
     Document,
@@ -48,6 +47,8 @@ pub(super) struct Facts {
     pub(super) bitrate: Option<u64>,
     pub(super) frame_rate: Option<f64>,
     pub(super) aspect_ratio: Option<(u32, u32)>,
+    /// A video with a sound track, or a sound.
+    pub(super) sound: bool,
     pub(super) title: Option<String>,
     pub(super) artist: Option<String>,
     pub(super) album: Option<String>,
@@ -70,6 +71,14 @@ pub(super) enum Orientation {
 }
 
 impl Facts {
+    /// The size of a video on a screen with square pixels.
+    pub(super) fn shown_size(&self) -> Option<(u32, u32)> {
+        let (width, height) = (self.width?, self.height?);
+        let (a, b) = self.aspect_ratio.or_else(|| reduced(width, height))?;
+        let wide = (f64::from(height) * f64::from(a) / f64::from(b)).round();
+        Some((wide.clamp(1., 32_768.) as u32, height))
+    }
+
     /// One group of facts for a visible file. The view is drawn again when they
     /// are ready.
     pub(super) fn get<V: 'static>(
@@ -243,61 +252,119 @@ fn reduced(width: u32, height: u32) -> Option<(u32, u32)> {
     (width > 0 && height > 0).then(|| (width / a, height / a))
 }
 
-fn sound_or_video(json: &[u8]) -> Option<Facts> {
-    let probe: Value = serde_json::from_slice(json).ok()?;
-    let format = &probe["format"];
-    let streams = probe["streams"].as_array()?;
-    let stream = |kind| streams.iter().find(move |s| s["codec_type"] == kind);
-    // A cover is stored as a video stream.
-    let video = streams
-        .iter()
-        .find(|s| s["codec_type"] == "video" && s["disposition"]["attached_pic"] != 1);
+/// The parts of what FFmpeg says about its input that have tags.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    File,
     // Ogg keeps the tags in the stream.
-    let sources = [Some(format), stream("audio"), video];
-    let tag = |names: &[&str]| {
-        let tags = sources
-            .iter()
-            .flatten()
-            .filter_map(|s| s["tags"].as_object());
-        tags.flatten()
-            .find(|(key, _)| names.iter().any(|name| key.eq_ignore_ascii_case(name)))
-            .and_then(|(_, value)| line(value.as_str()?))
-    };
-    let number = |key: &str| format[key].as_str()?.parse::<f64>().ok();
-    let side = |key: &str| video?[key].as_u64()?.try_into().ok().filter(|n| *n > 0);
-    let (mut width, mut height) = (side("width"), side("height"));
-    let mut aspect_ratio = video
-        .and_then(|s| ratio(s["display_aspect_ratio"].as_str()?, ':'))
-        .or_else(|| reduced(width?, height?));
-    let turned = video
-        .and_then(|s| s["side_data_list"].as_array())
-        .and_then(|list| list.iter().find_map(|data| data["rotation"].as_f64()))
-        .is_some_and(|angle| (angle.abs() % 180.) == 90.);
-    if turned {
-        (width, height) = (height, width);
-        aspect_ratio = aspect_ratio.map(|(a, b)| (b, a));
+    Sound,
+    Video,
+    /// A cover, a chapter or subtitles.
+    Other,
+}
+
+/// `  Stream #0:0[0x1](und): Video: h264 (High), yuv420p, 320x180 [SAR 1:1 DAR
+/// 16:9], 25 fps`. Everything about a stream has a larger indent.
+pub(super) fn sound_or_video(report: &str) -> Option<Facts> {
+    let (_, report) = report.split_once("Input #0, ")?;
+    let mut facts = Facts::default();
+    let mut part = Part::File;
+    let mut tags: Vec<(Part, String, String)> = Vec::new();
+    let mut turned = false;
+    for text in report.lines().skip(1) {
+        let content = text.trim_start();
+        let indent = text.len() - content.len();
+        if indent == 2 {
+            if let Some(times) = content.strip_prefix("Duration: ") {
+                let mut fields = times.split(", ");
+                facts.duration = fields.next().and_then(clock_time);
+                facts.bitrate = fields
+                    .find_map(|field| field.strip_prefix("bitrate: ")?.strip_suffix(" kb/s"))
+                    .and_then(|rate| rate.parse::<u64>().ok()?.checked_mul(1000))
+                    .filter(|rate| *rate > 0);
+            } else if content.starts_with("Stream #") {
+                part = Part::Other;
+                if content.contains(": Audio: ") {
+                    facts.sound = true;
+                    part = Part::Sound;
+                } else if let Some((_, about)) = content.split_once(": Video: ")
+                    && !about.contains("(attached pic)")
+                    && facts.width.is_none()
+                {
+                    part = Part::Video;
+                    picture_facts(about, &mut facts);
+                }
+            } else if content != "Metadata:" {
+                part = Part::Other;
+            }
+        } else if indent == 0 {
+            // FFmpeg asks for an output.
+            break;
+        } else if let Some(angle) = content.strip_prefix("displaymatrix: rotation of ") {
+            let angle = angle.split(' ').next().and_then(|angle| angle.parse().ok());
+            let angle: f64 = angle.unwrap_or(0.);
+            turned |= part == Part::Video && (angle.abs() % 180. - 90.).abs() < 1.;
+        } else if let Some((name, value)) = content.split_once(": ") {
+            let name = name.trim_end();
+            if !name.is_empty() {
+                tags.push((part, name.to_ascii_lowercase(), value.into()));
+            } else if let Some((.., last)) = tags.last_mut() {
+                last.push(' ');
+                last.push_str(value);
+            }
+        }
     }
-    Some(Facts {
-        width,
-        height,
-        aspect_ratio,
-        duration: number("duration")
-            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-            .filter(|duration| !duration.is_zero()),
-        bitrate: number("bit_rate").map(|n| n as u64).filter(|n| *n > 0),
-        frame_rate: video
-            .and_then(|s| ratio(s["avg_frame_rate"].as_str()?, '/'))
-            .map(|(a, b)| f64::from(a) / f64::from(b)),
-        title: tag(&["title"]),
-        artist: tag(&["artist"]),
-        album: tag(&["album"]),
-        genre: tag(&["genre"]),
-        // Often "3/12".
-        track: tag(&["track", "tracknumber"])
-            .and_then(|track| track.split('/').next()?.trim().parse().ok()),
-        year: tag(&["date", "year"]).and_then(|date| date.get(..4)?.parse().ok()),
-        ..Facts::default()
-    })
+    if turned {
+        (facts.width, facts.height) = (facts.height, facts.width);
+        facts.aspect_ratio = facts.aspect_ratio.map(|(a, b)| (b, a));
+    }
+    tags.retain(|(part, ..)| *part != Part::Other);
+    tags.sort_by_key(|(part, ..)| *part);
+    let tag = |names: &[&str]| {
+        let mut tags = tags.iter();
+        tags.find(|(_, name, _)| names.contains(&name.as_str()))
+            .and_then(|(.., value)| line(value))
+    };
+    facts.title = tag(&["title"]);
+    facts.artist = tag(&["artist"]);
+    facts.album = tag(&["album"]);
+    facts.genre = tag(&["genre"]);
+    // Often "3/12".
+    facts.track = tag(&["track", "tracknumber"])
+        .and_then(|track| track.split('/').next()?.trim().parse().ok());
+    facts.year = tag(&["date", "year"]).and_then(|date| date.get(..4)?.parse().ok());
+    Some(facts)
+}
+
+/// `00:01:02.50`, or `N/A` if the file does not say it.
+fn clock_time(text: &str) -> Option<Duration> {
+    let mut parts = text.split(':');
+    let mut seconds = parts.next()?.parse::<u32>().map(f64::from).ok()? * 3600.;
+    seconds += f64::from(parts.next()?.parse::<u32>().ok()?) * 60.;
+    seconds += parts.next()?.parse::<f64>().ok()?;
+    let duration = Duration::try_from_secs_f64(seconds).ok()?;
+    (!duration.is_zero()).then_some(duration)
+}
+
+fn picture_facts(about: &str, facts: &mut Facts) {
+    for field in about.split(", ") {
+        let size = field.split(' ').next().unwrap_or_default();
+        if facts.width.is_none()
+            && let Some((width, height)) = ratio(size, 'x')
+        {
+            (facts.width, facts.height) = (Some(width), Some(height));
+            facts.aspect_ratio = reduced(width, height);
+        }
+        if let Some(rate) = field.strip_suffix(" fps") {
+            facts.frame_rate = rate.parse().ok().filter(|rate| *rate > 0.);
+        }
+        // The file can correct what the stream says, and comes last.
+        if let Some((_, shape)) = field.split_once("DAR ")
+            && let Some(shape) = ratio(shape.trim_end_matches(']'), ':')
+        {
+            facts.aspect_ratio = Some(shape);
+        }
+    }
 }
 
 fn document(info: &[u8]) -> Facts {
@@ -401,7 +468,7 @@ trailer <</Root 1 0 R/Info 4 0 R/Size 5>>
 
     #[test]
     fn a_song_and_a_video_have_their_tags_and_streams() {
-        if !installed("ffmpeg") || !installed("ffprobe") {
+        if !installed("ffmpeg") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -464,20 +531,61 @@ trailer <</Root 1 0 R/Info 4 0 R/Size 5>>
     #[test]
     fn a_turned_video_with_a_cover_reports_the_visible_size() {
         let facts = sound_or_video(
-            br#"{"streams": [
-                {"codec_type": "video", "width": 9, "height": 9, "avg_frame_rate": "0/0",
-                 "disposition": {"attached_pic": 1}},
-                {"codec_type": "video", "width": 1920, "height": 1080,
-                 "avg_frame_rate": "30000/1001", "disposition": {"attached_pic": 0},
-                 "side_data_list": [{"rotation": -90}]}],
-              "format": {"duration": "N/A", "tags": {"title": "two\nlines"}}}"#,
+            "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'fd:':
+  Metadata:
+    title           : two
+                    : lines
+  Duration: N/A, start: 0.000000, bitrate: N/A
+  Chapters:
+    Chapter #0:0: start 0.000000, end 1.000000
+      Metadata:
+        artist          : Nobody
+  Stream #0:0[0x3]: Video: mjpeg, yuvj420p, 9x9, 90k tbr, 90k tbn (attached pic)
+    Metadata:
+      genre           : Cover
+  Stream #0:1[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 1920x1080 [SAR 1:1 DAR 16:9], 9 kb/s, 29.97 fps, 30 tbr, 15360 tbn (default)
+    Side data:
+      displaymatrix: rotation of -90.00 degrees
+  Stream #0:2[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 2 kb/s
+    Metadata:
+      ALBUM           : Sky: blue
+At least one output file must be specified
+",
         )
         .unwrap();
         assert_eq!((facts.width, facts.height), (Some(1080), Some(1920)));
         assert_eq!(facts.aspect_ratio, Some((9, 16)));
-        assert_eq!(facts.frame_rate.unwrap().round(), 30.);
-        assert_eq!(facts.duration, None);
+        assert_eq!(facts.shown_size(), Some((1080, 1920)));
+        assert_eq!(facts.frame_rate, Some(29.97));
+        assert_eq!((facts.duration, facts.bitrate), (None, None));
         assert_eq!(facts.title.as_deref(), Some("two lines"));
+        assert_eq!(facts.album.as_deref(), Some("Sky: blue"));
+        assert_eq!((facts.artist, facts.genre), (None, None));
+        assert!(facts.sound);
+        assert_eq!(sound_or_video("fd:: Invalid data found"), None);
+    }
+
+    #[test]
+    fn strange_numbers_of_a_video_are_unknown_or_limited() {
+        let video = |stream: &str, times: &str| {
+            let report = format!(
+                "Input #0, avi, from 'fd:':\n  Duration: {times}\n  Stream #0:0: Video: {stream}\n"
+            );
+            sound_or_video(&report).unwrap()
+        };
+        let facts = video(
+            "mpeg4, yuv420p, 720x576 [SAR 16:15 DAR 4:3], SAR 64:45 DAR 16:9, 25 fps",
+            "100:00:02.50, start: 0.000000, bitrate: 10 kb/s",
+        );
+        assert_eq!(facts.shown_size(), Some((1024, 576)));
+        assert_eq!(facts.duration, Some(Duration::from_millis(360_002_500)));
+        assert_eq!(facts.bitrate, Some(10_000));
+        assert!(!facts.sound);
+        let facts = video("mpeg4, none, 0x0, 1k fps", "00:00:00.00, bitrate: 0 kb/s");
+        assert_eq!(facts, Facts::default());
+        let facts = video("h264, 64x4096 [SAR 9999:1 DAR 9999:64]", "-9:00:00.00");
+        assert_eq!(facts.shown_size(), Some((32_768, 4096)));
+        assert_eq!(facts.duration, None);
     }
 
     #[test]

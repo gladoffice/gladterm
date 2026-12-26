@@ -61,6 +61,25 @@ pub(super) fn start(
     }
 }
 
+/// The start of what a program says about the file, also if it then fails.
+pub fn report(
+    file: &File,
+    program: impl AsRef<OsStr>,
+    args: &[&str],
+    max_bytes: usize,
+) -> io::Result<Vec<u8>> {
+    let mut report = Vec::new();
+    let limits = (0, max_bytes as u64);
+    output(
+        on_file(file, program, args)?,
+        None,
+        limits,
+        &mut Vec::new(),
+        &mut report,
+    )?;
+    Ok(report)
+}
+
 fn write(
     file: &File,
     program: impl AsRef<OsStr>,
@@ -68,7 +87,8 @@ fn write(
     max_bytes: usize,
     out: &mut Vec<u8>,
 ) -> io::Result<()> {
-    output(on_file(file, program, args)?, None, max_bytes, out)
+    let cmd = on_file(file, program, args)?;
+    succeeded(output(cmd, None, (max_bytes, 4096), out, &mut Vec::new())?)
 }
 
 /// Run a tool with the output of a first one, which gets the file.
@@ -84,12 +104,13 @@ pub(super) fn run_piped(
     let mut cmd = command(second.0);
     cmd.args(second.1).stdin(before.stdout.take().unwrap());
     let mut out = Vec::new();
-    let result = output(cmd, Some(before.id()), max_bytes, &mut out);
-    if result.is_err() {
+    let limits = (max_bytes, 4096);
+    let result = output(cmd, Some(before.id()), limits, &mut out, &mut Vec::new());
+    if !result.as_ref().is_ok_and(ExitStatus::success) {
         let _ = before.kill();
     }
     let status = before.wait()?;
-    result?;
+    succeeded(result?)?;
     succeeded(status)?;
     Ok(out)
 }
@@ -119,18 +140,17 @@ fn spawn(cmd: &mut Command) -> io::Result<Child> {
 }
 
 /// Read what a helper prints. Its input is set, maybe to the output of the
-/// process `before`.
+/// process `before`. The limits are for the output and for the messages.
 fn output(
     mut cmd: Command,
     before: Option<u32>,
-    max_bytes: usize,
+    limits: (usize, u64),
     out: &mut Vec<u8>,
-) -> io::Result<()> {
+    messages: &mut Vec<u8>,
+) -> io::Result<ExitStatus> {
     cmd.current_dir("/").stderr(Stdio::piped());
     let mut child = spawn(&mut cmd)?;
-    let errors = &mut Vec::new();
-    let status = process::output_within(&mut child, before, out, errors, max_bytes, MEMORY)?;
-    succeeded(status)
+    process::output_within(&mut child, before, out, messages, limits, MEMORY)
 }
 
 fn succeeded(status: ExitStatus) -> io::Result<()> {

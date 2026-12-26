@@ -1,6 +1,6 @@
 //! Edit a picture in place. Drawn objects stay objects until the file is saved.
 use super::{
-    EDIT, Viewport,
+    EDIT, Viewport, about,
     drawing::{
         Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, pixels,
         pull,
@@ -1487,7 +1487,7 @@ impl Render for ImageEditor {
             &self.viewport,
             |editor: &mut Self| &mut editor.viewport,
             size.map(|side| side as f32),
-            format!("{} × {}", size.width, size.height),
+            about(format!("{} × {}", size.width, size.height), leave, cx),
             div()
                 .absolute()
                 .size_full()
@@ -1495,7 +1495,6 @@ impl Render for ImageEditor {
                 .children(
                     (self.tool == Tool::Hand && !cropping).then(|| hand(&self.viewport.scroll)),
                 ),
-            leave,
             cx,
         );
         div()

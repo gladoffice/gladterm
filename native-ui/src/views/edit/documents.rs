@@ -579,7 +579,7 @@ impl Views {
         if self.documents.preview == self.file {
             self.documents.preview = None;
         }
-        self.viewport.player = Default::default();
+        self.close_player(cx);
         // The next tab needs a preview with its own folder and focus.
         self.close_markdown(cx);
         self.page = None;

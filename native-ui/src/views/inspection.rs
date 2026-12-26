@@ -6,6 +6,7 @@ use crate::platform::archive::Kind;
 use crate::{
     chat_view::{Draft, TextEdit},
     sound::player::Sound,
+    video::Video,
 };
 use std::fs::File;
 
@@ -21,6 +22,8 @@ pub(crate) enum Inspection {
     /// The names, or why they are missing.
     Archive(Result<Vec<String>, String>),
     Sound(Sound),
+    /// With its first picture.
+    Video(Video, Picture),
     Description(String),
 }
 
@@ -28,7 +31,20 @@ pub(super) fn mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"ttcf\0") {
         return Some("application/font-sfnt");
     }
+    if transport_stream(bytes) {
+        return Some("video/mp2t");
+    }
     infer::get(bytes).map(|t| t.mime_type())
+}
+
+/// Digital television and camcorders. Each packet starts with the same letter,
+/// after four other bytes in an M2TS file.
+fn transport_stream(bytes: &[u8]) -> bool {
+    // A text has no zeros.
+    bytes.contains(&0)
+        && [(0, 188), (4, 192)].iter().any(|(start, packet)| {
+            (0..5).all(|number| bytes.get(start + number * packet) == Some(&b'G'))
+        })
 }
 
 impl Inspection {
@@ -36,7 +52,9 @@ impl Inspection {
         let Some(mime) = mime else {
             return Self::Description(tr("Unknown file type").to_owned());
         };
-        let result = if media::supports(mime) {
+        let result = if let Some(video) = media::video(file, mime) {
+            video.map(|(video, first)| Self::Video(video, first))
+        } else if media::supports(mime) {
             media::render(file, mime, page).map(|(image, total)| Self::Media {
                 image,
                 page,
@@ -59,6 +77,7 @@ impl Inspection {
             Self::Image(_) => Some(("Image", crate::icon!("image", 16.))),
             Self::Media { .. } | Self::Archive(_) => Some(("Preview", crate::icon!("eye", 16.))),
             Self::Sound(_) => Some(("Player", crate::icon!("audio-lines", 16.))),
+            Self::Video(..) => Some(("Player", crate::icon!("play", 16.))),
             Self::Description(_) => None,
         }
     }
@@ -68,6 +87,7 @@ impl Inspection {
         match self {
             Self::Image(picture) => picture.render(viewport, true, ui, cx),
             Self::Sound(sound) => views.player(sound, ui, cx),
+            Self::Video(video, first) => views.video(video, first, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
             Self::Archive(list) => div()
                 .flex_1()
@@ -242,4 +262,17 @@ fn page_number(
             }),
         )
         .into_any_element()
+}
+
+#[test]
+fn a_transport_stream_is_a_video_but_a_text_is_not() {
+    for (start, packet) in [(0, 188), (4, 192)] {
+        let mut bytes = vec![0; 8192];
+        for at in (start..bytes.len()).step_by(packet) {
+            bytes[at] = b'G';
+        }
+        assert_eq!(mime(&bytes), Some("video/mp2t"));
+        assert_eq!(mime(&bytes[..500]), None);
+    }
+    assert_eq!(mime(&[b'G'; 8192]), None);
 }

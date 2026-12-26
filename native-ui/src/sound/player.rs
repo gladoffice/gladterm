@@ -1,5 +1,8 @@
 //! Plays a sound file for the Editor. Only what is heard next is decoded.
-use super::decode::{Decoder, Facts};
+use super::{
+    clock::Clock,
+    decode::{Decoder, Facts},
+};
 use crate::{
     i18n::tr,
     platform::{
@@ -15,10 +18,7 @@ use std::{
     fs::File,
     io::{ErrorKind, Read, Result as IoResult, Seek, SeekFrom},
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
+    sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
 use symphonia::core::io::MediaSource;
@@ -26,7 +26,7 @@ use symphonia::core::io::MediaSource;
 /// The tags of a strange file must not take forever. They can hold pictures.
 const TAGS: u64 = 64 << 20;
 /// An arrow key that repeats must not start a player each time.
-const SETTLE: Duration = Duration::from_millis(120);
+pub const SETTLE: Duration = Duration::from_millis(120);
 
 #[derive(Debug)]
 pub struct Sound {
@@ -103,14 +103,14 @@ impl Sound {
         })
     }
 
-    /// Play from this time to the end. The position follows what is heard, in
-    /// milliseconds. The sound stops when the task is dropped. A search in a
-    /// large file also needs the flag to stop.
+    /// Play from this time to the end. The clock follows what is heard. The sound
+    /// stops when the task is dropped. A search in a large file also needs the
+    /// flag to stop.
     pub fn play(
         &self,
         from: Duration,
         settle: bool,
-        position: Arc<AtomicU64>,
+        clock: Arc<Clock>,
         canceled: Arc<AtomicBool>,
         cx: &App,
     ) -> Task<Result<()>> {
@@ -119,7 +119,7 @@ impl Sound {
             if settle {
                 async_io::Timer::after(SETTLE).await;
             }
-            play(&file?, from, &position, &canceled).await
+            play(&file?, from, &clock, &canceled).await
         })
     }
 }
@@ -142,7 +142,7 @@ fn ready(samples: usize, piece: usize, ended: bool) -> usize {
 async fn play(
     file: &File,
     from: Duration,
-    position: &AtomicU64,
+    clock: &Clock,
     canceled: &Arc<AtomicBool>,
 ) -> Result<()> {
     let mut decoder =
@@ -183,10 +183,7 @@ async fn play(
             written += (part.len() / channels) as u64;
             let heard = written.saturating_sub(output.waiting());
             let heard = Duration::from_secs_f64(heard as f64 / rate as f64);
-            position.store(
-                (start.unwrap_or(from) + heard).as_millis() as u64,
-                Ordering::Relaxed,
-            );
+            clock.hear(start.unwrap_or(from) + heard);
         }
         next.drain(..ready);
     }

@@ -690,6 +690,7 @@ impl Views {
         let size = match &self.page {
             Some(Load::Ready(page)) if self.show_preview => match page.inspection() {
                 Some(Inspection::Image(image) | Inspection::Media { image, .. }) => image.size(),
+                Some(Inspection::Video(video, _)) => Some(video.shown()),
                 _ => None,
             },
             _ => None,

@@ -43,11 +43,11 @@ record! {
         pub page: Option<usize>,
         /// Number of pages of a PDF
         pub pages: Option<usize>,
-        /// playing or paused, for a sound file that its view shows
+        /// playing or paused, for a sound or video file that its view shows
         pub sound: Option<String>,
-        /// Where the sound is, in seconds
+        /// Where the sound or video is, in seconds
         pub position: Option<f64>,
-        /// Length of the sound in seconds. None if the file does not say it
+        /// Length of the sound or video in seconds. None if the file does not say it
         pub length: Option<f64>,
         /// First byte of the loaded page of a large file
         pub page_start: Option<u64>,
@@ -333,20 +333,20 @@ commands! {
             /// Number of an Editor view.
             view: Option<u64> = "--view N",
         }
-        /// Play a sound file. Any other sound in GladTerm's Editors pauses.
+        /// Play a sound or video file. Any other one in GladTerm's Editors pauses.
         ///
-        /// Continues where the sound was paused, and returns when it plays.
+        /// Continues where it was paused, and returns when it plays.
         Play "play" Layout on Window -> DocumentInfo, covers [] {
-            /// Open sound file. Without it, the one that the view shows.
+            /// Open sound or video file. Without it, the one that the view shows.
             file: Option<FilePath> = "PATH",
             /// Play from this time.
             at: Option<f64> = "--at SECONDS",
             /// Number of an Editor view.
             view: Option<u64> = "--view N",
         }
-        /// Pause the sound file of an Editor.
+        /// Pause the sound or video file of an Editor.
         Pause "pause" Layout on Window -> DocumentInfo, covers [] {
-            /// Open sound file. Without it, the one that the view shows.
+            /// Open sound or video file. Without it, the one that the view shows.
             file: Option<FilePath> = "PATH",
             /// Number of an Editor view.
             view: Option<u64> = "--view N",

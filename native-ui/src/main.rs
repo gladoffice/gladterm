@@ -47,6 +47,7 @@ mod tabs;
 mod terminal;
 mod theme;
 mod update;
+mod video;
 mod views;
 mod wire;
 mod worker;

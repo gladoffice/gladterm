@@ -22,7 +22,9 @@ use std::{
 
 #[cfg(windows)]
 pub(super) use system::in_background;
-pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
+pub(super) use system::{
+    Processes, arguments, exceeds_memory, kill_with_parent, limit_memory, started_at,
+};
 #[cfg(windows)]
 pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
 #[cfg(target_os = "linux")]
@@ -144,8 +146,12 @@ async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> 
 
 // A helper's first error lines explain a failure. Drain the rest, since a
 // chatty but successful helper must neither block nor fail.
-async fn read_errors(mut pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>) -> io::Result<()> {
-    (&mut pipe).take(4096).read_to_end(out).await?;
+async fn read_errors(
+    mut pipe: impl AsyncRead + Unpin,
+    out: &mut Vec<u8>,
+    limit: u64,
+) -> io::Result<()> {
+    (&mut pipe).take(limit).read_to_end(out).await?;
     copy(pipe, sink()).await?;
     Ok(())
 }
@@ -206,7 +212,7 @@ pub fn output(
     err: &mut Vec<u8>,
     limit: usize,
 ) -> io::Result<process::ExitStatus> {
-    output_within(child, None, out, err, limit, u64::MAX)
+    output_within(child, None, out, err, (limit, 4096), u64::MAX)
 }
 
 /// The memory limit also counts for a process `before` this one in a pipe.
@@ -215,7 +221,7 @@ pub(super) fn output_within(
     before: Option<u32>,
     out: &mut Vec<u8>,
     err: &mut Vec<u8>,
-    limit: usize,
+    (limit, errors): (usize, u64),
     memory: u64,
 ) -> io::Result<process::ExitStatus> {
     let pids = before.into_iter().chain([child.id()]);
@@ -225,7 +231,7 @@ pub(super) fn output_within(
         async {
             future::try_zip(
                 read(pipe(child.stdout.take().unwrap())?, out, limit),
-                read_errors(pipe(child.stderr.take().unwrap())?, err),
+                read_errors(pipe(child.stderr.take().unwrap())?, err, errors),
             )
             .await?;
             loop {
@@ -246,7 +252,7 @@ pub(super) fn output_within(
                 {
                     return Err(io::Error::from(io::ErrorKind::Interrupted));
                 }
-                if pids.clone().any(|pid| system::exceeds_memory(pid, memory)) {
+                if pids.clone().any(|pid| exceeds_memory(pid, memory)) {
                     return Err(io::ErrorKind::OutOfMemory.into());
                 }
                 Timer::after(Duration::from_millis(50)).await;

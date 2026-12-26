@@ -1,14 +1,25 @@
 //! Static previews rendered from the file opened by the project browser.
-use super::image::{self, Picture, from_bytes};
+use super::{
+    facts,
+    image::{self, Picture, from_bytes},
+};
 use crate::{
     i18n::{msg, tr},
-    platform::preview,
+    platform::{preview, video::programs},
+    video::{self, Video},
 };
 use ::image::RgbaImage;
-use std::{fs::File, io::ErrorKind, path::Path};
+use std::{
+    fs::File,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 const INPUT: &str = preview::STDIN;
 const MAX_PNG: usize = 16 * 1024 * 1024;
+/// Three bytes for each pixel of the largest frame, and a header.
+const MAX_FRAME: usize = 3 * SIDE as usize * SIDE as usize + 4096;
+const FFMPEG: &str = "FFmpeg";
 /// The longest side of a page or frame in the Editor.
 const SIDE: u32 = 1536;
 const SAMPLE: &[&str] = &[
@@ -45,9 +56,8 @@ pub(super) fn kind(path: &Path) -> Option<Kind> {
         "svg" => Kind::Drawing,
         "pdf" => Kind::Pdf,
         "ttf" | "ttc" | "otf" | "woff" | "woff2" => Kind::Font,
-        "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpg" | "mpeg" | "vob" | "flv" => {
-            Kind::Video
-        }
+        "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpg" | "mpeg" | "vob" | "flv"
+        | "m2ts" => Kind::Video,
         "mp3" | "flac" | "ogg" | "oga" | "opus" | "m4a" | "m4b" | "aac" | "wav" | "aif"
         | "aiff" => Kind::Audio,
         _ => return None,
@@ -57,19 +67,23 @@ pub(super) fn kind(path: &Path) -> Option<Kind> {
 enum Format {
     Pdf,
     Font,
-    Video(&'static str),
+    /// The name for people, and FFmpeg's demuxers.
+    Video(&'static str, &'static str),
 }
 
 fn format(mime: &str) -> Option<Format> {
     Some(match mime {
         "application/pdf" => Format::Pdf,
         "application/font-sfnt" | "application/font-woff" => Format::Font,
-        "video/mp4" | "video/x-m4v" | "video/quicktime" => Format::Video("mov"),
-        "video/webm" | "video/x-matroska" => Format::Video("matroska"),
-        "video/x-msvideo" => Format::Video("avi"),
-        "video/x-ms-wmv" => Format::Video("asf"),
-        "video/mpeg" => Format::Video("mpeg,mpegvideo"),
-        "video/x-flv" => Format::Video("flv"),
+        "video/mp4" | "video/x-m4v" => Format::Video("MP4", "mov"),
+        "video/quicktime" => Format::Video("MOV", "mov"),
+        "video/webm" => Format::Video("WebM", "matroska"),
+        "video/x-matroska" => Format::Video("MKV", "matroska"),
+        "video/x-msvideo" => Format::Video("AVI", "avi"),
+        "video/x-ms-wmv" => Format::Video("WMV", "asf"),
+        "video/mpeg" => Format::Video("MPEG", "mpeg,mpegvideo"),
+        "video/mp2t" => Format::Video("MPEG-TS", "mpegts"),
+        "video/x-flv" => Format::Video("FLV", "flv"),
         _ => return None,
     })
 }
@@ -111,15 +125,21 @@ impl Error {
     }
 }
 
-fn run(file: &File, program: &str, args: &[&str], limit: usize) -> Result<Vec<u8>, Error> {
-    let output = preview::run(file, program, args, limit).map_err(|error| match error.kind() {
-        ErrorKind::NotFound => Error::Missing(match program {
-            "magick" => "ImageMagick",
-            "pdfinfo" | "pdftoppm" => "Poppler",
-            _ => "FFmpeg",
-        }),
+fn stopped(kind: ErrorKind, package: &'static str) -> Error {
+    match kind {
+        ErrorKind::NotFound => Error::Missing(package),
         ErrorKind::InvalidData | ErrorKind::FileTooLarge => Error::Failed,
         _ => Error::Stopped,
+    }
+}
+
+fn run(file: &File, program: &str, args: &[&str], limit: usize) -> Result<Vec<u8>, Error> {
+    let output = preview::run(file, program, args, limit).map_err(|error| {
+        let package = match program {
+            "magick" => "ImageMagick",
+            _ => "Poppler",
+        };
+        stopped(error.kind(), package)
     })?;
     if output.is_empty() {
         return Err(Error::Failed);
@@ -140,7 +160,7 @@ pub(super) fn render(file: &File, mime: &str, page: usize) -> Result<(Picture, u
                 (pdf(file, page, SIDE)?, pages)
             }
             Format::Font => (font(file, SAMPLE)?, 1),
-            Format::Video(demuxers) => (first_frame(file, demuxers, SIDE)?, 1),
+            Format::Video(..) => return Err(Error::Failed),
         })
     };
     let (png, pages) = render().map_err(|error: Error| error.message())?;
@@ -152,7 +172,7 @@ pub(super) fn thumbnail(file: &File, mime: &str, side: u32) -> Result<RgbaImage,
     let png = match format(mime).ok_or(Error::Failed)? {
         Format::Pdf => pdf(file, 1, side)?,
         Format::Font => font(file, &["-pointsize", "200", "label:Aa"])?,
-        Format::Video(demuxers) => first_frame(file, demuxers, side)?,
+        Format::Video(_, demuxers) => first_frame(file, demuxers, side)?.1,
     };
     image::small(&png, side).map_err(|_| Error::Failed)
 }
@@ -162,36 +182,63 @@ pub(super) fn document(file: &File) -> Result<Vec<u8>, Error> {
     run(file, "pdfinfo", &[INPUT], 256 * 1024)
 }
 
-/// The properties of a sound or a video as JSON.
-pub(super) fn probe(file: &File, mime: &str) -> Result<Vec<u8>, Error> {
+/// Try each FFmpeg until one can read the file.
+fn ffmpeg<T>(attempt: impl Fn(&Path) -> Result<T, Error>) -> Result<(PathBuf, T), Error> {
+    let mut last = Error::Missing(FFMPEG);
+    for program in programs() {
+        match attempt(&program) {
+            Ok(result) => return Ok((program, result)),
+            Err(Error::Stopped) => return Err(Error::Stopped),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// What FFmpeg tells about a sound or a video before it asks what to do with it.
+pub(super) fn probe(file: &File, mime: &str) -> Result<String, Error> {
     let demuxers = match format(mime) {
-        Some(Format::Video(demuxers)) => demuxers,
+        Some(Format::Video(_, demuxers)) => demuxers,
         _ => audio(mime).ok_or(Error::Failed)?,
     };
-    // The restrictions of first_frame apply here as well.
-    run(
-        file,
-        "ffprobe",
-        &[
-            "-loglevel",
-            "error",
-            "-threads",
-            "1",
-            "-protocol_whitelist",
-            "fd",
-            "-format_whitelist",
+    let mut args = vec!["-nostdin", "-hide_banner", "-threads", "1"];
+    args.extend(video::input(demuxers));
+    let (_, report) = ffmpeg(|program| {
+        let report = preview::report(file, program, &args, 1024 * 1024);
+        let report = report.map_err(|error| stopped(error.kind(), FFMPEG))?;
+        let report = String::from_utf8_lossy(&report).into_owned();
+        report
+            .contains("Input #0")
+            .then_some(report)
+            .ok_or(Error::Failed)
+    })?;
+    Ok(report)
+}
+
+/// A video with its first picture, or nothing for other files.
+pub(super) fn video(file: &File, mime: &str) -> Option<Result<(Video, Picture), String>> {
+    let Format::Video(format, demuxers) = format(mime)? else {
+        return None;
+    };
+    let open = || {
+        let (program, frame) = first_frame(file, demuxers, SIDE)?;
+        let picture = from_bytes(&frame);
+        let first = picture.size().ok_or(Error::Failed)?;
+        let first = (first.width as u32, first.height as u32);
+        let facts = facts::sound_or_video(&probe(file, mime)?).unwrap_or_default();
+        let video = Video {
+            file: file.try_clone().map_err(|_| Error::Stopped)?,
+            program,
             demuxers,
-            "-show_entries",
-            "format=duration,bit_rate:format_tags:\
-             stream=codec_type,width,height,avg_frame_rate,display_aspect_ratio:\
-             stream_tags:stream_disposition=attached_pic:stream_side_data=rotation",
-            "-of",
-            "json",
-            "-i",
-            "fd:",
-        ],
-        1024 * 1024,
-    )
+            format,
+            size: facts.shown_size().unwrap_or(first),
+            rate: facts.frame_rate,
+            length: facts.duration,
+            sound: facts.sound,
+        };
+        Ok((video, picture))
+    };
+    Some(open().map_err(|error: Error| error.message()))
 }
 
 fn pdf(file: &File, page: usize, side: u32) -> Result<Vec<u8>, Error> {
@@ -211,44 +258,25 @@ fn pdf(file: &File, page: usize, side: u32) -> Result<Vec<u8>, Error> {
     )
 }
 
-fn first_frame(file: &File, demuxers: &str, side: u32) -> Result<Vec<u8>, Error> {
+/// With the FFmpeg that could read it.
+fn first_frame(file: &File, demuxers: &str, side: u32) -> Result<(PathBuf, Vec<u8>), Error> {
+    // The pixels of some videos are not square.
+    let fit = format!(r"min(1\,min({side}/(iw*sar)\,{side}/ih))");
     let scale =
-        format!(r"scale=min({side}\,iw):min({side}\,ih):force_original_aspect_ratio=decrease");
-    // Restrict both the container and the input protocol. A playlist must
-    // never open another file or a network URL.
-    run(
-        file,
-        "ffmpeg",
-        &[
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-threads",
-            "1",
-            "-filter_threads",
-            "1",
-            "-protocol_whitelist",
-            "fd",
-            "-format_whitelist",
-            demuxers,
-            "-i",
-            "fd:",
-            "-map",
-            "0:V:0",
-            "-frames:v",
-            "1",
-            "-vf",
-            &scale,
-            "-threads",
-            "1",
-            "-c:v",
-            "png",
-            "-f",
-            "image2pipe",
-            "pipe:1",
-        ],
-        MAX_PNG,
-    )
+        format!(r"scale=max(1\,trunc(iw*sar*{fit})):max(1\,trunc(ih*{fit})):flags=bilinear");
+    let mut args = vec!["-nostdin", "-loglevel", "error", "-threads", "1"];
+    args.extend(["-filter_threads", "1"]);
+    args.extend(video::input(demuxers));
+    args.extend(["-map", "0:V:0", "-frames:v", "1", "-vf", &scale]);
+    args.extend(["-c:v", "bmp", "-f", "rawvideo", "pipe:1"]);
+    ffmpeg(|program| {
+        let frame = preview::run(file, program, &args, MAX_FRAME);
+        let frame = frame.map_err(|error| stopped(error.kind(), FFMPEG))?;
+        if frame.is_empty() {
+            return Err(Error::Failed);
+        }
+        Ok(frame)
+    })
 }
 
 fn font(file: &File, sample: &[&str]) -> Result<Vec<u8>, Error> {
@@ -306,11 +334,11 @@ mod tests {
         }
         assert!(status.unwrap().success());
         let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
-        let Some(Format::Video(demuxers)) = format(mime) else {
+        let Some(Format::Video(_, demuxers)) = format(mime) else {
             panic!("Unexpected video type {mime}");
         };
-        let png = first_frame(&File::open(&path).unwrap(), demuxers, SIDE).unwrap();
-        let pixels = ::image::load_from_memory(&png).unwrap().to_rgb8();
+        let (_, frame) = first_frame(&File::open(&path).unwrap(), demuxers, SIDE).unwrap();
+        let pixels = ::image::load_from_memory(&frame).unwrap().to_rgb8();
         assert_eq!(pixels.dimensions(), (32, 24));
         assert!(
             pixels
@@ -320,6 +348,6 @@ mod tests {
         // Even a playlist disguised as the selected movie cannot load it.
         let list = dir.path().join("list.mp4");
         fs::write(&list, "ffconcat version 1.0\nfile movie.mp4\n").unwrap();
-        assert!(render(&File::open(list).unwrap(), mime, 1).is_err());
+        assert!(video(&File::open(list).unwrap(), mime).unwrap().is_err());
     }
 }

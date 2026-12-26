@@ -454,8 +454,10 @@ impl Form {
                 .on_click(cx.listener(move |form, e: &ClickEvent, w, cx| {
                     form.format = format;
                     // The field or box with the focus may go with the old
-                    // format, and the dialog would get no more keys.
-                    if matches!(e, ClickEvent::Mouse(_)) {
+                    // format, and the dialog would get no more keys. A
+                    // password that is being typed stays in its field.
+                    let password = form.password.read(cx).focus.is_focused(w);
+                    if matches!(e, ClickEvent::Mouse(_)) && !(password && format.encrypts()) {
                         w.focus(&form.name.read(cx).focus.clone(), cx);
                     }
                     cx.notify();

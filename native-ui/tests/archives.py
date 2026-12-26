@@ -216,6 +216,17 @@ class Archives(ProjectDesktop):
             at_rest()
             keys("Escape")
             closed()
+            # It stays in the field for 7z, and so does the rest of the password.
+            select("src")
+            menu(COMPRESS)
+            keys("Return")
+            wait("dialog", dialog)
+            click(400, 497)
+            keys("a")
+            click(298, 455)
+            keys("b", "Return")
+            wait("7z archive", Path("src.7z").exists)
+            seven_zip("t", "-pab", "src.7z")
             click(370, 340)
 
     def test_cancel_leaves_no_archive(self):

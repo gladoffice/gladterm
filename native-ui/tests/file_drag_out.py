@@ -36,6 +36,8 @@ copy, move = Gdk.DragAction.COPY, Gdk.DragAction.MOVE
 for name, actions in (("copies", copy | move), ("moves", move)):
     box = Gtk.EventBox()
     box.drag_dest_set(Gtk.DestDefaults.ALL, targets, actions)
+    # GTK otherwise refuses an action without a signal.
+    box.drag_dest_set_track_motion(True)
     box.connect("drag-motion", lambda _, context, *rest, name=name: log(name, context))
     box.connect("drag-leave", lambda _, context, time: log("leave", context))
     box.connect("drag-data-received", received)

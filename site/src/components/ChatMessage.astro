@@ -1,6 +1,6 @@
 ---
 // A message or a run of tool calls, drawn like in the desktop's Chat.
-import { ChevronDown, ChevronRight, CircleUserRound, Copy, Eye, Quote, TriangleAlert } from 'lucide';
+import { ChevronDown, ChevronRight, CircleUserRound, BookOpen, Copy, Quote, TriangleAlert } from 'lucide';
 import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
 import Icon from './Icon.astro';
@@ -34,7 +34,7 @@ const failed = work && calls.some((call) => call.failed);
         {who === 'claude' && (
           <Button label={t('Source')} data-source aria-pressed="false">
             <Fragment set:html={markdown} />
-            <Icon icon={Eye} size={16} />
+            <Icon icon={BookOpen} size={16} />
           </Button>
         )}
         <Button label={t('Copy')} icon={Copy} size={15} data-copy-message />

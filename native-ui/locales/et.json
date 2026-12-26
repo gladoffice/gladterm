@@ -928,6 +928,7 @@
   "Plugins": "Pluginad",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "Suuna oma Cloudflare Tunnel aadressile http://127.0.0.1:7676 ja sisesta selle avalik hostinimi.",
   "Portrait": "Vertikaalne",
+  "Press Esc again to stop.": "Peatamiseks vajuta uuesti Esc.",
   "Press keys for {}": "Vajuta toimingu {} klahve",
   "Preview": "Eelvaade",
   "Preview changes": "Muudatuste eelvaade",

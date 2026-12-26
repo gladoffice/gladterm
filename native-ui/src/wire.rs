@@ -991,6 +991,8 @@ enum Command {
         inline: Option<Box<Inline>>,
         review: crate::feed::Review,
         target: Foreground,
+        /// A key works beside a draft. A message needs an empty prompt.
+        key: bool,
         data: Vec<u8>,
     },
     Watch {
@@ -1434,6 +1436,7 @@ impl View {
         harness: crate::chat::Harness,
         frame: &Frame,
         review: crate::feed::Review,
+        key: bool,
     ) -> Result<Receiver<Response>, String> {
         self.request(Command::Prompt {
             instance: self.instance.clone(),
@@ -1442,6 +1445,7 @@ impl View {
             inline: frame.inline.clone(),
             review,
             target,
+            key,
             data,
         })
     }
@@ -1597,6 +1601,7 @@ async fn write_commands(
             inline,
             review,
             target,
+            key,
             data,
         } = request
         {
@@ -1605,10 +1610,15 @@ async fn write_commands(
                 refuse(done);
                 continue;
             };
+            let ready = if key {
+                harness.shows_prompt(&latest)
+            } else {
+                harness.accepts_prompt(&latest)
+            };
             // From here to the write nothing waits.
             if abandoned(&done)
                 || inline != latest.inline
-                || !harness.accepts_prompt(&latest)
+                || !ready
                 || !review.holds(target.group, &latest)
             {
                 refuse(done);
@@ -1868,6 +1878,7 @@ mod tests {
                 group: 1,
                 program: "claude".into(),
             },
+            key: false,
             data: b"prompt\r".to_vec(),
         }
     }

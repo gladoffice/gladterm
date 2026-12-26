@@ -470,7 +470,7 @@ impl Recipient {
         let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
         self.check_page(cx)?;
         let write = self.view(cx, |view| match native {
-            Some(harness) => view.prompt(data, target, harness, &frame, review),
+            Some(harness) => view.prompt(data, target, harness, &frame, review, false),
             None => view.guarded(data, frame.seq, Some(target)),
         })?;
         let reply = write.map_err(|e| failed(format!("Nothing was sent. {e}")))?;

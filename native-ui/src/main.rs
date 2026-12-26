@@ -773,6 +773,29 @@ impl Client {
                     return self.terminal_key(e, window, cx);
                 }
             }
+            "escape"
+                if k.modifiers == gpui::Modifiers::default()
+                    && self.conversation.editing(window, cx)
+                    && !self.conversation.editor.read(cx).canceling_composition()
+                    && !self.conversation.editor.read(cx).completing()
+                    && self.can_stop() =>
+            {
+                // The first one still reaches the editor.
+                if !e.is_held && !self.escape_twice(window, cx) {
+                    return;
+                }
+            }
+            "tab"
+                if k.modifiers == gpui::Modifiers::shift()
+                    && self.conversation.editing(window, cx)
+                    && !self.composing(cx)
+                    && self.takes_key().is_some() =>
+            {
+                if !e.is_held {
+                    let until = std::time::Instant::now() + chat::PATIENCE;
+                    self.press_key(false, until, window, cx);
+                }
+            }
             // Tab goes from the composer to the form above it and back. The draft
             // stays. A completion or a history search uses the key first.
             "tab"

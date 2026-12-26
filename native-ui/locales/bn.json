@@ -928,6 +928,7 @@
   "Plugins": "প্লাগইন",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "নিজের Cloudflare Tunnel-কে http://127.0.0.1:7676-এ নির্দেশ করে এর সর্বজনীন হোস্টনাম লিখুন।",
   "Portrait": "উল্লম্ব",
+  "Press Esc again to stop.": "থামাতে আবার Esc টিপুন।",
   "Press keys for {}": "{}-এর জন্য কী টিপুন",
   "Preview": "পূর্বরূপ",
   "Preview changes": "পরিবর্তনের পূর্বরূপ",

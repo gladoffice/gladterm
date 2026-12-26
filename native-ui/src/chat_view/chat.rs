@@ -667,6 +667,8 @@ impl Client {
             .live
             .as_ref()
             .is_some_and(|live| live.running && !live.cancelling);
+        let native = self.can_stop();
+        let running = running || native;
         let turn = s.prompts;
         let stop = match &chat.live {
             Some(live) if h.is_opencode() => Some(live.view),
@@ -780,7 +782,12 @@ impl Client {
                     action(cx, "Stop")
                         .text_color(rgb(0xffb7ac))
                         .bg(rgb(0x3c282d))
+                        .when(native, |s| s.tooltip(crate::tabs::tip("Esc Esc")))
                         .on_click(cx.listener(move |client, _, w, cx| {
+                            if native {
+                                let until = std::time::Instant::now() + crate::chat::PATIENCE;
+                                return client.press_key(true, until, w, cx);
+                            }
                             let command = match stop {
                                 Some(view) => crate::worker::acp::Command::Stop { view },
                                 None => crate::worker::acp::Command::Cancel { turn },

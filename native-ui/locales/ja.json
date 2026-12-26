@@ -928,6 +928,7 @@
   "Plugins": "プラグイン",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "ご自身のCloudflare Tunnelの接続先をhttp://127.0.0.1:7676に設定し、公開ホスト名を入力してください。",
   "Portrait": "縦向き",
+  "Press Esc again to stop.": "もう一度Escを押すと停止します。",
   "Press keys for {}": "{}に割り当てるキーを押してください",
   "Preview": "プレビュー",
   "Preview changes": "変更をプレビュー",

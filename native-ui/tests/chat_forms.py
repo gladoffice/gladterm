@@ -32,6 +32,7 @@ from flow import (
 # Where a form can be above the composer.
 FORM = (20, 120, 920, 700)
 
+HEADER = (240, 55, 925, 98)
 INK, FRAME = (200, 100, 40), (40, 160, 100)
 SHADES = "░░░░▒▒▒▒▓▓▓▓████"
 STATUS = "".join(
@@ -430,6 +431,25 @@ def exercise(api):
         (work / "status").unlink()
         os.kill(pid, signal.SIGWINCH)
         wait("no status line", lambda: not count(INK, (0, 700, 940, 860)))
+
+        # Shift+Tab goes to the program, and Escape only the second time. More of
+        # them would clear a draft there.
+        x("key", "Escape", "Escape")
+        x("key", "shift+Tab")
+        wait("Shift+Tab in the program", lambda: notes("key") == ["\x1b[Z"])
+        report("busy")
+        wait("Stop", lambda: count((60, 40, 45), HEADER) > 200)
+        x("key", "Escape")
+        x("sleep", "1.5")
+        x("key", "Escape")
+        x("sleep", "0.5")
+        assert notes("key") == ["\x1b[Z"]
+        x("key", "Escape", "Escape", "Escape", "Escape")
+        wait("Escape in the program", lambda: len(notes("key")) > 1)
+        x("sleep", "1")
+        assert notes("key") == ["\x1b[Z", "\x1b"]
+        report("idle")
+        wait("no Stop", lambda: not count((60, 40, 45), HEADER) > 200)
 
         # The status can come before the dialog is drawn. Nothing is typed then.
         report("waiting", "input needed")

@@ -928,6 +928,7 @@
   "Plugins": "外掛",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "請將自己的Cloudflare Tunnel指向http://127.0.0.1:7676並輸入公網域名。",
   "Portrait": "縱向",
+  "Press Esc again to stop.": "再按一次Esc即可停止。",
   "Press keys for {}": "請按下“{}”的快捷鍵",
   "Preview": "預覽",
   "Preview changes": "預覽更改",

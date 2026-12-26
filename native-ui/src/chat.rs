@@ -18,7 +18,7 @@ use std::{
 };
 
 /// How long one press of Send keeps looking for a quiet moment.
-const PATIENCE: Duration = Duration::from_secs(3);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
 use crate::worker::{BUSY, Live, SessionKey, acp, profile::Detector};
@@ -67,6 +67,12 @@ impl Harness {
     /// A dialog or a draft replaces it, whatever the event log says.
     pub(crate) fn accepts_prompt(self, frame: &Frame) -> bool {
         self.prompt_blocker(frame).is_none()
+    }
+
+    /// The original prompt is on screen, also with a draft or during a turn.
+    /// A dialog, which would take a key as its answer, replaces it.
+    pub(crate) fn shows_prompt(self, frame: &Frame) -> bool {
+        prompt_row(frame, self).is_some()
     }
 
     fn prompt_blocker(self, frame: &Frame) -> Option<Blocker> {
@@ -643,6 +649,10 @@ pub(crate) struct Chat {
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<Sent>,
     pending: Option<Task<()>>,
+    /// A key on its way to the original program.
+    pressing: Option<Task<()>>,
+    /// The first Escape of two that stop the turn.
+    escaped: Option<Instant>,
 }
 impl Chat {
     pub fn new(name: &str, directory: Option<String>) -> Option<Self> {
@@ -695,6 +705,8 @@ impl Chat {
             exiting: false,
             sent: VecDeque::new(),
             pending: None,
+            pressing: None,
+            escaped: None,
         })
     }
     pub fn open(&mut self) -> Composer {
@@ -1249,6 +1261,119 @@ impl Client {
         self.write_message(text, intent, session, Instant::now() + PATIENCE, window, cx);
     }
 
+    /// The harness of a terminal program that can take a key now.
+    pub(crate) fn takes_key(&self) -> Option<Harness> {
+        let chat = self.chat.as_ref()?;
+        let Detector::Native(harness) = chat.harness.detector else {
+            return None;
+        };
+        let Mode::Chat(Projection::Events {
+            target: Some(target),
+            ..
+        }) = &self.mode
+        else {
+            return None;
+        };
+        (matches!(harness, Harness::Claude | Harness::Codex | Harness::Agy)
+            && target.program == chat.harness.program
+            && self.active
+            && self.handoff.is_none()
+            && !self.view.watching()
+            && self.frame.exit.is_none()
+            && !self.form_visible()
+            && !chat.permission_blocks(&self.frame))
+        .then_some(harness)
+    }
+
+    /// Whether the turn of a terminal program can be stopped from here.
+    pub(crate) fn can_stop(&self) -> bool {
+        self.live_activity() == Some(crate::overview::State::Working) && self.takes_key().is_some()
+    }
+
+    /// Escape in the composer. The second of two stops the turn. One alone also
+    /// closes lists, and is easily pressed by mistake.
+    pub(crate) fn escape_twice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let chat = self.chat.as_mut().unwrap();
+        let first = chat.escaped.take();
+        if first.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+            self.press_key(true, Instant::now() + PATIENCE, window, cx);
+            return true;
+        }
+        chat.escaped = Some(Instant::now());
+        self.status("Press Esc again to stop.", cx);
+        false
+    }
+
+    /// Press Shift+Tab, or Escape to stop the turn, in the original program. As
+    /// with a message, the write samples the screen first and can be refused.
+    pub(crate) fn press_key(
+        &mut self,
+        stop: bool,
+        until: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(harness) = self.takes_key() else {
+            return;
+        };
+        let Mode::Chat(Projection::Events {
+            target: Some(target),
+            review,
+            ..
+        }) = &self.mode
+        else {
+            return;
+        };
+        if !window.is_window_active()
+            || self.chat.as_ref().unwrap().pressing.is_some()
+            || stop && !self.can_stop()
+        {
+            return;
+        }
+        // Escape rejects a request that opens right now. Shift+Tab could approve
+        // it, so nothing may have been logged since.
+        let (data, review) = if stop {
+            (self.frame.escape(), Review::Viewport(self.frame.seq))
+        } else if let Some(review) = review {
+            (self.frame.back_tab(), review.clone())
+        } else {
+            return self.status("Waiting for the app. Check its status with F6.", cx);
+        };
+        let target = target.clone();
+        let write = self
+            .view
+            .prompt(data, target, harness, &self.frame, review, true);
+        let rx = match write {
+            Ok(rx) => rx,
+            Err(e) => return self.status(e, cx),
+        };
+        self.chat.as_mut().unwrap().pressing = Some(cx.spawn_in(window, async move |this, cx| {
+            let received = rx.recv().await;
+            let pause = match &received {
+                // Another Escape would clear a draft or open the list of turns.
+                Ok(Ok(_)) if stop => 2000,
+                Ok(Ok(_)) => 0,
+                _ => 60,
+            };
+            async_io::Timer::after(Duration::from_millis(pause)).await;
+            let _ = this.update_in(cx, |this, w, cx| {
+                this.chat.as_mut().unwrap().pressing = None;
+                match received {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(reason)) => match refused_before_writing(&reason) {
+                        Some(_) if Instant::now() < until => this.press_key(stop, until, w, cx),
+                        Some(reason) => this.status(reason, cx),
+                        None => this.status(reason, cx),
+                    },
+                    Err(_) => this.status(
+                        "Delivery unknown. Check the terminal before continuing.",
+                        cx,
+                    ),
+                }
+            });
+        }));
+    }
+
     // A busy program repaints between the check and the write. The service then
     // refuses the write before any byte is sent, so checking everything again
     // cannot send a message twice.
@@ -1538,8 +1663,14 @@ impl Client {
             None
         };
         let write = if let Some(harness) = native {
-            self.view
-                .prompt(data, target.clone(), harness, &self.frame, revision.clone())
+            self.view.prompt(
+                data,
+                target.clone(),
+                harness,
+                &self.frame,
+                revision.clone(),
+                false,
+            )
         } else {
             self.write_prompt(data, target, revision)
         };
@@ -2270,6 +2401,30 @@ pub(crate) mod tests {
             mutate(&mut changed);
             assert_eq!(blocker(&changed), wait);
         }
+    }
+
+    #[test]
+    fn a_key_needs_the_prompt_and_never_answers_a_dialog() {
+        use form::{agy, claude, codex, tests as page};
+        let shown = |h: Harness, text| h.shows_prompt(&page::frame(120, text));
+        for text in [
+            page::SINGLE,
+            page::MULTIPLE,
+            page::TABS,
+            page::SUBMIT,
+            page::PLAN,
+            claude::tests::BASH,
+        ] {
+            assert!(!shown(Harness::Claude, text), "{text}");
+        }
+        for text in [codex::tests::RUN, codex::tests::ASK] {
+            assert!(!shown(Harness::Codex, text), "{text}");
+        }
+        for text in [agy::tests::COMMAND, agy::tests::COLORS] {
+            assert!(!shown(Harness::Agy, text), "{text}");
+        }
+        assert!(Harness::Claude.shows_prompt(&idle()));
+        assert!(Harness::Agy.shows_prompt(&self::agy(">", AGY_IDLE)));
     }
 
     #[test]

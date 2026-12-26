@@ -28,6 +28,17 @@ impl Frame {
             .unwrap_or_else(|| vec![0x1b])
     }
 
+    /// The same for Shift+Tab.
+    pub(crate) fn back_tab(&self) -> Vec<u8> {
+        let key = Keystroke {
+            key: "tab".into(),
+            modifiers: Modifiers::shift(),
+            ..Default::default()
+        };
+        self.enhanced(&key, Event::Press)
+            .unwrap_or_else(|| b"\x1b[Z".to_vec())
+    }
+
     pub(super) fn input_modes(&self) -> Modes {
         Modes {
             app_cursor: self.mode("app_cursor"),

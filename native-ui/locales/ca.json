@@ -928,6 +928,7 @@
   "Plugins": "Connectors",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "Fes apuntar el teu Cloudflare Tunnel a http://127.0.0.1:7676 i introdueix-ne el nom d’amfitrió públic.",
   "Portrait": "Vertical",
+  "Press Esc again to stop.": "Torna a prémer Esc per aturar.",
   "Press keys for {}": "Prem les tecles per a {}",
   "Preview": "Previsualització",
   "Preview changes": "Previsualitza els canvis",

@@ -928,6 +928,7 @@
   "Plugins": "Додаци",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "Усмерите свој Cloudflare Tunnel на http://127.0.0.1:7676 и унесите његово јавно име домаћина.",
   "Portrait": "Усправно",
+  "Press Esc again to stop.": "Притисните Esc поново да зауставите.",
   "Press keys for {}": "Притисните тастере за {}",
   "Preview": "Преглед",
   "Preview changes": "Преглед измена",

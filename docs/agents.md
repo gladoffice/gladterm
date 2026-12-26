@@ -310,6 +310,14 @@ sid=$(./gladterm claude --cd ~/project --detach)
 2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. While it is collapsed, typed text goes nowhere, and the status bar says how to open it. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Answer approvals and questions in the [form](#answer-questions-and-permission-requests-in-chat). Return to the original screen for a dialog without a form and for cancellation.
 3. Choose **Keep running** when closing the window, then reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
+### Stop a turn or change the mode in Chat
+
+While Claude Code, Codex or Antigravity works in its terminal, click **Stop** above the conversation or press **Esc** twice within a second in the composer. GladTerm sends one Escape to the program. Your draft stays. A single **Esc** only closes a list, such as the command suggestions.
+
+Press **Shift+Tab** in the composer to pass that key to the program. Claude Code changes its permission mode with it. The line of the program below the composer shows the current one.
+
+Both keys need the original prompt on the screen, even if it holds a draft. While a dialog is open, use its form or the original prompt. For other keys, such as **Ctrl+O**, press **F6**.
+
 ### Native commands in Chat
 
 In Claude Code Chat, type `/` to see common commands directly above the input. Narrow the list with `/mo`, then click **/model** or press **Tab** or **Enter** to complete it locally. Use **↑** and **↓** to change the selection and **Esc** to dismiss the list. Choosing a suggestion leaves the command in Chat for review.

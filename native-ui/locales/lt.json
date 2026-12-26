@@ -928,6 +928,7 @@
   "Plugins": "Papildiniai",
   "Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.": "Nukreipkite savo Cloudflare Tunnel į http://127.0.0.1:7676 ir įveskite jo viešą serverio vardą.",
   "Portrait": "Stačias",
+  "Press Esc again to stop.": "Norėdami sustabdyti, dar kartą paspauskite Esc.",
   "Press keys for {}": "Paspauskite klavišus veiksmui {}",
   "Preview": "Peržiūra",
   "Preview changes": "Peržiūrėti pakeitimus",

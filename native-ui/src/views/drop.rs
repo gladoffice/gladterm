@@ -353,8 +353,10 @@ mod tests {
         (expected[0], expected[16]) = (20, 1);
         assert_eq!(header, expected);
         let names: Vec<_> = names
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         assert_eq!(
             String::from_utf16(&names).unwrap(),

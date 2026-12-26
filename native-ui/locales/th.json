@@ -578,7 +578,7 @@
   "Hide password": "ซ่อนรหัสผ่าน",
   "Icon view": "มุมมองไอคอน",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "ติดตั้ง 7-Zip (7z หรือ 7zz) เพื่อเปิดไฟล์เก็บถาวร",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "ไม่พบ 7-Zip ของ GladTerm ติดตั้ง GladTerm อีกครั้งเพื่อเปิดไฟล์เก็บถาวร",
   "Install GNU tar to open tar archives.": "ติดตั้ง GNU tar เพื่อเปิดไฟล์ tar",
   "Landscape": "แนวนอน",
   "Left out {}. Such links and devices can reach files outside of the folder.": "ข้าม {} แล้ว ลิงก์และอุปกรณ์ลักษณะนี้อาจเข้าถึงไฟล์นอกโฟลเดอร์ได้",

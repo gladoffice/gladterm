@@ -578,7 +578,7 @@
   "Hide password": "Сакриј лозинку",
   "Icon view": "Приказ икона",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Инсталирајте 7-Zip (7z или 7zz) да бисте отварали архиве.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Недостаје 7-Zip програма GladTerm. Поново инсталирајте GladTerm да бисте отварали архиве.",
   "Install GNU tar to open tar archives.": "Инсталирајте GNU tar да бисте отварали tar архиве.",
   "Landscape": "Водоравно",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Изостављено: {}. Такве везе и уређаји могу да дођу до датотека изван фасцикле.",

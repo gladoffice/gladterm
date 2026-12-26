@@ -578,7 +578,7 @@
   "Hide password": "Slėpti slaptažodį",
   "Icon view": "Piktogramų rodinys",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Įdiekite 7-Zip (7z arba 7zz), kad galėtumėte atverti archyvus.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Trūksta „GladTerm“ 7-Zip. Įdiekite GladTerm iš naujo, kad galėtumėte atverti archyvus.",
   "Install GNU tar to open tar archives.": "Įdiekite GNU tar, kad galėtumėte atverti tar archyvus.",
   "Landscape": "Gulsčias",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Praleista: {}. Tokios nuorodos ir įrenginiai gali pasiekti failus už aplanko ribų.",

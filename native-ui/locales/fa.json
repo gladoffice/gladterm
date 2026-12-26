@@ -578,7 +578,7 @@
   "Hide password": "پنهان کردن گذرواژه",
   "Icon view": "نمای نماد",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "برای باز کردن بایگانی‌ها 7-Zip (‏7z یا 7zz) را نصب کنید.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "7-Zip همراه GladTerm پیدا نمی‌شود. برای باز کردن بایگانی‌ها GladTerm را دوباره نصب کنید.",
   "Install GNU tar to open tar archives.": "برای باز کردن بایگانی‌های tar، ‏GNU tar را نصب کنید.",
   "Landscape": "افقی",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} کنار گذاشته شد. چنین پیوندها و دستگاه‌هایی می‌توانند به پرونده‌های بیرون از پوشه دسترسی پیدا کنند.",

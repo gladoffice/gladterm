@@ -578,7 +578,7 @@
   "Hide password": "הסתרת הסיסמה",
   "Icon view": "תצוגת סמלים",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "התקינו את 7-Zip (‏7z או 7zz) כדי לפתוח ארכיונים.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "‏7-Zip של GladTerm חסר. התקינו את GladTerm מחדש כדי לפתוח ארכיונים.",
   "Install GNU tar to open tar archives.": "התקינו את GNU tar כדי לפתוח ארכיוני tar.",
   "Landscape": "לרוחב",
   "Left out {}. Such links and devices can reach files outside of the folder.": "הושמטו: {}. קישורים והתקנים כאלה עלולים להגיע לקבצים מחוץ לתיקייה.",

@@ -578,7 +578,7 @@
   "Hide password": "Απόκρυψη κωδικού πρόσβασης",
   "Icon view": "Προβολή εικονιδίων",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Εγκαταστήστε το 7-Zip (7z ή 7zz) για να ανοίγετε συμπιεσμένα αρχεία.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Το 7-Zip του GladTerm λείπει. Εγκαταστήστε ξανά το GladTerm για να ανοίγετε συμπιεσμένα αρχεία.",
   "Install GNU tar to open tar archives.": "Εγκαταστήστε το GNU tar για να ανοίγετε αρχεία tar.",
   "Landscape": "Οριζόντιος",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Παραλείφθηκαν: {}. Τέτοιοι σύνδεσμοι και συσκευές μπορούν να φτάσουν σε αρχεία εκτός του φακέλου.",

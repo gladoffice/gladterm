@@ -578,7 +578,7 @@
   "Hide password": "Piilota salasana",
   "Icon view": "Kuvakenäkymä",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Asenna 7-Zip (7z tai 7zz) arkistojen avaamiseksi.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "GladTermin 7-Zip puuttuu. Asenna GladTerm uudelleen arkistojen avaamiseksi.",
   "Install GNU tar to open tar archives.": "Asenna GNU tar tar-arkistojen avaamiseksi.",
   "Landscape": "Vaaka",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Ohitettiin: {}. Tällaiset linkit ja laitteet voivat päästä kansion ulkopuolisiin tiedostoihin.",

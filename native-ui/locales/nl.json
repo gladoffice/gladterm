@@ -578,7 +578,7 @@
   "Hide password": "Wachtwoord verbergen",
   "Icon view": "Pictogramweergave",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Installeer 7-Zip (7z of 7zz) om archieven te openen.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "De 7-Zip van GladTerm ontbreekt. Installeer GladTerm opnieuw om archieven te openen.",
   "Install GNU tar to open tar archives.": "Installeer GNU tar om tar-archieven te openen.",
   "Landscape": "Liggend",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} overgeslagen. Zulke koppelingen en apparaten kunnen bij bestanden buiten de map komen.",

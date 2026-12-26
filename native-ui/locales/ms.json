@@ -578,7 +578,7 @@
   "Hide password": "Sembunyikan kata laluan",
   "Icon view": "Paparan ikon",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Pasang 7-Zip (7z atau 7zz) untuk membuka arkib.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "7-Zip milik GladTerm tiada. Pasang semula GladTerm untuk membuka arkib.",
   "Install GNU tar to open tar archives.": "Pasang GNU tar untuk membuka arkib tar.",
   "Landscape": "Landskap",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} ditinggalkan. Pautan dan peranti sebegini boleh mencapai fail di luar folder.",

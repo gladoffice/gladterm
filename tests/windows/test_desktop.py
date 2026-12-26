@@ -358,7 +358,16 @@ class Desktop(unittest.TestCase):
         press(CTRL, SHIFT, ord("V"))
         self.wait_text(sid, "echo pasted-声音")
         press(ENTER)
-        self.wait_text(sid, "\npasted-声音")
+        # ConPTY can fill the row of the command, which joins it with the output.
+        until(
+            lambda: (
+                self.cli("terminal", "read", "--history", "--session", sid)[
+                    "text"
+                ].count("pasted-声音")
+                == 2
+            ),
+            "output of the pasted command",
+        )
 
     def test_a_double_click_selects_a_word_to_copy(self):
         sid = self.terminal()

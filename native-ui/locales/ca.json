@@ -578,7 +578,7 @@
   "Hide password": "Amaga la contrasenya",
   "Icon view": "Vista d’icones",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Instal·leu 7-Zip (7z o 7zz) per obrir arxius comprimits.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Falta el 7-Zip del GladTerm. Torneu a instal·lar el GladTerm per obrir arxius comprimits.",
   "Install GNU tar to open tar archives.": "Instal·leu GNU tar per obrir arxius tar.",
   "Landscape": "Horitzontal",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Elements omesos: {}. Aquests enllaços i dispositius poden accedir a fitxers de fora de la carpeta.",

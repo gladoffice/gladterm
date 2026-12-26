@@ -578,7 +578,7 @@
   "Hide password": "Slēpt paroli",
   "Icon view": "Ikonu skats",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Instalējiet 7-Zip (7z vai 7zz), lai atvērtu arhīvus.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Trūkst GladTerm komplektā iekļautā 7-Zip. Instalējiet GladTerm vēlreiz, lai atvērtu arhīvus.",
   "Install GNU tar to open tar archives.": "Instalējiet GNU tar, lai atvērtu tar arhīvus.",
   "Landscape": "Ainava",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Izlaists: {}. Šādas saites un ierīces var piekļūt datnēm ārpus mapes.",

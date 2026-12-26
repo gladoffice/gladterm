@@ -578,7 +578,7 @@
   "Hide password": "Ẩn mật khẩu",
   "Icon view": "Dạng biểu tượng",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Cài đặt 7-Zip (7z hoặc 7zz) để mở gói lưu trữ.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Thiếu 7-Zip đi kèm GladTerm. Hãy cài đặt lại GladTerm để mở gói lưu trữ.",
   "Install GNU tar to open tar archives.": "Cài đặt GNU tar để mở gói tar.",
   "Landscape": "Ngang",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Đã bỏ qua {}. Các liên kết và thiết bị như vậy có thể truy cập tệp bên ngoài thư mục.",

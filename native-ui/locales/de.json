@@ -578,7 +578,7 @@
   "Hide password": "Passwort verbergen",
   "Icon view": "Symbolansicht",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Installiere 7-Zip (7z oder 7zz), um Archive zu öffnen.",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "Das 7-Zip von GladTerm fehlt. Installiere GladTerm erneut, um Archive zu öffnen.",
   "Install GNU tar to open tar archives.": "Installiere GNU tar, um tar-Archive zu öffnen.",
   "Landscape": "Querformat",
   "Left out {}. Such links and devices can reach files outside of the folder.": "{} ausgelassen. Solche Links und Geräte können auf Dateien außerhalb des Ordners zugreifen.",

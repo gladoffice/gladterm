@@ -578,7 +578,7 @@
   "Hide password": "Jelszó elrejtése",
   "Icon view": "Ikonnézet",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "Archívumok megnyitásához telepítse a 7-Zip programot (7z vagy 7zz).",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "A GladTerm saját 7-Zip programja hiányzik. Archívumok megnyitásához telepítse újra a GladTermet.",
   "Install GNU tar to open tar archives.": "Tar archívumok megnyitásához telepítse a GNU tar programot.",
   "Landscape": "Fekvő",
   "Left out {}. Such links and devices can reach files outside of the folder.": "Kihagyva: {}. Az ilyen linkek és eszközök a mappán kívüli fájlokat is elérhetik.",

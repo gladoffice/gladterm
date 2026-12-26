@@ -12,8 +12,8 @@ const { locale } = Astro.props;
 const t = translator(locale);
 const base = release.replace('/tag/', '/download/') + '/gladterm-';
 const commands = [
-  ['install.sh', 'curl -fsSL https://gladterm.com/install.sh | sh'],
-  ['Nix', 'nix profile add github:gladoffice/gladterm'],
+  ['install.sh', 'Linux · x64, ARM64', 'curl -fsSL https://gladterm.com/install.sh | sh'],
+  ['Nix', t('{system} with Nix').replace('{system}', 'Linux') + ' · x64, ARM64', 'nix profile add github:gladoffice/gladterm'],
 ];
 const packages = [
   ['.AppImage', t('Portable')],
@@ -48,17 +48,21 @@ const windows = [
     <slot name="instructions">
       <p class="muted">{t('Pick one package. The archive installs in your home directory without sudo.')}</p>
       <div class="install-commands">
-        {commands.map(([name, command]) => (
-          <div class="install-command">
-            <code dir="ltr">{command}</code>
-            <button type="button" aria-label={t('Copy') + ' ' + name} title={t('Copy')}>
-              <Icon icon={Copy} size={17} />
-              <Icon icon={Check} size={18} />
-            </button>
-          </div>
+        {commands.map(([name, systems, command]) => (
+          <>
+            <p>{systems}</p>
+            <div class="install-command">
+              <code dir="ltr">{command}</code>
+              <button type="button" aria-label={t('Copy') + ' ' + name} title={t('Copy')}>
+                <Icon icon={Copy} size={17} />
+                <Icon icon={Check} size={18} />
+              </button>
+            </div>
+          </>
         ))}
         <span role="status" data-copied={t('Copied')} data-error={t('Select the code to copy it.')}></span>
       </div>
+      <p class="muted">{t('On macOS and Windows, choose a package from the table.')}</p>
       <a class="textlink" href={url('docs/linux-release/#verify-the-download')}>
         {t('Verify and install')} <Icon icon={ArrowRight} size={18} />
       </a>

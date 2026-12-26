@@ -200,6 +200,11 @@ h2 {
   margin: 22px 0 6px;
   max-width: 500px;
 }
+.install-commands p {
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
 .install-command {
   display: flex;
   align-items: center;
@@ -208,7 +213,7 @@ h2 {
   color: var(--code);
   border: 1px solid var(--line);
   border-radius: 10px;
-  margin-top: 9px;
+  margin-top: 5px;
   padding-left: 14px;
 }
 .install-command code {

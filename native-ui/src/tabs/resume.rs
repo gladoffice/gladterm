@@ -5,6 +5,7 @@ use super::{
     wire, workspace::Snapshot,
 };
 use crate::{
+    agents::Kind,
     chat::Harness,
     feed::Location,
     i18n::{msg, tr},
@@ -50,11 +51,13 @@ impl Sleeping {
     pub fn new(conversation: Conversation, chat: bool, font: u8) -> Self {
         let title = if !conversation.argv.is_empty() {
             program_name(&conversation).to_owned()
+        } else if let Some(name) = Kind::Tui.name(&conversation.entry) {
+            name
         } else if let Some(harness) = Harness::lookup(&conversation.agent) {
             harness.title().to_owned()
         } else {
             let name = conversation.acp().unwrap_or(&conversation.agent);
-            launcher::acp::resolve(name).map_or_else(|| name.to_owned(), |agent| agent.name)
+            Kind::Acp.name(name).unwrap_or_else(|| name.to_owned())
         };
         Self {
             conversation,
@@ -74,7 +77,10 @@ impl Sleeping {
     }
 
     pub fn mark(&self, size: f32) -> Div {
-        let name = program_name(&self.conversation);
+        let name = match self.conversation.argv.is_empty() {
+            true => &launcher::terminal::continued(&self.conversation),
+            false => program_name(&self.conversation),
+        };
         crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
     }
 }
@@ -155,6 +161,7 @@ impl Check {
             Self::Note(events, agent) => Note::read(&events).and_then(|note| {
                 Some(Conversation {
                     agent,
+                    entry: String::new(),
                     id: note.id?,
                     argv: vec![],
                     directory: note.directory,
@@ -171,6 +178,7 @@ impl Check {
                 };
                 found.map(|(id, directory)| Conversation {
                     agent,
+                    entry: String::new(),
                     id,
                     argv: vec![],
                     directory,
@@ -183,6 +191,25 @@ impl Check {
 }
 
 impl Client {
+    /// Take over the saved conversation and which entry started it.
+    pub(super) fn restore_agent(&mut self, saved: Option<Conversation>) {
+        if let Some(saved) = saved.as_ref().filter(|saved| !saved.entry.is_empty()) {
+            self.launched = Some(saved.entry.clone());
+        }
+        self.agent.restore(saved);
+    }
+
+    /// The note of a launcher does not say which entry of the user it was.
+    fn learn_agent(&mut self, mut found: Option<Conversation>, closing: bool) {
+        if let (Some(found), Some(entry)) = (&mut found, &self.launched)
+            && found.launcher
+            && *entry != found.agent
+        {
+            found.entry.clone_from(entry);
+        }
+        self.agent.learn(found, closing);
+    }
+
     fn check_agent(&self) -> Check {
         if matches!(self.mode, Mode::Disconnected) {
             return Check::Keep;
@@ -237,13 +264,14 @@ impl Pane {
 fn conversation_of(program: &wire::Program) -> Option<Conversation> {
     let conversation = Conversation {
         agent: "program".into(),
+        entry: String::new(),
         id: String::new(),
         argv: program.argv.clone(),
         directory: program.directory.clone()?,
         launcher: false,
     };
     let name = program_name(&conversation);
-    let agent = launcher::terminal::known(name) || launcher::acp::known(name);
+    let agent = launcher::terminal::known(name) || Kind::Acp.known(name);
     Some(conversation).filter(|c| agent && c.valid())
 }
 
@@ -377,7 +405,7 @@ async fn look(path: String, checks: Vec<Pane>) -> Found {
 fn learn(found: Found, closing: bool, cx: &mut App) {
     for (page, found) in found {
         if let Some(found) = found {
-            page.update(cx, |page, _| page.agent.learn(found, closing));
+            page.update(cx, |page, _| page.learn_agent(found, closing));
         }
     }
 }
@@ -417,6 +445,10 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
     let (name, program, extra) = if let Some(program) = conversation.argv.first() {
         let name = program_name(conversation).to_owned();
         (name, program.clone(), vec![])
+    } else if let Some(agent) =
+        launcher::terminal::resumed(conversation, |id| Kind::Tui.resolve(id))
+    {
+        (agent.name, agent.program, agent.args)
     } else if let Some(harness) = Harness::lookup(&conversation.agent) {
         (
             harness.title().to_owned(),
@@ -425,7 +457,7 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
         )
     } else {
         let name = conversation.acp().unwrap_or(&conversation.agent);
-        match launcher::acp::resolve(name) {
+        match Kind::Acp.resolve(name) {
             Some(agent) => (agent.name, agent.program, agent.args),
             None => (name.to_owned(), name.to_owned(), vec![]),
         }
@@ -475,6 +507,7 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
     }
     argv.push(program);
     argv.extend(resume);
+    argv.extend(extra);
     Ok(argv)
 }
 
@@ -879,6 +912,10 @@ impl Tabs {
             tabs.check_resumed(key, &watched, &page, w, cx);
         });
         page.update(cx, |page, _| {
+            if saved.conversation.launcher && saved.conversation.acp().is_none() {
+                let entry = launcher::terminal::continued(&saved.conversation);
+                page.launched = launcher::terminal::entry(&entry).map(str::to_owned);
+            }
             page.agent = Memory {
                 known: Some(saved.conversation.clone()),
                 resumed: Some(Instant::now()),
@@ -1096,6 +1133,7 @@ mod tests {
     fn conversation(id: &str) -> Conversation {
         Conversation {
             agent: "claude".into(),
+            entry: String::new(),
             id: id.into(),
             argv: vec![],
             directory: "/tmp".into(),

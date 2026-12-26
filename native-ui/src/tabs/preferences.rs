@@ -1,7 +1,7 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
-mod acp;
-pub(super) use acp::{check_agent, save_agent};
+mod agents;
+pub(super) use agents::{check_agent, save_agent};
 pub(super) mod catalog;
 use catalog::Widget;
 mod colors;
@@ -288,7 +288,10 @@ pub(super) struct Editor {
     spectrum: Option<colors::Spectrum>,
     picker: fonts::Picker,
     languages: Option<language::Picker>,
-    acp: Option<acp::Form>,
+    agents: Option<agents::Form>,
+    /// The tab of the page Agents, and which of them are installed.
+    pub(super) kind: crate::agents::Kind,
+    installed: agents::Installed,
     pub(super) source: Option<source::Source>,
     // The file when Settings opened, or why it could not be read.
     opened: Result<Preferences, String>,
@@ -400,7 +403,7 @@ impl Editor {
             .map_err(|e| anyhow::Error::msg(e.clone()))?;
         let disk = source::on_disk().map_err(|e| anyhow::Error::msg(source::unreadable(&e)))?;
         self.options = merge_saved(&self.options, opened, &disk, current)
-            .ok_or_else(|| anyhow::Error::msg(source::changed(Page::Appearance)))?;
+            .ok_or_else(|| anyhow::Error::msg(source::changed("settings.json")))?;
         Ok(())
     }
 
@@ -420,7 +423,7 @@ impl Editor {
             .as_ref()
             .is_some_and(|s| s.field.read(cx).composing())
             || self
-                .acp
+                .agents
                 .as_ref()
                 .is_some_and(|a| a.fields.iter().any(|f| f.read(cx).composing()))
             || self.font.iter().any(|field| field.read(cx).composing())
@@ -866,7 +869,9 @@ impl SettingsWindow {
             spectrum: None,
             picker: fonts::Picker::default(),
             languages: None,
-            acp: None,
+            agents: None,
+            kind: Default::default(),
+            installed: Default::default(),
             source: None,
             opened,
             menu: None,
@@ -934,11 +939,12 @@ impl SettingsWindow {
             Page::Language => p.cursor = Some(Control::Language),
             Page::Fonts => p.focus_field(Control::Font, w, cx),
             Page::Acp => {
-                if let Some(form) = &p.acp {
-                    w.focus(&form.fields[0].read(cx).focus.clone(), cx);
+                if p.agents.is_some() {
+                    self.focus_agent_field(0, w, cx);
                 } else {
-                    self.acp_form(None, w, cx);
+                    self.agent_form(None, w, cx);
                 }
+                self.look_for_agents(cx);
             }
             _ => {}
         }
@@ -1214,7 +1220,7 @@ impl SettingsWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let acp = self.page == Page::Acp && !self.filtering(cx);
+        let agents = self.page == Page::Acp && !self.filtering(cx);
         let p = &mut self.editor;
         if !w.is_window_active()
             || crate::platform::input::types_character(e, cx)
@@ -1224,8 +1230,8 @@ impl SettingsWindow {
         }
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
-        if acp {
-            if !self.stop_key(e, w, cx) && self.acp_key(key, mods, w, cx) {
+        if agents {
+            if !self.stop_key(e, w, cx) && self.agent_key(key, mods, w, cx) {
                 cx.stop_propagation();
             }
             return;
@@ -2276,7 +2282,11 @@ impl Editor {
     ) -> Div {
         let ui = self.options.colors().ui();
         if page == Page::Acp {
-            return self.acp.as_ref().unwrap().render(card, ui, cx);
+            return self
+                .agents
+                .as_ref()
+                .unwrap()
+                .render(card, &self.installed, ui, cx);
         }
         let mut body = self.scroll_page().children(header);
         for group in &page.section().rows {

@@ -1159,7 +1159,6 @@
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "ตั้งค่าขนาดแบบอักษรของแถบด้านล่างในเทอร์มินัล แชต ไฟล์ และโปรแกรมแก้ไข",
   "Set the font size for tool pane titles, lists and address bars.": "ตั้งค่าขนาดแบบอักษรของชื่อช่อง รายการ และแถบที่อยู่ในช่องเครื่องมือ",
   "Set the text editor font size.": "ตั้งขนาดอักษรของโปรแกรมแก้ไขข้อความ",
-  "Set up an ACP command and its logo.": "ตั้งค่าคำสั่ง ACP และโลโก้",
   "Settings": "การตั้งค่า",
   "Share this computer": "แชร์คอมพิวเตอร์นี้",
   "Shell command": "คำสั่งเชลล์",

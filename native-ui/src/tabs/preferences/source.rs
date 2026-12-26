@@ -1,6 +1,6 @@
 //! Use the file editor for the same draft as the visual controls.
 use super::*;
-use crate::tabs::remote;
+use crate::{agents::Kind, tabs::remote};
 use std::io::ErrorKind;
 
 pub(in crate::tabs) struct Source {
@@ -18,19 +18,19 @@ impl Source {
 }
 
 impl Page {
-    pub(in crate::tabs) fn source_name(self) -> &'static str {
+    pub(in crate::tabs) fn source_name(self, kind: Kind) -> &'static str {
         match self {
             Self::Keys => "keys.json",
             Self::Hosts => "hosts.json",
-            Self::Acp => "acp.json",
+            Self::Acp => kind.file(),
             Self::Plugins => "plugins/",
             _ => "settings.json",
         }
     }
 
     // A file that does not exist yet reads as an empty one.
-    fn read_file(self) -> anyhow::Result<String> {
-        let name = self.source_name();
+    fn read_file(self, kind: Kind) -> anyhow::Result<String> {
+        let name = self.source_name(kind);
         let file = crate::plugin_paths::config_dir()
             .and_then(|dir| std::fs::read_to_string(dir.join(name)));
         match file {
@@ -65,7 +65,7 @@ pub(super) fn select_themes(
 }
 
 pub(super) fn on_disk() -> anyhow::Result<Preferences> {
-    let text = Page::Appearance.read_file()?;
+    let text = Page::Appearance.read_file(Kind::default())?;
     Ok(Preferences::parse(text.as_bytes(), "settings.json")?.0)
 }
 
@@ -76,10 +76,10 @@ pub(super) fn unreadable(error: &anyhow::Error) -> String {
     )
 }
 
-pub(super) fn changed(page: Page) -> String {
+pub(super) fn changed(file: &str) -> String {
     msg(
         "{} changed on disk. Copy the edits you need, then reopen Settings.",
-        &[&page.source_name()],
+        &[&file],
     )
 }
 
@@ -149,7 +149,7 @@ impl Editor {
         card.child(
             row()
                 .child(crate::icon!("code-xml", 18.))
-                .child(page.source_name()),
+                .child(page.source_name(self.kind)),
         )
         .child(
             div()
@@ -185,7 +185,7 @@ impl SettingsWindow {
             return;
         }
         if page == Page::Acp
-            && let Some(form) = &mut self.editor.acp
+            && let Some(form) = &mut self.editor.agents
             && !form.can_leave(cx)
         {
             return;
@@ -194,7 +194,7 @@ impl SettingsWindow {
         let independent = matches!(page, Page::Keys | Page::Hosts | Page::Acp);
         let mut error = None;
         let text = if independent {
-            page.read_file().unwrap_or_else(|e| {
+            page.read_file(editor.kind).unwrap_or_else(|e| {
                 error = Some(e.to_string());
                 String::new()
             })
@@ -210,11 +210,11 @@ impl SettingsWindow {
             self.hosts.stop_sharing();
         }
         let focus = cx.focus_handle();
+        let name = page.source_name(editor.kind);
         editor.source = Some(Source {
             read_failed: error.is_some(),
             original: independent.then(|| text.clone()),
-            field: cx
-                .new(|cx| Draft::code(text.into(), page.source_name().into(), focus.clone(), cx)),
+            field: cx.new(|cx| Draft::code(text.into(), name.into(), focus.clone(), cx)),
         });
         editor.error = error;
         w.focus(&focus, cx);
@@ -230,10 +230,12 @@ impl SettingsWindow {
             return;
         }
         let text = source.field.read(cx).file().to_string();
+        let kind = self.editor.kind;
+        let name = self.page.source_name(kind);
         if let Some(original) = &source.original {
-            let error = match self.page.read_file() {
+            let error = match self.page.read_file(kind) {
                 Ok(disk) if disk == *original => None,
-                Ok(_) => Some(changed(self.page)),
+                Ok(_) => Some(changed(name)),
                 Err(e) => Some(e.to_string()),
             };
             if error.is_some() {
@@ -250,11 +252,11 @@ impl SettingsWindow {
                 })
                 .and_then(|r| r),
             Page::Hosts => remote::save_source(&text).map_err(Into::into),
-            Page::Acp => crate::agents::save_source(&text),
+            Page::Acp => kind.save_source(&text),
             _ => return self.finish_preferences(true, w, cx),
         };
         if let Err(e) = result {
-            self.editor.error = Some(format!("{} · {e}", self.page.source_name()));
+            self.editor.error = Some(format!("{name} · {e}"));
             cx.notify();
             return;
         }
@@ -264,7 +266,7 @@ impl SettingsWindow {
                 self.shortcuts = Self::shortcuts(&self.keys, cx);
             }
             Page::Hosts => self.hosts = remote::Hosts::new(cx),
-            Page::Acp => self.editor.acp = None,
+            Page::Acp => self.editor.agents = None,
             _ => unreachable!(),
         }
         self.leave_source(false, w, cx);

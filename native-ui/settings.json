@@ -36,7 +36,7 @@
         { "preview": true, "top": 8 }
       ]
     },
-    { "id": "acp", "title": "ACP", "icon": "bot", "rows": [{ "items": ["agents"] }] },
+    { "id": "acp", "title": "Agents", "icon": "bot", "rows": [{ "items": ["agents"] }] },
     { "id": "hosts", "title": "Hosts", "icon": "server", "rows": [{ "items": ["connections"] }] },
     { "id": "plugins", "title": "Plugins", "icon": "plug", "rows": [{ "items": ["adapters"] }] },
     { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] },
@@ -357,8 +357,8 @@
       "type": "toggle", "value": "editor_wrap", "keywords": "editor word wrap soft wrap 编辑器 自动换行"
     },
     "agents": {
-      "title": "Agents", "description": "Set up an ACP command and its logo.",
-      "type": "acp", "value": "acp.json", "keywords": "harness agents assistant cli 智能体",
+      "title": "Agents", "description": "Choose the agents of the New menu and change how they start.",
+      "type": "acp", "value": "acp.json", "keywords": "harness agents assistant cli TUI ACP tui.json new menu show hide switch arguments 智能体 新建菜单 显示 隐藏 参数",
       "parts": ["ID", "Name", "File path", "argv", "SVG", "Live preview", "Create", "Check adapter", "Save", "Remove", "Reset"],
       "form": [["id", "name"], ["program"], ["args"], ["svg", "preview"]]
     },

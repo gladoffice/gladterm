@@ -75,6 +75,7 @@ fn check_fonts(old: &Preferences, new: &Preferences, text: &TextSystem) -> Resul
 impl SettingsWindow {
     /// Whether the file editor shows the file of this page.
     pub(in crate::tabs) fn source_open(&self, page: Page) -> bool {
-        self.editor.source.is_some() && self.page.source_name() == page.source_name()
+        let name = |page: Page| page.source_name(self.editor.kind);
+        self.editor.source.is_some() && name(self.page) == name(page)
     }
 }

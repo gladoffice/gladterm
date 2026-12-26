@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     Client,
+    agents::Kind,
     chat::{
         Harness,
         deliver::{MESSAGE_SENT, Recipient},
@@ -728,7 +729,11 @@ impl Tabs {
             return Err(Failure::missing(format!("There is no folder {dir}.")).into());
         }
         if let Some(model) = &model {
-            if Harness::followed(&name).is_none() {
+            // An ACP agent of this name would start instead of the program.
+            let agent = Kind::Tui.resolve(&name);
+            let agent = agent.filter(|_| !Kind::Acp.known(&name));
+            let program = agent.and_then(|agent| terminal::family(&agent.program));
+            if program.and_then(Harness::followed).is_none() {
                 return Err(Failure::usage("Only claude and codex accept --model.").into());
             }
             // It becomes an argument of the original program.

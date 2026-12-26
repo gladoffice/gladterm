@@ -5172,10 +5172,13 @@ Permission: layout
 #### settings agents
 
 ```text
-Usage: gladterm settings agents [OPTIONS]
-List the agents that Chat can start over ACP.
+Usage: gladterm settings agents [--tui] [OPTIONS]
+List the agents that Chat can start over ACP, or those in a terminal.
 
 An asterisk marks an agent that is saved in Settings.
+
+Arguments
+  --tui                    The programs that start in a terminal.
 
 Options
   --window N               A window number from window list
@@ -5188,13 +5191,13 @@ Permission: layout
 
 | JSON field | Meaning |
 |---|---|
-| `agents` | One entry per agent: id, name, command, custom, logo |
+| `agents` | One entry per agent: id, name, command, custom, logo, off |
 
 #### settings set-agent
 
 ```text
-Usage: gladterm settings set-agent ID [--name NAME] [--svg FILE] [--no-svg] [-- COMMAND ...] [OPTIONS]
-Add or change an ACP agent.
+Usage: gladterm settings set-agent ID [--name NAME] [--svg FILE] [--no-svg] [--on] [--off] [--tui] [-- COMMAND ...] [OPTIONS]
+Add or change an agent.
 
 Example: settings set-agent my-agent --name "My Agent" -- my-agent --acp
 What you leave out keeps its value. A new agent needs a command.
@@ -5204,13 +5207,16 @@ Arguments
   --name NAME              The name to show.
   --svg FILE               A logo.
   --no-svg                 Remove the logo.
+  --on                     Show it in the New menu.
+  --off                    Leave it out of the New menu. Its name still works.
+  --tui                    Change the program that starts in a terminal, not the ACP agent.
   -- COMMAND ...           The program and its arguments.
 
 Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: id, name, command, custom, logo
+JSON fields: id, name, command, custom, logo, off
 
 Permission: manage
 ```
@@ -5222,17 +5228,19 @@ Permission: manage
 | `command` | Program and arguments. Values that look like secrets are *** |
 | `custom` | Whether it is saved in Settings. Otherwise it is a built-in entry |
 | `logo` | Whether it has its own logo |
+| `off` | Whether the New menu leaves it out |
 
 #### settings remove-agent
 
 ```text
-Usage: gladterm settings remove-agent ID [OPTIONS]
-Remove a saved ACP agent.
+Usage: gladterm settings remove-agent ID [--tui] [OPTIONS]
+Remove a saved agent.
 
 A built-in agent returns to its defaults.
 
 Arguments
   ID                       ID from settings agents.
+  --tui                    Remove the program that starts in a terminal, not the ACP agent.
 
 Options
   --window N               A window number from window list

@@ -1,14 +1,47 @@
 use super::*;
 use crate::{
-    agents::{self, Agent},
+    agents::{self, Agent, Kind},
     button::reach,
-    tabs::launcher::acp,
 };
 use anyhow::{Result, ensure};
-use gpui::{Image, Task, img};
-use std::sync::Arc;
+use gladterm_control::AgentPath;
+use gpui::{Image, SharedString, Task, img};
+use std::{collections::HashSet, sync::Arc};
+
+/// The programs of agents that were found, and the search for them.
+#[derive(Default)]
+pub(super) struct Installed {
+    programs: Option<HashSet<String>>,
+    search: Option<Task<()>>,
+}
+
+impl Installed {
+    /// None until the first search ends.
+    fn has(&self, agent: &Agent) -> Option<bool> {
+        Some(self.programs.as_ref()?.contains(&agent.program))
+    }
+}
+
+/// One line of the list.
+enum Row {
+    /// Whether it is installed.
+    Agent(Agent, bool),
+    /// Opens and closes the group of the agents that are not installed.
+    Missing(usize),
+}
+
+impl Row {
+    /// The ID of the agent. The group has none.
+    fn key(&self) -> &str {
+        match self {
+            Self::Agent(agent, _) => &agent.id,
+            Self::Missing(_) => "",
+        }
+    }
+}
 
 pub(super) struct Form {
+    kind: Kind,
     selected: Option<String>,
     pub fields: [Entity<Draft>; 5],
     saved: [String; 5],
@@ -18,29 +51,39 @@ pub(super) struct Form {
     notice: String,
     error: bool,
     check: Option<Task<()>>,
-    highlighted: Option<usize>,
+    /// The row under the arrow keys, by its key.
+    highlighted: Option<String>,
+    /// Shows the agents that are not installed.
+    missing: bool,
     /// The keyboard is on the current row of the list.
     list: gpui::FocusHandle,
     scroll: gpui::ScrollHandle,
 }
 
+/// The texts of the fields for an agent.
+fn texts(agent: &Agent) -> [String; 5] {
+    let args = shlex::try_join(agent.args.iter().map(String::as_str)).unwrap_or_default();
+    let texts = [&agent.id, &agent.name, &agent.program, &args, &agent.svg];
+    texts.map(|text| text.trim().to_owned())
+}
+
 impl Form {
-    fn new(selected: Option<String>, cx: &mut Context<SettingsWindow>) -> Self {
+    fn new(kind: Kind, selected: Option<String>, cx: &mut Context<SettingsWindow>) -> Self {
         let item = selected
             .as_deref()
-            .and_then(acp::resolve)
+            .and_then(|id| kind.resolve(id))
             .unwrap_or_default();
-        let args = shlex::try_join(item.args.iter().map(String::as_str)).unwrap_or_default();
+        let options = match kind {
+            Kind::Tui => "--model name",
+            Kind::Acp => "--acp",
+        };
+        let [id, name, program, args, svg] = texts(&item);
         let fields = [
-            ("ID", "my-agent", item.id),
-            (tr("Name"), "My Agent", item.name),
-            (tr("File path"), "my-agent", item.program),
-            ("argv", "--acp", args),
-            (
-                "SVG",
-                "<svg viewBox=\"0 0 24 24\">…</svg>",
-                item.svg.clone(),
-            ),
+            ("ID", "my-agent", id),
+            (tr("Name"), "My Agent", name),
+            (tr("File path"), "my-agent", program),
+            ("argv", options, args),
+            ("SVG", "<svg viewBox=\"0 0 24 24\">…</svg>", svg),
         ]
         .map(|(name, hint, value)| {
             cx.new(|cx| {
@@ -67,7 +110,9 @@ impl Form {
             .iter()
             .map(|f| {
                 cx.observe(f, |t, _, cx| {
-                    let Some(form) = t.current_acp() else { return };
+                    let Some(form) = t.current_agent() else {
+                        return;
+                    };
                     let text = form.fields[4].read(cx).text();
                     if text != form.svg {
                         form.svg = text.into();
@@ -87,8 +132,9 @@ impl Form {
                 })
             })
             .collect();
-        let failed = agents::error();
+        let failed = kind.error();
         let mut form = Self {
+            kind,
             fields,
             saved: Default::default(),
             selected,
@@ -99,6 +145,7 @@ impl Form {
             notice: failed.unwrap_or_default(),
             check: None,
             highlighted: None,
+            missing: false,
             list: cx.focus_handle().tab_stop(true),
             scroll: Default::default(),
         };
@@ -121,14 +168,45 @@ impl Form {
         self.values(cx) != self.saved
     }
 
+    /// The installed agents, then the others as a group. Nothing until the
+    /// first search ends.
+    fn rows(&self, installed: &Installed) -> Vec<Row> {
+        if installed.programs.is_none() {
+            return vec![];
+        }
+        let agents = self.kind.entries().into_iter();
+        let (here, missing): (Vec<_>, Vec<_>) =
+            agents.partition(|agent| installed.has(agent) == Some(true));
+        let mut rows: Vec<_> = here.into_iter().map(|a| Row::Agent(a, true)).collect();
+        if !missing.is_empty() {
+            rows.push(Row::Missing(missing.len()));
+        }
+        if self.missing {
+            rows.extend(missing.into_iter().map(|a| Row::Agent(a, false)));
+        }
+        rows
+    }
+
     /// The row that the arrow keys start from.
-    fn current(&self) -> usize {
-        let selected = || {
-            acp::entries()
-                .iter()
-                .position(|a| Some(&a.id) == self.selected.as_ref())
-        };
-        self.highlighted.or_else(selected).unwrap_or(0)
+    fn current(&self, rows: &[Row]) -> usize {
+        let key = self.highlighted.as_ref().or(self.selected.as_ref());
+        let at = key.and_then(|key| rows.iter().position(|row| row.key() == key));
+        at.unwrap_or(0)
+    }
+
+    fn highlight(&mut self, key: &str, installed: &Installed) {
+        self.highlighted = Some(key.to_owned());
+        self.show(key, installed);
+    }
+
+    /// Scroll to an agent, and open the group if it is in there.
+    fn show(&mut self, key: &str, installed: &Installed) {
+        let agent = self.kind.resolve(key);
+        self.missing |= agent.is_some_and(|agent| installed.has(&agent) == Some(false));
+        let rows = self.rows(installed);
+        if let Some(at) = rows.iter().position(|row| row.key() == key) {
+            self.scroll.scroll_to_item(at);
+        }
     }
 
     fn values(&self, cx: &App) -> [String; 5] {
@@ -150,13 +228,14 @@ impl Form {
             self.selected.as_deref().unwrap_or_default()
         );
         ensure!(
-            self.selected.is_some() || !acp::known(&id),
+            self.selected.is_some() || !self.kind.known(&id),
             "ID · {} · {}",
             id,
             tr("That name is taken. Choose a different name.")
         );
         let args = shlex::split(&args)
             .ok_or_else(|| anyhow::anyhow!("argv · {}", tr("Invalid pattern")))?;
+        let off = self.kind.get(&id).is_some_and(|agent| agent.off);
         let mut agent = Agent {
             id,
             name,
@@ -164,8 +243,9 @@ impl Form {
             args,
             svg,
             icon: None,
+            off,
         };
-        agent.validate()?;
+        agent.validate(self.kind)?;
         Ok(agent)
     }
 
@@ -174,23 +254,205 @@ impl Form {
         self.notice = result.unwrap_or_else(|e| e.to_string());
     }
 
-    pub(super) fn render(&self, card: Div, ui: UiColors, cx: &Context<SettingsWindow>) -> Div {
+    /// What to know about the command as it is in the form.
+    fn notes(&self, cx: &App) -> Vec<(bool, String)> {
+        let [id, _, program, args, _] = self.values(cx);
+        let agent = Agent {
+            id,
+            program,
+            args: shlex::split(&args).unwrap_or_default(),
+            ..Default::default()
+        };
+        agent.notes(self.kind)
+    }
+
+    /// TUI and ACP have the same form.
+    fn tabs(&self, ui: UiColors, cx: &Context<SettingsWindow>) -> Stateful<Div> {
+        let tabs = Kind::ALL.into_iter().zip(["Alt+1", "Alt+2"]);
+        div()
+            .id("agent-kinds")
+            .role(Role::TabList)
+            .aria_label(tr("Agents"))
+            .flex()
+            .gap_1()
+            .children(tabs.map(|(kind, keys)| {
+                let selected = self.kind == kind;
+                choice(cx, ui, kind.title(), kind.title(), selected)
+                    .role(Role::Tab)
+                    .aria_selected(selected)
+                    .tooltip(tip(crate::i18n::shortcut(keys)))
+                    .on_click(cx.listener(move |t, _, w, cx| t.choose_kind(kind, w, cx)))
+            }))
+    }
+
+    /// Whether the New menu has this agent. It is a stop beside the current row.
+    fn switch(
+        &self,
+        agent: &Agent,
+        current: bool,
+        ui: UiColors,
+        cx: &Context<SettingsWindow>,
+    ) -> Stateful<Div> {
+        let (kind, id, off) = (self.kind, agent.id.clone(), agent.off);
+        let title = msg("Show {} in the New menu", &[&kind.label(&agent.name)]);
+        div()
+            .id(SharedString::from(format!("switch-{id}")))
+            .role(Role::Switch)
+            .aria_label(title.clone())
+            .aria_toggled((!off).into())
+            .flex()
+            .flex_none()
+            .items_center()
+            .h_full()
+            .px_2()
+            .rounded_md()
+            .cursor_pointer()
+            .tooltip(tip(title))
+            .child(crate::icons::switch(!off, ui))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |t, _, _, cx| t.switch_agent(kind, &id, !off, cx)))
+            .when(current, reach)
+    }
+
+    fn agent_row(
+        &self,
+        agent: &Agent,
+        installed: bool,
+        current: bool,
+        ui: UiColors,
+        cx: &Context<SettingsWindow>,
+    ) -> Div {
+        let id = agent.id.clone();
+        let selected = self.selected.as_ref() == Some(&id);
+        let command = agent.command_line();
+        let edited = self.kind.preset(&id).is_some() && self.kind.changed(agent);
+        let small = (crate::theme::ui_text(cx) - px(2.)).max(px(10.));
+        let muted = || {
+            div()
+                .text_size(small)
+                .line_height(small + px(4.))
+                .text_color(rgb(ui.muted))
+        };
+        let name = row()
+            .child(div().min_w_0().truncate().child(agent.name.clone()))
+            .when(edited, |s| s.child(muted().flex_none().child(tr("Edited"))));
+        let main = div()
+            .id(SharedString::from(format!("agent-{id}")))
+            .role(Role::Button)
+            .aria_label(agent.name.clone())
+            .when(edited, |s| s.aria_description(tr("Edited")))
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .rounded_md()
+            .cursor_pointer()
+            .tooltip(tip(command.clone()))
+            .child(
+                crate::icons::agent_mark(&self.reader(&id), 18.)
+                    .unwrap_or_else(|| crate::icon!("bot", 18.)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(name)
+                    .child(muted().truncate().child(command)),
+            )
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |t, _, w, cx| t.open_agent(Some(id.clone()), w, cx)))
+            // The list is one stop. The arrow keys choose in it.
+            .when(current, |s| reach(s).track_focus(&self.list));
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(46.))
+            .rounded_md()
+            .when(self.highlighted.as_ref() == Some(&agent.id), |s| {
+                s.bg(rgb(ui.hover)).text_color(rgb(ui.link))
+            })
+            .when(selected, |s| {
+                s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+            })
+            .hover(|s| s.bg(rgb(ui.hover)))
+            .child(main)
+            .when(installed, |s| s.child(self.switch(agent, current, ui, cx)))
+    }
+
+    fn missing_row(
+        &self,
+        count: usize,
+        current: bool,
+        ui: UiColors,
+        cx: &Context<SettingsWindow>,
+    ) -> Stateful<Div> {
+        let title = msg("Not installed ({})", &[&count]);
+        row()
+            .id("missing-agents")
+            .role(Role::Button)
+            .aria_label(title.clone())
+            .aria_expanded(self.missing)
+            .h(px(36.))
+            .px_2()
+            .rounded_md()
+            .cursor_pointer()
+            .text_color(rgb(ui.muted))
+            .when(self.highlighted.as_deref() == Some(""), |s| {
+                s.bg(rgb(ui.hover)).text_color(rgb(ui.link))
+            })
+            .hover(|s| s.bg(rgb(ui.hover)))
+            .child(match self.missing {
+                true => crate::icon!("chevron-down", 16.),
+                false => crate::icon!("chevron-right", 16.),
+            })
+            .child(title)
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|t, _, _, cx| {
+                if let Some(form) = t.current_agent() {
+                    form.missing = !form.missing;
+                    form.highlighted = Some(String::new());
+                    cx.notify();
+                }
+            }))
+            .when(current, |s| reach(s).track_focus(&self.list))
+    }
+
+    /// The name of an agent for its logo.
+    fn reader(&self, id: &str) -> String {
+        match self.kind {
+            Kind::Tui => format!("tui:{id}"),
+            Kind::Acp => format!("acp:{id}"),
+        }
+    }
+
+    pub(super) fn render(
+        &self,
+        card: Div,
+        installed: &Installed,
+        ui: UiColors,
+        cx: &Context<SettingsWindow>,
+    ) -> Div {
         let header = row()
             .child(
                 div()
                     .text_size(crate::theme::ui_text(cx))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("ACP"),
+                    .child(tr("Agents")),
             )
+            .child(self.tabs(ui, cx))
             .child(div().flex_1())
             .child(
                 button(cx, ui, tr("Create"))
-                    .id("new-acp")
+                    .id("new-agent")
                     .child(crate::icon!("plus", 16.))
                     .flex()
                     .items_center()
                     .gap_2()
-                    .on_click(cx.listener(|t, _, w, cx| t.open_acp(None, w, cx))),
+                    .on_click(cx.listener(|t, _, w, cx| t.open_agent(None, w, cx))),
             );
         let mut list = div()
             .id("agents")
@@ -199,40 +461,29 @@ impl Form {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
-        let current = self.current();
-        for (i, agent) in acp::entries().into_iter().enumerate() {
-            let id = agent.id.clone();
-            let selected = self.selected.as_deref() == Some(&id);
-            let custom = agents::get(&id).is_some();
-            list = list.child(
-                row()
-                    .id(gpui::SharedString::from(format!("acp-{id}")))
-                    .role(Role::Button)
-                    .aria_label(agent.name.clone())
-                    .h(px(36.))
-                    .px_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .when(self.highlighted == Some(i), |s| {
-                        s.bg(rgb(ui.hover)).text_color(rgb(ui.link))
-                    })
-                    .when(selected, |s| {
-                        s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
-                    })
-                    .hover(|s| s.bg(rgb(ui.hover)))
-                    .tooltip(tip(agent.hint()))
-                    .child(
-                        crate::icons::agent_mark(&id, 18.)
-                            .unwrap_or_else(|| crate::icon!("bot", 18.)),
-                    )
-                    .child(div().flex_1().min_w_0().truncate().child(agent.name))
-                    .when(custom, |s| s.child(crate::icon!("check", 14.)))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |t, _, w, cx| t.open_acp(Some(id.clone()), w, cx)))
-                    // The list is one stop. The arrow keys choose in it.
-                    .when(i == current, |s| reach(s).track_focus(&self.list)),
-            );
+        let rows = self.rows(installed);
+        let current = self.current(&rows);
+        for (i, line) in rows.iter().enumerate() {
+            list = match line {
+                Row::Agent(agent, here) => {
+                    list.child(self.agent_row(agent, *here, i == current, ui, cx))
+                }
+                Row::Missing(count) => list.child(self.missing_row(*count, i == current, ui, cx)),
+            };
         }
+        let fixed = |id: &str| {
+            div()
+                .id("agent-id")
+                .role(Role::Label)
+                .aria_label(format!("ID · {id}"))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .min_w_0()
+                .flex_1()
+                .child(label(cx, ui, "ID"))
+                .child(div().py(px(5.)).truncate().child(id.to_owned()))
+        };
         let block = |i: usize, title: &str| {
             div()
                 .flex()
@@ -261,7 +512,7 @@ impl Form {
             mark.child(
                 self.selected
                     .as_deref()
-                    .and_then(|id| crate::icons::agent_mark(id, 40.))
+                    .and_then(|id| crate::icons::agent_mark(&self.reader(id), 40.))
                     .unwrap_or_else(|| crate::icon!("bot", 40.)),
             )
         };
@@ -280,6 +531,10 @@ impl Form {
                         .items_center()
                         .child(label(cx, ui, tr("Live preview")))
                         .child(preview.take().unwrap()),
+                    Id if let Some(id) = &self.selected => {
+                        line = line.child(fixed(id));
+                        continue;
+                    }
                     _ => {
                         let i = *part as usize;
                         block(i, tr(&spec.parts[i]))
@@ -288,6 +543,23 @@ impl Form {
                 line = line.child(field);
             }
             fields = fields.child(line);
+        }
+        for (warning, text) in self.notes(cx) {
+            let color = if warning { ui.warning } else { ui.muted };
+            fields = fields.child(
+                row()
+                    .id(SharedString::from(text.clone()))
+                    .role(Role::Status)
+                    .aria_label(text.clone())
+                    .items_start()
+                    .text_size(crate::theme::ui_text(cx))
+                    .text_color(rgb(color))
+                    .child(match warning {
+                        true => crate::icon!("triangle-exclamation-point", 16.),
+                        false => crate::icon!("info", 16.),
+                    })
+                    .child(div().flex_1().min_w_0().whitespace_normal().child(text)),
+            );
         }
         let details = div()
             .id("agent-fields")
@@ -300,15 +572,15 @@ impl Form {
         let reset = self
             .selected
             .as_deref()
-            .filter(|key| agents::get(key).is_some());
+            .filter(|id| self.kind.place(id).is_some());
         let selected = self.selected.clone();
         let discard = (self.values(cx) != self.saved).then(|| {
             button(cx, ui, tr("Discard"))
-                .on_click(cx.listener(move |t, _, w, cx| t.acp_form(selected.clone(), w, cx)))
+                .on_click(cx.listener(move |t, _, w, cx| t.agent_form(selected.clone(), w, cx)))
         });
         let actions = row()
             .when_some(reset, |s, id| {
-                let title = if acp::AGENTS.iter().any(|a| a.program == id) {
+                let title = if self.kind.preset(id).is_some() {
                     tr("Reset")
                 } else {
                     tr("Remove")
@@ -316,23 +588,25 @@ impl Form {
                 s.child(
                     button(cx, ui, title)
                         .text_color(rgb(ui.error))
-                        .on_click(cx.listener(move |t, _, w, cx| t.remove_acp(title, w, cx))),
+                        .on_click(cx.listener(move |t, _, w, cx| t.remove_agent(title, w, cx))),
                 )
             })
             .children(discard)
             .child(div().flex_1())
-            .child(
-                button(cx, ui, tr("Check adapter"))
-                    .tooltip(tip(crate::i18n::shortcut("ACP · initialize    Ctrl+Enter")))
-                    .on_click(cx.listener(|t, _, _, cx| t.check_acp(cx))),
-            )
+            .when(self.kind == Kind::Acp, |s| {
+                s.child(
+                    button(cx, ui, tr("Check adapter"))
+                        .tooltip(tip(crate::i18n::shortcut("ACP · initialize    Ctrl+Enter")))
+                        .on_click(cx.listener(|t, _, _, cx| t.check_agent_form(cx))),
+                )
+            })
             .child(
                 button(cx, ui, tr("Save"))
                     .tooltip(tip(crate::i18n::shortcut("Ctrl+S")))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
                     .hover(|s| s.bg(rgb(ui.accent_hover)))
-                    .on_click(cx.listener(|t, _, w, cx| t.save_acp(w, cx))),
+                    .on_click(cx.listener(|t, _, w, cx| t.save_agent_form(w, cx))),
             );
         card.child(header)
             .child(
@@ -344,10 +618,9 @@ impl Form {
                         div()
                             .flex()
                             .flex_col()
-                            .w(px(186.))
+                            .flex_none()
+                            .w(px(256.))
                             .h_full()
-                            .gap_2()
-                            .child(label(cx, ui, tr("Agents")))
                             .child(list)
                             .children(crate::scrollbar::vertical(&self.scroll, cx)),
                     )
@@ -355,7 +628,7 @@ impl Form {
             )
             .child(
                 label(cx, ui, self.notice.clone())
-                    .id("acp-status")
+                    .id("agent-status")
                     .role(Role::Status)
                     .min_h(px(21.))
                     .truncate()
@@ -367,15 +640,15 @@ impl Form {
 }
 
 fn program(agent: &Agent) -> Result<std::path::PathBuf> {
-    gladterm_control::AgentPath::detect()
+    AgentPath::detect()
         .find(&agent.program)
         .ok_or_else(|| anyhow::anyhow!("{}", tr("Choose an executable program.")))
 }
 
-pub(in crate::tabs) fn save_agent(agent: Agent) -> Result<()> {
+pub(in crate::tabs) fn save_agent(kind: Kind, agent: Agent) -> Result<()> {
     program(&agent)?;
     let id = agent.id.clone();
-    agents::update(&id, Some(agent))
+    kind.update(&id, Some(agent))
 }
 
 /// Start the agent and wait for its first answer. This blocks.
@@ -398,46 +671,56 @@ pub(in crate::tabs) fn check_agent(
 
 impl SettingsWindow {
     /// Whether the form or the file editor holds unsaved edits of this agent.
-    pub(in crate::tabs) fn edits_agent(&self, id: &str, cx: &App) -> bool {
-        let form = self.editor.acp.as_ref();
-        self.source_open(Page::Acp)
+    pub(in crate::tabs) fn edits_agent(&self, kind: Kind, id: &str, cx: &App) -> bool {
+        let form = self.editor.agents.as_ref().filter(|f| f.kind == kind);
+        self.editor.kind == kind && self.source_open(Page::Acp)
             || form.is_some_and(|f| f.selected.as_deref() == Some(id) && f.edited(cx))
     }
 
-    /// Show what another program wrote to acp.json. Unsaved edits stay.
+    /// Show what another program wrote to the files. Unsaved edits stay.
     pub(in crate::tabs) fn show_agents(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let form = self.editor.acp.as_ref();
-        if let Some(id) = form.and_then(|form| form.selected.clone()) {
-            self.show_agent(&id, w, cx);
+        let form = self.editor.agents.as_ref();
+        let shown = form.and_then(|form| {
+            let id = form.selected.clone()?;
+            // Own saves come back here too. They must not move the keyboard.
+            let agent = form.kind.resolve(&id);
+            let same = agent.is_some_and(|agent| texts(&agent) == form.saved);
+            (!same).then_some((form.kind, id))
+        });
+        match shown {
+            Some((kind, id)) => self.show_agent(kind, &id, w, cx),
+            None => self.look_for_agents(cx),
         }
         cx.notify();
     }
 
     /// Show an agent that changed outside this window.
-    pub(in crate::tabs) fn show_agent(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
-        let form = self.editor.acp.as_ref();
-        if form.is_some_and(|f| f.selected.as_deref() == Some(id)) && !self.edits_agent(id, cx) {
+    pub(in crate::tabs) fn show_agent(
+        &mut self,
+        kind: Kind,
+        id: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let form = self.editor.agents.as_ref();
+        if form.is_some_and(|f| f.kind == kind && f.selected.as_deref() == Some(id))
+            && !self.edits_agent(kind, id, cx)
+        {
             if self.page == Page::Acp {
-                self.acp_form(acp::known(id).then(|| id.to_owned()), w, cx);
+                self.agent_form(kind.known(id).then(|| id.to_owned()), w, cx);
             } else {
-                self.editor.acp = None;
+                self.editor.agents = None;
             }
         }
+        self.look_for_agents(cx);
         cx.notify();
     }
 }
 
 impl Editor {
     pub(in crate::tabs) fn in_agent_field(&self, w: &Window, cx: &App) -> bool {
-        let mut fields = self.acp.iter().flat_map(|form| &form.fields);
+        let mut fields = self.agents.iter().flat_map(|form| &form.fields);
         fields.any(|field| field.read(cx).focus.is_focused(w))
-    }
-
-    pub(in crate::tabs) fn reveal_agent(&mut self, i: usize) {
-        if let Some(form) = self.acp.as_mut() {
-            form.highlighted = Some(i);
-            form.scroll.scroll_to_item(i);
-        }
     }
 }
 
@@ -448,31 +731,97 @@ impl SettingsWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(form) = &self.editor.acp {
+        if let Some(form) = &self.editor.agents {
+            // The ID of a saved agent is no field.
+            let i = i.max(usize::from(form.selected.is_some()));
             w.focus(&form.fields[i].read(cx).focus.clone(), cx);
         }
     }
-    fn current_acp(&mut self) -> Option<&mut Form> {
+    fn current_agent(&mut self) -> Option<&mut Form> {
         let p = &mut self.editor;
-        p.acp.as_mut()
+        p.agents.as_mut()
     }
 
-    fn open_acp(&mut self, selected: Option<String>, w: &mut Window, cx: &mut Context<Self>) {
-        if self.current_acp().is_none_or(|f| f.can_leave(cx)) {
-            self.acp_form(selected, w, cx);
+    /// Show the agent at this position of all agents in the list.
+    pub(in crate::tabs) fn reveal_agent(
+        &mut self,
+        kind: Kind,
+        i: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.choose_kind(kind, w, cx);
+        let editor = &mut self.editor;
+        if let Some(form) = editor.agents.as_mut().filter(|form| form.kind == kind)
+            && let Some(agent) = kind.entries().get(i)
+        {
+            form.highlight(&agent.id, &editor.installed);
         }
     }
 
-    pub(super) fn acp_form(
+    fn choose_kind(&mut self, kind: Kind, w: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.kind != kind && self.current_agent().is_none_or(|f| f.can_leave(cx)) {
+            self.editor.kind = kind;
+            self.editor.agents = None;
+            self.agent_form(None, w, cx);
+        }
+    }
+
+    /// Find out which agents are installed, without running one.
+    pub(super) fn look_for_agents(&mut self, cx: &mut Context<Self>) {
+        let search = cx.background_spawn(async {
+            let paths = AgentPath::detect();
+            let agents = Kind::ALL.into_iter().flat_map(Kind::entries);
+            let programs = agents.map(|agent| agent.program);
+            programs
+                .filter(|program| paths.find(program).is_some())
+                .collect()
+        });
+        self.editor.installed.search = Some(cx.spawn(async move |this, cx| {
+            let found = search.await;
+            let _ = this.update(cx, |s, cx| {
+                let editor = &mut s.editor;
+                let found = Some(found);
+                if editor.installed.programs == found {
+                    return;
+                }
+                editor.installed.programs = found;
+                if let Some(form) = &mut editor.agents
+                    && let Some(key) = form.highlighted.clone().or(form.selected.clone())
+                {
+                    form.show(&key, &editor.installed);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn switch_agent(&mut self, kind: Kind, id: &str, off: bool, cx: &mut Context<Self>) {
+        if let Err(e) = kind.switch(id, off)
+            && let Some(form) = self.current_agent()
+        {
+            form.report(Err(e));
+        }
+        cx.notify();
+    }
+
+    fn open_agent(&mut self, selected: Option<String>, w: &mut Window, cx: &mut Context<Self>) {
+        if self.current_agent().is_none_or(|f| f.can_leave(cx)) {
+            self.agent_form(selected, w, cx);
+        }
+    }
+
+    pub(super) fn agent_form(
         &mut self,
         selected: Option<String>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.edit_preferences(w, cx, |p, w, cx| {
-            let mut f = Form::new(selected, cx);
-            if let Some(old) = p.acp.take() {
+            let mut f = Form::new(p.kind, selected, cx);
+            if let Some(old) = p.agents.take() {
                 f.scroll = old.scroll;
+                f.missing = old.missing;
             }
             w.focus(
                 &f.fields[usize::from(f.selected.is_some())]
@@ -482,23 +831,31 @@ impl SettingsWindow {
                 cx,
             );
             p.cursor = None;
-            p.acp = Some(f);
+            p.agents = Some(f);
         });
     }
 
-    fn save_acp(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(f) = self.current_acp() else { return };
+    fn save_agent_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(f) = self.current_agent() else {
+            return;
+        };
+        let kind = f.kind;
         let result = f.agent(cx).and_then(|a| {
             let id = a.id.clone();
-            save_agent(a)?;
+            save_agent(kind, a)?;
             Ok(id)
         });
         match result {
             Ok(id) => {
-                self.acp_form(Some(id.clone()), w, cx);
-                if let Some(f) = self.current_acp() {
+                self.agent_form(Some(id.clone()), w, cx);
+                let editor = &mut self.editor;
+                if let Some(f) = &mut editor.agents {
                     f.notice = msg("Saved  ·  {}", &[&id]);
-                    f.scroll.scroll_to_item(0);
+                    // Saving found the program.
+                    if let Some(programs) = &mut editor.installed.programs {
+                        programs.extend(kind.resolve(&id).map(|agent| agent.program));
+                    }
+                    f.show(&id, &editor.installed);
                 }
             }
             Err(e) => f.report(Err(e)),
@@ -506,14 +863,17 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn remove_acp(&mut self, action: &'static str, w: &mut Window, cx: &mut Context<Self>) {
+    fn remove_agent(&mut self, action: &'static str, w: &mut Window, cx: &mut Context<Self>) {
         use crate::tabs::dialog::{Dialog, Outcome, Prompt};
-        let Some(id) = self.current_acp().and_then(|f| f.selected.clone()) else {
+        let Some(form) = self.current_agent() else {
+            return;
+        };
+        let (kind, Some(id)) = (form.kind, form.selected.clone()) else {
             return;
         };
         let parent = cx.weak_entity();
         Dialog::open(
-            format!("ACP · {action}"),
+            format!("{} · {action}", kind.title()),
             id.clone(),
             Prompt::Confirm {
                 action,
@@ -522,18 +882,21 @@ impl SettingsWindow {
             w,
             cx,
             move |_, _, w, cx| {
-                agents::update(&id, None)?;
+                kind.update(&id, None)?;
                 parent.update(cx, |s, cx| {
-                    s.acp_form(acp::known(&id).then(|| id.clone()), w, cx)
+                    s.agent_form(kind.known(&id).then(|| id.clone()), w, cx);
+                    s.look_for_agents(cx);
                 })?;
                 Ok(Outcome::Done)
             },
         );
     }
 
-    fn check_acp(&mut self, cx: &mut Context<Self>) {
+    fn check_agent_form(&mut self, cx: &mut Context<Self>) {
         let helper = self.launchers.as_ref().map(|p| p.join("gladterm-acp"));
-        let Some(f) = self.current_acp() else { return };
+        let Some(f) = self.current_agent() else {
+            return;
+        };
         if f.check.is_some() {
             return;
         }
@@ -553,7 +916,7 @@ impl SettingsWindow {
                 .background_spawn(async move { check_agent(helper, a) })
                 .await;
             let _ = this.update(cx, |t, cx| {
-                if let Some(f) = t.current_acp()
+                if let Some(f) = t.current_agent()
                     && f.fields[0] == fields
                 {
                     f.check = None;
@@ -569,32 +932,38 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    pub(super) fn acp_key(
+    pub(super) fn agent_key(
         &mut self,
         key: &str,
         mods: Modifiers,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(f) = self.current_acp() else {
+        let Some(f) = self.current_agent() else {
             return false;
         };
         let main = mods.secondary(cx);
         match key {
             "escape" => self.close(w, cx),
-            "s" if main => self.save_acp(w, cx),
-            "enter" if main => self.check_acp(cx),
-            "n" if main => self.open_acp(None, w, cx),
+            "s" if main => self.save_agent_form(w, cx),
+            "enter" if main && f.kind == Kind::Acp => self.check_agent_form(cx),
+            "1" if mods == Modifiers::alt() => self.choose_kind(Kind::Tui, w, cx),
+            "2" if mods == Modifiers::alt() => self.choose_kind(Kind::Acp, w, cx),
+            "n" if main => self.open_agent(None, w, cx),
             "up" | "down" if mods == Modifiers::default() && f.list.is_focused(w) => {
-                let last = acp::entries().len().saturating_sub(1);
-                let at = f.current();
+                let editor = &mut self.editor;
+                let f = editor.agents.as_mut().unwrap();
+                let rows = f.rows(&editor.installed);
+                let at = f.current(&rows);
                 let next = if key == "up" {
                     at.saturating_sub(1)
                 } else {
-                    (at + 1).min(last)
+                    at + 1
                 };
-                f.highlighted = Some(next);
-                f.scroll.scroll_to_item(next);
+                if let Some(row) = rows.get(next) {
+                    f.highlighted = Some(row.key().to_owned());
+                    f.scroll.scroll_to_item(next);
+                }
                 cx.notify();
             }
             _ => return false,

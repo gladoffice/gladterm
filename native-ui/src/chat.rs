@@ -657,7 +657,7 @@ pub(crate) struct Chat {
 impl Chat {
     pub fn new(name: &str, directory: Option<String>) -> Option<Self> {
         let harness = if let Some(name) = crate::worker::profile::acp_name(name) {
-            let custom = crate::agents::get(name);
+            let custom = crate::agents::Kind::Acp.get(name);
             let title = custom
                 .as_ref()
                 .map(|a| a.name.as_str())

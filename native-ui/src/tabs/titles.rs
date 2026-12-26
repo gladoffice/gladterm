@@ -6,6 +6,7 @@ use super::{
     layout::{Axis, Tile},
 };
 use crate::{
+    agents::Kind,
     chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
     theme::{Theme, ui_text},
@@ -110,9 +111,19 @@ impl Mark {
 }
 
 impl Client {
-    /// The agent that runs here without Chat.
-    pub(super) fn terminal_agent(&self) -> Option<&'static str> {
-        self.launched.or(self.recognized)
+    /// The agent in this terminal, for its logo.
+    pub(super) fn terminal_agent(&self) -> Option<String> {
+        let launched = self.launched.as_deref().map(launcher::terminal::reader);
+        launched.or_else(|| self.recognized.map(str::to_owned))
+    }
+
+    /// The name of the agent, as the user calls the entry that started it.
+    pub(super) fn agent_name(&self) -> Option<String> {
+        let launched = self.launched.as_deref();
+        launched
+            .and_then(|id| Kind::Tui.name(id))
+            .or_else(|| Some(self.chat.as_ref()?.harness.title.clone()))
+            .or_else(|| Some(launcher::terminal::title(self.recognized?)?.to_owned()))
     }
 
     /// The current folder, or where the session started if nobody told.
@@ -142,14 +153,8 @@ impl Header<'_> {
         match self {
             Self::Tool(item, cx) => item.caption(cx),
             Self::Terminal(page) => {
-                let name = match &page.chat {
-                    Some(chat) => &chat.harness.title,
-                    None => page
-                        .terminal_agent()
-                        .and_then(launcher::terminal::title)
-                        .unwrap_or("PTY"),
-                };
-                format!("{name} {}", page.view.id)
+                let name = page.agent_name();
+                format!("{} {}", name.as_deref().unwrap_or("PTY"), page.view.id)
             }
         }
     }
@@ -174,11 +179,15 @@ impl Header<'_> {
     pub(super) fn mark(&self) -> Mark {
         match self {
             Self::Tool(item, _) => Mark::Tool((*item).clone()),
-            Self::Terminal(page) => match (&page.chat, page.terminal_agent()) {
-                (Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
-                (None, Some(program)) => Mark::Agent(program.into()),
-                (None, None) => Mark::Terminal,
-            },
+            Self::Terminal(page) => {
+                let launched = page.launched.as_deref().filter(|id| Kind::Tui.known(id));
+                match (launched, &page.chat, page.recognized) {
+                    (Some(id), ..) => Mark::Agent(launcher::terminal::reader(id).into()),
+                    (_, Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
+                    (.., Some(program)) => Mark::Agent(program.into()),
+                    _ => Mark::Terminal,
+                }
+            }
         }
     }
 

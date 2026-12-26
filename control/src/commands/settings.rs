@@ -229,8 +229,8 @@ impl Reply for FontList {
 }
 
 record! {
-    /// How to start an agent over ACP.
-    pub struct AcpAgent {
+    /// How to start an agent.
+    pub struct AgentEntry {
         /// ID, as in New and in chats
         pub id: String,
         /// Shown name
@@ -241,10 +241,12 @@ record! {
         pub custom: bool,
         /// Whether it has its own logo
         pub logo: bool,
+        /// Whether the New menu leaves it out
+        pub off: bool,
     }
 }
 
-impl Reply for AcpAgent {
+impl Reply for AgentEntry {
     const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
 
     fn text(&self) -> String {
@@ -253,17 +255,17 @@ impl Reply for AcpAgent {
 }
 
 record! {
-    pub struct AcpAgents {
-        /// One entry per agent: id, name, command, custom, logo
-        pub agents: Vec<AcpAgent>,
+    pub struct AgentEntries {
+        /// One entry per agent: id, name, command, custom, logo, off
+        pub agents: Vec<AgentEntry>,
     }
 }
 
-impl Reply for AcpAgents {
+impl Reply for AgentEntries {
     const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
 
     fn text(&self) -> String {
-        let row = |a: &AcpAgent| {
+        let row = |a: &AgentEntry| {
             [
                 format!("{}{}", a.id, if a.custom { "*" } else { "" }),
                 a.name.clone(),
@@ -401,15 +403,18 @@ commands! {
             /// Only fonts with a fixed width. The terminal needs one.
             monospace: bool = "--monospace",
         }
-        /// List the agents that Chat can start over ACP.
+        /// List the agents that Chat can start over ACP, or those in a terminal.
         ///
         /// An asterisk marks an agent that is saved in Settings.
-        Agents "agents" Layout on Nothing -> AcpAgents, covers [] {}
-        /// Add or change an ACP agent.
+        Agents "agents" Layout on Nothing -> AgentEntries, covers [] {
+            /// The programs that start in a terminal.
+            tui: bool = "--tui",
+        }
+        /// Add or change an agent.
         ///
         /// Example: settings set-agent my-agent --name "My Agent" -- my-agent --acp
         /// What you leave out keeps its value. A new agent needs a command.
-        SetAgent "set-agent" Manage on Nothing -> AcpAgent, covers ["setting.agents"] {
+        SetAgent "set-agent" Manage on Nothing -> AgentEntry, covers ["setting.agents"] {
             /// Lowercase letters, digits, dots, underscores and hyphens.
             id: String = "ID",
             /// The name to show.
@@ -418,15 +423,23 @@ commands! {
             svg: Option<FilePath> = "--svg FILE",
             /// Remove the logo.
             no_svg: bool = "--no-svg",
+            /// Show it in the New menu.
+            on: bool = "--on",
+            /// Leave it out of the New menu. Its name still works.
+            off: bool = "--off",
+            /// Change the program that starts in a terminal, not the ACP agent.
+            tui: bool = "--tui",
             /// The program and its arguments.
             command: Vec<String> = "-- COMMAND ...",
         }
-        /// Remove a saved ACP agent.
+        /// Remove a saved agent.
         ///
         /// A built-in agent returns to its defaults.
         RemoveAgent "remove-agent" Manage on Nothing -> super::Nothing, covers [] {
             /// ID from settings agents.
             id: String = "ID",
+            /// Remove the program that starts in a terminal, not the ACP agent.
+            tui: bool = "--tui",
         }
         /// Start an ACP agent briefly to check that it answers.
         CheckAgent "check-agent" Input on Nothing -> AcpCheck, covers [] {

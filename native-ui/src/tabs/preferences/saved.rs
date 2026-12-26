@@ -82,7 +82,7 @@ impl Editor {
             || self.opened.as_ref().is_ok_and(|opened| {
                 opened.kept != self.options.kept || !difference(opened, &self.options).is_empty()
             })
-            || self.acp.as_ref().is_some_and(|form| form.edited(cx))
+            || self.agents.as_ref().is_some_and(|form| form.edited(cx))
     }
 
     /// Whether an unsaved edit concerns the same settings.
@@ -219,7 +219,7 @@ impl Tabs {
                         }
                         // Its unsaved edits stay. Save refuses to overwrite the file.
                         _ if !change.settings.is_empty() => {
-                            s.editor.error = Some(source::changed(Page::Appearance));
+                            s.editor.error = Some(source::changed("settings.json"));
                         }
                         // Only colors changed. The last save of them counts.
                         _ => {}

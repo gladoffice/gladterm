@@ -1,8 +1,8 @@
 //! Hover is a preview. Neither opening it nor choosing a target changes focus.
 //! A shortcut opens the same menu with the keyboard in it.
-pub(super) mod acp;
+pub(crate) mod acp;
 mod icons;
-pub(super) mod terminal;
+pub(crate) mod terminal;
 use super::{
     Action, Tabs,
     docks::{EDGES, Item, Side},
@@ -12,6 +12,7 @@ use super::{
 use crate::views::Kind;
 use crate::{
     Handoff,
+    agents::{self, Agent},
     button::{first_stop, keyboard, step},
     chat::Harness,
     context_menu,
@@ -101,52 +102,28 @@ pub(super) fn command(
     plugin: &str,
     launchers: Option<&Path>,
 ) -> io::Result<(Vec<String>, Option<String>)> {
-    if let Some((program, title)) = terminal::resolve(plugin) {
-        let program = find(program, title)?;
-        // The service can have another PATH than this window. An npm program
-        // needs the Node.js installation beside it, which the helper adds.
-        let helper = launchers
-            .and_then(|bin| {
-                bin.join(program_name("gladterm"))
-                    .into_os_string()
-                    .into_string()
-                    .ok()
-            })
-            .ok_or_else(|| io::Error::other("Requires a local launcher"))?;
-        let argv = vec![helper, "--internal-agent".into(), program];
-        return Ok((argv, None));
+    let launchers =
+        launchers.ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?;
+    if let Some(id) = terminal::entry(plugin) {
+        // An agent that the user removed can still be named by an old tab.
+        let agent = agents::Kind::Tui.resolve(id).unwrap_or_else(|| Agent {
+            name: id.into(),
+            program: id.into(),
+            ..Default::default()
+        });
+        let program = find(&agent.program, &agent.name)?;
+        let chat = terminal::chat(&agent.program);
+        let helper = helper(launchers, chat.map_or("gladterm", helper_name))?;
+        return Ok(terminal_command(helper, chat, program, agent.args));
     }
-    let builtin = Harness::lookup(plugin);
-    let acp = crate::worker::profile::acp_name(plugin).and_then(acp::resolve);
-    let name = match builtin {
-        _ if acp.is_some() => "acp",
-        Some(Harness::OpenCode) => "acp",
-        builtin => builtin.map_or("adapter", Harness::program),
-    };
-    let helper = launchers
-        .ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?
-        .join(program_name(&format!("gladterm-{name}")));
-    if !helper.is_file() {
-        return Err(io::Error::other(format!(
-            "Reinstall GladTerm to restore {}.",
-            helper.display()
-        )));
-    }
-    let helper = helper
-        .into_os_string()
-        .into_string()
-        .map_err(|_| io::Error::other("Use a UTF-8 install directory."))?;
-    let mut argv = vec![helper];
-    if builtin == Some(Harness::OpenCode) {
-        argv.push("--opencode".into());
-    }
-    argv.push(".".into());
-    let (program, title, args, events) = if let Some(agent) = acp {
-        (agent.program, agent.name, agent.args, plugin.to_owned())
-    } else if let Some(h) = builtin {
-        let program = h.program().to_owned();
-        (program.clone(), h.title().into(), vec![], program)
+    let acp = crate::worker::profile::acp_name(plugin).and_then(|id| agents::Kind::Acp.resolve(id));
+    let name = if acp.is_some() {
+        "gladterm-acp"
     } else {
+        "gladterm-adapter"
+    };
+    let mut argv = vec![helper(launchers, name)?, ".".into()];
+    let Some(agent) = acp else {
         let file = Path::new(plugin)
             .file_name()
             .and_then(|n| n.to_str())
@@ -154,9 +131,51 @@ pub(super) fn command(
         argv.push(plugin.into());
         return Ok((argv, Some(file.to_owned())));
     };
-    argv.push(find(&program, &title)?);
+    argv.push(find(&agent.program, &agent.name)?);
+    argv.extend(agent.args);
+    Ok((argv, Some(plugin.to_owned())))
+}
+
+fn helper_name(harness: Harness) -> &'static str {
+    match harness {
+        Harness::Claude => "gladterm-claude",
+        Harness::Codex => "gladterm-codex",
+        Harness::OpenCode | Harness::Agy => "gladterm-acp",
+    }
+}
+
+fn helper(launchers: &Path, name: &str) -> io::Result<String> {
+    let helper = launchers.join(program_name(name));
+    if !helper.is_file() {
+        return Err(io::Error::other(format!(
+            "Reinstall GladTerm to restore {}.",
+            helper.display()
+        )));
+    }
+    helper
+        .into_os_string()
+        .into_string()
+        .map_err(|_| io::Error::other("Use a UTF-8 install directory."))
+}
+
+/// How a program starts in a terminal, with its launcher if it has Chat.
+fn terminal_command(
+    helper: String,
+    chat: Option<Harness>,
+    program: String,
+    args: Vec<String>,
+) -> (Vec<String>, Option<String>) {
+    let mut argv = vec![helper];
+    match chat {
+        // The service can have another PATH than this window. An npm program
+        // needs the Node.js installation beside it, which the helper adds.
+        None => argv.push("--internal-agent".into()),
+        Some(Harness::OpenCode) => argv.extend(["--opencode".into(), ".".into()]),
+        Some(_) => argv.push(".".into()),
+    }
+    argv.push(program);
     argv.extend(args);
-    Ok((argv, Some(events)))
+    (argv, chat.map(|harness| harness.program().to_owned()))
 }
 
 impl Item {
@@ -237,7 +256,7 @@ impl Tabs {
         if !panes && self.command_unavailable(Cmd::OpenCode, cx).is_none() {
             // The agents appear as soon as they are found.
             self.launcher.transition = Some(cx.spawn(async move |this, cx| {
-                let installed = cx.background_spawn(async { acp::installed() }).await;
+                let installed = cx.background_spawn(async { acp::offered() }).await;
                 let _ = this.update(cx, |tabs, cx| {
                     tabs.launcher.installed = installed;
                     cx.notify();
@@ -351,7 +370,7 @@ impl Tabs {
         self.launcher.transition = Some(cx.spawn_in(w, async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(if over { 180 } else { 150 })).await;
             let installed = if discover {
-                cx.background_spawn(async { acp::installed() }).await
+                cx.background_spawn(async { acp::offered() }).await
             } else {
                 acp::Installed::default()
             };
@@ -497,11 +516,11 @@ impl Tabs {
         let agent_tile = |agent: &terminal::Tile, row: isize| {
             let choices = agent.choices();
             let reader = choices[0].1.clone();
-            let logo = SharedString::from(agent.id().to_owned());
+            let logo = agent.logo();
             tile(reader.clone().into(), agent.label().into(), row)
                 .tooltip(tip(agent.hint()))
                 .child(
-                    crate::icons::agent_mark(agent.id(), 22.)
+                    crate::icons::agent_mark(&logo, 22.)
                         .unwrap_or_else(|| crate::icon!("bot", 22.)),
                 )
                 .on_mouse_down(
@@ -513,7 +532,7 @@ impl Tabs {
                         for (label, reader) in &choices {
                             let action = launch(Some(reader.clone()));
                             let item = menu.push(label.clone(), "", Some(Handoff::Tab(action)));
-                            item.logo = Some(logo.clone());
+                            item.logo = Some(reader.clone().into());
                         }
                         tabs.show_menu(menu, w, cx);
                     }),
@@ -704,5 +723,35 @@ impl Tabs {
                         .children(focused.take()),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_of_an_agent_reach_its_program() {
+        let start = |chat| {
+            let args = vec!["--model".into(), "opus".into()];
+            let (argv, events) = terminal_command("helper".into(), chat, "/bin/x".into(), args);
+            (argv.join(" "), events)
+        };
+        let end = "/bin/x --model opus";
+        assert_eq!(
+            start(None),
+            (format!("helper --internal-agent {end}"), None)
+        );
+        for harness in [Harness::Claude, Harness::Codex] {
+            let events = Some(harness.program().to_owned());
+            assert_eq!(start(Some(harness)), (format!("helper . {end}"), events));
+        }
+        assert_eq!(
+            start(Some(Harness::OpenCode)),
+            (
+                format!("helper --opencode . {end}"),
+                Some("opencode".into())
+            )
+        );
     }
 }

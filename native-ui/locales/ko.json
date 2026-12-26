@@ -1159,7 +1159,6 @@
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "터미널, 채팅, 파일 및 편집기의 하단 표시줄 글꼴 크기를 설정합니다.",
   "Set the font size for tool pane titles, lists and address bars.": "도구 창 영역의 제목, 목록 및 주소 표시줄 글꼴 크기를 설정합니다.",
   "Set the text editor font size.": "텍스트 편집기의 글자 크기를 설정합니다.",
-  "Set up an ACP command and its logo.": "ACP 명령과 로고 설정.",
   "Settings": "설정",
   "Share this computer": "이 컴퓨터 공유",
   "Shell command": "셸 명령",

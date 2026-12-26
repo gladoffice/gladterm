@@ -40,6 +40,9 @@ impl Note {
 pub struct Conversation {
     /// `claude`, `codex`, `opencode`, `acp:NAME` or `program`.
     pub agent: String,
+    /// The user's own entry that started it, if it was not the built-in one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entry: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// What a `program` asked its terminal to run after a restart.
@@ -60,6 +63,7 @@ impl Conversation {
     pub fn valid(&self) -> bool {
         self.directory.is_absolute()
             && self.directory.to_str().is_some()
+            && (self.entry.is_empty() || plain(&self.entry))
             && match self.agent.as_str() {
                 "claude" | "codex" => uuid(&self.id) && self.argv.is_empty(),
                 "opencode" => plain(&self.id) && self.argv.is_empty(),
@@ -128,6 +132,7 @@ mod tests {
     fn conversation(agent: &str, id: &str) -> Conversation {
         Conversation {
             agent: agent.into(),
+            entry: String::new(),
             id: id.into(),
             argv: vec![],
             directory: crate::native("/tmp").into(),

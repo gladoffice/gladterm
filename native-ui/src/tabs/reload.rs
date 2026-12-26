@@ -2,7 +2,7 @@
 //! window. hosts.json needs no reload because its readers open it when used.
 use super::{Tabs, settings_window::SettingsWindow};
 use crate::{
-    agents,
+    agents::Kind,
     platform::files::{Inspect, MetadataExt, watch},
     plugin_paths::config_dir,
 };
@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-const FILES: [&str; 3] = ["settings.json", "keys.json", "acp.json"];
+const FILES: [&str; 4] = ["settings.json", "keys.json", "tui.json", "acp.json"];
 
 /// The settings folder, its themes and on Linux the folders of linked files.
 /// Editors replace files, so watching a file itself would lose it. The other
@@ -133,7 +133,8 @@ fn apply(shown: &mut Option<String>, cx: &mut App) {
         let problems: Vec<_> = [
             tabs.reload_preferences(w, cx),
             tabs.reload_keys(w, cx),
-            agents::reload(),
+            Kind::Tui.reload(),
+            Kind::Acp.reload(),
         ]
         .into_iter()
         .filter_map(|result| Some(format!("{:#}", result.err()?)))

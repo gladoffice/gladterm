@@ -1,26 +1,89 @@
-//! Local ACP overrides. Looking up an entry never starts its executable.
-use crate::i18n::{msg, tr};
+//! The agents of the New menu: terminal programs and commands for Chat over
+//! ACP. The files keep only what differs from the built-in entries. Looking up
+//! an entry never starts its executable.
+use crate::{
+    i18n::{msg, tr},
+    opencode_config,
+    tabs::launcher::{acp, terminal},
+    worker::profile::Harness,
+};
 use anyhow::{Context, Result, ensure};
 use gpui::{Image, ImageFormat};
 use resvg::usvg;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, LazyLock, RwLock},
 };
 
-#[derive(Clone, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
+/// How an agent starts: its original program in a terminal, or Chat over ACP.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Kind {
+    #[default]
+    Tui,
+    Acp,
+}
+
+/// An agent with everything filled in.
+#[derive(Clone, Default)]
 pub struct Agent {
     pub id: String,
     pub name: String,
     pub program: String,
     pub args: Vec<String>,
-    #[serde(default)]
     pub svg: String,
-    #[serde(skip)]
     pub icon: Option<Arc<Image>>,
+    /// Missing in the New menu and the command palette. Its name still works.
+    pub off: bool,
+}
+
+/// An agent in a file. A built-in one has only the fields that differ, so the
+/// others follow later versions of GladTerm.
+#[derive(Serialize, Deserialize, Default, PartialEq, Debug)]
+#[serde(default, deny_unknown_fields)]
+struct Entry {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    program: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    args: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    svg: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    off: bool,
+}
+
+impl Entry {
+    fn new(kind: Kind, agent: &Agent) -> Self {
+        let preset = kind.preset(&agent.id);
+        let own = preset.is_none();
+        let base = preset.unwrap_or_default();
+        Self {
+            id: agent.id.clone(),
+            name: (own || agent.name != base.name).then(|| agent.name.clone()),
+            program: (own || agent.program != base.program).then(|| agent.program.clone()),
+            args: (own || agent.args != base.args).then(|| agent.args.clone()),
+            svg: (agent.svg != base.svg).then(|| agent.svg.clone()),
+            off: agent.off,
+        }
+    }
+
+    fn agent(self, kind: Kind) -> Agent {
+        let base = kind.preset(&self.id).unwrap_or_default();
+        Agent {
+            id: self.id,
+            name: self.name.unwrap_or(base.name),
+            program: self.program.unwrap_or(base.program),
+            args: self.args.unwrap_or(base.args),
+            svg: self.svg.unwrap_or(base.svg),
+            icon: None,
+            off: self.off,
+        }
+    }
 }
 
 /// Tells the ACP entry of an agent from its terminal program.
@@ -31,23 +94,35 @@ pub fn acp_label(name: &str) -> String {
     }
 }
 
+/// Whether the program gets this option, also as `--flag=value`.
+fn uses(args: &[String], flag: &str) -> bool {
+    args.iter()
+        .take_while(|arg| *arg != "--")
+        .filter_map(|arg| arg.strip_prefix(flag))
+        .any(|rest| rest.is_empty() || rest.starts_with('='))
+}
+
 impl Agent {
-    pub fn hint(&self) -> String {
-        let command = shlex::try_join(
+    /// The program and its arguments as in a shell.
+    pub fn command_line(&self) -> String {
+        shlex::try_join(
             std::iter::once(self.program.as_str()).chain(self.args.iter().map(String::as_str)),
         )
-        .unwrap_or_default();
-        format!("{}    {command}", acp_label(&self.name))
+        .unwrap_or_default()
     }
 
-    pub fn validate(&mut self) -> Result<()> {
-        self.validate_command()?;
+    pub fn hint(&self) -> String {
+        format!("{}    {}", acp_label(&self.name), self.command_line())
+    }
+
+    pub fn validate(&mut self, kind: Kind) -> Result<()> {
+        self.validate_command(kind)?;
         self.icon = logo(&self.svg)?;
         Ok(())
     }
 
-    fn validate_command(&self) -> Result<()> {
-        ensure!(valid_id(&self.id), "ID · a–z 0–9 . _ -");
+    fn validate_command(&self, kind: Kind) -> Result<()> {
+        ensure!(kind.valid_id(&self.id), "ID · a–z 0–9 . _ -");
         ensure!(
             !self.name.trim().is_empty() && !self.name.contains(char::is_control),
             "{}",
@@ -62,13 +137,65 @@ impl Agent {
             "{}",
             tr("Choose an executable program.")
         );
+        if kind == Kind::Tui {
+            // The launcher passes its own value for these.
+            let taken = match terminal::family(&self.program) {
+                Some("claude") => "--settings",
+                Some("codex") => "--remote",
+                _ => return Ok(()),
+            };
+            ensure!(
+                !uses(&self.args, taken),
+                "argv · {}",
+                msg("Remove {}. GladTerm sets it itself for Chat.", &[&taken])
+            );
+        }
         Ok(())
     }
-}
 
-pub fn valid_id(id: &str) -> bool {
-    crate::worker::profile::acp_name(&format!("acp:{id}")).is_some()
-        && !matches!(id, "codex" | "claude")
+    /// What to know about this command before saving it. The first value of
+    /// each marks a warning.
+    pub fn notes(&self, kind: Kind) -> Vec<(bool, String)> {
+        const UNASKED: [&str; 3] = [
+            "--dangerously-skip-permissions",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--yolo",
+        ];
+        let mut notes = Vec::new();
+        let family = terminal::family(&self.program);
+        if kind == Kind::Tui && !self.program.is_empty() && family.is_none() {
+            let note = tr("GladTerm does not know this program. It has no Chat and status.");
+            notes.push((true, note.into()));
+        }
+        if kind == Kind::Tui
+            && family == Some(Harness::OpenCode.program())
+            && !opencode_config::observable(&self.args)
+        {
+            let note = tr("OpenCode has no Chat with these arguments.");
+            notes.push((true, note.into()));
+        }
+        if kind == Kind::Acp
+            && let Some(name) = match self.id.as_str() {
+                "claude-agent-acp" => Some(Harness::Claude.title()),
+                "codex-acp" => Some(Harness::Codex.title()),
+                _ => None,
+            }
+        {
+            let note = msg(
+                "{} has no ACP of its own. This entry needs the separate program {}.",
+                &[&name, &self.id],
+            );
+            notes.push((false, note));
+        }
+        if let Some(flag) = UNASKED.into_iter().find(|flag| uses(&self.args, flag)) {
+            let note = msg(
+                "With {}, the agent runs commands without asking you.",
+                &[&flag],
+            );
+            notes.push((true, note));
+        }
+        notes
+    }
 }
 
 pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {
@@ -116,115 +243,379 @@ pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {
     ))))
 }
 
-fn load() -> Result<Vec<Agent>> {
-    let path = crate::plugin_paths::config_dir()?.join("acp.json");
-    if !path.try_exists()? {
-        return Ok(vec![]);
-    }
-    read(&fs::read(path)?)
+/// Why a file is refused names the file.
+fn named(kind: Kind) -> impl Fn(anyhow::Error) -> anyhow::Error {
+    move |e| anyhow::anyhow!("{} · {e:#}", kind.file())
 }
 
-/// An agent works without its logo, and the form can only repair it once the
-/// agent is there. The source stays in the file.
-fn read(data: &[u8]) -> Result<Vec<Agent>> {
-    parse(data, |agent| {
-        agent.validate_command()?;
-        agent.icon = logo(&agent.svg).unwrap_or_default();
+type Saved = [RwLock<Result<Vec<Agent>>>; 2];
+
+static SAVED: LazyLock<Saved> = LazyLock::new(|| Kind::ALL.map(|kind| RwLock::new(kind.load())));
+
+impl Kind {
+    pub const ALL: [Self; 2] = [Self::Tui, Self::Acp];
+
+    pub fn file(self) -> &'static str {
+        match self {
+            Self::Tui => "tui.json",
+            Self::Acp => "acp.json",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Tui => "TUI",
+            Self::Acp => "ACP",
+        }
+    }
+
+    /// Tells the entries of one agent apart.
+    pub fn label(self, name: &str) -> String {
+        match self {
+            Self::Tui => format!("{name} TUI"),
+            Self::Acp => acp_label(name),
+        }
+    }
+
+    pub fn valid_id(self, id: &str) -> bool {
+        crate::worker::profile::acp_name(&format!("acp:{id}")).is_some()
+            && (self == Self::Tui || !matches!(id, "codex" | "claude"))
+    }
+
+    pub fn presets(self) -> Vec<Agent> {
+        match self {
+            Self::Tui => terminal::presets(),
+            Self::Acp => acp::AGENTS.iter().map(acp::Preset::agent).collect(),
+        }
+    }
+
+    /// The built-in agent as it is without changes.
+    pub fn preset(self, id: &str) -> Option<Agent> {
+        match self {
+            Self::Tui => terminal::preset(id),
+            Self::Acp => acp::AGENTS
+                .iter()
+                .find(|agent| agent.program == id)
+                .map(acp::Preset::agent),
+        }
+    }
+
+    /// Whether the user added this agent or changed more than its switch.
+    pub fn changed(self, agent: &Agent) -> bool {
+        let entry = Entry::new(self, agent);
+        entry
+            != Entry {
+                id: agent.id.clone(),
+                off: agent.off,
+                ..Entry::default()
+            }
+    }
+
+    fn path(self) -> Result<PathBuf> {
+        Ok(crate::plugin_paths::config_dir()?.join(self.file()))
+    }
+
+    fn load(self) -> Result<Vec<Agent>> {
+        let path = self.path()?;
+        if !path.try_exists()? {
+            return Ok(vec![]);
+        }
+        self.read(&fs::read(path)?)
+    }
+
+    /// An agent works without its logo, and the form can only repair it once
+    /// the agent is there. The source stays in the file.
+    fn read(self, data: &[u8]) -> Result<Vec<Agent>> {
+        self.parse(data, |agent| {
+            agent.validate_command(self)?;
+            agent.icon = logo(&agent.svg).unwrap_or_default();
+            Ok(())
+        })
+    }
+
+    fn parse(self, data: &[u8], check: impl Fn(&mut Agent) -> Result<()>) -> Result<Vec<Agent>> {
+        let entries: Vec<Entry> = serde_json::from_slice(data)?;
+        let mut ids = HashSet::new();
+        let agents = entries.into_iter().map(|entry| {
+            let mut agent = entry.agent(self);
+            check(&mut agent).map_err(|e| anyhow::anyhow!("{:?} · {e:#}", agent.id))?;
+            ensure!(
+                ids.insert(agent.id.clone()),
+                "{} · {}",
+                agent.id,
+                tr("That name is taken. Choose a different name.")
+            );
+            Ok(agent)
+        });
+        agents.collect()
+    }
+
+    fn cell(self) -> &'static RwLock<Result<Vec<Agent>>> {
+        &SAVED[self as usize]
+    }
+
+    /// Why saved agents are missing. Try again in case the file has been repaired.
+    pub fn error(self) -> Option<String> {
+        let mut saved = self.cell().write().unwrap();
+        if saved.is_err() {
+            *saved = self.load();
+        }
+        saved
+            .as_ref()
+            .err()
+            .map(|e| format!("{} · {e:#}", self.file()))
+    }
+
+    /// Read the file again. The agents in use stay if it is missing or unusable.
+    pub fn reload(self) -> Result<()> {
+        if self.path()?.try_exists()? {
+            let new = self.load().map_err(named(self))?;
+            *self.cell().write().unwrap() = Ok(new);
+        }
         Ok(())
-    })
-}
-
-fn parse(data: &[u8], check: impl Fn(&mut Agent) -> Result<()>) -> Result<Vec<Agent>> {
-    let mut entries: Vec<Agent> = serde_json::from_slice(data)?;
-    let mut ids = std::collections::HashSet::new();
-    for a in &mut entries {
-        check(a)?;
-        ensure!(
-            ids.insert(a.id.clone()),
-            "{} · {}",
-            a.id,
-            tr("That name is taken. Choose a different name.")
-        );
     }
-    Ok(entries)
-}
 
-static SAVED: LazyLock<RwLock<Result<Vec<Agent>>>> = LazyLock::new(|| RwLock::new(load()));
-
-/// Why saved agents are missing. Try again in case the file has been repaired.
-pub fn error() -> Option<String> {
-    let mut saved = SAVED.write().unwrap();
-    if saved.is_err() {
-        *saved = load();
+    fn saved(self) -> Vec<Agent> {
+        let saved = self.cell().read().unwrap();
+        saved.as_ref().cloned().unwrap_or_default()
     }
-    saved.as_ref().err().map(|e| format!("acp.json · {e:#}"))
-}
 
-/// Read acp.json again. The agents in use stay if it is missing or unusable.
-pub fn reload() -> Result<()> {
-    if crate::plugin_paths::config_dir()?
-        .join("acp.json")
-        .try_exists()?
-    {
-        let new = load().map_err(|e| anyhow::anyhow!("acp.json · {e:#}"))?;
-        *SAVED.write().unwrap() = Ok(new);
+    fn find<T>(self, id: &str, read: impl FnOnce(usize, &Agent) -> T) -> Option<T> {
+        let saved = self.cell().read().unwrap();
+        let agents = saved.as_ref().ok()?;
+        let at = agents.iter().position(|a| a.id == id)?;
+        Some(read(at, &agents[at]))
     }
-    Ok(())
-}
 
-pub fn custom() -> Vec<Agent> {
-    SAVED.read().unwrap().as_ref().cloned().unwrap_or_default()
-}
-
-pub fn get(id: &str) -> Option<Agent> {
-    SAVED
-        .read()
-        .unwrap()
-        .as_ref()
-        .ok()?
-        .iter()
-        .find(|a| a.id == id)
-        .cloned()
-}
-
-/// The position and name of a saved agent.
-pub fn place(id: &str) -> Option<(usize, String)> {
-    let saved = SAVED.read().unwrap();
-    let agents = saved.as_ref().ok()?;
-    let at = agents.iter().position(|a| a.id == id)?;
-    Some((at, agents[at].name.clone()))
-}
-
-pub fn update(id: &str, entry: Option<Agent>) -> Result<()> {
-    let mut entries = load()?;
-    entries.retain(|a| a.id != id);
-    if let Some(a) = entry {
-        entries.push(a);
+    /// The agent if the file says anything about it.
+    pub fn get(self, id: &str) -> Option<Agent> {
+        self.find(id, |_, agent| agent.clone())
     }
-    save(entries)
-}
 
-pub fn save_source(text: &str) -> Result<()> {
-    save(parse(text.as_bytes(), Agent::validate)?)
-}
+    /// The logo that the user gave this agent.
+    pub fn icon(self, id: &str) -> Option<Arc<Image>> {
+        self.find(id, |_, agent| agent.icon.clone())?
+    }
 
-fn save(entries: Vec<Agent>) -> Result<()> {
-    let path = crate::plugin_paths::config_dir()?.join("acp.json");
-    crate::theme::write(&path, &serde_json::to_vec_pretty(&entries)?, true)?;
-    *SAVED.write().unwrap() = Ok(entries);
-    Ok(())
+    pub fn resolve(self, id: &str) -> Option<Agent> {
+        self.get(id).or_else(|| self.preset(id))
+    }
+
+    pub fn known(self, id: &str) -> bool {
+        self.find(id, |_, _| ()).is_some() || self.preset(id).is_some()
+    }
+
+    pub fn name(self, id: &str) -> Option<String> {
+        self.find(id, |_, agent| agent.name.clone())
+            .or_else(|| Some(self.preset(id)?.name))
+    }
+
+    /// The position and name of an agent that the user added or changed.
+    pub fn place(self, id: &str) -> Option<(usize, String)> {
+        self.find(id, |at, agent| {
+            self.changed(agent).then(|| (at, agent.name.clone()))
+        })?
+    }
+
+    /// All agents: those of the user, then the built-in ones.
+    pub fn entries(self) -> Vec<Agent> {
+        self.merge(self.saved())
+    }
+
+    fn merge(self, saved: Vec<Agent>) -> Vec<Agent> {
+        let mut presets = self.presets();
+        let mut own = Vec::new();
+        for agent in saved {
+            match presets.iter_mut().find(|preset| preset.id == agent.id) {
+                Some(preset) => *preset = agent,
+                None => own.push(agent),
+            }
+        }
+        own.extend(presets);
+        own
+    }
+
+    pub fn update(self, id: &str, entry: Option<Agent>) -> Result<()> {
+        let mut agents = self.load().map_err(named(self))?;
+        let at = agents.iter().position(|a| a.id == id);
+        match (at, entry) {
+            (Some(at), Some(agent)) => agents[at] = agent,
+            (Some(at), None) => drop(agents.remove(at)),
+            (None, Some(agent)) => agents.push(agent),
+            (None, None) => {}
+        }
+        self.save(agents)
+    }
+
+    /// Show this agent in the New menu and the command palette, or leave it out.
+    pub fn switch(self, id: &str, off: bool) -> Result<()> {
+        let saved = self.load().map_err(named(self))?;
+        let saved = saved.into_iter().find(|agent| agent.id == id);
+        let agent = saved.or_else(|| self.preset(id));
+        self.update(id, agent.map(|agent| Agent { off, ..agent }))
+    }
+
+    pub fn save_source(self, text: &str) -> Result<()> {
+        self.save(self.parse(text.as_bytes(), |agent| agent.validate(self))?)
+    }
+
+    fn save(self, mut agents: Vec<Agent>) -> Result<()> {
+        // A built-in agent without changes needs no entry.
+        agents.retain(|agent| agent.off || self.changed(agent));
+        crate::theme::write(&self.path()?, &self.source(&agents)?, true)?;
+        *self.cell().write().unwrap() = Ok(agents);
+        Ok(())
+    }
+
+    fn source(self, agents: &[Agent]) -> Result<Vec<u8>> {
+        let entries: Vec<_> = agents.iter().map(|a| Entry::new(self, a)).collect();
+        Ok(serde_json::to_vec_pretty(&entries)?)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stored(kind: Kind, agents: &[Agent]) -> serde_json::Value {
+        serde_json::from_slice(&kind.source(agents).unwrap()).unwrap()
+    }
+
     #[test]
     fn reject_unknown_keys_instead_of_dropping_them_on_the_next_save() {
         let entry = r#"{"id":"test-cli","name":"Test","program":"test-cli","args":[]}"#;
-        assert!(read(format!("[{entry}]").as_bytes()).is_ok());
         let newer = entry.replace("\"args\"", "\"env\":{},\"args\"");
-        let error = read(format!("[{newer}]").as_bytes()).err().unwrap();
-        assert!(error.to_string().contains("env"), "{error}");
+        for kind in Kind::ALL {
+            assert!(kind.read(format!("[{entry}]").as_bytes()).is_ok());
+            let error = kind.read(format!("[{newer}]").as_bytes()).err().unwrap();
+            assert!(error.to_string().contains("env"), "{error}");
+            // An agent of the user has no defaults to fall back to.
+            assert!(kind.read(br#"[{"id":"test-cli","name":"Test"}]"#).is_err());
+            assert!(
+                kind.read(br#"[{"id":"test-cli","program":"test-cli"}]"#)
+                    .is_err()
+            );
+            assert!(kind.read(br#"[{"id":"goose"},{"id":"goose"}]"#).is_err());
+        }
+    }
+
+    #[test]
+    fn whole_entries_of_earlier_versions_load_unchanged() {
+        let text = r#"[
+            {"id":"mine","name":"Mine","program":"my-cli","args":["--acp","a b"],"svg":""},
+            {"id":"agy","name":"Antigravity","program":"agy","args":["acp","--debug"]}
+        ]"#;
+        let agents = Kind::Acp.read(text.as_bytes()).unwrap();
+        let mine = &agents[0];
+        assert_eq!(
+            (mine.name.as_str(), mine.program.as_str()),
+            ("Mine", "my-cli")
+        );
+        assert_eq!(mine.args, ["--acp", "a b"]);
+        assert_eq!(
+            (agents[1].name.as_str(), agents[1].program.as_str()),
+            ("Antigravity", "agy")
+        );
+        assert_eq!(agents[1].args, ["acp", "--debug"]);
+        assert!(
+            agents
+                .iter()
+                .all(|agent| !agent.off && Kind::Acp.changed(agent))
+        );
+        // The next save keeps the agent of the user whole.
+        assert_eq!(
+            stored(Kind::Acp, &agents),
+            serde_json::json!([
+                {"id":"mine","name":"Mine","program":"my-cli","args":["--acp","a b"]},
+                {"id":"agy","args":["acp","--debug"]}
+            ])
+        );
+    }
+
+    #[test]
+    fn a_built_in_agent_stores_only_what_differs() {
+        let mut claude = Kind::Tui.preset("claude").unwrap();
+        assert!(!Kind::Tui.changed(&claude));
+        claude.args = vec!["--model".into(), "opus".into()];
+        let args = serde_json::json!(["--model", "opus"]);
+        assert!(Kind::Tui.changed(&claude));
+        let file = stored(Kind::Tui, &[claude.clone()]);
+        assert_eq!(file, serde_json::json!([{"id":"claude","args":args}]));
+        let again = Kind::Tui.read(file.to_string().as_bytes()).unwrap();
+        assert_eq!(again[0].name, "Claude Code");
+        assert_eq!(
+            (again[0].program.as_str(), &again[0].args),
+            ("claude", &claude.args)
+        );
+        // Switching it off is no change of the agent.
+        let mut goose = Kind::Acp.preset("goose").unwrap();
+        goose.off = true;
+        assert!(!Kind::Acp.changed(&goose));
+        assert_eq!(
+            stored(Kind::Acp, &[goose]),
+            serde_json::json!([{"id":"goose","off":true}])
+        );
+    }
+
+    #[test]
+    fn changed_agents_keep_their_place_after_those_of_the_user() {
+        let text = br#"[{"id":"codex","off":true},{"id":"opus","name":"Opus","program":"claude"}]"#;
+        let list = Kind::Tui.merge(Kind::Tui.read(text).unwrap());
+        let ids: Vec<_> = list.iter().take(3).map(|agent| agent.id.as_str()).collect();
+        assert_eq!(ids, ["opus", "claude", "codex"]);
+        assert!(list[2].off && !list[1].off);
+        assert_eq!(list.len(), Kind::Tui.presets().len() + 1);
+    }
+
+    #[test]
+    fn options_that_belong_to_chat_are_refused() {
+        let check = |program: &str, args: &[&str]| {
+            let agent = Agent {
+                id: "test".into(),
+                name: "Test".into(),
+                program: program.into(),
+                args: args.iter().map(|arg| arg.to_string()).collect(),
+                ..Default::default()
+            };
+            (agent.validate_command(Kind::Tui), agent.notes(Kind::Tui))
+        };
+        let claude = if cfg!(windows) {
+            r"C:\opt\claude.exe"
+        } else {
+            "/opt/claude"
+        };
+        for (program, args) in [
+            ("claude", ["--settings", "x.json"]),
+            (claude, ["-c", "--settings=x.json"]),
+            ("codex", ["--remote", "ws://x"]),
+            ("codex", ["-c", "--remote=ws://x"]),
+        ] {
+            let error = check(program, &args).0.unwrap_err().to_string();
+            assert!(
+                error.contains("--settings") || error.contains("--remote"),
+                "{error}"
+            );
+        }
+        for (program, args) in [
+            ("claude", ["--model", "opus"]),
+            ("claude", ["--", "--settings"]),
+            ("claude", ["--setting-sources", "user"]),
+            ("codex", ["--settings", "x"]),
+            ("other", ["--remote", "x"]),
+        ] {
+            assert!(check(program, &args).0.is_ok(), "{program} {args:?}");
+        }
+        for (program, args, notes) in [
+            ("claude", ["--model", "opus"], 0),
+            ("claude", ["-c", "--dangerously-skip-permissions"], 1),
+            ("codex", ["-c", "--yolo"], 1),
+            ("opencode", ["--session", "x"], 0),
+            ("opencode", ["--model", "x"], 1),
+            ("other", ["a", "b"], 1),
+        ] {
+            let (valid, found) = check(program, &args);
+            assert!(valid.is_ok() && found.len() == notes, "{program} {found:?}");
+        }
     }
 
     #[test]
@@ -236,11 +627,12 @@ mod tests {
             format!(r#"{{"id":"{id}","name":"Test","program":"test-cli","args":[],"svg":"{svg}"}}"#)
         };
         let text = format!("[{},{}]", entry("one", &svg), entry("two", ""));
-        let agents = read(text.as_bytes()).unwrap();
+        let agents = Kind::Acp.read(text.as_bytes()).unwrap();
         assert_eq!(agents.len(), 2);
         assert!(agents[0].icon.is_none() && agents[0].svg == svg);
         // Adding one says what is wrong with it.
-        let error = parse(text.as_bytes(), Agent::validate).err().unwrap();
+        let check = |agent: &mut Agent| agent.validate(Kind::Acp);
+        let error = Kind::Acp.parse(text.as_bytes(), check).err().unwrap();
         assert!(error.to_string().contains("SVG"), "{error}");
     }
 

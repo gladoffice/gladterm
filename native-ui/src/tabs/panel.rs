@@ -3,8 +3,7 @@ mod batch;
 mod edits;
 mod sessions;
 use super::{
-    Access, Client, Close, Route, Tabs, control::ask::agent_title, docks::Item,
-    session_line::About, titles::Mark, wire,
+    Access, Client, Close, Route, Tabs, docks::Item, session_line::About, titles::Mark, wire,
 };
 use crate::{
     button::{first_stop, step, stop},
@@ -891,12 +890,9 @@ impl Tabs {
         {
             let agent = page.terminal_agent();
             let chat = page.chat.as_ref().map(|chat| &chat.harness);
-            about.mark = Mark::of(agent, chat.map(|harness| &harness.detector));
-            if let Some(title) = chat
-                .map(|harness| harness.title.as_str())
-                .or(agent.map(agent_title))
-            {
-                about.program = title.into();
+            about.mark = Mark::of(agent.as_deref(), chat.map(|harness| &harness.detector));
+            if let Some(name) = page.agent_name() {
+                about.program = name;
             }
         }
         about.path = page

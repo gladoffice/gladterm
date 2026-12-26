@@ -603,7 +603,7 @@ impl Tabs {
                 cx,
             );
             if let Some((_, page)) = self.pages.last() {
-                page.update(cx, |page, _| page.agent.restore(agent));
+                page.update(cx, |page, _| page.restore_agent(agent));
             }
         }
         for tab in layout.sleeping {

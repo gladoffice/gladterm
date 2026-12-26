@@ -556,7 +556,7 @@ impl Render for SettingsWindow {
                 bar.child(
                     action(
                         "source",
-                        self.page.source_name(),
+                        self.page.source_name(self.editor.kind),
                         self.editor.source.is_some(),
                     )
                     .child(if self.page == Page::Plugins {

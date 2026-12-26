@@ -1,12 +1,11 @@
 //! `gladterm settings`
 use super::{Answer, Order};
 use crate::{
-    agents,
+    agents::{Agent, Kind},
     fonts::{Cjk, MONO},
     i18n::Language,
     tabs::{
         Tabs,
-        launcher::acp,
         preferences::{
             Control,
             catalog::{CATALOG, Field, Widget},
@@ -25,7 +24,7 @@ use gladterm_control::{
     commands::{
         Code, Failure, FilePath, Nothing,
         settings::{
-            AcpAgent, AcpAgents, AcpCheck, Applies, Exported, Font, FontList, InWindow, Page,
+            AcpCheck, AgentEntries, AgentEntry, Applies, Exported, Font, FontList, InWindow, Page,
             Setting, SettingChange, SettingChanges, SettingList, hide_secrets,
         },
     },
@@ -371,31 +370,33 @@ fn parse(text: &str) -> Result<Map<String, Value>> {
     Ok(values)
 }
 
-fn describe_agent(agent: &agents::Agent) -> AcpAgent {
+fn describe_agent(kind: Kind, agent: &Agent) -> AgentEntry {
     let command: Vec<_> = std::iter::once(&agent.program)
         .chain(&agent.args)
         .cloned()
         .collect();
-    AcpAgent {
+    AgentEntry {
         id: agent.id.clone(),
         name: agent.name.clone(),
         command: hide_secrets(&command),
-        custom: agents::get(&agent.id).is_some(),
+        custom: kind.get(&agent.id).is_some(),
         logo: !agent.svg.trim().is_empty(),
+        off: agent.off,
     }
 }
 
-fn known_agent(id: &str) -> Result<agents::Agent, Failure> {
-    acp::resolve(id).ok_or_else(|| {
+fn known_agent(kind: Kind, id: &str) -> Result<Agent, Failure> {
+    kind.resolve(id).ok_or_else(|| {
         Failure::missing(format!(
-            "No ACP agent {id:?}. See gladterm settings agents."
+            "No {} agent {id:?}. See gladterm settings agents.",
+            kind.title()
         ))
     })
 }
 
-/// A damaged acp.json must not look like an empty list.
-fn agents_readable() -> Result<()> {
-    match agents::error() {
+/// A damaged file must not look like an empty list.
+fn agents_readable(kind: Kind) -> Result<()> {
+    match kind.error() {
         Some(error) => Err(anyhow::Error::msg(error)),
         None => Ok(()),
     }
@@ -554,10 +555,12 @@ impl Tabs {
                     cx,
                 )
             }
-            InWindow::Agents {} => {
-                agents_readable()?;
-                Answer::now(AcpAgents {
-                    agents: acp::entries().iter().map(describe_agent).collect(),
+            InWindow::Agents { tui } => {
+                let kind = kind(tui);
+                agents_readable(kind)?;
+                let agents = kind.entries();
+                Answer::now(AgentEntries {
+                    agents: agents.iter().map(|a| describe_agent(kind, a)).collect(),
                 })
             }
             InWindow::SetAgent {
@@ -565,20 +568,27 @@ impl Tabs {
                 name,
                 svg,
                 no_svg,
+                on,
+                off,
+                tui,
                 command,
             } => {
+                let kind = kind(tui);
+                if on && off {
+                    return Err(Failure::usage("Choose one of --on and --off.").into());
+                }
                 if svg.is_some() && no_svg {
                     return Err(Failure::usage("Choose one of --svg and --no-svg.").into());
                 }
-                if !agents::valid_id(&id) {
+                if !kind.valid_id(&id) {
                     return Err(Failure::usage(format!(
-                        "{id:?} cannot be the ID of an agent. Use letters, digits, dots, hyphens and underscores, with a letter or digit first. The names codex and claude and the ending .lua are taken."
+                        "{id:?} cannot be the ID of an agent. Use letters, digits, dots, hyphens and underscores, with a letter or digit first. The ending .lua is taken, and so are codex and claude without --tui."
                     ))
                     .into());
                 }
-                agents_readable()?;
-                agent_unlocked(&id, cx)?;
-                let mut agent = acp::resolve(&id).unwrap_or_else(|| agents::Agent {
+                agents_readable(kind)?;
+                agent_unlocked(kind, &id, cx)?;
+                let mut agent = kind.resolve(&id).unwrap_or_else(|| Agent {
                     name: id.clone(),
                     id: id.clone(),
                     ..Default::default()
@@ -600,40 +610,42 @@ impl Tabs {
                     )
                     .into());
                 }
-                let work: gpui::Task<Result<AcpAgent>> = cx.background_spawn(async move {
+                agent.off = off || agent.off && !on;
+                let work: gpui::Task<Result<AgentEntry>> = cx.background_spawn(async move {
                     if let Some(file) = svg {
                         agent.svg = import(file)?;
                     } else if no_svg {
                         agent.svg.clear();
                     }
-                    agent.validate()?;
-                    save_agent(agent.clone())?;
-                    Ok(describe_agent(&agent))
+                    agent.validate(kind)?;
+                    save_agent(kind, agent.clone())?;
+                    Ok(describe_agent(kind, &agent))
                 });
                 let task = cx.spawn(async move |_, cx| {
                     let agent = work.await?;
-                    cx.update(|cx| show_agent(&id, cx));
+                    cx.update(|cx| show_agent(kind, &id, cx));
                     Ok(agent)
                 });
                 Answer::later(task, cx)
             }
-            InWindow::RemoveAgent { id } => {
-                agents_readable()?;
-                agent_unlocked(&id, cx)?;
-                if agents::get(&id).is_none() {
-                    known_agent(&id)?;
+            InWindow::RemoveAgent { id, tui } => {
+                let kind = kind(tui);
+                agents_readable(kind)?;
+                agent_unlocked(kind, &id, cx)?;
+                if kind.get(&id).is_none() {
+                    known_agent(kind, &id)?;
                     return Err(Failure::missing(format!(
                         "{id} is built in and has no saved changes."
                     ))
                     .into());
                 }
-                agents::update(&id, None)?;
-                show_agent(&id, cx);
+                kind.update(&id, None)?;
+                show_agent(kind, &id, cx);
                 Answer::now(Nothing)
             }
             InWindow::CheckAgent { id } => {
-                agents_readable()?;
-                let agent = known_agent(&id)?;
+                agents_readable(Kind::Acp)?;
+                let agent = known_agent(Kind::Acp, &id)?;
                 let helper = self.launchers.as_ref().map(|dir| dir.join("gladterm-acp"));
                 Answer::background(
                     async move {
@@ -732,10 +744,14 @@ impl Tabs {
     }
 }
 
-fn agent_unlocked(id: &str, cx: &gpui::App) -> Result<()> {
+fn kind(tui: bool) -> Kind {
+    if tui { Kind::Tui } else { Kind::Acp }
+}
+
+fn agent_unlocked(kind: Kind, id: &str, cx: &gpui::App) -> Result<()> {
     let editing = SettingsWindow::find(cx)
         .and_then(|s| s.read(cx).ok())
-        .is_some_and(|s| s.edits_agent(id, cx));
+        .is_some_and(|s| s.edits_agent(kind, id, cx));
     ensure!(
         !editing,
         "Settings has unsaved edits of this agent. Save or cancel them there first."
@@ -743,9 +759,9 @@ fn agent_unlocked(id: &str, cx: &gpui::App) -> Result<()> {
     Ok(())
 }
 
-fn show_agent(id: &str, cx: &mut gpui::App) {
+fn show_agent(kind: Kind, id: &str, cx: &mut gpui::App) {
     if let Some(settings) = SettingsWindow::find(cx) {
-        let _ = settings.update(cx, |s, w, cx| s.show_agent(id, w, cx));
+        let _ = settings.update(cx, |s, w, cx| s.show_agent(kind, id, w, cx));
     }
 }
 

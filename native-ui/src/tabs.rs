@@ -12,7 +12,7 @@ mod commands;
 mod control;
 mod cross_window;
 mod docks;
-mod launcher;
+pub(crate) mod launcher;
 pub(super) mod layout;
 mod notice;
 mod palette;
@@ -945,7 +945,7 @@ impl Tabs {
                         Some(plugin) => {
                             let (mut argv, events) =
                                 launcher::command(plugin, launchers.as_deref())?;
-                            argv.append(&mut args);
+                            launcher::terminal::join(&mut argv, args);
                             (argv, events)
                         }
                         None => {
@@ -970,8 +970,8 @@ impl Tabs {
                     .await?;
                     session.launched = reader
                         .as_deref()
-                        .and_then(launcher::terminal::resolve)
-                        .map(|(program, _)| program);
+                        .and_then(launcher::terminal::entry)
+                        .map(str::to_owned);
                     Ok(session)
                 }
             }
@@ -1258,7 +1258,7 @@ impl Client {
                         if !known {
                             native = None;
                         }
-                        if native.is_none() && !launcher::acp::known(&program) {
+                        if native.is_none() && !crate::agents::Kind::Acp.known(&program) {
                             return None;
                         }
                         let cwd = crate::platform::process::working_directory(job.group)
@@ -1373,7 +1373,7 @@ impl Client {
                 .map(|(path, plugin)| (super::feed::Location::Local(path), plugin))
         };
         let directory = session.directory.take();
-        let launched = session.launched;
+        let launched = session.launched.take();
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         cx.on_release(|this, cx| {

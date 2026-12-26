@@ -384,6 +384,7 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
     let conversation = |agent: &str| Conversation {
         agent: agent.into(),
+        entry: String::new(),
         id: id.into(),
         argv: vec![],
         directory: "/tmp".into(),
@@ -477,6 +478,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let other = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f02";
     let conversation = |agent: &str, argv: &[&str]| Conversation {
         agent: agent.into(),
+        entry: String::new(),
         id: if argv.is_empty() {
             id.into()
         } else {
@@ -585,6 +587,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     // An agent under our ACP launcher has a note, too.
     let acp = Conversation {
         agent: "acp:codex".into(),
+        entry: String::new(),
         id: "short".into(),
         ..launcher.clone()
     };
@@ -662,6 +665,7 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
     let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f07";
     let conversation = |agent: &str| Conversation {
         agent: agent.into(),
+        entry: String::new(),
         id: id.into(),
         argv: vec![],
         directory: root.clone(),

@@ -236,14 +236,13 @@ impl Tabs {
             };
             let page = page.read(cx);
             // An agent that somebody started in a shell belongs to a typed command.
-            let launcher = page
-                .feed
-                .as_ref()
-                .filter(|feed| {
-                    page.frame.inline.is_none() && matches!(feed.location, Location::Local(_))
-                })
-                .map(|feed| feed.plugin.clone())
-                .or_else(|| page.launched.map(launcher::terminal::reader));
+            let events = page.feed.as_ref().filter(|feed| {
+                page.frame.inline.is_none() && matches!(feed.location, Location::Local(_))
+            });
+            let entry = page.launched.as_deref();
+            let launcher = entry
+                .map(launcher::terminal::reader)
+                .or_else(|| events.map(|feed| feed.plugin.clone()));
             let conversation = page
                 .agent
                 .last()
@@ -395,7 +394,7 @@ impl Tabs {
                                 self.primary.clone(),
                                 local_instance.clone(),
                                 None,
-                                agent.launcher.then(|| agent.agent.clone()),
+                                agent.launcher.then(|| launcher::terminal::continued(agent)),
                                 folder,
                             )),
                             saved.font,
@@ -533,8 +532,8 @@ impl Tabs {
                                     launched = t
                                         .launcher
                                         .as_deref()
-                                        .and_then(launcher::terminal::resolve)
-                                        .map(|(program, _)| program);
+                                        .and_then(launcher::terminal::entry)
+                                        .map(str::to_owned);
                                     (start, t.font, t.chat, t.conversation)
                                 }
                                 Fate::Shell(folder) => {
@@ -657,7 +656,7 @@ impl Tabs {
                     };
                     self.push(key, route, *session, settings, w, cx);
                     if let Some((_, page)) = self.pages.last() {
-                        page.update(cx, |page, _| page.agent.restore(conversation));
+                        page.update(cx, |page, _| page.restore_agent(conversation));
                     }
                 }
             }

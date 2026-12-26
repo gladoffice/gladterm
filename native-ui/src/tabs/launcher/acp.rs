@@ -1,6 +1,6 @@
 //! Local stdio launch presets from docs/acp-agents.md. Discovery never runs an agent.
 use super::terminal::{self, Tile};
-use crate::agents::{self, Agent};
+use crate::agents::{Agent, Kind};
 use gladterm_control::{AgentPath, commands::Failure};
 
 pub(crate) struct Preset {
@@ -21,31 +21,13 @@ impl Preset {
         }
     }
 }
-pub fn resolve(id: &str) -> Option<Agent> {
-    agents::get(id).or_else(|| AGENTS.iter().find(|p| p.program == id).map(Preset::agent))
-}
-pub fn known(id: &str) -> bool {
-    AGENTS.iter().any(|a| a.program == id) || agents::get(id).is_some()
-}
-pub fn entries() -> Vec<Agent> {
-    let mut list = agents::custom();
-    for p in AGENTS {
-        if !list.iter().any(|a| a.id == p.program) {
-            list.push(p.agent())
-        }
-    }
-    list
-}
 
 /// The launcher entry with this name, as `Placement::Chat` wants it.
 pub fn reader(name: &str) -> anyhow::Result<String> {
-    if matches!(name, "claude" | "codex") {
-        return Ok(name.into());
-    }
-    if known(name) {
+    if Kind::Acp.known(name) {
         return Ok(format!("acp:{name}"));
     }
-    if terminal::known(name) {
+    if Kind::Tui.known(name) {
         return Ok(terminal::reader(name));
     }
     let names: Vec<_> = installed()
@@ -73,7 +55,11 @@ pub(super) fn family(id: &str) -> &str {
 /// count as one agent. Agents missing from the menu come last, by name.
 pub fn place(id: &str) -> (usize, String) {
     let family = family(id);
-    let custom = agents::place(id).or_else(|| agents::place(&format!("{family}-acp")));
+    let own = || Kind::Tui.place(id).filter(|_| !terminal::known(id));
+    let custom = Kind::Acp
+        .place(id)
+        .or_else(|| Kind::Acp.place(&format!("{family}-acp")))
+        .or_else(own);
     match family {
         "claude" => return (0, "Claude Code".into()),
         "codex" => return (1, "Codex".into()),
@@ -181,13 +167,32 @@ impl Installed {
     }
 }
 
+/// Every installed agent, for names in commands.
 pub(in crate::tabs) fn installed() -> Installed {
-    let error = agents::error();
-    let mut agents = terminal::tiles(&AgentPath::detect(), entries());
+    find(Kind::entries)
+}
+
+/// The installed agents of the New menu and the command palette.
+pub(in crate::tabs) fn offered() -> Installed {
+    find(|kind| shown(kind.entries()))
+}
+
+pub(super) fn shown(agents: Vec<Agent>) -> Vec<Agent> {
+    agents.into_iter().filter(|agent| !agent.off).collect()
+}
+
+fn find(entries: impl Fn(Kind) -> Vec<Agent>) -> Installed {
+    let errors: Vec<_> = Kind::ALL.into_iter().filter_map(Kind::error).collect();
+    let error = (!errors.is_empty()).then(|| errors.join("\n"));
+    let [terminals, chats] = Kind::ALL.map(entries);
+    let mut agents = terminal::tiles(&AgentPath::detect(), terminals, chats);
     let featured = ["claude", "codex", "agy", "opencode"]
         .into_iter()
         .filter_map(|id| {
-            let first = |tile: &Tile| tile.terminal.unwrap_or(tile.id()) == id;
+            let first = |tile: &Tile| {
+                let terminal = tile.terminal.as_ref();
+                terminal.map_or(tile.id(), |agent| &agent.id) == id
+            };
             Some(agents.remove(agents.iter().position(first)?))
         })
         .collect();
@@ -232,7 +237,7 @@ mod tests {
             dsh.agent().hint(),
             "DeepSeek Harness ACP    dsh --profile acp"
         );
-        let agents = entries();
+        let agents = Kind::Acp.entries();
         let google: Vec<_> = agents.iter().filter(|a| a.name == "Antigravity").collect();
         assert_eq!(google.len(), 1);
         assert_eq!(google[0].id, "agy");
@@ -240,7 +245,7 @@ mod tests {
             google[0].hint(),
             "Antigravity ACP    agy acp --process-per-session"
         );
-        let freehand = resolve("freehand").unwrap();
+        let freehand = Kind::Acp.resolve("freehand").unwrap();
         assert_eq!(freehand.hint(), "Freehand ACP    freehand acp");
         let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
         assert_eq!(qoder.agent().hint(), "Qoder CLI ACP    qodercli --acp");

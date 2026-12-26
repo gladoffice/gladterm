@@ -1159,7 +1159,6 @@
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Задайте размер шрифта нижних панелей в разделах «Терминал», «Чат», «Файлы» и «Редактор».",
   "Set the font size for tool pane titles, lists and address bars.": "Задайте размер шрифта заголовков, списков и адресных строк в панелях инструментов.",
   "Set the text editor font size.": "Задайте размер шрифта в текстовом редакторе.",
-  "Set up an ACP command and its logo.": "Настройте команду ACP и её логотип.",
   "Settings": "Настройки",
   "Share this computer": "Открыть доступ к этому компьютеру",
   "Shell command": "Команда оболочки",

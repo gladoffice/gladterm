@@ -1,5 +1,7 @@
 //! Shared image handles are allocated on first use. PTY text never selects a file.
+use crate::agents::Kind;
 use crate::chat::{Harness, Profile};
+use crate::tabs::launcher::terminal;
 use crate::worker::profile::Detector;
 use gladterm_control::Action;
 use gpui::{Div, div, prelude::*, px, rgb};
@@ -73,6 +75,27 @@ pub fn checkbox(checked: bool, ui: crate::theme::UiColors) -> Div {
                 .border_color(rgb(ui.accent))
                 .child(crate::icon!("check", 14.).text_color(rgb(ui.on_accent)))
         })
+}
+
+/// An on/off switch without its label.
+pub fn switch(on: bool, ui: crate::theme::UiColors) -> Div {
+    let (track, line, knob) = match on {
+        true => (ui.accent, ui.accent, ui.on_accent),
+        false => (ui.field, ui.muted, ui.muted),
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .w(px(30.))
+        .h(px(18.))
+        .p(px(2.))
+        .rounded_full()
+        .bg(rgb(track))
+        .border_1()
+        .border_color(rgb(line))
+        .when(on, |d| d.justify_end())
+        .child(div().size(px(12.)).rounded_full().bg(rgb(knob)))
 }
 
 mod brands {
@@ -221,32 +244,48 @@ mod brands {
 
 use brands::agent_mark as builtin_mark;
 
+/// The logo of an agent by its name or launcher entry, such as `acp:agy`.
 pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
-    if let Some(custom) = crate::agents::get(name) {
-        if let Some(icon) = custom.icon {
-            return Some(
-                div().flex_none().size(px(size)).child(
-                    gpui::img(icon)
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .size_full(),
-                ),
-            );
-        }
-        return builtin_mark(name, size).or_else(|| Some(crate::icon!("bot", size)));
+    let (kinds, id) = kinds(name);
+    if let Some(icon) = kinds.iter().find_map(|kind| kind.icon(id)) {
+        return Some(
+            div().flex_none().size(px(size)).child(
+                gpui::img(icon)
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .size_full(),
+            ),
+        );
     }
-    builtin_mark(name, size)
+    builtin_mark(id, size).or_else(|| {
+        let agent = kinds.iter().find_map(|kind| kind.get(id))?;
+        // Another entry for a known program looks like that program.
+        let family = terminal::family(&agent.program).filter(|_| kinds.contains(&Kind::Tui));
+        family
+            .and_then(|program| builtin_mark(program, size))
+            .or_else(|| Some(crate::icon!("bot", size)))
+    })
+}
+
+/// Where to look for an agent. A bare name can be either kind.
+fn kinds(name: &str) -> (&'static [Kind], &str) {
+    match name.split_once(':') {
+        Some(("acp", id)) => (&[Kind::Acp], id),
+        Some(("tui", id)) => (&Kind::ALL, id),
+        _ => (&Kind::ALL, name),
+    }
 }
 
 /// Whether `agent_mark` has something for this name, without drawing it.
 pub fn has_mark(name: &str) -> bool {
-    crate::agents::get(name).is_some() || brands::has_mark(name)
+    let (kinds, id) = kinds(name);
+    brands::has_mark(id) || kinds.iter().any(|kind| kind.known(id))
 }
 
 pub fn action_mark(action: Action, size: f32) -> Option<Div> {
     if action == Action::OpenCode {
-        agent_mark("opencode", size)
+        agent_mark("acp:opencode", size)
     } else {
-        Harness::from_action(action).map(|h| h.mark(size))
+        agent_mark(Harness::from_action(action)?.program(), size)
     }
 }
 
@@ -281,8 +320,8 @@ impl Profile {
 impl Detector {
     pub fn mark(&self, size: f32) -> Div {
         let mark = match self {
-            Self::Native(h) => Some(h.mark(size)),
-            Self::Acp(name) => agent_mark(name, size),
+            Self::Native(h) => agent_mark(h.program(), size),
+            Self::Acp(name) => agent_mark(&format!("acp:{name}"), size),
             _ => None,
         };
         mark.unwrap_or_else(|| {

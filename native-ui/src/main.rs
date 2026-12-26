@@ -152,8 +152,8 @@ struct Client {
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
     acp_offer: Option<(String, Option<String>)>,
-    /// Names the tab of an agent that runs without events.
-    launched: Option<&'static str>,
+    /// The entry of the New menu that started the program in this terminal.
+    launched: Option<String>,
     /// The agent that the service sees in this terminal right now.
     recognized: Option<&'static str>,
     /// The name of the session, once a list of its service had it.

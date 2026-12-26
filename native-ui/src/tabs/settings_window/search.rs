@@ -1,10 +1,11 @@
 //! Search control labels in both languages without examining terminal contents.
 use super::{CATALOG, Page, SettingsWindow, Widget};
 use crate::{
+    agents::Kind,
     chat_view::{Draft, TextEdit},
     i18n::{shortcut, tr},
     platform::shortcuts::searchable,
-    tabs::{launcher::acp, preferences::Control, toolbar},
+    tabs::{preferences::Control, toolbar},
     theme::Theme,
 };
 use gladterm_control::Action as Cmd;
@@ -23,7 +24,7 @@ enum Target {
     Section,
     Preference(Control, usize),
     AgentField(usize),
-    Agent(usize),
+    Agent(Kind, usize),
     Host(usize),
     Socket,
     Plugin(usize),
@@ -187,8 +188,11 @@ impl SettingsWindow {
                         match spec.widget {
                             Widget::Indexes => {}
                             Widget::Acp => {
-                                for (i, agent) in acp::entries().iter().enumerate() {
-                                    add(&agent.name, &agent.program, Target::Agent(i));
+                                for kind in Kind::ALL {
+                                    for (i, agent) in kind.entries().iter().enumerate() {
+                                        let name = kind.label(&agent.name);
+                                        add(&name, &agent.program, Target::Agent(kind, i));
+                                    }
                                 }
                             }
                             Widget::Hosts => {
@@ -310,7 +314,7 @@ impl SettingsWindow {
             Target::Section => {}
             Target::Preference(c, i) => self.focus_preference((c, i), w, cx),
             Target::AgentField(i) => self.focus_agent_field(i, w, cx),
-            Target::Agent(i) => self.editor.reveal_agent(i),
+            Target::Agent(kind, i) => self.reveal_agent(kind, i, w, cx),
             Target::Socket => self.hosts.focus_socket(w, cx),
             Target::Host(i) => self.hosts.reveal(i),
             Target::Plugin(i) => {

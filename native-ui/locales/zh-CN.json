@@ -1159,7 +1159,6 @@
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "设置终端、对话、文件和编辑器底栏的字号。",
   "Set the font size for tool pane titles, lists and address bars.": "设置工具窗格中标题、列表和地址栏的字号。",
   "Set the text editor font size.": "设置文本编辑器的字号。",
-  "Set up an ACP command and its logo.": "设置ACP命令及其标志。",
   "Settings": "设置",
   "Share this computer": "共享这台电脑",
   "Shell command": "Shell命令",
@@ -1739,5 +1738,14 @@
   "Waiting for the OpenCode service…": "正在等待OpenCode服务…",
   "To write your own answer, use the original prompt.": "要填写自己的答案，请使用原始输入。",
   "No conversation to show here yet. Send a message in Terminal first.": "这里还没有可显示的对话。请先在终端中发送一条消息。",
-  "If the file exists by then, it is replaced.": "如果文件届时已存在，将被替换。"
+  "If the file exists by then, it is replaced.": "如果文件届时已存在，将被替换。",
+  "Choose the agents of the New menu and change how they start.": "选择新建菜单中的智能体，并更改其启动方式。",
+  "Edited": "已修改",
+  "Not installed ({})": "未安装（{}）",
+  "Show {} in the New menu": "在新建菜单中显示{}",
+  "Remove {}. GladTerm sets it itself for Chat.": "请移除{}。GladTerm会为对话自行设置该参数。",
+  "GladTerm does not know this program. It has no Chat and status.": "GladTerm无法识别此程序，因此没有对话和状态。",
+  "OpenCode has no Chat with these arguments.": "使用这些参数时，OpenCode没有对话。",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{}本身不支持ACP。此项需要另行安装程序{}。",
+  "With {}, the agent runs commands without asking you.": "使用{}时，智能体执行命令前不会询问你。"
 }

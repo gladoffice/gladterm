@@ -5,6 +5,7 @@ use super::{
     search_window::{Choice, Request, SearchWindow, Section, search_field, section_command},
     settings_window::SettingsWindow,
 };
+use crate::agents::Kind;
 use crate::chat_view::Draft;
 use crate::i18n::{msg, shortcut, tr};
 use crate::platform::shortcuts::{
@@ -694,6 +695,16 @@ impl Palette {
                         || !self.disabled.contains_key(&s.action)
                 })
                 .filter(|s| {
+                    // The user can hide agents that they never start.
+                    let entry = match s.action {
+                        Cmd::OpenCode => Kind::Acp.get("opencode"),
+                        Cmd::Claude => Kind::Tui.get("claude"),
+                        Cmd::Codex => Kind::Tui.get("codex"),
+                        _ => None,
+                    };
+                    self.mode != Cmd::Palette || entry.is_none_or(|agent| !agent.off)
+                })
+                .filter(|s| {
                     let (title, group) = self.labels(s);
                     hits(format!(
                         "{title} {group} {} {} {}",
@@ -768,7 +779,7 @@ impl Palette {
             .flatten();
         let load = (mode == Cmd::Palette).then(|| {
             let found = cx.background_spawn(async {
-                let agents = launcher::acp::installed();
+                let agents = launcher::acp::offered();
                 let choices = agents.tiles().flat_map(launcher::terminal::Tile::choices);
                 (crate::dock_plugin::discover(), choices.collect())
             });
@@ -989,14 +1000,13 @@ impl Palette {
                 ),
                 Row::Agent(id) => {
                     let (label, reader) = &p.agents[id];
-                    let agent = reader.split_once(':').map_or(reader.as_str(), |(_, id)| id);
                     (
                         label.clone().into(),
                         tr("Agent"),
                         vec![],
                         None,
                         p.disabled.get(&Cmd::OpenCode).copied().map(tr),
-                        crate::icons::agent_mark(agent, 18.),
+                        crate::icons::agent_mark(reader, 18.),
                     )
                 }
             };

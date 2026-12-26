@@ -138,6 +138,7 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
                 Ok(Value::Null) if streamed => return Ok(()),
                 result => result?,
             };
+            let problem = (spec.problem)(&value);
             let text = if json {
                 value.to_string()
             } else {
@@ -148,10 +149,12 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
                     )
                 })?
             };
-            if text.is_empty() {
-                return Ok(());
+            if !text.is_empty() {
+                say(&format!("{text}\n"))?;
             }
-            Ok(say(&format!("{text}\n"))?)
+            problem.map_or(Ok(()), |problem| {
+                Err(Failure::new(commands::Code::Failed, problem))
+            })
         });
     result.map_err(|failure| {
         if json {

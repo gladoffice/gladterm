@@ -2822,6 +2822,75 @@ Permission: layout
 | `path` | The path |
 | `properties` | One entry per property: section, column, title, value |
 
+#### file checksum
+
+```text
+Usage: gladterm file checksum [--algorithm NAME] [--save LIST] [--replace] [PATH ...] [OPTIONS]
+Calculate the checksums of files and of all files in folders.
+
+Prints a list for file verify-checksums, sha256sum -c and similar programs.
+The names start from the folder that contains all PATHs, or with --save from
+the folder of the list if it contains them. Links are not followed. A file that
+cannot be read is an error on standard error with exit code 1. The others are still
+in the list. MD5, SHA-1 and the other old or short checksums are not secure. Use
+them only to compare with a value that somebody else published.
+
+Arguments
+  --algorithm NAME         Such as sha256, sha512, blake3 or md5. Can repeat. The default is SHA-256.
+  --save LIST              Write the list to this file. An agent needs the permission input for it.
+  --replace                Overwrite an existing list.
+  PATH ...                 Files and folders.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: folder, files, list, saved
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `folder` | The folder that the names start from |
+| `files` | One entry per file: name, size, checksums by algorithm, error |
+| `list` | The list as text, null with --save |
+| `saved` | The written list, null without --save or if no file can be read |
+
+#### file verify-checksums
+
+```text
+Usage: gladterm file verify-checksums [--all] LIST [PATH ...] [OPTIONS]
+Compare files with a list of checksums, such as SHA256SUMS.
+
+Prints every problem and the number of files. The names in the list start from its
+folder. The exit code is 1 if a file is different, missing, unreadable or outside
+of that folder. Files that are not in the list and lines that are no checksums do
+not change it. A list with only MD5 or SHA-1 finds damage, but does not prove
+that nobody changed a file on purpose.
+
+Arguments
+  --all                    Also print the files that are the same. The JSON always has them.
+  LIST                     The list, also of BSD programs, SFV or ed2k links.
+  PATH ...                 Also report files here that are not in the list.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: ok, counts, files, unknown_lines, all
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `ok` | Whether every file in the list is the same |
+| `counts` | Number of files by verdict |
+| `files` | One entry per file: name, verdict, reason, algorithms |
+| `unknown_lines` | Numbers of the lines in the list that are no checksums, from 1 |
+| `all` | Whether the text shows the files that are the same |
+
 #### file rename
 
 ```text

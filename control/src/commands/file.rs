@@ -1,5 +1,6 @@
 //! `gladterm file`
 use super::{FilePath, Nothing, Reply, Secret, values::table};
+use std::collections::BTreeMap;
 
 choices! {
     pub enum OnOff {
@@ -52,6 +53,32 @@ choices! {
         Fast "fast",
         Normal "normal",
         Smallest "smallest",
+    }
+}
+
+choices! {
+    pub enum Verdict {
+        Same "same",
+        Different "different",
+        Missing "missing",
+        Unreadable "unreadable",
+        Outside "outside",
+        Unlisted "unlisted",
+    }
+}
+
+impl Verdict {
+    const NAMES: [(Self, &str); 6] = [
+        (Self::Same, "same"),
+        (Self::Different, "different"),
+        (Self::Missing, "missing"),
+        (Self::Unreadable, "unreadable"),
+        (Self::Outside, "outside"),
+        (Self::Unlisted, "unlisted"),
+    ];
+
+    fn name(self) -> &'static str {
+        Self::NAMES.iter().find(|(one, _)| *one == self).unwrap().1
     }
 }
 
@@ -409,6 +436,167 @@ impl Reply for Properties {
     }
 }
 
+record! {
+    pub struct FileChecksums {
+        /// Path below the folder, with slashes
+        pub name: String,
+        /// Size in bytes
+        pub size: u64,
+        /// The checksums by algorithm, empty after an error
+        pub checksums: BTreeMap<String, String>,
+        /// Why the file cannot be read
+        pub error: Option<String>,
+    }
+}
+
+record! {
+    pub struct Checksums {
+        /// The folder that the names start from
+        pub folder: String,
+        /// One entry per file: name, size, checksums by algorithm, error
+        pub files: Vec<FileChecksums>,
+        /// The list as text, null with --save
+        pub list: Option<String>,
+        /// The written list, null without --save or if no file can be read
+        pub saved: Option<String>,
+    }
+}
+
+impl Reply for Checksums {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        if let Some(list) = &self.list {
+            return list.trim_end_matches('\n').to_owned();
+        }
+        let Some(saved) = &self.saved else {
+            return String::new();
+        };
+        let mut text = format!("Saved {}", saved.escape_debug());
+        let place = std::path::Path::new(saved).parent();
+        if place != Some(std::path::Path::new(&self.folder)) {
+            text.push_str(&format!(
+                "\nMove it to {} to verify it.",
+                self.folder.escape_debug()
+            ));
+        }
+        text
+    }
+
+    fn problem(&self) -> Option<String> {
+        let errors: Vec<_> = self
+            .files
+            .iter()
+            .filter_map(|file| {
+                let error = file.error.as_ref()?;
+                Some(format!("{}: {error}", file.name.escape_debug()))
+            })
+            .collect();
+        (!errors.is_empty()).then(|| {
+            format!(
+                "{} of {} files cannot be read and are not in the list.\n{}",
+                errors.len(),
+                self.files.len(),
+                errors.join("\n")
+            )
+        })
+    }
+}
+
+record! {
+    pub struct VerifiedFile {
+        /// Name in the list
+        pub name: String,
+        /// same, different, missing, unreadable, outside or unlisted
+        pub verdict: Verdict,
+        /// Why it is not the same
+        pub reason: Option<String>,
+        /// The algorithms of the list that match
+        pub algorithms: Vec<String>,
+    }
+}
+
+record! {
+    pub struct Verification {
+        /// Whether every file in the list is the same
+        pub ok: bool,
+        /// Number of files by verdict
+        pub counts: BTreeMap<String, usize>,
+        /// One entry per file: name, verdict, reason, algorithms
+        pub files: Vec<VerifiedFile>,
+        /// Numbers of the lines in the list that are no checksums, from 1
+        pub unknown_lines: Vec<usize>,
+        /// Whether the text shows the files that are the same
+        pub all: bool,
+    }
+}
+
+impl Verification {
+    pub fn new(files: Vec<VerifiedFile>, unknown_lines: Vec<usize>, all: bool) -> Self {
+        let count = |verdict| files.iter().filter(|file| file.verdict == verdict).count();
+        let counts = Verdict::NAMES.map(|(verdict, name)| (name.to_owned(), count(verdict)));
+        let fine = |file: &VerifiedFile| matches!(file.verdict, Verdict::Same | Verdict::Unlisted);
+        Self {
+            ok: files.iter().all(fine),
+            counts: counts.into(),
+            files,
+            unknown_lines,
+            all,
+        }
+    }
+}
+
+impl Reply for Verification {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        let shown = |file: &&VerifiedFile| self.all || file.verdict != Verdict::Same;
+        let rows: Vec<_> = self
+            .files
+            .iter()
+            .filter(shown)
+            .map(|file| {
+                let reason = file.reason.clone();
+                [
+                    file.verdict.name().to_owned(),
+                    file.name.clone(),
+                    reason.unwrap_or_else(|| file.algorithms.join(", ")),
+                ]
+            })
+            .collect();
+        let mut text = String::new();
+        if !rows.is_empty() {
+            text = table(["RESULT", "FILE", "DETAILS"], rows) + "\n";
+        }
+        let counts: Vec<_> = Verdict::NAMES
+            .iter()
+            .filter_map(|(_, name)| {
+                let count = self.counts.get(*name).filter(|count| **count > 0)?;
+                Some(format!("{count} {name}"))
+            })
+            .collect();
+        text.push_str(&counts.join(", "));
+        if !self.unknown_lines.is_empty() {
+            const SHOWN: usize = 10;
+            let numbers = self.unknown_lines.iter().take(SHOWN);
+            let numbers: Vec<_> = numbers.map(usize::to_string).collect();
+            let rest = self.unknown_lines.len().saturating_sub(SHOWN);
+            text.push_str(&format!(
+                "\nLines of the list that are no checksums: {}",
+                numbers.join(", ")
+            ));
+            if rest > 0 {
+                text.push_str(&format!(" and {rest} more"));
+            }
+        }
+        text
+    }
+
+    fn problem(&self) -> Option<String> {
+        (!self.ok).then(|| "Not every file in the list is the same.".into())
+    }
+}
+
 commands! {
     "file" "Open files and folders, and control the Files view.";
     window {
@@ -554,6 +742,39 @@ commands! {
             total: bool = "--total",
             /// Also read a whole file for its SHA-256 checksum.
             checksum: bool = "--checksum",
+        }
+        /// Calculate the checksums of files and of all files in folders.
+        ///
+        /// Prints a list for file verify-checksums, sha256sum -c and similar programs.
+        /// The names start from the folder that contains all PATHs, or with --save from
+        /// the folder of the list if it contains them. Links are not followed. A file that
+        /// cannot be read is an error on standard error with exit code 1. The others are still
+        /// in the list. MD5, SHA-1 and the other old or short checksums are not secure. Use
+        /// them only to compare with a value that somebody else published.
+        Checksum "checksum" Layout on Window -> Checksums, covers ["menu.files.Checksums"] {
+            /// Such as sha256, sha512, blake3 or md5. Can repeat. The default is SHA-256.
+            algorithms: Vec<String> = "--algorithm NAME",
+            /// Write the list to this file. An agent needs the permission input for it.
+            save: Option<FilePath> = "--save LIST",
+            /// Overwrite an existing list.
+            replace: bool = "--replace",
+            /// Files and folders.
+            paths: Vec<FilePath> = "PATH ...",
+        }
+        /// Compare files with a list of checksums, such as SHA256SUMS.
+        ///
+        /// Prints every problem and the number of files. The names in the list start from its
+        /// folder. The exit code is 1 if a file is different, missing, unreadable or outside
+        /// of that folder. Files that are not in the list and lines that are no checksums do
+        /// not change it. A list with only MD5 or SHA-1 finds damage, but does not prove
+        /// that nobody changed a file on purpose.
+        VerifyChecksums "verify-checksums" Layout on Window -> Verification, covers ["menu.files.Verify"] {
+            /// Also print the files that are the same. The JSON always has them.
+            all: bool = "--all",
+            /// The list, also of BSD programs, SFV or ed2k links.
+            list: FilePath = "LIST",
+            /// Also report files here that are not in the list.
+            paths: Vec<FilePath> = "PATH ...",
         }
         /// Rename a file or folder. Open documents follow, with their unsaved edits.
         ///
@@ -708,6 +929,63 @@ mod tests {
         );
         let mut call = parse(find("file extract").unwrap(), &words[..1]).unwrap().call;
         assert_eq!(call.secrets().count(), 0);
+    }
+
+    #[test]
+    fn checksums_print_what_works_and_report_the_rest() {
+        let file = |name: &str, value: Option<&str>| FileChecksums {
+            name: name.into(),
+            size: 1,
+            checksums: value
+                .map(|value| ("MD5".into(), value.into()))
+                .into_iter()
+                .collect(),
+            error: value.is_none().then(|| "Permission denied".into()),
+        };
+        let mut reply = Checksums {
+            folder: "/a".into(),
+            files: vec![file("b", Some("00")), file("c\u{1b}", None)],
+            list: Some("00  b\n".into()),
+            saved: None,
+        };
+        assert_eq!(reply.text(), "00  b");
+        assert_eq!(
+            reply.problem().unwrap(),
+            "1 of 2 files cannot be read and are not in the list.\nc\\u{1b}: Permission denied"
+        );
+        reply.files.pop();
+        assert_eq!(reply.problem(), None);
+        (reply.list, reply.saved) = (None, Some("/a/MD5SUMS".into()));
+        assert_eq!(reply.text(), "Saved /a/MD5SUMS");
+        reply.folder = "/a/b".into();
+        assert!(reply.text().ends_with("Move it to /a/b to verify it."));
+    }
+
+    #[test]
+    fn a_verification_fails_only_for_files_of_the_list() {
+        let file = |name: &str, verdict| VerifiedFile {
+            name: name.into(),
+            verdict,
+            reason: (verdict != Verdict::Same).then(|| "Because".into()),
+            algorithms: vec!["MD5".into()],
+        };
+        let files = || vec![file("a", Verdict::Same), file("n", Verdict::Unlisted)];
+        let fine = Verification::new(files(), vec![3], false);
+        assert!(fine.ok && fine.problem().is_none());
+        assert_eq!(
+            fine.text(),
+            "RESULT    FILE  DETAILS\nunlisted  n     Because\n1 same, 1 unlisted\nLines of the list that are no checksums: 3"
+        );
+        assert!(Verification::new(files(), vec![], true).text().contains("same      a     MD5"));
+        let mut files = files();
+        files.push(file("m", Verdict::Missing));
+        let bad = Verification::new(files, vec![], false);
+        assert!(!bad.ok && bad.problem().is_some());
+        assert_eq!(bad.counts["missing"], 1);
+        let value = serde_json::to_value(&bad).unwrap();
+        assert_eq!(value["files"][2]["verdict"], "missing");
+        let spec = find("file verify-checksums").unwrap();
+        assert!((spec.problem)(&value).is_some());
     }
 
     #[test]

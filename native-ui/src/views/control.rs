@@ -116,7 +116,7 @@ pub(crate) fn existing(path: &Path) -> Result<PathBuf, Failure> {
     files::canonicalize(path).map_err(|e| unavailable(path, &e))
 }
 
-fn unavailable(path: &Path, error: &std::io::Error) -> Failure {
+pub(crate) fn unavailable(path: &Path, error: &std::io::Error) -> Failure {
     let code = Failure::from(std::io::Error::from(error.kind())).code;
     Failure::new(code, format!("Cannot open {}. {error}", path.display()))
 }

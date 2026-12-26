@@ -49,10 +49,12 @@ pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
         if load_canceled() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let info = path.symlink_metadata()?;
+        let named = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
+        let info = path.symlink_metadata().map_err(named)?;
         if info.is_dir() {
-            let entries = path.read_dir()?.map(|entry| Ok(entry?.path()));
-            let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
+            let entries = path.read_dir().map_err(named)?;
+            let entries = entries.map(|entry| Ok(entry?.path()));
+            let mut entries = entries.collect::<io::Result<Vec<_>>>().map_err(named)?;
             entries.sort_unstable_by(|a, b| b.cmp(a));
             waiting.extend(entries);
         } else if info.is_file() && seen.insert(path.clone()) {

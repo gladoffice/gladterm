@@ -379,7 +379,7 @@ fn describe_agent(kind: Kind, agent: &Agent) -> AgentEntry {
         id: agent.id.clone(),
         name: agent.name.clone(),
         command: hide_secrets(&command),
-        custom: kind.get(&agent.id).is_some(),
+        custom: kind.changed(agent),
         logo: !agent.svg.trim().is_empty(),
         off: agent.off,
     }

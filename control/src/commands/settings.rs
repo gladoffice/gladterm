@@ -237,7 +237,7 @@ record! {
         pub name: String,
         /// Program and arguments. Values that look like secrets are ***
         pub command: Vec<String>,
-        /// Whether it is saved in Settings. Otherwise it is a built-in entry
+        /// Whether you added or changed it. Otherwise it is a built-in entry
         pub custom: bool,
         /// Whether it has its own logo
         pub logo: bool,
@@ -405,7 +405,7 @@ commands! {
         }
         /// List the agents that Chat can start over ACP, or those in a terminal.
         ///
-        /// An asterisk marks an agent that is saved in Settings.
+        /// An asterisk marks an agent that you added or changed.
         Agents "agents" Layout on Nothing -> AgentEntries, covers [] {
             /// The programs that start in a terminal.
             tui: bool = "--tui",

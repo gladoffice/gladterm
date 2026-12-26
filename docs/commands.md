@@ -5175,7 +5175,7 @@ Permission: layout
 Usage: gladterm settings agents [--tui] [OPTIONS]
 List the agents that Chat can start over ACP, or those in a terminal.
 
-An asterisk marks an agent that is saved in Settings.
+An asterisk marks an agent that you added or changed.
 
 Arguments
   --tui                    The programs that start in a terminal.
@@ -5226,7 +5226,7 @@ Permission: manage
 | `id` | ID, as in New and in chats |
 | `name` | Shown name |
 | `command` | Program and arguments. Values that look like secrets are *** |
-| `custom` | Whether it is saved in Settings. Otherwise it is a built-in entry |
+| `custom` | Whether you added or changed it. Otherwise it is a built-in entry |
 | `logo` | Whether it has its own logo |
 | `off` | Whether the New menu leaves it out |
 

@@ -239,6 +239,9 @@ def terminal_agents(cli, true):
     edit = ("settings", "set-agent", "maki", "--tui")
     cli.text(*edit, "--off")
     assert saved() == [{"id": "maki", "off": True}]
+    listed = cli.json("settings", "agents", "--tui")["agents"]
+    maki = next(a for a in listed if a["id"] == "maki")
+    assert maki["off"] and not maki["custom"]  # There is nothing to remove.
     cli.text(*edit, "--name", "Other")
     cli.text("settings", "remove-agent", "maki", "--tui")
     assert saved() == [{"id": "maki", "off": True}]

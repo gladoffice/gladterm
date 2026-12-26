@@ -7,7 +7,7 @@ use super::{
     multi::{self, Batch},
     transfer::{Change, Transfer},
 };
-use crate::platform::ssh::mounts::{self, Mount};
+use crate::platform::files;
 use gpui::{
     App, Bounds, Context, Div, DragMoveEvent, ExternalDragPayload, FileDragPaths, Pixels, Point,
     Stateful, Task, Window, div, prelude::*, px, rgb,
@@ -52,16 +52,17 @@ fn takes(folder: &Path, entries: &[Entry]) -> bool {
 
 /// What other programs get when a drag leaves the window.
 pub(crate) fn offered(entries: &Batch) -> Option<ExternalDragPayload> {
-    let files = local_files(entries, &mounts::folders());
+    let files = local_files(entries, &files::mount_points());
     (!files.is_empty()).then(|| ExternalDragPayload::Files(FileDragPaths::new(files)))
 }
 
 /// Files and folders that still exist on this computer, and whether each is a
 /// folder. A selected folder already contains the selected entries below it.
-fn local_files(entries: &[Entry], remote: &[Mount]) -> Vec<(PathBuf, bool)> {
+/// Asking a server that is away could stop the window, so check the mounts first.
+fn local_files(entries: &[Entry], mounts: &[(PathBuf, bool)]) -> Vec<(PathBuf, bool)> {
     let mut entries = multi::roots(entries);
     entries.retain(|entry| {
-        !remote.iter().any(|m| entry.path.starts_with(&m.path))
+        !files::on_slow_mount(mounts, &entry.path)
             // Another program could wait forever for data from a pipe.
             && std::fs::metadata(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir())
     });
@@ -288,7 +289,7 @@ mod tests {
 
     #[test]
     fn other_programs_get_only_files_of_this_computer() {
-        let home = tempfile::tempdir().unwrap();
+        let home = files::tempdir().unwrap();
         let path = |name: &str| home.path().join(name);
         let item = |name: &str, is_dir| entry(path(name).to_str().unwrap(), is_dir);
         for folder in ["folder", "host"] {
@@ -296,22 +297,21 @@ mod tests {
             std::fs::write(path(folder).join("inside"), "").unwrap();
         }
         std::fs::write(path("file"), "").unwrap();
+        files::symlink(path("file"), path("link")).unwrap();
+        files::symlink(path("host/inside"), path("remote-link")).unwrap();
         let entries = [
             item("folder", true),
             item("folder/inside", false),
             item("host/inside", false),
             item("missing", false),
+            item("remote-link", false),
+            item("link", false),
             item("file", false),
         ];
-        let remote = [Mount {
-            path: path("host"),
-            protocol: "SSHFS",
-            label: String::new(),
-            host: String::new(),
-        }];
+        let expected = [("folder", true), ("link", false), ("file", false)];
         assert_eq!(
-            local_files(&entries, &remote),
-            [(path("folder"), true), (path("file"), false)]
+            local_files(&entries, &[(path("host"), true)]),
+            expected.map(|(name, is_dir)| (path(name), is_dir))
         );
         assert!(offered(&Batch::from([item("missing", false)])).is_none());
     }

@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 import unittest
 from pathlib import Path
+from time import sleep
 from unittest.mock import patch
 
 import classic
@@ -18,7 +19,7 @@ from builtin_views import (
 )
 from editor import check_draft, clipboard, keys
 from file_browser import address, choose, choose_root, root_menu
-from flow import click, count, screen, wait, x
+from flow import capture, click, count, screen, wait, x
 from PIL import Image
 
 COLLAPSE, EDITOR = (174, 103), (920, 110)
@@ -62,6 +63,24 @@ class PaneMenus(ProjectDesktop):
             self.assertTrue(shown(popup))
             keys("Escape")
             wait("closed by Escape", lambda: not shown(popup))
+            click(380, 380)
+
+    def test_the_editor_menu_ends_with_the_properties_of_the_file(self):
+        titles = (240, 400, 300, 440)
+        with self.project_window():
+            for row in (1, 2):  # A text and a file without a preview.
+                open_row(58, row)
+                sleep(0.5)
+                self.assertFalse(text_at(titles))
+                keys("alt+m")
+                wait("Editor menu", lambda: shown(EDITOR_POPUP))
+                keys("Up", "Return")
+                wait("properties", lambda: text_at(titles))
+                capture(f"editor-properties-{row}")
+                keys("Page_Down", "Page_Up")
+                self.assertTrue(text_at(titles))
+                keys("Escape")
+                wait("closed", lambda: not text_at(titles))
             click(380, 380)
 
     def test_folder_menu_copies_one_folder(self):

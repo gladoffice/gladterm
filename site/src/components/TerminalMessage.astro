@@ -1,0 +1,28 @@
+---
+// The same message or tool calls as the terminal program prints them.
+import { markup } from '../lib/conversation';
+import { translator } from '../lib/locales';
+
+const { locale, who = 'claude', source = '', calls, edit } = Astro.props;
+const t = translator(locale);
+---
+
+{calls ? (
+  calls.map((call) => (
+    <div class:list={['entry', 'call', { failed: call.failed }]}>
+      <b>{call.edit || call.failed ? 'Update' : call.name}</b>({call.command ?? call.about})
+      {call.output && (
+        <div class="result">{call.output.map((line) => <div>{line}</div>)}</div>
+      )}
+      {call.edit && (
+        <div class="result">
+          Added 1 line
+          <pre class="diff">{edit.lines.map(([number, sign, text]) => <span class:list={{ added: sign === '+' }}>{`${String(number).padStart(3)} ${sign}${text}`}</span>)}</pre>
+        </div>
+      )}
+      {call.failed && <div class="result">User rejected update to {call.about}</div>}
+    </div>
+  ))
+) : (
+  <div class={who === 'you' ? 'question' : 'entry reply'} set:html={markup(source, t)} />
+)}

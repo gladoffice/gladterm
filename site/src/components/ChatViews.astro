@@ -1,0 +1,121 @@
+---
+// What Chat does, beside the demo that shows it.
+import { ArrowRight, FileText, History, RefreshCw, MessageSquareWarning } from 'lucide';
+import Icon from './Icon.astro';
+import { url } from '../lib/links';
+import { translator } from '../lib/locales';
+
+const t = translator(Astro.props.locale);
+const points = [
+  [
+    RefreshCw,
+    'The same session',
+    'Both views show one running program. Switching starts and restarts nothing.',
+  ],
+  [
+    MessageSquareWarning,
+    'Requests become forms',
+    'Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal.',
+  ],
+  [
+    FileText,
+    'Markdown you can use',
+    'Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor.',
+  ],
+  [
+    History,
+    'Drafts, search and history',
+    'Your draft stays when you switch. Search the conversation or bring back an earlier message.',
+  ],
+];
+---
+
+<div class="views">
+  <div>
+    <h2>
+      {t('Terminal and Chat.')}
+      <br />
+      {t('One session.')}
+    </h2>
+    <p>
+      {t('Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time.')}
+    </p>
+    <small>
+      {t('Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP.')}
+    </small>
+    <a class="textlink" href={url('docs/agents/')}>
+      {t('Read the Chat guide')} <Icon icon={ArrowRight} size={17} />
+    </a>
+  </div>
+  <dl>
+    {points.map(([icon, title, text]) => (
+      <div>
+        <dt>
+          <Icon icon={icon} size={22} />
+          {t(title)}
+        </dt>
+        <dd>{t(text)}</dd>
+      </div>
+    ))}
+  </dl>
+</div>
+
+<style>
+  .views {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 28px 6%;
+    padding: 34px 0 56px;
+  }
+  h2 {
+    font-size: clamp(32px, 3.2vw, 48px);
+  }
+  p {
+    margin-top: 18px;
+    font-size: 18px;
+    color: var(--prose);
+  }
+  small {
+    display: block;
+    margin-top: 12px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .textlink {
+    margin-top: 8px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 32px;
+    align-content: start;
+    margin: 6px 0 0;
+  }
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  dt :global(svg) {
+    color: var(--blue);
+  }
+  dd {
+    margin: 6px 0 0;
+    color: var(--muted);
+  }
+  @media (max-width: 900px) {
+    .views {
+      grid-template-columns: 1fr;
+      padding: 16px 0 36px;
+    }
+  }
+  @media (max-width: 520px) {
+    dl {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+  }
+</style>

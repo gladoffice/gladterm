@@ -1,0 +1,54 @@
+---
+// A message or a run of tool calls, drawn like in the desktop's Chat.
+import { ChevronDown, ChevronRight, CircleUserRound, TriangleAlert } from 'lucide';
+import Claude from './Claude.astro';
+import Icon from './Icon.astro';
+import { describe, markup } from '../lib/conversation';
+import { translator } from '../lib/locales';
+
+const { locale, who = 'claude', source = '', calls, title, pending } = Astro.props;
+const t = translator(locale);
+const work = !!calls;
+const failed = work && calls.some((call) => call.failed);
+---
+
+<div class:list={['message', { work, failed: failed || pending }]}>
+  <div class="who">
+    <button aria-expanded={String(!work)} data-fold={work ? '' : who}>
+      {work ? (
+        (failed || pending) && <Icon icon={TriangleAlert} size={14} />
+      ) : who === 'you' ? (
+        <Icon icon={CircleUserRound} size={18} />
+      ) : (
+        <Claude size={21} />
+      )}
+      <span>{work ? (title ?? describe(calls[0])) : who === 'you' ? t('You') : 'Claude Code'}</span>
+      <Icon icon={ChevronDown} size={14} />
+      <Icon icon={ChevronRight} size={14} />
+    </button>
+    {!work && (
+      <>
+        <span class="space" />
+        {who === 'claude' && (
+          <button data-source aria-pressed="false">
+            {t('Source')}
+          </button>
+        )}
+        <button data-copy-message>{t('Copy')}</button>
+        <button data-quote>{t('Quote')}</button>
+      </>
+    )}
+  </div>
+  {work ? (
+    <ul class="calls" hidden>
+      {calls.map((call) => (
+        <li class:list={{ failed: call.failed }}>{describe(call)}</li>
+      ))}
+    </ul>
+  ) : (
+    <div class="content">
+      <div class={who === 'you' ? 'question' : 'reply'} set:html={markup(source, t)} />
+      <pre class="source" hidden>{source}</pre>
+    </div>
+  )}
+</div>

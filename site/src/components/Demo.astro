@@ -19,7 +19,7 @@ import {
   Copy,
   Minus,
   Pin,
-  RefreshCw,
+  RotateCw,
   ChevronDown,
   ChevronsDownUp,
   WrapText,
@@ -37,20 +37,32 @@ import {
   Menu,
   PanelLeft,
   Wrench,
+  Check,
+  ListTree,
+  MessageSquareWarning,
 } from 'lucide';
 import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
 import Files from './DemoFiles.astro';
+import ChatMessage from './ChatMessage.astro';
+import ChatViews from './ChatViews.astro';
 import DemoSession from './DemoSession.astro';
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
+import TerminalMessage from './TerminalMessage.astro';
 import { url } from '../lib/links';
+import { added, conversation } from '../lib/conversation';
 import { translator } from '../lib/locales';
 import '../styles/demo.css';
 
 const { locale } = Astro.props;
 const t = translator(locale);
+const talk = conversation(t);
 const messages = {
+  ready: t('Ready'),
+  waiting: t('Waiting for your answer'),
+  enterToSend: t('Enter to send'),
+
   useLightColors: t('Use light demo colors'),
   useDarkColors: t('Use dark demo colors'),
   noMatches: t('No matches'),
@@ -90,21 +102,34 @@ const messages = {
   pickColor: t('Pick a color'),
   notifications: t('Notifications'),
   session: t('Session'),
-  completed: t('Completed'),
+  needsApproval: t('Needs approval'),
   unread: t('Unread notifications'),
   clean: t('Working tree clean'),
   openBash: t('Open Bash'),
   chatWithClaude: t('Chat with Claude Code'),
+  view: t('View'),
+  listView: t('List view'),
+  filterNames: t('Filter names'),
+  showHidden: t('Show hidden files'),
+  recentEditor: t('Most recent editor'),
+  openInEditor: t('Open in Editor'),
+  showInFiles: t('Show in Files pane'),
+  copyPath: t('Copy path'),
+  copyRelativePath: t('Copy relative path'),
+  copyName: t('Copy name'),
+  properties: t('Properties'),
+  folder: t('Folder'),
+  size: t('Size'),
+  lines: t('Lines'),
   chooseFolder: t('Choose project folder'),
   folderActions: t('Folder actions'),
-  newFile: t('New demo file'),
+  newFile: t('New file'),
   copyTree: t('Copy file tree'),
   newFileName: t('New file name'),
   enterFileName: t('Enter a file name'),
   nameInUse: t('That name is already in use'),
   createFile: t('Create {path}'),
   caret: t('Ln {line}, Col {column}'),
-  hex: t('Hex'),
   text: t('Text'),
   reloadFile: t('Reload original file'),
   discardEdits: t('Discard edits to {path}'),
@@ -130,7 +155,7 @@ const demos = [
     icon: MessageSquareText,
     title: 'AI agents',
     summary: 'Switch from CLI to Chat and back.',
-    hint: 'Try a suggested question. With Claude Code or Codex, switching views keeps your session intact.',
+    hint: 'Allow or decline the edit, then switch to Terminal. Both views show the same session.',
     guide: 'agents/',
   },
   {
@@ -144,8 +169,8 @@ const demos = [
   {
     mode: 'split',
     icon: Columns2,
-    title: 'Split panes',
-    summary: 'Edit files alongside your shell.',
+    title: 'Flexible layout',
+    summary: 'Any terminal or tool can be a split pane, a fixed sidebar, a tab or a window.',
     hint: 'Open a folder, choose a file and try editing it. Your changes stay in this demo.',
     guide: 'guide/workspace/',
   },
@@ -178,10 +203,12 @@ const previews = [
   class="wrap tour"
   aria-label={t('Interactive product tour')}
   data-messages={JSON.stringify(messages)}
+  data-added={added}
 >
   <div
     class="screen"
-    data-view="terminal"
+    data-view="chat"
+    data-pending
     data-pane="running"
     data-session="agent"
     data-color="dark"
@@ -205,7 +232,15 @@ const previews = [
           </button>
           <Button icon={X} size={14} label={t('Detach Bash')} data-detach="bash" />
         </div>
-        <Button label={t('Open Bash session')} icon={Plus} size={21} id="demo-new" />
+        <div class="launcher">
+          <Button label={t('Open Bash session')} icon={Plus} size={21} id="demo-new" />
+          <div class="menu">
+            <Button label={t('Terminal')} icon={Terminal} size={19} data-session="bash" />
+            <Button label="Claude Code" data-session="agent">
+              <Claude size={19} />
+            </Button>
+          </div>
+        </div>
         <Button label={t('Show or hide split panes')} icon={PanelLeft} size={19} id="demo-split" />
         <Button label={messages.search} icon={Search} size={19} id="demo-search" />
         <Button
@@ -234,7 +269,7 @@ const previews = [
             label={t('Chat mode')}
             data-mode="chat"
             icon={MessageSquareText}
-            aria-pressed="false"
+            aria-pressed="true"
           >
             <span>{t('Chat')}</span>
           </Button>
@@ -242,11 +277,12 @@ const previews = [
             label={t('Terminal mode')}
             data-mode="terminal"
             icon={Terminal}
-            aria-pressed="true"
+            aria-pressed="false"
           >
             <span>{t('Terminal')}</span>
           </Button>
         </div>
+        <span class="rule"></span>
         <Button label={messages.minimizeWindow} id="demo-min" icon={Minus} />
         <Button label={messages.maximizeWindow} id="demo-max">
           <Icon icon={Square} size={14} />
@@ -257,7 +293,7 @@ const previews = [
       <div class="switch-pane">
         <button data-pane="files">{t('Files')}</button>
         <button data-pane="editor">{t('Editor')}</button>
-        <button data-pane="running">{t('Session')}</button>
+        <button data-pane="running" aria-pressed="true">{t('Session')}</button>
       </div>
       <div class="panes">
         <div class="files pane">
@@ -289,7 +325,7 @@ const previews = [
               <DemoSession
                 program="Claude Code"
                 number="1"
-                status={t('Ready')}
+                status={t('Needs approval')}
                 first="~/atlas"
                 second="PID 4127"
               />
@@ -328,7 +364,7 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
-              <Button icon={RefreshCw} label={t('Refresh')} id="refresh-git" />
+              <Button icon={RotateCw} label={t('Refresh')} id="refresh-git" />
             </div>
             <ol class="commits">
               {commits.map(([subject, hash, date], i) => (
@@ -349,6 +385,14 @@ const previews = [
               <Button label={t('Back')} icon={ArrowLeft} id="tree-back" />
               <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
               <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
+              <Button class="dropdown" label={messages.view} id="files-view">
+                <Icon icon={ListTree} size={16} />
+                <Icon icon={ChevronDown} size={13} />
+              </Button>
+              <Button class="dropdown" label={t('Choose which editor opens files')} id="files-editor">
+                <Icon icon={CodeXml} size={16} />
+                <Icon icon={ChevronDown} size={13} />
+              </Button>
               <Button icon={ChevronsDownUp} label={t('Collapse all folders')} id="collapse" />
             </div>
             <div class="tools path">
@@ -364,7 +408,7 @@ const previews = [
               <button class="address" title={messages.chooseFolder} data-folder>
                 ~/atlas
               </button>
-              <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
+              <Button icon={RotateCw} label={t('Refresh file tree')} id="refresh-tree" />
               <Button icon={Menu} label={messages.folderActions} id="folder-actions" />
             </div>
             <Files locale={locale} />
@@ -385,7 +429,9 @@ const previews = [
         ></div>
         <div class="editor pane">
           <div class="pane-head">
-            <span>{t('Editor')}</span>
+            <span title={t('Editor')}>
+              <Icon icon={CodeXml} size={17} />
+            </span>
             <span class="space"></span>
             <Button
               label={t('Pin Editor across sessions')}
@@ -399,10 +445,8 @@ const previews = [
             <button class="address" id="edit-path" title={messages.findProjectFile}>
               ~/atlas/src/main.rs
             </button>
-            <button id="hex" title={t('Switch between text and hex')}>
-              {messages.text}
-            </button>
-            <Button icon={RefreshCw} label={messages.reloadFile} id="reload-file" />
+            <Button icon={RotateCw} label={messages.reloadFile} id="reload-file" />
+            <Button icon={Menu} label={t('Menu')} id="editor-menu" />
           </div>
           <div class="code">
             <div class="lines" aria-hidden="true"></div>
@@ -431,7 +475,7 @@ const previews = [
           tabindex="0"
         ></div>
         <div class="running pane">
-          <div class="terminal">
+          <div class="terminal" hidden>
             <div class="scrollback">
               <div class="history" role="log">
                 <div class="banner">
@@ -439,14 +483,26 @@ const previews = [
                   <div>
                     <strong>Claude Code</strong>
                     <br />
-                    Opus 5.5 · medium effort
+                    Opus 5.6 · medium effort
                     <br />
                     ~/atlas
                   </div>
                 </div>
                 <div class="notice">{t('Interactive demo · Type help for commands')}</div>
+                <TerminalMessage locale={locale} who="you" source={talk.question} />
+                <TerminalMessage locale={locale} calls={talk.looked.calls} />
+                <TerminalMessage locale={locale} source={talk.answer} />
               </div>
               <div class="bash-log" hidden></div>
+            </div>
+            <div class="dialog" role="group" aria-label="Edit file">
+              <b>Edit file</b>
+              <div>{talk.edit.file}</div>
+              <pre class="diff">{talk.edit.lines.map(([number, sign, text]) => <span class:list={{ added: sign === '+' }}>{`${String(number).padStart(3)} ${sign}${text}`}</span>)}</pre>
+              <div>Do you want to make this edit to main.rs?</div>
+              <button class="current" data-answer="yes">1. Yes</button>
+              <button data-answer="no">2. No</button>
+              <small>Esc to cancel</small>
             </div>
             <form class="command" autocomplete="off">
               <span class="bash-prompt"><b>tom@my-computer</b>:<span>~</span>$ </span>
@@ -459,21 +515,49 @@ const previews = [
               />
             </form>
           </div>
-          <div class="chat" hidden>
+          <div class="chat">
             <div class="chat-head">
               <Claude size={21} />
               <strong>Claude Code</strong>
-              <button class="ready">{t('Ready')}</button>
+              <button class="ready">{t('Needs approval')}</button>
+              <span class="waiting">{messages.waiting}</span>
               <span class="space"></span>
               <button id="find-in-conversation">{messages.findInConversation}</button>
             </div>
-            <div class="messages">
-              <div class="welcome">
-                <Claude size={52} />
-                <strong>{messages.chatWithClaude}</strong>
-                {t('Write a message below to get started.')}
+            <div class="messages" role="log" aria-label={t('Chat')} tabindex="0">
+              <div>
+                <ChatMessage locale={locale} who="you" source={talk.question} />
+                <ChatMessage locale={locale} {...talk.looked} />
+                <ChatMessage locale={locale} source={talk.answer} />
+                <ChatMessage locale={locale} calls={[{ name: 'Edit', about: talk.edit.file }]} pending />
               </div>
             </div>
+            <form class="ask" aria-labelledby="ask-title">
+              <div class="ask-title">
+                <Icon icon={MessageSquareWarning} size={16} />
+                <strong id="ask-title">{t('Tool permission requested')}</strong>
+                <span>Edit file</span>
+              </div>
+              <div class="diff" tabindex="0" role="group" aria-label={talk.edit.file}>
+                <span>{talk.edit.file}</span>
+                {talk.edit.lines.map(([, sign, text]) => (
+                  <span class:list={{ added: sign === '+' }}>{sign + text}</span>
+                ))}
+              </div>
+              <fieldset>
+                <legend>Do you want to make this edit to main.rs?</legend>
+                <label>
+                  <input type="radio" name="permission" value="yes" /> Yes
+                </label>
+                <label>
+                  <input type="radio" name="permission" value="no" /> No
+                </label>
+              </fieldset>
+              <div class="ask-buttons">
+                <button type="button" data-answer="no">{t('Cancel')}</button>
+                <button>{t('Confirm')}</button>
+              </div>
+            </form>
             <div class="composer">
               <button id="suggest">
                 <Icon icon={Sparkles} size={15} />
@@ -482,13 +566,13 @@ const previews = [
               <textarea
                 aria-label={t('Chat message')}
                 placeholder={messages.explainFile}
-                rows="3"
+                rows="2"
               ></textarea>
               <div class="compose-tools">
                 <button id="quote">{t('Quote')}</button>
                 <button id="copy">{messages.copy}</button>
                 <button id="history">{t('History')}</button>
-                <small>{t('Enter to send')}</small>
+                <small>{messages.waiting}</small>
                 <span class="space"></span>
                 <button id="send">
                   {t('Send')} <Icon icon={ArrowUp} size={15} />
@@ -498,7 +582,7 @@ const previews = [
           </div>
           <div class="agent-status">
             <div>
-              Opus 5.5 medium <i>|</i> <b>$0.00</b> <i>|</i> 41s <i>|</i> ctx:0%
+              Opus 5.6 medium <i>|</i> <b>$0.12</b> <i>|</i> 41s <i>|</i> ctx:4%
             </div>
             <div>
               <span class="meter"></span> 5h:0% <i>|</i> <span class="meter week"></span> 1w:47%{' '}
@@ -509,7 +593,7 @@ const previews = [
               main
             </div>
             <div>
-              <b>auto mode on</b> (shift+tab to cycle)
+              ? for shortcuts
             </div>
           </div>
           <div class="foot">
@@ -525,11 +609,13 @@ const previews = [
           </div>
         </div>
       </div>
+      <div class="menu popup" role="menu" hidden></div>
+      <template id="menu-check"><Icon icon={Check} size={14} /></template>
       <div class="picker" hidden>
         <div>
           <input aria-label={t('Demo action')} autocomplete="off" spellcheck="false" />
           <strong hidden></strong>
-          <button id="clear-notifications" hidden>{t('Clear')}</button>
+          <button id="clear-notifications" hidden>{t('Clear all')}</button>
           <Button label={t('Dismiss')} icon={X} id="dismiss" />
         </div>
         <div class="matches"></div>
@@ -538,13 +624,30 @@ const previews = [
           <DemoSession
             program="Claude Code"
             number="1"
-            status={messages.completed}
+            status={messages.needsApproval}
             first="09:41"
             second="~/atlas"
           />
         </template>
       </div>
     </div>
+    <template id="demo-you"><ChatMessage locale={locale} who="you" /></template>
+    <template id="demo-claude"><ChatMessage locale={locale} /></template>
+    {[
+      ['yes', talk.accepted],
+      ['no', talk.declined],
+    ].map(([id, result]) => (
+      <>
+        <template id={`chat-${id}`}>
+          <ChatMessage locale={locale} title={result.title} calls={result.calls} />
+          <ChatMessage locale={locale} source={result.answer} />
+        </template>
+        <template id={`terminal-${id}`}>
+          <TerminalMessage locale={locale} calls={result.calls} edit={talk.edit} />
+          <TerminalMessage locale={locale} source={result.answer} />
+        </template>
+      </>
+    ))}
     <div class="restore" hidden>
       <p role="status">
         <Icon icon={Terminal} size={20} />
@@ -559,7 +662,7 @@ const previews = [
   <div class="explore" aria-label={t('Explore GladTerm')} role="group">
     <div class="caption">
       {demos.map(({ mode, hint, guide }) => (
-        <div class="details" data-details={mode} hidden={mode !== 'split'}>
+        <div class="details" data-details={mode} hidden={mode !== 'chat'}>
           <p>{t(hint)}</p>
           <a class="textlink" href={url('docs/' + guide)}>
             {t('Read the guide')} <Icon icon={ArrowRight} size={17} />
@@ -574,9 +677,10 @@ const previews = [
       </button>
       <small>{t('This demo is simplified. The desktop app offers more features and controls.')}</small>
     </div>
+    <ChatViews locale={locale} />
     <div class="choices">
       {demos.map(({ mode, icon, title, summary }) => (
-        <button data-show={mode} aria-pressed={mode === 'split'}>
+        <button data-show={mode} aria-pressed={String(mode === 'chat')}>
           <Icon icon={icon} size={24} />
           <strong>{t(title)}</strong>
           <span>{t(summary)}</span>
@@ -585,7 +689,7 @@ const previews = [
       <button id="explore-files" aria-controls="tour">
         <Icon icon={FolderCode} size={24} />
         <strong>{t('Files and Editor')}</strong>
-        <span>{t('Browse with Material icons. Edit with syntax highlighting.')}</span>
+        <span>{t('Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.')}</span>
       </button>
       {previews.map(({ icon, title, summary, href }) => (
         <a href={href}>
@@ -665,7 +769,7 @@ const previews = [
     color: var(--blue);
     grid-row: span 2;
   }
-  strong {
+  .choices strong {
     font-size: clamp(20px, 1.58vw, 24px);
     font-weight: 600;
     letter-spacing: -0.03em;
@@ -705,10 +809,13 @@ const previews = [
       margin-bottom: 40px;
     }
     .choices > * {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
       padding: 18px 0;
     }
     .choices :global(svg) {
+      flex: none;
       margin: 0 0 9px;
     }
     .choices span {
@@ -716,7 +823,7 @@ const previews = [
       font-size: 14px;
       margin-top: 3px;
     }
-    strong {
+    .choices strong {
       font-size: 17px;
     }
   }

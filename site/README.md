@@ -47,6 +47,6 @@ Deployment reads the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions
 
 ## Update the interactive workspace
 
-The homepage opens in a dark split view independently of the site theme. Edit the sample project in [atlas.js](src/lib/atlas.js). Astro resolves file and folder icons from the desktop Material Icon Theme tables at build time. Keep real screenshots, shell history, credentials and personal paths out of the examples. The demo runs entirely in the browser. Terminal commands and Chat replies are local simulations, and reloading clears edits.
+The homepage opens in a dark split view with Chat, independently of the site theme. Chat and Terminal show the same scripted session from [conversation.js](src/lib/conversation.js), which waits for an answer to a permission request. Edit the sample project in [atlas.js](src/lib/atlas.js). Astro resolves file and folder icons from the desktop Material Icon Theme tables at build time. Keep real screenshots, shell history, credentials and personal paths out of the examples. The demo runs entirely in the browser. Terminal commands and Chat replies are local simulations, and reloading clears edits.
 
 The [performance section](src/components/Performance.astro) links each measurement to its workload. Keep the scope of each comparison visible next to the result.

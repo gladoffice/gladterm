@@ -56,7 +56,8 @@ function choose(prompt, options, submit, title) {
   picker.hidden = false;
   const heading = $('.picker strong');
   heading.textContent = title ?? '';
-  heading.hidden = $('#clear-notifications').hidden = !title;
+  heading.hidden = !title;
+  $('#clear-notifications').hidden = options !== entries;
   query.hidden = !!title;
   query.placeholder = prompt;
   query.value = '';
@@ -106,6 +107,64 @@ document.addEventListener('pointerdown', (e) => {
   if (!picker.hidden && !picker.contains(e.target)) picker.hidden = true;
 });
 
+// A menu below a button, or where the pointer is. An entry has a label, a
+// shortcut or a check mark, and an action. Nothing between entries is a line.
+const menu = $('.popup');
+let menuOwner;
+function popup(owner, pointer, items) {
+  menuOwner = owner;
+  menu.replaceChildren(
+    ...items.map((item) => {
+      if (!item) return document.createElement('hr');
+      const [name, hint, action] = item;
+      const row = document.createElement('button');
+      row.append(name);
+      if (typeof hint === 'boolean') {
+        row.setAttribute('role', 'menuitemcheckbox');
+        row.setAttribute('aria-checked', String(hint));
+        if (hint) row.append($('#menu-check').content.cloneNode(true));
+      } else {
+        row.setAttribute('role', 'menuitem');
+        const key = document.createElement('kbd');
+        key.textContent = hint;
+        if (hint) row.append(key);
+      }
+      row.onclick = () => {
+        closeMenu();
+        action();
+      };
+      return row;
+    }),
+  );
+  menu.hidden = false;
+  const area = $('.window').getBoundingClientRect();
+  const from = owner.getBoundingClientRect();
+  const x = pointer?.clientX || from.left;
+  const y = pointer?.clientY || from.bottom + 4;
+  menu.style.left = Math.max(4, Math.min(x - area.left, area.width - menu.offsetWidth - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y - area.top, area.height - menu.offsetHeight - 4)) + 'px';
+  focus(menu.firstElementChild);
+}
+function closeMenu() {
+  menu.hidden = true;
+  if (menuOwner.isConnected) focus(menuOwner);
+}
+menu.onkeydown = (e) => {
+  if (e.key === 'Escape' || e.key === 'Tab') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const rows = [...menu.querySelectorAll('button')];
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    focus(rows[(rows.indexOf(document.activeElement) + step + rows.length) % rows.length]);
+  }
+};
+document.addEventListener('pointerdown', (e) => {
+  if (!menu.contains(e.target)) menu.hidden = true;
+});
+
 function showPane(name) {
   if (name !== 'running') $('.' + name).hidden = false;
   state.pane = name;
@@ -120,7 +179,7 @@ const sides = {
 };
 // The files with edits, as Git would list them.
 function showChanges() {
-  const rows = all('.tree [data-draft]').map((file) => {
+  const rows = all('.tree :is([data-draft], [data-changed])').map((file) => {
     const row = document.createElement('button');
     row.textContent = 'M  ' + file.textContent.trim();
     row.onclick = () => file.click();
@@ -150,7 +209,7 @@ for (const b of all('[data-side]')) b.onclick = () => sidebar(b.dataset.side);
 click('pty', () => sidebar('sessions'));
 let entries = [
   [
-    `Claude Code · ${messages.session} 1 · ${messages.completed} · ~/atlas`,
+    `Claude Code · ${messages.session} 1 · ${messages.needsApproval} · ~/atlas`,
     () => session('agent'),
     $('#demo-notification').content,
   ],
@@ -268,27 +327,42 @@ grip.onclick = (event) => {
   if (!dragged || !event.detail) panes.classList.toggle('reverse');
 };
 
-const editor = setupEditor({ $, all, click, choose, showPane, sidebar, toggle, focus, messages });
+const editor = setupEditor({
+  $,
+  all,
+  click,
+  choose,
+  showPane,
+  sidebar,
+  toggle,
+  focus,
+  messages,
+  popup,
+});
 const input = $('.command input'),
   draft = $('.composer textarea');
 const log = $('.history'),
   bash = $('.bash-log'),
-  history = [];
+  thread = $('.messages > div'),
+  history = [$('.messages .source').textContent];
 const suggestions = [messages.explainFile, messages.projectStart, messages.listFiles];
+function showLatest() {
+  $('.scrollback').scrollTop = $('.scrollback').scrollHeight;
+  $('.messages').scrollTop = $('.messages').scrollHeight;
+}
 function mode(view) {
   state.view = view;
   $('.terminal').hidden = view === 'chat';
   $('.chat').hidden = view !== 'chat';
   for (const b of all('button[data-mode]')) press(b, b.dataset.mode === view);
   showPane('running');
-  $('.scrollback').scrollTop = $('.scrollback').scrollHeight;
-  $('.messages').scrollTop = $('.messages').scrollHeight;
+  showLatest();
   const choice = view === 'chat' ? 'chat' : state.session === 'bash' ? 'session' : 'split';
   for (const b of all('[data-show]')) press(b, b.dataset.show === choice);
   for (const d of all('[data-details]')) d.hidden = d.dataset.details !== choice;
 }
 const drafts = { agent: '', bash: '' };
-let agentView = 'terminal';
+let agentView = 'chat';
 function session(next) {
   if (state.session === 'agent') agentView = state.view;
   drafts[state.session] = input.value;
@@ -306,13 +380,18 @@ function session(next) {
   $('.modes').hidden = log.hidden = $('.agent-status').hidden = !agent;
   bash.hidden = agent;
   $('#pty').textContent = agent ? 'PTY 1' : 'PTY 2';
+  $('.dialog').hidden = !agent || !waiting();
   input.placeholder = agent ? messages.agentPrompt : '';
   const container = agent ? $('.terminal') : $('.scrollback');
   container.append(input.form);
   mode(agent ? agentView : 'terminal');
   if (!agent) focus(input);
 }
-for (const b of all('button[data-session]')) b.onclick = () => session(b.dataset.session);
+for (const b of all('button[data-session]'))
+  b.onclick = () => {
+    session(b.dataset.session);
+    if (b.matches('.launcher button')) b.blur();
+  };
 for (const b of all('button[data-mode]')) b.onclick = () => mode(b.dataset.mode);
 click('demo-new', () => session('bash'));
 $('.terminal').addEventListener('click', () => {
@@ -347,6 +426,7 @@ function restoreLayout() {
   press($('[data-pin="files"]'), true);
   press($('[data-pin="editor"]'), true);
   showDemo('split');
+  mode('chat');
   layouts = initialLayouts();
   $('.bash-tab').hidden = true;
   showPane('running');
@@ -363,6 +443,12 @@ function append(parent, text, className = '') {
   block.textContent = text;
   parent.append(block);
 }
+function say(template, text) {
+  const message = $(template).content.firstElementChild.cloneNode(true);
+  message.querySelector('.question, .reply').textContent = text;
+  message.querySelector('.source').textContent = text;
+  thread.append(message);
+}
 function ask(question) {
   if (!question) return;
   history.push(question);
@@ -376,14 +462,98 @@ function ask(question) {
   } else if (sample === messages.explainFile || (!sample && /explain|file|quote/i.test(question))) {
     answer = editor.path() + ' · ' + editor.describe();
   }
-  $('.welcome').hidden = true;
-  append($('.messages'), question, 'question');
-  append($('.messages'), answer, 'reply');
+  say('#demo-you', question);
+  say('#demo-claude', answer);
   append(log, question, 'question');
-  append(log, answer, 'reply');
-  $('.messages').scrollTop = $('.messages').scrollHeight;
-  $('.scrollback').scrollTop = $('.scrollback').scrollHeight;
+  append(log, answer, 'entry reply');
+  showLatest();
 }
+
+// The permission request at the end of the conversation. Nothing is chosen in
+// advance, and Chat sends no message before it is answered.
+const request = $('.ask');
+const waiting = () => 'pending' in state;
+function answerRequest(choice) {
+  delete state.pending;
+  request.remove();
+  $('.dialog').hidden = true;
+  thread.lastElementChild.remove();
+  thread.append($('#chat-' + choice).content.cloneNode(true));
+  log.append($('#terminal-' + choice).content.cloneNode(true));
+  if (choice === 'yes')
+    editor.write('src/main.rs', (text) =>
+      text.replace(/^.*"Oslo".*$/m, (line) => line + '\n' + tour.dataset.added),
+    );
+  $('.ready').textContent = $('.sessions [data-session=agent] em').textContent = messages.ready;
+  $('.compose-tools small').textContent = messages.enterToSend;
+  showLatest();
+  focus(state.view === 'chat' ? draft : input);
+}
+request.onsubmit = (e) => {
+  e.preventDefault();
+  const choice = new FormData(request).get('permission');
+  if (choice) answerRequest(choice);
+  else focus(request.querySelector('input'));
+};
+for (const b of all('button[data-answer]')) b.onclick = () => answerRequest(b.dataset.answer);
+for (const area of [request, $('.dialog')])
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && picker.hidden) {
+      e.stopPropagation();
+      answerRequest('no');
+    } else if (['1', '2'].includes(e.key)) {
+      if (area === request) request.permission[e.key - 1].click();
+      else answerRequest(e.key === '1' ? 'yes' : 'no');
+    } else if (area !== request && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      const current = area.querySelector('.current');
+      const next = area.querySelector('button:not(.current)');
+      current.classList.remove('current');
+      next.classList.add('current');
+      focus(next);
+    }
+  });
+
+async function copyText(button, text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    return; // The browser can refuse access to the clipboard.
+  }
+  const name = button.getAttribute('aria-label');
+  if (name) label(button, messages.copied);
+  else button.textContent = messages.copied;
+  button.classList.add('copied');
+  setTimeout(() => {
+    if (name) label(button, name);
+    else button.textContent = messages.copy;
+    button.classList.remove('copied');
+  }, 1400);
+}
+function openPath(e) {
+  const button = e.target.closest('[data-open]');
+  if (button) editor.openAt(button.dataset.open, Number(button.dataset.line));
+}
+log.addEventListener('click', openPath);
+thread.addEventListener('click', (e) => {
+  openPath(e);
+  const button = e.target.closest('button');
+  if (!button) return;
+  const message = button.closest('.message');
+  const source = message.querySelector('.source');
+  const { fold, copy, copyMessage, quote, source: raw } = button.dataset;
+  if (fold != null) {
+    const open = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(open));
+    message.lastElementChild.hidden = !open;
+  } else if (raw != null) {
+    source.hidden = !toggle(button);
+    source.previousElementSibling.hidden = !source.hidden;
+  } else if (copy != null) copyText(button, copy);
+  else if (copyMessage != null) copyText(button, source.textContent);
+  else if (quote != null) compose('> ' + source.textContent.replaceAll('\n', '\n> ') + '\n');
+});
+
 $('.command').onsubmit = (e) => {
   e.preventDefault();
   const command = input.value.trim();
@@ -399,8 +569,12 @@ $('.command').onsubmit = (e) => {
   const path = args.join(' ').replace(/^\.\//, '').replace(/\/$/, '');
   const answers = {
     pwd: output === bash ? '/home/tom' : '/home/demo/atlas',
-    'git status': 'On branch main\nWorking tree clean',
-    'cargo run': 'Paris: 48.86, 2.35\nTokyo: 35.68, 139.69\nOslo: 59.91, 10.75',
+    'git status':
+      'On branch main\n' +
+      ($('.tree [data-changed]') ? 'Changed: src/main.rs' : 'Working tree clean'),
+    'cargo run':
+      'Paris: 48.86, 2.35\nTokyo: 35.68, 139.69\nOslo: 59.91, 10.75' +
+      ($('.tree [data-changed]') ? '\nLima: -12.05, -77.04' : ''),
     help: 'Demo commands\npwd    ls    ls src    cat src/main.rs\ncargo run    git status    clear    claude',
   };
   if (command === 'claude') {
@@ -426,6 +600,7 @@ function compose(text) {
   focus(draft);
 }
 function send() {
+  if (waiting()) return focus(request.querySelector('input'));
   ask(draft.value.trim() || suggestions[0]);
   compose('');
 }
@@ -453,17 +628,7 @@ click('quote', () =>
       '\n',
   ),
 );
-click('copy', async () => {
-  const text = draft.value || $('.reply:last-child')?.textContent || suggestions[0];
-  try {
-    await navigator.clipboard.writeText(text);
-    $('#copy').textContent = messages.copied;
-    setTimeout(() => ($('#copy').textContent = messages.copy), 1400);
-  } catch {
-    compose(text);
-    draft.select();
-  }
-});
+click('copy', () => copyText($('#copy'), draft.value || all('.messages .source').at(-1).textContent));
 click('find-in-conversation', () =>
   choose(
     messages.findInConversation,
@@ -471,7 +636,7 @@ click('find-in-conversation', () =>
     all('.messages :is(.question, .reply)')
       .reverse()
       .map((message) => [
-        message.textContent,
+        message.nextElementSibling.textContent,
         () => message.scrollIntoView({ block: 'nearest' }),
       ]),
   ),
@@ -570,7 +735,6 @@ document.addEventListener('keydown', (e) => {
   if (screen.contains(e.target) && state.session === 'agent' && e.key === 'F6') {
     e.preventDefault();
     mode(state.view === 'chat' ? 'terminal' : 'chat');
-    focus(state.view === 'chat' ? draft : input);
+    focus(state.view === 'chat' ? draft : waiting() ? $('.dialog .current') : input);
   }
 });
-mode('terminal');

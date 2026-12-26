@@ -262,7 +262,7 @@ test('try all eight features from the homepage and return to the Lua source', as
   await expect(page.getByLabel('Chat message')).toBeInViewport();
   await features.getByText('Persistent sessions').click();
   await expect(page.locator('.command .bash-prompt')).toBeInViewport();
-  await features.getByText('Split panes').click();
+  await features.getByText('Flexible layout').click();
   await expect(page.getByLabel('Demo editor')).toBeInViewport();
   await page.getByLabel('Close left pane').click();
   await page.getByLabel('Close Editor').click();
@@ -303,7 +303,6 @@ test('restore the original demo layout without losing edits or session drafts', 
   );
   await grip.click();
   await expect(demo.getByLabel('Pin Editor across sessions')).toHaveAttribute('aria-pressed', 'true');
-  await demo.getByLabel('Chat mode').click();
   await demo.getByLabel('Chat message').fill('Explain my edits');
   await demo.getByLabel('Open Bash session').click();
   await demo.getByLabel('Demo command').fill('ls src');
@@ -321,8 +320,7 @@ test('restore the original demo layout without losing edits or session drafts', 
     'aria-pressed',
     'true',
   );
-  await expect(demo.getByLabel('Terminal mode')).toHaveAttribute('aria-pressed', 'true');
-  await demo.getByLabel('Chat mode').click();
+  await expect(demo.getByLabel('Chat mode')).toHaveAttribute('aria-pressed', 'true');
   await expect(demo.getByLabel('Chat message')).toHaveValue('Explain my edits');
   await demo.getByLabel('Open Bash session').click();
   await expect(demo.getByLabel('Demo command')).toHaveValue('ls src');
@@ -375,7 +373,8 @@ test('share a conversation between Terminal and Chat while keeping Bash separate
 }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');
-  await demo.getByLabel('Chat mode').click();
+  await demo.getByRole('button', { name: 'Cancel' }).click();
+  await expect(demo.getByRole('log')).toContainText('I left src/main.rs unchanged.');
   await demo.getByText('Terminal suggestions').click();
   await demo.getByText('How does this project start?', { exact: true }).click();
   await demo.getByLabel('Chat message').press('Enter');
@@ -407,10 +406,96 @@ test('share a conversation between Terminal and Chat while keeping Bash separate
   await demo.getByRole('button', { name: 'Find in conversation' }).click();
   const messages = demo.locator('.matches button');
   await expect(messages.first()).toContainText('Cargo runs main()');
-  const question = await demo.locator('.messages .question').last().textContent();
+  const question = 'How does this project start?';
   await expect(messages.nth(1)).toHaveText(question);
   await demo.getByRole('textbox', { name: 'Find in conversation' }).fill(question);
   await expect(messages).toHaveCount(1);
+});
+
+test('answer the permission request in Chat and see the same session in Terminal', async ({
+  page,
+}) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const chat = demo.getByRole('log', { name: 'Chat' });
+  const message = demo.getByLabel('Chat message');
+  await expect(demo.getByLabel('Chat mode')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chat.getByRole('table')).toContainText('Tokyo');
+  await expect(chat.getByRole('link')).toHaveAttribute('href', /^https:\/\/doc\.rust-lang\.org/);
+  const calls = chat.getByRole('button', { name: 'Ran 1 command, read 2 files' });
+  await expect(chat.getByText('Read · src/city.rs')).toBeHidden();
+  await calls.click();
+  await expect(chat.getByText('Read · src/city.rs')).toBeVisible();
+  await chat.getByRole('button', { name: 'Source' }).click();
+  await expect(chat).toContainText('| Paris | 48.86 | 2.35 |');
+  await chat.getByRole('button', { name: 'Source' }).click();
+
+  // Nothing is chosen in advance, and a draft waits for the answer.
+  const request = demo.getByRole('form', { name: 'Tool permission requested' });
+  await expect(request.getByRole('radio', { checked: true })).toHaveCount(0);
+  await message.fill('Explain this file');
+  await message.press('Enter');
+  await expect(message).toHaveValue('Explain this file');
+  await expect(request.getByLabel('Yes')).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(demo.locator('.dialog')).toContainText('Do you want to make this edit to main.rs?');
+  await expect(demo.getByRole('log')).toContainText('Oslo: 59.91, 10.75');
+  await page.keyboard.press('F6');
+  await request.getByText('Yes', { exact: true }).click();
+  await request.getByRole('button', { name: 'Confirm' }).click();
+  await expect(request).toBeHidden();
+  await expect(message).toBeFocused();
+  await expect(message).toHaveValue('Explain this file');
+  await chat.getByRole('button', { name: 'src/main.rs:10' }).click();
+  await expect(demo.getByLabel('Demo editor')).toHaveValue(/"Oslo".*\n.*"Lima", -12\.05/);
+  await expect(demo.locator('#caret')).toHaveText('Ln 10, Col 1');
+  await demo.getByLabel('Terminal mode').click();
+  await expect(demo.getByRole('log')).toContainText('Lima is in the list.');
+  await demo.getByLabel('Demo command').fill('cargo run');
+  await page.keyboard.press('Enter');
+  await expect(demo.getByRole('log')).toContainText('Lima: -12.05, -77.04');
+});
+
+test('use the menus of the demo as in the app', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.locator('#tour');
+  const file = demo.locator('.tree [data-path="src/city.rs"]');
+  await file.click({ button: 'right' });
+  await expect(demo.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(demo.getByRole('menuitem', { name: 'Properties' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(demo.locator('.picker')).toContainText('Lines: ');
+  await expect(demo.locator('.picker')).toContainText('SHA-256: ');
+  await expect(demo.getByRole('button', { name: 'Clear all' })).toBeHidden();
+  await page.keyboard.press('Escape');
+  await file.click({ button: 'right' });
+  await demo.getByRole('menuitem', { name: 'Open in Editor' }).click();
+  await expect(demo.getByLabel('Demo editor')).toHaveValue(/pub struct City/);
+
+  const hidden = demo.locator('.tree [data-path=".gitignore"]');
+  await expect(hidden).toBeVisible();
+  await demo.getByRole('button', { name: 'View', exact: true }).click();
+  await demo.getByRole('menuitemcheckbox', { name: 'Show hidden files' }).click();
+  await expect(hidden).toBeHidden();
+
+  await demo.getByLabel('Open Bash session').hover();
+  await demo.locator('.launcher').getByRole('button', { name: 'Terminal' }).click();
+  await expect(demo.getByLabel('Demo command')).toBeVisible();
+});
+
+test('read Chat on a narrow phone without scrolling sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#tour');
+  const overflow = (selector) =>
+    page.locator(selector).evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await overflow('html')).toBe(0);
+  expect(await overflow('.messages')).toBe(0);
+  await page.getByLabel('Terminal mode').click();
+  await page.locator('.dialog button', { hasText: 'Yes' }).click();
+  await page.getByLabel('Chat mode').click();
+  await expect(page.locator('.messages')).toContainText('Lima is in the list.');
+  expect(await overflow('.messages')).toBe(0);
 });
 
 test('the demo has the sidebar and title bar buttons of the app', async ({ page }) => {
@@ -425,7 +510,7 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('.commits li').first()).toContainText('HEAD · main');
   await demo.locator('[data-side=sessions]').click();
   const rows = demo.locator('.sessions .two-lines > span');
-  await expect(rows).toHaveText([/^1\s*~\/atlas$/, /Ready\s*PID 4127/, /^2\s*~/, /Running\s*PID/]);
+  await expect(rows).toHaveText([/^1\s*~\/atlas$/, /Needs approval\s*PID 4127/, /^2\s*~/, /Running\s*PID/]);
   await demo.locator('[data-side=git]').click();
   await demo.getByRole('button', { name: 'Worktree' }).click();
   await expect(demo.locator('.worktree')).toHaveText('Working tree clean');
@@ -436,14 +521,14 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(demo.locator('.worktree button')).toContainText('main.rs');
   await demo.getByRole('button', { name: 'Unread notifications' }).click();
   await expect(demo.locator('#demo-notifications')).toHaveAttribute('data-unread', '1');
-  await expect(demo.locator('.matches button')).toHaveText(/1\s*09:41\s*Completed\s*~\/atlas/);
+  await expect(demo.locator('.matches button')).toHaveText(/1\s*09:41\s*Needs approval\s*~\/atlas/);
   await expect(demo.locator('.matches button')).toHaveClass('unread');
   await demo.locator('.matches button').click();
   await expect(demo.locator('#demo-notifications')).not.toHaveAttribute('data-unread');
   await demo.getByRole('button', { name: 'Notifications', exact: true }).click();
-  await expect(demo.locator('.picker')).toContainText('Completed');
+  await expect(demo.locator('.picker')).toContainText('Needs approval');
   await demo.getByRole('button', { name: 'Clear' }).click();
-  await expect(demo.locator('.picker')).not.toContainText('Completed');
+  await expect(demo.locator('.picker')).not.toContainText('Needs approval');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   await expect(demo.locator('.picker')).toBeHidden();
@@ -460,7 +545,7 @@ test('show the space before the options of a command', async ({ page }) => {
     await expect(page.locator(code).first()).toHaveCSS('font-variant-ligatures', 'none');
 });
 
-test('find a file, resize panes and switch to hex in a maximized demo', async ({ page }) => {
+test('find a file and resize panes in a maximized demo', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');
   await demo.getByLabel('Maximize demo window').click();
@@ -477,8 +562,6 @@ test('find a file, resize panes and switch to hex in a maximized demo', async ({
   await search.fill('cities');
   await page.keyboard.press('Enter');
   await expect(demo.getByLabel('Demo editor')).toHaveValue(/^name,latitude/);
-  await demo.locator('#hex').click();
-  await expect(demo.getByLabel('Demo editor')).toHaveValue(/^0000  6e 61 6d 65/);
   await page.keyboard.press('Escape');
   await expect(demo).not.toHaveClass(/maximized/);
 });
@@ -780,6 +863,8 @@ test('all generated pages and section links resolve on narrow screens', async ({
 
 test('keep command output across closing the demo and allow clearing it', async ({ page }) => {
   await page.goto('/');
+  await page.getByLabel('Terminal mode').click();
+  await page.getByRole('button', { name: '2. No' }).click();
   const input = page.getByLabel('Demo command');
   await input.fill('ls');
   await input.press('Enter');
@@ -1027,12 +1112,12 @@ test('change the homepage language while keeping documentation in English', asyn
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('#theme').click();
     if (locale === 'zh' || locale === 'zh-Hant') {
-      const term = locale === 'zh' ? '定制' : '自訂';
+      const term = locale === 'zh' ? '终端' : '終端';
       const headline = locale === 'zh' ? '可定制终端' : '可自訂終端';
       await expect(page.locator('h1')).toContainText(headline);
       await expect(page.locator('meta[name="description"]')).toHaveAttribute(
         'content',
-        new RegExp(term + 'Linux'),
+        new RegExp(term),
       );
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
         'content',

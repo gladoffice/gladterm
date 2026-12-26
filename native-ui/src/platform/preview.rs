@@ -5,7 +5,8 @@ use std::{
     ffi::OsStr,
     fs::File,
     io,
-    process::{Command, Stdio},
+    path::Path,
+    process::{Child, Command, ExitStatus, Stdio},
 };
 
 /// Homebrew and MacPorts install the tools that macOS lacks.
@@ -67,15 +68,34 @@ fn write(
     max_bytes: usize,
     out: &mut Vec<u8>,
 ) -> io::Result<()> {
-    output(on_file(file, program, args)?, max_bytes, out)
+    output(on_file(file, program, args)?, None, max_bytes, out)
+}
+
+/// Run a tool with the output of a first one, which gets the file.
+pub(super) fn run_piped(
+    file: &File,
+    first: (&Path, &[&str]),
+    second: (&Path, &[&str]),
+    max_bytes: usize,
+) -> io::Result<Vec<u8>> {
+    let mut before = on_file(file, first.0, first.1)?;
+    before.current_dir("/").stderr(Stdio::null());
+    let mut before = spawn(&mut before)?;
+    let mut cmd = command(second.0);
+    cmd.args(second.1).stdin(before.stdout.take().unwrap());
+    let mut out = Vec::new();
+    let result = output(cmd, Some(before.id()), max_bytes, &mut out);
+    if result.is_err() {
+        let _ = before.kill();
+    }
+    let status = before.wait()?;
+    result?;
+    succeeded(status)?;
+    Ok(out)
 }
 
 /// A helper that reads the file as its input or opens it as STDIN.
-pub(super) fn on_file(
-    file: &File,
-    program: impl AsRef<OsStr>,
-    args: &[&str],
-) -> io::Result<Command> {
+fn on_file(file: &File, program: impl AsRef<OsStr>, args: &[&str]) -> io::Result<Command> {
     let mut cmd = command(program);
     #[cfg(windows)]
     let path = files::path(file)?;
@@ -89,17 +109,31 @@ pub(super) fn on_file(
     Ok(cmd)
 }
 
-/// Read what a helper prints. Its input is set.
-pub(super) fn output(mut cmd: Command, max_bytes: usize, out: &mut Vec<u8>) -> io::Result<()> {
-    cmd.current_dir("/")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    process::kill_with_parent(&mut cmd);
-    process::limit_memory(&mut cmd, MEMORY);
-
-    let mut child = cmd.spawn()?;
+fn spawn(cmd: &mut Command) -> io::Result<Child> {
+    cmd.stdout(Stdio::piped());
+    process::kill_with_parent(cmd);
+    process::limit_memory(cmd, MEMORY);
+    let child = cmd.spawn()?;
     process::adopt(&child)?;
-    let status = process::output_within(&mut child, out, &mut Vec::new(), max_bytes, MEMORY)?;
+    Ok(child)
+}
+
+/// Read what a helper prints. Its input is set, maybe to the output of the
+/// process `before`.
+fn output(
+    mut cmd: Command,
+    before: Option<u32>,
+    max_bytes: usize,
+    out: &mut Vec<u8>,
+) -> io::Result<()> {
+    cmd.current_dir("/").stderr(Stdio::piped());
+    let mut child = spawn(&mut cmd)?;
+    let errors = &mut Vec::new();
+    let status = process::output_within(&mut child, before, out, errors, max_bytes, MEMORY)?;
+    succeeded(status)
+}
+
+fn succeeded(status: ExitStatus) -> io::Result<()> {
     if !status.success() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

@@ -1018,11 +1018,23 @@ pub fn downloads(path: &Path) -> bool {
         .is_ok_and(|info| info.file_attributes() & REMOTE != 0)
 }
 
-/// The address that a file came from, as browsers store it.
-pub fn labels(path: &Path) -> (Vec<String>, Option<String>) {
+/// Where Windows notes that a file is from the Internet.
+fn mark(path: &Path) -> OsString {
     let mut stream = path.as_os_str().to_owned();
     stream.push(":Zone.Identifier");
-    let zone = fs::read(stream).unwrap_or_default();
+    stream
+}
+
+/// Some file systems cannot store it.
+pub fn copy_mark(from: &Path, to: &Path) {
+    if let Ok(zone) = fs::read(mark(from)) {
+        let _ = fs::write(mark(to), zone);
+    }
+}
+
+/// The address that a file came from, as browsers store it.
+pub fn labels(path: &Path) -> (Vec<String>, Option<String>) {
+    let zone = fs::read(mark(path)).unwrap_or_default();
     let zone = String::from_utf8_lossy(&zone);
     let address = zone
         .lines()

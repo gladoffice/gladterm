@@ -19,16 +19,17 @@ const NO_TAR: &str = "Install GNU tar to open tar archives.";
 const NO_SEVEN_ZIP: &str = "Install 7-Zip (7z or 7zz) to open archives.";
 
 pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
-    let kind = Kind::of(file, mime).unwrap_or(Kind::Members);
-    if kind == Kind::Single {
-        return Ok(vec![tr("One compressed file without a list.").into()]);
-    }
-    let is_tar = kind.needs_tar();
     let failed = || {
         tr(
             "Could not list this archive. It is damaged, or its names are encrypted. Extract it to enter a password.",
         )
     };
+    let kind = Kind::of(file, mime).map_err(|_| failed())?;
+    let kind = kind.unwrap_or(Kind::Members);
+    if kind == Kind::Single {
+        return Ok(vec![tr("One compressed file without a list.").into()]);
+    }
+    let is_tar = kind.needs_tar();
     let bytes = archive::list(file, kind, MAX_OUTPUT).map_err(|error| match error.kind() {
         ErrorKind::NotFound if is_tar => tr(NO_TAR),
         ErrorKind::NotFound => tr(NO_SEVEN_ZIP),
@@ -104,7 +105,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let path = root.join("renamed");
-        for zip in [false, true] {
+        for (zip, seven) in [(false, false), (false, true), (true, true)] {
+            archive::ONLY_SEVEN_ZIP.set(seven);
             let name = "项目 = \u{202e}文件.txt";
             let members = [(name, "hello"), ("second", "more text")];
             if zip {

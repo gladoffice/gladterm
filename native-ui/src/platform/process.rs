@@ -206,17 +206,19 @@ pub fn output(
     err: &mut Vec<u8>,
     limit: usize,
 ) -> io::Result<process::ExitStatus> {
-    output_within(child, out, err, limit, u64::MAX)
+    output_within(child, None, out, err, limit, u64::MAX)
 }
 
+/// The memory limit also counts for a process `before` this one in a pipe.
 pub(super) fn output_within(
     child: &mut Child,
+    before: Option<u32>,
     out: &mut Vec<u8>,
     err: &mut Vec<u8>,
     limit: usize,
     memory: u64,
 ) -> io::Result<process::ExitStatus> {
-    let pid = child.id();
+    let pids = before.into_iter().chain([child.id()]);
     let canceled = CANCELED.with_borrow(Clone::clone);
     // Drain both pipes concurrently. On the output limit stop and reap the child.
     let result = async_io::block_on(future::or(
@@ -244,7 +246,7 @@ pub(super) fn output_within(
                 {
                     return Err(io::Error::from(io::ErrorKind::Interrupted));
                 }
-                if system::exceeds_memory(pid, memory) {
+                if pids.clone().any(|pid| system::exceeds_memory(pid, memory)) {
                     return Err(io::ErrorKind::OutOfMemory.into());
                 }
                 Timer::after(Duration::from_millis(50)).await;

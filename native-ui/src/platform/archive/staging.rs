@@ -84,7 +84,7 @@ fn remove_link(path: &Path, _info: &fs::Metadata) -> io::Result<()> {
 
 /// Make these links in place of the empty files that 7-Zip left. Returns the
 /// names of the new links and of those that lead outside, or None if a file is
-/// not there.
+/// not there or has other names.
 pub fn make_links(
     root: &Path,
     mut links: Ignored,
@@ -94,6 +94,8 @@ pub fn make_links(
         let name = path.strip_prefix(root).unwrap();
         if info.is_file()
             && info.len() == 0
+            && links.contains_key(name)
+            && files::link_info(path)?.nlink() == 1
             && let Some(target) = links.remove(name)
         {
             // Windows could look for others on the network.
@@ -309,7 +311,9 @@ mod tests {
         fs::write(root.join("full"), "text").unwrap();
         fs::write(dir.path().join("outside"), "").unwrap();
         files::symlink("a", root.join("b")).unwrap();
-        for name in ["full", "b/link", "../outside", "missing"] {
+        fs::write(root.join("two"), "").unwrap();
+        fs::hard_link(root.join("two"), root.join("names")).unwrap();
+        for name in ["full", "b/link", "../outside", "missing", "two"] {
             let links = Ignored::from([(name.into(), Some("a".into()))]);
             assert!(make_links(&root, links).unwrap().is_none(), "{name}");
         }

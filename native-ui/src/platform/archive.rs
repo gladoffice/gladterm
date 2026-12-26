@@ -45,12 +45,15 @@ fn find(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// 7-Zip reads a tar from its input.
-const PIPED_TAR: [&str; 2] = ["-si", "-ttar"];
-
 /// A checkout can use the 7-Zip of the system.
 fn seven_zip() -> Option<PathBuf> {
     find("7zz").or_else(|| find("7z"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Read tar archives like on Windows.
+    pub static ONLY_SEVEN_ZIP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// How to read an archive.
@@ -84,30 +87,34 @@ impl Kind {
     }
 
     /// Look into a compressed file, because its name can say anything.
-    pub fn of(file: &File, mime: &str) -> Option<Self> {
-        let kind = Self::plain(mime)?;
-        // Without 7-Zip only tar can say more.
-        let tar = kind == Self::Single && holds_tar(file).unwrap_or(true);
-        Some(if tar { Self::Tar } else { kind })
+    pub fn of(file: &File, mime: &str) -> io::Result<Option<Self>> {
+        let kind = Self::plain(mime);
+        if kind != Some(Self::Single) {
+            return Ok(kind);
+        }
+        let tar = match holds_tar(file) {
+            Err(e) if e.kind() == ErrorKind::OutOfMemory => return Err(e),
+            // Without 7-Zip only tar can say more.
+            other => other.unwrap_or(true),
+        };
+        Ok(if tar { Some(Self::Tar) } else { kind })
     }
 
     /// Whether the tar of the system reads it, not 7-Zip.
     pub fn needs_tar(self) -> bool {
+        #[cfg(test)]
+        if ONLY_SEVEN_ZIP.get() {
+            return false;
+        }
         self == Self::Tar && !cfg!(windows)
     }
 }
 
-/// 7-Zip that prints the tar inside of a compressed file. None if there is no
-/// need for it.
-fn unpacker(program: &Path, file: &File, kind: Kind) -> io::Result<Option<Command>> {
+/// Whether a file with a tar inside is compressed.
+fn compressed(file: &File) -> io::Result<bool> {
     let mut start = Vec::new();
     files::reopen(file)?.take(512).read_to_end(&mut start)?;
-    if kind != Kind::Tar || infer::archive::is_tar(&start) {
-        return Ok(None);
-    }
-    let mut cmd = preview::on_file(file, program, &["x", "-so", "-bd", preview::STDIN])?;
-    cmd.stdout(Stdio::piped());
-    Ok(Some(cmd))
+    Ok(!infer::archive::is_tar(&start))
 }
 
 fn holds_tar(file: &File) -> io::Result<bool> {
@@ -122,24 +129,14 @@ pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
     if !kind.needs_tar() {
         let program = seven_zip().ok_or(ErrorKind::NotFound)?;
         let args = ["l", "-ba", "-slt", "-sccUTF-8"];
-        let mut rows = Vec::new();
-        if let Some(mut unpacker) = unpacker(&program, file, kind)? {
-            unpacker.stderr(Stdio::null());
-            process::in_background(&mut unpacker);
-            let mut helpers = Helpers(vec![unpacker.spawn()?]);
-            process::adopt(&helpers.0[0])?;
-            let mut cmd = preview::command(program);
-            cmd.args(args)
-                .args(PIPED_TAR)
-                .stdin(helpers.0[0].stdout.take().unwrap());
-            preview::output(cmd, max_bytes, &mut rows)?;
-            if !helpers.0[0].wait()?.success() {
-                return Err(ErrorKind::InvalidData.into());
-            }
+        let rows = if kind == Kind::Tar && compressed(file)? {
+            let unpack = ["x", "-so", "-bd", preview::STDIN];
+            let args = [&args[..], &["-si", "-ttar"]].concat();
+            preview::run_piped(file, (&program, &unpack), (&program, &args), max_bytes)?
         } else {
             let args = [&args[..], &[preview::STDIN]].concat();
-            rows = preview::run(file, program, &args, max_bytes)?;
-        }
+            preview::run(file, program, &args, max_bytes)?
+        };
         return Ok(if cfg!(windows) {
             unix_lines(&rows)
         } else {
@@ -186,9 +183,9 @@ impl From<io::Error> for Failure {
     }
 }
 
-/// Unpack everything into an empty folder. Without a password an encrypted
-/// archive fails. Returns the links that 7-Zip did not make. It leaves an empty
-/// file at each of these names.
+/// Unpack everything into an empty folder, with a file beside it for a while.
+/// Without a password an encrypted archive fails. Returns the links that 7-Zip
+/// did not make. It leaves an empty file at each of these names.
 pub fn extract(
     path: &Path,
     file: &File,
@@ -199,7 +196,8 @@ pub fn extract(
 ) -> Result<Ignored, Failure> {
     let mut input = Vec::new();
     let mut report = tempfile::tempfile()?;
-    let mut first = None;
+    let unpacks = kind == Kind::Tar && !kind.needs_tar() && compressed(file)?;
+    let tar = into.with_file_name("tar");
     let mut cmd;
     if kind.needs_tar() {
         cmd = preview::command(TAR);
@@ -209,7 +207,20 @@ pub fn extract(
             .stdin(files::reopen(file)?);
     } else {
         let program = seven_zip().ok_or(Failure::NoSevenZip)?;
-        first = unpacker(&program, file, kind)?;
+        // From a pipe 7-Zip would not notice a damaged tar.
+        if unpacks {
+            let mut cmd = preview::command(&program);
+            cmd.args(["x", "-so", "-bd", "--"])
+                .arg(path)
+                .stdin(Stdio::null())
+                .stdout(File::create_new(&tar)?);
+            let ended = run(vec![cmd], &[], canceled)?;
+            if !matches!(ended.codes[0], Some(0 | 1)) {
+                return Err(ended.failure(into));
+            }
+            #[cfg(windows)]
+            files::copy_mark(path, &tar);
+        }
         cmd = preview::command(program);
         // It reads a password only if it needs one. Links may lead to another
         // folder of the archive. Higher levels of -snld are not safe: 7-Zip
@@ -220,11 +231,11 @@ pub fn extract(
             // Files from the Internet keep their mark.
             cmd.arg("-snz");
         }
-        if first.is_some() {
-            cmd.args(PIPED_TAR);
-        } else {
-            cmd.arg("--").arg(path).stdin(Stdio::null());
+        if kind == Kind::Tar {
+            cmd.arg("-ttar");
         }
+        let path = if unpacks { "../tar".as_ref() } else { path };
+        cmd.arg("--").arg(path).stdin(Stdio::null());
         if let Some(password) = password.filter(|_| kind == Kind::Members) {
             input = format!("{password}\n").into_bytes();
             cmd.stdin(Stdio::piped());
@@ -232,18 +243,16 @@ pub fn extract(
     }
     cmd.current_dir(files::for_programs(into))
         .stdout(report.try_clone()?);
-    let commands = first.into_iter().chain([cmd]).collect();
-    let ended = run(commands, &input, canceled).map_err(|e| match e.kind() {
+    let ended = run(vec![cmd], &input, canceled).map_err(|e| match e.kind() {
         ErrorKind::NotFound if kind.needs_tar() => Failure::NoTar,
         _ => e.into(),
     })?;
-    // 7-Zip has warnings, for example about data after the end.
-    let fine = |code| code == Some(0) || !kind.needs_tar() && code == Some(1);
-    let (&code, unpacked) = ended.codes.split_last().unwrap();
-    if !unpacked.iter().all(|code| fine(*code)) {
-        return Err(ended.failure(into));
+    if unpacks {
+        fs::remove_file(tar)?;
     }
-    if fine(code) {
+    // 7-Zip has warnings, for example about data after the end.
+    let code = ended.codes[0];
+    if code == Some(0) || !kind.needs_tar() && code == Some(1) {
         return Ok(Ignored::new());
     }
     if !kind.needs_tar()

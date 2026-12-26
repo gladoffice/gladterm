@@ -329,7 +329,8 @@ fn extract(
         Ok((real, file, start))
     };
     let (real, file, start) = open().map_err(|e: io::Error| cannot(e.into()))?;
-    let kind = inspection::mime(&start).and_then(|mime| Kind::of(&file, mime));
+    let kind = inspection::mime(&start).map(|mime| Kind::of(&file, mime));
+    let kind = kind.transpose().map_err(|e| cannot(e.into()))?.flatten();
     let kind = kind.ok_or_else(|| {
         let reason = tr("The file is not an archive that GladTerm knows.").to_owned();
         cannot(archive::Failure::Helper(reason))
@@ -505,6 +506,12 @@ mod tests {
 
     #[test]
     fn items_come_back_from_every_format_without_replacing_anything() {
+        items_come_back();
+        archive::ONLY_SEVEN_ZIP.set(true);
+        items_come_back();
+    }
+
+    fn items_come_back() {
         let dir = files::tempdir().unwrap();
         let root = files::canonicalize(dir.path()).unwrap();
         fs::create_dir_all(root.join("项目/empty")).unwrap();
@@ -791,6 +798,26 @@ mod tests {
         }
     }
 
+    fn crc(bytes: &[u8]) -> u32 {
+        !bytes.iter().fold(!0, |crc, byte| {
+            (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+                (crc >> 1) ^ ((crc & 1) * 0xedb8_8320)
+            })
+        })
+    }
+
+    /// Without compression.
+    fn gzip(bytes: &[u8]) -> Vec<u8> {
+        let mut file = b"\x1f\x8b\x08\0\0\0\0\0\0\x03\x01".to_vec();
+        let length = bytes.len() as u16;
+        file.extend(length.to_le_bytes());
+        file.extend((!length).to_le_bytes());
+        file.extend(bytes);
+        file.extend(crc(bytes).to_le_bytes());
+        file.extend(u32::from(length).to_le_bytes());
+        file
+    }
+
     /// A ZIP file with members that a proper writer refuses, such as the same
     /// name twice. They have a mode, or are folders.
     fn stored(members: &[(&str, Option<u32>, &str)]) -> Vec<u8> {
@@ -801,11 +828,7 @@ mod tests {
             for value in [20_u16, 0, 0, 0, 0x21] {
                 fields.extend(value.to_le_bytes());
             }
-            let crc = !text.bytes().fold(!0_u32, |crc, byte| {
-                (0..8).fold(crc ^ u32::from(byte), |crc, _| {
-                    (crc >> 1) ^ ((crc & 1) * 0xedb8_8320)
-                })
-            });
+            let crc = crc(text.as_bytes());
             for value in [crc, text.len() as u32, text.len() as u32] {
                 fields.extend(value.to_le_bytes());
             }
@@ -833,14 +856,10 @@ mod tests {
         zip
     }
 
-    #[test]
-    fn a_tar_never_gets_a_hard_link_to_the_outside() {
-        let dir = files::tempdir().unwrap();
-        let root = files::canonicalize(dir.path()).unwrap().join("in");
-        fs::create_dir(&root).unwrap();
-        fs::write(dir.path().join("secret"), "text").unwrap();
+    /// Headers of tar for empty files, or for hard links to the second value.
+    fn tar(members: &[(&str, &str)]) -> Vec<u8> {
         let mut tar = Vec::new();
-        for (name, kind, target) in [("ok", b'0', ""), ("same", b'1', "../../../secret")] {
+        for (name, target) in members {
             let mut header = [0; 512];
             let mut put =
                 |at: usize, text: &[u8]| header[at..at + text.len()].copy_from_slice(text);
@@ -849,7 +868,7 @@ mod tests {
             put(124, b"00000000000\0");
             put(136, b"00000000000\0");
             put(148, b"        ");
-            put(156, &[kind]);
+            put(156, if target.is_empty() { b"0" } else { b"1" });
             put(157, target.as_bytes());
             put(257, b"ustar\x0000");
             let sum: u32 = header.iter().map(|byte| u32::from(*byte)).sum();
@@ -857,23 +876,60 @@ mod tests {
             tar.extend(header);
         }
         tar.extend([0; 1024]);
-        let archive = root.join("foo.tar");
-        fs::write(&archive, tar).unwrap();
-        let work = |to| Work::Extract {
-            archive: archive.clone(),
-            to,
-            password: None,
-        };
-        for to in [None, Some(root.clone())] {
-            let done = run(&work(to));
-            if Kind::Tar.needs_tar() {
-                assert!(matches!(done, Err(Failure::Message(_))));
-                assert_eq!(names(&root), ["foo.tar"]);
+        tar
+    }
+
+    #[test]
+    fn a_tar_never_gets_a_hard_link_to_the_outside() {
+        for seven in [false, true] {
+            archive::ONLY_SEVEN_ZIP.set(seven);
+            let dir = files::tempdir().unwrap();
+            let root = files::canonicalize(dir.path()).unwrap().join("in");
+            fs::create_dir(&root).unwrap();
+            fs::write(dir.path().join("secret"), "text").unwrap();
+            let archive = root.join("foo.tar");
+            let members = [("ok", ""), ("same", "../../../secret")];
+            fs::write(&archive, tar(&members)).unwrap();
+            for to in [None, Some(root.clone())] {
+                let done = run(&Work::Extract {
+                    archive: archive.clone(),
+                    to,
+                    password: None,
+                });
+                if Kind::Tar.needs_tar() {
+                    assert!(matches!(done, Err(Failure::Message(_))));
+                    assert_eq!(names(&root), ["foo.tar"]);
+                } else {
+                    assert_eq!(done.unwrap().removed.outside, [PathBuf::from("same")]);
+                }
+            }
+            assert_eq!(names(dir.path()), ["in", "secret"]);
+        }
+    }
+
+    #[test]
+    fn seven_zip_refuses_a_damaged_tar_in_an_intact_file() {
+        archive::ONLY_SEVEN_ZIP.set(true);
+        let whole = tar(&[("a", ""), ("b", ""), ("c", "")]);
+        let mut broken = whole.clone();
+        broken[512 + 100] ^= 1;
+        for (tar, fine) in [(&whole[..], true), (&whole[..512], false), (&broken, false)] {
+            let dir = files::tempdir().unwrap();
+            let root = files::canonicalize(dir.path()).unwrap();
+            fs::write(root.join("foo.tar.gz"), gzip(tar)).unwrap();
+            let done = run(&Work::Extract {
+                archive: root.join("foo.tar.gz"),
+                to: None,
+                password: None,
+            });
+            if fine {
+                assert_eq!(names(&done.unwrap().paths[0]), ["a", "b", "c"]);
+                assert_eq!(names(&root), ["foo", "foo.tar.gz"]);
             } else {
-                assert_eq!(done.unwrap().removed.outside, [PathBuf::from("same")]);
+                assert!(matches!(done, Err(Failure::Message(_))));
+                assert_eq!(names(&root), ["foo.tar.gz"]);
             }
         }
-        assert_eq!(names(dir.path()), ["in", "secret"]);
     }
 
     #[test]

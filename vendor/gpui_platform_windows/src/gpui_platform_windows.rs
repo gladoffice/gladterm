@@ -36,6 +36,8 @@ pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
 pub use direct_write::DirectWriteTextSystem;
+/// Added by GladTerm for a test of the desktop, since nothing runs the tests of this crate.
+pub use drag_source::file_list;
 pub use platform::WindowsPlatform;
 
 pub(crate) use windows::Win32::Foundation::HWND;

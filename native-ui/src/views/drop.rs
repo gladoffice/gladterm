@@ -339,6 +339,29 @@ mod tests {
         assert_eq!(uris(&[]), "");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_gets_a_header_and_names_that_end_with_zero() {
+        let list = |names: &[&str]| {
+            let paths = names.iter().map(|name| (PathBuf::from(name), false));
+            gpui_platform_windows::file_list(&FileDragPaths::new(paths))
+        };
+        let bytes = list(&[r"\\?\C:\a b", "C:\\\u{4e2d}#%"]);
+        let (header, names) = bytes.split_at(20);
+        let mut expected = [0; 20];
+        // The names start after 20 bytes and use UTF-16.
+        (expected[0], expected[16]) = (20, 1);
+        assert_eq!(header, expected);
+        let names: Vec<_> = names
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(
+            String::from_utf16(&names).unwrap(),
+            "C:\\a b\0C:\\\u{4e2d}#%\0\0"
+        );
+    }
+
     #[test]
     fn the_list_scrolls_only_near_its_edges() {
         let list = Bounds::new(point(px(0.), px(100.)), size(px(200.), px(400.)));

@@ -532,8 +532,6 @@ const previews = [
             </div>
             <div class="dialog" role="group" aria-label="Edit file">
               <b>Edit file</b>
-              <div>{talk.edit.file}</div>
-              <pre class="diff">{talk.edit.lines.map(([number, sign, text]) => <span class:list={{ added: sign === '+' }}>{`${String(number).padStart(3)} ${sign}${text}`}</span>)}</pre>
               <div>Do you want to make this edit to main.rs?</div>
               <button class="current" data-answer="yes">1. Yes</button>
               <button data-answer="no">2. No</button>

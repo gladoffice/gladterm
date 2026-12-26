@@ -413,9 +413,9 @@ Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editin
 
 | Tool | How to use it |
 |---|---|
-| Move picture | The first tool when you start. Drag to move an enlarged picture. |
+| Move picture | Drag to move an enlarged picture. |
 | Select | Click an object to select it, drag it to move it or drag a handle to resize it. **Delete** removes it. Double-click text to edit it. |
-| Brush, Rectangle, Ellipse | Drag on the picture. A new rectangle or ellipse stays selected. |
+| Brush, Rectangle, Ellipse | Drag on the picture. **Brush** is selected when you start. A new rectangle or ellipse stays selected. |
 | Text | Click where the text starts and type on the picture, with an input method if you use one. Click existing text to continue it there. The mouse, the arrow keys and the usual shortcuts select, copy and paste as in other text fields. **Enter** starts a new line. **Esc** or a click beside the text finishes. |
 | Crop | Drag an area, adjust it with the handles and press **Enter**. |
 | Resize | Enter a width or height in pixels and press **Enter**. The link button keeps the proportions. |

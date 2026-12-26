@@ -211,7 +211,7 @@ impl ImageEditor {
             changing: None,
             tiles: Tiles::default(),
             place: Rc::default(),
-            tool: Tool::Hand,
+            tool: Tool::Brush,
             color: Color(INKS[0].1),
             // Readable when the whole picture fits in the pane.
             line: (longest / 320.).round().clamp(3., 24.),

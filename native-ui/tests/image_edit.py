@@ -303,10 +303,15 @@ class ImageEdit(ProjectDesktop):
             keys("ctrl+z")
             click(380, 380)
 
-    def test_the_first_tool_moves_an_enlarged_picture(self):
+    def test_start_with_the_brush_and_escape_to_move_an_enlarged_picture(self):
         with self.project_window():
             open_row(58, 1)
             self.edit()
+            drag(*self.spot(30, 40), *self.spot(130, 40))
+            wait("stroke", lambda: count(RED, PANE) > 100)
+            keys("ctrl+z")
+            wait("no stroke", lambda: count(RED, PANE) == 0)
+            keys("Escape")
             for _ in range(5):
                 click(*ZOOM_IN)
             wait("mark outside of the pane", lambda: count(MARK, PANE) == 0)

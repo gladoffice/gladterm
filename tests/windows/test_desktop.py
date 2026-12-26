@@ -120,7 +120,10 @@ def windows():
             user.GetWindowThreadProcessId(handle, ctypes.byref(pid))
             name = ctypes.create_unicode_buffer(256)
             user.GetClassNameW(handle, name, 256)
-            found.append((handle, pid.value, name.value))
+            # Windows gives each program in a terminal a stand-in for its console
+            # window. It can count as visible for a moment but never draws.
+            if name.value != "PseudoConsoleWindow":
+                found.append((handle, pid.value, name.value))
         return True
 
     user.EnumWindows(Callback(add), 0)

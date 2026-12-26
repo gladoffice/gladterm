@@ -236,7 +236,9 @@ def files(answers):
 
     # So does the menu of folders, which leaves the keyboard in the path.
     to_pane()
-    walk("Fixed folder. Choose the project for Files and Git    Ctrl+L")
+    walk(
+        "Active terminal in this window. Choose the project for Files and Git    Ctrl+L"
+    )
     x("key", "Return")
     wait("the path has the keyboard", lambda: focused() is None)
     sleep(0.4)

@@ -11,6 +11,7 @@ use crate::{
         archive::{self, Kind},
         files,
     },
+    specimen,
     views::{
         columns::{self, exact_size, fact_text, show_time},
         data::{Encoding, git::status},
@@ -20,19 +21,8 @@ use crate::{
         media,
     },
 };
-use skrifa::{
-    FontRef, MetadataProvider, Tag,
-    raw::{FileRef, TableProvider},
-    string::StringId,
-};
-use std::{
-    fs::File,
-    io::{Read, Seek},
-    path::Path,
-};
+use std::{fs::File, io::Seek, path::Path};
 
-/// Fonts for Chinese, Japanese and Korean have up to about 100 MB.
-const MAX_FONT: u64 = 128 * 1024 * 1024;
 const MAX_LIST: usize = 16 * 1024 * 1024;
 
 pub(super) struct Rows {
@@ -97,7 +87,7 @@ fn contents(path: &Path, rows: &mut Rows) -> Option<()> {
     }
     match mime {
         Some("application/pdf") => document(&file, rows),
-        Some("application/font-sfnt") => font(&file, length, rows),
+        Some("application/font-sfnt" | "application/font-woff") => font(&file, rows),
         Some(mime) if media::container(mime).is_some() => sound_or_video(&file, mime, rows),
         Some(mime) if Kind::supports(mime) => list(&file, mime, length, rows),
         _ if length > 0 => text(&file, length, rows),
@@ -457,55 +447,35 @@ fn member(record: &str) -> Option<Member> {
     })
 }
 
-fn font(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
-    if length > MAX_FONT {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.rewind().ok()?;
-    file.take(MAX_FONT).read_to_end(&mut bytes).ok()?;
-    // The first one of a collection stands for all.
-    let count = match FileRef::new(&bytes).ok()? {
-        FileRef::Font(_) => 1,
-        FileRef::Collection(fonts) => fonts.len(),
-    };
-    let font = FontRef::from_index(&bytes, 0).ok()?;
+fn font(file: &File, rows: &mut Rows) -> Option<()> {
+    let facts = specimen::facts(file).ok()?;
     rows.section = "Font";
-    let text = |names: &[StringId]| {
-        names.iter().find_map(|name| {
-            let text = font.localized_strings(*name).english_or_first()?;
-            line(&text.chars().take(2048).collect::<String>())
-        })
-    };
-    let family = [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME];
-    rows.add("Font family", text(&family));
-    let style = [
-        StringId::TYPOGRAPHIC_SUBFAMILY_NAME,
-        StringId::SUBFAMILY_NAME,
-    ];
-    rows.add("Font style", text(&style));
-    rows.add("Version", text(&[StringId::VERSION_STRING]));
-    rows.add("Designer", text(&[StringId::DESIGNER]));
-    rows.add("Copyright", text(&[StringId::COPYRIGHT_NOTICE]));
-    rows.add("License", text(&[StringId::LICENSE_DESCRIPTION]));
-    let weight = font.os2().ok().map(|table| table.us_weight_class());
-    rows.add("Weight", weight.map(|weight| weight.to_string()));
-    let fixed = font.post().is_ok_and(|table| table.is_fixed_pitch() != 0);
-    rows.add("Monospace", fixed.then(|| tr("Yes").into()));
-    let axes = font.axes().iter().take(32).map(|axis| {
-        let name = text(&[axis.name_id()]).unwrap_or_else(|| axis.tag().to_string());
-        format!("{name} {}–{}", axis.min_value(), axis.max_value())
+    let yes = |is: bool| is.then(|| tr("Yes").to_owned());
+    rows.add("Font family", line(&facts.family));
+    rows.add("Font style", line(&facts.style));
+    rows.add("Version", line(&facts.version));
+    rows.add("Designer", line(&facts.designer));
+    rows.add("Copyright", line(&facts.copyright));
+    rows.add("License", line(&facts.license));
+    rows.add("Weight", Some(facts.weight.to_string()));
+    rows.add("Monospace", yes(facts.monospace));
+    let axes = facts.axes.iter().map(|axis| {
+        let name = if axis.name.is_empty() {
+            &axis.tag
+        } else {
+            &axis.name
+        };
+        format!("{name} {}–{}", axis.least, axis.most)
     });
-    let axes = axes.collect::<Vec<_>>().join(", ");
-    rows.add("Variable axes", line(&axes));
-    let tables = [b"COLR", b"CBDT", b"sbix", b"SVG "];
-    let color = tables
-        .iter()
-        .any(|name| font.table_data(Tag::new(name)).is_some());
-    rows.add("Color font", color.then(|| tr("Yes").into()));
-    rows.add("Fonts in this file", (count > 1).then(|| count.to_string()));
-    let glyphs = font.maxp().ok().map(|table| table.num_glyphs().to_string());
-    rows.add("Glyph count", glyphs);
+    rows.add("Variable axes", line(&axes.collect::<Vec<_>>().join(", ")));
+    rows.add("Color font", yes(facts.color));
+    let faces = (facts.faces > 1).then(|| facts.faces.to_string());
+    rows.add("Fonts in this file", faces);
+    let systems: Vec<_> = facts.systems.iter().map(|name| tr(name)).collect();
+    let systems = (!systems.is_empty()).then(|| systems.join(", "));
+    rows.add("Writing systems", systems);
+    rows.add("Character count", Some(facts.characters.to_string()));
+    rows.add("Glyph count", Some(facts.glyphs.to_string()));
     Some(())
 }
 
@@ -552,6 +522,17 @@ mod tests {
             rows.iter()
                 .all(|row| [GENERAL, "Image"].contains(&row.section))
         );
+    }
+
+    #[test]
+    fn a_heic_photo_has_its_size_and_exif() {
+        let rows = plain(&read(Path::new("tests/data/photo.heic")), "Image");
+        assert!(
+            rows.contains(&("Dimensions", "100 × 120".into())),
+            "{rows:?}"
+        );
+        let photographed = Column::DatePhotographed.title();
+        assert!(rows.iter().any(|row| row.0 == photographed), "{rows:?}");
     }
 
     #[test]
@@ -605,9 +586,37 @@ mod tests {
         assert!(!has("Inter-Regular.ttf", "Monospace"));
         assert!(has("NotoColorEmoji.ttf", "Color font"));
         assert!(has("SourceHanSans-Regular.ttc", "Fonts in this file"));
+        let systems = ("Writing systems", "Latin, Vietnamese, Cyrillic".to_owned());
+        let geist = plain(&read(&fonts.join("Geist-Regular.ttf")), "Font");
+        assert!(geist.contains(&systems), "{geist:?}");
+
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cut.ttf");
         let bytes = fs::read(fonts.join("Inter-SemiBold.ttf")).unwrap();
+        // The same font as a WOFF file, which can store its tables unpacked.
+        let count = usize::from(bytes[5]);
+        let (head, tables) = bytes.split_at(12 + 16 * count);
+        let moved = 32 + 4 * count as u32;
+        let size = (bytes.len() as u32).to_be_bytes();
+        let mut woff = [
+            b"wOFF",
+            &bytes[..4],
+            &(bytes.len() as u32 + moved).to_be_bytes(),
+        ]
+        .concat();
+        woff.extend([0, bytes[5], 0, 0]);
+        woff.extend(size);
+        woff.extend([0; 24]);
+        for entry in head[12..].chunks(16) {
+            let place = u32::from_be_bytes(entry[8..12].try_into().unwrap()) + moved;
+            woff.extend(&entry[..4]);
+            woff.extend(place.to_be_bytes());
+            woff.extend([&entry[12..], &entry[12..], &entry[4..8]].concat());
+        }
+        woff.extend(tables);
+        fs::write(&path, woff).unwrap();
+        assert_eq!(plain(&read(&path), "Font"), rows);
+
         for length in [16, 100, 300, 5000, bytes.len() / 2] {
             fs::write(&path, &bytes[..length]).unwrap();
             read(&path);

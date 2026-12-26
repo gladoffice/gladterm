@@ -55,13 +55,15 @@ const INK: &str = "#1d293b";
 
 /// What a font says about itself.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[cfg_attr(not(test), allow(dead_code, reason = "Properties shows them"))]
 pub struct Facts {
     /// More than one in a collection. The rest is about one of them.
     pub faces: usize,
     pub family: String,
     pub style: String,
     pub version: String,
+    pub designer: String,
+    pub copyright: String,
+    pub license: String,
     pub glyphs: usize,
     pub characters: usize,
     /// The writing systems that it has nearly all basic letters for. Translate
@@ -76,7 +78,6 @@ pub struct Facts {
 
 /// A property that a variable font can change.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(not(test), allow(dead_code, reason = "Properties shows them"))]
 pub struct Axis {
     /// Four letters, such as `wght`.
     pub tag: String,
@@ -95,7 +96,6 @@ struct Header {
     height: u32,
 }
 
-#[cfg_attr(not(test), allow(dead_code, reason = "Properties shows them"))]
 pub fn facts(file: &File) -> io::Result<Facts> {
     Ok(run(file, &["facts"])?.0)
 }
@@ -268,14 +268,15 @@ impl Face {
         };
         let systems: Vec<_> = SYSTEMS.iter().filter(supported).collect();
 
-        let text = |ids: &[StringId]| {
+        let start = |ids: &[StringId], length: usize| {
             let mut found = ids.iter().filter_map(|id| {
                 let text = font.localized_strings(*id).english_or_first()?;
-                let text = text.chars().filter(|ch| !ch.is_control()).take(200);
+                let text = text.chars().filter(|ch| !ch.is_control()).take(length);
                 Some(text.collect::<String>()).filter(|text| !text.trim().is_empty())
             });
             found.next().unwrap_or_default()
         };
+        let text = |ids: &[StringId]| start(ids, 200);
         let metrics = font.metrics(Size::unscaled(), LocationRef::default());
         let has = |tag: &[u8; 4]| font.table_data(Tag::new(tag)).is_some();
         let facts = Facts {
@@ -290,6 +291,9 @@ impl Face {
                 StringId::SUBFAMILY_NAME,
             ]),
             version: text(&[StringId::VERSION_STRING]),
+            designer: text(&[StringId::DESIGNER]),
+            copyright: start(&[StringId::COPYRIGHT_NOTICE], 512),
+            license: start(&[StringId::LICENSE_DESCRIPTION], 512),
             glyphs: metrics.glyph_count.into(),
             characters: characters.len(),
             systems: systems.iter().map(|s| s.name.to_owned()).collect(),

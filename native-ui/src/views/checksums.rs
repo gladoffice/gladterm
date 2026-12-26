@@ -83,6 +83,14 @@ impl Memory {
         files::publish(file, &path)
     }
 
+    fn algorithms(&mut self, mode: Mode) -> Vec<Algorithm> {
+        let names = self.list(mode).iter();
+        let mut chosen: Vec<_> = names.filter_map(|name| Algorithm::named(name)).collect();
+        chosen.sort_unstable();
+        chosen.dedup();
+        chosen
+    }
+
     fn list(&mut self, mode: Mode) -> &mut Vec<String> {
         if mode == Mode::One {
             &mut self.one
@@ -208,13 +216,7 @@ impl Tool {
 
     /// The algorithms of the last time.
     fn recall(&mut self) {
-        let names = self.memory.list(self.mode).clone();
-        self.chosen = names
-            .iter()
-            .filter_map(|name| Algorithm::named(name))
-            .collect();
-        self.chosen.sort_unstable();
-        self.chosen.dedup();
+        self.chosen = self.memory.algorithms(self.mode);
     }
 
     /// What the button at the bottom does.
@@ -609,6 +611,30 @@ impl Tool {
             })
     }
 
+    /// Go back to the algorithms that a new user sees selected here.
+    fn reset(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let usual = Memory::default().algorithms(self.mode);
+        let changed = self.chosen != usual;
+        crate::button::button("reset", tr("Reset"))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .text_color(rgb(ui.link))
+            .tooltip(tip(tr("Restore defaults")))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .child(crate::icon!("rotate-ccw", 14.))
+            .child(tr("Reset"))
+            .map(|s| match changed {
+                true => s.on_click(cx.listener(move |tool, _, _, cx| {
+                    tool.chosen.clone_from(&usual);
+                    tool.remember(cx);
+                    cx.notify();
+                })),
+                false => crate::button::disabled(s).opacity(0.35),
+            })
+    }
+
     fn mono(cx: &App) -> gpui::Font {
         Face::Status.font(cx.global::<Preferences>())
     }
@@ -709,6 +735,7 @@ impl Tool {
                     .flex_col()
                     .children(rows.map(|row| row.flex_none())),
             )
+            .child(div().flex().flex_none().px_2().child(self.reset(ui, cx)))
             .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
 
@@ -744,7 +771,8 @@ impl Tool {
                     .flex_wrap()
                     .gap_x_4()
                     .gap_y_2()
-                    .children(boxes),
+                    .children(boxes)
+                    .child(self.reset(ui, cx)),
             )
             .child(self.table(
                 self.values.len() * self.algorithms.len(),

@@ -276,7 +276,7 @@ El tamaño de una carpeta es el número de entradas que contiene directamente, p
 
 Una suma de comprobación indica si una descarga está completa y sin cambios. Elige **Sumas de comprobación…** en el menú de un archivo o en el menú del Editor.
 
-- **Un archivo.** La ventana calcula las sumas de inmediato. Selecciona otras y haz clic en **Calcular**. GladTerm recuerda la selección. Haz clic en el botón de copiar junto a un valor para copiarlo.
+- **Un archivo.** La ventana calcula las sumas de inmediato. Selecciona otras y haz clic en **Calcular**. GladTerm recuerda la selección por separado para un archivo y para varios. **Restablecer** recupera la selección predeterminada. Haz clic en el botón de copiar junto a un valor para copiarlo.
 - **Comparar.** Pega la suma de comprobación del sitio web, o un enlace `ed2k://`, en el campo superior. GladTerm reconoce el algoritmo por la longitud y lo calcula aunque no esté seleccionado.
 - **Varios archivos o una carpeta.** **Crear** elabora una lista de todos los archivos, también los de las carpetas. **Copiar lista** o **Guardar lista…** te dan el formato que leen `sha256sum` y programas similares. CRC32 genera un archivo `.sfv` y ED2K, enlaces de eMule. Varios algoritmos comparten una sola lista.
 - **Verificar.** Elige **Verificar sumas de comprobación…** en el menú de una lista como `SHA256SUMS`, `app.iso.sha256` o `files.sfv`. La ventana muestra los archivos que son distintos, faltan o no se pueden leer. Marca **Mostrar todos los archivos** para ver también los demás. Los nombres que apuntan fuera de la carpeta de la lista nunca se leen.

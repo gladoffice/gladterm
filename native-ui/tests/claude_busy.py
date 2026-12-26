@@ -31,7 +31,7 @@ def user_cards():
     shade = classic.MESSAGE
     return [
         y - 18
-        for y in range(165, 570)
+        for y in range(120, 570)
         if image.getpixel((34, y)) == shade and image.getpixel((34, y - 1)) != shade
     ]
 

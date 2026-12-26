@@ -409,7 +409,8 @@ pub mod tests {
 
     const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-    // On Windows, `tempfile()` locks its file against other handles.
+    // The file of `tempfile()` is locked on Windows and has no path on macOS,
+    // so nothing could open it again.
     fn zipped(parts: &[(&str, &str)]) -> NamedTempFile {
         let mut zip = zip::ZipWriter::new(NamedTempFile::new().unwrap());
         for (name, text) in parts {

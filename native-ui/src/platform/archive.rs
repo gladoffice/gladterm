@@ -2,10 +2,11 @@
 //! handles ZIP, 7z and RAR. The tar of the system reads the tar family.
 use super::{files, preview, process};
 use std::{
+    collections::HashMap,
     env,
     ffi::OsStr,
     fs::{self, File},
-    io::{self, ErrorKind, Read, Write as _},
+    io::{self, ErrorKind, Read, Seek as _, SeekFrom, Write as _},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -23,8 +24,8 @@ mod windows;
 const BSD: bool = cfg!(any(target_os = "macos", windows));
 /// Without this option the names in a tar file count as old text on Windows.
 const NAMES: [&str; 2] = ["--options", "hdrcharset=UTF-8"];
-/// The first lines of a failure explain it.
-const ERRORS: usize = 4096;
+/// An archive of programs for macOS can have hundreds of links in the messages.
+const ERRORS: usize = 1 << 20;
 
 /// The tar of the system, not that of Homebrew or Git.
 pub fn tar_program() -> String {
@@ -165,8 +166,8 @@ impl From<io::Error> for Failure {
 }
 
 /// Unpack everything into an empty folder. Without a password an encrypted
-/// archive fails. Returns the links that 7-Zip did not make because they lead
-/// outside. It leaves an empty file at each of these names.
+/// archive fails. Returns the links that 7-Zip did not make. It leaves an empty
+/// file at each of these names.
 pub fn extract(
     path: &Path,
     file: &File,
@@ -174,8 +175,9 @@ pub fn extract(
     into: &Path,
     password: Option<&str>,
     canceled: &AtomicBool,
-) -> Result<Vec<PathBuf>, Failure> {
+) -> Result<Ignored, Failure> {
     let mut input = Vec::new();
+    let mut report = tempfile::tempfile()?;
     let mut cmd;
     if kind == Kind::Tar {
         cmd = preview::command(tar_program());
@@ -189,9 +191,10 @@ pub fn extract(
     } else {
         cmd = preview::command(seven_zip().ok_or(Failure::NoSevenZip)?);
         // It reads a password only if it needs one. Links may lead to another
-        // folder of the archive.
-        cmd.args(["x", "-y", "-bd", "-bso0", "-bsp0", "-sccUTF-8"])
-            .args(["-spd", "-snld"]);
+        // folder of the archive. Higher levels of -snld are not safe: 7-Zip
+        // sets the times of folders last, and a link in place of a folder, or
+        // a hard link to such a link, passes them on to a folder outside.
+        cmd.args(["x", "-y", "-bd", "-bsp0", "-sccUTF-8", "-spd", "-snld"]);
         if cfg!(windows) {
             // Files from the Internet keep their mark.
             cmd.arg("-snz");
@@ -203,7 +206,7 @@ pub fn extract(
         }
     }
     cmd.current_dir(files::for_programs(into))
-        .stdout(Stdio::null());
+        .stdout(report.try_clone()?);
     let ended = run(vec![cmd], &input, canceled).map_err(|e| match e.kind() {
         ErrorKind::NotFound if kind == Kind::Tar => Failure::NoTar,
         _ => e.into(),
@@ -211,12 +214,18 @@ pub fn extract(
     let code = ended.codes[0];
     // 7-Zip has warnings, for example about data after the end.
     if code == Some(0) || kind != Kind::Tar && code == Some(1) {
-        return Ok(Vec::new());
+        return Ok(Ignored::new());
     }
     if kind != Kind::Tar
         && code == Some(2)
-        && let Some(links) = ignored_links(&ended.errors)
+        && let Some(mut links) = ignored_links(&ended.errors, error_count(&mut report)?)
     {
+        let mut start = Vec::new();
+        files::reopen(file)?.take(8).read_to_end(&mut start)?;
+        if infer::archive::is_rar(&start) {
+            // Some can be hard links, which look the same in a message.
+            links.values_mut().for_each(|target| *target = None);
+        }
         return Ok(links);
     }
     if kind != Kind::Tar && password.is_none() && code == Some(255) {
@@ -225,22 +234,43 @@ pub fn extract(
     Err(ended.failure(into))
 }
 
-/// The names in the errors of 7-Zip if all are about links that lead outside.
-/// None if there is any doubt about a name.
-fn ignored_links(errors: &str) -> Option<Vec<PathBuf>> {
-    // The rest is lost.
-    if errors.len() >= ERRORS {
+/// Links that 7-Zip did not make, with the targets of those that lead inside.
+pub type Ignored = HashMap<PathBuf, Option<PathBuf>>;
+
+/// How many errors 7-Zip counts at the end of its report.
+fn error_count(report: &mut File) -> io::Result<Option<usize>> {
+    let size = report.seek(SeekFrom::End(0))?;
+    report.seek(SeekFrom::Start(size.saturating_sub(100)))?;
+    let mut end = Vec::new();
+    report.read_to_end(&mut end)?;
+    let end = String::from_utf8_lossy(&end);
+    let count = end.trim_end().rsplit_once("\nSub items Errors: ");
+    Ok(count.and_then(|(_, count)| count.parse().ok()))
+}
+
+/// The links in the errors of 7-Zip if there are no other errors. None if there
+/// is any doubt about a name.
+fn ignored_links(errors: &str, count: Option<usize>) -> Option<Ignored> {
+    let lines: Vec<_> = errors
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    // A name with a line break could pretend to be another message.
+    if count != Some(lines.len()) {
         return None;
     }
-    let lines = errors.lines().filter(|line| !line.trim().is_empty());
-    let names = lines.map(|line| {
-        let link = line.strip_prefix("ERROR: Dangerous link path was ignored : ")?;
+    let links = lines.into_iter().map(|line| {
+        let text = line.strip_prefix("ERROR: Dangerous link ")?;
+        let (inside, link) = if let Some(link) = text.strip_prefix("path was ignored : ") {
+            (false, link)
+        } else {
+            // 7-Zip never makes a link to a link.
+            (true, text.strip_prefix("via another link was ignored : ")?)
+        };
         let (name, target) = link.split_once(" : ")?;
-        (!target.contains(" : ")).then(|| name.into())
+        (!target.contains(" : ")).then(|| (name.into(), inside.then(|| target.into())))
     });
-    names
-        .collect::<Option<Vec<_>>>()
-        .filter(|names| !names.is_empty())
+    links.collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -569,21 +599,45 @@ mod tests {
     #[test]
     fn only_clear_messages_name_the_links_that_7_zip_left_out() {
         let line = "ERROR: Dangerous link path was ignored : ";
-        let names = |text: String| ignored_links(&text);
+        let via = "ERROR: Dangerous link via another link was ignored : ";
         assert_eq!(
-            names(format!(
-                "\n{line}a b : ../../x\r\n{line}d/c : ../../../y\r\n"
-            )),
-            Some(vec!["a b".into(), "d/c".into()])
+            ignored_links(
+                &format!("\n{line}a b : ../../x\r\n{via}d/c : ../y\r\n"),
+                Some(2)
+            ),
+            Some(Ignored::from([
+                ("a b".into(), None),
+                ("d/c".into(), Some("../y".into()))
+            ]))
         );
-        for text in [
-            String::new(),
-            format!("{line}a : b : ../../x\n"),
-            format!("{line}a\nb : ../../x\n"),
-            format!("{line}a : ../../x\nERROR: Data Error : b\n"),
-            format!("{line}a : ../../x\n").repeat(200),
+        for (text, count) in [
+            (format!("{line}a : b : ../../x\n"), Some(1)),
+            (format!("{line}a\nb : ../../x\n"), Some(1)),
+            // The target of the only link contains the second message.
+            (format!("{line}a : ../../x\n{line}b : ../../x\n"), Some(1)),
+            (format!("{line}a : ../../x\n"), None),
+            (
+                format!("{line}a : ../../x\nERROR: Data Error : b\n"),
+                Some(2),
+            ),
         ] {
-            assert_eq!(names(text.clone()), None, "{text}");
+            assert_eq!(ignored_links(&text, count), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_last_line_counts_the_errors() {
+        for (text, count) in [
+            (
+                "Comment = \nSub items Errors: 9\n\nSub items Errors: 2\r\n",
+                Some(2),
+            ),
+            ("\nSub items Errors: 2\nmore\n", None),
+            ("", None),
+        ] {
+            let mut file = tempfile::tempfile().unwrap();
+            file.write_all(text.as_bytes()).unwrap();
+            assert_eq!(error_count(&mut file).unwrap(), count, "{text}");
         }
     }
 

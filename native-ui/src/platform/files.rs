@@ -321,11 +321,11 @@ pub fn root() -> PathBuf {
     PathBuf::from("/")
 }
 
-#[cfg(all(test, unix))]
+#[cfg(unix)]
 pub use std::os::unix::fs::symlink;
 
 /// Windows needs to know what a link leads to.
-#[cfg(all(test, windows))]
+#[cfg(windows)]
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
     use std::os::windows::fs::{symlink_dir, symlink_file};
     let (target, link) = (target.as_ref(), link.as_ref());

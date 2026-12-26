@@ -2950,7 +2950,7 @@ Permission: input
 | JSON field | Meaning |
 |---|---|
 | `paths` | The new files and folders |
-| `left_out` | Links and devices from an archive that could reach files outside of the folder |
+| `left_out` | Links and devices from an archive that could reach files outside of the folder, and names that Windows does not allow |
 
 #### file compress
 
@@ -2980,7 +2980,7 @@ Permission: input
 | JSON field | Meaning |
 |---|---|
 | `paths` | The new files and folders |
-| `left_out` | Links and devices from an archive that could reach files outside of the folder |
+| `left_out` | Links and devices from an archive that could reach files outside of the folder, and names that Windows does not allow |
 
 #### file trash
 

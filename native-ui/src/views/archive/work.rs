@@ -7,7 +7,10 @@ use super::super::{
     transfer::{numbered, pinned},
 };
 use crate::platform::{
-    archive::{self, Format, Kind, Lock, staging},
+    archive::{
+        self, Format, Kind, Lock,
+        staging::{self, LeftOut},
+    },
     files,
 };
 use gladterm_control::commands;
@@ -41,8 +44,7 @@ pub(crate) enum Work {
 #[derive(Debug)]
 pub(crate) struct Done {
     pub paths: Vec<PathBuf>,
-    /// Links that lead out of the folder, and devices.
-    pub removed: Vec<PathBuf>,
+    pub removed: LeftOut,
 }
 
 #[derive(Debug)]
@@ -238,7 +240,7 @@ impl Work {
             let path = publish(&output, pinned, folder, name, false, allowed)?;
             Ok(Done {
                 paths: vec![path],
-                removed: Vec::new(),
+                removed: LeftOut::default(),
             })
         })
     }
@@ -335,14 +337,19 @@ fn extract(
     let folder = &files::canonicalize(folder).map_err(|e| cannot_write(folder, e))?;
     staged(folder, allowed, |staging, pinned| {
         let contents = staging.contents();
-        let mut removed =
+        let ignored =
             archive::extract(&real, &file, kind, &contents, password, canceled).map_err(cannot)?;
         let broken = |e: io::Error| cannot(e.into());
         staging::unlock(&contents).map_err(broken)?;
-        if !staging::remove_empty(&contents, &removed).map_err(broken)? {
-            let reason = "Dangerous link path".to_owned();
+        if !staging::replace_empty(&contents, &ignored).map_err(broken)? {
+            let reason = "Dangerous link".to_owned();
             return Err(cannot(archive::Failure::Helper(reason)));
         }
+        let mut outside: Vec<_> = ignored
+            .into_iter()
+            .filter_map(|(name, target)| target.is_none().then_some(name))
+            .collect();
+        outside.sort();
         let items = || {
             fs::read_dir(&contents)?
                 .map(|entry| {
@@ -352,7 +359,7 @@ fn extract(
                 .collect::<io::Result<Vec<_>>>()
         };
         let mut items = items().map_err(broken)?;
-        if items.is_empty() && removed.is_empty() {
+        if items.is_empty() && outside.is_empty() {
             return Err(Failure::Message(tr("This archive is empty.").into()));
         }
         if to.is_none() {
@@ -360,11 +367,12 @@ fn extract(
             let own = items == [(name.clone(), true)];
             let root = if own { contents.join(&name) } else { contents };
             if own {
-                for path in &mut removed {
+                for path in &mut outside {
                     *path = path.strip_prefix(&name).unwrap_or(path).to_owned();
                 }
             }
-            removed.extend(staging::tidy(&root).map_err(broken)?);
+            let mut removed = staging::tidy(&root).map_err(broken)?;
+            removed.outside.extend(outside);
             stop_if(canceled)?;
             let path = publish(&root, pinned, folder, &name, true, allowed)?;
             return Ok(Done {
@@ -372,8 +380,9 @@ fn extract(
                 removed,
             });
         }
-        removed.extend(staging::tidy(&contents).map_err(broken)?);
-        items.retain(|(name, _)| !removed.iter().any(|gone| gone == Path::new(name)));
+        let mut removed = staging::tidy(&contents).map_err(broken)?;
+        removed.outside.extend(outside);
+        items.retain(|(name, _)| !removed.all().any(|gone| gone == Path::new(name)));
         items.sort();
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
@@ -553,7 +562,7 @@ mod tests {
         // 7-Zip puts all of them inside.
         let members = [("../up", "1"), ("/top", "2"), ("a/../../b", "3")];
         let (dir, root, done) = unpack(&members, &[]);
-        assert!(done.unwrap().removed.is_empty());
+        assert_eq!(done.unwrap().removed, LeftOut::default());
         assert_eq!(names(&root), ["foo", "foo.zip"]);
         assert_eq!(names(dir.path()), ["in"]);
         // 7-Zip refuses the first two and makes the last one. None stays, and
@@ -563,15 +572,162 @@ mod tests {
                 let member = format!("{folder}ok");
                 let link = format!("{folder}out");
                 let (dir, root, done) = unpack(&[(&member, "1")], &[(&link, target)]);
-                assert_eq!(done.unwrap().removed, [PathBuf::from("out")], "{target}");
+                assert_eq!(
+                    done.unwrap().removed.outside,
+                    [PathBuf::from("out")],
+                    "{target}"
+                );
                 assert_eq!(names(&root.join("foo")), ["ok"]);
                 assert_eq!(names(dir.path()), ["in"]);
             }
         }
-        // Nobody can tell which name this is. Nothing stays.
-        let (_dir, root, done) = unpack(&[("ok", "1")], &[("a : b", "../../secret")]);
-        assert!(matches!(done, Err(Failure::Message(_))));
-        assert_eq!(names(&root), ["foo.zip"]);
+        // Nobody can tell which name this is, or a link pretends that another
+        // one was left out. Nothing stays.
+        let line = "ERROR: Dangerous link path was ignored : ok : ../../secret";
+        for (name, target) in [
+            ("a : b", "../../secret"),
+            ("a\nb", "../../secret"),
+            ("a", &format!("../../secret\n{line}")),
+            // Its slashes put the link into some folders.
+            (
+                &format!("a : ../../secret\n{line}\nb"),
+                "../../../../../../secret",
+            ),
+        ] {
+            let (_dir, root, done) = unpack(&[("ok", "")], &[(name, target)]);
+            assert!(matches!(done, Err(Failure::Message(_))), "{name}");
+            assert_eq!(names(&root), ["foo.zip"]);
+        }
+    }
+
+    #[test]
+    fn links_to_links_inside_stay() {
+        let framework = [
+            ("X.framework/Versions/Current", "B"),
+            ("X.framework/X", "Versions/Current/X"),
+            ("X.framework/Services", "Versions/Current/Services"),
+        ];
+        let library = [("lib.1", "lib.1.2"), ("lib", "lib.1")];
+        for (file, links) in [
+            ("lib.1.2", &library[..]),
+            ("X.framework/Versions/B/Services/x", &framework),
+        ] {
+            let (_dir, root, done) = unpack(&[(file, "x")], links);
+            let Done { paths, removed } = done.unwrap();
+            assert_eq!(removed, LeftOut::default());
+            for (name, target) in links {
+                // An archive with one folder of another name keeps it.
+                let path = paths[0].join(name);
+                assert_eq!(fs::read_link(&path).unwrap(), Path::new(target), "{name}");
+            }
+            assert_eq!(names(&root), ["foo", "foo.zip"]);
+        }
+        let (_dir, root, _done) = unpack(&[("lib.1.2", "x")], &library);
+        assert_eq!(fs::read_to_string(root.join("foo/lib")).unwrap(), "x");
+        // More messages than a pipe holds.
+        let many: Vec<_> = (0..1500)
+            .map(|n| format!("{n}{}", "x".repeat(60)))
+            .collect();
+        let mut links = vec![("lib.1", "lib.1.2")];
+        links.extend(many.iter().map(|name| (&**name, "lib.1")));
+        let (_dir, root, done) = unpack(&[("lib.1.2", "x")], &links);
+        assert_eq!(done.unwrap().removed, LeftOut::default());
+        assert_eq!(names(&root.join("foo")).len(), 1502);
+    }
+
+    #[test]
+    fn nothing_goes_through_a_link_to_the_outside() {
+        // In the folder of `unpack`, seen from the private folder.
+        let out = "../../../outside";
+        let folder = |name| (name, None, "");
+        let file = |name| (name, Some(0o100644), "bad");
+        let link = |name, target| (name, Some(0o120777), target);
+        for members in [
+            &[link("d", out), file("d/new")][..],
+            &[file("d/new"), link("d", out)],
+            &[link("d", out), folder("d/new/"), file("d/new/file")],
+            &[folder("d/"), link("d", out)],
+            &[folder("d/"), link("d", out), file("d/new")],
+            &[link("d", out), link("d/new", "bad")],
+            &[link("d", out), file("d")],
+            &[file("d"), link("d", out)],
+            &[link("d", "../../../outside/full"), file("d")],
+            &[link("a", "b"), link("b", out), file("a/new")],
+            &[link("a", "b"), link("b", "../.."), file("ok")],
+            &[folder("d/"), link("a", out), link("d", "a"), file("d/new")],
+        ] {
+            let dir = files::tempdir().unwrap();
+            let root = files::canonicalize(dir.path()).unwrap();
+            let (inner, outside) = (root.join("in"), root.join("outside"));
+            fs::create_dir(&inner).unwrap();
+            fs::create_dir(&outside).unwrap();
+            fs::write(outside.join("full"), "kept").unwrap();
+            let before = outside.metadata().unwrap().modified().unwrap();
+            let archive = inner.join("foo.zip");
+            fs::write(&archive, stored(members)).unwrap();
+            let done = run(&Work::Extract {
+                archive,
+                to: None,
+                password: None,
+            });
+            assert_eq!(names(&outside), ["full"], "{members:?}");
+            assert_eq!(fs::read_to_string(outside.join("full")).unwrap(), "kept");
+            assert_eq!(outside.metadata().unwrap().modified().unwrap(), before);
+            assert_eq!(names(&root), ["in", "outside"]);
+            if let Ok(done) = done {
+                archive::walk(&done.paths[0], |path, info, _| {
+                    if info.is_symlink() && path.exists() {
+                        assert!(files::canonicalize(path)?.starts_with(&done.paths[0]));
+                    }
+                    Ok(true)
+                })
+                .unwrap();
+            } else {
+                assert_eq!(names(&inner), ["foo.zip"]);
+            }
+        }
+    }
+
+    /// A ZIP file with members that a proper writer refuses, such as the same
+    /// name twice. They have a mode, or are folders.
+    fn stored(members: &[(&str, Option<u32>, &str)]) -> Vec<u8> {
+        let (mut zip, mut index) = (Vec::new(), Vec::new());
+        for (name, mode, text) in members {
+            let mut fields = Vec::new();
+            // Version, flags, method, time and a date in 1980.
+            for value in [20_u16, 0, 0, 0, 0x21] {
+                fields.extend(value.to_le_bytes());
+            }
+            let crc = !text.bytes().fold(!0_u32, |crc, byte| {
+                (0..8).fold(crc ^ u32::from(byte), |crc, _| {
+                    (crc >> 1) ^ ((crc & 1) * 0xedb8_8320)
+                })
+            });
+            for value in [crc, text.len() as u32, text.len() as u32] {
+                fields.extend(value.to_le_bytes());
+            }
+            fields.extend((name.len() as u32).to_le_bytes());
+            index.extend(b"PK\x01\x02\x14\x03");
+            index.extend(&fields);
+            index.extend([0; 6]);
+            index.extend((mode.unwrap_or(0o040755) << 16).to_le_bytes());
+            index.extend((zip.len() as u32).to_le_bytes());
+            index.extend(name.as_bytes());
+            zip.extend(b"PK\x03\x04");
+            zip.extend(fields);
+            zip.extend(name.as_bytes());
+            zip.extend(text.as_bytes());
+        }
+        let start = zip.len() as u32;
+        zip.extend(&index);
+        zip.extend(b"PK\x05\x06\0\0\0\0");
+        for _ in 0..2 {
+            zip.extend((members.len() as u16).to_le_bytes());
+        }
+        zip.extend((index.len() as u32).to_le_bytes());
+        zip.extend(start.to_le_bytes());
+        zip.extend([0; 2]);
+        zip
     }
 
     #[test]

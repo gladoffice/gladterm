@@ -582,6 +582,7 @@
   "Install GNU tar to open tar archives.": "請安裝GNU tar以開啟tar壓縮包。",
   "Landscape": "橫向",
   "Left out {}. Such links and devices can reach files outside of the folder.": "已略過{}。這類連結和裝置可能訪問資料夾之外的檔案。",
+  "Left out {}. Windows does not allow such names.": "已略過{}。Windows不允許這樣的名稱。",
   "Line count": "行數",
   "Link": "連結",
   "Link destination": "連結目標",

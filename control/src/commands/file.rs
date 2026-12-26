@@ -349,7 +349,7 @@ record! {
     pub struct Made {
         /// The new files and folders
         pub paths: Vec<String>,
-        /// Links and devices from an archive that could reach files outside of the folder
+        /// Links and devices from an archive that could reach files outside of the folder, and names that Windows does not allow
         pub left_out: Vec<String>,
     }
 }
@@ -360,7 +360,7 @@ impl Reply for Made {
     fn text(&self) -> String {
         let made = self.paths.iter().map(|path| path.escape_debug().to_string());
         let left_out = self.left_out.iter().map(|path| {
-            format!("Left out {}, which could reach other files.", path.escape_debug())
+            format!("Left out {}.", path.escape_debug())
         });
         made.chain(left_out).collect::<Vec<_>>().join("\n")
     }

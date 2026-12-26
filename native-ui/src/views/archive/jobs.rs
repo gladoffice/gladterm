@@ -8,7 +8,10 @@ use super::{
 };
 use crate::{
     chat_view::Draft,
-    platform::{archive::Format, process::CancelOnDrop},
+    platform::{
+        archive::{Format, staging::LeftOut},
+        process::CancelOnDrop,
+    },
     tabs::dialog::{Dialog, Outcome, Prompt},
     theme::Theme,
 };
@@ -125,7 +128,7 @@ impl Views {
     /// Select the result here, or in a Files pane that shows its folder.
     fn show_made(&mut self, done: &Done, extracts: bool, cx: &mut Context<Self>) {
         let Some(first) = done.paths.first() else {
-            return self.say(Some(left_out(&done.removed)), true);
+            return self.say(left_out(&done.removed), true);
         };
         let Some(folder) = first.parent() else { return };
         let files = self.kind == Kind::Files;
@@ -154,8 +157,7 @@ impl Views {
                 msg("Created {}", &[&display_path(first)])
             }
         });
-        let removed = (!done.removed.is_empty()).then(|| left_out(&done.removed));
-        let text: Vec<_> = place.into_iter().chain(removed).collect();
+        let text: Vec<_> = place.into_iter().chain(left_out(&done.removed)).collect();
         self.say((!text.is_empty()).then(|| text.join(" ")), false);
     }
 
@@ -352,12 +354,21 @@ impl Views {
     }
 }
 
-fn left_out(removed: &[PathBuf]) -> String {
-    let names = removed.iter().map(|path| display_path(path)).collect();
-    msg(
+fn left_out(removed: &LeftOut) -> Option<String> {
+    let text = |text, paths: &[PathBuf]| {
+        let names = paths.iter().map(|path| display_path(path)).collect();
+        (!paths.is_empty()).then(|| msg(text, &[&transfer::some(names)]))
+    };
+    let outside = text(
         "Left out {}. Such links and devices can reach files outside of the folder.",
-        &[&transfer::some(names)],
-    )
+        &removed.outside,
+    );
+    let names = text(
+        "Left out {}. Windows does not allow such names.",
+        &removed.names,
+    );
+    let texts: Vec<_> = outside.into_iter().chain(names).collect();
+    (!texts.is_empty()).then(|| texts.join(" "))
 }
 
 fn password_field(label: &str, cx: &mut gpui::App) -> Entity<Draft> {

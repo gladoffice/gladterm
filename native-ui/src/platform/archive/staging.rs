@@ -1,9 +1,9 @@
 //! A private folder beside the destination. Nothing leaves it before it is
 //! complete and checked.
-use super::walk;
+use super::{Ignored, walk};
 use crate::platform::files::{self, MetadataExt as _};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs, io,
     path::{Component, Path, PathBuf},
 };
@@ -82,26 +82,50 @@ fn remove_link(path: &Path, _info: &fs::Metadata) -> io::Result<()> {
     fs::remove_file(path)
 }
 
-/// Remove the empty files that 7-Zip left in place of these links. False if one
+/// Remove the empty files that 7-Zip left in place of these links, and make the
+/// links that have a target. `tidy` judges them like all others. False if a file
 /// is not there.
-pub fn remove_empty(root: &Path, names: &[PathBuf]) -> io::Result<bool> {
-    let mut names: HashSet<_> = names.iter().map(|name| root.join(name)).collect();
-    if !names.is_empty() {
+pub fn replace_empty(root: &Path, links: &Ignored) -> io::Result<bool> {
+    let mut links: HashMap<_, _> = links
+        .iter()
+        .map(|(name, target)| (root.join(name), target))
+        .collect();
+    if !links.is_empty() {
         walk(root, |path, info, _| {
-            if info.is_file() && info.len() == 0 && names.remove(path) {
+            if info.is_file()
+                && info.len() == 0
+                && let Some(target) = links.remove(path)
+            {
                 fs::remove_file(path)?;
+                if let Some(target) = target {
+                    files::symlink(target, path)?;
+                }
             }
             Ok(true)
         })?;
     }
-    Ok(names.is_empty())
+    Ok(links.is_empty())
+}
+
+/// What an archive contains but its folder does not.
+#[derive(Debug, Default, PartialEq)]
+pub struct LeftOut {
+    /// Links that lead out of the folder, and devices.
+    pub outside: Vec<PathBuf>,
+    /// Names that Windows does not allow.
+    pub names: Vec<PathBuf>,
+}
+
+impl LeftOut {
+    pub fn all(&self) -> impl Iterator<Item = &PathBuf> {
+        self.outside.iter().chain(&self.names)
+    }
 }
 
 /// Remove links that lead out of the folder, devices and the like, names that
-/// Windows cannot handle, and special rights of programs. Returns the names of
-/// what is gone.
-pub fn tidy(root: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut removed = Vec::new();
+/// Windows cannot handle, and special rights of programs.
+pub fn tidy(root: &Path) -> io::Result<LeftOut> {
+    let mut removed = LeftOut::default();
     // Names of files that have several, by file.
     let mut shared = HashMap::<_, (u64, Vec<PathBuf>)>::new();
     walk(root, |path, info, depth| {
@@ -112,7 +136,9 @@ pub fn tidy(root: &Path) -> io::Result<Vec<PathBuf>> {
             } else {
                 remove_link(path, info)?;
             }
-            removed.push(path.strip_prefix(root).unwrap().to_owned());
+            removed
+                .names
+                .push(path.strip_prefix(root).unwrap().to_owned());
             return Ok(false);
         }
         let keep = if kind.is_symlink() {
@@ -122,7 +148,9 @@ pub fn tidy(root: &Path) -> io::Result<Vec<PathBuf>> {
         };
         if !keep {
             remove_link(path, info)?;
-            removed.push(path.strip_prefix(root).unwrap().to_owned());
+            removed
+                .outside
+                .push(path.strip_prefix(root).unwrap().to_owned());
         }
         if kind.is_file() {
             let info = files::link_info(path)?;
@@ -148,7 +176,9 @@ pub fn tidy(root: &Path) -> io::Result<Vec<PathBuf>> {
         if links > paths.len() as u64 {
             for path in paths {
                 fs::remove_file(&path)?;
-                removed.push(path.strip_prefix(root).unwrap().to_owned());
+                removed
+                    .outside
+                    .push(path.strip_prefix(root).unwrap().to_owned());
             }
         }
     }
@@ -205,7 +235,7 @@ mod tests {
         fs::write(dir.path().join("secret"), "").unwrap();
         fs::hard_link(dir.path().join("secret"), root.join("same")).unwrap();
         fs::hard_link(root.join("file"), root.join("a/same")).unwrap();
-        let mut removed = tidy(&root).unwrap();
+        let mut removed = tidy(&root).unwrap().outside;
         removed.sort();
         assert_eq!(
             removed,
@@ -229,12 +259,19 @@ mod tests {
         fs::write(dir.path().join("outside"), "").unwrap();
         files::symlink("a", root.join("b")).unwrap();
         for name in ["full", "b/link", "../outside", "missing"] {
-            assert!(!remove_empty(&root, &[name.into()]).unwrap(), "{name}");
+            let links = Ignored::from([(name.into(), Some("a".into()))]);
+            assert!(!replace_empty(&root, &links).unwrap(), "{name}");
         }
         assert!(root.join("a/link").exists() && root.join("full").exists());
         assert!(dir.path().join("outside").exists());
-        assert!(remove_empty(&root, &["a/link".into()]).unwrap());
+        fs::write(root.join("a/made"), "").unwrap();
+        let links = Ignored::from([
+            ("a/link".into(), None),
+            ("a/made".into(), Some("../full".into())),
+        ]);
+        assert!(replace_empty(&root, &links).unwrap());
         assert!(!root.join("a/link").exists());
+        assert_eq!(fs::read_to_string(root.join("a/made")).unwrap(), "text");
     }
 
     #[cfg(windows)]
@@ -250,9 +287,10 @@ mod tests {
         for file in ["CON", r"fine\end.", r"fine\kept", r"bad \inner\x"] {
             fs::write(root.join(file), "").unwrap();
         }
-        let mut removed = tidy(&root).unwrap();
-        removed.sort();
-        assert_eq!(removed, ["CON", "bad ", r"fine\end."].map(PathBuf::from));
+        let LeftOut { outside, mut names } = tidy(&root).unwrap();
+        assert!(outside.is_empty());
+        names.sort();
+        assert_eq!(names, ["CON", "bad ", r"fine\end."].map(PathBuf::from));
         assert!(root.join(r"fine\kept").exists());
     }
 
@@ -267,7 +305,7 @@ mod tests {
         fs::write(&program, "").unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o6755)).unwrap();
         let _socket = UnixListener::bind(root.join("socket")).unwrap();
-        assert_eq!(tidy(&root).unwrap(), [PathBuf::from("socket")]);
+        assert_eq!(tidy(&root).unwrap().outside, [PathBuf::from("socket")]);
         let mode = program.metadata().unwrap().permissions().mode();
         assert_eq!(mode & 0o7777, 0o755);
         fs::create_dir_all(root.join("locked/inner")).unwrap();

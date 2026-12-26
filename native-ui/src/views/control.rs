@@ -484,10 +484,9 @@ pub(crate) fn made(result: Result<archive::Done, archive::Failure>) -> Result<Ma
         }
         other => failure(other.text().unwrap_or("Canceled in the window.".into())),
     })?;
-    let texts = |paths: &[PathBuf]| paths.iter().map(|path| text(path)).collect();
     Ok(Made {
-        paths: texts(&done.paths),
-        left_out: texts(&done.removed),
+        paths: done.paths.iter().map(|path| text(path)).collect(),
+        left_out: done.removed.all().map(|path| text(path)).collect(),
     })
 }
 

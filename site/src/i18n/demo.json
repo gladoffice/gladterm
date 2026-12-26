@@ -41,9 +41,9 @@
     "セッションの保持",
     "세션 유지"
   ],
-  "Close the window. Keep the shell.": [
-    "Fermez la fenêtre. Gardez le shell.",
-    "Cierra la ventana. Mantén el shell.",
+  "Close the window and the shell keeps running.": [
+    "Fermez la fenêtre, le shell continue de tourner.",
+    "Cierra la ventana y el shell sigue en marcha.",
     "关闭窗口，Shell继续运行。",
     "ウィンドウを閉じても、シェルは動き続けます。",
     "창을 닫아도 셸은 계속 실행됩니다."

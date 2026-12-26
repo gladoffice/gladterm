@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Se așteaptă serviciul OpenCode…",
   "To write your own answer, use the original prompt.": "Pentru a scrie propriul răspuns, folosește promptul original.",
   "No conversation to show here yet. Send a message in Terminal first.": "Încă nu există nicio conversație de afișat aici. Trimite mai întâi un mesaj în terminal.",
-  "If the file exists by then, it is replaced.": "Dacă până atunci fișierul există, va fi înlocuit."
+  "If the file exists by then, it is replaced.": "Dacă până atunci fișierul există, va fi înlocuit.",
+  "Choose the agents of the New menu and change how they start.": "Alege agenții din meniul „Nou” și schimbă modul în care pornesc.",
+  "Edited": "Editat",
+  "Not installed ({})": "Neinstalați ({})",
+  "Show {} in the New menu": "Afișează {} în meniul „Nou”",
+  "Remove {}. GladTerm sets it itself for Chat.": "Elimină {}. GladTerm setează singur această opțiune pentru Chat.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm nu cunoaște acest program. Nu are Chat sau stare.",
+  "OpenCode has no Chat with these arguments.": "OpenCode nu are Chat cu aceste argumente.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} nu are ACP propriu. Această intrare necesită programul separat {}.",
+  "With {}, the agent runs commands without asking you.": "Cu {}, agentul rulează comenzi fără să te întrebe."
 }

@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Gaida OpenCode pakalpojumu…",
   "To write your own answer, use the original prompt.": "Lai rakstītu savu atbildi, izmantojiet sākotnējo komandrindu.",
   "No conversation to show here yet. Send a message in Terminal first.": "Šeit vēl nav sarunas, ko parādīt. Vispirms nosūtiet ziņojumu terminālī.",
-  "If the file exists by then, it is replaced.": "Ja fails tobrīd jau pastāv, tas tiek aizstāts."
+  "If the file exists by then, it is replaced.": "Ja fails tobrīd jau pastāv, tas tiek aizstāts.",
+  "Choose the agents of the New menu and change how they start.": "Izvēlieties izvēlnes “Jauns” aģentus un mainiet to palaišanu.",
+  "Edited": "Rediģēts",
+  "Not installed ({})": "Nav instalēti ({})",
+  "Show {} in the New menu": "Rādīt {} izvēlnē “Jauns”",
+  "Remove {}. GladTerm sets it itself for Chat.": "Noņemiet {}. GladTerm to Tērzēšanai iestata automātiski.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm nepazīst šo programmu. Tai nav ne tērzēšanas, ne statusa.",
+  "OpenCode has no Chat with these arguments.": "Ar šiem argumentiem OpenCode tērzēšana nav pieejama.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} nav sava ACP. Šim ierakstam nepieciešama atsevišķa programma {}.",
+  "With {}, the agent runs commands without asking you.": "Ar {} aģents izpilda komandas, jums nevaicājot."
 }

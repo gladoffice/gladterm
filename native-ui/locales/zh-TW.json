@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "正在等待OpenCode服務…",
   "To write your own answer, use the original prompt.": "要填寫自己的答案，請使用原始輸入。",
   "No conversation to show here yet. Send a message in Terminal first.": "這裡還沒有可顯示的對話。請先在終端中傳送一條訊息。",
-  "If the file exists by then, it is replaced.": "如果檔案屆時已存在，將被替換。"
+  "If the file exists by then, it is replaced.": "如果檔案屆時已存在，將被替換。",
+  "Choose the agents of the New menu and change how they start.": "選擇新建選單中的智慧體，並更改其啟動方式。",
+  "Edited": "已修改",
+  "Not installed ({})": "未安裝（{}）",
+  "Show {} in the New menu": "在新建選單中顯示{}",
+  "Remove {}. GladTerm sets it itself for Chat.": "請移除{}。GladTerm會為對話自行設定該引數。",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm無法識別此程式，因此沒有對話和狀態。",
+  "OpenCode has no Chat with these arguments.": "使用這些引數時，OpenCode沒有對話。",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{}本身不支援ACP。此項需要另行安裝程式{}。",
+  "With {}, the agent runs commands without asking you.": "使用{}時，智慧體執行命令前不會詢問你。"
 }

@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "S’espera el servei d’OpenCode…",
   "To write your own answer, use the original prompt.": "Per escriure la teva pròpia resposta, fes servir l’indicador original.",
   "No conversation to show here yet. Send a message in Terminal first.": "Encara no hi ha cap conversa per mostrar aquí. Primer envia un missatge al terminal.",
-  "If the file exists by then, it is replaced.": "Si aleshores el fitxer ja existeix, se substituirà."
+  "If the file exists by then, it is replaced.": "Si aleshores el fitxer ja existeix, se substituirà.",
+  "Choose the agents of the New menu and change how they start.": "Tria els agents del menú «Nou» i canvia com s’inicien.",
+  "Edited": "Editat",
+  "Not installed ({})": "No instal·lats ({})",
+  "Show {} in the New menu": "Mostra {} al menú «Nou»",
+  "Remove {}. GladTerm sets it itself for Chat.": "Elimina {}. El GladTerm ho defineix ell mateix per al xat.",
+  "GladTerm does not know this program. It has no Chat or status.": "El GladTerm no reconeix aquest programa. No té xat ni estat.",
+  "OpenCode has no Chat with these arguments.": "Amb aquests arguments, l’OpenCode no té xat.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} no té ACP propi. Aquesta entrada necessita el programa independent {}.",
+  "With {}, the agent runs commands without asking you.": "Amb {}, l’agent executa ordres sense demanar-te-ho."
 }

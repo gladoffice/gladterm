@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Oodatakse OpenCode'i teenust…",
   "To write your own answer, use the original prompt.": "Oma vastuse kirjutamiseks kasuta algset käsurida.",
   "No conversation to show here yet. Send a message in Terminal first.": "Siin pole veel ühtegi vestlust näidata. Saada esmalt terminalis sõnum.",
-  "If the file exists by then, it is replaced.": "Kui fail on selleks ajaks olemas, asendatakse see."
+  "If the file exists by then, it is replaced.": "Kui fail on selleks ajaks olemas, asendatakse see.",
+  "Choose the agents of the New menu and change how they start.": "Vali menüü „Uus“ agendid ja muuda, kuidas need käivituvad.",
+  "Edited": "Muudetud",
+  "Not installed ({})": "Paigaldamata ({})",
+  "Show {} in the New menu": "Kuva {} menüüs „Uus“",
+  "Remove {}. GladTerm sets it itself for Chat.": "Eemalda {}. GladTerm määrab selle Vestluse jaoks ise.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm ei tunne seda programmi. Sellel pole vestlust ega olekut.",
+  "OpenCode has no Chat with these arguments.": "Nende argumentidega OpenCode'il vestlust pole.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} ei toeta ise ACP-d. See kirje vajab eraldi programmi {}.",
+  "With {}, the agent runs commands without asking you.": "Valikuga {} käivitab agent käske sinult küsimata."
 }

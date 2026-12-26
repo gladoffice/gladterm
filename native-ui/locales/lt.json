@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Laukiama OpenCode tarnybos…",
   "To write your own answer, use the original prompt.": "Norėdami įrašyti savo atsakymą, naudokite pradinę komandų eilutę.",
   "No conversation to show here yet. Send a message in Terminal first.": "Čia dar nėra rodytino pokalbio. Pirmiausia nusiųskite pranešimą terminale.",
-  "If the file exists by then, it is replaced.": "Jei tuo metu failas jau bus, jis bus pakeistas."
+  "If the file exists by then, it is replaced.": "Jei tuo metu failas jau bus, jis bus pakeistas.",
+  "Choose the agents of the New menu and change how they start.": "Pasirinkite meniu „Naujas“ agentus ir pakeiskite, kaip jie paleidžiami.",
+  "Edited": "Redaguota",
+  "Not installed ({})": "Neįdiegta ({})",
+  "Show {} in the New menu": "Rodyti {} meniu „Naujas“",
+  "Remove {}. GladTerm sets it itself for Chat.": "Pašalinkite {}. GladTerm tai Pokalbiui nustato automatiškai.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm nepažįsta šios programos. Jai nėra nei pokalbio, nei būsenos.",
+  "OpenCode has no Chat with these arguments.": "Su šiais argumentais OpenCode pokalbio neturi.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} neturi savo ACP. Šiam įrašui reikia atskiros programos {}.",
+  "With {}, the agent runs commands without asking you.": "Naudojant {}, agentas vykdo komandas jūsų neklausdamas."
 }

@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Αναμονή για την υπηρεσία του OpenCode…",
   "To write your own answer, use the original prompt.": "Για να γράψετε δική σας απάντηση, χρησιμοποιήστε την αρχική προτροπή.",
   "No conversation to show here yet. Send a message in Terminal first.": "Δεν υπάρχει ακόμη συνομιλία για εμφάνιση εδώ. Στείλτε πρώτα ένα μήνυμα στο τερματικό.",
-  "If the file exists by then, it is replaced.": "Αν το αρχείο υπάρχει μέχρι τότε, θα αντικατασταθεί."
+  "If the file exists by then, it is replaced.": "Αν το αρχείο υπάρχει μέχρι τότε, θα αντικατασταθεί.",
+  "Choose the agents of the New menu and change how they start.": "Επιλέξτε τους πράκτορες του μενού «Νέο» και αλλάξτε τον τρόπο εκκίνησής τους.",
+  "Edited": "Τροποποιημένος",
+  "Not installed ({})": "Μη εγκατεστημένοι ({})",
+  "Show {} in the New menu": "Εμφάνιση του {} στο μενού «Νέο»",
+  "Remove {}. GladTerm sets it itself for Chat.": "Αφαιρέστε το {}. Το GladTerm το ορίζει μόνο του για τη Συνομιλία.",
+  "GladTerm does not know this program. It has no Chat or status.": "Το GladTerm δεν γνωρίζει αυτό το πρόγραμμα. Δεν διαθέτει Συνομιλία ούτε κατάσταση.",
+  "OpenCode has no Chat with these arguments.": "Με αυτά τα ορίσματα, το OpenCode δεν διαθέτει Συνομιλία.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "Το {} δεν διαθέτει δικό του ACP. Αυτή η καταχώριση χρειάζεται το ξεχωριστό πρόγραμμα {}.",
+  "With {}, the agent runs commands without asking you.": "Με το {}, ο πράκτορας εκτελεί εντολές χωρίς να σας ρωτά."
 }

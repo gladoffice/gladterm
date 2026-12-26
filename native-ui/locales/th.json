@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "กำลังรอบริการ OpenCode…",
   "To write your own answer, use the original prompt.": "หากต้องการเขียนคำตอบเอง ให้ใช้พรอมต์ต้นทาง",
   "No conversation to show here yet. Send a message in Terminal first.": "ยังไม่มีบทสนทนาให้แสดงที่นี่ โปรดส่งข้อความในเทอร์มินัลก่อน",
-  "If the file exists by then, it is replaced.": "หากถึงตอนนั้นมีไฟล์อยู่แล้ว ไฟล์จะถูกแทนที่"
+  "If the file exists by then, it is replaced.": "หากถึงตอนนั้นมีไฟล์อยู่แล้ว ไฟล์จะถูกแทนที่",
+  "Choose the agents of the New menu and change how they start.": "เลือกเอเจนต์ในเมนู “ใหม่” และเปลี่ยนวิธีเริ่มทำงาน",
+  "Edited": "แก้ไขแล้ว",
+  "Not installed ({})": "ยังไม่ได้ติดตั้ง ({})",
+  "Show {} in the New menu": "แสดง {} ในเมนู “ใหม่”",
+  "Remove {}. GladTerm sets it itself for Chat.": "นำ {} ออก GladTerm จะตั้งค่านี้เองสำหรับแชต",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm ไม่รู้จักโปรแกรมนี้ จึงไม่มีแชตหรือสถานะ",
+  "OpenCode has no Chat with these arguments.": "OpenCode ไม่มีแชตเมื่อใช้อาร์กิวเมนต์เหล่านี้",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} ไม่มี ACP ในตัว รายการนี้ต้องใช้โปรแกรม {} ที่แยกต่างหาก",
+  "With {}, the agent runs commands without asking you.": "เมื่อใช้ {} เอเจนต์จะรันคำสั่งโดยไม่ถามคุณ"
 }

@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "در انتظار سرویس OpenCode…",
   "To write your own answer, use the original prompt.": "برای نوشتن پاسخ خودتان، از اعلان فرمان اصلی استفاده کنید.",
   "No conversation to show here yet. Send a message in Terminal first.": "هنوز مکالمه‌ای برای نمایش در اینجا نیست. ابتدا در پایانه پیامی بفرستید.",
-  "If the file exists by then, it is replaced.": "اگر تا آن زمان فایل وجود داشته باشد، جایگزین می‌شود."
+  "If the file exists by then, it is replaced.": "اگر تا آن زمان فایل وجود داشته باشد، جایگزین می‌شود.",
+  "Choose the agents of the New menu and change how they start.": "عامل‌های منوی «جدید» را انتخاب کنید و شیوهٔ اجرای آن‌ها را تغییر دهید.",
+  "Edited": "ویرایش‌شده",
+  "Not installed ({})": "نصب‌نشده ({})",
+  "Show {} in the New menu": "نمایش {} در منوی «جدید»",
+  "Remove {}. GladTerm sets it itself for Chat.": "{} را حذف کنید. GladTerm خودش آن را برای گفتگو تنظیم می‌کند.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm این برنامه را نمی‌شناسد. گفتگو و وضعیت ندارد.",
+  "OpenCode has no Chat with these arguments.": "OpenCode با این آرگومان‌ها گفتگو ندارد.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} خودش ACP ندارد. این مورد به برنامهٔ جداگانهٔ {} نیاز دارد.",
+  "With {}, the agent runs commands without asking you.": "با {}، عامل بدون پرسیدن از شما فرمان اجرا می‌کند."
 }

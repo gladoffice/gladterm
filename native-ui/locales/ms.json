@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Menunggu perkhidmatan OpenCode…",
   "To write your own answer, use the original prompt.": "Untuk menulis jawapan anda sendiri, gunakan gesaan asal.",
   "No conversation to show here yet. Send a message in Terminal first.": "Belum ada perbualan untuk dipaparkan di sini. Hantar mesej dalam Terminal dahulu.",
-  "If the file exists by then, it is replaced.": "Jika fail sudah wujud pada masa itu, ia akan digantikan."
+  "If the file exists by then, it is replaced.": "Jika fail sudah wujud pada masa itu, ia akan digantikan.",
+  "Choose the agents of the New menu and change how they start.": "Pilih ejen dalam menu “Baharu” dan ubah cara ejen dimulakan.",
+  "Edited": "Disunting",
+  "Not installed ({})": "Tidak dipasang ({})",
+  "Show {} in the New menu": "Tunjukkan {} dalam menu “Baharu”",
+  "Remove {}. GladTerm sets it itself for Chat.": "Buang {}. GladTerm menetapkannya sendiri untuk Sembang.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm tidak mengenali program ini. Program ini tiada Sembang atau status.",
+  "OpenCode has no Chat with these arguments.": "OpenCode tiada Sembang dengan argumen ini.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} tiada ACP sendiri. Entri ini memerlukan program berasingan {}.",
+  "With {}, the agent runs commands without asking you.": "Dengan {}, ejen menjalankan perintah tanpa bertanya kepada anda."
 }

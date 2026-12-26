@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Изчаква се услугата на OpenCode…",
   "To write your own answer, use the original prompt.": "За да напишете собствен отговор, използвайте първоначалната подкана.",
   "No conversation to show here yet. Send a message in Terminal first.": "Тук още няма разговор за показване. Първо изпратете съобщение в терминала.",
-  "If the file exists by then, it is replaced.": "Ако дотогава файлът съществува, той се заменя."
+  "If the file exists by then, it is replaced.": "Ако дотогава файлът съществува, той се заменя.",
+  "Choose the agents of the New menu and change how they start.": "Изберете агентите в менюто „Нов“ и променете начина, по който се стартират.",
+  "Edited": "Редактиран",
+  "Not installed ({})": "Неинсталирани ({})",
+  "Show {} in the New menu": "Показване на {} в менюто „Нов“",
+  "Remove {}. GladTerm sets it itself for Chat.": "Премахнете {}. GladTerm сам го задава за Чата.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm не познава тази програма. За нея няма чат и състояние.",
+  "OpenCode has no Chat with these arguments.": "С тези аргументи OpenCode няма чат.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} няма собствена поддръжка на ACP. Този запис изисква отделната програма {}.",
+  "With {}, the agent runs commands without asking you.": "С {} агентът изпълнява команди, без да ви пита."
 }

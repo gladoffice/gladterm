@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Чека се OpenCode сервис…",
   "To write your own answer, use the original prompt.": "Да бисте написали свој одговор, користите изворно поље за унос.",
   "No conversation to show here yet. Send a message in Terminal first.": "Овде још нема разговора за приказ. Прво пошаљите поруку у терминалу.",
-  "If the file exists by then, it is replaced.": "Ако датотека дотад буде постојала, биће замењена."
+  "If the file exists by then, it is replaced.": "Ако датотека дотад буде постојала, биће замењена.",
+  "Choose the agents of the New menu and change how they start.": "Изаберите агенте у менију „Ново“ и промените начин њиховог покретања.",
+  "Edited": "Измењено",
+  "Not installed ({})": "Нису инсталирани ({})",
+  "Show {} in the New menu": "Прикажи {} у менију „Ново“",
+  "Remove {}. GladTerm sets it itself for Chat.": "Уклоните {}. GladTerm то сам подешава за Ћаскање.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm не препознаје овај програм. Нема ћаскање ни статус.",
+  "OpenCode has no Chat with these arguments.": "Уз ове аргументе OpenCode нема ћаскање.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} нема сопствени ACP. За ову ставку је потребан посебан програм {}.",
+  "With {}, the agent runs commands without asking you.": "Уз {} агент извршава наредбе без питања."
 }

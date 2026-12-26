@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Очікування служби OpenCode…",
   "To write your own answer, use the original prompt.": "Щоб написати власну відповідь, скористайтеся початковим рядком введення.",
   "No conversation to show here yet. Send a message in Terminal first.": "Тут ще немає розмови для показу. Спочатку надішліть повідомлення в терміналі.",
-  "If the file exists by then, it is replaced.": "Якщо на той час файл існуватиме, його буде замінено."
+  "If the file exists by then, it is replaced.": "Якщо на той час файл існуватиме, його буде замінено.",
+  "Choose the agents of the New menu and change how they start.": "Виберіть агентів для меню «Створити» та змініть спосіб їх запуску.",
+  "Edited": "Змінено",
+  "Not installed ({})": "Не встановлені ({})",
+  "Show {} in the New menu": "Показувати {} в меню «Створити»",
+  "Remove {}. GladTerm sets it itself for Chat.": "Вилучіть {}. GladTerm сам задає цей параметр для Чату.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm не знає цієї програми. Для неї немає чату та стану.",
+  "OpenCode has no Chat with these arguments.": "З цими аргументами чат для OpenCode недоступний.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} не має власної підтримки ACP. Для цього запису потрібна окрема програма {}.",
+  "With {}, the agent runs commands without asking you.": "З {} агент виконує команди, не питаючи вас."
 }

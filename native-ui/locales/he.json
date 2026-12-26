@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "בהמתנה לשירות של OpenCode…",
   "To write your own answer, use the original prompt.": "כדי לכתוב תשובה משלך, יש להשתמש בשורת הפקודה המקורית.",
   "No conversation to show here yet. Send a message in Terminal first.": "עדיין אין כאן שיחה להצגה. יש לשלוח תחילה הודעה במסוף.",
-  "If the file exists by then, it is replaced.": "אם הקובץ יהיה קיים עד אז, הוא יוחלף."
+  "If the file exists by then, it is replaced.": "אם הקובץ יהיה קיים עד אז, הוא יוחלף.",
+  "Choose the agents of the New menu and change how they start.": "בחירת הסוכנים בתפריט ״חדש״ ושינוי אופן ההפעלה שלהם.",
+  "Edited": "נערך",
+  "Not installed ({})": "לא מותקנים ({})",
+  "Show {} in the New menu": "הצגת {} בתפריט ״חדש״",
+  "Remove {}. GladTerm sets it itself for Chat.": "יש להסיר את {}. GladTerm מגדיר זאת בעצמו עבור הצ׳אט.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm לא מכיר את התוכנית הזאת. אין לה צ׳אט או מצב.",
+  "OpenCode has no Chat with these arguments.": "עם הארגומנטים האלה אין ל־OpenCode צ׳אט.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "ל־{} אין ACP משלו. הרשומה הזאת דורשת את התוכנית הנפרדת {}.",
+  "With {}, the agent runs commands without asking you.": "עם {}, הסוכן מריץ פקודות בלי לשאול אותך."
 }

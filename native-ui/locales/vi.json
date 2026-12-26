@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Đang chờ dịch vụ OpenCode…",
   "To write your own answer, use the original prompt.": "Để viết câu trả lời của riêng bạn, hãy dùng dấu nhắc gốc.",
   "No conversation to show here yet. Send a message in Terminal first.": "Chưa có cuộc trò chuyện nào để hiển thị ở đây. Trước tiên, hãy gửi tin nhắn trong Terminal.",
-  "If the file exists by then, it is replaced.": "Nếu lúc đó tệp đã tồn tại, tệp sẽ bị thay thế."
+  "If the file exists by then, it is replaced.": "Nếu lúc đó tệp đã tồn tại, tệp sẽ bị thay thế.",
+  "Choose the agents of the New menu and change how they start.": "Chọn các tác nhân trong menu “Mới” và thay đổi cách khởi chạy.",
+  "Edited": "Đã sửa",
+  "Not installed ({})": "Chưa cài đặt ({})",
+  "Show {} in the New menu": "Hiện {} trong menu “Mới”",
+  "Remove {}. GladTerm sets it itself for Chat.": "Hãy gỡ {}. GladTerm tự đặt tùy chọn này cho Trò chuyện.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm không nhận biết được chương trình này. Chương trình không có Trò chuyện hay trạng thái.",
+  "OpenCode has no Chat with these arguments.": "OpenCode không có Trò chuyện khi dùng các đối số này.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} không tự hỗ trợ ACP. Mục này cần chương trình riêng {}.",
+  "With {}, the agent runs commands without asking you.": "Với {}, tác nhân chạy lệnh mà không hỏi bạn."
 }

@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Várakozás az OpenCode szolgáltatásra…",
   "To write your own answer, use the original prompt.": "Saját válasz írásához használja az eredeti parancssort.",
   "No conversation to show here yet. Send a message in Terminal first.": "Itt még nincs megjeleníthető beszélgetés. Először küldjön egy üzenetet a Terminálban.",
-  "If the file exists by then, it is replaced.": "Ha a fájl addigra létezik, felülíródik."
+  "If the file exists by then, it is replaced.": "Ha a fájl addigra létezik, felülíródik.",
+  "Choose the agents of the New menu and change how they start.": "Válassza ki az „Új” menü ügynökeit, és módosítsa az indításuk módját.",
+  "Edited": "Szerkesztve",
+  "Not installed ({})": "Nincs telepítve ({})",
+  "Show {} in the New menu": "{} megjelenítése az „Új” menüben",
+  "Remove {}. GladTerm sets it itself for Chat.": "Távolítsa el ezt: {}. A GladTerm maga állítja be a Csevegéshez.",
+  "GladTerm does not know this program. It has no Chat or status.": "A GladTerm nem ismeri ezt a programot. Nincs hozzá sem Csevegés, sem állapot.",
+  "OpenCode has no Chat with these arguments.": "Ezekkel az argumentumokkal az OpenCode-hoz nincs Csevegés.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "A(z) {} nem rendelkezik saját ACP-vel. Ehhez a bejegyzéshez a külön {} program szükséges.",
+  "With {}, the agent runs commands without asking you.": "A(z) {} használatakor az ügynök kérdés nélkül futtat parancsokat."
 }

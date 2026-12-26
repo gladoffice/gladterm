@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "En attente du service OpenCode…",
   "To write your own answer, use the original prompt.": "Pour rédiger votre propre réponse, utilisez l’invite d’origine.",
   "No conversation to show here yet. Send a message in Terminal first.": "Aucune conversation à afficher ici pour le moment. Envoyez d’abord un message dans le terminal.",
-  "If the file exists by then, it is replaced.": "Si le fichier existe à ce moment-là, il sera remplacé."
+  "If the file exists by then, it is replaced.": "Si le fichier existe à ce moment-là, il sera remplacé.",
+  "Choose the agents of the New menu and change how they start.": "Choisissez les agents du menu « Nouveau » et modifiez leur démarrage.",
+  "Edited": "Modifié",
+  "Not installed ({})": "Non installés ({})",
+  "Show {} in the New menu": "Afficher {} dans le menu « Nouveau »",
+  "Remove {}. GladTerm sets it itself for Chat.": "Retirez {}. GladTerm le définit lui-même pour le chat.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm ne connaît pas ce programme. Il n’a ni chat ni état.",
+  "OpenCode has no Chat with these arguments.": "Avec ces arguments, OpenCode n’a pas de chat.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} n’a pas son propre ACP. Cette entrée nécessite le programme distinct {}.",
+  "With {}, the agent runs commands without asking you.": "Avec {}, l’agent exécute des commandes sans vous demander votre accord."
 }

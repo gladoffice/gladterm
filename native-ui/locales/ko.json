@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "OpenCode 서비스를 기다리는 중…",
   "To write your own answer, use the original prompt.": "직접 답변을 작성하려면 원래 프롬프트를 사용하세요.",
   "No conversation to show here yet. Send a message in Terminal first.": "아직 여기에 표시할 대화가 없습니다. 먼저 터미널에서 메시지를 보내세요.",
-  "If the file exists by then, it is replaced.": "그때 파일이 이미 있으면 덮어씁니다."
+  "If the file exists by then, it is replaced.": "그때 파일이 이미 있으면 덮어씁니다.",
+  "Choose the agents of the New menu and change how they start.": "‘새로 만들기’ 메뉴에 표시할 에이전트를 선택하고 시작 방식을 변경합니다.",
+  "Edited": "편집됨",
+  "Not installed ({})": "설치되지 않음({})",
+  "Show {} in the New menu": "‘새로 만들기’ 메뉴에 {} 표시",
+  "Remove {}. GladTerm sets it itself for Chat.": "{} 항목을 제거하세요. GladTerm이 채팅용으로 직접 설정합니다.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm이 알지 못하는 프로그램이므로 채팅과 상태 표시를 지원하지 않습니다.",
+  "OpenCode has no Chat with these arguments.": "이 인수를 사용하면 OpenCode 채팅을 쓸 수 없습니다.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{}에는 자체 ACP 기능이 없습니다. 이 항목에는 별도의 {} 프로그램이 필요합니다.",
+  "With {}, the agent runs commands without asking you.": "{} 옵션을 사용하면 에이전트가 사용자에게 묻지 않고 명령을 실행합니다."
 }

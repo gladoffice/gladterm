@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "OpenCode পরিষেবার জন্য অপেক্ষা চলছে…",
   "To write your own answer, use the original prompt.": "নিজের উত্তর লিখতে মূল প্রম্পট ব্যবহার করুন।",
   "No conversation to show here yet. Send a message in Terminal first.": "এখানে দেখানোর মতো কোনো কথোপকথন এখনও নেই। আগে টার্মিনালে একটি বার্তা পাঠান।",
-  "If the file exists by then, it is replaced.": "ততক্ষণে ফাইলটি থাকলে সেটি প্রতিস্থাপিত হবে।"
+  "If the file exists by then, it is replaced.": "ততক্ষণে ফাইলটি থাকলে সেটি প্রতিস্থাপিত হবে।",
+  "Choose the agents of the New menu and change how they start.": "“নতুন” মেনুর এজেন্টগুলো বেছে নিন এবং সেগুলো কীভাবে চালু হবে তা বদলান।",
+  "Edited": "সম্পাদিত",
+  "Not installed ({})": "ইনস্টল করা নেই ({})",
+  "Show {} in the New menu": "“নতুন” মেনুতে {} দেখান",
+  "Remove {}. GladTerm sets it itself for Chat.": "{} সরান। চ্যাটের জন্য GladTerm নিজেই এটি সেট করে।",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm এই প্রোগ্রামটি চেনে না। এর কোনো চ্যাট বা অবস্থা নেই।",
+  "OpenCode has no Chat with these arguments.": "এই আর্গুমেন্টগুলো দিলে OpenCode-এর চ্যাট থাকে না।",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{}-এর নিজস্ব ACP নেই। এই এন্ট্রির জন্য আলাদা প্রোগ্রাম {} দরকার।",
+  "With {}, the agent runs commands without asking you.": "{} দিলে এজেন্ট আপনাকে জিজ্ঞাসা না করেই কমান্ড চালায়।"
 }

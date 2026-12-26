@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Venter på OpenCode-tjenesten…",
   "To write your own answer, use the original prompt.": "Brug den oprindelige prompt for at skrive dit eget svar.",
   "No conversation to show here yet. Send a message in Terminal first.": "Der er endnu ingen samtale at vise her. Send først en besked i terminalen.",
-  "If the file exists by then, it is replaced.": "Hvis filen findes til den tid, bliver den erstattet."
+  "If the file exists by then, it is replaced.": "Hvis filen findes til den tid, bliver den erstattet.",
+  "Choose the agents of the New menu and change how they start.": "Vælg agenterne i menuen “Ny”, og skift, hvordan de starter.",
+  "Edited": "Redigeret",
+  "Not installed ({})": "Ikke installeret ({})",
+  "Show {} in the New menu": "Vis {} i menuen “Ny”",
+  "Remove {}. GladTerm sets it itself for Chat.": "Fjern {}. GladTerm indstiller det selv til Chat.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm kender ikke dette program. Det har hverken chat eller status.",
+  "OpenCode has no Chat with these arguments.": "OpenCode har ingen chat med disse argumenter.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} har ikke sin egen ACP. Dette punkt kræver det separate program {}.",
+  "With {}, the agent runs commands without asking you.": "Med {} kører agenten kommandoer uden at spørge dig."
 }

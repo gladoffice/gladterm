@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "Čaká sa na službu OpenCode…",
   "To write your own answer, use the original prompt.": "Ak chcete napísať vlastnú odpoveď, použite pôvodnú výzvu.",
   "No conversation to show here yet. Send a message in Terminal first.": "Zatiaľ tu nie je žiadna konverzácia na zobrazenie. Najprv odošlite správu v termináli.",
-  "If the file exists by then, it is replaced.": "Ak už bude súbor existovať, nahradí sa."
+  "If the file exists by then, it is replaced.": "Ak už bude súbor existovať, nahradí sa.",
+  "Choose the agents of the New menu and change how they start.": "Vyberte agentov v ponuke „Nový“ a zmeňte, ako sa spúšťajú.",
+  "Edited": "Upravené",
+  "Not installed ({})": "Nenainštalovaní ({})",
+  "Show {} in the New menu": "Zobraziť {} v ponuke „Nový“",
+  "Remove {}. GladTerm sets it itself for Chat.": "Odstráňte {}. GladTerm to pre Chat nastavuje sám.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm tento program nepozná. Nemá Chat ani stav.",
+  "OpenCode has no Chat with these arguments.": "S týmito argumentmi nemá OpenCode Chat.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} nemá vlastné ACP. Táto položka vyžaduje samostatný program {}.",
+  "With {}, the agent runs commands without asking you.": "S {} agent spúšťa príkazy bez toho, aby sa vás pýtal."
 }

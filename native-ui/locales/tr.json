@@ -1738,5 +1738,14 @@
   "Waiting for the OpenCode service…": "OpenCode hizmeti bekleniyor…",
   "To write your own answer, use the original prompt.": "Kendi yanıtınızı yazmak için özgün istemi kullanın.",
   "No conversation to show here yet. Send a message in Terminal first.": "Burada henüz gösterilecek bir konuşma yok. Önce Terminal’de bir ileti gönderin.",
-  "If the file exists by then, it is replaced.": "O sırada dosya varsa üzerine yazılır."
+  "If the file exists by then, it is replaced.": "O sırada dosya varsa üzerine yazılır.",
+  "Choose the agents of the New menu and change how they start.": "Yeni menüsündeki aracıları seçin ve nasıl başlatıldıklarını değiştirin.",
+  "Edited": "Düzenlendi",
+  "Not installed ({})": "Yüklü olmayanlar ({})",
+  "Show {} in the New menu": "{} öğesini Yeni menüsünde göster",
+  "Remove {}. GladTerm sets it itself for Chat.": "{} seçeneğini kaldırın. GladTerm bunu Sohbet için kendisi ayarlar.",
+  "GladTerm does not know this program. It has no Chat or status.": "GladTerm bu programı tanımıyor. Sohbeti ve durum bilgisi yok.",
+  "OpenCode has no Chat with these arguments.": "Bu bağımsız değişkenlerle OpenCode için Sohbet yok.",
+  "{} has no ACP of its own. This entry needs the separate program {}.": "{} programının kendi ACP desteği yok. Bu girdi için ayrı {} programı gerekir.",
+  "With {}, the agent runs commands without asking you.": "{} kullanıldığında aracı, komutları size sormadan çalıştırır."
 }

@@ -55,6 +55,14 @@ pub fn reaching() -> bool {
     REACH.get().is_some()
 }
 
+/// Draw buttons that are always stops, such as those in a form.
+pub fn in_reach<T>(cx: &App, draw: impl FnOnce() -> T) -> T {
+    let before = REACH.replace(Some(ring_color(cx)));
+    let drawn = draw();
+    REACH.set(before);
+    drawn
+}
+
 /// Draw buttons that are no stops, such as those in the rows of a list.
 pub fn out_of_reach<T>(draw: impl FnOnce() -> T) -> T {
     let color = REACH.take();

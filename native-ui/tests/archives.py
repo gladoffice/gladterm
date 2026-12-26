@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 from builtin_views import ProjectDesktop, text_at
 from editor import clipboard, keys
-from flow import ROOT, at_rest, capture, click, wait, x
+from flow import ROOT, at_rest, capture, click, screen, wait, x
 
 # The rows below in the menu of an entry, counted from its end.
 EXTRACT, COMPRESS = 4, 3
@@ -25,8 +25,20 @@ def dialog():
     return text_at((280, 380, 700, 500))
 
 
+def question():
+    return screen().crop((230, 360, 680, 400)).tobytes()
+
+
 def closed():
     wait("dialog closed", lambda: not dialog())
+
+
+def refused():
+    """The dialog closes, and another one says why."""
+    before = question()
+    keys("Return")
+    wait("asked again", lambda: dialog() and question() != before)
+    at_rest()
 
 
 def selected(name):
@@ -45,8 +57,8 @@ def select(name):
     selected(name)
 
 
-def menu(row):
-    keys("shift+F10")
+def menu(row, key="Menu"):
+    keys(key)
     sleep(0.4)
     keys(*["Up"] * row)
 
@@ -106,9 +118,7 @@ class Archives(ProjectDesktop):
                 x("type", "--delay", 40, "wrong")
                 at_rest()
                 capture("archive-password")
-                keys("Return")
-                closed()
-                wait("asked again", dialog)
+                refused()
                 self.assertFalse(Path(name).with_suffix("").exists())
                 x("type", "--delay", 40, "right")
                 keys("Return")
@@ -169,7 +179,8 @@ class Archives(ProjectDesktop):
         expected = ["one.txt", "src/", "src/main.rs", "src/z.bin", "two.txt"]
         with self.project_window():
             keys("ctrl+a")
-            menu(2)  # Several entries have no Properties.
+            # Shift+F10. xdotool adds Alt if it gets the name of the key.
+            menu(2, "shift+76")  # Several entries have no Properties.
             keys("Return")
             wait("dialog", dialog)
             at_rest()
@@ -220,7 +231,7 @@ class Archives(ProjectDesktop):
         with self.project_window():
             select("foo.zip")
             keys("Return")
-            wait("listing", lambda: text_at((701, 180, 931, 240)))
+            wait("listing", lambda: text_at((640, 208, 931, 232)))
             at_rest()
             capture("archive-editor")
             click(690, 161)

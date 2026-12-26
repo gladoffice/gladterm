@@ -439,6 +439,12 @@ impl Form {
 
 impl Render for Form {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::button::in_reach(&*cx, || self.contents(cx))
+    }
+}
+
+impl Form {
+    fn contents(&self, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let formats = self.formats.iter().map(|&format| {
             let selected = format == self.format;

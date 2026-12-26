@@ -413,19 +413,19 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             y = file_row(0)
             x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
-            wait("last command visible", lambda: text_at((164, y + 609, 490, y + 637)))
+            wait("last command visible", lambda: text_at((164, y + 641, 490, y + 669)))
             before = screen()
             # Check both sides of the divider and the last shortcut in the popup.
             self.assertTrue(text_at((403, y + 12, 489, y + 32)))
-            self.assertTrue(text_at((404, y + 609, 489, y + 637)))
+            self.assertTrue(text_at((404, y + 641, 489, y + 669)))
             self.assertNotEqual(before.getpixel((320, y + 137)), classic.TOOLBAR)
-            box = (157, y + 5, 497, y + 635)
+            box = (157, y + 5, 497, y + 667)
             x("mousemove", 299, y + 210, "click", 5, "mousemove", 540, y)
             wait(
                 "no scrolling or scrollbar",
                 lambda: screen().crop(box) == before.crop(box),
             )
-            keys("End", "Up", "Up", "Return", "ctrl+c")
+            keys("End", "Up", "Up", "Up", "Return", "ctrl+c")
             wait(
                 "moved across divider to Move to",
                 lambda: clipboard() == str(Path.cwd()),

@@ -218,6 +218,7 @@ pub fn extract(
     }
     if kind != Kind::Tar
         && code == Some(2)
+        && !ended.cut
         && let Some(mut links) = ignored_links(&ended.errors, error_count(&mut report)?)
     {
         let mut start = Vec::new();
@@ -268,7 +269,9 @@ fn ignored_links(errors: &str, count: Option<usize>) -> Option<Ignored> {
             (true, text.strip_prefix("via another link was ignored : ")?)
         };
         let (name, target) = link.split_once(" : ")?;
-        (!target.contains(" : ")).then(|| (name.into(), inside.then(|| target.into())))
+        // The name can end with a colon.
+        let clear = !target.contains(" : ") && !target.starts_with(": ");
+        clear.then(|| (name.into(), inside.then(|| target.into())))
     });
     links.collect()
 }
@@ -426,6 +429,8 @@ impl Drop for Helpers {
 struct Ended {
     codes: Vec<Option<i32>>,
     errors: String,
+    /// Some errors are missing.
+    cut: bool,
 }
 
 const WRONG: &str = "Wrong password";
@@ -490,8 +495,11 @@ fn run(mut commands: Vec<Command>, input: &[u8], canceled: &AtomicBool) -> io::R
         }
         if codes.len() == helpers.0.len() {
             let _ = reader.join();
-            let errors = text();
-            return Ok(Ended { codes, errors });
+            return Ok(Ended {
+                codes,
+                errors: text(),
+                cut: errors.lock().unwrap().len() >= ERRORS,
+            });
         }
         // 7-Zip would go on with the other files.
         if !input.is_empty() && text().contains(WRONG) {
@@ -499,6 +507,7 @@ fn run(mut commands: Vec<Command>, input: &[u8], canceled: &AtomicBool) -> io::R
             return Ok(Ended {
                 codes,
                 errors: WRONG.into(),
+                cut: false,
             });
         }
         std::thread::sleep(Duration::from_millis(30));
@@ -612,6 +621,7 @@ mod tests {
         );
         for (text, count) in [
             (format!("{line}a : b : ../../x\n"), Some(1)),
+            (format!("{line}a : : ../../x\n"), Some(1)),
             (format!("{line}a\nb : ../../x\n"), Some(1)),
             // The target of the only link contains the second message.
             (format!("{line}a : ../../x\n{line}b : ../../x\n"), Some(1)),

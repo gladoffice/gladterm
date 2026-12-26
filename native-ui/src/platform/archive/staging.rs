@@ -82,29 +82,80 @@ fn remove_link(path: &Path, _info: &fs::Metadata) -> io::Result<()> {
     fs::remove_file(path)
 }
 
-/// Remove the empty files that 7-Zip left in place of these links, and make the
-/// links that have a target. `tidy` judges them like all others. False if a file
-/// is not there.
-pub fn replace_empty(root: &Path, links: &Ignored) -> io::Result<bool> {
-    let mut links: HashMap<_, _> = links
-        .iter()
-        .map(|(name, target)| (root.join(name), target))
-        .collect();
-    if !links.is_empty() {
-        walk(root, |path, info, _| {
-            if info.is_file()
-                && info.len() == 0
-                && let Some(target) = links.remove(path)
-            {
+/// Make these links in place of the empty files that 7-Zip left. Returns the
+/// names of the new links and of those that lead outside, or None if a file is
+/// not there.
+pub fn make_links(
+    root: &Path,
+    mut links: Ignored,
+) -> io::Result<Option<(Vec<PathBuf>, Vec<PathBuf>)>> {
+    let (mut made, mut outside, mut waiting) = (Vec::new(), Vec::new(), HashMap::new());
+    walk(root, |path, info, depth| {
+        let name = path.strip_prefix(root).unwrap();
+        if info.is_file()
+            && info.len() == 0
+            && let Some(target) = links.remove(name)
+        {
+            // Windows could look for others on the network.
+            if let Some(target) = target.filter(|target| stays_inside(target, depth)) {
+                waiting.insert(name.to_owned(), target);
+            } else {
                 fs::remove_file(path)?;
-                if let Some(target) = target {
-                    files::symlink(target, path)?;
-                }
+                outside.push(name.to_owned());
             }
-            Ok(true)
-        })?;
+        }
+        Ok(true)
+    })?;
+    if !links.is_empty() {
+        return Ok(None);
     }
-    Ok(links.is_empty())
+    let real = files::canonicalize(root)?;
+    while !waiting.is_empty() {
+        // Windows needs to know what a link leads to, so its target comes first.
+        let ready = |(name, target): &(&PathBuf, &PathBuf)| {
+            files::canonicalize(&root.join(name).parent().unwrap().join(target)).is_ok_and(|path| {
+                path.strip_prefix(&real)
+                    .is_ok_and(|name| !waiting.contains_key(name))
+            })
+        };
+        let mut next: Vec<_> = waiting
+            .iter()
+            .filter(ready)
+            .map(|(n, _)| n.clone())
+            .collect();
+        if next.is_empty() {
+            // The others lead to nothing or in a circle.
+            next.extend(waiting.keys().cloned());
+        }
+        for name in next {
+            let path = root.join(&name);
+            fs::remove_file(&path)?;
+            files::symlink(waiting.remove(&name).unwrap(), path)?;
+            made.push(name);
+        }
+    }
+    Ok(Some((made, outside)))
+}
+
+/// Remove those of these links that lead to nothing. 7-Zip hides that a target
+/// was absolute. Removing one can leave another without a target.
+pub fn remove_dangling(root: &Path, links: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
+    let mut removed = Vec::new();
+    for name in links {
+        let path = root.join(name);
+        if let Ok(target) = fs::read_link(&path)
+            && path
+                .parent()
+                .unwrap()
+                .join(target)
+                .symlink_metadata()
+                .is_err()
+        {
+            remove_link(&path, &path.symlink_metadata()?)?;
+            removed.push(name.clone());
+        }
+    }
+    Ok(removed)
 }
 
 /// What an archive contains but its folder does not.
@@ -260,7 +311,7 @@ mod tests {
         files::symlink("a", root.join("b")).unwrap();
         for name in ["full", "b/link", "../outside", "missing"] {
             let links = Ignored::from([(name.into(), Some("a".into()))]);
-            assert!(!replace_empty(&root, &links).unwrap(), "{name}");
+            assert!(make_links(&root, links).unwrap().is_none(), "{name}");
         }
         assert!(root.join("a/link").exists() && root.join("full").exists());
         assert!(dir.path().join("outside").exists());
@@ -268,10 +319,36 @@ mod tests {
         let links = Ignored::from([
             ("a/link".into(), None),
             ("a/made".into(), Some("../full".into())),
+            ("a/out".into(), Some("../../outside".into())),
+            // Circles end.
+            ("a/x".into(), Some("y".into())),
+            ("a/y".into(), Some("x".into())),
         ]);
-        assert!(replace_empty(&root, &links).unwrap());
+        for name in ["out", "x", "y"] {
+            fs::write(root.join("a").join(name), "").unwrap();
+        }
+        let (made, mut outside) = make_links(&root, links).unwrap().unwrap();
+        outside.sort();
+        assert_eq!(made.len(), 3);
+        assert_eq!(outside, ["a/link", "a/out"].map(PathBuf::from));
         assert!(!root.join("a/link").exists());
         assert_eq!(fs::read_to_string(root.join("a/made")).unwrap(), "text");
+    }
+
+    #[test]
+    fn links_come_after_their_targets() {
+        let dir = files::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("d")).unwrap();
+        fs::write(root.join("d/file"), "text").unwrap();
+        let names = ["a", "b", "c", "d"];
+        let links = names.windows(2).map(|pair| {
+            fs::write(root.join(pair[0]), "").unwrap();
+            (pair[0].into(), Some(pair[1].into()))
+        });
+        let (made, _) = make_links(root, links.collect()).unwrap().unwrap();
+        assert_eq!(made, ["c", "b", "a"].map(PathBuf::from));
+        assert_eq!(fs::read_to_string(root.join("a/file")).unwrap(), "text");
     }
 
     #[cfg(windows)]

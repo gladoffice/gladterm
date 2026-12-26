@@ -15,10 +15,11 @@ use crate::platform::{
 };
 use gladterm_control::commands;
 use std::{
+    collections::HashSet,
     ffi::{OsStr, OsString},
     fs,
     io::{self, ErrorKind, Read as _},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -341,15 +342,11 @@ fn extract(
             archive::extract(&real, &file, kind, &contents, password, canceled).map_err(cannot)?;
         let broken = |e: io::Error| cannot(e.into());
         staging::unlock(&contents).map_err(broken)?;
-        if !staging::replace_empty(&contents, &ignored).map_err(broken)? {
+        let Some((made, mut outside)) = staging::make_links(&contents, ignored).map_err(broken)?
+        else {
             let reason = "Dangerous link".to_owned();
             return Err(cannot(archive::Failure::Helper(reason)));
-        }
-        let mut outside: Vec<_> = ignored
-            .into_iter()
-            .filter_map(|(name, target)| target.is_none().then_some(name))
-            .collect();
-        outside.sort();
+        };
         let items = || {
             fs::read_dir(&contents)?
                 .map(|entry| {
@@ -362,27 +359,55 @@ fn extract(
         if items.is_empty() && outside.is_empty() {
             return Err(Failure::Message(tr("This archive is empty.").into()));
         }
-        if to.is_none() {
-            let name = stem(path.file_name().unwrap_or_default());
-            let own = items == [(name.clone(), true)];
-            let root = if own { contents.join(&name) } else { contents };
-            if own {
-                for path in &mut outside {
-                    *path = path.strip_prefix(&name).unwrap_or(path).to_owned();
-                }
-            }
-            let mut removed = staging::tidy(&root).map_err(broken)?;
-            removed.outside.extend(outside);
+        let name = stem(path.file_name().unwrap_or_default());
+        let own = to.is_none() && items == [(name.clone(), true)];
+        let root = if own {
+            contents.join(&name)
+        } else {
+            contents.clone()
+        };
+        let mut removed = staging::tidy(&root).map_err(broken)?;
+        loop {
             stop_if(canceled)?;
+            let dangling = staging::remove_dangling(&contents, &made).map_err(broken)?;
+            if dangling.is_empty() {
+                break;
+            }
+            outside.extend(dangling);
+        }
+        if own {
+            for path in &mut outside {
+                *path = path.strip_prefix(&name).unwrap_or(path).to_owned();
+            }
+        }
+        removed.outside.extend(outside);
+        removed.outside.sort();
+        if to.is_none() {
             let path = publish(&root, pinned, folder, &name, true, allowed)?;
             return Ok(Done {
                 paths: vec![path],
                 removed,
             });
         }
-        let mut removed = staging::tidy(&contents).map_err(broken)?;
-        removed.outside.extend(outside);
         items.retain(|(name, _)| !removed.all().any(|gone| gone == Path::new(name)));
+        // These get another name. A link to one would lead to the older entry.
+        let mut taken: HashSet<_> = items
+            .iter()
+            .map(|(name, _)| name.clone())
+            .filter(|name| pinned.join(name).symlink_metadata().is_ok())
+            .collect();
+        while let Some(at) = items.iter().position(|(name, _)| {
+            fs::read_link(contents.join(name)).is_ok_and(|target| {
+                let mut parts = target.components();
+                let first = parts.find(|part| *part != Component::CurDir);
+                first.is_some_and(|part| taken.contains(part.as_os_str()))
+            })
+        }) {
+            stop_if(canceled)?;
+            let (name, _) = items.remove(at);
+            removed.outside.push((&name).into());
+            taken.insert(name);
+        }
         items.sort();
         stop_if(canceled)?;
         let mut paths: Vec<PathBuf> = Vec::new();
@@ -608,11 +633,15 @@ mod tests {
             ("X.framework/Services", "Versions/Current/Services"),
         ];
         let library = [("lib.1", "lib.1.2"), ("lib", "lib.1")];
-        for (file, links) in [
-            ("lib.1.2", &library[..]),
-            ("X.framework/Versions/B/Services/x", &framework),
+        let files = [
+            ("X.framework/Versions/B/X", "x"),
+            ("X.framework/Versions/B/Services/x", "x"),
+        ];
+        for (members, links) in [
+            (&[("lib.1.2", "x")][..], &library[..]),
+            (&files, &framework),
         ] {
-            let (_dir, root, done) = unpack(&[(file, "x")], links);
+            let (_dir, root, done) = unpack(members, links);
             let Done { paths, removed } = done.unwrap();
             assert_eq!(removed, LeftOut::default());
             for (name, target) in links {
@@ -624,6 +653,14 @@ mod tests {
         }
         let (_dir, root, _done) = unpack(&[("lib.1.2", "x")], &library);
         assert_eq!(fs::read_to_string(root.join("foo/lib")).unwrap(), "x");
+        // 7-Zip hides that this one is absolute.
+        let links = [
+            ("etc/alternatives/vi", "../../usr/bin/vim"),
+            ("usr/bin/vi", "/etc/alternatives/vi"),
+        ];
+        let (_dir, root, done) = unpack(&[("usr/bin/vim", "x")], &links);
+        assert_eq!(done.unwrap().removed.outside, [PathBuf::from("usr/bin/vi")]);
+        assert_eq!(names(&root.join("foo/usr/bin")), ["vim"]);
         // More messages than a pipe holds.
         let many: Vec<_> = (0..1500)
             .map(|n| format!("{n}{}", "x".repeat(60)))
@@ -633,6 +670,61 @@ mod tests {
         let (_dir, root, done) = unpack(&[("lib.1.2", "x")], &links);
         assert_eq!(done.unwrap().removed, LeftOut::default());
         assert_eq!(names(&root.join("foo")).len(), 1502);
+    }
+
+    #[test]
+    fn a_link_never_leads_to_an_older_entry_of_the_same_name() {
+        let links = [("lib.1", "lib.1.2"), ("lib", "lib.1"), ("other", "ok")];
+        let (_dir, root, _done) = unpack(&[("lib.1.2", "new"), ("ok", "")], &links);
+        for old in ["lib.1.2", "lib.1"] {
+            let to = root.join(format!("with {old}"));
+            fs::create_dir(&to).unwrap();
+            fs::write(to.join(old), "old").unwrap();
+            let done = run(&Work::Extract {
+                archive: root.join("foo.zip"),
+                to: Some(to.clone()),
+                password: None,
+            });
+            let mut outside = done.unwrap().removed.outside;
+            outside.sort();
+            if old == "lib.1" {
+                assert_eq!(outside, [PathBuf::from("lib")]);
+                assert_eq!(names(&to), ["lib 2.1", "lib.1", "lib.1.2", "ok", "other"]);
+            } else {
+                assert_eq!(outside, ["lib", "lib.1"].map(PathBuf::from));
+                assert_eq!(names(&to).len(), 4);
+            }
+        }
+    }
+
+    #[test]
+    fn missing_messages_do_not_hide_behind_forged_ones() {
+        const LIMIT: usize = 1 << 20;
+        let line = "ERROR: Dangerous link path was ignored : ";
+        let long = format!("../../{}", "x".repeat(3000));
+        let count = 390;
+        let own: Vec<_> = (0..count).map(|n| format!("link{n:03}")).collect();
+        let empty: Vec<_> = (0..count).map(|n| format!("empty{n:03}")).collect();
+        // The first target pretends to be as many messages as the limit cuts.
+        let forged = |extra: usize| {
+            let lines = empty[..extra].iter();
+            let lines = lines.map(|name| format!("\n{line}{name} : ../../x"));
+            format!("../../x{}", lines.collect::<String>())
+        };
+        let length = |target: &str| line.len() + "link000 : \n".len() + target.len();
+        let extra = (0..count)
+            .find(|extra| {
+                let rest = LIMIT - length(&forged(*extra));
+                1 + extra + rest.div_ceil(length(&long)) == count
+            })
+            .unwrap();
+        let first = forged(extra);
+        let mut links: Vec<_> = own.iter().map(|name| (&**name, &*long)).collect();
+        links[0].1 = &first;
+        let members: Vec<_> = empty[..extra].iter().map(|name| (&**name, "")).collect();
+        let (_dir, root, done) = unpack(&members, &links);
+        assert!(matches!(done, Err(Failure::Message(_))));
+        assert_eq!(names(&root), ["foo.zip"]);
     }
 
     #[test]

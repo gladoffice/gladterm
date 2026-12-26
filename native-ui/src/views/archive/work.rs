@@ -93,6 +93,19 @@ pub(super) fn common_folder(paths: &[PathBuf]) -> Option<&Path> {
     folders.find(|folder| paths.iter().all(|path| path.starts_with(folder)))
 }
 
+/// A new archive is named after its only item, or after the folder of several.
+pub(crate) fn default_name(paths: &[PathBuf]) -> String {
+    let named = match paths {
+        [path] => Some(&**path),
+        _ => common_folder(paths),
+    };
+    // The top of a file system has no name.
+    let name = named
+        .and_then(Path::file_name)
+        .unwrap_or("archive".as_ref());
+    name.to_string_lossy().into_owned()
+}
+
 impl Work {
     /// The archive.
     pub fn title(&self) -> String {

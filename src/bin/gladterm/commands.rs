@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::{
     cell::OnceCell,
     fs::File,
-    io::{self, Seek, Write},
+    io::{self, BufRead, IsTerminal, Read, Seek, Write},
     path::{Path, PathBuf, absolute},
     thread,
     time::{Duration, Instant},
@@ -111,9 +111,12 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
             ),
             ..failure
         })
-        .and_then(|parsed| {
+        .and_then(|mut parsed| {
             if parsed.help {
                 return Ok(say(&spec.usage(&program()))?);
+            }
+            for secret in parsed.call.secrets() {
+                *secret = read_secret()?.into();
             }
             // Parts of a stream are JSON lines for programs and people alike.
             let (mut streamed, mut unread) = (false, false);
@@ -159,6 +162,23 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
             failure.into()
         }
     })
+}
+
+/// The first line of the standard input. A terminal would show it.
+fn read_secret() -> std::result::Result<String, Failure> {
+    let input = io::stdin().lock();
+    if input.is_terminal() {
+        return Err(Failure::usage(
+            "--password-stdin reads a file or a pipe, not the terminal.",
+        ));
+    }
+    let mut line = String::new();
+    input.take(4096).read_line(&mut line)?;
+    let secret = line.trim_end_matches(['\r', '\n']);
+    if secret.is_empty() {
+        return Err(Failure::usage("The standard input has no password."));
+    }
+    Ok(secret.to_owned())
 }
 
 /// The window for one command line or script. Look for it only when needed.

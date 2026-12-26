@@ -1,5 +1,5 @@
 //! `gladterm file`
-use super::{FilePath, Nothing, Reply, values::table};
+use super::{FilePath, Nothing, Reply, Secret, values::table};
 
 choices! {
     pub enum OnOff {
@@ -34,6 +34,16 @@ choices! {
         Fixed "fixed",
         Active "active",
         Session "session",
+    }
+}
+
+choices! {
+    pub enum ArchiveFormat {
+        Zip "zip",
+        SevenZip "7z",
+        TarGz "tar.gz",
+        TarXz "tar.xz",
+        TarZst "tar.zst",
     }
 }
 
@@ -336,6 +346,27 @@ impl Reply for Changes {
 }
 
 record! {
+    pub struct Made {
+        /// The new files and folders
+        pub paths: Vec<String>,
+        /// Links and devices from an archive that could reach files outside of the folder
+        pub left_out: Vec<String>,
+    }
+}
+
+impl Reply for Made {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        let made = self.paths.iter().map(|path| path.escape_debug().to_string());
+        let left_out = self.left_out.iter().map(|path| {
+            format!("Left out {}, which could reach other files.", path.escape_debug())
+        });
+        made.chain(left_out).collect::<Vec<_>>().join("\n")
+    }
+}
+
+record! {
     pub struct Property {
         /// Name of a column, as in `file columns`
         pub column: String,
@@ -546,6 +577,36 @@ commands! {
             /// Files and folders.
             paths: Vec<FilePath> = "PATH ...",
         }
+        /// Extract an archive. Never replaces another file: a taken name gets a number.
+        ///
+        /// Makes a folder with the name of the archive beside it, unless --to or --here
+        /// is given. Waits for the end and prints what it made. Ending the command cancels it.
+        Extract "extract" Input on Window -> Made, covers ["menu.files.Extract"] {
+            /// Put the contents into this folder.
+            to: Option<FilePath> = "--to FOLDER",
+            /// Put the contents beside the archive.
+            here: bool = "--here",
+            /// Read the password from the first line of the standard input.
+            password: Option<Secret> = "--password-stdin",
+            /// ZIP, 7z, RAR, tar or one compressed file.
+            archive: FilePath = "ARCHIVE",
+        }
+        /// Compress files and folders into a new archive. Never replaces another file.
+        ///
+        /// The archive goes beside the items, or into the folder that contains all of them.
+        /// Waits for the end and prints its path. Ending the command cancels it.
+        Compress "compress" Input on Window -> Made, covers ["menu.files.Compress"] {
+            /// Name without extension. By default that of the only item, or of the folder.
+            name: Option<String> = "--name NAME",
+            /// Format, zip by default. tar.zst needs the program zstd.
+            format: Option<ArchiveFormat> = "--format FORMAT",
+            /// Encrypt a zip or 7z archive with the first line of the standard input.
+            password: Option<Secret> = "--password-stdin",
+            /// Also encrypt the names in a 7z archive with a password.
+            hide_names: bool = "--hide-names",
+            /// Files and folders.
+            paths: Vec<FilePath> = "PATH ...",
+        }
         /// Move files and folders to the trash of the desktop, where they can be restored.
         ///
         /// Refused while one of the files has unsaved edits, and for a standard
@@ -603,6 +664,32 @@ mod tests {
             request("file open", &["a", "--line", "-1"]).unwrap_err(),
             Code::Usage
         );
+    }
+
+    #[test]
+    fn a_password_never_appears_in_a_command_line_or_question() {
+        let words = ["a.zip", "--password-stdin"].map(String::from);
+        let mut call = parse(find("file extract").unwrap(), &words).unwrap().call;
+        // The launcher has not read it yet.
+        assert_eq!(WindowRequest::new(&call).unwrap_err().code, Code::Usage);
+        for secret in call.secrets() {
+            *secret = "pass word".into();
+        }
+        let read = WindowRequest::new(&call).unwrap();
+        let WindowRequest::File(InWindow::Extract { password, .. }) = &read else {
+            panic!("{read:?}")
+        };
+        assert_eq!(password.as_ref().unwrap().0, "pass word");
+        for text in [call.line(), format!("{read:?}")] {
+            assert!(!text.contains("pass word"), "{text}");
+        }
+        assert!(call.line().contains("--password-stdin"));
+        assert_eq!(
+            request("file extract", &["a.zip", "--password-stdin=x"]).unwrap_err(),
+            Code::Usage
+        );
+        let mut call = parse(find("file extract").unwrap(), &words[..1]).unwrap().call;
+        assert_eq!(call.secrets().count(), 0);
     }
 
     #[test]

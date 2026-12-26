@@ -1,10 +1,12 @@
 """gladterm file in a real window."""
 
+import json
 import subprocess as sp
 from pathlib import Path
+from zipfile import ZipFile
 
 from builtin_views import text_at
-from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from editor import clipboard, keys
 from flow import click, wait, x
 
@@ -14,6 +16,66 @@ ROOT = HOME.resolve() / "work"
 def names(cli, *args):
     result = cli.json("file", "entries", *args)
     return [Path(entry["path"]).name for entry in result["entries"]]
+
+
+def archives(cli):
+    """Extract and compress without a dialog and without replacing anything."""
+    folder = ROOT / "archives"
+    (folder / "more").mkdir(parents=True)
+    (folder / "one.txt").write_text("one")
+    (folder / "more/two.txt").write_text("two")
+
+    def secret(line, *args):
+        """The exit code and the reply with this line as the password."""
+        done = sp.run(
+            [APP, "file", *map(str, args), "--password-stdin", "--json"],
+            check=False,
+            input=line,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert not line.strip() or line.strip() not in done.stdout + done.stderr
+        return done.returncode, json.loads(done.stdout or done.stderr)
+
+    items = folder / "one.txt", folder / "more"
+    made = cli.json("file", "compress", *items)
+    assert made == {"paths": [str(folder / "archives.zip")], "left_out": []}
+    with ZipFile(made["paths"][0]) as archive:
+        assert {"one.txt", "more/two.txt"} <= set(archive.namelist())
+    # A taken name gets a number.
+    assert cli.text("file", "compress", *items) == f"{folder / 'archives 2.zip'}\n"
+    archive = folder / "archives.zip"
+    for expected in ("archives", "archives 2"):
+        made = cli.json("file", "extract", archive)
+        assert made["paths"] == [str(folder / expected)]
+        assert (folder / expected / "more/two.txt").read_text() == "two"
+    made = cli.json("file", "extract", archive, "--here")
+    assert sorted(made["paths"]) == [str(folder / "more 2"), str(folder / "one 2.txt")]
+    cli.json("file", "extract", archive, "--to", ROOT / "docs")
+    assert (ROOT / "docs/one.txt").read_text() == "one"
+    cli.fails(USAGE, "file", "extract", archive, "--here", "--to", ROOT)
+    cli.fails(MISSING, "file", "extract", folder / "nothing.zip")
+    cli.fails(FAILED, "file", "extract", folder / "one.txt")
+
+    # A password comes only from the standard input.
+    options = "--name", "locked", "--format", "7z", "--hide-names"
+    code, reply = secret("pass wörd\n", "compress", folder / "one.txt", *options)
+    locked = folder / "locked.7z"
+    assert code == 0 and reply["paths"] == [str(locked)], reply
+    assert "password" in cli.fails(FAILED, "file", "extract", locked)
+    assert secret("not this one\n", "extract", locked)[0] == FAILED
+    assert secret("\n", "extract", locked)[0] == USAGE
+    assert not (folder / "locked").exists()
+    code, reply = secret("pass wörd\n", "extract", locked)
+    assert code == 0 and (folder / "locked/one.txt").read_text() == "one", reply
+    tar = "--format", "tar.gz"
+    assert secret("x-secret-x\n", "compress", folder / "one.txt", *tar)[0] == USAGE
+    cli.fails(USAGE, "file", "compress", folder / "one.txt", "--hide-names")
+    cli.fails(USAGE, "file", "compress", folder / "one.txt", "--name", "a/b")
+    assert not [p.name for p in folder.iterdir() if p.name.startswith(".")]
+    # Files has shown each result. Leave a short list for what follows.
+    cli.json("file", "collapse")
 
 
 def exercise(cli):
@@ -121,6 +183,7 @@ def exercise(cli):
     (copied,) = cli.json("file", "duplicate", *twice)["changes"]
     assert Path(copied["to"]).read_text() == (ROOT / "b.txt").read_text()
     cli.fails(USAGE, "file", "move", ROOT / "b.txt")
+    archives(cli)
 
     # Standard folders need an option. Without it nothing happens.
     config = HOME / ".config"
@@ -177,8 +240,23 @@ def exercise(cli):
     assert code == DENIED and (ROOT / "b.txt").exists()
     code, _, _ = agent.run("file", "trash", ROOT / "b.txt")
     assert code == DENIED and (ROOT / "b.txt").exists()
+    archive = ROOT / "archives/archives.zip"
+    code, _, _ = agent.run("file", "extract", archive, "--to", ROOT / "src")
+    assert code == DENIED and not (ROOT / "src/one.txt").exists()
+    code, _, _ = agent.run("file", "compress", ROOT / "b.txt")
+    assert code == DENIED and not (ROOT / "b.zip").exists()
     code, out, err = agent.run("file", "views", "--json")
     assert code == 0, (out, err)
+    # Even with it, no archive reaches the settings with the permissions.
+    rules(input="allow")
+    profile = config / "gladterm"
+    archive.rename(config / "gladterm.zip")
+    before = sorted(config.iterdir()), sorted(profile.iterdir())
+    code, out, err = agent.run("file", "extract", config / "gladterm.zip")
+    assert code == DENIED, (out, err)
+    assert (sorted(config.iterdir()), sorted(profile.iterdir())) == before
+    code, out, err = agent.run("file", "extract", config / "gladterm.zip", "--to", ROOT)
+    assert code == 0 and (ROOT / "one.txt").is_file(), (out, err)
 
 
 if __name__ == "__main__":

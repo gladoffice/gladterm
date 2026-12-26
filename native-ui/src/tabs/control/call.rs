@@ -529,9 +529,19 @@ impl Tabs {
         Ok((self.command_service()?, query))
     }
 
-    fn prepare(&self, call: Call, window: u64, pid: u32, cx: &App) -> Result<Prepared, Failure> {
+    fn prepare(
+        &self,
+        mut call: Call,
+        window: u64,
+        pid: u32,
+        cx: &App,
+    ) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
         let request = WindowRequest::new(&call)?;
+        // Only the handler needs them. The service and its question do not.
+        for secret in call.secrets() {
+            *secret = true.into();
+        }
         let caller = call
             .caller
             .as_deref()

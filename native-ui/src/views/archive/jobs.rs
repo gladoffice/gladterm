@@ -4,7 +4,7 @@ use super::{
         Entry, Kind, UiColors, Views, button, display_path, filename, files_views, msg, note,
         project::menu::pick, tr, transfer,
     },
-    work::{Done, Failure, Work, common_folder, stem},
+    work::{Done, Failure, Work, common_folder, default_name, stem},
 };
 use crate::{
     chat_view::Draft,
@@ -19,7 +19,10 @@ use gpui::{
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
 };
 
 /// Where the contents of an archive go.
@@ -67,21 +70,22 @@ impl Job {
 
 impl Views {
     /// Work in a thread of its own, because it can take long. A command also
-    /// says where it may write.
+    /// says where it may write, and can cancel the work with the result.
     pub(crate) fn start_work(
         &mut self,
         work: Work,
         allowed: impl Fn(&Path) -> Result<(), commands::Failure> + Send + 'static,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, Result<Done, Failure>, &mut Context<Self>) + 'static,
-    ) {
+    ) -> Arc<AtomicBool> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         self.say(None, false);
         let title = work.title();
         let extracts = matches!(work, Work::Extract { .. });
         let cancel = CancelOnDrop::default();
-        let canceled = cancel.flag();
+        let flag = cancel.flag();
+        let canceled = flag.clone();
         let (tx, rx) = async_channel::bounded(1);
         std::thread::spawn(move || {
             let _ = tx.send_blocking(work.run(&canceled, &allowed));
@@ -105,6 +109,7 @@ impl Views {
             _task: task,
         });
         cx.notify();
+        flag
     }
 
     /// Editor has a line for errors, and shows the rest on the archive.
@@ -267,10 +272,7 @@ impl Views {
         let Some(folder) = common_folder(&paths) else {
             return;
         };
-        let named = if let [path] = &*paths { path } else { folder };
-        // The top of a file system has no name.
-        let name = named.file_name().unwrap_or("archive".as_ref());
-        let name = name.to_string_lossy().into_owned();
+        let name = default_name(&paths);
         let detail = msg(
             "Put {} into a new archive in {}.",
             &[&transfer::names(&entries), &display_path(folder)],

@@ -5,18 +5,18 @@ use crate::{
     tabs::{Tabs, docks::Item},
     views::{
         Follow, Kind, Open, OpenFile, Views,
-        control::{self, FileChange, Guard, LookChange, Place, failed, settle},
+        control::{self, FileChange, Guard, LookChange, Place, Work, failed, settle},
         instances,
     },
 };
 use anyhow::{Result, ensure};
 use gladterm_control::commands::{
     Failure, FilePath, Nothing,
-    file::{Columns, FilesFollow, FilesView, FilesViews, InWindow, Opened},
+    file::{ArchiveFormat, Columns, FilesFollow, FilesView, FilesViews, InWindow, Opened},
 };
 use gpui::{AsyncWindowContext, Context, Entity, Task, WeakEntity, Window, prelude::*};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Entries that one call prints at most.
 const MOST: usize = 5000;
@@ -286,15 +286,7 @@ impl Tabs {
                 })
                 .await?;
             let done = tabs.update_in(cx, |tabs, w, cx| {
-                let mut views = tabs.views_of(Kind::Files);
-                // A shown view offers Undo after a move.
-                views.sort_by_key(|item| !tabs.tool_visible(item));
-                let free = views.iter().find_map(|item| {
-                    let pane = &tabs.docks.panes.get(item)?.view;
-                    (!pane.read(cx).busy()).then(|| pane.clone())
-                });
-                let pane = free.unwrap_or_else(|| tabs.worker_view(w, cx));
-                pane.update(cx, |v, cx| {
+                tabs.idle_files(w, cx).update(cx, |v, cx| {
                     cx.notify();
                     v.start_change(planned, cx)
                 })
@@ -306,6 +298,56 @@ impl Tabs {
                     "The window closed. Check the files.",
                 )
             })?)
+        });
+        Answer::later(task, cx)
+    }
+
+    /// Files that can take on a change, or a view that nobody sees.
+    fn idle_files(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Entity<Views> {
+        let mut views = self.views_of(Kind::Files);
+        // A shown view offers Undo after a move.
+        views.sort_by_key(|item| !self.tool_visible(item));
+        let free = views.iter().find_map(|item| {
+            let pane = &self.docks.panes.get(item)?.view;
+            (!pane.read(cx).busy()).then(|| pane.clone())
+        });
+        free.unwrap_or_else(|| self.worker_view(w, cx))
+    }
+
+    /// Extract or compress. `plan` checks the sources in the background, and
+    /// the work asks before it puts something at a path.
+    fn archive(
+        &mut self,
+        plan: impl FnOnce(&Guard) -> Result<Work, Failure> + Send + 'static,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let guard = self.guard(order, cx)?;
+        let task = cx.spawn_in(w, async move |tabs, cx| {
+            let guard = guard.await?;
+            let (work, guard) = cx
+                .background_spawn(async move { plan(&guard).map(|work| (work, guard)) })
+                .await?;
+            let (tx, rx) = async_channel::bounded(1);
+            let flag = tabs.update_in(cx, |tabs, w, cx| {
+                tabs.idle_files(w, cx).update(cx, |v, cx| {
+                    let allowed = move |path: &Path| guard.check_whole(path);
+                    v.start_work(work, allowed, cx, move |_, result, _| {
+                        let _ = tx.try_send(result);
+                    })
+                })
+            })?;
+            // The end of the caller also stops the work.
+            let _cancel = platform::process::CancelOnDrop::from(flag);
+            match rx.recv().await {
+                Ok(result) => Ok(control::made(result)?),
+                Err(_) => Err(Failure::new(
+                    gladterm_control::commands::Code::Unknown,
+                    "The window closed. Check the files.",
+                )
+                .into()),
+            }
         });
         Answer::later(task, cx)
     }
@@ -615,6 +657,38 @@ impl Tabs {
                 standard_folders,
                 paths,
             } => self.change_on_disk(paths, FileChange::Trash, standard_folders, order, w, cx),
+            InWindow::Extract {
+                to,
+                here,
+                password,
+                archive,
+            } => {
+                ensure!(
+                    !here || to.is_none(),
+                    Failure::usage("Choose one of --to and --here.")
+                );
+                let to = to.map(local);
+                let password = password.map(|secret| secret.0);
+                let plan = move |guard: &Guard| {
+                    control::plan_extract(&local(archive), to.as_deref(), here, password, guard)
+                };
+                self.archive(plan, order, w, cx)
+            }
+            InWindow::Compress {
+                name,
+                format,
+                password,
+                hide_names,
+                paths,
+            } => {
+                let paths: Vec<PathBuf> = paths.into_iter().map(local).collect();
+                let password = password.map(|secret| secret.0);
+                let format = format.unwrap_or(ArchiveFormat::Zip);
+                let plan = move |guard: &Guard| {
+                    control::plan_compress(&paths, name, format, password, hide_names, guard)
+                };
+                self.archive(plan, order, w, cx)
+            }
         }
     }
 }

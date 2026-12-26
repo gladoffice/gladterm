@@ -10,6 +10,9 @@ pub enum Kind {
     Text,
     /// Relative to the caller's directory. The launcher makes it absolute.
     Path,
+    /// `--name-stdin`. The launcher reads it, because other programs see its
+    /// command line.
+    Secret,
     Choice(&'static [&'static str]),
 }
 
@@ -37,6 +40,7 @@ kinds! {
     Number: f32, f64;
     Text: String;
     Path: FilePath;
+    Secret: Secret;
 }
 
 impl Value for bool {
@@ -62,6 +66,17 @@ impl Value for Direction {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct FilePath(pub String);
+
+/// Text that never appears in a question, a message or a log.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret")
+    }
+}
 
 /// The result of a command: JSON fields and a text for people.
 pub trait Reply: Serialize + DeserializeOwned {

@@ -222,7 +222,7 @@ Nothing is ever overwritten. If a name is taken, the new entry gets a number, as
 
 GladTerm treats every archive as untrusted. An entry cannot leave the folder it is extracted to. Symbolic links that lead out of it, hard links to other files and devices are left out with a message, and programs lose their setuid and setgid bits. A tar archive with devices or with `..` in its names is refused as a whole. An archive can still unpack to far more data than its own size, so check the free space before you extract one from an unknown source. On Windows, links in an archive need the right to create symbolic links, for example from Developer Mode.
 
-GladTerm gives passwords to 7-Zip through a pipe, never on a command line where other programs could read them.
+GladTerm gives passwords to 7-Zip through a pipe, never on a command line where other programs could read them. Scripts can use [`gladterm file extract` and `gladterm file compress`](../cli.md#files-editor-and-git).
 
 The packages of GladTerm include the official 7-Zip. The formats based on tar use the `tar` of your system. On Linux it needs `gzip`, `bzip2`, `xz` or `zstd` for the matching format.
 

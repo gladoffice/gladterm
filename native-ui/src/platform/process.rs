@@ -159,6 +159,12 @@ thread_local! {
 #[derive(Default)]
 pub struct CancelOnDrop(Arc<AtomicBool>);
 
+impl From<Arc<AtomicBool>> for CancelOnDrop {
+    fn from(flag: Arc<AtomicBool>) -> Self {
+        Self(flag)
+    }
+}
+
 impl CancelOnDrop {
     pub fn flag(&self) -> Arc<AtomicBool> {
         self.0.clone()

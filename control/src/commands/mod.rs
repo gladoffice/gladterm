@@ -13,7 +13,7 @@ mod values;
 pub use complete::complete;
 pub use help::{group_help, overview, reference};
 pub use parse::{Parsed, parse};
-pub use values::{FilePath, Kind, Nothing, Reply, Shape, Value};
+pub use values::{FilePath, Kind, Nothing, Reply, Secret, Shape, Value};
 
 use crate::permission::Level;
 use serde::{Deserialize, Serialize};
@@ -222,6 +222,17 @@ impl Call {
         })
     }
 
+    /// The secrets that the command line asks for or that arrived.
+    pub fn secrets(&mut self) -> impl Iterator<Item = &mut Json> {
+        let args = find(&self.command).map_or(&[][..], |spec| spec.args);
+        self.args.iter_mut().filter_map(|(key, value)| {
+            let secret = args
+                .iter()
+                .any(|arg| arg.key == key && arg.kind == Kind::Secret);
+            (secret && !value.is_null()).then_some(value)
+        })
+    }
+
     /// The command line for a person who decides about it. Control characters
     /// are visible, so that no text can hide.
     pub fn line(&self) -> String {
@@ -270,6 +281,7 @@ impl Call {
             match self.args.get(arg.key) {
                 None | Some(Json::Null | Json::Bool(false)) => {}
                 Some(Json::Bool(true)) => words.push(option.to_owned()),
+                Some(_) if arg.kind == Kind::Secret => words.push(option.to_owned()),
                 Some(Json::Array(list)) => {
                     if option == "--" && !list.is_empty() {
                         push(&Json::from("--"));
@@ -562,9 +574,9 @@ mod tests {
                 assert!(!arg.help.trim().is_empty(), "{name} {}", arg.key);
                 let word = arg.syntax.split(' ').next().unwrap();
                 assert!(syntax.insert(word), "{name}: {word} exists twice");
-                // A flag has no value and anything else has one.
+                // A flag and a secret have no value and anything else has one.
                 assert_eq!(
-                    arg.shape == Shape::Flag,
+                    arg.shape == Shape::Flag || arg.kind == Kind::Secret,
                     word.len() > 2 && word.starts_with("--") && word == arg.syntax,
                     "{name} {}",
                     arg.syntax

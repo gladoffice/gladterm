@@ -1,23 +1,27 @@
 //! What commands need from a Files view. They use the same calls as its
 //! toolbar and menus, and never move the focus.
 use super::{
-    Entry, Follow, Kind, Look, Mode, Views,
+    Entry, Follow, Kind, Look, Mode, Views, archive,
     look::Column,
     multi, properties,
     transfer::{Change, Report, Transfer},
 };
 pub(crate) use super::{
+    archive::Work,
     edit::{Matches, Query},
     git::GitTarget,
 };
-use crate::{platform::files, plugin_paths};
+use crate::{
+    platform::{archive::Format, files},
+    plugin_paths,
+};
 use anyhow::{Result, ensure};
 use futures_lite::future;
 use gladterm_control::commands::{
     Code, Failure,
     file::{
-        Changed, Changes, ColumnInfo, ColumnWidth, Entries, EntryInfo, FilesView, Order,
-        Properties, Property, Step, ViewMode,
+        ArchiveFormat, Changed, Changes, ColumnInfo, ColumnWidth, Entries, EntryInfo, FilesView,
+        Made, Order, Properties, Property, Step, ViewMode,
     },
 };
 use gladterm_control::permission;
@@ -41,7 +45,11 @@ pub(crate) struct Place {
 const PATIENCE: Duration = Duration::from_secs(10);
 
 pub(crate) fn failed(message: impl Into<String>) -> anyhow::Error {
-    Failure::new(Code::Failed, message).into()
+    failure(message).into()
+}
+
+fn failure(message: impl Into<String>) -> Failure {
+    Failure::new(Code::Failed, message)
 }
 
 /// Wait until a view is ready. Nothing runs while it does not change.
@@ -333,7 +341,7 @@ impl Guard {
     }
 
     /// Put something else at this path, or take it away with all it contains.
-    fn check_whole(&self, path: &Path) -> Result<(), Failure> {
+    pub(crate) fn check_whole(&self, path: &Path) -> Result<(), Failure> {
         self.check(path)?;
         let Some(config) = &self.0 else { return Ok(()) };
         let holds = config.ancestors().any(|folder| {
@@ -386,6 +394,101 @@ impl Planned {
 pub(crate) struct Planned {
     entries: Vec<Entry>,
     change: Change,
+}
+
+/// The same limits as for a copy. The work checks every destination.
+pub(crate) fn plan_extract(
+    path: &Path,
+    to: Option<&Path>,
+    here: bool,
+    password: Option<String>,
+    guard: &Guard,
+) -> Result<Work, Failure> {
+    let archive = listed(path)?;
+    guard.check(&archive)?;
+    if !existing(path)?.is_file() {
+        return Err(Failure::usage(format!("{} is not a file.", path.display())));
+    }
+    let to = match to {
+        Some(folder) => Some(existing_folder(folder)?),
+        None if here => archive.parent().map(Path::to_owned),
+        None => None,
+    };
+    Ok(Work::Extract {
+        archive,
+        to,
+        password,
+    })
+}
+
+pub(crate) fn plan_compress(
+    paths: &[PathBuf],
+    name: Option<String>,
+    format: ArchiveFormat,
+    password: Option<String>,
+    hide_names: bool,
+    guard: &Guard,
+) -> Result<Work, Failure> {
+    let format = match format {
+        ArchiveFormat::Zip => Format::Zip,
+        ArchiveFormat::SevenZip => Format::SevenZip,
+        ArchiveFormat::TarGz => Format::TarGz,
+        ArchiveFormat::TarXz => Format::TarXz,
+        ArchiveFormat::TarZst => Format::TarZst,
+    };
+    if password.is_some() && !format.encrypts() {
+        return Err(Failure::usage("Only zip and 7z archives have a password."));
+    }
+    if hide_names && (format != Format::SevenZip || password.is_none()) {
+        return Err(Failure::usage(
+            "--hide-names needs --format 7z and --password-stdin.",
+        ));
+    }
+    if !Format::available().contains(&format) {
+        return Err(failure("Install zstd to make a tar.zst archive."));
+    }
+    let mut paths = paths
+        .iter()
+        .map(|path| listed(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    if paths.is_empty() {
+        return Err(Failure::usage("Name a file or folder."));
+    }
+    // A folder comes right before its contents, so that nothing is added twice.
+    paths.sort();
+    paths.dedup_by(|path, folder| path.starts_with(folder));
+    for path in &paths {
+        if path.file_name().is_none() {
+            return Err(Failure::usage("Choose something inside the root folder."));
+        }
+        path.symlink_metadata().map_err(|e| unavailable(path, &e))?;
+        guard.check(path)?;
+    }
+    let work = Work::Compress {
+        name: name.unwrap_or_else(|| archive::default_name(&paths)),
+        paths,
+        format,
+        password,
+        hide_names,
+    };
+    work.check().map_err(Failure::usage)?;
+    Ok(work)
+}
+
+pub(crate) fn made(result: Result<archive::Done, archive::Failure>) -> Result<Made, Failure> {
+    let done = result.map_err(|error| match error {
+        archive::Failure::Refused(error) => error,
+        archive::Failure::Password { wrong: true } => failure("Wrong password."),
+        archive::Failure::Password { wrong: false } => {
+            failure("This archive needs a password. Pass it with --password-stdin.")
+        }
+        other => failure(other.text().unwrap_or("Canceled in the window.".into())),
+    })?;
+    let texts = |paths: &[PathBuf]| paths.iter().map(|path| text(path)).collect();
+    Ok(Made {
+        paths: texts(&done.paths),
+        left_out: texts(&done.removed),
+    })
 }
 
 /// `standard` allows folders that programs look for by path.
@@ -885,6 +988,73 @@ mod tests {
         // A person can do all of this.
         let planned = plan(&[root.join("real")], FileChange::Trash, true);
         assert!(planned.ok().unwrap().check(&Guard(None)).is_ok());
+    }
+
+    #[test]
+    fn an_agent_cannot_put_an_archive_into_its_settings() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir_all(root.join("config/gladterm")).unwrap();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        files::symlink(root.join("config"), root.join("work/link")).unwrap();
+        let settings = root.join("config/gladterm/settings.json");
+        std::fs::write(&settings, "{}").unwrap();
+        std::fs::create_dir_all(root.join("new/gladterm")).unwrap();
+        std::fs::write(root.join("new/gladterm/init.lua"), "").unwrap();
+        std::fs::write(root.join("new/init.lua"), "").unwrap();
+        let pack = |path: &str, member: &str| {
+            let status = std::process::Command::new(crate::platform::archive::tar_program())
+                .current_dir(root.join("new"))
+                .arg("-cf")
+                .arg(root.join(path))
+                .arg(member)
+                .status();
+            assert!(status.unwrap().success());
+        };
+        pack("config/gladterm.tar", "init.lua");
+        pack("work/other.tar", "gladterm/init.lua");
+        pack("config/gladterm/own.tar", "init.lua");
+        let guard = Guard(Some(root.join("config/gladterm")));
+        let names = |folder: &str| {
+            let entries = std::fs::read_dir(root.join(folder)).unwrap();
+            let mut names: Vec<_> = entries.map(|e| e.unwrap().file_name()).collect();
+            names.sort();
+            names
+        };
+        let folders = ["config", "config/gladterm", "work"];
+        let before = folders.map(names);
+        let extract = |path: &str, to: Option<&str>, here| {
+            let to = to.map(|to| root.join(to));
+            let work = plan_extract(&root.join(path), to.as_deref(), here, None, &guard)?;
+            let result = work.run(&Default::default(), &|path| guard.check_whole(path));
+            made(result)
+        };
+        for (path, to, here) in [
+            ("config/gladterm.tar", None, false),
+            ("work/other.tar", Some("config"), false),
+            ("work/other.tar", Some("work/link"), false),
+            ("work/other.tar", Some("config/gladterm"), false),
+            ("work/other.tar", Some("work/link/gladterm"), false),
+            ("config/gladterm/own.tar", Some("work"), false),
+            ("config/gladterm/own.tar", None, true),
+        ] {
+            let error = extract(path, to, here).unwrap_err();
+            assert_eq!(error.code, Code::Denied, "{path} {to:?}: {error}");
+        }
+        let compress = |path: &str| {
+            let paths = [root.join(path)];
+            plan_compress(&paths, None, ArchiveFormat::Zip, None, false, &guard)
+        };
+        assert_eq!(
+            compress("config/gladterm/settings.json")
+                .err()
+                .unwrap()
+                .code,
+            Code::Denied
+        );
+        assert_eq!(folders.map(names), before);
+        let done = extract("work/other.tar", None, false).unwrap();
+        assert_eq!(done.paths, [text(&root.join("work/other"))]);
     }
 
     #[test]

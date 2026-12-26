@@ -3,6 +3,7 @@ mod jobs;
 mod work;
 
 pub(super) use jobs::{Extract, Job, named_like_one};
+pub(crate) use work::{Done, Failure, Work, default_name};
 
 use crate::{
     i18n::tr,

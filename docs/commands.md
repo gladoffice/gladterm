@@ -2923,6 +2923,65 @@ Permission: input
 | `changes` | One entry per finished item: path, to |
 | `warning` | A file that changed during its copy |
 
+#### file extract
+
+```text
+Usage: gladterm file extract [--to FOLDER] [--here] [--password-stdin] ARCHIVE [OPTIONS]
+Extract an archive. Never replaces another file: a taken name gets a number.
+
+Makes a folder with the name of the archive beside it, unless --to or --here
+is given. Waits for the end and prints what it made. Ending the command cancels it.
+
+Arguments
+  --to FOLDER              Put the contents into this folder.
+  --here                   Put the contents beside the archive.
+  --password-stdin         Read the password from the first line of the standard input.
+  ARCHIVE                  ZIP, 7z, RAR, tar or one compressed file.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: paths, left_out
+
+Permission: input
+```
+
+| JSON field | Meaning |
+|---|---|
+| `paths` | The new files and folders |
+| `left_out` | Links and devices from an archive that could reach files outside of the folder |
+
+#### file compress
+
+```text
+Usage: gladterm file compress [--name NAME] [--format FORMAT] [--password-stdin] [--hide-names] [PATH ...] [OPTIONS]
+Compress files and folders into a new archive. Never replaces another file.
+
+The archive goes beside the items, or into the folder that contains all of them.
+Waits for the end and prints its path. Ending the command cancels it.
+
+Arguments
+  --name NAME              Name without extension. By default that of the only item, or of the folder.
+  --format FORMAT          Format, zip by default. tar.zst needs the program zstd. One of zip, 7z, tar.gz, tar.xz, tar.zst.
+  --password-stdin         Encrypt a zip or 7z archive with the first line of the standard input.
+  --hide-names             Also encrypt the names in a 7z archive with a password.
+  PATH ...                 Files and folders.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: paths, left_out
+
+Permission: input
+```
+
+| JSON field | Meaning |
+|---|---|
+| `paths` | The new files and folders |
+| `left_out` | Links and devices from an archive that could reach files outside of the folder |
+
 #### file trash
 
 ```text

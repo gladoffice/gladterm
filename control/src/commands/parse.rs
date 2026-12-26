@@ -18,7 +18,8 @@ fn number<T: std::str::FromStr>(option: &str, text: &str) -> Result<T, Failure> 
 
 fn value(arg: &Arg, text: &str) -> Result<Json, Failure> {
     Ok(match arg.kind {
-        Kind::Flag => Json::Bool(true),
+        // The launcher reads a secret later.
+        Kind::Flag | Kind::Secret => Json::Bool(true),
         Kind::Integer => number::<i64>(arg.syntax, text)?.into(),
         Kind::Number => number::<f64>(arg.syntax, text)?.into(),
         Kind::Text => text.into(),
@@ -139,7 +140,7 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
             .iter()
             .find(|arg| arg.syntax.split(' ').next() == Some(name))
         {
-            let item = if arg.shape == Shape::Flag {
+            let item = if arg.shape == Shape::Flag || arg.kind == Kind::Secret {
                 flag()?.into()
             } else {
                 value(arg, text()?)?

@@ -16,7 +16,8 @@ const ROWS: usize = 4096;
 const WIDTH: usize = 1024;
 
 const NO_TAR: &str = "Install GNU tar to open tar archives.";
-const NO_SEVEN_ZIP: &str = "Install 7-Zip (7z or 7zz) to open archives.";
+const NO_SEVEN_ZIP: &str =
+    "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.";
 
 pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
     let failed = || {
@@ -136,7 +137,14 @@ mod tests {
             assert!(Kind::supports(mime));
             let mut rows = list(&File::open(&path).unwrap(), mime).unwrap();
             rows.sort();
-            let shown = name.replace('\u{202e}', archive::INVISIBLE);
+            // The tar of macOS escapes a part of the character itself.
+            let by_tar = !zip && Kind::Tar.needs_tar();
+            let mark = if by_tar && cfg!(target_os = "macos") {
+                "�\\200�"
+            } else {
+                "�"
+            };
+            let shown = name.replace('\u{202e}', mark);
             assert_eq!(
                 rows,
                 [

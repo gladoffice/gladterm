@@ -578,7 +578,7 @@
   "Hide password": "隱藏密碼",
   "Icon view": "圖示檢視",
   "Inode": "Inode",
-  "Install 7-Zip (7z or 7zz) to open archives.": "請安裝7-Zip（7z或7zz）以開啟壓縮包。",
+  "The 7-Zip of GladTerm is missing. Install GladTerm again to open archives.": "GladTerm自帶的7-Zip不見了。請重新安裝GladTerm以開啟壓縮包。",
   "Install GNU tar to open tar archives.": "請安裝GNU tar以開啟tar壓縮包。",
   "Landscape": "橫向",
   "Left out {}. Such links and devices can reach files outside of the folder.": "已略過{}。這類連結和裝置可能訪問資料夾之外的檔案。",

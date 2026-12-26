@@ -213,8 +213,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: native-ui
         run: |
-          # The programs find 7-Zip beside themselves.
-          python3 ../scripts/fetch_7zip.py target/release/deps
+          python3 ../scripts/fetch_7zip.py
           cargo test --release --locked --no-fail-fast
       - name: Use a real window
         if: ${{ !cancelled() }}

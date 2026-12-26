@@ -195,6 +195,5 @@ jobs:
         # The job limit would lose the log. The tests take four minutes.
         timeout-minutes: 20
         run: |
-          # The programs find 7-Zip beside themselves.
-          python scripts/fetch_7zip.py native-ui/target/debug/deps
+          python scripts/fetch_7zip.py
           cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast

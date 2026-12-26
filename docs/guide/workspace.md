@@ -224,7 +224,7 @@ GladTerm treats every archive as untrusted. An entry cannot leave the folder it 
 
 GladTerm gives passwords to 7-Zip through a pipe, never on a command line where other programs could read them. Scripts can use [`gladterm file extract` and `gladterm file compress`](../cli.md#files-editor-and-git).
 
-The packages of GladTerm include the official 7-Zip. On Windows it also reads the formats based on tar. Linux and macOS use the `tar` of the system for them. On Linux it needs `gzip`, `bzip2`, `xz` or `zstd` for the matching format.
+The packages of GladTerm include the official 7-Zip, and GladTerm uses no other one. On Windows it also reads the formats based on tar. Linux and macOS use the `tar` of the system for them. On Linux it needs `gzip`, `bzip2`, `xz` or `zstd` for the matching format.
 
 #### Copy a file tree
 

@@ -26,28 +26,33 @@ const ERRORS: usize = 1 << 20;
 /// The tar of the system, not that of Homebrew or Git.
 const TAR: &str = if BSD { "/usr/bin/tar" } else { "tar" };
 
-/// The program beside this one, or that of the system.
+/// A program of the system.
 fn find(name: &str) -> Option<PathBuf> {
     let name = format!("{name}{}", env::consts::EXE_SUFFIX);
-    let beside = env::current_exe().ok().map(|own| own.with_file_name(&name));
     let fixed = preview::ENVIRONMENT.iter().find(|(key, _)| *key == "PATH");
     let folders = fixed
         .map(|(_, folders)| (*folders).into())
         .or_else(|| env::var_os("PATH"))
         .unwrap_or_default();
-    beside
-        .into_iter()
-        .chain(
-            env::split_paths(&folders)
-                .filter(|folder| folder.is_absolute())
-                .map(|folder| folder.join(&name)),
-        )
+    env::split_paths(&folders)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(&name))
         .find(|path| path.is_file())
 }
 
-/// A checkout can use the 7-Zip of the system.
+/// The 7-Zip that comes with this program. That of the system can be older and
+/// lack the options that make hostile archives safe.
 fn seven_zip() -> Option<PathBuf> {
-    find("7zz").or_else(|| find("7z"))
+    let own = if cfg!(test) {
+        // Cargo decides where the program of the tests goes.
+        concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/own").into()
+    } else {
+        let own = env::current_exe().ok()?;
+        // macOS gives the link that started the program.
+        files::canonicalize(&own).unwrap_or(own)
+    };
+    let name = if cfg!(windows) { "7z.exe" } else { "7zz" };
+    Some(own.with_file_name(name)).filter(|path| path.is_file())
 }
 
 #[cfg(test)]
@@ -611,15 +616,6 @@ fn bsd_row(line: &str) -> Option<(u64, &str)> {
     };
     Some((size, rest))
 }
-
-/// How a listing shows an invisible character. The tar of macOS escapes parts
-/// of it itself.
-#[cfg(test)]
-pub const INVISIBLE: &str = if cfg!(target_os = "macos") {
-    "�\\200�"
-} else {
-    "�"
-};
 
 #[cfg(test)]
 mod tests {

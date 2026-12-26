@@ -91,8 +91,7 @@ jobs:
       - name: Test the desktop and plugin API
         working-directory: native-ui
         run: |
-          # The programs find 7-Zip beside themselves.
-          python3 ../scripts/fetch_7zip.py target/release/deps
+          python3 ../scripts/fetch_7zip.py
           cargo test --release --locked --workspace
           cargo clippy --release --locked --workspace --all-targets --no-deps -- -D warnings
 

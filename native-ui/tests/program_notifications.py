@@ -99,33 +99,41 @@ def exercise(cli):
     cli.text("cli", "activate-pane", "--pane-id", first)
     send("i=2;10%")
     wait("10%", lambda: texts()[0] == ("10%", None))
-    send("i=2;20%")
+    send("i=2:c=1;20%")
     wait("20%", lambda: texts()[0] == ("20%", None))
     assert len(texts()) == 1
-    send("i=2:p=close;")
-    wait("nothing new", lambda: texts() == [])
 
-    # The user empties the list.
-    send("i=3:c=1;Bye")
-    wait("Bye", lambda: texts()[0] == ("Bye", None))
+    # Going to the terminal reads it. The window shows it for the rest of its time.
+    cli.text("cli", "activate-pane", "--pane-id", pane)
+    wait("read in the terminal", lambda: entries() == [])
+    assert received.read_bytes() == b"", "still in the window"
+    replies("i=2:p=close;")
+
+    # A critical one stays in the list, even if its terminal is in front. The user
+    # empties the list.
+    send("i=3:c=1:u=2;Bye")
+    wait("Bye", lambda: texts() == [("Bye", None)])
+    assert SHOWN.get(timeout=10)["title"].endswith(" · Bye")
+    x("sleep", 1)
+    assert texts() == [("Bye", None)]
     cli.text("notification", "clear")
     replies("i=3:p=close;")
 
     # Nobody needs a hint about the terminal in front.
-    cli.text("cli", "activate-pane", "--pane-id", pane)
     send("i=4:c=1:o=unfocused;Hidden", "i=5:c=1:o=invisible;Hidden")
     replies("i=4:p=close;", "i=5:p=close;")
     assert texts() == []
     cli.text("cli", "activate-pane", "--pane-id", first)
-    send("i=6:c=1:u=2:o=invisible;Now")
+    send("i=6:u=2:o=invisible;Now")
     wait("a tab in the background", lambda: texts() == [("Now", None)])
     assert SHOWN.get(timeout=10)["title"].endswith(" · Now")
 
-    # Looking at the terminal is enough to read what its program said. This also takes
-    # an urgent one out of the window, which would otherwise keep the program waiting.
+    # Going to the terminal does not read a critical one. The program takes it back.
     cli.text("cli", "activate-pane", "--pane-id", pane)
-    wait("read in the terminal", lambda: entries() == [])
-    replies("i=6:p=close;")
+    x("sleep", 1)
+    assert texts() == [("Now", None)]
+    send("i=6:p=close;")
+    wait("nothing new", lambda: texts() == [])
     cli.text("cli", "activate-pane", "--pane-id", first)
 
     # Nothing pops up for a muted terminal, and nothing is listed.
@@ -295,13 +303,11 @@ def sounds(cli, send, first, pane):
     x("sleep", 1.5)
     cli.text("notification", "unmute", "--pane", pane)
     cli.text("cli", "activate-pane", "--pane-id", pane)
-    with listen("notification.read") as events:
-        send("i=14;Seen")
-        events.next("notification.read")
-    assert not any(
-        e["title"] == "Seen" for e in cli.json("notification", "list")["notifications"]
-    )
+    # Without pop-ups only the list can show the last one.
+    send("i=14;Seen")
     x("sleep", 1.5)
+    listed = cli.json("notification", "list")["notifications"]
+    assert listed[0]["title"] == "Seen"
     assert played() == [size("chime")]
     cli.text("cli", "activate-pane", "--pane-id", first)
 

@@ -616,7 +616,7 @@ test('answer the permission request in Chat and see the same session in Terminal
   await expect(message).toHaveValue('Explain this file');
   await expect(request.getByLabel('Yes')).toBeFocused();
   await page.keyboard.press('F6');
-  await expect(demo.locator('.dialog')).toContainText('Do you want to make this edit to main.rs?');
+  await expect(demo.locator('.dialog')).toContainText('Do you want to edit main.rs?');
   await expect(demo.getByRole('log')).toContainText('Oslo: 59.91, 10.75');
   await page.keyboard.press('F6');
   await request.getByText('Yes', { exact: true }).click();

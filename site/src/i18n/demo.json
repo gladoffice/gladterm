@@ -1,4 +1,39 @@
 {
+  "Do you want to edit {file}?": [
+    "Voulez-vous modifier {file} ?",
+    "¿Quieres editar {file}?",
+    "要编辑{file}吗？",
+    "{file}を編集しますか？",
+    "{file} 파일을 편집할까요?"
+  ],
+  "Edit file": [
+    "Modifier le fichier",
+    "Editar archivo",
+    "编辑文件",
+    "ファイルを編集",
+    "파일 편집"
+  ],
+  "Yes": [
+    "Oui",
+    "Sí",
+    "是",
+    "はい",
+    "예"
+  ],
+  "No": [
+    "Non",
+    "No",
+    "否",
+    "いいえ",
+    "아니요"
+  ],
+  "Esc to cancel": [
+    "Échap pour annuler",
+    "Esc para cancelar",
+    "按Esc取消",
+    "Escでキャンセル",
+    "Esc로 취소"
+  ],
   "Preview": [
     "Aperçu",
     "Vista previa",
@@ -860,25 +895,25 @@
   "You": ["You", "You", "You", "You", "You"],
   "Source": ["Source", "Origen", "源码", "ソース", "원본"],
   "Waiting for your answer": [
-    "Waiting for your answer",
-    "Waiting for your answer",
-    "Waiting for your answer",
-    "Waiting for your answer",
-    "Waiting for your answer"
+    "En attente de votre réponse",
+    "Esperando tu respuesta",
+    "正在等待你的回答",
+    "回答を待っています",
+    "답변을 기다리는 중"
   ],
   "Needs approval": [
-    "Needs approval",
-    "Needs approval",
-    "Needs approval",
-    "Needs approval",
-    "Needs approval"
+    "À approuver",
+    "Requiere aprobación",
+    "待审批",
+    "要承認",
+    "승인 필요"
   ],
   "Tool permission requested": [
-    "Tool permission requested",
-    "Tool permission requested",
-    "Tool permission requested",
-    "Tool permission requested",
-    "Tool permission requested"
+    "Demande d’autorisation de l’outil",
+    "Se ha solicitado permiso para la herramienta",
+    "工具请求授权",
+    "ツール使用権限の要求",
+    "도구 사용 권한 요청됨"
   ],
   "Cancel": [
     "Annuler",

@@ -163,6 +163,7 @@ const commits = [
   ['Store each location in City', '1e96ac4', '2026-12-18'],
   ['Create the project', '402bd7f', '2026-12-18'],
 ];
+const editQuestion = t('Do you want to edit {file}?').replace('{file}', 'main.rs');
 // The names of the two views, with an arrow between them.
 const BOTH = 'TUI ↔ Chat';
 const demos = [
@@ -530,12 +531,12 @@ const previews = [
               </div>
               <div class="bash-log" hidden></div>
             </div>
-            <div class="dialog" role="group" aria-label="Edit file">
-              <b>Edit file</b>
-              <div>Do you want to make this edit to main.rs?</div>
-              <button class="current" data-answer="yes">1. Yes</button>
-              <button data-answer="no">2. No</button>
-              <small>Esc to cancel</small>
+            <div class="dialog" role="group" aria-label={t('Edit file')}>
+              <b>{t('Edit file')}</b>
+              <div>{editQuestion}</div>
+              <button class="current" data-answer="yes">1. {t('Yes')}</button>
+              <button data-answer="no">2. {t('No')}</button>
+              <small>{t('Esc to cancel')}</small>
             </div>
             <form class="command" autocomplete="off">
               <span class="bash-prompt"><b>tom@my-computer</b>:<span>~</span>$ </span>
@@ -569,15 +570,15 @@ const previews = [
               <div class="ask-title">
                 <Icon icon={MessageSquareWarning} size={16} />
                 <strong id="ask-title">{t('Tool permission requested')}</strong>
-                <span>Edit file</span>
+                <span>{t('Edit file')}</span>
               </div>
               <fieldset>
-                <legend>Do you want to make this edit to main.rs?</legend>
+                <legend>{editQuestion}</legend>
                 <label>
-                  <input type="radio" name="permission" value="yes" /> Yes
+                  <input type="radio" name="permission" value="yes" /> {t('Yes')}
                 </label>
                 <label>
-                  <input type="radio" name="permission" value="no" /> No
+                  <input type="radio" name="permission" value="no" /> {t('No')}
                 </label>
               </fieldset>
               <div class="ask-buttons">

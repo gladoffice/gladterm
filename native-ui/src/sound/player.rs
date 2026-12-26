@@ -1,7 +1,8 @@
 //! Plays a sound file for the Editor. Only what is heard next is decoded.
+pub use super::decode::Facts;
 use super::{
     clock::Clock,
-    decode::{Decoder, Facts},
+    decode::{Decoder, possible},
 };
 use crate::{
     i18n::tr,
@@ -10,13 +11,14 @@ use crate::{
         process::{cancelable, load_canceled},
         sound::Output,
     },
+    video,
 };
-use anyhow::{Error, Result, anyhow};
+use anyhow::{Error, Result, anyhow, ensure};
 use futures_lite::future::yield_now;
 use gpui::{App, AppContext as _, Task};
 use std::{
     fs::File,
-    io::{ErrorKind, Read, Result as IoResult, Seek, SeekFrom},
+    io::{BufReader, ErrorKind, Read, Result as IoResult, Seek, SeekFrom},
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, atomic::AtomicBool},
     time::Duration,
@@ -27,12 +29,16 @@ use symphonia::core::io::MediaSource;
 const TAGS: u64 = 64 << 20;
 /// An arrow key that repeats must not start a player each time.
 pub const SETTLE: Duration = Duration::from_millis(120);
+/// The stated length of a sound can be a little too long.
+const LAST: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 pub struct Sound {
     file: File,
     pub format: &'static str,
     pub facts: Facts,
+    /// FFmpeg's demuxers for a sound that Symphonia does not read.
+    ffmpeg: Option<&'static str>,
 }
 
 /// A file that stops when nobody waits for it any more.
@@ -100,6 +106,23 @@ impl Sound {
             format,
             facts: caught(|| decoder.facts(bytes)).ok()?,
             file: file.try_clone().ok()?,
+            ffmpeg: None,
+        })
+    }
+
+    /// For a file that FFmpeg knows. Nothing if its facts make no sense.
+    pub fn with_ffmpeg(
+        file: &File,
+        format: &'static str,
+        demuxers: &'static str,
+        facts: Facts,
+    ) -> Option<Self> {
+        possible(facts.rate as usize, facts.channels).then_some(())?;
+        Some(Self {
+            file: file.try_clone().ok()?,
+            format,
+            facts,
+            ffmpeg: Some(demuxers),
         })
     }
 
@@ -115,13 +138,52 @@ impl Sound {
         cx: &App,
     ) -> Task<Result<()>> {
         let file = self.file.try_clone();
+        let (ffmpeg, length) = (self.ffmpeg, self.facts.length);
+        let output = (self.facts.rate, self.facts.channels.min(2) as u16);
         cx.background_spawn(async move {
             if settle {
                 async_io::Timer::after(SETTLE).await;
             }
-            play(&file?, from, &clock, &canceled).await
+            let file = file?;
+            let Some(demuxers) = ffmpeg else {
+                return play(&file, from, &clock, &canceled).await;
+            };
+            let heard = video::play_sound(&file, demuxers, output, from, &clock).await?;
+            // Nothing is left at the very end.
+            let last = length.unwrap_or_default().saturating_sub(LAST);
+            ensure!(heard || !from.is_zero() && from >= last, failed());
+            Ok(())
         })
     }
+}
+
+/// The length of a raw AAC file, which only says how long each of its frames is.
+/// FFmpeg guesses it from the first ones and can be wrong by hours.
+pub fn aac_length(file: &File) -> Option<Duration> {
+    const RATES: [u32; 13] = [
+        96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025,
+        8_000, 7_350,
+    ];
+    let file = files::reopen(file).ok()?;
+    let length = file.metadata().ok()?.len();
+    let left = (length <= TAGS).then_some(TAGS)?;
+    let mut source = BufReader::with_capacity(1 << 16, Source { file, length, left });
+    let (mut at, mut seconds, mut header) = (0, 0., [0; 7]);
+    while source.read_exact(&mut header).is_ok() {
+        let [0xff, second, third, a, b, c, d] = header else {
+            break;
+        };
+        let size = i64::from(a & 3) << 11 | i64::from(b) << 3 | i64::from(c >> 5);
+        if second & 0xf6 != 0xf0 || size < 7 {
+            break;
+        }
+        let rate = *RATES.get(usize::from(third >> 2 & 15))?;
+        seconds += f64::from(1024 * (u32::from(d & 3) + 1)) / f64::from(rate);
+        at += size as u64;
+        source.seek_relative(size - 7).ok()?;
+    }
+    // Only a small tag can follow the last frame.
+    (at > 0 && length.saturating_sub(at) < 1024).then(|| Duration::from_secs_f64(seconds))
 }
 
 /// What the user reads when nothing better is known.
@@ -233,6 +295,18 @@ fn sounds_tell_their_facts_and_play_from_any_time() {
     ] {
         assert!(Sound::read(file(bytes).as_file(), mime).is_none(), "{mime}");
     }
+
+    // A quarter of a minute of raw AAC at 8 kHz, in frames of nine bytes.
+    let mut aac = [0xff, 0xf1, 0x6c, 0x40, 0x01, 0x3f, 0xfc, 0, 0].repeat(120);
+    let length = |aac: &[u8]| aac_length(file(aac).as_file());
+    assert_eq!(length(&aac), Some(Duration::from_millis(15_360)));
+    // An old tag at the end.
+    aac.extend([b"TAG", &[0; 125][..]].concat());
+    assert_eq!(length(&aac), Some(Duration::from_millis(15_360)));
+    // Something else follows, or nothing is there.
+    aac.extend([0; 1024]);
+    assert_eq!(length(&aac), None);
+    assert_eq!(length(b""), None);
 
     // A decoder would reserve hundreds of megabytes for so many channels.
     let aiff = |channels: u16| {

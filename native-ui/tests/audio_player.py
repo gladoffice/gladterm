@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess as sp
 import sys
 import unittest
 import wave
@@ -15,6 +16,7 @@ from unittest.mock import patch
 import classic
 import shared_editor
 from builtin_views import ProjectDesktop, open_row
+from cli import main
 from editor import keys
 from flow import ROOT, capture, click, count, screen, wait, x
 
@@ -201,6 +203,59 @@ class AudioPlayer(Player):
             open_row(58, 2)
             wait("silence", lambda: not self.running())
             click(380, 380)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg")
+    def test_sounds_that_ffmpeg_decodes(self):
+        # The second half of the twelve seconds is loud.
+        sound = r"aevalsrc=if(gte(t\,6)\,0.5*sin(5000*t)\,0):s=48000:d=12"
+        files = [self.source.with_name(f"a.{end}") for end in ("m4a", "aac", "opus")]
+        for file, codec in zip(files, ("aac", "aac", "libopus"), strict=True):
+            made = ["-f", "lavfi", "-i", sound, "-c:a", codec, file]
+            sp.run(["ffmpeg", "-v", "error", *made], check=True)
+
+        def loud():
+            return [100 < level < 65436 for level in self.runs()[-1][1]]
+
+        def exercise(cli):
+            for number, file in enumerate(files):
+                cli.json("file", "open", file, "--focus")
+
+                def shown(file=file):
+                    return cli.json("editor", "show", file)
+
+                wait("paused player", lambda: shown().get("sound") == "paused")
+                self.assertAlmostEqual(shown()["length"], 12, delta=0.1)
+                self.find_player()
+                capture(f"audio-player-{file.suffix[1:]}")
+                self.assertEqual(len(self.runs()), 2 * number)
+
+                cli.json("editor", "play")
+                player, _ = self.plays(2 * number + 1)
+                for option in ("--rate=48000", "--channels=1"):
+                    self.assertIn(option, player["args"])
+                wait("moving slider", lambda: self.done() > 0.05)
+                paused = cli.json("editor", "pause")
+                wait("silence", lambda: not self.running())
+                self.assertFalse(any(loud()), file)
+
+                # From here to the end, which stands at the start again.
+                keys("Right")
+                at = paused["position"] + 5
+                wait("later position", lambda at=at: shown()["position"] > at - 0.1)
+                keys("space")
+                self.plays(2 * number + 2)
+                wait("the end", lambda: not self.running())
+                wait("play icon", lambda: self.icon() == self.idle)
+                self.assertEqual(self.done(), 0)
+                parts = loud()
+                self.assertGreater(sum(parts[-60:-20]), 30, file)
+                self.assertAlmostEqual(len(parts) / 20, 12 - at, delta=0.5)
+
+        def start(cli):
+            with self.picture_of_failure():
+                exercise(cli)
+
+        main(start)
 
     def test_end_stands_at_the_start(self):
         self.write(2)

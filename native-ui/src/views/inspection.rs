@@ -34,6 +34,10 @@ pub(super) fn mime(bytes: &[u8]) -> Option<&'static str> {
     if transport_stream(bytes) {
         return Some("video/mp2t");
     }
+    // An audiobook is like any other M4A file.
+    if bytes.get(4..12) == Some(b"ftypM4B ") {
+        return Some("audio/m4a");
+    }
     infer::get(bytes).map(|t| t.mime_type())
 }
 
@@ -52,8 +56,8 @@ impl Inspection {
         let Some(mime) = mime else {
             return Self::Description(tr("Unknown file type").to_owned());
         };
-        let result = if let Some(video) = media::video(file, mime) {
-            video.map(|(video, first)| Self::Video(video, first))
+        let result = if let Some(player) = media::player(file, mime) {
+            player
         } else if media::supports(mime) {
             media::render(file, mime, page).map(|(image, total)| Self::Media {
                 image,

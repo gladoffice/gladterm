@@ -45,7 +45,7 @@ fn time(base: Option<TimeBase>, at: Timestamp) -> Option<Duration> {
 }
 
 /// Decoders reserve room for each channel that a file claims to have.
-fn possible(rate: usize, channels: usize) -> bool {
+pub(super) fn possible(rate: usize, channels: usize) -> bool {
     (4_000..=384_000).contains(&rate) && (1..=32).contains(&channels)
 }
 

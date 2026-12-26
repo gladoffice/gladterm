@@ -2,10 +2,12 @@
 use super::{
     facts,
     image::{self, Picture, from_bytes},
+    inspection::Inspection,
 };
 use crate::{
     i18n::{msg, tr},
     platform::{preview, video::programs},
+    sound::{self, player::Sound},
     video::{self, Video},
 };
 use ::image::RgbaImage;
@@ -215,17 +217,38 @@ pub(super) fn probe(file: &File, mime: &str) -> Result<String, Error> {
     Ok(report)
 }
 
-/// A video with its first picture, or nothing for other files.
-pub(super) fn video(file: &File, mime: &str) -> Option<Result<(Video, Picture), String>> {
-    let Format::Video(format, demuxers) = format(mime)? else {
-        return None;
+/// A video with its first picture, or a sound that only FFmpeg can decode.
+/// Nothing for other files.
+pub(super) fn player(file: &File, mime: &str) -> Option<Result<Inspection, String>> {
+    let (format, demuxers) = match (mime, format(mime)) {
+        ("audio/opus", _) => ("Opus", "ogg"),
+        ("audio/m4a", _) => ("M4A", "mov"),
+        ("audio/aac", _) => ("AAC", "aac"),
+        (_, Some(Format::Video(format, demuxers))) => (format, demuxers),
+        _ => return None,
     };
     let open = || {
+        let report = probe(file, mime).unwrap_or_default();
+        let facts = facts::sound_or_video(&report).unwrap_or_default();
+        if let Some((rate, channels)) = only_sound(&report) {
+            let length = match mime {
+                "audio/aac" => sound::player::aac_length(file),
+                _ => facts.duration,
+            };
+            let facts = sound::player::Facts {
+                rate,
+                channels,
+                length,
+                title: facts.title,
+                artist: facts.artist,
+            };
+            let sound = Sound::with_ffmpeg(file, format, demuxers, facts);
+            return sound.map(Inspection::Sound).ok_or(Error::Failed);
+        }
         let (program, frame) = first_frame(file, demuxers, SIDE)?;
         let picture = from_bytes(&frame);
         let first = picture.size().ok_or(Error::Failed)?;
         let first = (first.width as u32, first.height as u32);
-        let facts = facts::sound_or_video(&probe(file, mime)?).unwrap_or_default();
         let video = Video {
             file: file.try_clone().map_err(|_| Error::Stopped)?,
             program,
@@ -236,9 +259,38 @@ pub(super) fn video(file: &File, mime: &str) -> Option<Result<(Video, Picture), 
             length: facts.duration,
             sound: facts.sound,
         };
-        Ok((video, picture))
+        Ok(Inspection::Video(video, picture))
     };
     Some(open().map_err(|error: Error| error.message()))
+}
+
+/// The rate and channels of the first sound in what FFmpeg says, unless there is
+/// a video. A cover is none.
+fn only_sound(report: &str) -> Option<(u32, usize)> {
+    let streams = report.lines().filter(|line| line.starts_with("  Stream #"));
+    let mut sound = None;
+    for stream in streams {
+        if stream.contains(": Video: ") && !stream.contains("(attached pic)") {
+            return None;
+        }
+        if let Some((_, about)) = stream.split_once(": Audio: ") {
+            sound = sound.or(Some(about));
+        }
+    }
+    let mut fields = sound?.split(", ");
+    let rate = fields.find_map(|field| field.strip_suffix(" Hz")?.parse().ok())?;
+    let channels = match fields.next()? {
+        "mono" => 1,
+        "stereo" | "downmix" => 2,
+        "quad" => 4,
+        // "5.1(side)" or "6 channels".
+        many => {
+            let many = many.split(['(', ' ']).next()?.split('.');
+            many.map(|part| part.parse::<usize>().ok())
+                .sum::<Option<_>>()?
+        }
+    };
+    Some((rate, channels))
 }
 
 fn pdf(file: &File, page: usize, side: u32) -> Result<Vec<u8>, Error> {
@@ -348,6 +400,81 @@ mod tests {
         // Even a playlist disguised as the selected movie cannot load it.
         let list = dir.path().join("list.mp4");
         fs::write(&list, "ffconcat version 1.0\nfile movie.mp4\n").unwrap();
-        assert!(video(&File::open(list).unwrap(), mime).unwrap().is_err());
+        assert!(player(&File::open(list).unwrap(), mime).unwrap().is_err());
+    }
+
+    #[test]
+    fn a_file_with_only_a_sound_is_no_video() {
+        let dir = tempfile::tempdir().unwrap();
+        let make = |name: &str, more: &str| {
+            let path = dir.path().join(name);
+            let made = Command::new("ffmpeg")
+                .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=d=3"])
+                .args(["-f", "lavfi", "-i", "color=red:s=32x24:r=1:d=3"])
+                .args(["-metadata", "title=Night", "-metadata", "artist=Ada"])
+                .args(more.split(' ').map(|arg| arg.replace('~', " ")))
+                .arg(&path)
+                .status();
+            made.is_ok_and(|made| made.success()).then_some(path)
+        };
+        let open = |path: &Path| {
+            let mime = super::super::inspection::mime(&fs::read(path).unwrap()).unwrap();
+            player(&File::open(path).unwrap(), mime).unwrap().unwrap()
+        };
+        if make("a.wav", "-map 0").is_none() {
+            return;
+        }
+        let cover = "-map 0 -map 1 -ac 2 -c:a aac -c:v png -disposition:v attached_pic";
+        for (name, format, channels, more) in [
+            ("cover.m4a", "M4A", 2, cover),
+            ("book.m4b", "M4A", 1, "-map 0 -c:a aac -f ipod -brand M4B~"),
+            ("sound.mp4", "MP4", 1, "-map 0 -c:a aac"),
+            ("raw.aac", "AAC", 1, "-map 0 -c:a aac"),
+            ("a.opus", "Opus", 6, "-map 0 -ac 6 -c:a libopus"),
+        ] {
+            let Some(path) = make(name, more) else {
+                // Some builds of FFmpeg lack this encoder.
+                assert_eq!(name, "a.opus");
+                continue;
+            };
+            let Inspection::Sound(sound) = open(&path) else {
+                panic!("{name} is no sound");
+            };
+            let facts = sound.facts;
+            assert_eq!((sound.format, facts.channels), (format, channels), "{name}");
+            let rate = if name == "a.opus" { 48_000 } else { 44_100 };
+            assert_eq!(facts.rate, rate, "{name}");
+            let length = facts.length.unwrap().as_secs_f64();
+            assert!((2.9..3.2).contains(&length), "{name}: {length}");
+            // Raw AAC has no tags.
+            let tags = (name != "raw.aac").then_some(("Night", "Ada"));
+            assert_eq!(facts.title.as_deref().zip(facts.artist.as_deref()), tags);
+        }
+        let movie = make("movie.mp4", "-map 0 -map 1 -c:a aac -c:v mpeg4").unwrap();
+        assert!(matches!(open(&movie), Inspection::Video(..)));
+        for mime in ["audio/m4a", "audio/opus", "audio/aac"] {
+            let text = File::open("Cargo.toml").unwrap();
+            assert!(player(&text, mime).unwrap().is_err(), "{mime}");
+        }
+    }
+
+    #[test]
+    fn ffmpeg_tells_the_rate_and_channels_of_a_sound() {
+        let sound = |about: &str| only_sound(&format!("  Stream #0:0[0x1](und): {about}\n"));
+        for (layout, channels) in [
+            ("mono", 1),
+            ("stereo", 2),
+            ("5.1(side)", 6),
+            ("7.1", 8),
+            ("3 channels", 3),
+        ] {
+            let about = format!("Audio: aac (LC) (mp4a / 0x61), 48000 Hz, {layout}, fltp, 9 kb/s");
+            assert_eq!(sound(&about), Some((48_000, channels)));
+        }
+        assert_eq!(sound("Audio: aac, 0 channels"), None);
+        assert_eq!(sound("Video: png, none, 90k tbn (attached pic)"), None);
+        // The small FFmpeg does not know the size of this one.
+        let video = "Audio: mp2, 48000 Hz, mono\n  Stream #0:1: Video: mpeg2video, none, 90k tbn";
+        assert_eq!(sound(video), None);
     }
 }

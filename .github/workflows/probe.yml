@@ -13,6 +13,6 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          python3 fetch_7zip.py . || true
+          python3 scripts/fetch_7zip.py .
           ls -l
           bash probe.sh

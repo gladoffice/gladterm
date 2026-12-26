@@ -947,7 +947,9 @@ input()
             time.sleep(0.01)
 
     def test_input_that_waits_for_the_screen_never_reaches_the_next_program(self):
-        # The command has to arrive and still be waiting when the program changes.
+        # The command has to arrive and still be waiting when the program changes,
+        # but not for the three seconds after which the service gives up.
+        alacritty = os.getenv("GLADTERM_ENGINE") == "alacritty"
         self.spawn_long_update(
             """
 while not os.path.exists("go"):
@@ -955,7 +957,7 @@ while not os.path.exists("go"):
 os.remove("go")
 os.execlp("cat", "cat")
 """,
-            fills=25000,
+            fills=12000 if alacritty else 25000,
         )
         name = Path(sys.executable).resolve().name
         sending = self.cli("terminal", "send", "wrong", "--enter", "--program", name)
@@ -963,6 +965,8 @@ os.execlp("cat", "cat")
         Path(self.path).with_name("go").touch()
         output, _ = sending.communicate(timeout=30)
         self.assertNotEqual(sending.returncode, 0, output)
+        # A very slow computer can reach that limit.
+        self.assertRegex(output, "in the foreground, not|still busy")
         self.wait_for("after", seconds=30)
         self.type_bytes(b"right\r")
         self.assertNotIn("wrong", visible(self.wait_for("right")))

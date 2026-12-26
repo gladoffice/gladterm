@@ -42,7 +42,7 @@ On Windows, build with `cargo build --release --locked` here and in the root, an
 
 ## Build and run
 
-Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, make, pkg-config, Python 3 with pip, nasm on x64, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
+Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, pkg-config, Python 3, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
 
 ```bash
 rustup toolchain install
@@ -53,7 +53,7 @@ cargo build --release --locked
 
 The desktop build script also downloads the official [7-Zip](../scripts/fetch_7zip.py) once, checks it and puts it beside the desktop program for [archives](../docs/guide/workspace.md#extract-and-compress-archives). A plain `cargo build` uses `7zz` or `7z` from your `PATH`. Use a recent version, because older ones lack options that GladTerm passes.
 
-It also [builds a small FFmpeg](../scripts/build_ffmpeg.py) for [videos](../docs/guide/workspace.md#play-a-video) and puts it there too. This needs make, pip and, on x64, nasm. The first time it downloads the source and a compiler and takes one to five minutes. Later builds reuse the result in `target/ffmpeg`. A plain `cargo build` uses the `ffmpeg` from your `PATH`. To add the small one, run `python3 scripts/build_ffmpeg.py`.
+It also [builds a small FFmpeg](../scripts/build_ffmpeg.py) for [videos](../docs/guide/workspace.md#play-a-video) and puts it there too. This needs curl, make, pip and, on x64, nasm. If one is missing, the script says so and goes on without the small FFmpeg, and videos use the `ffmpeg` from your `PATH`. The first time it downloads the source and a compiler and takes one to five minutes. Later builds reuse the result in `target/ffmpeg`. A plain `cargo build` uses the `ffmpeg` from your `PATH`. To add the small one, run `python3 scripts/build_ffmpeg.py`.
 
 The first command installs the Rust version named in `rust-toolchain.toml` if needed. The desktop build script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
 
@@ -222,6 +222,7 @@ X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-dbus, dbus-da
 ```bash
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 python3 scripts/fetch_7zip.py  # The archive tests need 7-Zip.
+python3 scripts/build_ffmpeg.py  # The video tests use it, or the ffmpeg of the system.
 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/spacing.py

@@ -9,6 +9,7 @@ and copy the folder target/ffmpeg/TARGET.
 
 import argparse
 import hashlib
+import importlib.util
 import os
 import re
 import shutil
@@ -22,10 +23,10 @@ from fetch_7zip import host
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "target/ffmpeg"
-VERSION = "8.0.1"
+VERSION = "8.0.4"
 SOURCE = f"ffmpeg-{VERSION}"
 # NOTICE.md names the version and the source. Review both after a change here.
-CHECKSUM = "05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41"
+CHECKSUM = "4ac09a40b68b0d5328c195b264ed92021d821bfc26dfba80c3be25c47aec2e3a"
 LICENSE = ROOT / "licenses/FFmpeg.txt"
 # Rust target: Zig target, FFmpeg's names for the CPU and the system. macOS 11
 # is also the minimum in Info.plist.
@@ -98,6 +99,17 @@ def tools(folder, zig_target):
         tool.chmod(0o755)
 
 
+def missing(target):
+    """The tools to install before a build."""
+    # Without nasm, FFmpeg for x64 is several times slower.
+    tools = ["curl", "make", *(["nasm"] if target.startswith("x86_64") else [])]
+    tools = [tool for tool in tools if not shutil.which(tool)]
+    # It fetches the compiler.
+    if not importlib.util.find_spec("pip"):
+        tools.append("pip")
+    return tools
+
+
 def build(target, out, recipe, jobs):
     if os.name == "nt":
         raise SystemExit(
@@ -105,8 +117,6 @@ def build(target, out, recipe, jobs):
             f"WSL and copy {out} here."
         )
     zig_target, cpu, system = TARGETS[target]
-    if cpu == "x86_64" and not shutil.which("nasm"):
-        raise SystemExit("Install nasm. Without it, FFmpeg is several times slower.")
     build_ghostty.VT.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
     unpack()
@@ -167,6 +177,9 @@ def main():
     parser.add_argument(
         "--check", action="store_true", help="fail if a newer release is available"
     )
+    parser.add_argument(
+        "--optional", action="store_true", help="go on without it if a tool is missing"
+    )
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument(
         "folder", nargs="?", type=Path, default=ROOT / "native-ui/target/release"
@@ -184,6 +197,12 @@ def main():
     recipe = Path(__file__).read_text("utf-8") + build_ghostty.ZIG_VERSION
     recipe = hashlib.sha256(recipe.encode()).hexdigest()
     if not stamp.is_file() or stamp.read_text() != recipe:
+        if tools := missing(args.target):
+            message = f"Install {', '.join(tools)} to build FFmpeg."
+            if not args.optional:
+                raise SystemExit(message)
+            print(f"{message} Until then, videos need the ffmpeg of the system.")
+            return
         build(args.target, out, recipe, args.jobs)
         stamp.write_text(recipe)
     args.folder.mkdir(parents=True, exist_ok=True)

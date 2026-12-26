@@ -3,9 +3,11 @@
 import json
 import os
 import shutil
+import sys
 import unittest
 import wave
 from array import array
+from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
 from unittest.mock import patch
@@ -14,7 +16,7 @@ import classic
 import shared_editor
 from builtin_views import ProjectDesktop, open_row
 from editor import keys
-from flow import capture, click, count, screen, wait, x
+from flow import ROOT, capture, click, count, screen, wait, x
 
 RATE = 8000
 # Below the path and above the end of the pane.
@@ -54,6 +56,16 @@ class Player(ProjectDesktop):
             (programs / name).chmod(0o755)
         path = f"{programs}:{os.environ['PATH']}"
         self.enterContext(patch.dict(os.environ, PATH=path))
+
+    @contextmanager
+    def project_window(self):
+        with super().project_window() as app:
+            try:
+                yield app
+            except Exception:
+                name = f"failed-{Path(sys.argv[0]).stem}-{self._testMethodName}.png"
+                screen().save(ROOT / "native-ui/target" / name)
+                raise
 
     def runs(self):
         """Every player that was started, with the loudness of all it played."""

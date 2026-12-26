@@ -22,7 +22,15 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// The programs to try, in this order.
 pub fn programs() -> impl Iterator<Item = PathBuf> {
     let name = format!("ffmpeg{}", env::consts::EXE_SUFFIX);
-    let beside = env::current_exe().ok().map(|own| own.with_file_name(name));
+    let own = if cfg!(test) {
+        // Cargo decides where the program of the tests goes.
+        Some(concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/own").into())
+    } else {
+        let own = env::current_exe().ok();
+        // macOS gives the link that started the program.
+        own.map(|own| files::canonicalize(&own).unwrap_or(own))
+    };
+    let beside = own.map(|own| own.with_file_name(name));
     let beside = beside.filter(|path| path.is_file());
     beside.into_iter().chain(["ffmpeg".into()])
 }

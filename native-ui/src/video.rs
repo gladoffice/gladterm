@@ -432,75 +432,87 @@ mod tests {
         assert_eq!(pace(2_100, Some(10), 2_100), Pace::Restart);
     }
 
-    /// Red, green and blue for one second each. None without FFmpeg's encoders.
+    /// Another color for each of 12 seconds. None without any FFmpeg.
     fn colors() -> Option<Video> {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("colors.mp4");
-        let made = Command::new("ffmpeg")
-            .args(["-loglevel", "error", "-f", "lavfi", "-i"])
-            .arg(
-                "color=red:s=64x32:r=25:d=3,\
-                 drawbox=color=lime:t=fill:enable='between(t,1,1.99)',\
-                 drawbox=color=blue:t=fill:enable='gte(t,2)'",
-            )
-            .args(["-c:v", "mpeg4", "-q:v", "2"])
-            .arg(&path)
-            .status();
-        if matches!(&made, Err(error) if error.kind() == ErrorKind::NotFound) {
-            return None;
-        }
-        assert!(made.unwrap().success());
+        let program = programs().find(|program| {
+            let run = Command::new(program).arg("-version").output();
+            run.is_ok_and(|run| run.status.success())
+        })?;
         Some(Video {
-            file: File::open(path).unwrap(),
-            program: programs().next().unwrap(),
-            ..video((64, 32), Some(25.))
+            file: File::open("tests/data/colors.mkv").unwrap(),
+            program,
+            demuxers: "matroska",
+            length: Some(ms(12_000)),
+            ..video((640, 360), Some(25.))
         })
     }
 
-    /// 0 for red, 1 for green and 2 for blue.
-    fn color(picture: &RenderImage) -> usize {
+    /// The second of that video whose color this is.
+    fn second(picture: &RenderImage) -> usize {
+        const COLORS: [[u8; 3]; 12] = [
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [255, 255, 0],
+            [255, 0, 255],
+            [0, 255, 255],
+            [255, 255, 255],
+            [0, 0, 0],
+            [128, 128, 128],
+            [255, 165, 0],
+            [128, 0, 128],
+            [0, 128, 0],
+        ];
+        // The window wants blue first.
         let pixel = &picture.as_bytes(0).unwrap()[..3];
-        2 - (0..3).max_by_key(|i| pixel[*i]).unwrap()
+        let is = |color: &[u8; 3]| {
+            color
+                .iter()
+                .rev()
+                .zip(pixel)
+                .all(|(a, b)| a.abs_diff(*b) < 12)
+        };
+        COLORS.iter().position(is).unwrap()
     }
 
     #[test]
     fn a_video_shows_the_right_picture_at_each_time() {
         let Some(video) = colors() else { return };
-        for (at, expected) in [(0, 0), (500, 0), (1_500, 1), (2_500, 2), (3_000, 2)] {
+        for (at, expected) in [(0, 0), (500, 0), (1_500, 1), (9_500, 9), (12_000, 11)] {
             let picture = block_on(video.look(ms(at), (32, 16))).unwrap().unwrap();
             assert_eq!(picture.size(0).width.0, 32);
-            assert_eq!(color(&picture), expected, "{at}");
+            assert_eq!(second(&picture), expected, "{at}");
         }
 
-        let clock = Clock::new(ms(500));
+        let clock = Clock::new(ms(9_500));
         let stage = Stage::default();
         let (send, pictures) = async_channel::bounded(1);
         let mut seen = Vec::new();
         let playing = async {
-            let played = video.run(ms(500), &clock, &stage, &send).await;
+            let played = video.run(ms(9_500), &clock, &stage, &send).await;
             send.close();
             played.unwrap();
         };
         let watching = async {
             while let Ok(picture) = pictures.recv().await {
-                seen.push((clock.now(), color(&picture)));
+                seen.push((clock.now(), second(&picture)));
             }
         };
         block_on(zip(playing, watching));
-        assert!(clock.now() >= ms(3_000));
-        assert!(seen.len() > 5 && seen[0] == (ms(500), 0), "{seen:?}");
-        for (at, color) in seen {
+        assert!(clock.now() >= ms(12_000));
+        assert!(seen.len() > 5 && seen[0] == (ms(9_500), 9), "{seen:?}");
+        for (at, second) in seen {
             // A busy computer shows a picture late, but never too early.
             let latest = at.as_millis() as usize / 1000;
-            assert!(color <= latest.min(2), "{color} at {at:?}");
-            assert!(at < ms(1_000 * color as u64 + 1_900), "{color} at {at:?}");
+            assert!(second <= latest.min(11), "{second} at {at:?}");
+            assert!(at < ms(1_000 * second as u64 + 1_900), "{second} at {at:?}");
         }
     }
 
     #[test]
     fn hidden_pictures_rest_until_somebody_looks() {
         let Some(video) = colors() else { return };
-        let clock = Clock::new(Duration::ZERO);
+        let clock = Clock::new(ms(8_000));
         let stage = Stage::default();
         let (send, pictures) = async_channel::bounded(1);
         let playing = async {
@@ -512,17 +524,17 @@ mod tests {
             send.close();
         };
         let watching = async {
-            assert_eq!(color(&pictures.recv().await.unwrap()), 0);
+            assert_eq!(second(&pictures.recv().await.unwrap()), 8);
             stage.hide();
             clock.run();
-            while clock.now() < ms(2_200) {
+            while clock.now() < ms(10_200) {
                 // One can be on its way.
                 while pictures.try_recv().is_ok() {}
                 Timer::after(ms(50)).await;
             }
             assert!(pictures.is_empty());
             stage.show((64, 32));
-            assert_eq!(color(&pictures.recv().await.unwrap()), 2);
+            assert_eq!(second(&pictures.recv().await.unwrap()), 10);
             while pictures.recv().await.is_ok() {}
         };
         block_on(zip(playing, watching));

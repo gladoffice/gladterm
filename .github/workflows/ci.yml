@@ -72,6 +72,7 @@ jobs:
           python3 scripts/notices.py --check
 
       - uses: ./.github/actions/libghostty
+      - uses: ./.github/actions/ffmpeg
 
       - name: Test the daemon and CLI
         run: |
@@ -92,6 +93,7 @@ jobs:
         working-directory: native-ui
         run: |
           python3 ../scripts/fetch_7zip.py
+          python3 ../scripts/build_ffmpeg.py
           cargo test --release --locked --workspace
           cargo clippy --release --locked --workspace --all-targets --no-deps -- -D warnings
 

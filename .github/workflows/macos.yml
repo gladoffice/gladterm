@@ -196,6 +196,7 @@ jobs:
             .
           cache-on-failure: true
       - uses: ./.github/actions/libghostty
+      - uses: ./.github/actions/ffmpeg
       - name: Remove the runner's Git LFS filter
         # Git staging refuses clean filters, including those in user and system settings.
         run: |
@@ -216,6 +217,7 @@ jobs:
         working-directory: native-ui
         run: |
           python3 ../scripts/fetch_7zip.py
+          python3 ../scripts/build_ffmpeg.py
           cargo test --release --locked --no-fail-fast
       - name: Use a real window
         if: ${{ !cancelled() }}

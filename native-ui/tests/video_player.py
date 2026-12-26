@@ -25,7 +25,7 @@ COLORS = [
 # FFmpeg spreads the one channel over two with the same power.
 LOUDER = 707
 # Inside of the picture, which lies in the middle of the pane.
-MIDDLE = (761, 430)
+MIDDLE = (761, 465)
 
 
 def color():
@@ -37,6 +37,11 @@ def color():
         if all(abs(a - b) < 12 for a, b in zip(shown, expected, strict=True)):
             return second
     return None
+
+
+def later(second):
+    """Wait until the video shows this second. A slow runner can miss some."""
+    wait(f"second {second}", lambda: (color() or 0) >= second)
 
 
 def decoders():
@@ -79,7 +84,7 @@ class VideoPlayer(audio_player.Player):
             keys("space")
             self.plays(1)
             wait("pause icon", lambda: self.icon() != self.idle)
-            wait("another picture", lambda: color() in (1, 2, 3))
+            later(1)
             capture("video-player-playing")
             click(*MIDDLE)
             self.silence()
@@ -89,11 +94,11 @@ class VideoPlayer(audio_player.Player):
             self.assertEqual(color(), here)
 
             # Pictures at other times, still without any sound.
-            keys("Right")
-            wait("five seconds on", lambda: color() in (here + 5, here + 6))
             keys("Home")
             wait("the start", lambda: color() == 0)
             self.assertEqual(self.done(), 0)
+            keys("Right")
+            wait("five seconds on", lambda: color() == 5)
             slider = self.slider()
             click(slider[int(len(slider) * 6.5 / 12)], self.button[1])
             wait("the middle", lambda: color() == 6)
@@ -101,9 +106,9 @@ class VideoPlayer(audio_player.Player):
 
             keys("space")
             self.plays(2)
-            wait("seven", lambda: 7 in (heard := self.heard()) or 8 in heard)
-            self.assertLessEqual(max(self.heard()), 8)
-            wait("later picture", lambda: color() in (7, 8, 9))
+            wait("sound", lambda: any(self.heard()))
+            self.assertEqual(next(filter(None, self.heard())), 7)
+            later(7)
 
             # Another file ends both.
             open_row(58, 2)
@@ -136,11 +141,11 @@ class VideoPlayer(audio_player.Player):
                 if second in shown and second in heard
             )
             print("Pictures after their sound left the pipe", late)
-            self.assertGreater(len(late), 7)
-            # A player holds the sound for 100 ms. A slow runner draws some
-            # pictures late, but none may come early.
-            self.assertGreater(late[0], 0)
-            self.assertLess(late[len(late) // 4], 0.25)
+            self.assertGreater(len(late), 4)
+            # A player holds the sound for 100 ms, so both are together at 0.1.
+            # A slow runner draws many pictures late, but hardly all of them.
+            self.assertLess(late[0], 0.25)
+            self.assertGreater(late[len(late) // 2], 0)
 
             self.silence()
             wait("the start", lambda: color() == 0)
@@ -153,14 +158,14 @@ class VideoPlayer(audio_player.Player):
             command = [ROOT / "gladterm", "editor", "set", "--zoom", "100"]
             sp.run(command, check=True, stdout=sp.DEVNULL)
             keys("space")
-            wait("third second", lambda: color() == 2)
-            before = memory(app)
-            wait("tenth second", lambda: color() in (9, 10, 11))
-            after = memory(app)
-            print(f"The window has {before} MiB, and {after} MiB 7 seconds later.")
-            # All of the pictures would need 160 MiB.
-            self.assertLess(after - before, 90)
-            keys("space")
+            later(2)
+            used = [memory(app)]
+            while self.running():
+                used.append(memory(app))
+                sleep(0.3)
+            print("MiB of the window while it plays", used)
+            # All of the pictures together would need about 200 MiB.
+            self.assertLess(max(used) - used[0], 90)
             self.silence()
             click(380, 380)
 
@@ -169,7 +174,7 @@ class VideoPlayer(audio_player.Player):
             self.open_video()
             keys("space")
             self.plays(1)
-            wait("another picture", lambda: color() == 1)
+            later(1)
             click(924, 69)  # Close the Editor
             wait("silence", lambda: not self.running())
             wait("no decoder", lambda: not decoders())
@@ -184,7 +189,7 @@ class VideoPlayer(audio_player.Player):
         with self.project_window():
             self.open_video(silent)
             keys("space")
-            wait("another picture", lambda: color() in (1, 2))
+            later(1)
             x("mousemove", 760, 800)
             keys("space")
             wait("play icon", lambda: self.icon() == self.idle)

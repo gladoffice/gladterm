@@ -84,6 +84,11 @@ for bin in "${bins[@]}"; do
     install -m755 "target/release/$bin" "$stage/$bin"
 done
 for bin in "${desktop_bins[@]}"; do
+    # Only a checkout can lack it. Archives are checked.
+    if [[ $bin == ffmpeg && -f Cargo.toml && ! -f native-ui/target/release/ffmpeg ]]; then
+        echo 'There is no bundled FFmpeg. Videos need the ffmpeg of the system.'
+        continue
+    fi
     install -m755 "native-ui/target/release/$bin" "$stage/$bin"
 done
 for file in "${shell_files[@]}"; do
@@ -125,6 +130,7 @@ if [[ -d $dir ]]; then
     # Rename each file over its previous version, never truncate a live executable.
     mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins"
     for file in "${files[@]}"; do
+        if [[ $file == ffmpeg && ! -e $stage/$file ]]; then continue; fi
         mv -Tf -- "$stage/$file" "$dir/$file"
     done
 else

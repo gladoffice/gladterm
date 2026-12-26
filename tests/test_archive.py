@@ -30,7 +30,11 @@ class SourceInstall(unittest.TestCase):
                     (root / name).touch()
             env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
             installed = home / ".local/lib/gladterm"
-            for _ in range(2):
+            ffmpeg = root / "native-ui/target/release/ffmpeg"
+            # The last two installations are from a checkout without FFmpeg.
+            for bundled in (True, False, False):
+                if not bundled:
+                    ffmpeg.unlink(missing_ok=True)
                 subprocess.run([script], env=env, check=True, stdout=subprocess.DEVNULL)
                 self.assertEqual(
                     (installed / "LICENSE").read_bytes(),

@@ -722,6 +722,22 @@ test('guide search takes readers directly to nested instructions', async ({ page
   }
 });
 
+test('return to the top of a guide from its outline', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/docs/cli/');
+  const button = page.getByRole('button', { name: 'Go to top' });
+  const first = page.locator('.outline > a').first();
+  await expect(first).toBeVisible();
+  await expect(button).toBeHidden();
+  const { y } = await first.boundingBox();
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 900);
+  await expect(button).toBeVisible();
+  expect((await first.boundingBox()).y).toBeLessThanOrEqual(y);
+  await button.click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(button).toBeHidden();
+});
 test('guide search matches quotes, apostrophes and angle brackets', async ({ page }) => {
   await page.goto('/docs/');
   const entries = await (await page.request.get('/docs/search.json')).json();

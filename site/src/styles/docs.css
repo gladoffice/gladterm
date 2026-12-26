@@ -78,6 +78,28 @@
 .documentation .outline a:hover {
   background: none;
 }
+/* The button is taller than the text and must not move the links below. */
+.outline h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#top {
+  display: flex;
+  margin: -6px 0;
+  padding: 6px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#top[hidden] {
+  display: none;
+}
+#top:hover {
+  color: var(--ink);
+}
 .outline .source {
   margin-top: 24px;
   gap: 6px;

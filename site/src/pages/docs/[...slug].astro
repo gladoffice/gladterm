@@ -1,5 +1,5 @@
 ---
-import { Search, ArrowRight, ArrowUpRight, ChevronDown } from 'lucide';
+import { Search, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown } from 'lucide';
 import Shell from '../../components/Shell.astro';
 import Icon from '../../components/Icon.astro';
 import { guides, sections, render } from '../../lib/guides';
@@ -62,7 +62,14 @@ const next = guides[i + 1];
       )}
     </div>
     <aside class="outline">
-      {headings.length > 0 && <h2>On this page</h2>}
+      {headings.length > 0 && (
+        <h2>
+          On this page
+          <button id="top" title="Go to top" aria-label="Go to top" hidden>
+            <Icon icon={ArrowUp} size={16} />
+          </button>
+        </h2>
+      )}
       {headings.map((h) => (
         <a href={'#' + h.id}>{h.text}</a>
       ))}
@@ -83,6 +90,13 @@ const next = guides[i + 1];
   browse.addEventListener('click', () =>
     browse.setAttribute('aria-expanded', String(browse.getAttribute('aria-expanded') !== 'true')),
   );
+  const top = document.querySelector<HTMLElement>('#top');
+  if (top) {
+    const update = () => (top.hidden = scrollY <= 0);
+    addEventListener('scroll', update, { passive: true });
+    top.addEventListener('click', () => scrollTo({ top: 0 }));
+    update();
+  }
   async function search() {
     const q = input.value.toLowerCase().trim();
     results.hidden = !q;

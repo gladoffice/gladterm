@@ -1,0 +1,18 @@
+name: Probe
+on:
+  push:
+    branches: [test/mac-paths]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          python3 fetch_7zip.py . || true
+          ls -l
+          bash probe.sh

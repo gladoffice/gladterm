@@ -299,7 +299,7 @@ Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor,
 
 Without a file, Editor is an empty document that you can type in right away. **Save** asks for a path and never replaces an existing file. Once it contains text, closing it asks whether to save, as with any edited file.
 
-Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
+Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures, **Hex** or **Player** for [sound files](#play-a-sound-file) and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
 
 Click a document tab to return to it. Middle-click a tab or press **Ctrl+F4** in Editor to close a document. **Ctrl+Shift+F4** reopens the last closed file from disk. Press **Ctrl+S** or click **Save** to write the current document. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.
 
@@ -425,6 +425,14 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 | TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor | List entries without extracting files. |
 
 These previews are read-only. Choose **Hex** to inspect the underlying data. Previews run as your user with time and output limits. Treat files from unknown sources with care and keep your system tools up to date.
+
+#### Play a sound file
+
+**Player** plays WAV, MP3, OGG Vorbis, FLAC and AIFF files. It shows the title and artist from the file, or its name, with the format, sample rate, channels and length. Click the button to play or pause, and click or drag the slider to move. **Space** plays or pauses, **Left** and **Right** move five seconds and **Home** goes back to the start.
+
+Nothing plays until you ask for it. One sound plays at a time. It goes on while you use another tab and stops when Editor shows another file or closes. In MP3 files with a variable bit rate, the time after a jump can be off by a few seconds. Sounds with more than two channels play as mono. Opus, AAC and M4A files open as bytes.
+
+On Linux, the sound goes through `pw-play`, `paplay` or `aplay`, whichever works first. macOS and Windows need no other program.
 
 #### Save safely
 

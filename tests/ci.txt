@@ -122,6 +122,7 @@
 35 native-ui/tests/run.sh native-ui/tests/git_source.py
 36 native-ui/tests/run.sh native-ui/tests/image_view.py
 50 native-ui/tests/run.sh native-ui/tests/image_edit.py
+40 native-ui/tests/run.sh native-ui/tests/audio_player.py
 14 native-ui/tests/run.sh native-ui/tests/file_previews.py
 19 native-ui/tests/run.sh native-ui/tests/scrollbars.py
 5 native-ui/tests/run.sh native-ui/tests/code_syntax.py

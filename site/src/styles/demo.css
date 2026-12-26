@@ -951,14 +951,19 @@
     color: var(--accent);
     font-style: normal;
   }
+  /* Ten characters, full blocks and light shade, as the app draws them. */
   .meter {
-    width: 6em;
-    height: 1em;
-    background: repeating-linear-gradient(90deg, #1d665b 0 2px, transparent 2px 4px);
-    border-block: 1px solid #1d665b;
+    --used: 0%;
+    width: 10ch;
+    height: 1.25em;
+    background: linear-gradient(
+      90deg,
+      var(--green) var(--used),
+      color-mix(in srgb, var(--green) 25%, transparent) 0
+    );
   }
   .meter.week {
-    box-shadow: inset 2.8em 0 var(--green);
+    --used: 40%;
   }
   #pty,
   .hints kbd {

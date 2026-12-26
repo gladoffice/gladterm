@@ -151,7 +151,7 @@ impl Views {
         path: Result<PathBuf, String>,
         cx: &mut Context<Self>,
     ) {
-        if self.kind == Kind::Files {
+        if self.kind == Kind::Files && path.as_ref() != Ok(&self.root) {
             self.menu = None;
         }
         self.cancel_navigation();

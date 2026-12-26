@@ -1145,8 +1145,7 @@ impl SearchWindow {
                         return Err(reason);
                     }
                     if hit.directory {
-                        let views = tabs.ensure_views(Kind::Files, w, cx);
-                        tabs.open_tool(tabs.builtin(Kind::Files), w, cx);
+                        let views = tabs.files_at_path(tabs.builtin(Kind::Files), w, cx);
                         views.update(cx, |v, cx| v.navigate(hit.path, cx));
                     } else {
                         let views = tabs.ensure_views(Kind::Editor, w, cx);

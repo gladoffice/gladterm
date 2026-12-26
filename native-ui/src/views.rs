@@ -205,6 +205,8 @@ pub(crate) struct Views {
     moved: Option<transfer::Moved>,
     drag: Option<drop::Drag>,
     pub(crate) follow: Follow,
+    /// Somebody chose `follow` since the pane last looked at it.
+    pub(crate) follow_asked: bool,
     pub(crate) local_service: Option<String>,
     menu: Option<browser::Menu>,
     dropdown: dropdown::Dropdown,
@@ -263,6 +265,7 @@ impl Views {
             nav: navigation::Navigation::new(&root, cx),
             editor_target: None,
             changing: None,
+            follow_asked: false,
             follow: if kind == Kind::Git {
                 Follow::Auto
             } else {

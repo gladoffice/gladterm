@@ -553,7 +553,7 @@ impl Tabs {
     }
 
     pub(super) fn files_folder(&self, cx: &gpui::App) -> Option<crate::views::Follow> {
-        match self.active_page() {
+        match self.active_page().or_else(|| self.file_terminal()) {
             Some((_, p)) if self.launchers.is_some() && p.read(cx).route.host().is_none() => {
                 Some(crate::views::Follow::session(&p.read(cx).view))
             }

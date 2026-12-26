@@ -28,6 +28,19 @@ pub(super) enum Subscription {
     },
 }
 
+impl super::Pane {
+    /// Files leaves for a window without its terminals and stays with the last.
+    pub(in crate::tabs) fn keep_session(&self, cx: &mut gpui::App) {
+        if let Some(Subscription::Terminal { source, .. }) = &self.following {
+            self.view.update(cx, |v, _| {
+                if v.follow == Follow::Active {
+                    v.follow = source.clone();
+                }
+            });
+        }
+    }
+}
+
 impl Tabs {
     // A folder command can only target a visible, previously focused shell.
     pub(in crate::tabs) fn file_terminal(&self) -> Option<&(u64, Entity<crate::Client>)> {
@@ -159,6 +172,11 @@ impl Tabs {
         views: &Entity<Views>,
         cx: &mut Context<Self>,
     ) {
+        // A new choice starts over, even with the terminal it followed before.
+        let asked = views.update(cx, |v, _| std::mem::take(&mut v.follow_asked));
+        if asked && let Some(pane) = self.docks.panes.get_mut(item) {
+            pane.following = None;
+        }
         let mode = &views.read(cx).follow;
         let used = self.tool_visible(item) || self.leads_git(item, cx);
         if !used || matches!(mode, Follow::Fixed | Follow::Closed) {
@@ -228,20 +246,17 @@ impl Tabs {
             pane.following = Some(sub);
             return;
         }
-        if *mode == Follow::Auto && source == Follow::Active {
-            pane.following = None;
-            return;
-        }
-        // A tab without a local terminal keeps the folder of the last one.
-        if source == Follow::Active
-            && matches!(
-                &pane.following,
-                Some(Subscription::Terminal {
-                    source: Follow::Session { .. },
-                    ..
-                })
-            )
-        {
+        if source == Follow::Active {
+            // A tab without a local terminal stays with the last one. Only who
+            // has just chosen this hears that there is none.
+            if *mode == Follow::Auto {
+                pane.following = None;
+            } else if asked {
+                views.update(cx, |v, cx| {
+                    let error = tr("Choose a local terminal to follow.");
+                    v.follow_directory(Err(error.into()), cx);
+                });
+            }
             return;
         }
         if matches!(&pane.following, Some(Subscription::Terminal { source: watched, .. }) if *watched == source)
@@ -279,8 +294,11 @@ impl Tabs {
                 }
             }
             views.update(cx, |v, cx| {
-                if matches!(v.follow, Follow::Session { .. }) {
-                    v.follow = Follow::Closed;
+                match v.follow {
+                    // The window goes on to another terminal, if there is one.
+                    Follow::Active => return,
+                    Follow::Session { .. } => v.follow = Follow::Closed,
+                    _ => {}
                 }
                 v.follow_directory(Err(tr("Choose a local terminal to follow.").into()), cx);
             });

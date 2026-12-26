@@ -243,9 +243,15 @@ impl Tabs {
     /// What a new Files pane follows, unless the user picked something else. It
     /// goes along with the terminals beside it. In a tab or window of its own it
     /// has none there and stays with the one it was opened from.
-    fn first_follow(&self, mode: Option<&Follow>, cx: &App) -> Follow {
+    fn first_follow(&self, item: &Item, mode: Option<&Follow>, cx: &App) -> Follow {
+        let here = self.docks.edge(item).is_some()
+            || self.tool_id(item).is_some_and(|key| {
+                let group = self.groups.get(self.group);
+                group.is_some_and(|group| group.tree.contains(key))
+            });
         let beside = self
             .file_terminal()
+            .filter(|_| here)
             .map(|(_, page)| page.read(cx))
             .filter(|page| page.route.host().is_none() && self.launchers.is_some())
             .map(|page| Follow::session(&page.view));
@@ -272,7 +278,7 @@ impl Tabs {
             .flatten();
         let new = kind == Kind::Files && saved.is_none();
         let follow = if new {
-            self.first_follow(mode.as_ref(), cx)
+            self.first_follow(&item, mode.as_ref(), cx)
         } else {
             Follow::Fixed
         };
@@ -511,10 +517,25 @@ impl Tabs {
     }
 
     fn show_file_in(&mut self, files: Item, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
-        self.open_tool(files.clone(), w, cx);
-        self.docks.panes[&files]
-            .view
+        self.files_at_path(files, w, cx)
             .update(cx, |v, cx| v.show_file(path, cx));
+    }
+
+    /// Files for a path that somebody asked for. A pane that opens for it would
+    /// otherwise go to the folder of a terminal instead.
+    pub(in crate::tabs) fn files_at_path(
+        &mut self,
+        files: Item,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Views> {
+        let new = !self.docks.panes.contains_key(&files);
+        self.open_tool(files.clone(), w, cx);
+        let view = self.docks.panes[&files].view.clone();
+        if new {
+            view.update(cx, |v, cx| v.pin_directory(cx));
+        }
+        view
     }
 
     /// The Files pane for a path in Chat. Never pin one that is following a
@@ -543,9 +564,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let files = self.free_files(cx);
-        self.open_tool(files.clone(), w, cx);
-        self.docks.panes[&files]
-            .view
+        self.files_at_path(files, w, cx)
             .update(cx, |v, cx| v.reveal_path(path, line, column, cx));
     }
 
@@ -677,19 +696,17 @@ impl Tabs {
     pub(in crate::tabs) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_board(cx);
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
-        if tools
+        let files = tools
             .iter()
-            .any(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-        {
-            // Files leads from now on.
-            self.docks.chosen = None;
-        } else if let Some(view) = self
-            .docks
-            .recent
-            .iter()
-            .rev()
-            .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-            .and_then(|i| self.docks.panes.get(i))
+            .any(|i| matches!(i, Item::Builtin(Kind::Files, _)));
+        if !files
+            && let Some(view) = self
+                .docks
+                .recent
+                .iter()
+                .rev()
+                .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
+                .and_then(|i| self.docks.panes.get(i))
         {
             let v = view.view.read(cx);
             self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));
@@ -707,6 +724,10 @@ impl Tabs {
         missing.sort_by_key(Item::id);
         for item in missing {
             self.create_pane(item, w, cx);
+        }
+        if files {
+            // Files leads from now on. A new pane has opened at the choice.
+            self.docks.chosen = None;
         }
         let visible: Vec<_> = self
             .docks

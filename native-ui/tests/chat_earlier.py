@@ -58,7 +58,7 @@ def exercise(api):
             for at in range(y, 680)
             if not any(
                 image.getpixel((i, j))[0] > 110
-                for i in range(806, 836)
+                for i in range(848, 900)
                 for j in range(at - 26, at + 27)
             )
         )

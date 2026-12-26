@@ -174,7 +174,7 @@ class PaneMenus(ProjectDesktop):
             click(380, 380)
             click(*EDITOR)
             wait("Editor menu", lambda: shown(EDITOR_POPUP))
-            keys("Up", "Return")
+            keys("Up", "Up", "Return")  # Properties is last.
             wait("containing folder", opened.exists)
             self.assertIn(str(self.source.parent.resolve()), opened.read_text())
             click(*EDITOR)

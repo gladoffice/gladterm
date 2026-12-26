@@ -91,7 +91,8 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
             Some(id.to_str().ok_or("Use a plain conversation ID.")?)
         }
         _ => None,
-    };
+    }
+    .filter(|id| !id.starts_with('-'));
     let dir = PathBuf::from(
         env::var_os("GLADTERM_EVENT_DIR")
             .ok_or("Use gladterm claude with an up-to-date GladTerm daemon.")?,

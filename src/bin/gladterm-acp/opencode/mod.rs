@@ -163,7 +163,7 @@ async fn serve(folders: &Folders, program: &Path) -> std::result::Result<(), &'s
 async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Observer, String)> {
     // The desktop looks here before it continues a conversation a second time.
     let resumed = match args {
-        [option, id, ..] if option == "--session" => Some(id.clone()),
+        [option, id, ..] if option == "--session" && !id.starts_with('-') => Some(id.clone()),
         _ => None,
     };
     let note = Note {

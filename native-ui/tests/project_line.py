@@ -91,7 +91,11 @@ def exercise(cli):
 
     # An unfinished message holds its repository, and so does the stage button.
     cli.text("git", "status")
-    wait("message field", lambda: text_at((20, 698, 110, 716)))
+    # The history had text in this place too, but no field.
+    wait(
+        "message field",
+        lambda: count(classic.UI["input"], (400, 690, 700, 710)) >= 300 * 19,
+    )
     click(200, 706)
     x("type", "Not done")
     choose(FILES, *["Down"] * 5, "Return")

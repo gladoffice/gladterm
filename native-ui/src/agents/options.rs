@@ -106,7 +106,8 @@ const OPENCODE: &[Known] = &[(
 /// Agents without a launcher. These options are only for the warning. Each one
 /// was confirmed for the terminal interface in December 2026, in the source, the
 /// documentation or the published package of the agent. Do not add others by
-/// analogy: the same name can mean less elsewhere. Amp and pi never ask.
+/// analogy: the same name can mean less elsewhere. Amp and pi never ask. A settings
+/// file or `--settings` can have the same effect, which stays without a warning.
 const OTHERS: &[(&str, &[Known])] = &[
     (
         "agy",
@@ -231,6 +232,9 @@ const OTHERS: &[(&str, &[Known])] = &[
     ("qwen", APPROVAL_MODE),
 ];
 
+/// Not a current option of any agent here, but its name says enough.
+const UNCONFIRMED: &[Known] = &[(&["--dangerously-allow-all"], Nothing, Quiet)];
+
 /// Gemini CLI and its descendant Qwen Code.
 const APPROVAL_MODE: &[Known] = &[
     (&["--yolo", "-y"], Nothing, Unasked),
@@ -302,7 +306,21 @@ fn setting(value: Option<&str>) -> Option<(&str, &str)> {
 /// The first option with which this agent runs commands without a question.
 /// Nobody knows this about the options of an unknown program.
 pub fn unasked(family: Option<&str>, args: &[String]) -> Option<String> {
-    first_unasked(table(family), args)
+    let table = table(family);
+    // Muse Code has two layers, and only an option for each removes both.
+    let open = "--disable-sandbox";
+    let both = family == Some("muse") && args.iter().any(|arg| arg == open) && quiet(table, args);
+    first_unasked(table, args).or_else(|| both.then(|| open.to_owned()))
+}
+
+/// Whether an option stops the questions but leaves another protection.
+fn quiet(table: &'static [Known], args: &[String]) -> bool {
+    used(table, args).any(|(_, rule, value)| match rule {
+        Quiet => true,
+        QuietIf(risk) => value == Some(*risk),
+        Config => setting(value) == Some(CONFIG_QUIET),
+        _ => false,
+    })
 }
 
 fn first_unasked(table: &'static [Known], args: &[String]) -> Option<String> {
@@ -312,9 +330,10 @@ fn first_unasked(table: &'static [Known], args: &[String]) -> Option<String> {
             (!off).then(|| name.to_owned())
         }
         UnaskedIf(risks) => {
-            let risk = risks
-                .iter()
-                .find(|risk| value.is_some_and(|value| value.eq_ignore_ascii_case(risk)))?;
+            // Copilot takes several values with commas.
+            let mut values = value?.split(',').map(str::trim);
+            let risk = values
+                .find_map(|value| risks.iter().find(|risk| value.eq_ignore_ascii_case(risk)))?;
             Some(format!("{name} {risk}"))
         }
         Config if setting(value) == Some(CONFIG_UNASKED) => {
@@ -325,29 +344,17 @@ fn first_unasked(table: &'static [Known], args: &[String]) -> Option<String> {
     })
 }
 
-/// Whether the arguments could let the agent ask less. A conversation gets them
-/// back without a question only if it started so. For an unknown program, any
-/// option counts that does this for one of the agents.
-pub fn looser(family: Option<&str>, args: &[String]) -> bool {
-    let quiet = |table| {
-        used(table, args).any(|(_, rule, value)| match rule {
-            Quiet => true,
-            QuietIf(risk) => value == Some(*risk),
-            Config => setting(value) == Some(CONFIG_QUIET),
-            _ => false,
-        })
-    };
-    let loose = |table| first_unasked(table, args).is_some() || quiet(table);
-    match family {
-        Some(_) => loose(table(family)),
-        None => {
-            let others = OTHERS.iter().map(|(_, table)| *table);
-            [CLAUDE, CODEX, OPENCODE]
-                .into_iter()
-                .chain(others)
-                .any(loose)
-        }
-    }
+/// Whether the arguments could let an agent ask less. A conversation gets them
+/// back without a question only if it started so. That is why an option counts
+/// here if it does this for any agent, confirmed for this one or not.
+pub fn looser(args: &[String]) -> bool {
+    let others = OTHERS.iter().map(|(_, table)| *table);
+    let tables = [CLAUDE, CODEX, OPENCODE, UNCONFIRMED]
+        .into_iter()
+        .chain(others);
+    tables
+        .into_iter()
+        .any(|table| first_unasked(table, args).is_some() || quiet(table, args))
 }
 
 /// Whether all arguments only set up the agent. Any other one could be a prompt
@@ -480,6 +487,7 @@ mod tests {
             ("cline", "--auto-approve=false", false),
             ("copilot", "--allow-all-tools", true),
             ("copilot", "--allow-tool=shell", true),
+            ("copilot", "--allow-tool=write,shell", true),
             ("copilot", "--allow-tool 'shell(git:*)'", false),
             ("cursor-agent", "-f", true),
             ("devin", "--permission-mode bypass", true),
@@ -500,6 +508,8 @@ mod tests {
             ("maki", "--yolo", true),
             ("muse", "--permission-profile :unrestricted", true),
             ("muse", "--disable-approval", false),
+            ("muse", "--disable-sandbox", false),
+            ("muse", "--approval-mode never --disable-sandbox", true),
             ("pi", "--approve", false),
             ("qodercli", "--permission-mode BYPASS_PERMISSIONS", true),
             ("qwen", "--yolo", true),
@@ -509,15 +519,15 @@ mod tests {
             assert_eq!(warned, found, "{program} {line}");
         }
         assert!(unasked(None, &words("--yolo")).is_none());
-        for (program, line, found) in [
-            (None, "--yolo", true),
-            (None, "-a never", true),
-            (None, "--model opus", false),
-            (Some("codex"), "-a never", true),
-            (Some("codex"), "-a on-request", false),
-            (Some("muse"), "--disable-approval", true),
+        for (line, found) in [
+            ("--yolo", true),
+            ("-a never", true),
+            ("-a on-request", false),
+            ("--disable-approval", true),
+            ("--dangerously-allow-all", true),
+            ("--model opus", false),
         ] {
-            assert_eq!(looser(program, &words(line)), found, "{program:?} {line}");
+            assert_eq!(looser(&words(line)), found, "{line}");
         }
     }
 }

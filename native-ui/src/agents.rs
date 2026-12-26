@@ -134,7 +134,7 @@ impl Agent {
 
     /// Whether the arguments could let it ask less than usual.
     pub fn looser(&self) -> bool {
-        options::looser(terminal::family(&self.program), &self.args)
+        options::looser(&self.args)
     }
 
     /// The program and its arguments as in a shell.

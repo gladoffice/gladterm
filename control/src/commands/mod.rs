@@ -655,13 +655,14 @@ mod tests {
 
     #[test]
     fn a_call_carries_only_what_was_given() {
+        let path = if cfg!(windows) { r"C:\a" } else { "/a" };
         for spec in GROUPS.iter().flat_map(|group| group.commands()) {
             let mut call = Call::new(spec);
             for arg in spec.args {
                 // A flag that is off must mean the same as one that is missing.
                 assert!(arg.kind != Kind::Flag || arg.shape == Shape::Flag);
                 if arg.shape == Shape::Required {
-                    call.args.insert(arg.key.into(), "/a".into());
+                    call.args.insert(arg.key.into(), path.into());
                 }
             }
             let given = call.args.clone();

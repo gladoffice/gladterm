@@ -39,7 +39,7 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
 
-Each agent has one icon, even if its terminal program and its ACP adapter are separate programs, such as `amp` and `amp-acp`.
+Each agent has one icon, even if its terminal program and its ACP adapter are separate programs, such as `amp` and `amp-acp`. A small **ACP** on the icon means that a click opens Chat over ACP.
 
 | Installed | Click | Right-click |
 |---|---|---|

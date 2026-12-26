@@ -425,6 +425,7 @@ impl Tabs {
                 .flex()
                 .items_center()
                 .justify_center()
+                .relative()
                 .size(px(36.))
                 .rounded_md()
                 .cursor_pointer()
@@ -537,6 +538,8 @@ impl Tabs {
                     crate::icons::agent_mark(&logo, 22.)
                         .unwrap_or_else(|| crate::icon!("bot", 22.)),
                 )
+                // The others open their own program.
+                .when(agent.terminal.is_none(), |s| s.child(icons::acp(&ui)))
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |tabs, e: &MouseDownEvent, w, cx| {

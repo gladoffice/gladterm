@@ -30,3 +30,18 @@ pub(super) fn fixed(side: super::Side, ink: u32) -> Div {
         .size(px(22.))
         .child(svg().data(data).size_full().text_color(rgb(ink)))
 }
+
+/// Marks an agent that opens Chat over ACP, across the lower edge of its tile.
+pub(super) fn acp(theme: &crate::theme::UiColors) -> Div {
+    div()
+        .absolute()
+        .bottom(px(1.))
+        .right(px(1.))
+        .px(px(2.))
+        .rounded_sm()
+        .bg(rgb(theme.selected))
+        .text_size(px(8.))
+        .line_height(px(10.))
+        .text_color(rgb(theme.text))
+        .child("ACP")
+}

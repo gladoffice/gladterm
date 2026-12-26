@@ -11,13 +11,15 @@ use std::{
     io::{self, ErrorKind},
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Stdio},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Several large pictures for each of its threads.
 const MEMORY: u64 = 2 << 30;
 /// A search in a file without an index on a slow disk takes a while.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How often to check the memory of a program that prints nothing.
+const LOOK: Duration = Duration::from_millis(100);
 
 /// The programs to try, in this order.
 pub fn programs() -> impl Iterator<Item = PathBuf> {
@@ -69,13 +71,20 @@ impl Output {
 
     /// Fill this part, or less of it at the end. Returns how much.
     pub async fn read(&mut self, part: &mut [u8]) -> io::Result<usize> {
-        if process::exceeds_memory(self.child.id(), MEMORY) {
+        let id = self.child.id();
+        if process::exceeds_memory(id, MEMORY) {
             return Err(ErrorKind::OutOfMemory.into());
         }
         let mut filled = 0;
         while filled < part.len() {
             let count = future::or(self.pipe.read(&mut part[filled..]), async {
-                async_io::Timer::after(PATIENCE).await;
+                let since = Instant::now();
+                while since.elapsed() < PATIENCE {
+                    async_io::Timer::after(LOOK).await;
+                    if process::exceeds_memory(id, MEMORY) {
+                        return Err(ErrorKind::OutOfMemory.into());
+                    }
+                }
                 Err(ErrorKind::TimedOut.into())
             });
             match count.await? {

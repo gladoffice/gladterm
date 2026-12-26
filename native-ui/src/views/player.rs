@@ -14,7 +14,7 @@ use crate::{
     sound::{clock::Clock, player::Sound},
     tabs::tip,
     theme::UiColors,
-    video::{Stage, Video},
+    video::{Event, Stage, Video},
 };
 use anyhow::Result;
 use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
@@ -51,9 +51,10 @@ pub(crate) async fn started(
     loop {
         let waiting = view.read_with(cx, |views, _| {
             let player = &views.viewport.player;
+            // A video goes on without its sound.
             match &player.error {
-                Some(error) => Err(failed(error.clone())),
-                None => Ok(player.playing.is_some() && player.position() <= from),
+                Some(error) if player.playing.is_none() => Err(failed(error.clone())),
+                _ => Ok(player.playing.is_some() && player.position() <= from),
             }
         })?;
         if !waiting {
@@ -173,9 +174,6 @@ impl Views {
         player.seen.set(Some((since, count + 1)));
         if count > 1 && since.elapsed() > UNSEEN {
             player.stage.hide();
-            if matches!(self.track(), Some(Track::Video(video)) if !video.sound) {
-                self.viewport.player.pause();
-            }
         }
         self.show_picture(Some(picture), cx);
     }
@@ -290,7 +288,7 @@ impl Views {
         let player = &self.viewport.player;
         let cancel = CancelOnDrop::default();
         let (from, clock) = (player.position(), player.clock.clone());
-        let (send, pictures) = async_channel::bounded(1);
+        let (send, events) = async_channel::bounded(1);
         let sound = match track {
             Track::Sound(sound) => sound.play(from, settle, clock, cancel.flag(), cx),
             Track::Video(video) => video.play(from, settle, clock, player.stage.clone(), send, cx),
@@ -300,8 +298,19 @@ impl Views {
         self.viewport.player.playing = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
             // The pictures end with the video, and a sound has none.
-            while let Ok(picture) = pictures.recv().await {
-                let _ = this.update(cx, |views, cx| views.next_picture(picture, cx));
+            while let Ok(event) = events.recv().await {
+                let hidden = matches!(event, Event::Hidden);
+                let _ = this.update(cx, |views, cx| match event {
+                    Event::Picture(picture) => views.next_picture(picture, cx),
+                    Event::Silent(why) => {
+                        views.viewport.player.error = Some(why);
+                        cx.notify();
+                    }
+                    Event::Hidden => views.pause_sound(cx),
+                });
+                if hidden {
+                    return;
+                }
             }
             let result = sound.await;
             let _ = this.update(cx, |views, cx| {

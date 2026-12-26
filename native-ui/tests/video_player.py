@@ -1,5 +1,6 @@
 """Play a video in Editor with a sound player that only writes down what it gets."""
 
+import json
 import os
 import shutil
 import subprocess as sp
@@ -179,6 +180,23 @@ class VideoPlayer(audio_player.Player):
             wait("silence", lambda: not self.running())
             wait("no decoder", lambda: not decoders())
             wait("closed", lambda: not count(classic.ACCENT, PANE))
+            click(380, 380)
+
+    def test_a_computer_without_sound_shows_the_pictures(self):
+        for name in ("pw-play", "paplay", "aplay"):
+            (self.tools / f"{name}-refuses").touch()
+        with self.project_window():
+            self.open_video()
+            play = [ROOT / "gladterm", "editor", "play", "--json"]
+            answer = json.loads(sp.check_output(play, timeout=30))
+            self.assertEqual(answer["sound"], "playing")
+            later(2)
+            # The message above the picture leaves the picture alone.
+            show = [ROOT / "gladterm", "editor", "show", "--json"]
+            self.assertTrue(json.loads(sp.check_output(show, timeout=30))["error"])
+            capture("video-player-no-sound")
+            wait("the end", lambda: self.icon() == self.idle)
+            wait("the start", lambda: color() == 0)
             click(380, 380)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg")

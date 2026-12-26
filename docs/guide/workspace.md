@@ -463,9 +463,9 @@ On Linux, the sound goes through `pw-play`, `paplay` or `aplay`, whichever works
 
 A video opens in **Player** with its first picture. The button, the slider and the keys work as for [sounds](#play-a-sound-file), and a click on the picture also plays or pauses. The buttons at the right zoom as in **Image**, and you can drag an enlarged picture with the mouse.
 
-Nothing plays by itself. Playing another sound or video pauses this one, and at its end a video stands at the start again. While you use another tab, the sound goes on and the pictures rest. A video without sound pauses instead. Closing Editor or opening another file ends the video.
+Nothing plays by itself. Playing another sound or video pauses this one, and at its end a video stands at the start again. While you use another tab, the sound goes on and the pictures rest. A video without sound, or whose sound is over, pauses instead. Closing Editor or opening another file ends the video.
 
-The FFmpeg in GladTerm plays MP4, MOV, MKV, WebM, AVI and MPEG transport streams with H.264, H.265, VP8, VP9, MPEG-4 or Motion JPEG pictures and AAC, MP3, Opus, Vorbis, AC-3, FLAC or uncompressed sound. For anything else, such as AV1, MPEG-2, WMV or FLV, GladTerm tries the `ffmpeg` of your system. It has to be recent enough to read files through `fd:`. If nothing can decode the sound, the pictures play without it.
+The FFmpeg in GladTerm plays MP4, MOV, MKV, WebM, AVI and MPEG transport streams with H.264, H.265, VP8, VP9, MPEG-4 or Motion JPEG pictures and AAC, MP3, Opus, Vorbis, AC-3, FLAC or uncompressed sound. For anything else, such as AV1, MPEG-2, WMV or FLV, GladTerm tries the `ffmpeg` of your system. It has to be recent enough to read files through `fd:`. If nothing can decode the sound, or your computer has no working sound output, the pictures play without it. In the second case, a message above the picture says why.
 
 Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per second. A slow computer skips some of them to stay with the sound. HDR videos look pale, because their colors are not converted. FFmpeg may use 2 GiB of memory. On Linux, 8K videos can reach that limit, and their pictures then stop. If a file does not say how long it is, only the elapsed time appears and you cannot move the slider.
 

@@ -39,6 +39,9 @@ const BEHIND: Duration = Duration::from_secs(2);
 /// Resizing a pane must not start a program at each step.
 const RESIZE: Duration = Duration::from_millis(500);
 
+/// A hidden video that is this close to its end has ended with its sound.
+const LAST: Duration = Duration::from_secs(1);
+
 type Pixels = (u32, u32);
 
 #[derive(Debug)]
@@ -99,6 +102,16 @@ fn seek(to: Duration) -> Vec<String> {
         return Vec::new();
     }
     vec!["-ss".into(), format!("{:.3}", to.as_secs_f64())]
+}
+
+/// What the view hears from a video that plays.
+#[derive(Debug)]
+pub enum Event {
+    Picture(Arc<RenderImage>),
+    /// It goes on without its sound, because of this.
+    Silent(String),
+    /// It stops where it is, because nobody sees or hears it.
+    Hidden,
 }
 
 /// What to do with a picture.
@@ -171,15 +184,15 @@ impl Video {
         video::Output::start(&self.program, &self.file, &args)
     }
 
-    /// Play from this time to the end and send each picture when it is due. All
-    /// of it stops when the task is dropped.
+    /// Play from this time to the end, or until nobody sees or hears it, and send
+    /// each picture when it is due. All of it stops when the task is dropped.
     pub fn play(
         &self,
         from: Duration,
         settle: bool,
         clock: Arc<Clock>,
         stage: Arc<Stage>,
-        pictures: Sender<Arc<RenderImage>>,
+        events: Sender<Event>,
         cx: &App,
     ) -> Task<Result<()>> {
         let video = self.copy();
@@ -187,7 +200,7 @@ impl Video {
             if settle {
                 Timer::after(SETTLE).await;
             }
-            video?.run(from, &clock, &stage, &pictures).await
+            video?.run(from, &clock, &stage, &events).await
         })
     }
 
@@ -196,21 +209,25 @@ impl Video {
         from: Duration,
         clock: &Clock,
         stage: &Stage,
-        pictures: &Sender<Arc<RenderImage>>,
+        events: &Sender<Event>,
     ) -> Result<()> {
+        // It could be hidden since the last time. The start needs a picture.
+        stage.hidden.store(false, Ordering::Relaxed);
         // The sound waits for the first picture, which can take a while.
         let (ready, first) = async_channel::bounded::<()>(1);
         let silent = AtomicBool::new(false);
         let sound = async {
             let _ = first.recv().await;
-            if self.sound {
-                self.play_sound(from, clock).await?;
+            if self.sound
+                && let Err(error) = self.play_sound(from, clock).await
+            {
+                let _ = events.send(Event::Silent(error.to_string())).await;
             }
             clock.run();
             silent.store(true, Ordering::Relaxed);
             Ok(())
         };
-        let shown = self.play_pictures(clock, stage, &silent, pictures, ready);
+        let shown = self.play_pictures(clock, stage, &silent, events, ready);
         try_zip(sound, shown).await.map(|_| ())
     }
 
@@ -298,13 +315,18 @@ impl Video {
         clock: &Clock,
         stage: &Stage,
         silent: &AtomicBool,
-        pictures: &Sender<Arc<RenderImage>>,
+        events: &Sender<Event>,
         ready: Sender<()>,
     ) -> Result<()> {
         let period = Duration::from_secs_f64(1. / self.rate());
         loop {
             while stage.hidden() {
                 if silent.load(Ordering::Relaxed) {
+                    // The sound is often a little shorter than the pictures.
+                    let rest = |length: Duration| length.saturating_sub(clock.now());
+                    if self.length.map(rest).is_none_or(|rest| rest > LAST) {
+                        let _ = events.send(Event::Hidden).await;
+                    }
                     return Ok(());
                 }
                 Timer::after(Duration::from_millis(100)).await;
@@ -338,7 +360,7 @@ impl Video {
                 let rest = last.map(|last: Instant| last.elapsed());
                 match pace(late, period, rest, played) {
                     Pace::Show => {
-                        if pictures.send(picture).await.is_err() {
+                        if events.send(Event::Picture(picture)).await.is_err() {
                             return Ok(());
                         }
                         ready.close();
@@ -475,6 +497,13 @@ mod tests {
         COLORS.iter().position(is).unwrap()
     }
 
+    async fn next_second(events: &async_channel::Receiver<Event>) -> usize {
+        match events.recv().await {
+            Ok(Event::Picture(picture)) => second(&picture),
+            other => panic!("{other:?}"),
+        }
+    }
+
     #[test]
     fn a_video_shows_the_right_picture_at_each_time() {
         let Some(video) = colors() else { return };
@@ -494,7 +523,7 @@ mod tests {
             played.unwrap();
         };
         let watching = async {
-            while let Ok(picture) = pictures.recv().await {
+            while let Ok(Event::Picture(picture)) = pictures.recv().await {
                 seen.push((clock.now(), second(&picture)));
             }
         };
@@ -524,7 +553,7 @@ mod tests {
             send.close();
         };
         let watching = async {
-            assert_eq!(second(&pictures.recv().await.unwrap()), 8);
+            assert_eq!(next_second(&pictures).await, 8);
             stage.hide();
             clock.run();
             while clock.now() < ms(10_200) {
@@ -534,10 +563,54 @@ mod tests {
             }
             assert!(pictures.is_empty());
             stage.show((64, 32));
-            assert_eq!(second(&pictures.recv().await.unwrap()), 10);
+            assert_eq!(next_second(&pictures).await, 10);
             while pictures.recv().await.is_ok() {}
         };
         block_on(zip(playing, watching));
+    }
+
+    #[test]
+    fn a_silent_video_starts_while_hidden_and_then_stops_where_it_is() {
+        let Some(video) = colors() else { return };
+        let clock = Clock::new(ms(3_000));
+        let stage = Stage::default();
+        stage.hide();
+        let (send, events) = async_channel::bounded(1);
+        let playing = async {
+            video.run(ms(3_000), &clock, &stage, &send).await.unwrap();
+            send.close();
+        };
+        let watching = async {
+            assert_eq!(next_second(&events).await, 3);
+            while clock.now() < ms(3_500) {
+                let _ = events.recv().await;
+            }
+            stage.hide();
+            let mut last = None;
+            while let Ok(event) = events.recv().await {
+                last = Some(event);
+            }
+            assert!(matches!(last, Some(Event::Hidden)), "{last:?}");
+        };
+        block_on(zip(playing, watching));
+        assert!(clock.now() < ms(11_000));
+    }
+
+    #[test]
+    fn a_hidden_video_ends_with_its_sound() {
+        let mut video = video((640, 360), Some(25.));
+        let clock = Clock::new(ms(2_500));
+        let stage = Stage::default();
+        stage.hide();
+        // The program never starts, because nobody sees anything.
+        for (length, ends) in [(Some(3_000), true), (Some(9_000), false), (None, false)] {
+            video.length = length.map(ms);
+            let (send, events) = async_channel::bounded(1);
+            let (ready, _first) = async_channel::bounded(1);
+            let silent = AtomicBool::new(true);
+            block_on(video.play_pictures(&clock, &stage, &silent, &send, ready)).unwrap();
+            assert_eq!(events.try_recv().is_err(), ends, "{length:?}");
+        }
     }
 
     #[test]

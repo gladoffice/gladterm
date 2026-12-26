@@ -1002,7 +1002,7 @@
     color: var(--gold);
   }
   &:not([data-pending]) .waiting,
-  &[data-pending] :is(.command, .agent-status),
+  &[data-pending] .command,
   &[data-pending] #suggest {
     display: none;
   }

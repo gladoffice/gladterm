@@ -605,6 +605,9 @@ test('answer the permission request in Chat and see the same session in Terminal
   await expect(chat).toContainText('| Paris | 48.86 | 2.35 |');
   await chat.getByRole('button', { name: 'Preview' }).click();
 
+  // Claude Code hides its status line here. The demo keeps it in view.
+  await expect(demo.locator('.agent-status')).toBeVisible();
+
   // Nothing is chosen in advance, and a draft waits for the answer.
   const request = demo.getByRole('form', { name: 'Tool permission requested' });
   await expect(request.getByRole('radio', { checked: true })).toHaveCount(0);

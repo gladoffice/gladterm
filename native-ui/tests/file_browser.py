@@ -50,7 +50,8 @@ def dialog_error():
     )
 
 
-MARGIN = 6
+# Below the last row: the padding and border of the menu, and 6 to the window.
+MARGIN = 11
 
 
 def choose(row, command, *, folder=False):

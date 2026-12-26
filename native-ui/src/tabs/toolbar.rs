@@ -1,7 +1,11 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
 use super::{
-    Action, Client, Close, Mode, Tabs, bars::reach_tab, pane_drag::Source, titles::Header,
+    Action, Client, Close, Mode, Tabs,
+    bars::reach_tab,
+    pane_drag::Source,
+    preview::{Popup, Which},
+    titles::Header,
 };
 use crate::{
     BAR, Handoff,
@@ -141,7 +145,7 @@ fn tooltip(
 }
 
 /// What fits on the Notifications button.
-fn unread_label(count: usize) -> SharedString {
+fn count_label(count: usize) -> SharedString {
     match count {
         ..100 => count.to_string().into(),
         _ => "99+".into(),
@@ -789,7 +793,7 @@ impl Tabs {
     /// the right, into the space before the window buttons.
     fn notifications_button(&self, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
         let theme = Theme::get(cx);
-        let unread = self.unread_notifications();
+        let unread = self.notification_count();
         let label = match unread {
             0 => tr("Notifications").to_owned(),
             n => format!("{} ({n})", tr("Unread notifications")),
@@ -799,25 +803,11 @@ impl Tabs {
             true => 0x8a5300,
             false => theme.toolbar.0,
         };
-        strip_button("notifications", tr("Notifications"), cx)
-            .aria_label(label.clone())
+        let button = strip_button("notifications", tr("Notifications"), cx)
+            .aria_label(label)
             .relative()
-            .when(window.is_a11y_active(), |s| {
-                let shortcut = self.keys.label(Cmd::Notifications);
-                s.when(!shortcut.is_empty(), |s| {
-                    s.aria_keyshortcuts(words(shortcut))
-                })
-            })
-            .when(self.view_menu.is_none(), |s| {
-                s.tooltip(tip(if unread > 0 {
-                    label
-                } else {
-                    self.command_hint(Cmd::Notifications)
-                }))
-            })
-            .on_click(cx.listener(|tabs, _, w, cx| {
-                tabs.choose_action(Action::Run(Cmd::Notifications), w, cx)
-            }))
+            .child(self.bell.track());
+        self.popup_button(Which::Notifications, button, window, cx)
             .child(
                 match unread {
                     0 => crate::icon!("bell", 20.),
@@ -845,7 +835,7 @@ impl Tabs {
                         .text_size(px(10.))
                         .line_height(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(unread_label(unread)),
+                        .child(count_label(unread)),
                 )
             })
     }
@@ -984,7 +974,7 @@ impl Client {
 
 pub(super) enum Content {
     Actions(Actions<Handoff>),
-    Tools(super::tools::Menu),
+    Popup(Popup),
     Update(super::updates::Details),
 }
 
@@ -1194,6 +1184,9 @@ impl Tabs {
 
     pub(super) fn dismiss_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.view_menu.take() {
+            if let Content::Popup(popup) = &menu.content {
+                self.popup_dismissed(popup, w);
+            }
             if menu.focus.is_focused(w) {
                 self.refocus(Some(menu.previous_focus), w, cx);
             }
@@ -1230,7 +1223,10 @@ impl Tabs {
         };
         let actions = match &mut menu.content {
             Content::Actions(actions) => actions,
-            Content::Tools(_) => return self.tools_key(event, w, cx),
+            Content::Popup(Popup::Tools(_)) => return self.tools_key(event, w, cx),
+            Content::Popup(Popup::Notifications(_)) => {
+                return self.notifications_key(event, w, cx);
+            }
             Content::Update(_) => return self.update_key(event, w, cx),
         };
         match actions.key(event) {
@@ -1240,24 +1236,35 @@ impl Tabs {
         }
     }
 
-    pub(super) fn render_view_menu(&self, menu: &ViewMenu, cx: &Context<Self>) -> Div {
+    pub(super) fn render_view_menu(&self, menu: &ViewMenu, w: &Window, cx: &Context<Self>) -> Div {
         // Keep clicks outside the popup and unbound keys away from the PTY.
         div()
             .absolute()
             .inset_0()
             .occlude()
-            // A menu of actions takes the focus itself.
-            .when(!matches!(menu.content, Content::Actions(_)), |s| {
-                s.track_focus(&menu.focus)
-            })
-            .capture_key_down(cx.listener(Self::view_menu_key))
+            // The others take the focus themselves, so that readers follow the
+            // selected row.
+            .when(
+                matches!(
+                    menu.content,
+                    Content::Update(_) | Content::Popup(Popup::Tools(_))
+                ),
+                |s| s.track_focus(&menu.focus),
+            )
+            .capture_key_down(cx.listener(|tabs, e, w, cx| {
+                tabs.view_menu_key(e, w, cx);
+                // The key that closed the menu can still be held.
+                tabs.swallow_held |= tabs.view_menu.is_none();
+            }))
             .on_any_mouse_down(cx.listener(|this, _, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
-                this.dismiss_tools(w, cx);
+                this.dismiss_menu(w, cx);
             }))
             .map(|s| match &menu.content {
-                Content::Tools(menu) => s.child(self.render_tools(menu, cx)),
+                Content::Popup(popup) => {
+                    s.child(self.render_popup(popup, Some(&menu.focus), w, cx))
+                }
                 Content::Update(details) => s.child(self.render_update(details, cx)),
                 Content::Actions(actions) => s.child(actions.render_focused(
                     Some(&menu.focus),
@@ -1413,6 +1420,6 @@ pub(super) fn window_buttons(
 
 #[test]
 fn the_notifications_button_counts_to_99() {
-    let shown = [1, 9, 10, 99, 100, 128].map(unread_label);
+    let shown = [1, 9, 10, 99, 100, 128].map(count_label);
     assert_eq!(shown, ["1", "9", "10", "99", "99+", "99+"]);
 }

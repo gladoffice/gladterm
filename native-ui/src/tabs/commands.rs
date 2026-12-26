@@ -1,7 +1,7 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
 use super::{
     Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
-    search_window::Request,
+    preview::Which, search_window::Request,
 };
 use crate::platform::{
     input::types_character,
@@ -477,7 +477,7 @@ impl Tabs {
                 self.zoomed = None;
                 self.refresh_layout(w, cx);
             }
-            Notifications => drop(self.open_notifications(true, w, cx)),
+            Notifications => self.open_popup(Which::Notifications, true, w, cx),
             Sessions => self.browse(w, cx),
 
             Claude | Codex | OpenCode => {
@@ -520,7 +520,7 @@ impl Tabs {
             Maximize => crate::platform::window::zoom(w),
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
-            Tools => self.open_tools(true, w, cx),
+            Tools => self.open_popup(Which::Tools, true, w, cx),
             TabMenu | PaneMenu => self.open_launcher(cmd == PaneMenu, w, cx),
             Permission => self.focus_question(w, cx),
             Buttons => self.walk_bars(w, cx),

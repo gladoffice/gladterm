@@ -1,5 +1,5 @@
 //! Notifications that programs send with OSC 99. The service hands them to the
-//! window that controls their terminal, and the Notifications window treats them like those of
+//! window that controls their terminal, and the list of notifications treats them like those of
 //! `gladterm notification show`. One idle connection for each service is enough.
 use super::{Client, Tabs};
 use crate::wire;

@@ -172,7 +172,7 @@ pub(crate) fn covers_tooltips(w: &Window, cx: &App) -> bool {
 
 /// Belongs into every menu, so that tooltips know of it.
 #[derive(IntoElement)]
-struct Mark;
+pub(crate) struct Mark;
 
 impl RenderOnce for Mark {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {

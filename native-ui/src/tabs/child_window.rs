@@ -1,4 +1,4 @@
-//! What Search, Settings and Notifications share: windows of their own beside a main
+//! What Search and Settings share: windows of their own beside a main
 //! window, with the same title bar. Drawing one must not read `Tabs` or its panes,
 //! because GPUI runs the callbacks of a view in the window that drew it last.
 use super::{Tabs, board::withdraw_group, toolbar};

@@ -1,6 +1,9 @@
-//! The Tools menu. Hovering over its button shows a preview that leaves focus
-//! alone. A click or shortcut opens the same menu with the keyboard in it.
-use super::{Action, Tabs, launcher::Launcher, toolbar::Content};
+//! The Tools menu.
+use super::{
+    Action, Tabs,
+    launcher::Launcher,
+    preview::{Popup, Which},
+};
 use crate::{
     capture::Scale,
     context_menu::{Flyout, MENU_MARGIN, Panel, heading_to, menu_row, popup},
@@ -10,31 +13,14 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, Bounds, Context, Div, EntityId, KeyDownEvent, Modifiers, MouseDownEvent, Pixels, Point,
-    Role, ScrollHandle, SharedString, Stateful, Task, Window, anchored, deferred, div, point,
-    prelude::*, px, rgb,
+    App, Context, Div, EntityId, KeyDownEvent, Modifiers, MouseDownEvent, Pixels, Point, Role,
+    ScrollHandle, SharedString, Stateful, Task, Window, anchored, deferred, div, point, prelude::*,
+    px, rgb,
 };
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::time::Duration;
 
 const LEVELS: usize = 3;
 pub(super) const BUSY: &str = "Another screenshot is in progress. Finish or cancel it first.";
-
-#[derive(Default)]
-pub(super) struct Button {
-    bounds: Rc<Cell<Bounds<Pixels>>>,
-    // A click that closed the menu must not hover it open again.
-    dismissed: bool,
-    // One dialog from the desktop, or one export, at a time.
-    pub(super) busy: bool,
-}
-
-/// The menu while it is only a preview.
-#[derive(Default)]
-pub(super) struct Hover {
-    pub(super) menu: Option<Menu>,
-    over_button: bool,
-    transition: Option<Task<()>>,
-}
 
 pub(super) struct Menu {
     rows: Vec<Row>,
@@ -43,7 +29,8 @@ pub(super) struct Menu {
     cursor: [Option<usize>; LEVELS],
     level: usize,
     scroll: [ScrollHandle; LEVELS],
-    over: Option<usize>,
+    /// The panel under the pointer.
+    pub(super) over: Option<usize>,
     pending: Option<Task<()>>,
 }
 
@@ -127,6 +114,11 @@ impl Menu {
         self.scroll[..=self.open.len()]
             .iter()
             .any(|panel| panel.bounds().contains(&at))
+    }
+
+    /// Whether the pointer is on its way to an open submenu.
+    pub(super) fn heading_in(&self, from: Point<Pixels>, to: Point<Pixels>) -> bool {
+        (0..self.open.len()).any(|level| self.heading_deeper(level, from, to))
     }
 
     fn heading_deeper(&self, level: usize, from: Point<Pixels>, to: Point<Pixels>) -> bool {
@@ -291,7 +283,7 @@ impl Tabs {
             .current_view(w, cx)
             .filter(|&id| self.can_capture(id, cx))
             .ok_or("This view has nothing to save.")?;
-        if self.tools_button.busy {
+        if self.capturing {
             return Err(BUSY);
         }
         self.capture_view(view, w, cx);
@@ -314,7 +306,7 @@ impl Tabs {
         if !self.can_capture(id, cx) {
             return;
         }
-        if self.tools_button.busy {
+        if self.capturing {
             return self.finish_screenshot(Err(anyhow::Error::msg(BUSY)), cx);
         }
         let place = usual_place(cx);
@@ -329,12 +321,12 @@ impl Tabs {
                 .clone()
                 .update(cx, |view, cx| view.capture(place, scale, cx))
         };
-        self.tools_button.busy = true;
+        self.capturing = true;
         self.show_progress("Saving screenshot…", cx);
         cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |tabs, cx| {
-                tabs.tools_button.busy = false;
+                tabs.capturing = false;
                 tabs.finish_screenshot(result.map(|(path, _)| path), cx);
             });
         })
@@ -348,16 +340,16 @@ impl Tabs {
         finish: fn(&mut Self, anyhow::Result<T>, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
-        if self.tools_button.busy {
+        if self.capturing {
             return finish(self, Err(anyhow::Error::msg(BUSY)), cx);
         }
-        self.tools_button.busy = true;
+        self.capturing = true;
         self.clear_notice(cx);
         let job = cx.background_spawn(job);
         cx.spawn(async move |this, cx| {
             let result = job.await.transpose();
             let _ = this.update(cx, |tabs, cx| {
-                tabs.tools_button.busy = false;
+                tabs.capturing = false;
                 match result {
                     Some(result) => finish(tabs, result, cx),
                     None => tabs.clear_notice(cx),
@@ -378,74 +370,18 @@ impl Tabs {
     }
 
     fn tools_menu(&mut self) -> Option<&mut Menu> {
-        match self.view_menu.as_mut().map(|menu| &mut menu.content) {
-            Some(Content::Tools(menu)) => Some(menu),
-            Some(_) => None,
-            None => self.launcher.tools.menu.as_mut(),
+        match self.popup_mut()? {
+            Popup::Tools(menu) => Some(menu),
+            Popup::Notifications(_) => None,
         }
     }
 
-    pub(super) fn open_tools(&mut self, keyboard: bool, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tools_content(&self, keyboard: bool, w: &Window, cx: &App) -> Menu {
         let mut menu = Menu::new(self.tools_rows(w, cx));
         if keyboard {
             menu.move_to(0, 0);
         }
-        self.show_content(Content::Tools(menu), w, cx);
-    }
-
-    pub(super) fn dismiss_tools(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.tools_button.dismissed = self.tools_button.bounds.get().contains(&w.mouse_position());
-        self.dismiss_menu(w, cx);
-    }
-
-    fn hover_button(&mut self, over: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.view_menu.is_some() || self.launcher_has_keyboard() || self.tools_button.dismissed {
-            self.tools_button.dismissed &= over;
-            return;
-        }
-        if over && self.launcher.tools.menu.is_none() {
-            // Take the place of the neighboring button's popup.
-            self.launcher = Launcher::default();
-            cx.notify();
-        }
-        self.launcher.tools.over_button = over;
-        self.update_hover(w, cx);
-    }
-
-    fn update_hover(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let hover = &mut self.launcher.tools;
-        hover.transition = None;
-        let over = hover.over_button || hover.menu.as_ref().is_some_and(|m| m.over.is_some());
-        if over == hover.menu.is_some() {
-            return;
-        }
-        let mut last = w.mouse_position();
-        hover.transition = Some(cx.spawn_in(w, async move |this, cx| {
-            loop {
-                async_io::Timer::after(Duration::from_millis(if over { 180 } else { 200 })).await;
-                let wait = this.update_in(cx, |tabs, w, cx| {
-                    let now = w.mouse_position();
-                    if let Some(menu) = &tabs.launcher.tools.menu
-                        && (0..menu.open.len()).any(|level| menu.heading_deeper(level, last, now))
-                    {
-                        last = now;
-                        return true;
-                    }
-                    let show = over
-                        && w.is_window_hovered()
-                        && tabs.panel.is_none()
-                        && tabs.view_menu.is_none()
-                        && tabs.drag.is_none()
-                        && !cx.has_active_drag();
-                    tabs.launcher.tools.menu = show.then(|| Menu::new(tabs.tools_rows(w, cx)));
-                    cx.notify();
-                    false
-                });
-                if !matches!(wait, Ok(true)) {
-                    break;
-                }
-            }
-        }));
+        menu
     }
 
     fn hover_row(&mut self, level: usize, i: usize, w: &mut Window, cx: &mut Context<Self>) {
@@ -497,7 +433,7 @@ impl Tabs {
         match menu.rows(level).get(i).map(|row| &row.kind) {
             Some(RowKind::Command(action)) => {
                 let action = action.clone();
-                self.run_tool(action, false, w, cx);
+                self.run_popup(action, false, w, cx);
             }
             Some(RowKind::Submenu(_)) => {
                 menu.pending = None;
@@ -506,14 +442,6 @@ impl Tabs {
                 cx.notify();
             }
             None => {}
-        }
-    }
-
-    fn run_tool(&mut self, action: Action, keyboard: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.view_menu.is_some() {
-            self.menu_action(crate::Handoff::Tab(action), keyboard, w, cx);
-        } else {
-            self.choose_action(action, w, cx);
         }
     }
 
@@ -530,13 +458,13 @@ impl Tabs {
                 Cmd::ScreenshotArea | Cmd::ScreenshotAll | Cmd::ScreenshotScroll | Cmd::PickColor
             )
         {
-            return self.run_tool(Action::Run(cmd), true, w, cx);
+            return self.run_popup(Action::Run(cmd), true, w, cx);
         }
         let Some(menu) = self.tools_menu() else {
             return;
         };
         match menu.key(e) {
-            Key::Run(action) => self.run_tool(action, true, w, cx),
+            Key::Run(action) => self.run_popup(action, true, w, cx),
             Key::Close => self.dismiss_menu(w, cx),
             Key::Stay => cx.notify(),
         }
@@ -550,41 +478,24 @@ impl Tabs {
         } else {
             Cmd::Tools.spec().title
         });
-        let open = self.launcher.tools.menu.is_some()
-            || matches!(&self.view_menu, Some(menu) if matches!(menu.content, Content::Tools(_)));
-        let bounds = self.tools_button.bounds.clone();
-        super::toolbar::strip_button("tools", label, cx)
+        let button = super::toolbar::strip_button("tools", label, cx)
             .relative()
-            .child(
-                gpui::canvas(move |area, _, _| bounds.set(area), |_, _, _, _| ())
-                    .absolute()
-                    .size_full(),
-            )
-            .map(|s| {
-                if stop {
-                    return s
-                        .tooltip(super::tip(label))
-                        .child(crate::icon!("square", 20.).text_color(rgb(theme.ui().error)))
-                        .on_click(cx.listener(|tabs, _, _, cx| {
-                            tabs.tools_button.dismissed = true;
-                            tabs.stop_scroll_shot(cx);
-                        }));
-                }
-                s.when(w.is_a11y_active(), |s| {
-                    let shortcut = self.keys.label(Cmd::Tools);
-                    s.aria_expanded(open).when(!shortcut.is_empty(), |s| {
-                        s.aria_keyshortcuts(crate::platform::shortcuts::words(shortcut))
-                    })
-                })
-                .when(open, |s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
-                .child(crate::icon!("wrench", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
-                .on_hover(cx.listener(|tabs, over, w, cx| tabs.hover_button(*over, w, cx)))
-                .on_click(cx.listener(|tabs, _, w, cx| tabs.open_tools(false, w, cx)))
-            })
+            .child(self.tools_button.track());
+        if stop {
+            return button
+                .tooltip(super::tip(label))
+                .child(crate::icon!("square", 20.).text_color(rgb(theme.ui().error)))
+                .on_click(cx.listener(|tabs, _, _, cx| {
+                    tabs.tools_button.dismissed = true;
+                    tabs.stop_scroll_shot(cx);
+                }));
+        }
+        self.popup_button(Which::Tools, button, w, cx)
+            .child(crate::icon!("wrench", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
     }
 
     pub(super) fn render_tools(&self, menu: &Menu, cx: &Context<Self>) -> Div {
-        let button = self.tools_button.bounds.get();
+        let button = self.tools_button.bounds();
         let width = |level| ui_width(cx, [360., 310., 340.][level]);
         let panel = |level| Panel {
             panel: self.tools_panel(menu, level, cx),
@@ -630,9 +541,7 @@ impl Tabs {
                         menu.over = None;
                     }
                 }
-                if tabs.view_menu.is_none() {
-                    tabs.update_hover(w, cx);
-                }
+                tabs.update_hover(w, cx);
             }))
             .when(level == 0 && self.view_menu.is_none(), |s| {
                 s.on_mouse_down_out(cx.listener(|tabs, e: &MouseDownEvent, _, cx| {
@@ -707,7 +616,7 @@ impl Tabs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Keystroke, size};
+    use gpui::{Bounds, Keystroke, size};
 
     fn row(name: &'static str, rows: Vec<Row>) -> Row {
         let kind = if rows.is_empty() {

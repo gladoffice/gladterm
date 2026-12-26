@@ -1,6 +1,9 @@
 //! Results of tools that belong to the window, such as a saved picture. A
 //! notice never takes keyboard focus.
-use super::{Action, Tabs, board::Message};
+use super::{
+    Action, Tabs,
+    board::{Message, MessagePlace},
+};
 use crate::speech::Spoken;
 use crate::{
     button::button,
@@ -26,6 +29,7 @@ enum Subject {
     Message {
         number: u64,
         origin: String,
+        place: MessagePlace,
     },
 }
 
@@ -91,6 +95,7 @@ impl Tabs {
             let subject = Subject::Message {
                 number: message.number,
                 origin: message.origin(),
+                place: message.place.clone(),
             };
             let text = match &message.text {
                 Some(text) => format!("{}\n{text}", message.title),
@@ -274,14 +279,15 @@ impl Tabs {
                         },
                     ))),
             ),
-            Subject::Message { number, .. } => {
-                let number = *number;
+            Subject::Message { number, place, .. } => {
+                let (number, place) = (*number, place.clone());
                 Some(
                     div()
                         .flex()
                         .child(action("Open").child(tr("Open")).on_click(cx.listener(
                             move |tabs, _, w, cx| {
-                                tabs.choose_action(Action::OpenMessage(number), w, cx);
+                                let action = Action::OpenMessage(number, place.clone());
+                                tabs.choose_action(action, w, cx);
                             },
                         ))),
                 )

@@ -434,12 +434,12 @@ impl Tabs {
         job: Task<Result<T>>,
         cx: &mut Context<Self>,
     ) -> Result<Receiver<Result<T>>> {
-        ensure!(!self.tools_button.busy, BUSY);
-        self.tools_button.busy = true;
+        ensure!(!self.capturing, BUSY);
+        self.capturing = true;
         let (sender, result) = async_channel::bounded(1);
         cx.spawn(async move |tabs, cx| {
             let done = job.await;
-            let _ = tabs.update(cx, |tabs, _| tabs.tools_button.busy = false);
+            let _ = tabs.update(cx, |tabs, _| tabs.capturing = false);
             let _ = sender.try_send(done);
         })
         .detach();
@@ -456,7 +456,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Receiver<Result<(PathBuf, f32)>>> {
         const NOTHING: &str = "This pane has nothing to save now.";
-        ensure!(!self.tools_button.busy, BUSY);
+        ensure!(!self.capturing, BUSY);
         let job = if let Some(page) = self.terminal_in(pane) {
             ensure!(self.can_capture(page.entity_id(), cx), NOTHING);
             page.clone()
@@ -485,11 +485,6 @@ impl Tabs {
                 .window()
                 .map(Into::into)
                 .ok_or_else(|| missing("search")),
-            Which::Notifications => self
-                .notifications_window
-                .window()
-                .map(Into::into)
-                .ok_or_else(|| missing("Notifications")),
             Which::Settings => SettingsWindow::find(cx)
                 .map(Into::into)
                 .ok_or_else(|| missing("Settings")),

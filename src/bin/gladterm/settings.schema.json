@@ -575,7 +575,7 @@
     "popup_notifications": {
       "type": "boolean",
       "title": "Pop-up notifications",
-      "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The Notifications window collects them either way.",
+      "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The list under the bell collects them either way.",
       "default": true
     },
     "notification_sound": {

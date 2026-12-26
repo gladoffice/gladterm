@@ -4,6 +4,7 @@ use super::{
     Access, Action, LaunchOrigin, Placement, Route, Tabs,
     control::{Launch, ask::agent_title},
     launcher::terminal,
+    preview::Which,
     session_line::About,
     session_name,
     titles::{Mark, shown_path},
@@ -27,16 +28,16 @@ use gladterm_control::{
 use gpui::{App, Context, SystemNotification, Task, Window, prelude::*};
 use serde_json::json;
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
-/// The Notifications window keeps this many alerts and as many messages.
+/// The list keeps this many alerts and as many messages.
 const KEPT: usize = 64;
 
-/// The time between two looks at a host while Sessions or the Notifications window
-/// shows it, and while it is only watched for alerts.
+/// The time between two looks at a host while Sessions or the open list of
+/// notifications shows it, and while it is only watched for alerts.
 const WATCHING: Duration = Duration::from_secs(2);
 const WAITING: Duration = Duration::from_secs(5);
 
@@ -87,15 +88,20 @@ fn next_number() -> u64 {
     LAST.fetch_add(1, Ordering::Relaxed) + 1
 }
 
+/// Where a message leads.
+#[derive(Clone)]
+pub struct MessagePlace {
+    /// The pane and the terminal in it, as service and session.
+    pane: u64,
+    terminal: Option<(String, u64)>,
+}
+
 /// What a program or the user sent with `gladterm notification show`.
 pub(super) struct Message {
     pub number: u64,
     time: f64,
-    read: bool,
     from: Caller,
-    /// The pane and the terminal in it, as service and session.
-    pane: u64,
-    terminal: Option<(String, u64)>,
+    pub place: MessagePlace,
     pub title: String,
     pub text: Option<String>,
     pub urgency: Urgency,
@@ -181,23 +187,18 @@ struct Alert {
     state: State,
     /// Whether an agent ran in the session.
     agent: bool,
-    read: bool,
 }
 
-/// What the Notifications window shows, the newest first.
-#[derive(Default, PartialEq)]
+/// What the list shows, the newest first.
 pub(super) struct Notes {
-    pub host: String,
     /// Why nothing or too little is in the list.
     pub notice: Option<String>,
     pub list: Vec<Note>,
 }
 
-#[derive(PartialEq)]
 pub(super) struct Note {
     pub number: u64,
     pub time: f64,
-    pub read: bool,
     pub source: Source,
     pub title: String,
     pub about: Option<About>,
@@ -205,13 +206,12 @@ pub(super) struct Note {
 }
 
 /// A session has only one alert, and a newer one takes its place.
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Source {
     Session(u64),
     Message(u64),
 }
 
-#[derive(PartialEq)]
 pub(super) enum Text {
     State(State),
     Message {
@@ -221,11 +221,13 @@ pub(super) enum Text {
     },
 }
 
-/// The last alert of each session of one service, newest first. They outlive a
-/// look at another host.
+/// The unread alerts of one service, newest first and one for each session. They
+/// outlive a look at another host.
 #[derive(Default)]
 pub(super) struct Activity {
     snapshot: Option<Overview>,
+    /// The notice and the state of the last alert of each session, read or not.
+    last: HashMap<u64, (u64, State)>,
     alerts: VecDeque<Alert>,
 }
 
@@ -235,8 +237,9 @@ impl Activity {
         if old == Some(&next) {
             return false;
         }
-        self.alerts
-            .retain(|a| next.sessions.binary_search_by_key(&a.id, |s| s.id).is_ok());
+        let exists = |id| next.sessions.binary_search_by_key(&id, |s| s.id).is_ok();
+        self.alerts.retain(|a| exists(a.id));
+        self.last.retain(|id, _| exists(*id));
         for entry in &next.sessions {
             let previous = old.and_then(|old| {
                 let i = old.sessions.binary_search_by_key(&entry.id, |s| s.id);
@@ -247,7 +250,6 @@ impl Activity {
             let shown = entry
                 .notice
                 .map(|(at, state)| (at, if waits { entry.state } else { state }));
-            let last = self.alerts.iter().find(|a| a.id == entry.id);
             let event = if old.is_none() {
                 // The first look establishes a baseline. It replays no completion,
                 // but a program that waits still needs an answer.
@@ -263,13 +265,14 @@ impl Activity {
                 // The result of the turn that a request covered until now.
                 let covered = !waits
                     && state != State::Unknown
-                    && last
-                        .and_then(|a| a.event)
-                        .is_some_and(|(of, was)| of == at && was != state);
+                    && self
+                        .last
+                        .get(&entry.id)
+                        .is_some_and(|(of, was)| *of == at && *was != state);
                 // A plain message says less than the unread result of a turn.
                 let less = state == State::Unknown
-                    && last.is_some_and(|a| {
-                        !a.read && matches!(a.state, State::Completed | State::Failed)
+                    && self.alerts.iter().any(|a| {
+                        a.id == entry.id && matches!(a.state, State::Completed | State::Failed)
                     });
                 if less || !covered && previous.and_then(|s| s.notice) == entry.notice {
                     continue;
@@ -277,6 +280,10 @@ impl Activity {
                 shown
             } else {
                 continue;
+            };
+            match event {
+                Some(event) => self.last.insert(entry.id, event),
+                None => self.last.remove(&entry.id),
             };
             self.alerts.retain(|a| a.id != entry.id);
             self.alerts.push_front(Alert {
@@ -288,7 +295,6 @@ impl Activity {
                 about: About::of(entry),
                 state: event.map_or(State::Exited, |(_, state)| state),
                 agent: entry.agent.is_some() || previous.is_some_and(|s| s.agent.is_some()),
-                read: false,
             });
             self.alerts.truncate(KEPT);
         }
@@ -296,10 +302,9 @@ impl Activity {
         true
     }
 
-    /// The numbers of the unread alerts of these sessions.
-    fn unread_of(&self, sessions: &[u64]) -> Vec<u64> {
-        let unread = self.alerts.iter().filter(|a| !a.read);
-        let theirs = unread.filter(|a| sessions.contains(&a.id));
+    /// The numbers of the alerts of these sessions.
+    fn alerts_of(&self, sessions: &[u64]) -> Vec<u64> {
+        let theirs = self.alerts.iter().filter(|a| sessions.contains(&a.id));
         theirs.map(|a| a.number).collect()
     }
 }
@@ -311,7 +316,7 @@ pub(super) struct Board {
     local: bool,
     feed: Activity,
     error: Option<String>,
-    /// Whether Sessions is on screen or the Notifications window open.
+    /// Whether Sessions or the list of notifications was on screen at the last look.
     visible: bool,
     _job: Task<()>,
 }
@@ -467,7 +472,7 @@ impl Tabs {
     }
 
     fn board_visible(&self) -> bool {
-        self.notifications_window.window().is_some() || self.sessions_visible()
+        self.shows_popup(Which::Notifications) || self.sessions_visible()
     }
 
     /// Watch the host of the current tab as long as the window is open.
@@ -478,16 +483,11 @@ impl Tabs {
         self.see_messages(cx);
         let watched = self.watched(cx);
         let visible = self.board_visible();
-        if let (Some(b), Some((path, instance, _))) = (&mut self.board, &watched)
+        if let (Some(b), Some((path, instance, _))) = (&self.board, &watched)
             && b.path == *path
             && b.instance == *instance
         {
-            // Show the present state at once. A hidden board only waits longer.
-            let appeared = visible && !b.visible;
-            b.visible = visible;
-            if appeared {
-                self.look_now(cx);
-            }
+            self.show_board(cx);
             self.read_visible(cx);
             return;
         }
@@ -515,6 +515,17 @@ impl Tabs {
         self.sync_read(cx);
         self.read_visible(cx);
         self.withdraw_popups(cx);
+    }
+
+    /// Show the present state at once. A hidden board only waits longer.
+    pub(super) fn show_board(&mut self, cx: &mut Context<Self>) {
+        let visible = self.board_visible();
+        let Some(board) = &mut self.board else { return };
+        let appeared = visible && !board.visible;
+        board.visible = visible;
+        if appeared {
+            self.look_now(cx);
+        }
     }
 
     /// Ask the watched service now instead of after the pause.
@@ -548,8 +559,10 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Option<Duration> {
         let before = self.marks(cx);
+        // The list closes without a word to the board.
+        let visible = self.board_visible();
         let board = self.board.as_mut().filter(|b| b.instance == instance)?;
-        let visible = board.visible;
+        board.visible = visible;
         let mut named = false;
         let changed = match result {
             Ok(data) => {
@@ -583,23 +596,23 @@ impl Tabs {
         Some(if visible { WATCHING } else { WAITING })
     }
 
-    /// What the title bar shows of the board: unread alerts and the state of
-    /// each terminal.
+    /// What the title bar shows of the board: the number of notifications and
+    /// the state of each terminal.
     fn marks(&self, cx: &App) -> (usize, Vec<Option<State>>) {
         let state = |(_, page): &(u64, gpui::Entity<super::Client>)| self.state_of(page.read(cx));
         let states = self.pages.iter().map(state).collect();
-        (self.unread_notifications(), states)
+        (self.notification_count(), states)
     }
 
     /// In the active window the user sees what happened in a session whose
-    /// terminal or Chat is visible. The Notifications window alone reads nothing.
+    /// terminal or Chat is visible. Opening the list reads nothing.
     pub(super) fn read_visible(&mut self, cx: &mut Context<Self>) {
         if !self.focused {
             return;
         }
         let Some(board) = &self.board else { return };
         let shown = self.shown_sessions(&board.instance, cx);
-        let seen = board.feed.unread_of(&shown);
+        let seen = board.feed.alerts_of(&shown);
         if !seen.is_empty() && !self.mark_notifications_read(&seen, cx).is_empty() {
             cx.notify();
         }
@@ -620,9 +633,9 @@ impl Tabs {
             sessions.push((page.route.path(), page.view.id));
         }
         let read = self.program_notices.messages_of(&sessions);
-        let seen = |message: &Message| match &message.terminal {
+        let seen = |message: &Message| match &message.place.terminal {
             Some(terminal) => terminals.contains(terminal),
-            None => self.pane_visible(message.pane),
+            None => self.pane_visible(message.place.pane),
         };
         let seen: Vec<_> = self.messages.list.iter().map(seen).collect();
         for (message, _) in self.messages.list.iter_mut().zip(seen).filter(|(_, s)| *s) {
@@ -655,18 +668,17 @@ impl Tabs {
             return;
         };
         for (instance, (_, feed)) in &mut self.feeds {
-            for alert in &mut feed.alerts {
-                alert.read |= known.contains(instance, alert);
-            }
+            feed.alerts.retain(|alert| !known.contains(instance, alert));
         }
         let Some(board) = &mut self.board else { return };
         let mut read = Vec::new();
-        for alert in board.feed.alerts.iter_mut().filter(|a| !a.read) {
-            if known.contains(&board.instance, alert) {
-                alert.read = true;
+        board.feed.alerts.retain(|alert| {
+            let known = known.contains(&board.instance, alert);
+            if known {
                 read.push(alert.number);
             }
-        }
+            !known
+        });
         if !read.is_empty() {
             self.withdraw_popups(cx);
             self.changed("notification.read", || json!({"ids":read}));
@@ -718,19 +730,11 @@ impl Tabs {
         }
     }
 
-    /// What the Notifications window shows. It must not ask for this while it draws.
+    /// What the open list shows.
     pub(super) fn notes(&self, cx: &App) -> Notes {
-        let board = self.board.as_ref();
-        let host = board
-            .and_then(|b| self.source(&b.path, &b.instance, cx))
-            .map_or_else(String::new, |route| match route.host() {
-                Some(host) => host.target.clone(),
-                None => tr("This host").to_owned(),
-            });
         let messages = self.messages.list.iter().map(|m| Note {
             number: m.number,
             time: m.time,
-            read: m.read,
             source: Source::Message(m.number),
             title: m.title.clone(),
             about: m.about.as_ref().map(|about| self.with_name(about, cx)),
@@ -747,7 +751,6 @@ impl Tabs {
                 Note {
                     number: a.number,
                     time: a.time,
-                    read: a.read,
                     source: Source::Session(a.id),
                     title: format!("{}  ·  {session}", about.program),
                     about: Some(about),
@@ -764,24 +767,30 @@ impl Tabs {
                 .then(|| tr("No new notifications.").to_owned()),
             _ => Some(tr("Loading sessions…").to_owned()),
         };
-        Notes { host, notice, list }
+        Notes { notice, list }
     }
 
-    /// Bring this window to the front and go to what an entry is about. The
-    /// Notifications window or the desktop asks for it, so this window need not be active yet.
+    /// What a click on a notification does, if it is still in the list.
+    pub(super) fn notification_action(&self, number: u64) -> Option<Action> {
+        let message = self.messages.list.iter().find(|m| m.number == number);
+        if let Some(message) = message {
+            return Some(Action::OpenMessage(number, message.place.clone()));
+        }
+        let mut alerts = self.activity().flat_map(|(.., feed)| &feed.alerts);
+        let known = alerts.any(|a| a.number == number);
+        known.then_some(Action::Visit(number))
+    }
+
+    /// Bring this window to the front and go to what a notification is about. The
+    /// desktop asks for it, so this window need not be active yet.
     pub(super) fn jump(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
         let active = w.is_window_active();
         w.activate_window();
         if self.blocked(cx).is_some() {
             return;
         }
-        let mut feeds = self.activity().map(|(.., feed)| &feed.alerts);
-        let alert = feeds.any(|alerts| alerts.iter().any(|a| a.number == number));
-        drop(feeds);
-        let action = if alert {
-            Action::Visit(number)
-        } else {
-            Action::OpenMessage(number)
+        let Some(action) = self.notification_action(number) else {
+            return;
         };
         self.close_launcher(w, cx);
         if let Some((_, page)) = self.active_page() {
@@ -795,15 +804,14 @@ impl Tabs {
         cx.notify();
     }
 
-    /// The number of unread messages, and of unread alerts of the watched host.
-    pub(super) fn unread_notifications(&self) -> usize {
-        let messages = self.messages.list.iter().filter(|m| !m.read).count();
-        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
-        messages + alerts.filter(|a| !a.read).count()
+    /// The length of the list: all messages and the alerts of the watched host.
+    pub(super) fn notification_count(&self) -> usize {
+        let alerts = self.board.as_ref().map_or(0, |b| b.feed.alerts.len());
+        self.messages.list.len() + alerts
     }
 
     /// Tell listeners about alerts that are newer than `last`. Those of muted
-    /// sessions do not count as unread. The user hears of `news`.
+    /// sessions count as read. The user hears of `news`.
     fn report_alerts(&mut self, last: u64, news: bool, cx: &mut Context<Self>) {
         let Some(mut board) = self.board.take() else {
             return;
@@ -813,8 +821,6 @@ impl Tabs {
                 alert.about.local = board.local;
                 self.describe(&board.instance, &mut alert.about, cx);
             }
-            let mut muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
-            alert.read |= muted.any(|(i, id)| *id == alert.id && *i == board.instance);
         }
         self.board = Some(board);
         let board = self.board.as_ref().unwrap();
@@ -825,6 +831,12 @@ impl Tabs {
                 json!({"id":alert.number, "session":session, "status":alert.state})
             });
         }
+        let muted = cx.try_global::<Muted>().into_iter().flat_map(|m| &m.0);
+        let muted = muted.filter(|(i, _)| *i == board.instance);
+        let muted: Vec<_> = muted.map(|(_, id)| *id).collect();
+        let muted = board.feed.alerts_of(&muted);
+        self.mark_notifications_read(&muted, cx);
+        let board = self.board.as_ref().unwrap();
         let new = board.feed.alerts.iter().filter(|a| a.number > last);
         let numbers: Vec<_> = new.map(|a| a.number).collect();
         if !numbers.is_empty() {
@@ -916,8 +928,7 @@ impl Tabs {
         };
         let mut new = Vec::new();
         for alert in board.feed.alerts.iter().rev() {
-            if alert.read
-                || !numbers.contains(&alert.number)
+            if !numbers.contains(&alert.number)
                 || seen.iter().any(|(i, id)| *id == alert.id && i == instance)
                 // Closing a shell is no news.
                 || alert.event.is_none() && !alert.agent && !failed(alert.id)
@@ -972,7 +983,7 @@ impl Tabs {
         let mut popups = std::mem::take(&mut self.messages.popups);
         popups.retain(|(instance, id)| {
             let mut feeds = self.activity().filter(|(_, i, _)| i == instance);
-            let keep = feeds.any(|(.., feed)| feed.alerts.iter().any(|a| a.id == *id && !a.read));
+            let keep = feeds.any(|(.., feed)| feed.alerts.iter().any(|a| a.id == *id));
             if !keep {
                 notification::withdraw(&session_tag(instance, *id), cx);
             }
@@ -980,7 +991,7 @@ impl Tabs {
         });
         self.messages.popups = popups;
         let mut alerts = self.activity().flat_map(|(.., feed)| &feed.alerts);
-        if self.shows_group(cx) && alerts.all(|a| a.read) {
+        if self.shows_group(cx) && alerts.next().is_none() {
             withdraw_group(cx);
         }
     }
@@ -1031,6 +1042,7 @@ impl Tabs {
 
     /// Add a message to the list and show it. The error is a sentence for the
     /// sender. Returns the number, and whether the window and the system show it.
+    /// One of a muted session counts as read.
     pub(super) fn add_message(
         &mut self,
         from: Caller,
@@ -1049,11 +1061,12 @@ impl Tabs {
         let mut message = Message {
             number,
             time: events::now(),
-            read: muted,
-            terminal: self.local_terminal(pane, cx),
+            place: MessagePlace {
+                pane,
+                terminal: self.local_terminal(pane, cx),
+            },
             about: self.message_about(&from, pane, cx),
             from,
-            pane,
             title,
             text,
             urgency,
@@ -1065,16 +1078,19 @@ impl Tabs {
                 None => message.title.clone(),
             };
             json!({
-                "id":number, "pane":pane, "session":message.terminal.as_ref().map(|t| t.1),
+                "id":number, "pane":pane, "session":message.place.terminal.as_ref().map(|t| t.1),
                 "from":message.from.session, "urgency":urgency, "text":text,
             })
         });
+        if muted {
+            return Ok((number, false, false));
+        }
         // Like the desktop, the sound leaves out what matters little.
         let looking = w.is_window_active() && self.pane_visible(pane);
-        if !muted && !looking && urgency != Urgency::Low {
+        if !looking && urgency != Urgency::Low {
             sound::ring(cx);
         }
-        let popup = !muted && cx.global::<Preferences>().popup_notifications;
+        let popup = cx.global::<Preferences>().popup_notifications;
         let shown = popup && self.show_notification(&message, cx);
         let system = popup
             && match urgency {
@@ -1105,20 +1121,23 @@ impl Tabs {
     }
 
     /// What a click on a message does: select its pane.
-    pub(super) fn open_message(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_message(
+        &mut self,
+        number: u64,
+        place: MessagePlace,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.mark_notifications_read(&[number], cx);
         self.hide_notification(number, cx);
-        let Some(message) = self.messages.list.iter().find(|m| m.number == number) else {
-            return;
-        };
         // The terminal can have a new pane, and another one its old pane.
-        let pane = match &message.terminal {
+        let pane = match &place.terminal {
             Some(terminal) => self
                 .pages
                 .iter()
                 .map(|(key, _)| *key)
                 .find(|key| self.local_terminal(*key, cx).as_ref() == Some(terminal)),
-            None => Some(message.pane),
+            None => Some(place.pane),
         };
         match pane.filter(|pane| self.groups.iter().any(|g| g.tree.contains(*pane))) {
             Some(pane) => self.select_view(pane, w, cx),
@@ -1126,39 +1145,68 @@ impl Tabs {
         }
     }
 
-    /// Returns those that were unread.
+    /// What the user has read leaves the list. Returns what was there.
     pub(super) fn mark_notifications_read(
         &mut self,
         numbers: &[u64],
         cx: &mut Context<Self>,
     ) -> Vec<u64> {
-        let mut changed = Vec::new();
-        for message in &mut self.messages.list {
-            if !numbers.contains(&message.number) {
-                continue;
+        self.remove_notifications(numbers, "notification.read", cx)
+    }
+
+    /// The same without a look at them.
+    pub(super) fn clear_notifications(
+        &mut self,
+        numbers: &[u64],
+        cx: &mut Context<Self>,
+    ) -> Vec<u64> {
+        self.remove_notifications(numbers, "notification.cleared", cx)
+    }
+
+    fn remove_notifications(
+        &mut self,
+        numbers: &[u64],
+        event: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Vec<u64> {
+        let mut removed = Vec::new();
+        self.messages.list.retain_mut(|message| {
+            let remove = numbers.contains(&message.number);
+            if remove {
+                message.withdraw(cx);
+                removed.push(message.number);
             }
-            message.withdraw(cx);
-            if !message.read {
-                message.read = true;
-                changed.push(message.number);
-            }
-        }
+            !remove
+        });
         if let Some(board) = &mut self.board {
-            for alert in &mut board.feed.alerts {
-                if !alert.read && numbers.contains(&alert.number) {
-                    alert.read = true;
-                    changed.push(alert.number);
+            board.feed.alerts.retain(|alert| {
+                let remove = numbers.contains(&alert.number);
+                if remove {
+                    removed.push(alert.number);
                     // The other windows watch this and follow.
                     cx.default_global::<ReadAlerts>()
                         .add(&board.instance, alert);
                 }
-            }
+                !remove
+            });
         }
-        if !changed.is_empty() {
+        if !removed.is_empty() {
             self.withdraw_popups(cx);
-            self.changed("notification.read", || json!({"ids":changed}));
+            self.changed(event, || json!({"ids":removed}));
         }
-        changed
+        removed
+    }
+
+    /// Empty the list. The notice in the window goes with its message.
+    pub(super) fn clear_all_notifications(&mut self, cx: &mut Context<Self>) {
+        let messages = self.messages.list.iter().map(|m| m.number);
+        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
+        let numbers: Vec<_> = messages.chain(alerts.map(|a| a.number)).collect();
+        for number in &numbers {
+            self.take_back_notification(*number, cx);
+        }
+        self.clear_notifications(&numbers, cx);
+        cx.notify();
     }
 
     /// The window closes, and its messages with it.
@@ -1174,44 +1222,17 @@ impl Tabs {
         }
     }
 
-    /// Returns those that existed.
-    pub(super) fn clear_notifications(
-        &mut self,
-        numbers: &[u64],
-        cx: &mut Context<Self>,
-    ) -> Vec<u64> {
-        // What the user removes here is not news in another window.
-        self.mark_notifications_read(numbers, cx);
-        let mut cleared = Vec::new();
-        let mut keep = |number| {
-            let keep = !numbers.contains(&number);
-            if !keep {
-                cleared.push(number);
-            }
-            keep
-        };
-        self.messages.list.retain(|m| keep(m.number));
-        if let Some(board) = &mut self.board {
-            board.feed.alerts.retain(|a| keep(a.number));
-        }
-        if !cleared.is_empty() {
-            self.changed("notification.cleared", || json!({"ids":cleared}));
-        }
-        cleared
-    }
-
     /// The notifications for the command line, the newest entry first.
     pub(super) fn notifications(&self, cx: &App) -> Vec<Entry> {
         let messages = self.messages.list.iter().map(|m| Entry {
             id: m.number,
             time: m.time,
-            read: m.read,
             from: m
                 .from
                 .session
                 .map(|_| m.from.agent.clone().unwrap_or_else(|| "terminal".into())),
-            session: m.terminal.as_ref().map(|t| t.1),
-            pane: Some(m.pane),
+            session: m.place.terminal.as_ref().map(|t| t.1),
+            pane: Some(m.place.pane),
             status: None,
             urgency: Some(m.urgency),
             title: m.title.clone(),
@@ -1221,7 +1242,6 @@ impl Tabs {
             board.feed.alerts.iter().map(|a| Entry {
                 id: a.number,
                 time: a.time,
-                read: a.read,
                 from: None,
                 session: board.local.then_some(a.id),
                 pane: self.pages.iter().map(|(key, _)| *key).find(|key| {
@@ -1466,7 +1486,11 @@ fn open_group(cx: &mut App) {
     let mut windows = windows.filter_map(|window| window.downcast::<Tabs>());
     if let Some(window) = windows.find(|w| w.read(cx).is_ok_and(|tabs| tabs.shows_group(cx))) {
         let _ = window.update(cx, |tabs, w, cx| {
-            drop(tabs.open_notifications(true, w, cx));
+            w.activate_window();
+            if tabs.blocked(cx).is_none() {
+                tabs.dismiss_menu(w, cx);
+                tabs.open_popup(Which::Notifications, false, w, cx);
+            }
         });
     } else {
         activate(cx);
@@ -1571,7 +1595,7 @@ mod tests {
             let mut feed = Activity::default();
             feed.accept(one(1, state, notice));
             assert_eq!(feed.alerts.len(), alerts, "{state:?}");
-            assert!(feed.alerts.iter().all(|a| a.state == state && !a.read));
+            assert!(feed.alerts.iter().all(|a| a.state == state));
             // The next look does not repeat it.
             let mut same = one(1, state, notice);
             same.sessions[0].controlled = true;
@@ -1603,7 +1627,8 @@ mod tests {
             feed.accept(one(1, State::Approval, Some((9, result))));
             assert_eq!(feed.alerts[0].state, State::Approval);
             let mut read = ReadAlerts::default();
-            read.add("test", &feed.alerts[0]);
+            // The user has read the request.
+            read.add("test", &feed.alerts.pop_front().unwrap());
             feed.accept(one(1, State::Working, Some((9, result))));
             assert_eq!(feed.alerts.len(), 1);
             assert_eq!(feed.alerts[0].state, result);
@@ -1632,7 +1657,9 @@ mod tests {
             let mut feed = Activity::default();
             feed.accept(one(1, State::Working, None));
             feed.accept(one(1, State::Failed, Some((3, State::Failed))));
-            feed.alerts[0].read = seen;
+            if seen {
+                feed.alerts.clear();
+            }
             feed.accept(one(1, State::Working, Some((5, State::Unknown))));
             assert_eq!(feed.alerts.len(), 1);
             assert_eq!(feed.alerts[0].state, shown);
@@ -1640,7 +1667,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_unread_alerts_of_shown_sessions_are_seen() {
+    fn only_the_alerts_of_shown_sessions_are_seen() {
         let both = |state, notice| {
             let mut overview = one(1, state, notice);
             overview.sessions.extend(one(2, state, notice).sessions);
@@ -1652,12 +1679,10 @@ mod tests {
         feed.accept(both(State::Ready, Some((4, State::Completed))));
         // Newest first: 2, 1.
         let numbers: Vec<_> = feed.alerts.iter().map(|a| a.number).collect();
-        assert!(feed.unread_of(&[]).is_empty() && feed.unread_of(&[3]).is_empty());
+        assert!(feed.alerts_of(&[]).is_empty() && feed.alerts_of(&[3]).is_empty());
         assert_eq!(numbers.len(), 2);
-        assert_eq!(feed.unread_of(&[1]), [numbers[1]]);
-        assert_eq!(feed.unread_of(&[2, 1]), numbers);
-        feed.alerts[1].read = true;
-        assert!(feed.unread_of(&[1]).is_empty());
+        assert_eq!(feed.alerts_of(&[1]), [numbers[1]]);
+        assert_eq!(feed.alerts_of(&[2, 1]), numbers);
     }
 
     #[test]

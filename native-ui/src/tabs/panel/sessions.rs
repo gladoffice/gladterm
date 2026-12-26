@@ -1093,7 +1093,7 @@ impl SessionRow {
             .child(
                 session_line::lines(
                     line(
-                        session_line::name(name.as_deref(), id, true, cx),
+                        session_line::name(name.as_deref(), id, cx),
                         session_line::path(path).text_color(rgb(muted)),
                     )
                     .children(

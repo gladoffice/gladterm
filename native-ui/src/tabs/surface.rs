@@ -617,7 +617,7 @@ impl Render for Tabs {
                 {
                     return cx.stop_propagation();
                 }
-                let open = tabs.launcher.anchor.is_some() || tabs.launcher.tools.menu.is_some();
+                let open = tabs.launcher.anchor.is_some() || tabs.launcher.preview.popup.is_some();
                 tabs.launcher = Default::default();
                 if open {
                     cx.notify();
@@ -740,14 +740,14 @@ impl Render for Tabs {
             )
             .when_some(
                 self.launcher
-                    .tools
-                    .menu
+                    .preview
+                    .popup
                     .as_ref()
                     .filter(|_| !cx.has_active_drag()),
-                |root, menu| root.child(self.render_tools(menu, cx)),
+                |root, popup| root.child(self.render_popup(popup, None, window, cx)),
             )
             .when_some(self.view_menu.as_ref(), |root, menu| {
-                root.child(self.render_view_menu(menu, cx))
+                root.child(self.render_view_menu(menu, window, cx))
             })
             .when_some(self.panel.as_ref(), |root, panel| {
                 root.child(self.render_panel(panel, cx))

@@ -235,7 +235,7 @@ impl Tabs {
         found.pop().cloned().ok_or_else(|| {
             if name == "notifications" {
                 return Failure::usage(
-                    "Notifications are a window of their own. Open it with gladterm notification open.",
+                    "Notifications are no view. Open their list with gladterm notification open.",
                 )
                 .into();
             }

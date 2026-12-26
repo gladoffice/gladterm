@@ -4592,7 +4592,7 @@ Other windows on top of it do not matter, but it must not be minimized.
 
 Arguments
   FILE                     PNG file or folder. Default: a new file in the folder of Settings. An agent needs the permission input to choose it.
-  --of NAME                The window with the tabs, or its search, Settings or Notifications window. Default: main. One of main, search, settings, notifications.
+  --of NAME                The window with the tabs, or its search or Settings window. Default: main. One of main, search, settings.
   --replace                Replace FILE.
   --copy                   Also copy the picture to the clipboard.
 
@@ -4685,7 +4685,7 @@ X and Y count the pixels of screenshot window from its top left corner.
 Arguments
   X                        Pixels from the left, from 0.
   Y                        Pixels from the top, from 0.
-  --of NAME                The window with the tabs, or its search, Settings or Notifications window. Default: main. One of main, search, settings, notifications.
+  --of NAME                The window with the tabs, or its search or Settings window. Default: main. One of main, search, settings.
 
 Options
   --window N               A window number from window list
@@ -4728,7 +4728,7 @@ Permission: read
 
 ### notification
 
-Notifications of a window, and the window that lists them.
+Notifications of a window, and the list of them.
 
 #### notification show
 
@@ -4736,12 +4736,13 @@ Notifications of a window, and the window that lists them.
 Usage: gladterm notification show TITLE [TEXT] [--urgency LEVEL] [OPTIONS]
 Show a notification that leads to a pane.
 
-It names its sender. It appears in the window and stays in the list. A click
-selects the pane: the caller's own, or the one you choose. The desktop
-environment also shows it while the window is in the background, with
-critical always and with low never. critical stays until it is closed.
-Title and text are single lines of up to 80 and 500 characters. A session
-can send 10 per minute. The window skips it while it shows something else.
+It names its sender. It appears in the window and stays in the list until
+it is read. A click selects the pane: the caller's own, or the one you
+choose. The desktop environment also shows it while the window is in the
+background, with critical always and with low never. critical stays until
+it is closed. Title and text are single lines of up to 80 and 500
+characters. A session can send 10 per minute. The window skips it while it
+shows something else.
 
 Arguments
   TITLE                    Title.
@@ -4764,17 +4765,17 @@ Permission: layout
 | JSON field | Meaning |
 |---|---|
 | `id` | Number of the notification |
-| `window` | Whether the window shows it now. The list always has it |
+| `window` | Whether the window shows it now. The list has it unless the session is muted |
 | `system` | Whether the desktop environment was asked to show it |
 
 #### notification open
 
 ```text
 Usage: gladterm notification open [OPTIONS]
-Open the Notifications window.
+Open the list of notifications under the bell in the title bar.
 
-Without --focus, a window that is already open stays where it is. The
-desktop can give the keyboard to a new window.
+Without --focus the keyboard stays where it is, and the list closes with
+the next key or click in the window.
 
 Options
   --window N               A window number from window list
@@ -4787,14 +4788,11 @@ Permission: layout
 #### notification list
 
 ```text
-Usage: gladterm notification list [--unread] [OPTIONS]
+Usage: gladterm notification list [OPTIONS]
 List the notifications of a window.
 
-An asterisk marks unread ones. Changes of the status of other sessions
-appear within a few seconds. Use events or wait to follow them.
-
-Arguments
-  --unread                 Only unread ones.
+It has only those that nobody has read. Changes of the status of other
+sessions appear within a few seconds. Use events or wait to follow them.
 
 Options
   --window N               A window number from window list
@@ -4808,14 +4806,14 @@ Permission: read
 | JSON field | Meaning |
 |---|---|
 | `window` | Number of the window |
-| `notifications` | One entry per notification, the newest first: id, time, read, from, session, pane, status, urgency, title, text |
+| `notifications` | One entry per notification, the newest first: id, time, from, session, pane, status, urgency, title, text |
 | `muted` | Muted sessions |
 
 #### notification mark-read
 
 ```text
 Usage: gladterm notification mark-read [ID ...] [OPTIONS]
-Mark notifications as read.
+Mark notifications as read. They leave the list.
 
 An agent needs the manage permission for those of other sessions.
 
@@ -4839,7 +4837,9 @@ Permission: layout
 
 ```text
 Usage: gladterm notification clear [ID ...] [OPTIONS]
-Remove notifications from the list.
+Remove notifications from the list without reading them.
+
+Listeners get notification.cleared instead of notification.read.
 
 An agent needs the manage permission for those of other sessions.
 
@@ -4865,8 +4865,8 @@ Permission: layout
 Usage: gladterm notification mute [OPTIONS]
 Stop notifications of a session from asking for attention.
 
-They still arrive in the list, marked as read. This lasts until
-GladTerm closes and applies to all of its windows.
+They count as read and never reach the list. events still reports them.
+This lasts until GladTerm closes and applies to all of its windows.
 
 Options
   --current                The caller's own pane, the default inside GladTerm

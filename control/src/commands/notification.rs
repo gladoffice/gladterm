@@ -14,7 +14,7 @@ record! {
     pub struct Added {
         /// Number of the notification
         pub id: u64,
-        /// Whether the window shows it now. The list always has it
+        /// Whether the window shows it now. The list has it unless the session is muted
         pub window: bool,
         /// Whether the desktop environment was asked to show it
         pub system: bool,
@@ -29,14 +29,12 @@ impl Reply for Added {
 }
 
 record! {
-    /// An entry of the Notifications window.
+    /// An entry of the list under the bell.
     pub struct Entry {
         /// Number of the notification
         pub id: u64,
         /// Seconds since 1970
         pub time: f64,
-        /// Whether it is marked as read
-        pub read: bool,
         /// Agent that sent it, "terminal" for another program in a session, null for the user or GladTerm
         pub from: Option<String>,
         /// Session that it belongs to, null if it runs on another host
@@ -59,7 +57,7 @@ record! {
     pub struct Notifications {
         /// Number of the window
         pub window: u64,
-        /// One entry per notification, the newest first: id, time, read, from, session, pane, status, urgency, title, text
+        /// One entry per notification, the newest first: id, time, from, session, pane, status, urgency, title, text
         pub notifications: Vec<Entry>,
         /// Muted sessions
         pub muted: Vec<u64>,
@@ -72,7 +70,7 @@ impl Reply for Notifications {
         let number = |n: Option<u64>| n.map(|n| n.to_string()).unwrap_or_default();
         let row = |e: &Entry| {
             [
-                format!("{}{}", e.id, if e.read { "" } else { "*" }),
+                e.id.to_string(),
                 number(e.session),
                 number(e.pane),
                 e.from.clone().unwrap_or_default(),
@@ -114,16 +112,17 @@ pub const TITLE: usize = 80;
 pub const TEXT: usize = 500;
 
 commands! {
-    "notification" "Notifications of a window, and the window that lists them.";
+    "notification" "Notifications of a window, and the list of them.";
     window {
         /// Show a notification that leads to a pane.
         ///
-        /// It names its sender. It appears in the window and stays in the list. A click
-        /// selects the pane: the caller's own, or the one you choose. The desktop
-        /// environment also shows it while the window is in the background, with
-        /// critical always and with low never. critical stays until it is closed.
-        /// Title and text are single lines of up to 80 and 500 characters. A session
-        /// can send 10 per minute. The window skips it while it shows something else.
+        /// It names its sender. It appears in the window and stays in the list until
+        /// it is read. A click selects the pane: the caller's own, or the one you
+        /// choose. The desktop environment also shows it while the window is in the
+        /// background, with critical always and with low never. critical stays until
+        /// it is closed. Title and text are single lines of up to 80 and 500
+        /// characters. A session can send 10 per minute. The window skips it while it
+        /// shows something else.
         Show "show" Layout on Pane -> Added, covers [] {
             /// Title.
             title: String = "TITLE",
@@ -133,22 +132,19 @@ commands! {
             urgency: Option<Urgency> = "--urgency LEVEL",
         }
 
-        /// Open the Notifications window.
+        /// Open the list of notifications under the bell in the title bar.
         ///
-        /// Without --focus, a window that is already open stays where it is. The
-        /// desktop can give the keyboard to a new window.
+        /// Without --focus the keyboard stays where it is, and the list closes with
+        /// the next key or click in the window.
         Open "open" Layout on Window focus -> super::Nothing, covers ["session.notifications"] {}
 
         /// List the notifications of a window.
         ///
-        /// An asterisk marks unread ones. Changes of the status of other sessions
-        /// appear within a few seconds. Use events or wait to follow them.
-        List "list" Read on Window -> Notifications, covers [] {
-            /// Only unread ones.
-            unread: bool = "--unread",
-        }
+        /// It has only those that nobody has read. Changes of the status of other
+        /// sessions appear within a few seconds. Use events or wait to follow them.
+        List "list" Read on Window -> Notifications, covers [] {}
 
-        /// Mark notifications as read.
+        /// Mark notifications as read. They leave the list.
         ///
         /// An agent needs the manage permission for those of other sessions.
         MarkRead "mark-read" Layout on Window -> Changed, covers [] {
@@ -156,8 +152,9 @@ commands! {
             ids: Vec<u64> = "ID ...",
         }
 
-        /// Remove notifications from the list.
+        /// Remove notifications from the list without reading them.
         ///
+        /// Listeners get notification.cleared instead of notification.read.
         /// An agent needs the manage permission for those of other sessions.
         Clear "clear" Layout on Window -> Changed, covers [] {
             /// Numbers from notification list. All by default.
@@ -166,8 +163,8 @@ commands! {
 
         /// Stop notifications of a session from asking for attention.
         ///
-        /// They still arrive in the list, marked as read. This lasts until
-        /// GladTerm closes and applies to all of its windows.
+        /// They count as read and never reach the list. events still reports them.
+        /// This lasts until GladTerm closes and applies to all of its windows.
         Mute "mute" Manage on Pane -> Nothing, covers [] {}
 
         /// Let a muted session ask for attention again.

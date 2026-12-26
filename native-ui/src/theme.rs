@@ -316,7 +316,7 @@ pub struct Preferences {
     /// Read by the launcher of a new Bash or Zsh, not by the desktop.
     pub shell_marks: bool,
     pub wheel_lines: u8,
-    /// Popups only. The Notifications window collects them in any case.
+    /// Popups only. The list collects them in any case.
     pub popup_notifications: bool,
     /// See `sound::Source::named`.
     pub notification_sound: String,

@@ -75,7 +75,7 @@ pub(super) struct Launcher {
     keyboard: Option<Keyboard>,
     scroll: ScrollHandle,
     pub anchor: Option<Pixels>,
-    pub tools: super::tools::Hover,
+    pub preview: super::preview::Preview,
     target: Destination,
     installed: acp::Installed,
     panes: bool,
@@ -283,7 +283,7 @@ impl Tabs {
     /// Close the menu. If the keyboard is in it, it returns where it was.
     pub(super) fn close_launcher(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let launcher = std::mem::take(&mut self.launcher);
-        if launcher.anchor.is_some() || launcher.tools.menu.is_some() {
+        if launcher.anchor.is_some() || launcher.preview.popup.is_some() {
             cx.notify();
         }
         if let Some(keyboard) = launcher.keyboard
@@ -360,7 +360,7 @@ impl Tabs {
             cx.notify();
         }
         if *over {
-            self.launcher.tools = Default::default();
+            self.launcher.preview = Default::default();
         }
         self.launcher.over_button = *over;
         self.update_launcher(w, cx);

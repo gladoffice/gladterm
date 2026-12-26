@@ -5,7 +5,6 @@ mod board;
 mod child_window;
 pub(crate) mod dialog;
 pub(crate) mod input_menu;
-mod notifications_window;
 pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;
@@ -15,11 +14,13 @@ mod docks;
 pub(crate) mod launcher;
 pub(super) mod layout;
 mod notice;
+mod notifications;
 mod palette;
 mod pane_drag;
 pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
+mod preview;
 pub(crate) use preferences::{Families, Spectrum, Track};
 mod program_notices;
 mod program_watch;
@@ -40,6 +41,7 @@ mod updates;
 mod welcome;
 use super::chat::Harness;
 use super::platform::transcript;
+use board::MessagePlace;
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
@@ -75,9 +77,10 @@ pub enum Action {
     ChatPath(PathBuf, usize, usize),
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
-    /// Go to the session of an alert in the Notifications window.
+    /// Go to the session of an alert in the list of notifications.
     Visit(u64),
-    OpenMessage(u64),
+    /// Go where a message leads, which can have left the list.
+    OpenMessage(u64, MessagePlace),
     ZoomPane,
     Capture(gpui::EntityId),
     Open,
@@ -233,7 +236,6 @@ pub struct Tabs {
     /// The path and alerts of the other services that this window watched before.
     feeds: std::collections::HashMap<String, (String, board::Activity)>,
     messages: board::Messages,
-    notifications_window: notifications_window::Link,
     program_notices: program_notices::ProgramNotices,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
@@ -242,7 +244,10 @@ pub struct Tabs {
     title_drag: crate::platform::window::TitleDrag,
     scroll: ScrollHandle,
     launcher: launcher::Launcher,
-    tools_button: tools::Button,
+    tools_button: preview::Button,
+    bell: preview::Button,
+    /// One dialog from the desktop, or one export, at a time.
+    capturing: bool,
     notice: Option<notice::Notice>,
     input_menu: Option<Box<input_menu::InputMenu>>,
     view_menu: Option<toolbar::ViewMenu>,
@@ -340,7 +345,6 @@ impl Tabs {
             board: None,
             feeds: Default::default(),
             messages: Default::default(),
-            notifications_window: Default::default(),
             program_notices: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
@@ -349,6 +353,8 @@ impl Tabs {
             scroll: ScrollHandle::new(),
             launcher: Default::default(),
             tools_button: Default::default(),
+            bell: Default::default(),
+            capturing: false,
             notice: None,
             input_menu: None,
             view_menu: None,
@@ -733,7 +739,7 @@ impl Tabs {
             }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(number) => self.visit(number, window, cx),
-            Action::OpenMessage(number) => self.open_message(number, window, cx),
+            Action::OpenMessage(number, place) => self.open_message(number, place, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),

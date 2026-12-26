@@ -234,7 +234,7 @@
       "type": "checkbox", "value": "default_sidebar", "keywords": "startup sidebar dock panes 启动 左栏 边栏 会话 文件"
     },
     "popup_notifications": {
-      "title": "Pop-up notifications", "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The Notifications window collects them either way.",
+      "title": "Pop-up notifications", "description": "Let notifications pop up in the window, and on the desktop while another program is in front. The list under the bell collects them either way.",
       "type": "toggle", "value": "popup_notifications", "keywords": "alerts popups banner desktop quiet do not disturb 通知 弹窗 横幅 免打扰"
     },
     "notification_sound": {

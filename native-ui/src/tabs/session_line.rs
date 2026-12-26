@@ -1,11 +1,11 @@
-//! What a row of Sessions and one of the Notifications window share: the logo of a session and
-//! two lines of text beside it.
+//! What a row of Sessions and one of the notifications share: the logo of a
+//! session and two lines of text beside it.
 use super::{board::label, path_end, titles::Mark};
 use crate::{icon, overview::Summary, theme::Theme};
 use gpui::{App, Div, FontWeight, SharedString, div, prelude::*, rgb};
 
-/// What an entry of the Notifications window keeps of its session, which can end before the
-/// user reads the entry.
+/// What a notification keeps of its session, which can end before the user
+/// reads it.
 #[derive(Clone, PartialEq)]
 pub(super) struct About {
     /// The service. Another one uses the same numbers.
@@ -39,7 +39,7 @@ pub(super) fn logo(mark: &Mark) -> Div {
 }
 
 /// The number, or the name with the number behind it.
-pub(super) fn name(name: Option<&str>, number: u64, bold: bool, cx: &App) -> Div {
+pub(super) fn name(name: Option<&str>, number: u64, cx: &App) -> Div {
     let named = name.is_some();
     let number = number.to_string();
     let first = name.map_or_else(|| number.clone(), str::to_owned);
@@ -51,7 +51,7 @@ pub(super) fn name(name: Option<&str>, number: u64, bold: bool, cx: &App) -> Div
             div()
                 .min_w_0()
                 .truncate()
-                .when(bold, |s| s.font_weight(FontWeight::SEMIBOLD))
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(first),
         )
         .when(named, |s| {

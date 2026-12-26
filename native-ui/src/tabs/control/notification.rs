@@ -1,6 +1,9 @@
 //! `gladterm notification`
 use super::{Answer, Order};
-use crate::{tabs::Tabs, worker::caption};
+use crate::{
+    tabs::{Tabs, preview::Which},
+    worker::caption,
+};
 use anyhow::Result;
 use gladterm_control::{
     commands::{
@@ -54,21 +57,26 @@ impl Tabs {
                 });
                 Answer::later(work, cx)
             }
-            InWindow::List { unread } => {
-                let mut notifications = self.notifications(cx);
-                notifications.retain(|entry| !(unread && entry.read));
-                Answer::now(Notifications {
-                    window: order.window,
-                    notifications,
-                    muted: Self::muted(cx),
-                })
-            }
+            InWindow::List {} => Answer::now(Notifications {
+                window: order.window,
+                notifications: self.notifications(cx),
+                muted: Self::muted(cx),
+            }),
             InWindow::Open {} => {
-                let opened = self.open_notifications(order.focus, w, cx);
-                Answer::later(
-                    cx.spawn(async move |_, _| opened.await.map(|()| Nothing)),
-                    cx,
-                )
+                if order.focus {
+                    w.activate_window();
+                }
+                let open = self.shows_popup(Which::Notifications);
+                // A preview has no keyboard yet.
+                if !open || order.focus && self.view_menu.is_none() {
+                    self.check_free(cx)?;
+                    if order.focus {
+                        self.open_popup(Which::Notifications, true, w, cx);
+                    } else {
+                        self.show_preview(Which::Notifications, w, cx);
+                    }
+                }
+                Answer::now(Nothing)
             }
             InWindow::MarkRead { ids } => {
                 self.change_notifications(ids, order, Self::mark_notifications_read, w, cx)

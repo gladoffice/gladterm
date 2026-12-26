@@ -54,21 +54,21 @@ def exercise(api):
             return len(edges) == 4 and edges[-1] - edges[0] > 15
 
         wait("recording shortcut", recording)
-        assert count(classic.ACCENT, (235, 295, 245, 325)) == 0
+        assert count(classic.ACCENT, (235, 260, 245, 288)) == 0
         screen().save("native-ui/target/shortcut-recording.png")
         click(668, 506)
         wait("Cancel restored the normal keycap", lambda: not recording())
-        x("mousemove", 414, 296)
+        x("mousemove", 414, 274)
         wait(
             "row highlighted on hover",
-            lambda: screen().getpixel((500, 296)) == classic.HOVER,
+            lambda: screen().getpixel((500, 274)) == classic.HOVER,
         )
         assert not recording() and not keys.exists()
-        click(414, 296)
+        click(414, 274)
         wait("record again", recording)
         x("key", "Escape")
         wait("Escape keeps the hovered row without recording", lambda: not recording())
-        click(414, 296)
+        click(414, 274)
         wait("record after Escape", recording)
         x("key", "ctrl+shift+f")
         wait("Find shortcut conflict", lambda: conflict_warning((234, 460, 711, 530)))

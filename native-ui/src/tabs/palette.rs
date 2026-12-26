@@ -1043,8 +1043,11 @@ impl Palette {
                     .items_center()
                     .gap_3()
                     .px_3()
-                    .py_2()
-                    .mb_1()
+                    // Settings lists every action, so its rows are lower.
+                    .map(|d| match shortcuts {
+                        true => d.py(px(1.)).min_h(px(26.)),
+                        false => d.py_2().mb_1(),
+                    })
                     .rounded_md()
                     .cursor_pointer()
                     .when(cursor && (!shortcuts || p.keyboard_cursor), |d| {

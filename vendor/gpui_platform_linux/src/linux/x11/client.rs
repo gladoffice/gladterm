@@ -1,4 +1,4 @@
-// Modified by GladTerm for private, same-process workspace drags. See NOTICE.md.
+// Modified by GladTerm for private, same-process workspace drags and file drags to other programs. See NOTICE.md.
 use anyhow::{Context as _, anyhow};
 use ashpd::WindowIdentifier;
 use calloop::{
@@ -45,8 +45,8 @@ use xkbc::x11::ffi::{XKB_X11_MIN_MAJOR_XKB_VERSION, XKB_X11_MIN_MINOR_XKB_VERSIO
 use xkbcommon::xkb::{self as xkbc, STATE_LAYOUT_EFFECTIVE};
 
 use super::{
-    ButtonOrScroll, ScrollDirection, X11Display, X11WindowStatePtr, XcbAtoms, XimCallbackEvent,
-    XimHandler, button_or_scroll_from_event_detail, check_reply,
+    ButtonOrScroll, FileDrag, ScrollDirection, Target, X11Display, X11WindowStatePtr, XcbAtoms,
+    XimCallbackEvent, XimHandler, button_or_scroll_from_event_detail, check_reply,
     clipboard::{self, Clipboard},
     get_reply, get_valuator_axis_index, handle_connection_error, modifiers_from_state,
     pressed_button_from_mask, xcb_flush,
@@ -195,6 +195,16 @@ struct ScrollAxisState {
     scroll_value: Option<f32>,
 }
 
+/// GladTerm: a drag that left its window. The pointer events still go to that window.
+#[derive(Clone, Copy)]
+pub(crate) struct WorkspaceDrag {
+    source: xproto::Window,
+    /// The window of this process below the pointer.
+    over: Option<xproto::Window>,
+    /// Other programs can take it, too.
+    files: bool,
+}
+
 pub struct X11ClientState {
     /// A weak pointer to this state, for event-loop callbacks registered by its methods.
     this: X11ClientStatePtr,
@@ -226,7 +236,11 @@ pub struct X11ClientState {
     pub(crate) resource_database: Database,
     pub(crate) atoms: XcbAtoms,
     pub(crate) windows: FxHashMap<xproto::Window, WindowRef>,
-    pub(crate) workspace_drag: Option<(u32, Option<u32>)>,
+    pub(crate) workspace_drag: Option<WorkspaceDrag>,
+    /// It outlives the gesture until the target has the file names.
+    file_drag: Option<FileDrag>,
+    /// The source window shows this cursor during a file drag.
+    drag_cursor: Option<CursorStyle>,
     pub(crate) mouse_focused_window: Option<xproto::Window>,
     pub(crate) keyboard_focused_window: Option<xproto::Window>,
     pub(crate) xkb: xkbc::State,
@@ -297,9 +311,17 @@ impl X11ClientStatePtr {
         state.cursor_styles.remove(&x_window);
         if state
             .workspace_drag
-            .is_some_and(|(source, _)| source == x_window)
+            .is_some_and(|drag| drag.source == x_window)
         {
             state.workspace_drag = None;
+            state.drag_cursor = None;
+        }
+        if state
+            .file_drag
+            .as_ref()
+            .is_some_and(|drag| drag.source == x_window)
+        {
+            state.cancel_file_drag();
         }
     }
 
@@ -563,6 +585,8 @@ impl X11Connection {
                 atoms,
                 windows: FxHashMap::default(),
                 workspace_drag: None,
+                file_drag: None,
+                drag_cursor: None,
                 mouse_focused_window: None,
                 keyboard_focused_window: None,
                 xkb: xkb_state,
@@ -950,25 +974,31 @@ impl X11Client {
 
     // XInput keeps a button grab on the source. Resolve the real topmost client
     // under the event (including reparenting window managers) only during a drag.
-    fn workspace_motion(&self, root: u32, x: i32, y: i32, release: bool) -> bool {
+    fn workspace_motion(&self, root: u32, x: i32, y: i32, time: u32, release: bool) -> bool {
         let mut state = self.0.borrow_mut();
-        let Some((source, previous)) = state.workspace_drag else {
+        let Some(drag) = state.workspace_drag else {
             return false;
         };
-        let hit = (|| {
+        let WorkspaceDrag {
+            source,
+            over: previous,
+            files,
+        } = drag;
+        // The error is a window of another program, if it takes files.
+        let hit: Result<(xproto::Window, Point<Pixels>), Option<Target>> = (|| {
             let mut parent = root;
             loop {
                 let r = state
                     .xcb_connection
                     .translate_coordinates(root, parent, (x >> 16) as i16, (y >> 16) as i16)
-                    .ok()?
-                    .reply()
-                    .ok()?;
+                    .ok()
+                    .and_then(|cookie| cookie.reply().ok())
+                    .ok_or(None)?;
                 if !r.same_screen {
-                    return None;
+                    return Err(None);
                 }
                 if state.windows.contains_key(&parent) {
-                    return Some((
+                    return Ok((
                         parent,
                         point(
                             px(r.dst_x as f32 / state.scale_factor),
@@ -976,29 +1006,56 @@ impl X11Client {
                         ),
                     ));
                 }
+                if files && parent != root {
+                    let known = state.file_drag.as_ref().and_then(|drag| drag.target);
+                    let target = known
+                        .filter(|target| target.window == parent)
+                        .or_else(|| Target::find(&state.xcb_connection, &state.atoms, parent));
+                    if target.is_some() {
+                        return Err(target);
+                    }
+                }
                 if r.child == 0 {
-                    return None;
+                    return Err(None);
                 }
                 parent = r.child;
             }
         })();
-        let current = hit.map(|(id, _)| id);
-        state.workspace_drag = (!release).then_some((source, current));
+        let current = hit.ok().map(|(id, _)| id);
+        state.workspace_drag = (!release).then_some(WorkspaceDrag {
+            over: current,
+            ..drag
+        });
+        let paths = match &state.file_drag {
+            Some(drag) if files && previous != current => drag.paths.clone(),
+            _ => Default::default(),
+        };
+        if files {
+            let at = ((x >> 16) as i16, (y >> 16) as i16);
+            state.move_file_drag(hit.err().flatten(), at, time, release);
+            state.show_drag_cursor(source);
+        }
         drop(state);
         if previous != current
             && let Some(old) = previous.and_then(|id| self.get_window(id))
         {
             old.handle_input(PlatformInput::FileDrop(FileDropEvent::Exited));
         }
-        if let Some((id, position)) = hit
+        if let Ok((id, position)) = hit
             && let Some(window) = self.get_window(id)
         {
             if previous != current {
-                window.handle_input(crate::linux::workspace_pointer(position));
-                window.handle_input(PlatformInput::FileDrop(FileDropEvent::Entered {
-                    position,
-                    paths: gpui::ExternalPaths(Default::default()),
-                }));
+                let pointer = crate::linux::workspace_pointer(position);
+                let entered = PlatformInput::FileDrop(FileDropEvent::Entered { position, paths });
+                // Before it knows the files, a window would take the pointer for a selection.
+                let events = if files {
+                    [entered, pointer]
+                } else {
+                    [pointer, entered]
+                };
+                for event in events {
+                    window.handle_input(event);
+                }
             } else if !release {
                 window.handle_input(PlatformInput::FileDrop(FileDropEvent::Pending { position }));
             }
@@ -1127,7 +1184,16 @@ impl X11Client {
                     window
                         .handle_input(PlatformInput::FileDrop(FileDropEvent::Submit { position }));
                     self.0.borrow_mut().xdnd_state = Xdnd::default();
+                } else if event.type_ == state.atoms.XdndStatus {
+                    state.file_drag_status(atom, arg1, arg4);
+                } else if event.type_ == state.atoms.XdndFinished {
+                    state.file_drag.take_if(|drag| drag.finished(atom));
                 }
+            }
+            Event::SelectionRequest(event) => {
+                let state = self.0.borrow();
+                let drag = state.file_drag.as_ref();
+                super::answer(drag, &state.xcb_connection, &state.atoms, &event).log_err();
             }
             Event::SelectionNotify(event) => {
                 let window = self.get_window(event.requestor)?;
@@ -1350,8 +1416,17 @@ impl X11Client {
                 };
                 drop(state);
                 if keystroke.key == "escape" && self.0.borrow().workspace_drag.is_some() {
-                    let (source, _) = self.0.borrow_mut().workspace_drag.take().unwrap();
-                    if let Some(owner) = self.get_window(source) {
+                    let mut state = self.0.borrow_mut();
+                    let drag = state.workspace_drag.take().unwrap();
+                    if drag.files {
+                        state.cancel_file_drag();
+                        state.show_drag_cursor(drag.source);
+                    }
+                    drop(state);
+                    if let Some(over) = drag.over.and_then(|id| self.get_window(id)) {
+                        over.handle_input(PlatformInput::FileDrop(FileDropEvent::Exited));
+                    }
+                    if let Some(owner) = self.get_window(drag.source) {
                         owner.handle_input(PlatformInput::FileDrop(FileDropEvent::Ended));
                     }
                     return Some(());
@@ -1465,7 +1540,13 @@ impl X11Client {
             }
             Event::XinputButtonRelease(event) => {
                 if event.detail == 1
-                    && self.workspace_motion(event.root, event.root_x, event.root_y, true)
+                    && self.workspace_motion(
+                        event.root,
+                        event.root_x,
+                        event.root_y,
+                        event.time,
+                        true,
+                    )
                 {
                     return Some(());
                 }
@@ -1494,7 +1575,8 @@ impl X11Client {
                 }
             }
             Event::XinputMotion(event) => {
-                if self.workspace_motion(event.root, event.root_x, event.root_y, false) {
+                if self.workspace_motion(event.root, event.root_x, event.root_y, event.time, false)
+                {
                     return Some(());
                 }
                 let window = self.get_window(event.event)?;
@@ -2296,6 +2378,80 @@ impl X11ClientState {
                 }
             })
             .expect("Failed to initialize window refresh timer")
+    }
+
+    /// GladTerm: without paths, only the windows of this process take part.
+    pub(crate) fn start_drag(
+        &mut self,
+        source: xproto::Window,
+        paths: &gpui::FileDragPaths,
+    ) -> bool {
+        let files = !paths.entries().is_empty();
+        if files {
+            self.cancel_file_drag();
+            self.file_drag = FileDrag::start(&self.xcb_connection, &self.atoms, source, paths);
+            if self.file_drag.is_none() {
+                return false;
+            }
+        }
+        self.workspace_drag = Some(WorkspaceDrag {
+            source,
+            over: None,
+            files,
+        });
+        true
+    }
+
+    fn move_file_drag(&mut self, target: Option<Target>, at: (i16, i16), time: u32, release: bool) {
+        let Some(drag) = &mut self.file_drag else {
+            return;
+        };
+        drag.point_at(&self.xcb_connection, &self.atoms, target, at, time);
+        if release {
+            drag.release(time);
+            self.file_drag.take_if(|drag| drag.target.is_none());
+        }
+    }
+
+    fn file_drag_status(&mut self, from: xproto::Window, flags: u32, action: u32) {
+        let Some(drag) = &mut self.file_drag else {
+            return;
+        };
+        drag.status(&self.xcb_connection, &self.atoms, from, flags, action);
+        if let Some(gesture) = self.workspace_drag {
+            self.show_drag_cursor(gesture.source);
+        } else if drag.target.is_none() {
+            self.file_drag = None;
+        }
+    }
+
+    fn cancel_file_drag(&mut self) {
+        if let Some(mut drag) = self.file_drag.take() {
+            drag.leave(&self.xcb_connection, &self.atoms);
+        }
+    }
+
+    /// Outside our windows, show whether a release copies the files.
+    fn show_drag_cursor(&mut self, source: xproto::Window) {
+        let outside = self
+            .workspace_drag
+            .is_some_and(|drag| drag.files && drag.over.is_none());
+        let style = self.file_drag.as_ref().filter(|_| outside);
+        let style = style.map(FileDrag::cursor);
+        if self.drag_cursor == style {
+            return;
+        }
+        self.drag_cursor = style;
+        let usual = self.cursor_styles.get(&source).copied();
+        let Some(cursor) = self.get_cursor_icon(style.or(usual).unwrap_or_default()) else {
+            return;
+        };
+        check_reply(
+            || "Failed to set the cursor of a drag",
+            self.xcb_connection
+                .change_window_attributes(source, &ChangeWindowAttributesAux::new().cursor(cursor)),
+        )
+        .log_err();
     }
 
     fn get_cursor_icon(&mut self, style: CursorStyle) -> Option<xproto::Cursor> {

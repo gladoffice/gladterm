@@ -9,7 +9,7 @@ use super::{
 use crate::{
     chat_view::Draft,
     platform::{
-        archive::{Format, staging::LeftOut},
+        archive::{Format, Level, staging::LeftOut},
         process::CancelOnDrop,
     },
     tabs::dialog::{Dialog, Outcome, Prompt},
@@ -405,6 +405,7 @@ struct Form {
     password: Entity<Draft>,
     formats: Vec<Format>,
     format: Format,
+    level: Level,
     hide_names: bool,
 }
 
@@ -421,6 +422,7 @@ impl Form {
             password: password_field(tr("Password (optional)"), cx),
             formats: Format::available(),
             format: Format::Zip,
+            level: Level::default(),
             hide_names: false,
         }
     }
@@ -432,6 +434,7 @@ impl Form {
             paths,
             name: self.name.read(cx).text().into(),
             format: self.format,
+            level: self.level,
             password: locked.then(|| password.into()),
             hide_names: self.hide_names && self.format == Format::SevenZip,
         }
@@ -463,6 +466,15 @@ impl Form {
                     cx.notify();
                 }))
         });
+        let levels = Level::ALL.map(|level| {
+            let selected = level == self.level;
+            choice(level.label(), tr(level.label()), selected, ui)
+                .aria_selected(selected)
+                .on_click(cx.listener(move |form, _, _, cx| {
+                    form.level = level;
+                    cx.notify();
+                }))
+        });
         let hide = self.hide_names;
         div()
             .flex()
@@ -482,6 +494,7 @@ impl Form {
                     ),
             )
             .child(div().flex().flex_wrap().gap_1().children(formats))
+            .child(div().flex().flex_wrap().gap_1().children(levels))
             .when(self.format.encrypts(), |s| s.child(self.password.clone()))
             .when(self.format == Format::SevenZip, |s| {
                 let label = tr("Hide file names");

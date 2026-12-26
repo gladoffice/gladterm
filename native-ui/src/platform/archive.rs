@@ -365,6 +365,42 @@ impl Format {
     }
 }
 
+/// How much time to spend on a small archive.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    Fast,
+    #[default]
+    Normal,
+    Smallest,
+}
+
+impl Level {
+    pub const ALL: [Self; 3] = [Self::Fast, Self::Normal, Self::Smallest];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fast => "Fast",
+            Self::Normal => "Normal",
+            Self::Smallest => "Smallest",
+        }
+    }
+
+    fn options(self, format: Format) -> &'static [&'static str] {
+        match (self, format) {
+            (Self::Fast, Format::TarZst) => &["-1"],
+            (Self::Normal, Format::TarZst) => &["-3"],
+            // Higher levels need more memory to unpack.
+            (Self::Smallest, Format::TarZst) => &["-19"],
+            (Self::Fast, _) => &["-mx=1"],
+            (Self::Normal, _) => &["-mx=5"],
+            // By itself this level takes a dictionary of 256 MiB, and more than
+            // ten times as much memory for every two threads.
+            (Self::Smallest, Format::SevenZip | Format::TarXz) => &["-mx=9", "-md=64m", "-mmt=2"],
+            (Self::Smallest, _) => &["-mx=9"],
+        }
+    }
+}
+
 pub struct Lock<'a> {
     pub password: &'a str,
     pub hide_names: bool,
@@ -377,6 +413,7 @@ pub fn compress(
     names: &[PathBuf],
     output: &Path,
     format: Format,
+    level: Level,
     lock: Option<Lock>,
     canceled: &AtomicBool,
 ) -> Result<(), Failure> {
@@ -395,8 +432,16 @@ pub fn compress(
     let mut last = None;
     let mut written = output.to_owned();
     let mut first = match format {
-        Format::Zip => seven(&["-tzip"]),
-        Format::SevenZip => seven(&["-t7z"]),
+        Format::Zip | Format::SevenZip => {
+            let kind = if format == Format::Zip {
+                "-tzip"
+            } else {
+                "-t7z"
+            };
+            let mut cmd = seven(&[kind]);
+            cmd.args(level.options(format));
+            cmd
+        }
         _ => {
             // 7-Zip wants a name even if it writes to its output.
             written = output.with_file_name("stream");
@@ -411,6 +456,7 @@ pub fn compress(
                     cmd
                 }
             };
+            packer.args(level.options(format));
             if format != Format::TarZst {
                 packer.arg("--").arg(&written);
             }

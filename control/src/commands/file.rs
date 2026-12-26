@@ -48,6 +48,14 @@ choices! {
 }
 
 choices! {
+    pub enum CompressionLevel {
+        Fast "fast",
+        Normal "normal",
+        Smallest "smallest",
+    }
+}
+
+choices! {
     pub enum Step {
         Back "back",
         Forward "forward",
@@ -600,6 +608,8 @@ commands! {
             name: Option<String> = "--name NAME",
             /// Format, zip by default. tar.zst needs the program zstd.
             format: Option<ArchiveFormat> = "--format FORMAT",
+            /// How hard to compress, normal by default.
+            level: Option<CompressionLevel> = "--level LEVEL",
             /// Encrypt a zip or 7z archive with the first line of the standard input.
             password: Option<Secret> = "--password-stdin",
             /// Also encrypt the names in a 7z archive with a password.

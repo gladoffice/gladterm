@@ -1,5 +1,6 @@
 """Extract and compress archives in Files and Editor."""
 
+import gzip
 import os
 import subprocess as sp
 import tarfile
@@ -176,6 +177,8 @@ class Archives(ProjectDesktop):
     def test_compress_several_items_and_read_them_with_python(self):
         Path("one.txt").write_text("1")
         Path("two.txt").write_text("2")
+        numbers = " ".join(str(n * n) for n in range(50_000))
+        Path("src/main.rs").write_text(numbers)
         expected = ["one.txt", "src/", "src/main.rs", "src/z.bin", "two.txt"]
         with self.project_window():
             keys("ctrl+a")
@@ -198,6 +201,8 @@ class Archives(ProjectDesktop):
             menu(COMPRESS)
             keys("Return")
             wait("dialog", dialog)
+            # Fast. The name keeps the focus.
+            click(268, 475)
             # From the name to ZIP, 7z and tar.gz.
             x("type", "--delay", 40, "mine")
             keys("Tab", "Tab", "Tab", "space", "shift+Tab", "shift+Tab", "shift+Tab")
@@ -206,13 +211,18 @@ class Archives(ProjectDesktop):
             with tarfile.open("mine.tar.gz") as archive:
                 names = sorted(archive.getnames())
             self.assertEqual(names, ["src", "src/main.rs", "src/z.bin"])
+            # The normal level makes the same contents smaller.
+            made = Path("mine.tar.gz").read_bytes()
+            Path("../same.tar").write_bytes(gzip.decompress(made))
+            seven_zip("a", "-bso0", "../same.tar.gz", "../same.tar")
+            self.assertGreater(len(made), 1.02 * Path("../same.tar.gz").stat().st_size)
             select("src")
             menu(COMPRESS)
             keys("Return")
             wait("dialog", dialog)
             # The password field has the focus and goes away with tar.gz.
-            click(400, 497)
-            click(345, 455)
+            click(400, 517)
+            click(345, 435)
             at_rest()
             keys("Escape")
             closed()
@@ -221,9 +231,9 @@ class Archives(ProjectDesktop):
             menu(COMPRESS)
             keys("Return")
             wait("dialog", dialog)
-            click(400, 497)
+            click(400, 517)
             keys("a")
-            click(298, 455)
+            click(298, 435)
             keys("b", "Return")
             wait("7z archive", Path("src.7z").exists)
             seven_zip("t", "-pab", "src.7z")

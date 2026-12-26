@@ -167,7 +167,8 @@ mod tests {
                 names.push("made/folder".into());
                 let (output, canceled) = (Path::new("made/new"), AtomicBool::new(false));
                 let format = archive::Format::TarGz;
-                archive::compress(root, &names, output, format, None, &canceled).unwrap();
+                let level = archive::Level::Fast;
+                archive::compress(root, &names, output, format, level, None, &canceled).unwrap();
                 fs::rename(root.join(output), &path).unwrap();
                 fs::remove_dir_all(root.join("made")).unwrap();
                 for (name, _) in members {

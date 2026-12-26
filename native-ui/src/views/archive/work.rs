@@ -8,7 +8,7 @@ use super::super::{
 };
 use crate::platform::{
     archive::{
-        self, Format, Kind, Lock,
+        self, Format, Kind, Level, Lock,
         staging::{self, LeftOut},
     },
     files,
@@ -37,6 +37,7 @@ pub(crate) enum Work {
         /// Without an extension.
         name: String,
         format: Format,
+        level: Level,
         password: Option<String>,
         hide_names: bool,
     },
@@ -190,6 +191,7 @@ impl Work {
             paths,
             name,
             format,
+            level,
             password,
             hide_names,
         } = self
@@ -236,7 +238,8 @@ impl Work {
                 password,
                 hide_names: *hide_names,
             });
-            archive::compress(pinned, &names, relative, *format, lock, canceled).map_err(cannot)?;
+            archive::compress(pinned, &names, relative, *format, *level, lock, canceled)
+                .map_err(cannot)?;
             let name = name.file_name().unwrap();
             let path = publish(&output, pinned, folder, name, false, allowed)?;
             Ok(Done {
@@ -525,6 +528,7 @@ mod tests {
                 paths: vec![root.join("项目"), root.join("@list")],
                 name: "all".into(),
                 format,
+                level: Level::ALL[n % 3],
                 password: format.encrypts().then(|| "p w".into()),
                 hide_names: format == Format::SevenZip,
             };
@@ -563,6 +567,33 @@ mod tests {
             assert_eq!(loose, [folder.join("@list 2"), folder.join("项目 2")]);
         }
         assert!(names(&root).iter().all(|name| !name.starts_with('.')));
+    }
+
+    #[test]
+    fn a_higher_level_makes_a_smaller_archive() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        let text: String = (0..200_000_u64)
+            .map(|n| format!("{} ", n.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 50))
+            .collect();
+        fs::write(root.join("text"), text).unwrap();
+        for format in Format::available() {
+            let [fast, normal, smallest] = Level::ALL.map(|level| {
+                let work = Work::Compress {
+                    paths: vec![root.join("text")],
+                    name: "new".into(),
+                    format,
+                    level,
+                    password: None,
+                    hide_names: false,
+                };
+                fs::metadata(&run(&work).unwrap().paths[0]).unwrap().len()
+            });
+            assert!(
+                fast > normal && normal > smallest,
+                "{format:?}: {fast} {normal} {smallest}"
+            );
+        }
     }
 
     /// Members with their contents, links to the second value, and the folder of
@@ -625,6 +656,7 @@ mod tests {
                 paths: vec![root.join("a")],
                 name: "new".into(),
                 format,
+                level: Level::Normal,
                 password: None,
                 hide_names: false,
             });

@@ -58,6 +58,16 @@ def archives(cli):
     cli.fails(MISSING, "file", "extract", folder / "nothing.zip")
     cli.fails(FAILED, "file", "extract", folder / "one.txt")
 
+    numbers = folder / "more/numbers"
+    numbers.write_text(" ".join(str(n * n) for n in range(50_000)))
+    options = "file", "compress", numbers, "--format", "tar.gz", "--level"
+    sizes = [
+        Path(cli.json(*options, level)["paths"][0]).stat().st_size
+        for level in ("fast", "normal", "smallest")
+    ]
+    assert sizes == sorted(sizes, reverse=True) and len(set(sizes)) == 3, sizes
+    cli.fails(USAGE, *options, "9")
+
     # A password comes only from the standard input.
     options = "--name", "locked", "--format", "7z", "--hide-names"
     code, reply = secret("pass wörd\n", "compress", folder / "one.txt", *options)

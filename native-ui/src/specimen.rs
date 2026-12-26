@@ -26,7 +26,7 @@ use skrifa::{
 use std::{
     collections::{BTreeSet, HashSet},
     fs::File,
-    io::{self, BufRead, Read, Write},
+    io::{self, BufRead, Read, Seek, Write},
     sync::Arc,
 };
 use systems::{SYSTEMS, System};
@@ -117,6 +117,7 @@ fn run(file: &File, args: &[&str]) -> io::Result<(Facts, RgbaImage)> {
     let output = if cfg!(test) {
         // The program of the tests has other arguments.
         let mut output = Vec::new();
+        (&*file).rewind()?;
         draw(&mut &*file, args, &mut output).map_err(io::Error::other)?;
         output
     } else {

@@ -260,7 +260,7 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 - Type the start of a name to jump to it. Repeat a letter to go on to the next name with it. Input methods work here too.
 - Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too. A selected entry that the filter hides is not selected until its name shows again.
 - **Duplicate**, or **Ctrl+D**, copies the selected entries beside themselves as `name copy.ext`, then `name copy 2.ext`. It never overwrites a file.
-- **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group, permissions, further hard links, inode, tags, download address and Git status of an entry. Below them comes what the contents tell. Values that a file does not have are left out. Scroll with the wheel, the arrow keys, **Page Up**, **Page Down**, **Home** and **End**. Click a value to copy it, or reach it with **Tab** and press **Enter**. Click **Calculate** to add up everything in a folder or to get the SHA-256 checksum of a file. **Cancel** or closing the dialog stops this. In a terminal, `gladterm file properties` prints the same values, with `--total` for a folder and `--checksum` for a file.
+- **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group, permissions, further hard links, inode, tags, download address and Git status of an entry. Below them comes what the contents tell. Values that a file does not have are left out. Scroll with the wheel, the arrow keys, **Page Up**, **Page Down**, **Home** and **End**. Click a value to copy it, or reach it with **Tab** and press **Enter**. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops this. In a terminal, `gladterm file properties` prints the same values, with `--total` for a folder and `--checksum` for a file.
   - Images, also HEIC photos: size, orientation, colors and color profile, and from the Exif data of a photo the date, camera, lens, exposure, flash, software, artist, copyright, description and GPS position. GladTerm never looks up the position.
   - Audio and video: tags, duration, size of the picture, container, codecs, sample rate, channels and the languages of subtitles. Most of it needs FFmpeg.
   - PDF documents: title, author, subject, keywords, programs, dates, pages and version. This needs Poppler.
@@ -271,6 +271,17 @@ The size of a folder is its number of direct entries, for example **12 items**. 
   - Programs and libraries for Linux, macOS and Windows: format, system, processors and whether they are 32-bit or 64-bit.
   - On a network drive, only the general properties appear, because reading the contents could take long.
 - Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
+
+#### Checksums of files
+
+A checksum shows whether a download is complete and unchanged. Choose **Checksums…** in the menu of a file, or in the menu of the Editor.
+
+- **One file.** The window calculates the checksums at once. Select others and click **Calculate**. GladTerm remembers the selection. Click the copy button beside a value to copy it.
+- **Compare.** Paste the checksum from the website, or an `ed2k://` link, into the field at the top. GladTerm recognizes the algorithm by the length and calculates it even if it is not selected.
+- **Several files or a folder.** **Create** makes a list of all files, also of those in folders. **Copy list** or **Save list…** gives you the format that `sha256sum` and similar programs read. CRC32 gives an `.sfv` file and ED2K gives eMule links. Several algorithms share one list.
+- **Verify.** Choose **Verify checksums…** in the menu of a list such as `SHA256SUMS`, `app.iso.sha256` or `files.sfv`. The window shows files that are different, missing or not readable. Select **Show all files** to see the others too. Names that lead outside of the folder of the list are never read.
+
+Use SHA-256 if you have the choice. A crossed-out shield marks algorithms that are not secure. MD5 and SHA-1 still help to compare a file with an older list, but somebody can make a different file with the same value. CRC32, CRC32C, CRC64, Adler-32 and XXH64 only find accidental damage.
 
 #### Extract and compress archives
 

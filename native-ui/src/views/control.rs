@@ -12,6 +12,7 @@ pub(crate) use super::{
     git::GitTarget,
 };
 use crate::{
+    checksums,
     platform::{
         archive::{Format, Level},
         files,
@@ -616,8 +617,10 @@ pub(crate) fn describe(path: &Path, total: bool, checksum: bool) -> Result<Prope
         }
         rows.push(properties::Row {
             section: properties::GENERAL,
-            title: properties::CHECKSUM,
-            text: properties::checksum(&real).map_err(|e| failure(e.to_string()))?,
+            title: checksums::Algorithm::Sha256.name(),
+            text: checksums::of_file(&real, &[checksums::Algorithm::Sha256], &Default::default())
+                .map_err(|e| failure(e.to_string()))?
+                .remove(0),
             path: None,
         });
     }

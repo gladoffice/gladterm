@@ -28,15 +28,13 @@ use gpui::{
     ClipboardItem, Context, Div, FocusHandle, FontWeight, MouseButton, Render, ScrollHandle,
     Stateful, Task, Window, canvas, div, point, prelude::*, px, relative, rgb,
 };
-use sha2::{Digest, Sha256};
 use std::{
     cell::Cell,
     collections::HashSet,
-    io::{self, Read},
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
-        Arc, OnceLock,
+        Arc,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
@@ -115,14 +113,12 @@ impl Total {
 struct Properties {
     path: PathBuf,
     is_dir: bool,
-    /// Not a link or a device, so it has a checksum.
-    regular: bool,
     rows: Vec<Row>,
     /// Tab reaches the value of each row, except for a message.
     values: Vec<FocusHandle>,
     /// The contents of the file take a while.
     waiting: bool,
-    work: Option<Arc<Work>>,
+    work: Option<Arc<Total>>,
     working: Option<(Task<()>, CancelOnDrop)>,
     /// The button that calculates, and what it found.
     focus: FocusHandle,
@@ -185,107 +181,17 @@ pub(super) fn total(folder: &Path) -> String {
     total.text()
 }
 
-pub(super) const CHECKSUM: &str = "SHA-256";
-
-#[derive(Default)]
-struct Checksum {
-    read: AtomicU64,
-    size: AtomicU64,
-    /// The digits, or why there are none.
-    result: OnceLock<String>,
-}
-
-impl Checksum {
-    fn add(&self, path: &Path) -> io::Result<String> {
-        let file = files::open_no_follow(path)?;
-        let info = file.metadata()?;
-        // A device could go on forever.
-        if !info.is_file() {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
-        self.size.store(info.len(), Relaxed);
-        // A file that grows has an end too.
-        let mut content = (&file).take(info.len());
-        let mut hash = Sha256::new();
-        let mut bytes = vec![0; 1024 * 1024];
-        loop {
-            if process::load_canceled() {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-            let count = match content.read(&mut bytes) {
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                count => count?,
-            };
-            if count == 0 {
-                break;
-            }
-            hash.update(&bytes[..count]);
-            self.read.fetch_add(count as u64, Relaxed);
-        }
-        let now = file.metadata()?;
-        if now.len() != info.len() || now.modified()? != info.modified()? {
-            let changed = tr("This item changed. Refresh Files and select it again.");
-            return Err(io::Error::other(changed));
-        }
-        let hash = hash.finalize();
-        Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
-    }
-
-    fn text(&self) -> String {
-        self.result.get().cloned().unwrap_or_else(|| {
-            let size = self.size.load(Relaxed).max(1);
-            let part = self.read.load(Relaxed).saturating_mul(100) / size;
-            format!("{} %", part.min(100))
-        })
-    }
-}
-
-/// Of a regular file.
-pub(super) fn checksum(path: &Path) -> io::Result<String> {
-    Checksum::default().add(path)
-}
-
-/// What only a click calculates.
-enum Work {
-    Total(Total),
-    Checksum(Checksum),
-}
-
-impl Work {
-    fn run(&self, path: &Path) {
-        match self {
-            Self::Total(total) => total.add(path),
-            Self::Checksum(checksum) => {
-                let text = checksum.add(path).unwrap_or_else(|e| e.to_string());
-                let _ = checksum.result.set(text);
-            }
-        }
-    }
-
-    fn text(&self) -> String {
-        match self {
-            Self::Total(total) => total.text(),
-            Self::Checksum(checksum) => checksum.text(),
-        }
-    }
-}
-
 impl Properties {
     fn new(path: PathBuf, is_dir: bool, cx: &mut Context<Self>) -> Self {
         let cancel = CancelOnDrop::default();
         let (flag, target) = (cancel.flag(), path.clone());
-        let job = cx.background_spawn(async move {
-            process::cancelable(flag, || {
-                let regular = target.symlink_metadata().is_ok_and(|info| info.is_file());
-                (self::read(&target), regular)
-            })
-        });
+        let job =
+            cx.background_spawn(async move { process::cancelable(flag, || self::read(&target)) });
         let (flag, target) = (cancel.flag(), path.clone());
         let load = cx.spawn(async move |this, cx| {
-            let (rows, regular) = job.await;
+            let rows = job.await;
             let gone = rows.is_none();
             let shown = this.update(cx, |p, cx| {
-                p.regular = regular;
                 let count = rows.as_ref().map_or(0, Vec::len);
                 p.add_values(count, cx);
                 p.rows = rows.unwrap_or_else(|| {
@@ -326,7 +232,6 @@ impl Properties {
         Self {
             path,
             is_dir,
-            regular: false,
             rows: Vec::new(),
             values: Vec::new(),
             waiting: false,
@@ -347,18 +252,14 @@ impl Properties {
     }
 
     fn calculate(&mut self, cx: &mut Context<Self>) {
-        let work = Arc::new(if self.is_dir {
-            Work::Total(Total::default())
-        } else {
-            Work::Checksum(Checksum::default())
-        });
+        let work = Arc::new(Total::default());
         self.work = Some(work.clone());
         self.copied = None;
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
         let path = self.path.clone();
         let job = cx.background_spawn(async move {
-            process::cancelable(flag, || work.run(&path));
+            process::cancelable(flag, || work.add(&path));
         });
         let task = cx.spawn(async move |this, cx| {
             let mut job = job;
@@ -523,7 +424,7 @@ impl Render for Properties {
         if self.waiting {
             rows = rows.child(div().mt_3().text_color(rgb(ui.muted)).child(tr("Loading…")));
         }
-        if !(self.is_dir || self.regular) || self.rows.is_empty() {
+        if !self.is_dir || self.rows.is_empty() {
             return rows;
         }
         let action = if self.working.is_some() {
@@ -538,7 +439,7 @@ impl Render for Properties {
             first_stop(super::button(ui, "Calculate", false), &self.focus, cx)
                 .on_click(cx.listener(|p, _, _, cx| p.calculate(cx)))
         };
-        let title = if self.is_dir { "Total size" } else { CHECKSUM };
+        let title = "Total size";
         let text = self.work.as_ref().map(|work| work.text());
         let text = match text {
             Some(text) if self.working.is_none() => self
@@ -587,25 +488,6 @@ impl Views {
 mod tests {
     use super::*;
     use std::fs;
-
-    #[test]
-    fn a_checksum_reads_the_whole_file_unless_it_is_canceled() {
-        let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("a");
-        fs::write(&path, "abc").unwrap();
-        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert_eq!(checksum(&path).unwrap(), abc);
-        fs::write(&path, vec![0; 3 * 1024 * 1024]).unwrap();
-        let sum = Checksum::default();
-        assert_eq!(sum.text(), "0 %");
-        sum.add(&path).unwrap();
-        assert_eq!(sum.text(), "100 %");
-        let cancel = CancelOnDrop::default();
-        cancel.cancel();
-        assert!(process::cancelable(cancel.flag(), || checksum(&path)).is_err());
-        assert!(checksum(&home.path().join("gone")).is_err());
-        assert!(checksum(home.path()).is_err());
-    }
 
     #[test]
     fn a_folder_adds_up_without_links_or_second_names() {

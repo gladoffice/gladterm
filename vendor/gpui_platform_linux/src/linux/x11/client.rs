@@ -239,6 +239,8 @@ pub struct X11ClientState {
     pub(crate) workspace_drag: Option<WorkspaceDrag>,
     /// It outlives the gesture until the target has the file names.
     file_drag: Option<FileDrag>,
+    /// The time of the last pointer motion, which can start a drag.
+    motion_time: u32,
     /// The source window shows this cursor during a file drag.
     drag_cursor: Option<CursorStyle>,
     pub(crate) mouse_focused_window: Option<xproto::Window>,
@@ -586,6 +588,7 @@ impl X11Connection {
                 windows: FxHashMap::default(),
                 workspace_drag: None,
                 file_drag: None,
+                motion_time: x11rb::CURRENT_TIME,
                 drag_cursor: None,
                 mouse_focused_window: None,
                 keyboard_focused_window: None,
@@ -1575,6 +1578,7 @@ impl X11Client {
                 }
             }
             Event::XinputMotion(event) => {
+                self.0.borrow_mut().motion_time = event.time;
                 if self.workspace_motion(event.root, event.root_x, event.root_y, event.time, false)
                 {
                     return Some(());
@@ -2389,7 +2393,13 @@ impl X11ClientState {
         let files = !paths.entries().is_empty();
         if files {
             self.cancel_file_drag();
-            self.file_drag = FileDrag::start(&self.xcb_connection, &self.atoms, source, paths);
+            self.file_drag = FileDrag::start(
+                &self.xcb_connection,
+                &self.atoms,
+                source,
+                paths,
+                self.motion_time,
+            );
             if self.file_drag.is_none() {
                 return false;
             }

@@ -65,23 +65,26 @@ impl Client {
             })
     }
 
+    /// A message is on its way, or its hook still checks it.
+    pub(crate) fn submitting(&self) -> bool {
+        self.chat.as_ref().is_some_and(|chat| chat.sending)
+            || matches!(
+                self.mode,
+                Mode::Chat(Projection::Events {
+                    checking: Some(_),
+                    ..
+                })
+            )
+    }
+
     pub(crate) fn set_original(&mut self, open: bool, w: &mut Window, cx: &mut Context<Self>) {
         if self.native_target().is_none() {
             return;
         }
-        let chat = self.chat.as_mut().unwrap();
-        if open
-            && (chat.sending
-                || matches!(
-                    self.mode,
-                    Mode::Chat(Projection::Events {
-                        checking: Some(_),
-                        ..
-                    })
-                ))
-        {
+        if open && self.submitting() {
             return self.status("Waiting for submission. Check F6 before retrying.", cx);
         }
+        let chat = self.chat.as_mut().unwrap();
         chat.reset_original();
         chat.original.active = open;
         chat.original.reviewing = open && chat.permission_blocks(&self.frame);

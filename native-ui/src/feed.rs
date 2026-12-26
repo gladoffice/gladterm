@@ -297,6 +297,17 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let focus = self.can_focus_input(window, cx).then_some(window);
+        self.show_draft(open, focus, cx);
+    }
+
+    /// As configure_draft, but the keyboard goes there only with a window.
+    pub(crate) fn show_draft(
+        &mut self,
+        open: bool,
+        focus: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
         if let Mode::Chat(Projection::Events { composer, .. }) = &self.mode {
             if open
                 && self.chat.as_ref().is_some_and(|chat| {
@@ -310,12 +321,8 @@ impl Client {
                     draft.set_commands(crate::chat::CLAUDE_COMMANDS)
                 });
             }
-            self.conversation.local_draft(
-                open,
-                composer.clone(),
-                self.can_focus_input(window, cx).then_some(window),
-                cx,
-            );
+            self.conversation
+                .local_draft(open, composer.clone(), focus, cx);
         }
     }
 

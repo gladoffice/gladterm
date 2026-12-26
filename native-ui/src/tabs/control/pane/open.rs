@@ -228,6 +228,20 @@ impl Tabs {
         if let Some(size) = new.size {
             self.fit_new(&mut tree, key, new.beside, axis, size, cx)?;
         }
+        if new.whole {
+            // All panes of the tab give up some of their space.
+            let before = self.divide(&self.groups[index].tree).0;
+            let after = self.divide(&tree).0;
+            let squeezed = after.iter().any(|(pane, now)| {
+                let old = before.iter().find(|(other, _)| other == pane);
+                let now = now.length(axis);
+                now < axis.minimum() && old.is_some_and(|(_, old)| now < old.length(axis))
+            });
+            ensure!(
+                !squeezed,
+                "The other panes of the tab would become too small. Enlarge the window."
+            );
+        }
         Ok((index, tree))
     }
 

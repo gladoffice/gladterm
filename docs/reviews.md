@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Commands for agent views, drafts and whole-tab splits
+
+| | |
+|---|---|
+| Commits | `21398ae6..2f39d3a4` |
+| Model | Opus 5.6, independent of the author |
+| Read in full | `agent view`, `agent draft`, `pane split --whole-tab`, `editor insert`, the help and Reset in the checksum window, and the license texts in folders. |
+| Not reviewed | The translations. The full window tests were not run. |
+| Outcome | 1 P0 and 1 P2, both reproduced: a new draft could get the keyboard, so that the next Enter sent it, and a whole-tab split could squeeze the other panes. 2 P3 from reading the code. All fixed in the commit that adds this entry. |
+
 ### 2026-12-26 · Checksums of files
 
 | | |

@@ -270,6 +270,9 @@ def whole_tab(cli, first, second):
         cli.fails(MISSING, "pane", "focus", side, "--pane", left["pane"])
     cli.text("pane", "focus", "--pane", first)
     cli.fails(FAILED, "pane", "split", "up", "--whole-tab", "--size", 300)
+    narrow = panes(cli)
+    assert "other panes" in cli.fails(FAILED, "pane", "split", "left", "--whole-tab")
+    assert panes(cli) == narrow
     cli.text("pane", "close", "--pane", left["pane"])
     cli.text("pane", "close", "--end", "--force", "--pane", new["pane"])
     assert cli.active() == first

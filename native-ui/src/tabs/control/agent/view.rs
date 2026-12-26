@@ -82,7 +82,7 @@ impl Client {
         );
         ensure!(!self.view.watching(), Failure::denied(WATCHING));
         ensure!(
-            !self.busy(cx) && !chat.sending && !self.original_active(),
+            !self.busy(cx) && !self.submitting() && !self.original_active(),
             Failure::denied(WRITING)
         );
         let text = chat.harness.message(text).map_err(Failure::usage)?;
@@ -93,12 +93,12 @@ impl Client {
                 "Chat has an unsent draft. Add --replace to put this text in its place."
             )
         );
-        if replaced {
-            // Too long for the history, it is still there for undo.
-            let _ = self.conversation.remember(cx);
-        }
         let editor = self.conversation.editor.clone();
         let before = editor.read(cx).text().to_owned();
+        if !before.trim().is_empty() {
+            // Sending the new text clears undo, so the old one must fit here.
+            self.conversation.remember(cx).map_err(Failure::denied)?;
+        }
         ensure!(
             self.conversation.transformed(&before, text, cx),
             Failure::denied("The user is searching earlier drafts in Chat. Try again later.")
@@ -107,9 +107,8 @@ impl Client {
         if let Some(feed) = &mut self.feed {
             feed.draft = true;
         }
-        self.quiet = true;
-        self.configure_draft(true, w, cx);
-        self.quiet = false;
+        // The keyboard stays, or the next Enter would send what nobody has read.
+        self.show_draft(true, None, cx);
         cx.notify();
         Ok(replaced)
     }

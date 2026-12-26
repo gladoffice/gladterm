@@ -6,6 +6,7 @@ import shutil
 import signal
 from contextlib import closing
 from pathlib import Path
+from time import sleep
 
 from cli import DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
 from flow import Connection, wait, x
@@ -319,7 +320,17 @@ def views(cli, project):
         x("key", "Return")
         wait("sent draft", lambda a=agent: a.received() == paste("two\nlines"))
         cli.text(*agent.on("wait", "--timeout", 20))
-        cli.text("pane", "close", "--end", "--force", "--pane", agent.pane)
+        # A draft that nobody has read never gets the keyboard.
+        sent = agent.received()
+        x("key", "ctrl+shift+e")
+        sleep(0.5)
+        cli.json(*agent.on("draft", "word " * 2000))
+        assert "8 KiB" in cli.fails(DENIED, *agent.on("draft", "x", "--replace"))
+        sleep(0.5)
+        x("key", "Return")
+        sleep(1)
+        assert agent.received() == sent, "Enter sent the new draft"
+        cli.text("pane", "close", "--end", "--force", "--discard", "--pane", agent.pane)
     cli.text("pane", "focus", "--pane", active)
 
 

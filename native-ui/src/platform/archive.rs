@@ -129,7 +129,7 @@ fn holds_tar(file: &File) -> io::Result<bool> {
     Ok(infer::archive::is_tar(&start))
 }
 
-/// Rows of names and sizes, by `tar_row` or as 7-Zip describes them.
+/// Rows of members, by `tar_row` or as 7-Zip describes them.
 pub fn list(file: &File, kind: Kind, max_bytes: usize) -> io::Result<Vec<u8>> {
     if !kind.needs_tar() {
         let program = seven_zip().ok_or(ErrorKind::NotFound)?;
@@ -576,9 +576,31 @@ pub fn walk(
     Ok(())
 }
 
-/// The size and the name in a row of tar.
-pub fn tar_row(line: &str) -> Option<(u64, &str)> {
-    if BSD { bsd_row(line) } else { gnu_row(line) }
+/// What a list tells about one member.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Member<'a> {
+    pub name: &'a str,
+    /// Where a link leads.
+    pub target: Option<&'a str>,
+    pub size: u64,
+    pub is_dir: bool,
+}
+
+/// The member in a row of tar.
+pub fn tar_row(line: &str) -> Option<Member<'_>> {
+    let (size, name) = if BSD { bsd_row(line) } else { gnu_row(line) }?;
+    let arrow = match line.as_bytes().first() {
+        Some(b'l') => Some(" -> "),
+        Some(b'h') => Some(" link to "),
+        _ => None,
+    };
+    let link = arrow.and_then(|arrow| name.split_once(arrow));
+    Some(Member {
+        name: link.map_or(name, |(name, _)| name),
+        target: link.map(|(_, target)| target),
+        size,
+        is_dir: line.starts_with('d'),
+    })
 }
 
 fn gnu_row(line: &str) -> Option<(u64, &str)> {
@@ -691,6 +713,31 @@ mod tests {
             assert_eq!(gnu_row(line), Some(expected));
         }
         assert!(gnu_row("-rw-r--r-- 0/0 8,13 2023-11-14 23:13 name").is_none());
+    }
+
+    #[test]
+    fn a_row_of_tar_tells_links_and_folders_apart() {
+        let row = |kind: &str, name: &str| {
+            if BSD {
+                format!("{kind}rwxr-xr-x  0 0      0           0 Nov 14 23:13 {name}")
+            } else {
+                format!("{kind}rwxr-xr-x 0/0               0 2023-11-14 23:13 {name}")
+            }
+        };
+        for (kind, text, name, target) in [
+            ("d", "a b/", "a b/", None),
+            ("l", "a -> ../b", "a", Some("../b")),
+            ("h", "a link to b", "a", Some("b")),
+            ("-", "a -> b", "a -> b", None),
+        ] {
+            let expected = Member {
+                name,
+                target,
+                size: 0,
+                is_dir: kind == "d",
+            };
+            assert_eq!(tar_row(&row(kind, text)), Some(expected));
+        }
     }
 
     #[test]

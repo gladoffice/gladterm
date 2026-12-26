@@ -87,13 +87,13 @@ class FilePreviews(ProjectDesktop):
             wait("archive contents", lambda: text_at((701, 180, 931, 240)))
 
             def copied():
-                # The buttons above take one or two lines.
-                for y in (194, 224):
+                # The buttons above take one or two lines, the titles one.
+                for y in (215, 245):
                     click(781, y)
                 sleep(0.2)
-                return clipboard().strip() == "5 B  docs/项目.md"
+                return clipboard() == "docs/项目.md"
 
-            wait("file name and size", copied)
+            wait("path", copied)
             self.assertFalse(Path("docs").exists())
             click(380, 380)
 

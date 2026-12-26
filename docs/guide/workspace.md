@@ -443,7 +443,7 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
 | Video | FFmpeg, included | [Play it](#play-a-video). |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
-| ZIP, 7z, RAR | 7-Zip, included | Read sizes and names. Click a row to copy it. [Extract](#extract-and-compress-archives) with the buttons above the list. |
+| ZIP, 7z, RAR | 7-Zip, included | Read a table of names and sizes, with the icons of your file icon theme. Folders have no size. A long path loses its start, so that the file name stays visible. Point at a row to read all of it, and click the row to copy the path. [Extract](#extract-and-compress-archives) with the buttons above the list. |
 | One file compressed with gzip, bzip2, xz or zstd | 7-Zip, included | Extract it with the same buttons. |
 | TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor. macOS and Windows include them. | List entries without extracting files, or extract them with the same buttons. |
 

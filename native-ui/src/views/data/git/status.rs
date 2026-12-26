@@ -54,9 +54,8 @@ pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
 
 /// The changes of one file. Git looks at nothing else in its folder.
 pub(in crate::views) fn of(file: &Path) -> Option<Marks> {
-    let mut scope = OsString::from(":(literal)");
-    scope.push(file.file_name()?);
-    query(file.parent()?, &scope)?.paths.remove(file)
+    // `git` takes every path as it is written.
+    query(file.parent()?, file.file_name()?)?.paths.remove(file)
 }
 
 fn query(root: &Path, scope: &OsStr) -> Option<Snapshot> {

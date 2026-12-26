@@ -644,8 +644,6 @@ pub(super) struct Header {
     /// The size after turning the picture as its camera was held.
     pub(super) width: u32,
     pub(super) height: u32,
-    /// Unknown for a GIF, where every decoder makes up the colors.
-    pub(super) color: Option<ExtendedColorType>,
     pub(super) exif: Option<Vec<u8>>,
 }
 
@@ -684,8 +682,85 @@ fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header
     Some(Header {
         width,
         height,
-        color: (format != ImageFormat::Gif).then(|| decoder.original_color_type()),
         exif,
+    })
+}
+
+/// The colors in a file, which a decoder can turn into others.
+#[derive(Debug, PartialEq)]
+pub(super) struct Colors {
+    /// A text of the interface.
+    pub(super) name: &'static str,
+    /// For each channel.
+    pub(super) bits: u16,
+    pub(super) alpha: bool,
+}
+
+/// None if the header is damaged or does not tell it in a simple way.
+pub(super) fn colors(mut file: &File) -> Option<Colors> {
+    let mut start = Vec::new();
+    file.rewind().ok()?;
+    file.take(1024 * 1024).read_to_end(&mut start).ok()?;
+    let (name, bits, alpha) = match raster_format(&start)? {
+        // The first chunk: its length and name, the size, the depth and the colors.
+        ImageFormat::Png => {
+            let (name, alpha) = match start.get(25)? {
+                0 => ("Grayscale", false),
+                2 => ("RGB", false),
+                3 => ("Palette", false),
+                4 => ("Grayscale", true),
+                6 => ("RGB", true),
+                _ => return None,
+            };
+            (name, u16::from(*start.get(24)?), alpha)
+        }
+        // The frame: the depth, the size and the number of channels.
+        ImageFormat::Jpeg => {
+            let is_frame =
+                |marker| matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc);
+            let (_, frame) = segments(&start).find(|(marker, _)| is_frame(*marker))?;
+            let name = match frame.get(5)? {
+                1 => "Grayscale",
+                3 => "RGB",
+                4 => "CMYK",
+                _ => return None,
+            };
+            (name, u16::from(frame[0]), false)
+        }
+        format @ (ImageFormat::Tiff | ImageFormat::WebP) => {
+            file.rewind().ok()?;
+            let mut reader = ImageReader::with_format(BufReader::new(file), format);
+            reader.limits(limits());
+            let color = reader.into_decoder().ok()?.original_color_type();
+            let channels = u16::from(color.channel_count());
+            let (name, plain) = match color {
+                ExtendedColorType::Unknown(_) | ExtendedColorType::A8 => return None,
+                ExtendedColorType::Cmyk8 | ExtendedColorType::Cmyk16 => ("CMYK", 4),
+                _ if channels < 3 => ("Grayscale", 1),
+                _ => ("RGB", 3),
+            };
+            (name, color.bits_per_pixel() / channels, channels > plain)
+        }
+        _ => return None,
+    };
+    Some(Colors { name, bits, alpha })
+}
+
+/// The parts of a JPEG file before its pixels, each with its marker.
+fn segments(bytes: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
+    let mut rest = bytes.get(2..).unwrap_or_default();
+    std::iter::from_fn(move || {
+        let [0xff, marker, high, low, ..] = *rest else {
+            return None;
+        };
+        // The compressed pixels start here.
+        if marker == 0xda {
+            return None;
+        }
+        let length = 2 + usize::from(u16::from_be_bytes([high, low]));
+        let (segment, next) = rest.split_at_checked(length)?;
+        rest = next;
+        Some((marker, segment.get(4..)?))
     })
 }
 
@@ -775,24 +850,10 @@ fn several_pictures(bytes: &[u8], format: ImageFormat) -> bool {
 /// Look for a stereo pair, panorama or multi-angle picture in the index of the
 /// Multi-Picture Format. Previews and gain maps only accompany a single picture.
 fn multi_frame_jpeg(bytes: &[u8]) -> Option<bool> {
-    let mut rest = bytes.get(2..)?;
-    let index = loop {
-        let [0xff, marker, high, low, ..] = *rest else {
-            return None;
-        };
-        // The compressed pixels start here.
-        if marker == 0xda {
-            return None;
-        }
-        let length = 2 + usize::from(u16::from_be_bytes([high, low]));
-        let (segment, next) = rest.split_at_checked(length)?;
-        if marker == 0xe2
-            && let Some(index) = segment.get(4..)?.strip_prefix(b"MPF\0")
-        {
-            break index;
-        }
-        rest = next;
-    };
+    let index = segments(bytes).find_map(|(marker, data)| {
+        let index = data.strip_prefix(b"MPF\0");
+        index.filter(|_| marker == 0xe2)
+    })?;
     let index = Tiff::new(index);
     let entry = index.entry(index.long(4)? as usize, 0xb002)?;
     let (size, start) = (index.long(entry + 4)?, index.long(entry + 8)? as usize);
@@ -1074,6 +1135,53 @@ mod tests {
             panic!("missing image")
         };
         pic
+    }
+
+    #[test]
+    fn colors_are_those_of_the_file_and_not_of_the_decoder() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("picture");
+        let of = |bytes: &[u8]| {
+            fs::write(&path, bytes).unwrap();
+            colors(&File::open(&path).unwrap())
+        };
+        let expect = |name, bits, alpha| Some(Colors { name, bits, alpha });
+        for (color, depth, expected) in [
+            (
+                png::ColorType::Grayscale,
+                png::BitDepth::One,
+                expect("Grayscale", 1, false),
+            ),
+            (
+                png::ColorType::Indexed,
+                png::BitDepth::Four,
+                expect("Palette", 4, false),
+            ),
+            (
+                png::ColorType::Rgba,
+                png::BitDepth::Sixteen,
+                expect("RGB", 16, true),
+            ),
+        ] {
+            let mut bytes = Vec::new();
+            let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+            encoder.set_color(color);
+            encoder.set_depth(depth);
+            encoder.set_palette(&[0; 3][..]);
+            let mut writer = encoder.write_header().unwrap();
+            let row = if color == png::ColorType::Rgba { 8 } else { 1 };
+            writer.write_image_data(&vec![0; row]).unwrap();
+            writer.finish().unwrap();
+            assert_eq!(of(&bytes), expected);
+            assert_eq!(of(&bytes[..20]), None);
+        }
+        // Only the start of a frame with four channels.
+        let frame = b"\xff\xd8\xff\xe0\0\x04ab\xff\xc0\0\x08\x08\0\x01\0\x01\x04";
+        assert_eq!(of(frame), expect("CMYK", 8, false));
+        for length in 0..frame.len() {
+            assert_eq!(of(&frame[..length]), None);
+        }
+        assert_eq!(of(b"\xff\xd8\xff\xc0\0\0"), None);
     }
 
     #[test]

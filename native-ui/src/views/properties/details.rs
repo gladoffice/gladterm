@@ -17,7 +17,6 @@ use crate::{
         media,
     },
 };
-use ::image::ExtendedColorType;
 use skrifa::{FontRef, MetadataProvider, raw::TableProvider, string::StringId};
 use std::{
     fs::File,
@@ -79,7 +78,7 @@ fn contents(path: &Path, rows: &mut Rows) -> Option<()> {
     let mime = inspection::mime(&facts::start(&file)?);
     rows.add("MIME type", mime.map(str::to_owned));
     if let Some(header) = image::header(&file) {
-        picture(&header, rows);
+        picture(&file, &header, rows);
         return Some(());
     }
     match mime {
@@ -92,7 +91,7 @@ fn contents(path: &Path, rows: &mut Rows) -> Option<()> {
     }
 }
 
-fn picture(header: &image::Header, rows: &mut Rows) {
+fn picture(file: &File, header: &image::Header, rows: &mut Rows) {
     rows.section = "Image";
     let exif = header.exif.as_deref();
     let facts = Facts {
@@ -105,29 +104,16 @@ fn picture(header: &image::Header, rows: &mut Rows) {
     let pixels = f64::from(header.width) * f64::from(header.height) / 1e6;
     let pixels = (pixels >= 0.1).then(|| format!("{pixels:.1} MP"));
     rows.add("Resolution", pixels);
-    if let Some((color, bits, alpha)) = header.color.and_then(color) {
-        rows.add("Color type", Some(color.into()));
-        rows.add("Color depth", Some(msg("{} bits per channel", &[&bits])));
-        rows.add("Alpha channel", alpha.then(|| tr("Yes").into()));
+    if let Some(colors) = image::colors(file) {
+        rows.add("Color type", Some(tr(colors.name).into()));
+        let depth = msg("{} bits per channel", &[&colors.bits]);
+        rows.add("Color depth", Some(depth));
+        rows.add("Alpha channel", colors.alpha.then(|| tr("Yes").into()));
     }
     rows.facts(&facts, &[Column::DatePhotographed]);
     for (title, text) in exif.map(image::photo).unwrap_or_default() {
         rows.add(title, Some(text));
     }
-}
-
-/// The kind of colors, the bits of each channel, and whether one of the
-/// channels is for transparency.
-fn color(color: ExtendedColorType) -> Option<(&'static str, u16, bool)> {
-    let channels = u16::from(color.channel_count());
-    let (name, plain) = match color {
-        // Often numbers in a palette.
-        ExtendedColorType::Unknown(_) | ExtendedColorType::A8 => return None,
-        ExtendedColorType::Cmyk8 | ExtendedColorType::Cmyk16 => ("CMYK", 4),
-        _ if channels < 3 => (tr("Grayscale"), 1),
-        _ => ("RGB", 3),
-    };
-    Some((name, color.bits_per_pixel() / channels, channels > plain))
 }
 
 fn sound_or_video(file: &File, mime: &str, rows: &mut Rows) -> Option<()> {
@@ -200,8 +186,14 @@ fn codec(about: &str) -> Option<String> {
     let mut parts = about.split(", ").next()?.split(" (");
     let name = parts.next()?;
     let mut text = name.to_uppercase();
-    // Not the tag in the file or the name of the decoder.
-    for part in parts.filter(|part| !part.contains(" / 0x") && !part.starts_with(name)) {
+    // Not the tag in the file or the decoder, which can come before the profile
+    // and has a plain name such as "libdav1d".
+    let plain = |part: &str| {
+        let part = part.trim_end_matches(')');
+        part.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    for part in parts.filter(|part| !part.contains(" / 0x") && !plain(part)) {
         text.push_str(" (");
         text.push_str(part);
     }
@@ -218,14 +210,23 @@ fn document(file: &File, rows: &mut Rows) -> Option<()> {
 fn pdf(info: &[u8], rows: &mut Rows) {
     let facts = facts::document(info);
     let info = String::from_utf8_lossy(info);
-    let text = |name| line(info.lines().find_map(|line| line.strip_prefix(name))?);
-    // A title with several lines cannot pass for one of these, which follow it.
+    // A title with several lines can imitate another field. Then nobody knows
+    // which one is true.
+    let text = |name| {
+        let mut found = info.lines().filter_map(|line| line.strip_prefix(name));
+        found
+            .next()
+            .filter(|_| found.next().is_none())
+            .and_then(line)
+    };
+    // These come after the title, so the last one is true.
     let last = |name| info.lines().rev().find_map(|line| line.strip_prefix(name));
     let time = |name| {
         let time: jiff::Timestamp = last(name)?.trim().parse().ok()?;
         Some(show_time(time.into()))
     };
-    rows.facts(&facts, &[Column::Title, Column::Author]);
+    rows.add(Column::Title.title(), text("Title:"));
+    rows.add(Column::Author.title(), text("Author:"));
     rows.add("Subject", text("Subject:"));
     rows.add("Keywords", text("Keywords:"));
     rows.add("Created with", text("Creator:"));
@@ -233,16 +234,22 @@ fn pdf(info: &[u8], rows: &mut Rows) {
     rows.add("Document created", time("CreationDate:"));
     rows.add("Document modified", time("ModDate:"));
     rows.facts(&facts, &[Column::PageCount]);
-    rows.add("Page size", last("Page size:").and_then(page_size));
+    let turned = last("Page rot:").is_some_and(|angle| matches!(angle.trim(), "90" | "270"));
+    let size = last("Page size:").and_then(|size| page_size(size, turned));
+    rows.add("Page size", size);
     rows.add("PDF version", last("PDF version:").and_then(line));
     let encrypted = last("Encrypted:").is_some_and(|text| text.trim().starts_with("yes"));
     rows.add("Encrypted", encrypted.then(|| tr("Yes").into()));
 }
 
 /// "595.276 x 841.89 pts (A4) (rotated 0 degrees)" is 210 × 297 mm (A4).
-fn page_size(text: &str) -> Option<String> {
+/// The angle stands in another line and `turned` says that it swaps the sides.
+fn page_size(text: &str, turned: bool) -> Option<String> {
     let (size, name) = text.split_once(" pts")?;
-    let (width, height) = size.trim().split_once(" x ")?;
+    let (mut width, mut height) = size.trim().split_once(" x ")?;
+    if turned {
+        (width, height) = (height, width);
+    }
     let side = |points: &str| {
         let side = points.trim().parse::<f64>().ok()? * 25.4 / 72.;
         (0.5..1e6).contains(&side).then(|| format!("{side:.0}"))
@@ -317,19 +324,18 @@ fn list(file: &File, mime: &str, rows: &mut Rows) -> Option<()> {
         "application/x-7z-compressed" => "7z",
         _ => "RAR",
     };
-    let kind = Kind::of(file, mime).ok()??;
-    rows.add(
-        "Format",
-        Some(if kind == Kind::Tar && name != "TAR" {
-            format!("TAR, {name}")
-        } else {
-            name.into()
-        }),
-    );
-    if kind == Kind::Single {
-        return None;
-    }
-    let names = archive::list(file, kind, MAX_LIST).ok()?;
+    let kind = Kind::of(file, mime).ok().flatten();
+    let kind = kind.filter(|kind| *kind != Kind::Single);
+    let names = kind.and_then(|kind| Some((kind, archive::list(file, kind, MAX_LIST).ok()?)));
+    // A compressed file only counts as a tar once its names were read.
+    let tar = matches!(names, Some((Kind::Tar, _))) && name != "TAR";
+    let format = if tar {
+        format!("TAR, {name}")
+    } else {
+        name.into()
+    };
+    rows.add("Format", Some(format));
+    let (kind, names) = names?;
     let names = String::from_utf8_lossy(&names);
     let sum = if kind.needs_tar() {
         Sum::of(names.lines().map(tar_entry))
@@ -435,7 +441,7 @@ fn font(mut file: &File, length: u64, rows: &mut Rows) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ::image::{ExtendedColorType, ImageEncoder, RgbImage, codecs::jpeg::JpegEncoder};
+    use ::image::{ImageEncoder, RgbImage, codecs::jpeg::JpegEncoder};
     use std::fs;
 
     fn plain(rows: &[Row], section: &str) -> Vec<(&'static str, String)> {
@@ -475,17 +481,6 @@ mod tests {
             rows.iter()
                 .all(|row| [GENERAL, "Image"].contains(&row.section))
         );
-    }
-
-    #[test]
-    fn colors_name_their_channels() {
-        use ExtendedColorType::{Cmyk8, L1, La16, Rgb8, Rgba16, Unknown};
-        assert_eq!(color(L1), Some(("Grayscale", 1, false)));
-        assert_eq!(color(La16), Some(("Grayscale", 16, true)));
-        assert_eq!(color(Rgb8), Some(("RGB", 8, false)));
-        assert_eq!(color(Rgba16), Some(("RGB", 16, true)));
-        assert_eq!(color(Cmyk8), Some(("CMYK", 8, false)));
-        assert_eq!(color(Unknown(8)), None);
     }
 
     #[test]
@@ -568,7 +563,16 @@ At least one output file must be specified
                 ("Channels", "5.1(side)"),
             ])
         );
-        assert_eq!(codec("mp3 (mp3float), 48000 Hz").as_deref(), Some("MP3"));
+        for (about, name) in [
+            ("mp3 (mp3float), 48000 Hz", "MP3"),
+            (
+                "av1 (libdav1d) (Main) (av01 / 0x31307661), yuv420p",
+                "AV1 (Main)",
+            ),
+            ("dts (dca) (DTS-HD MA), 48000 Hz", "DTS (DTS-HD MA)"),
+        ] {
+            assert_eq!(codec(about).as_deref(), Some(name));
+        }
         assert!(about("fd:: Invalid data found").is_empty());
         let strange = about("Input #0, x\n  Stream #0:0: Audio: none, 0 Hz\n");
         assert_eq!(strange, known([("Audio codec", "NONE")]));
@@ -619,8 +623,19 @@ PDF version:     1.7
             ("1e300 x inf pts", None),
             ("NaN", None),
         ] {
-            assert_eq!(page_size(text).as_deref(), size);
+            assert_eq!(page_size(text, false).as_deref(), size);
         }
+        let turned = page_size("612 x 792 pts (letter)", true);
+        assert_eq!(turned.as_deref(), Some("279 × 216 mm (Letter)"));
+        let mut rows = Rows::new();
+        pdf(
+            b"Title:  A\nAuthor: Eve\nAuthor: Ada\nPages: 1\n",
+            &mut rows,
+        );
+        assert_eq!(
+            plain(&rows.rows, GENERAL),
+            known([("Title", "A"), ("Page count", "1")])
+        );
     }
 
     #[test]

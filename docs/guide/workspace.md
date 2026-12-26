@@ -208,8 +208,8 @@ The size of a folder is its number of direct entries, for example **12 items**. 
   - Audio and video: tags, duration, size of the picture, container, codecs, sample rate and channels. Most of it needs FFmpeg.
   - PDF documents: title, author, subject, keywords, programs, dates, pages and version. This needs Poppler.
   - Texts: encoding, line endings, lines, words and characters. Above 4 MB, only the encoding.
-  - Archives: format, number of files and folders, unpacked size and whether they are encrypted.
-  - Fonts: family, style, version, designer, copyright and number of glyphs.
+  - Archives: format, number of files and folders, unpacked size and whether they are encrypted. Listing stops after 5 seconds, so a large compressed tar may show only its format.
+  - Fonts: family, style, version, designer, copyright and number of glyphs. WOFF and WOFF2 files have no such section yet.
   - On a network drive, only the general properties appear, because reading the contents could take long.
 - Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
 

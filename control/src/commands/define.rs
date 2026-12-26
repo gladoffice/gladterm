@@ -113,11 +113,13 @@ macro_rules! choices {
 /// Define a record of a result. The comments document its JSON fields.
 macro_rules! record {
     ($(#[$meta:meta])* pub struct $name:ident {
-        $($(#[doc = $help:literal])+ pub $key:ident: $ty:ty,)+
+        $($(#[doc = $help:literal])+ $(#[serde($($serde:tt)+)])? pub $key:ident: $ty:ty,)+
     }) => {
         $(#[$meta])*
         #[derive(Debug, serde::Serialize, serde::Deserialize)]
-        pub struct $name { $($(#[doc = $help])+ pub $key: $ty,)+ }
+        pub struct $name {
+            $($(#[doc = $help])+ $(#[serde($($serde)+)])? pub $key: $ty,)+
+        }
 
         impl $name {
             pub const FIELDS: &'static [(&'static str, &'static str)] =

@@ -233,7 +233,8 @@ pub(in crate::views) fn photo(exif: &[u8]) -> Vec<(&'static str, String)> {
             "GPS position",
             place.map(|(latitude, longitude)| format!("{latitude:.6}, {longitude:.6}")),
         );
-        let below = exif.number(gps, 5) == Some(1);
+        // From the sea or from the ellipsoid of the globe, above or below.
+        let below = matches!(exif.number(gps, 5), Some(1 | 3));
         let altitude = exif.fraction(gps, 6, 0);
         let altitude = altitude.map(|meters| if below { -meters } else { meters });
         add(

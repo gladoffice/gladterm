@@ -376,7 +376,8 @@ impl Reply for Made {
 
 record! {
     pub struct Property {
-        /// Title of the section in the window
+        /// Title of the section in the window, empty from a window of an older version
+        #[serde(default)]
         pub section: String,
         /// Name of a column as in `file columns`, or a name of the same form
         pub column: String,

@@ -328,8 +328,9 @@ pub use std::os::unix::fs::symlink;
 #[cfg(windows)]
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
     use std::os::windows::fs::{symlink_dir, symlink_file};
-    // It cannot follow a link with / in its target.
-    let target: &PathBuf = &target.as_ref().components().collect();
+    // It cannot follow a link with / in its target. The parts of the path
+    // would not do: one like C: replaces those before it.
+    let target = &PathBuf::from(target.as_ref().to_string_lossy().replace('/', "\\"));
     let link = link.as_ref();
     if link.parent().unwrap().join(target).is_dir() {
         symlink_dir(target, link)

@@ -212,7 +212,14 @@ impl Views {
     }
 
     pub(crate) fn pause_sound(&mut self, cx: &mut Context<Self>) {
-        self.viewport.player.pause();
+        let player = &mut self.viewport.player;
+        let hidden = player.playing.is_some() && player.stage.hidden();
+        player.pause();
+        if hidden {
+            // The last picture is from the moment when the pane was hidden.
+            let at = player.position();
+            self.find_picture(at, cx);
+        }
         cx.notify();
     }
 
@@ -277,10 +284,7 @@ impl Views {
         let this = cx.weak_entity();
         let last = cx.try_global::<Playing>().map(|last| last.0.clone());
         if let Some(last) = last.filter(|last| *last != this) {
-            let _ = last.update(cx, |views, cx| {
-                views.viewport.player.pause();
-                cx.notify();
-            });
+            let _ = last.update(cx, |views, cx| views.pause_sound(cx));
         }
         cx.set_global(Playing(this));
         self.viewport.player.pause();

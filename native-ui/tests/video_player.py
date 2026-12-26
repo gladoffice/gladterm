@@ -58,6 +58,11 @@ def decoders():
     return found
 
 
+def gladterm(*args):
+    command = [ROOT / "gladterm", *args, "--json"]
+    return json.loads(sp.check_output(command, timeout=30))
+
+
 def memory(app):
     """What belongs to the window alone, in MiB."""
     text = Path(f"/proc/{app.pid}/smaps_rollup").read_text()
@@ -170,12 +175,28 @@ class VideoPlayer(audio_player.Player):
             self.silence()
             click(380, 380)
 
-    def test_closing_the_editor_ends_the_video(self):
+    def test_hiding_and_closing_the_editor(self):
         with self.project_window():
             self.open_video()
             keys("space")
             self.plays(1)
             later(1)
+            # Git covers the Editor, and only the sound goes on.
+            gladterm("dock", "new", "git", "--to", "right")
+            wait("covered", lambda: color() is None)
+            sleep(2.5)
+            self.assertTrue(self.running())
+            paused = gladterm("editor", "pause")
+            self.assertEqual(paused["sound"], "paused")
+            wait("silence", lambda: not self.running())
+            gladterm("dock", "show", "editor")
+            # The next picture can belong to the next second.
+            at = paused["position"]
+            wait("its picture", lambda: color() in (int(at), int(at + 0.05)))
+            sp.run([ROOT / "gladterm", "dock", "hide", "git"], check=True, timeout=30)
+
+            click(*self.button)
+            self.plays(2)
             click(924, 69)  # Close the Editor
             wait("silence", lambda: not self.running())
             wait("no decoder", lambda: not decoders())
@@ -187,13 +208,10 @@ class VideoPlayer(audio_player.Player):
             (self.tools / f"{name}-refuses").touch()
         with self.project_window():
             self.open_video()
-            play = [ROOT / "gladterm", "editor", "play", "--json"]
-            answer = json.loads(sp.check_output(play, timeout=30))
-            self.assertEqual(answer["sound"], "playing")
+            self.assertEqual(gladterm("editor", "play")["sound"], "playing")
             later(2)
             # The message above the picture leaves the picture alone.
-            show = [ROOT / "gladterm", "editor", "show", "--json"]
-            self.assertTrue(json.loads(sp.check_output(show, timeout=30))["error"])
+            self.assertTrue(gladterm("editor", "show")["error"])
             capture("video-player-no-sound")
             wait("the end", lambda: self.icon() == self.idle)
             wait("the start", lambda: color() == 0)

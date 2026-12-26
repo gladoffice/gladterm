@@ -78,7 +78,7 @@ impl Stage {
         self.hidden.store(true, Ordering::Relaxed);
     }
 
-    fn hidden(&self) -> bool {
+    pub fn hidden(&self) -> bool {
         self.hidden.load(Ordering::Relaxed)
     }
 }

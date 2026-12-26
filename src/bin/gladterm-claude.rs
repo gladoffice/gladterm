@@ -20,7 +20,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     env,
-    ffi::OsStr,
+    ffi::OsString,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
@@ -84,12 +84,14 @@ fn shell_path(path: &Path) -> PathBuf {
     PathBuf::from(path.to_string_lossy().replace('\\', "/"))
 }
 
-fn launch(
-    project: &Path,
-    program: &Path,
-    resume: Option<&str>,
-    model: Option<&OsStr>,
-) -> Result<()> {
+fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
+    // The desktop names the conversation first, before the user's own options.
+    let resume = match args {
+        [flag, id, ..] if flag == "--resume" => {
+            Some(id.to_str().ok_or("Use a plain conversation ID.")?)
+        }
+        _ => None,
+    };
     let dir = PathBuf::from(
         env::var_os("GLADTERM_EVENT_DIR")
             .ok_or("Use gladterm claude with an up-to-date GladTerm daemon.")?,
@@ -109,13 +111,7 @@ fn launch(
         .env_remove("GLADTERM_EVENT_DIR")
         .arg("--settings")
         .arg(path)
-        .args(resume.map(|id| ["--resume", id]).into_iter().flatten())
-        .args(
-            model
-                .map(|name| [OsStr::new("--model"), name])
-                .into_iter()
-                .flatten(),
-        );
+        .args(args);
     let error = exec(&mut claude);
     Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
 }
@@ -408,20 +404,11 @@ fn record(path: &Path, mut input: impl Read) -> Result<()> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
-        [project] => launch(project.as_ref(), Path::new("claude"), None, None),
-        [project, program] if Path::new(program).is_absolute() && project != "--hook" => {
-            launch(project.as_ref(), program.as_ref(), None, None)
-        }
-        [project, program, flag, model]
-            if Path::new(program).is_absolute() && flag == "--model" =>
+        [project] => launch(project.as_ref(), Path::new("claude"), &[]),
+        [project, program, args @ ..]
+            if Path::new(program).is_absolute() && project != "--hook" =>
         {
-            launch(project.as_ref(), program.as_ref(), None, Some(model))
-        }
-        [project, program, flag, id] if Path::new(program).is_absolute() && flag == "--resume" => {
-            match id.to_str() {
-                Some(id) => launch(project.as_ref(), program.as_ref(), Some(id), None),
-                None => Err("Use a plain conversation ID.".into()),
-            }
+            launch(project.as_ref(), program.as_ref(), args)
         }
         [flag, path] if flag == "--hook" => {
             record(path.as_ref(), BufReader::new(io::stdin().lock()))

@@ -37,11 +37,14 @@ async fn run() -> events::Result<ExitCode> {
         socket.to_str().ok_or("Use a UTF-8 socket path.")?
     );
     let mut out = events::Log::open(&dir.join("events.jsonl"))?;
-    let args: Vec<_> = env::args_os().skip(3).collect();
+    let mut args: Vec<_> = env::args_os().skip(3).collect();
     // Codex reports a continued thread only when its next turn starts. The
     // desktop looks here before it continues a thread a second time.
     let resumed = match args.as_slice() {
-        [command, id] if command == "resume" => id.to_str().map(str::to_owned),
+        [command, id, ..] if command == "resume" => id
+            .to_str()
+            .filter(|id| !id.starts_with('-'))
+            .map(str::to_owned),
         _ => None,
     };
     let notes = events::Notes::new(&dir, resumed.clone())?;
@@ -75,7 +78,9 @@ async fn run() -> events::Result<ExitCode> {
     }
     let mut tui = codex(&program, true);
     if let Some(id) = &resumed {
-        tui.args(["resume", "--remote", &address, id]);
+        // The options of the user belong to the subcommand too.
+        tui.args(["resume", "--remote", &address, id])
+            .args(args.split_off(2));
     } else {
         tui.args(["--remote", &address]).args(args);
     }

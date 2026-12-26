@@ -1,5 +1,6 @@
 """Inspect real documents in the native editor with optional Linux tools."""
 
+import io
 import json
 import shutil
 import subprocess
@@ -17,6 +18,63 @@ from PIL import Image
 def dominant(channel):
     rgb = screen().getpixel((762, 467))
     return rgb[channel] > 220 and sum(rgb) - rgb[channel] < 60
+
+
+def office_document(path, colors):
+    """An OpenDocument text with one color on each page."""
+    names = " ".join(
+        f'xmlns:{name}="urn:oasis:names:tc:opendocument:xmlns:{full}:1.0"'
+        for name, full in {
+            "office": "office",
+            "text": "text",
+            "draw": "drawing",
+            "style": "style",
+            "svg": "svg-compatible",
+            "fo": "xsl-fo-compatible",
+            "manifest": "manifest",
+        }.items()
+    )
+    names += ' xmlns:xlink="http://www.w3.org/1999/xlink"'
+    mime = "application/vnd.oasis.opendocument.text"
+    pages = "".join(
+        '<text:p><draw:frame svg:width="10cm" svg:height="15cm" '
+        f'text:anchor-type="as-char"><draw:image xlink:href="Pictures/{color}.png" '
+        'xlink:type="simple"/></draw:frame></text:p>'
+        for color in colors
+    )
+    parts = {"/": mime, "content.xml": "text/xml", "styles.xml": "text/xml"}
+    parts |= {f"Pictures/{color}.png": "image/png" for color in colors}
+    entries = "".join(
+        f'<manifest:file-entry manifest:full-path="{name}" '
+        f'manifest:media-type="{kind}"/>'
+        for name, kind in parts.items()
+    )
+    with ZipFile(path, "w") as file:
+        file.writestr("mimetype", mime)
+        file.writestr(
+            "content.xml",
+            f'<office:document-content {names} office:version="1.3"><office:body>'
+            f"<office:text>{pages}</office:text></office:body>"
+            "</office:document-content>",
+        )
+        file.writestr(
+            "styles.xml",
+            f'<office:document-styles {names} office:version="1.3">'
+            '<office:automatic-styles><style:page-layout style:name="p">'
+            '<style:page-layout-properties fo:page-width="10cm" '
+            'fo:page-height="16cm" fo:margin="0cm"/></style:page-layout>'
+            "</office:automatic-styles><office:master-styles>"
+            '<style:master-page style:name="Standard" style:page-layout-name="p"/>'
+            "</office:master-styles></office:document-styles>",
+        )
+        file.writestr(
+            "META-INF/manifest.xml",
+            f"<manifest:manifest {names}>{entries}</manifest:manifest>",
+        )
+        for color in colors:
+            picture = io.BytesIO()
+            Image.new("RGB", (200, 300), color).save(picture, "PNG")
+            file.writestr(f"Pictures/{color}.png", picture.getvalue())
 
 
 class FilePreviews(ProjectDesktop):
@@ -78,6 +136,25 @@ class FilePreviews(ProjectDesktop):
             keys("9", "Return", "1", "Return")
             wait("correct invalid page and jump", lambda: dominant(0))
             click(380, 380)
+
+    @unittest.skipUnless(
+        shutil.which("soffice") and shutil.which("pdftoppm"), "LibreOffice"
+    )
+    def test_pages_of_an_office_document(self):
+        document = self.source.with_name("a.bin")  # No useful extension
+        office_document(document, ["red", "blue"])
+        before = sorted(document.parent.iterdir())
+        with self.project_window():
+            open_row(58, 1)
+            wait("first page", lambda: dominant(0))
+            click(822, 160)
+            wait("second page", lambda: dominant(2))
+            office_document(document, ["lime"])
+            wait("the changed document", lambda: dominant(1))
+            click(380, 380)
+        # LibreOffice writes neither here nor into the profile of the user.
+        self.assertEqual(sorted(document.parent.iterdir()), before)
+        self.assertFalse((self.received.parent / ".config/libreoffice").exists())
 
     def test_zip_entry_is_copyable_without_extracting(self):
         with ZipFile(self.source.with_name("a.zip"), "w") as archive:

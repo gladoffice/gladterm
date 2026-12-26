@@ -6,17 +6,17 @@ A shell starts in **Terminal**. When GladTerm offers a second view, the title ba
 
 In the native window, programs can request a steady or blinking block, underline or vertical bar cursor with DECSCUSR. They can also switch blinking on or off with private mode 12. **Always blink** in Terminal settings overrides a program's request for a steady cursor. Unfocused panes show an outline.
 
-The grid draws single, double, wavy, dotted and dashed underlines for programs that use them to distinguish diagnostics. A syllable or emoji can occupy more than one cell. When the cells share the same style, the grid keeps the grapheme together for rendering, selection and the block cursor, while preserving the program's column positions.
+The grid draws single, double, wavy, dotted and dashed underlines. A syllable or emoji can occupy more than one cell. It is selected as a whole.
 
-The grid draws lines, frames, blocks, shades, Braille patterns, prompt segments and Git branch symbols itself, so they join without gaps at every font size and scale. This covers Box Drawing, Block Elements, Braille Patterns, Powerline symbols and most of Symbols for Legacy Computing with its supplement. Shades such as `░▒▓` are an even tint of the text color. The status line below the message in Chat draws them the same way. Large type pieces, segmented digits and pictures in these blocks still come from a font.
+The grid draws lines, frames, blocks, shades, Braille patterns, prompt segments and Git branch symbols itself, so they join without gaps at every font size and scale. The status line below the message in Chat does the same.
 
 The service keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
 
 ## Find a command
 
-Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
+Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Dialogs float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in the upper-right corner of a dialog to dismiss it. **Tab**, **Shift+Tab** and the arrow keys move between its buttons, a ring marks the one that **Enter** presses, and **Esc** cancels. The keyboard then returns to the terminal or dock that had it. In a terminal, **Tab** and **Shift+Tab** always go to the program.
+Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Programs keep running behind an open dialog. In a dialog, **Tab**, **Shift+Tab** and the arrow keys move between the buttons, a ring marks the one that **Enter** presses, and **Esc** cancels. In a terminal, **Tab** and **Shift+Tab** always go to the program.
 
 - **Ctrl+Shift+P** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**. The search window closes and the command runs in the active tab.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
@@ -86,7 +86,7 @@ A picture of a file or diff holds up to 10,000 rows and 160 million pixels. For 
 
 **Scroll select** makes one tall picture of anything that scrolls, in any application. It is experimental and needs Linux.
 
-1. Bring the application to the place where the picture should start. Choose **Tools > Screenshot > Scroll select** and pick the window or screen in the dialog of your desktop. Prefer the window. Other windows cannot cover it in the picture.
+1. Bring the application to the place where the picture should start. Choose **Tools → Screenshot → Scroll select** and pick the window or screen in the dialog of your desktop. Prefer the window. Other windows cannot cover it in the picture.
 2. Drag over the part that scrolls, without side bars and toolbars. With no area marked, **Enter** takes everything. **Esc** cancels. If GladTerm covers the application on a shared screen, choose **Retake in 3 seconds** and bring the application to the front.
 3. Scroll slowly down in the application. Then come back and press the red **Stop** button, which replaces the wrench.
 

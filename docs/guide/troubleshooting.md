@@ -28,8 +28,6 @@ If a colored prompt wraps beside Files and Editor and the caret moves into the p
 
 If the host cannot upgrade yet, a short prompt avoids the wrap. At an empty Bash prompt, run `PS1='\$ '` to try it for this shell. To keep the path on its own line, try `PS1='\w\n\$ '` instead. Neither command changes the shell startup files. On affected versions, Readline can send a cursor move without an erase when you press Backspace. GladTerm must keep the original text for programs that deliberately move over it.
 
-To check a specific Bash build from a checkout, run `native-ui/tests/run.sh native-ui/tests/bash_resize.py /absolute/path/to/bash`. The test opens both panes and checks typing and erasing with an empty and a partially typed command.
-
 ## Sessions and startup
 
 - **An open request timed out.** Run `gladterm list --details` on the same host, with the same `--socket` prefix if applicable. If a new session exists, attach to it. Repeating the launch may run the command twice.

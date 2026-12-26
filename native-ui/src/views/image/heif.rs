@@ -5,7 +5,7 @@ use super::{Header, MAX_FILE, fitted};
 use image::{DynamicImage, RgbaImage, metadata::Orientation};
 use moxcms::{ColorProfile, Layout, TransformOptions};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{Read, Seek, SeekFrom},
     iter,
 };
@@ -291,6 +291,52 @@ impl<'a> Items<'a> {
         (size.0 > 0 && size.1 > 0).then_some(size)
     }
 
+    /// The left and top edge and the size of the part to show, before it is turned.
+    fn visible(&self, id: u32, size: (u32, u32)) -> (u32, u32, u32, u32) {
+        let part = || {
+            let mut clip = self.property(id, b"clap")?;
+            // Each number is a fraction.
+            let mut fraction = || {
+                let (above, below) = (clip.small(4)? as i32, clip.small(4)? as i32);
+                (below != 0).then(|| f64::from(above) / f64::from(below))
+            };
+            let (width, height) = (fraction()?.round(), fraction()?.round());
+            // From the middle of the photo to the middle of the part.
+            let left = (fraction()? + (f64::from(size.0) - width) / 2.).round();
+            let top = (fraction()? + (f64::from(size.1) - height) / 2.).round();
+            let fits = |start: f64, length: f64, all: u32| {
+                start >= 0. && length >= 1. && start + length <= f64::from(all)
+            };
+            (fits(left, width, size.0) && fits(top, height, size.1)).then_some((
+                left as u32,
+                top as u32,
+                width as u32,
+                height as u32,
+            ))
+        };
+        part().unwrap_or((0, 0, size.0, size.1))
+    }
+
+    /// The items that make up a grid, row by row.
+    fn tiles(&self, id: u32) -> Option<&[u32]> {
+        let parts = |(name, from, _): &&(Name, u32, _)| name == b"dimg" && *from == id;
+        Some(&self.references.iter().find(parts)?.2)
+    }
+
+    /// The colors of the whole photo count before those of a tile.
+    fn colors(&self, id: u32) -> Vec<(Name, Reader<'a>)> {
+        let tile = self.tiles(id).and_then(|tiles| tiles.first().copied());
+        let colors = [Some(id), tile].into_iter().flatten().map(|id| {
+            let colors = self.properties(id).filter(|(name, _)| name == b"colr");
+            let colors = colors.filter_map(|(_, mut color)| Some((color.name()?, color)));
+            colors.collect::<Vec<_>>()
+        });
+        colors
+            .into_iter()
+            .find(|c| !c.is_empty())
+            .unwrap_or_default()
+    }
+
     /// How to turn the pixels. The Exif data repeats this and does not count.
     fn orientation(&self, id: u32) -> Orientation {
         // Mirror left and right first, and then turn clockwise so many times.
@@ -323,11 +369,11 @@ impl<'a> Items<'a> {
     }
 }
 
-/// The size after turning the photo, and its Exif data.
-pub(super) fn header(mut file: impl Read + Seek) -> Option<Header> {
+/// The size after turning the photo, its Exif data and maybe its color profile.
+pub(super) fn header(mut file: impl Read + Seek, profile: bool) -> Option<Header> {
     let description = description(&mut file)?;
     let items = Items::new(&description)?;
-    let (mut width, mut height) = items.size(items.main)?;
+    let (_, _, mut width, mut height) = items.visible(items.main, items.size(items.main)?);
     if items.orientation(items.main).to_exif() > 4 {
         (width, height) = (height, width);
     }
@@ -335,8 +381,14 @@ pub(super) fn header(mut file: impl Read + Seek) -> Option<Header> {
         width,
         height,
         exif: items.exif(&mut file),
-        profile: None,
+        profile: profile
+            .then(|| items.colors(items.main))
+            .and_then(|colors| Some(colors.into_iter().find(is_profile)?.1.0.to_vec())),
     })
+}
+
+fn is_profile((kind, _): &(Name, Reader)) -> bool {
+    matches!(kind, b"prof" | b"rICC")
 }
 
 pub(in crate::views) struct Photo {
@@ -382,17 +434,23 @@ impl Photo {
             let (rows, columns) = (grid.small(1)? + 1, grid.small(1)? + 1);
             let wide = if flags & 1 == 0 { 2 } else { 4 };
             (width, height) = (grid.small(wide)?, grid.small(wide)?);
-            let parts = |(name, from, _): &&(Name, u32, _)| name == b"dimg" && *from == id;
-            tiles = &items.references.iter().find(parts)?.2;
-            if tiles.len() != (rows * columns) as usize || width == 0 || height == 0 {
+            tiles = items.tiles(id)?;
+            // A tile that comes back would cost its time again and again.
+            let different = tiles.iter().collect::<BTreeSet<_>>().len() == tiles.len();
+            if !different || tiles.len() != (rows * columns) as usize || width == 0 || height == 0 {
                 return None;
             }
             // The last tiles can reach beyond the photo.
             filters = format!("tile={columns}x{rows},crop={width}:{height}:0:0:exact=1,");
         }
 
-        let first = *tiles.first()?;
-        let kind = items.all.get(&first)?.kind;
+        let (left_edge, top, w, h) = items.visible(id, (width, height));
+        if (w, h) != (width, height) {
+            filters += &format!("crop={w}:{h}:{left_edge}:{top}:exact=1,");
+            (width, height) = (w, h);
+        }
+
+        let kind = items.all.get(tiles.first()?)?.kind;
         let (format, demuxer) = match &kind {
             b"hvc1" | b"hev1" => ("HEIC", "hevc"),
             b"av01" => ("AVIF", "obu"),
@@ -426,14 +484,8 @@ impl Photo {
         (width, height) = fitted(width, height, side);
         filters += &format!("scale={width}:{height}:flags=bilinear");
         let mut profile = None;
-        // The colors of the whole photo count before those of a tile.
-        let colors = [id, first].map(|id| {
-            let colors = items.properties(id).filter(|(name, _)| name == b"colr");
-            colors.map(|(_, color)| color).collect::<Vec<_>>()
-        });
-        let colors = colors.iter().find(|colors| !colors.is_empty());
-        for mut color in colors.into_iter().flatten().copied() {
-            match &color.name()? {
+        for (kind, mut color) in items.colors(id) {
+            match &kind {
                 b"prof" | b"rICC" => profile = ColorProfile::new_from_slice(color.0).ok(),
                 b"nclx" => {
                     let (primaries, transfer) = (color.number(2)?, color.number(2)?);
@@ -538,7 +590,7 @@ mod tests {
         let bytes = std::fs::read(PHOTO).unwrap();
         assert!(has_brand(&bytes[..64]));
         assert!(!is_sequence(Cursor::new(&bytes)));
-        let found = header(Cursor::new(&bytes)).unwrap();
+        let found = header(Cursor::new(&bytes), true).unwrap();
         assert_eq!((found.width, found.height), (100, 120));
         let taken = jiff::civil::date(2025, 7, 9).at(18, 30, 5, 0);
         let exif = found.exif.unwrap();
@@ -557,7 +609,7 @@ mod tests {
         let open = |bytes: &[u8]| {
             has_brand(bytes);
             is_sequence(Cursor::new(bytes));
-            header(Cursor::new(bytes));
+            header(Cursor::new(bytes), true);
             Photo::read(Cursor::new(bytes), Some(16)).is_some()
         };
         for length in 0..bytes.len() {
@@ -570,6 +622,40 @@ mod tests {
                 open(&bytes);
             }
         }
+    }
+
+    #[test]
+    fn a_photo_shows_only_its_visible_part() {
+        // 101 × 77 of 102 × 78, half a pixel from the middle.
+        let clip = [101, 1, 77, 1, -1, 2, -1, 2].map(i32::to_be_bytes).concat();
+        let visible = |clip: &[u8]| {
+            let item = Item {
+                properties: vec![1],
+                ..Item::default()
+            };
+            let items = Items {
+                main: 1,
+                all: [(1, item)].into(),
+                properties: vec![(*b"clap", Reader(clip))],
+                references: Vec::new(),
+                data: &[],
+            };
+            items.visible(1, (102, 78))
+        };
+        assert_eq!(visible(&clip), (0, 0, 101, 77));
+        let all = (0, 0, 102, 78);
+        assert_eq!(visible(&clip[..31]), all);
+        assert_eq!(visible(&[0; 32]), all);
+        let far = [101, 1, 77, 1, 9, 1, 0, 1].map(i32::to_be_bytes).concat();
+        assert_eq!(visible(&far), all);
+    }
+
+    #[test]
+    fn a_photo_that_repeats_a_tile_is_refused() {
+        let mut bytes = std::fs::read(PHOTO).unwrap();
+        let tiles = bytes.windows(4).position(|name| name == b"dimg").unwrap() + 8;
+        bytes.copy_within(tiles..tiles + 2, tiles + 2);
+        assert!(Photo::read(Cursor::new(&bytes), None).is_none());
     }
 
     #[test]

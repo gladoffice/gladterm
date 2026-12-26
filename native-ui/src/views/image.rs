@@ -717,7 +717,7 @@ pub(super) struct Header {
 
 /// `profile` also reads the color profile, which lists of files do not need.
 pub(super) fn header(mut file: &File, profile: bool) -> Option<Header> {
-    if let Some(header) = heif::header(file) {
+    if let Some(header) = heif::header(file, profile) {
         return Some(header);
     }
     // Few photos have more than this before their size.

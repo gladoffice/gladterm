@@ -436,7 +436,8 @@ mod tests {
         // Even a playlist disguised as the selected movie cannot load it.
         let list = dir.path().join("list.mp4");
         fs::write(&list, "ffconcat version 1.0\nfile movie.mp4\n").unwrap();
-        assert!(player(&File::open(list).unwrap(), mime).unwrap().is_err());
+        let list = File::open(list).unwrap();
+        assert!(player(&list, "video/mp4").unwrap().is_err());
     }
 
     #[test]

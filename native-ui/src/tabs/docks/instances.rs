@@ -240,6 +240,28 @@ impl Tabs {
         self.docks.panes[&item].view.clone()
     }
 
+    /// What a new Files pane follows, unless the user picked something else. It
+    /// goes along with the terminals beside it. In a tab or window of its own it
+    /// has none there and stays with the one it was opened from.
+    fn first_follow(&self, mode: Option<&Follow>, cx: &App) -> Follow {
+        let beside = self
+            .file_terminal()
+            .map(|(_, page)| page.read(cx))
+            .filter(|page| page.route.host().is_none() && self.launchers.is_some())
+            .map(|page| Follow::session(&page.view));
+        match mode {
+            Some(mode) if beside.as_ref() != Some(mode) => mode.clone(),
+            Some(_) => Follow::Active,
+            // A project was chosen in Git while no Files pane was open.
+            None if self.docks.chosen.is_some() => Follow::Fixed,
+            None => match &self.docks.closed_scope {
+                Some((follow, _)) if self.docks.closed_tree.is_some() => follow.clone(),
+                _ if beside.is_some() => Follow::Active,
+                _ => Follow::Fixed,
+            },
+        }
+    }
+
     pub(super) fn create_pane(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
         let Item::Builtin(kind, id) = item else {
             return;
@@ -248,7 +270,13 @@ impl Tabs {
         let mode = (kind == Kind::Files)
             .then(|| self.docks.initial_folder.take())
             .flatten();
-        let tree = if kind == Kind::Files && mode.is_none() && saved.is_none() {
+        let new = kind == Kind::Files && saved.is_none();
+        let follow = if new {
+            self.first_follow(mode.as_ref(), cx)
+        } else {
+            Follow::Fixed
+        };
+        let tree = if new && mode.is_none() {
             self.docks.closed_tree.take()
         } else {
             None
@@ -273,8 +301,8 @@ impl Tabs {
             if let Some((_, paths)) = tree {
                 view.restore_folders(paths);
             }
-            if let Some(mode) = mode {
-                view.follow = mode;
+            if new {
+                view.follow = follow;
             }
             if let Some(saved) = saved {
                 view.editor_target = saved.editor;

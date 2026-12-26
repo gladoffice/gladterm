@@ -232,6 +232,18 @@ impl Tabs {
             pane.following = None;
             return;
         }
+        // A tab without a local terminal keeps the folder of the last one.
+        if source == Follow::Active
+            && matches!(
+                &pane.following,
+                Some(Subscription::Terminal {
+                    source: Follow::Session { .. },
+                    ..
+                })
+            )
+        {
+            return;
+        }
         if matches!(&pane.following, Some(Subscription::Terminal { source: watched, .. }) if *watched == source)
         {
             return;

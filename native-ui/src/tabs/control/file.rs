@@ -12,7 +12,10 @@ use crate::{
 use anyhow::{Result, ensure};
 use gladterm_control::commands::{
     Failure, FilePath, Nothing,
-    file::{ArchiveFormat, Columns, FilesFollow, FilesView, FilesViews, InWindow, Opened},
+    file::{
+        ArchiveFormat, Columns, CompressionLevel, FilesFollow, FilesView, FilesViews, InWindow,
+        Opened,
+    },
 };
 use gpui::{AsyncWindowContext, Context, Entity, Task, WeakEntity, Window, prelude::*};
 use serde_json::json;
@@ -677,6 +680,7 @@ impl Tabs {
             InWindow::Compress {
                 name,
                 format,
+                level,
                 password,
                 hide_names,
                 paths,
@@ -684,8 +688,9 @@ impl Tabs {
                 let paths: Vec<PathBuf> = paths.into_iter().map(local).collect();
                 let password = password.map(|secret| secret.0);
                 let format = format.unwrap_or(ArchiveFormat::Zip);
+                let level = level.unwrap_or(CompressionLevel::Normal);
                 let plan = move |guard: &Guard| {
-                    control::plan_compress(&paths, name, format, password, hide_names, guard)
+                    control::plan_compress(&paths, name, format, level, password, hide_names, guard)
                 };
                 self.archive(plan, order, w, cx)
             }

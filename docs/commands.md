@@ -2955,7 +2955,7 @@ Permission: input
 #### file compress
 
 ```text
-Usage: gladterm file compress [--name NAME] [--format FORMAT] [--password-stdin] [--hide-names] [PATH ...] [OPTIONS]
+Usage: gladterm file compress [--name NAME] [--format FORMAT] [--level LEVEL] [--password-stdin] [--hide-names] [PATH ...] [OPTIONS]
 Compress files and folders into a new archive. Never replaces another file.
 
 The archive goes beside the items, or into the folder that contains all of them.
@@ -2964,6 +2964,7 @@ Waits for the end and prints its path. Ending the command cancels it.
 Arguments
   --name NAME              Name without extension. By default that of the only item, or of the folder.
   --format FORMAT          Format, zip by default. tar.zst needs the program zstd. One of zip, 7z, tar.gz, tar.xz, tar.zst.
+  --level LEVEL            How hard to compress, normal by default. One of fast, normal, smallest.
   --password-stdin         Encrypt a zip or 7z archive with the first line of the standard input.
   --hide-names             Also encrypt the names in a 7z archive with a password.
   PATH ...                 Files and folders.

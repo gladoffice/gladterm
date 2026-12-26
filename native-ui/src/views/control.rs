@@ -12,7 +12,10 @@ pub(crate) use super::{
     git::GitTarget,
 };
 use crate::{
-    platform::{archive::Format, files},
+    platform::{
+        archive::{Format, Level},
+        files,
+    },
     plugin_paths,
 };
 use anyhow::{Result, ensure};
@@ -20,8 +23,8 @@ use futures_lite::future;
 use gladterm_control::commands::{
     Code, Failure,
     file::{
-        ArchiveFormat, Changed, Changes, ColumnInfo, ColumnWidth, Entries, EntryInfo, FilesView,
-        Made, Order, Properties, Property, Step, ViewMode,
+        ArchiveFormat, Changed, Changes, ColumnInfo, ColumnWidth, CompressionLevel, Entries,
+        EntryInfo, FilesView, Made, Order, Properties, Property, Step, ViewMode,
     },
 };
 use gladterm_control::permission;
@@ -425,6 +428,7 @@ pub(crate) fn plan_compress(
     paths: &[PathBuf],
     name: Option<String>,
     format: ArchiveFormat,
+    level: CompressionLevel,
     password: Option<String>,
     hide_names: bool,
     guard: &Guard,
@@ -435,6 +439,11 @@ pub(crate) fn plan_compress(
         ArchiveFormat::TarGz => Format::TarGz,
         ArchiveFormat::TarXz => Format::TarXz,
         ArchiveFormat::TarZst => Format::TarZst,
+    };
+    let level = match level {
+        CompressionLevel::Fast => Level::Fast,
+        CompressionLevel::Normal => Level::Normal,
+        CompressionLevel::Smallest => Level::Smallest,
     };
     if password.is_some() && !format.encrypts() {
         return Err(Failure::usage("Only zip and 7z archives have a password."));
@@ -468,6 +477,7 @@ pub(crate) fn plan_compress(
         name: name.unwrap_or_else(|| archive::default_name(&paths)),
         paths,
         format,
+        level,
         password,
         hide_names,
     };
@@ -1039,7 +1049,10 @@ mod tests {
         }
         let compress = |path: &str| {
             let paths = [root.join(path)];
-            plan_compress(&paths, None, ArchiveFormat::Zip, None, false, &guard)
+            {
+                let (format, level) = (ArchiveFormat::Zip, CompressionLevel::Normal);
+                plan_compress(&paths, None, format, level, None, false, &guard)
+            }
         };
         assert_eq!(
             compress("config/gladterm/settings.json")

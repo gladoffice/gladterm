@@ -288,17 +288,17 @@ async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
     futures_lite::future::or(async { wire::programs(path).await.ok() }, late).await
 }
 
-/// Why only a click continues a conversation.
+/// Why only a click continues a conversation, or what the user confirmed.
 #[derive(Clone, Copy)]
-enum Doubt {
+struct Doubts {
     /// It could be open in another program.
-    Elsewhere,
+    elsewhere: bool,
     /// Nobody noted the arguments of an agent that the user added.
-    Arguments,
+    arguments: bool,
 }
 
 enum Refusal {
-    Unsure(Doubt),
+    Unsure(Doubts),
     Reason(String),
     /// The service did not start it, or its answer was lost.
     Service(io::Error),
@@ -323,7 +323,7 @@ impl From<Refusal> for State {
 enum State {
     Starting,
     Failed(String, Vec<String>),
-    Unsure(Doubt),
+    Unsure(Doubts),
 }
 
 #[derive(Default)]
@@ -528,7 +528,7 @@ fn command(
 /// Start the program of a conversation unless another program has it open.
 async fn open(
     conversation: &Conversation,
-    confirmed: bool,
+    confirmed: Doubts,
     launchers: &Path,
     socket: &str,
     instance: Option<&str>,
@@ -560,7 +560,7 @@ async fn open(
     let mut running = conversation::running(conversation, &known);
     // A launcher that just started writes its note in a moment.
     for _ in 0..10 {
-        if elsewhere || confirmed || running != Running::Unknown {
+        if elsewhere || confirmed.elsewhere || running != Running::Unknown {
             break;
         }
         async_io::Timer::after(Duration::from_millis(100)).await;
@@ -569,11 +569,14 @@ async fn open(
     match running {
         _ if elsewhere => return Err(already_running().into()),
         Running::Elsewhere => return Err(already_running().into()),
-        Running::Unknown if !confirmed => return Err(Refusal::Unsure(Doubt::Elsewhere)),
         Running::Unknown | Running::No => {}
     }
-    if !known_arguments && !confirmed {
-        return Err(Refusal::Unsure(Doubt::Arguments));
+    let doubts = Doubts {
+        elsewhere: running == Running::Unknown && !confirmed.elsewhere,
+        arguments: !known_arguments && !confirmed.arguments,
+    };
+    if doubts.elsewhere || doubts.arguments {
+        return Err(Refusal::Unsure(doubts));
     }
     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
     let events = conversation.launcher.then_some(conversation.agent.as_str());
@@ -742,7 +745,7 @@ impl Tabs {
     pub(super) fn continue_conversation(
         &self,
         conversation: Conversation,
-        confirmed: bool,
+        closed_elsewhere: bool,
         w: &Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Task<Result<wire::Session, Failure>>> {
@@ -761,15 +764,16 @@ impl Tabs {
         let dims = grid::Metrics::configured(cx, None).dimensions(w.viewport_size(), cx);
         Ok(cx.background_spawn(async move {
             let _claim = claim;
+            let confirmed = Doubts { elsewhere: closed_elsewhere, arguments: false };
             open(&conversation, confirmed, &launchers, &socket, instance.as_deref(), dims)
                 .await
                 .map_err(|refusal| match refusal {
                     Refusal::Reason(reason) => Failure::denied(reason),
                     Refusal::Service(e) => control::failure(e.into()),
-                    Refusal::Unsure(Doubt::Arguments) => Failure::denied(
+                    Refusal::Unsure(Doubts { arguments: true, .. }) => Failure::denied(
                         "GladTerm does not know the arguments with which this conversation started. Open its saved tab and continue it there.",
                     ),
-                    Refusal::Unsure(Doubt::Elsewhere) => Failure::new(
+                    Refusal::Unsure(_) => Failure::new(
                         Code::Unknown,
                         "GladTerm cannot check whether this conversation is open in another program. Make sure that it is closed everywhere else and add --closed-elsewhere.",
                     ),
@@ -839,7 +843,10 @@ impl Tabs {
         let job = cx.background_spawn(async move {
             open(
                 &conversation,
-                confirmed,
+                Doubts {
+                    elsewhere: confirmed,
+                    arguments: confirmed,
+                },
                 &launchers,
                 &socket,
                 instance.as_deref(),
@@ -1101,16 +1108,25 @@ impl Tabs {
                     .child(saved.title.clone()),
             )
             .child(muted(saved.conversation.directory.display().to_string()));
+        let both;
         let (reason, output, unsure) = match self.resume.states.get(&id) {
             Some(State::Failed(reason, output)) => (reason.as_str(), output.as_slice(), false),
-            Some(State::Unsure(doubt)) => {
-                let reason = match doubt {
-                    Doubt::Elsewhere => tr(
-                        "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
-                    ),
-                    Doubt::Arguments => tr(
-                        "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.",
-                    ),
+            Some(State::Unsure(doubts)) => {
+                let elsewhere = tr(
+                    "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
+                );
+                let arguments = tr(
+                    "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.",
+                );
+                both = format!("{elsewhere}\n\n{arguments}");
+                let reason = match doubts {
+                    Doubts {
+                        arguments: false, ..
+                    } => elsewhere,
+                    Doubts {
+                        elsewhere: false, ..
+                    } => arguments,
+                    _ => both.as_str(),
                 };
                 (reason, &[][..], true)
             }

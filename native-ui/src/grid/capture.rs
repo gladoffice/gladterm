@@ -19,7 +19,7 @@ use gpui::{
 use image::{Rgb, RgbImage};
 use std::{collections::HashMap, io::Write, path::PathBuf, sync::Arc};
 
-const OLD_SERVICE: &str = "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.";
+const OLD_SERVICE: &str = "Scrollback screenshots need a newer session service. Open Settings > About & updates and choose Restart service.";
 
 impl Client {
     pub(crate) fn can_capture(&self) -> bool {

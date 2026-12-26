@@ -265,9 +265,9 @@ GladTerm sends this report only to the program that set the mode, while it is in
 
 This needs a current window and a current service. An older service keeps answering with its dark colors, and so does the experimental Ghostty backend.
 
-### Terminal min contrast
+### Terminal text contrast
 
-Some programs write light gray text even on a light background. **Settings → Appearance → Terminal min contrast** makes such text darker, or lighter on a dark background, until it reaches the chosen [contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio). Choose **3**, **4.5** (default), **7** or **Off**. Text that is readable already keeps its exact color. Faint text needs two thirds of the ratio, so it still looks weaker.
+Some programs write light gray text even on a light background. **Settings → Appearance → Terminal text contrast** makes such text darker, or lighter on a dark background, until it reaches the chosen [contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio). Choose **3**, **4.5** (default), **7** or **Off**. Text that is readable already keeps its exact color. Faint text needs two thirds of the ratio, so it still looks weaker.
 
 Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, and so does text over a picture. Text in the color of its background stays hidden. Only the picture changes, in the window and in screenshots. Copied text, plugins and `gladterm terminal read` get the original.
 

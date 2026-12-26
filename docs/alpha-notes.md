@@ -163,7 +163,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three.
 - **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.
 - **Programs follow light and dark.** Programs that [ask for the terminal's colors](theme.md#programs-follow-your-theme) now get those of your theme. Before, the answer was always dark, so Claude Code with its automatic theme chose light text on a light background. Programs can also follow a change while they run, such as Claude Code with the theme **Auto (match terminal)**. Restart the session service first.
-- **Readable text.** [Terminal min contrast](theme.md#terminal-min-contrast) darkens or lightens program text that is too close to its background. It is on by default with a ratio of 4.5. Turn it off in **Settings → Appearance**.
+- **Readable text.** [Terminal text contrast](theme.md#terminal-text-contrast) darkens or lightens program text that is too close to its background. It is on by default with a ratio of 4.5. Turn it off in **Settings → Appearance**.
 
 ### First macOS preview
 

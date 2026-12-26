@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Agents page and the new order of Settings
+
+| | |
+|---|---|
+| Code read | The Agents page with its TUI and ACP tabs and the arguments of agents: `40140f1d` to `25990912`. The order and sections of the Settings pages: `25990912` to `8338d2ce` |
+| Models | Claude Opus 5.6, three times, which had written none of it |
+| Not reviewed | The translations, and how each agent behaves when it continues a real conversation |
+| Findings | 2 P0, 1 P1, 6 P2 in the first round, before anybody could use it. A conversation could continue with arguments that it had not started with, such as one that skips permission questions, or send a prompt again. All were read from the code. The second round found the same P1 for ACP, which was older than the change |
+| Outcome | All P0, P1 and P2 fixed and read again, except the last one, a question that asked for one of two confirmations, which was fixed afterwards. Known limit: warnings cover the options of Claude Code, Codex and OpenCode and three common ones |
+
 ### 2026-12-26 · Size of the Seti file icons
 
 | | |

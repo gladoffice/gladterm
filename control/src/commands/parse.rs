@@ -1,5 +1,5 @@
 //! Read a command line with the definition of the command.
-use super::{Arg, Call, Failure, Kind, Object, Place, Shape, Spec};
+use super::{Arg, Call, Failure, Kind, Object, Place, Shape, Spec, Value, settings::Page};
 use serde_json::Value as Json;
 
 /// A command line that is ready to send.
@@ -29,7 +29,9 @@ fn value(arg: &Arg, text: &str) -> Result<Json, Failure> {
             .into(),
         Kind::Choice(names) => {
             // Notifications was a page of Settings. The request turns it into Tools.
-            let former = text == "notifications" && names.contains(&"tools");
+            let of_settings =
+                matches!(<Page as Value>::KIND, Kind::Choice(pages) if pages == names);
+            let former = text == "notifications" && of_settings;
             if !names.contains(&text) && !former {
                 return Err(Failure::usage(format!(
                     "Use {} for {}, not {text:?}.",

@@ -8,7 +8,7 @@ On the appearance and font pages, **Tab** starts at the **Hex** field or the fon
 
 ## Appearance
 
-**Vertical scrollbars** defaults to **On**. When content overflows, drag the thumb at the right edge to scroll or click the track to jump. The thumb widens on hover. Turning this setting off hides the overlay and keeps wheel input and keyboard shortcuts working. In Terminal, **Shift+Home** and **Shift+End** move to the oldest and newest output. Arrow keys still go to the running program.
+**Vertical scrollbars** defaults to **On**. When content overflows, drag the thumb at the right edge to scroll or click the track to jump. A second bar at the bottom moves enlarged pictures, pages and code without line wrapping sideways. The thumb widens on hover. Turning this setting off hides the overlay and keeps wheel input and keyboard shortcuts working. In Terminal, **Shift+Home** and **Shift+End** move to the oldest and newest output. Arrow keys still go to the running program.
 
 Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to switch between them.
 

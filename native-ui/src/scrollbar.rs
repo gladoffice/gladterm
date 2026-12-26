@@ -1,12 +1,12 @@
-//! A vertical overlay that leaves the scrollable content's layout and wheel routing intact.
+//! An overlay that leaves the scrollable content's layout and wheel routing intact.
 use crate::{
     Client,
     theme::{Preferences, Theme},
 };
 use gpui::{
-    App, Bounds, DispatchPhase, ListState, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollHandle, UniformListScrollHandle, WeakEntity, canvas, fill, point,
-    prelude::*, px, rgba, size,
+    Along, App, Axis, Bounds, DispatchPhase, ListState, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, UniformListScrollHandle, WeakEntity,
+    canvas, fill, point, prelude::*, px, rgba, size,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -42,56 +42,97 @@ impl From<&ListState> for Area {
 
 /// Between the thumb and the edge of its area.
 const MARGIN: Pixels = px(2.);
+/// The part of the area that takes the mouse.
+const BREADTH: Pixels = px(11.);
 
 #[derive(Clone, Copy)]
 struct Track {
+    axis: Axis,
     rect: Bounds<Pixels>,
+    /// Length and start of the thumb along the axis.
     thumb: Pixels,
-    top: Pixels,
+    start: Pixels,
     position: f32,
     limit: f32,
 }
 
 impl Track {
-    // All positions run from the top of the document down, in rows or pixels.
-    fn new(bounds: Bounds<Pixels>, visible: f32, limit: f32, position: f32) -> Option<Self> {
-        let height = bounds.size.height - px(6.);
-        if limit <= 0. || visible <= 0. || height <= px(24.) || bounds.size.width < px(12.) {
+    // All positions run from the start of the document, in rows or pixels.
+    fn new(
+        axis: Axis,
+        bounds: Bounds<Pixels>,
+        visible: f32,
+        limit: f32,
+        position: f32,
+    ) -> Option<Self> {
+        let length = bounds.size.along(axis) - px(6.);
+        // Rounding can leave a part of a pixel to scroll.
+        if limit < 1.
+            || visible <= 0.
+            || length <= px(24.)
+            || bounds.size.along(axis.invert()) < px(12.)
+        {
             return None;
         }
-        let rect = Bounds::new(
-            point(bounds.right() - px(11.), bounds.top() + px(3.)),
-            size(px(11.), height),
-        );
-        let thumb = (height * (visible / (visible + limit))).max(px(22.));
-        let top = rect.top() + (height - thumb) * (position / limit).clamp(0., 1.);
+        let rect = match axis {
+            Axis::Vertical => Bounds::new(
+                point(bounds.right() - BREADTH, bounds.top() + px(3.)),
+                size(BREADTH, length),
+            ),
+            Axis::Horizontal => Bounds::new(
+                point(bounds.left() + px(3.), bounds.bottom() - BREADTH),
+                size(length, BREADTH),
+            ),
+        };
+        let thumb = (length * (visible / (visible + limit))).max(px(22.));
+        let start = rect.origin.along(axis) + (length - thumb) * (position / limit).clamp(0., 1.);
         Some(Self {
+            axis,
             rect,
             thumb,
-            top,
+            start,
             position,
             limit,
         })
     }
 
-    fn target(self, y: Pixels, grab: Pixels) -> f32 {
-        ((y - self.rect.top() - grab) / (self.rect.size.height - self.thumb)).clamp(0., 1.)
-            * self.limit
+    fn target(self, mouse: Pixels, grab: Pixels) -> f32 {
+        let room = self.rect.size.along(self.axis) - self.thumb;
+        ((mouse - self.rect.origin.along(self.axis) - grab) / room).clamp(0., 1.) * self.limit
+    }
+
+    fn drawn(self, breadth: Pixels) -> Bounds<Pixels> {
+        let edge = self.rect.bottom_right() - point(breadth + MARGIN, breadth + MARGIN);
+        match self.axis {
+            Axis::Vertical => Bounds::new(point(edge.x, self.start), size(breadth, self.thumb)),
+            Axis::Horizontal => Bounds::new(point(self.start, edge.y), size(self.thumb, breadth)),
+        }
     }
 }
 
 impl Area {
-    fn track(&self, bounds: Bounds<Pixels>) -> Option<Track> {
+    /// Only `Pixels` scrolls to the side.
+    fn track(&self, axis: Axis, bounds: Bounds<Pixels>) -> Option<Track> {
         match self {
-            Self::Pixels(h) => Track::new(
-                h.bounds(),
-                h.bounds().size.height.into(),
-                h.max_offset().y.into(),
-                (-h.offset().y).into(),
-            ),
+            Self::Pixels(h) => {
+                let mut area = h.bounds();
+                let visible = area.size.along(axis).into();
+                if axis == Axis::Horizontal && h.max_offset().y >= px(1.) {
+                    // The corner belongs to the vertical bar.
+                    area.size.width -= BREADTH;
+                }
+                Track::new(
+                    axis,
+                    area,
+                    visible,
+                    h.max_offset().along(axis).into(),
+                    (-h.offset().along(axis)).into(),
+                )
+            }
             Self::Transcript(list) => {
                 let b = list.viewport_bounds();
                 Track::new(
+                    axis,
                     b,
                     b.size.height.into(),
                     list.max_offset_for_scrollbar().y.into(),
@@ -104,6 +145,7 @@ impl Area {
                 offset,
                 ..
             } => Track::new(
+                axis,
                 bounds,
                 *rows as f32,
                 *history as f32,
@@ -112,9 +154,9 @@ impl Area {
         }
     }
 
-    fn scroll(&self, target: f32, last: f32, cx: &mut App) {
+    fn scroll(&self, axis: Axis, target: f32, last: f32, cx: &mut App) {
         match self {
-            Self::Pixels(h) => h.set_offset(point(h.offset().x, -px(target))),
+            Self::Pixels(h) => h.set_offset(h.offset().apply_along(axis, |_| -px(target))),
             Self::Transcript(list) => {
                 // The GPUI pixel range excludes padding. Resume following even if the
                 // last message grew or rewrapped while the thumb was being dragged.
@@ -153,12 +195,25 @@ pub fn vertical(area: impl Into<Area>, cx: &App) -> Option<gpui::AnyElement> {
     Some(always(area, cx))
 }
 
+/// For content that is wider than its area.
+#[track_caller]
+pub fn horizontal(handle: &ScrollHandle, cx: &App) -> Option<gpui::AnyElement> {
+    if !cx.global::<Preferences>().vertical_scrollbars {
+        return None;
+    }
+    Some(bar(handle.into(), Axis::Horizontal, cx))
+}
+
 /// Where the user must notice that there is more, whatever the settings say.
 #[track_caller]
 pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
+    bar(area.into(), Axis::Vertical, cx)
+}
+
+#[track_caller]
+fn bar(area: Area, axis: Axis, cx: &App) -> gpui::AnyElement {
     // Two bars in one element must not share a drag.
     let caller = gpui::ElementId::CodeLocation(*std::panic::Location::caller());
-    let area = area.into();
     let use_grid_bounds = matches!(area, Area::History { .. });
     let ink = Theme::get(cx).ui().muted;
     let previous_width = match &area {
@@ -176,11 +231,12 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
                 list.clone().with_uniform_item_height(CHAT_ROW_HEIGHT);
                 w.request_animation_frame();
             }
-            let mut track = area.track(bounds)?;
+            let mut track = area.track(axis, bounds)?;
             // Keep the whole thumb beside the edge that resizes the window.
-            let free = w.viewport_size().width - crate::tabs::edge_width(w);
-            let over = track.rect.right() - MARGIN - free;
-            track.rect.origin.x -= over.max(px(0.));
+            let across = axis.invert();
+            let free = w.viewport_size().along(across) - crate::tabs::edge_width(w);
+            let over = track.rect.bottom_right().along(across) - MARGIN - free;
+            track.rect.origin = (track.rect.origin).apply_along(across, |at| at - over.max(px(0.)));
             let hit = w.insert_hitbox(track.rect, gpui::HitboxBehavior::BlockMouseExceptScroll);
             Some((area, track, hit))
         },
@@ -196,14 +252,11 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
             let owner = w.current_view();
             let hover = hit.is_hovered(w);
             let active = hover || drag.get().is_some();
-            let width = px(if active { 8. } else { 4. });
-            let thumb = Bounds::new(
-                point(track.rect.right() - width - MARGIN, track.top),
-                size(width, track.thumb),
-            );
+            let breadth = px(if active { 8. } else { 4. });
+            let thumb = track.drawn(breadth);
             w.paint_quad(
                 fill(thumb, rgba((ink << 8) | if active { 0xf0 } else { 0x99 }))
-                    .corner_radii(width / 2.),
+                    .corner_radii(breadth / 2.),
             );
             w.set_cursor_style(gpui::CursorStyle::Arrow, &hit);
             let start = drag.clone();
@@ -217,7 +270,7 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
                 }
                 w.prevent_default();
                 cx.stop_propagation();
-                let within = e.position.y - track.top;
+                let within = e.position.along(axis) - track.start;
                 let mut d = Drag {
                     grab: within / track.thumb,
                     last: track.position,
@@ -227,8 +280,8 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
                 }
                 if within < px(0.) || within > track.thumb {
                     d.grab = 0.5;
-                    d.last = track.target(e.position.y, track.thumb * d.grab);
-                    source.scroll(d.last, track.position, cx);
+                    d.last = track.target(e.position.along(axis), track.thumb * d.grab);
+                    source.scroll(axis, d.last, track.position, cx);
                 }
                 start.set(Some(d));
                 cx.notify(owner);
@@ -242,8 +295,8 @@ pub fn always(area: impl Into<Area>, cx: &App) -> gpui::AnyElement {
                 if let Some(mut d) = motion.get()
                     && e.dragging()
                 {
-                    let target = track.target(e.position.y, track.thumb * d.grab);
-                    source.scroll(target, d.last, cx);
+                    let target = track.target(e.position.along(axis), track.thumb * d.grab);
+                    source.scroll(axis, target, d.last, cx);
                     d.last = target;
                     motion.set(Some(d));
                     cx.notify(owner);
@@ -306,11 +359,17 @@ mod tests {
     #[test]
     fn drag_preserves_grab_point_and_reaches_both_ends() {
         let b = Bounds::new(point(px(40.), px(20.)), size(px(300.), px(606.)));
-        assert!(Track::new(b, 600., 0., 0.).is_none());
-        let t = Track::new(b, 600., 5400., 2700.).unwrap();
+        assert!(Track::new(Axis::Vertical, b, 600., 0., 0.).is_none());
+        let t = Track::new(Axis::Vertical, b, 600., 5400., 2700.).unwrap();
         assert_eq!(t.thumb, px(60.));
-        assert_eq!(t.target(t.top + px(5.), px(5.)), 2700.);
+        assert_eq!(t.target(t.start + px(5.), px(5.)), 2700.);
         assert_eq!(t.target(b.top(), px(5.)), 0.);
         assert_eq!(t.target(b.bottom(), px(5.)), 5400.);
+        let t = Track::new(Axis::Horizontal, b, 300., 1200., 1200.).unwrap();
+        assert_eq!(
+            t.drawn(px(4.)).bottom_right(),
+            b.bottom_right() - point(px(3.), MARGIN)
+        );
+        assert_eq!(t.target(t.start, px(0.)), 1200.);
     }
 }

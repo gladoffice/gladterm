@@ -93,6 +93,29 @@ class ImageView(ProjectDesktop):
             )
             click(380, 380)
 
+    def test_bar_below_a_wide_image_moves_it_sideways(self):
+        red, blue = (255, 0, 0), (0, 0, 255)
+        image = Image.new("RGB", (2400, 200), red)
+        image.paste(blue, (1200, 0, 2400, 200))
+        image.save(self.source.with_name("a.png"))
+        area = (675, 345, 825, 530)
+
+        def shown():
+            return {color for color in (red, blue) if count(color, area) > 1000}
+
+        with self.project_window():
+            open_row(58, 1)
+            wait("whole image", lambda: count(red, area) and count(blue, area))
+            click(860, 842)  # Original size
+            wait("middle at the original size", lambda: shown() == {red, blue})
+            capture_view("image-sideways")
+            click(905, 815)
+            wait("right end", lambda: shown() == {blue})
+            x("mousemove", 905, 815, "mousedown", 1, "mousemove", 760, 815)
+            x("mousemove", 610, 815, "mouseup", 1)
+            wait("left end", lambda: shown() == {red})
+            click(380, 380)
+
     def test_small_image_shows_at_its_original_size_and_smaller(self):
         Image.new("RGB", (60, 40), "red").save(self.source.with_name("a.png"))
         pane = (600, 130, 930, 820)

@@ -265,6 +265,7 @@ fn frame<T: 'static>(
                 .child(content),
         )
         .children(crate::scrollbar::vertical(&viewport.scroll, cx))
+        .children(crate::scrollbar::horizontal(&viewport.scroll, cx))
         .child(
             div()
                 .flex()

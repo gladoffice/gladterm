@@ -10,6 +10,8 @@ import {
   SphereGeometry,
   CylinderGeometry,
   CapsuleGeometry,
+  TubeGeometry,
+  QuadraticBezierCurve3,
   Vector3,
   Shape,
   ExtrudeGeometry,
@@ -117,8 +119,9 @@ export function robot(canvas, antenna, onTarget) {
   const eyes = [];
   for (const side of [-1, 1]) {
     const eye = group(head, side * 0.67, 0.23, 1.017);
-    bar(eye, ink, new Vector3(0, -0.126, 0), new Vector3(0, 0.126, 0), 0.115);
-    ball(eye, white, -0.025, 0.155, 0.104, 0.032);
+    // Both point inward, as in >_<.
+    const corner = new Vector3(side * -0.23, 0, 0);
+    for (const y of [-0.26, 0.26]) bar(eye, ink, new Vector3(side * 0.23, y, 0), corner, 0.115);
     eyes.push(eye);
     const ear = group(shell, side * 1.67, -0.05, -0.03);
     ear.rotation.z = (-side * Math.PI) / 2;
@@ -135,10 +138,13 @@ export function robot(canvas, antenna, onTarget) {
       box(shell, navy, side * 1.65, -0.94, -0.53 + i * 0.16, 0.07, 0.29, 0.07, 0.032);
   }
   const mouth = group(head, 0, -0.24, 1.028);
-  const left = new Vector3(-0.44, 0, 0),
-    middle = new Vector3(0, -0.43, 0),
-    right = new Vector3(0.44, 0, 0);
-  const lines = [bar(mouth, lip, left, middle, 0.137), bar(mouth, lip, middle, right, 0.137)];
+  const smileLine = new QuadraticBezierCurve3(
+    new Vector3(-0.5, 0, 0),
+    new Vector3(0, -0.52, 0),
+    new Vector3(0.5, 0, 0),
+  );
+  const mouthTube = part(mouth, new TubeGeometry(smileLine, 32, 0.137, 16), lip, 0, 0, 0).geometry;
+  const mouthEnds = [0, 1].map(() => ball(mouth, lip, -0.5, 0, 0, 0.137));
   const spring = group(head, 1.14, 1.58, -0.45);
   const tip = new Vector3(0.32, 0.4, 0);
   const projected = new Vector3();
@@ -307,14 +313,10 @@ export function robot(canvas, antenna, onTarget) {
     }
     const time = smileStart < 0 ? 1 : MathUtils.clamp((now - smileStart) / 550, 0, 1);
     for (const eye of eyes) eye.scale.y = 1 - 0.94 * Math.sin(Math.PI * Math.min(time * 2.7, 1));
-    const progress = 2 * (1 - (1 - time) ** 3);
-    for (let i = 0; i < 2; i++) {
-      const t = MathUtils.clamp(progress - i, 0, 1);
-      const start = i ? middle : left;
-      lines[i].visible = t > 0.005;
-      lines[i].position.lerpVectors(start, i ? right : middle, t * 0.5);
-      lines[i].scale.y = t;
-    }
+    // Draw the smile from left to right, in whole rings of the tube.
+    const rings = Math.round(32 * (1 - (1 - time) ** 3));
+    mouthTube.setDrawRange(0, rings * 16 * 6);
+    smileLine.getPoint(rings / 32, mouthEnds[1].position);
     renderer.render(scene, camera);
     // Keep the focusable target on the moving tip without a second hit-test render.
     projected.copy(tip).applyMatrix4(spring.matrixWorld).project(camera);

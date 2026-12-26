@@ -554,6 +554,13 @@ thread.addEventListener('click', (e) => {
   else if (quote != null) compose('> ' + source.textContent.replaceAll('\n', '\n> ') + '\n');
 });
 
+// Every coding agent opens the one that the demo has.
+const agents = new Set(
+  `agy aider amp antigravity auggie autohand bob claude cline codebuddy codex copilot cortex
+  crow-cli cursor cursor-agent devin dimcode dirac droid dsh fast-agent freehand gemini goose
+  grok harn hermes junie kilo kimchi kimi kiro kiro-cli letta maki minion-code muse nova
+  opencode pi qoder qodercli qwen stakpak vibe vtcode`.split(/\s+/),
+);
 $('.command').onsubmit = (e) => {
   e.preventDefault();
   const command = input.value.trim();
@@ -577,7 +584,7 @@ $('.command').onsubmit = (e) => {
       ($('.tree [data-changed]') ? '\nLima: -12.05, -77.04' : ''),
     help: 'Demo commands\npwd    ls    ls src    cat src/main.rs\ncargo run    git status    clear    claude',
   };
-  if (command === 'claude') {
+  if (output === bash && agents.has(action)) {
     session('agent');
     return;
   }

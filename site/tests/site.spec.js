@@ -455,6 +455,16 @@ test('answer the permission request in Chat and see the same session in Terminal
   await demo.getByLabel('Demo command').fill('cargo run');
   await page.keyboard.press('Enter');
   await expect(demo.getByRole('log')).toContainText('Lima: -12.05, -77.04');
+
+  // Any coding agent typed in the shell leads back to the one in the demo.
+  await demo.getByRole('button', { name: 'Open Bash session' }).click();
+  for (const command of ['claude', 'codex --yolo', 'agy', 'opencode', 'dsh']) {
+    await demo.locator('.bash-tab [data-session]').click();
+    await expect(demo.getByLabel('Demo command')).toBeVisible();
+    await demo.getByLabel('Demo command').fill(command);
+    await page.keyboard.press('Enter');
+    await expect(demo.getByRole('log')).toContainText('Lima is in the list.');
+  }
 });
 
 test('use the menus of the demo as in the app', async ({ page }) => {

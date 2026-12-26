@@ -5,7 +5,7 @@ use super::{
     cross_window::Landing, docks::Item, pane_drag::Source,
 };
 use crate::views::Kind;
-use gpui::{Context, Task, Window, WindowBounds, WindowHandle, prelude::*};
+use gpui::{Context, Entity, Task, Window, WindowBounds, WindowHandle, prelude::*};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -27,7 +27,7 @@ pub(super) struct Desktop {
 }
 
 type Contents = (
-    Vec<(u64, gpui::Entity<Client>)>,
+    Vec<(u64, Entity<Client>)>,
     Vec<(Item, gpui::Entity<crate::views::Views>)>,
 );
 
@@ -227,7 +227,7 @@ impl Tabs {
 
     pub(super) fn receive_group(
         &mut self,
-        owner: gpui::WindowHandle<Tabs>,
+        owner: WindowHandle<Tabs>,
         source: Source,
         whole: bool,
         w: &mut Window,
@@ -241,6 +241,7 @@ impl Tabs {
                 from.move_contents(source, whole, old, self, cx)
             })
             .ok()??;
+        let moved: Vec<_> = clients.iter().map(|(_, page)| page.clone()).collect();
         for (id, page) in clients {
             let tabs = cx.weak_entity();
             page.update(cx, |p, cx| {
@@ -259,38 +260,63 @@ impl Tabs {
         self.arriving = true;
         self.report_tab("tab.opened", self.groups.len() - 1, cx);
         cx.notify();
-        Self::release_source(owner, w, cx);
+        Self::release_source(owner, moved, w, cx);
         Some(self.groups.last().unwrap().selected)
     }
 
     /// Close the window the panes came from, but only after they are drawn here.
-    fn release_source(owner: gpui::WindowHandle<Tabs>, w: &mut Window, cx: &mut Context<Self>) {
+    fn release_source(
+        owner: WindowHandle<Tabs>,
+        moved: Vec<Entity<Client>>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.on_next_frame(w, move |tabs, w, cx| {
             if tabs.arriving {
-                Self::release_source(owner, w, cx);
+                Self::release_source(owner, moved, w, cx);
             } else {
-                tabs.keep_typing(w, cx);
+                tabs.keep_typing(&moved, w, cx);
                 // Later, because the old window hands its duties to this one.
-                let _ = owner.update(cx, |_, old, cx| cx.defer_in(old, Self::close_vacant));
+                let _ = owner.update(cx, |from, old, cx| {
+                    from.take_focus_back(&moved, old, cx);
+                    cx.defer_in(old, Self::close_vacant);
+                });
             }
         });
     }
 
-    /// Until its first frame here, events of a page still ran in the old window.
-    /// If one opened the composer again meanwhile, that window got the focus.
-    fn keep_typing(&self, w: &mut Window, cx: &mut Context<Self>) {
+    /// Events of a moved page ran in its old window until the first frame here.
+    /// If one opened the composer meanwhile, that window gave it the focus. This
+    /// one then still has the focus of the page as a whole, which takes no text.
+    fn keep_typing(&self, moved: &[Entity<Client>], w: &mut Window, cx: &mut Context<Self>) {
         let Some((_, page)) = self.active_page() else {
             return;
         };
-        page.clone().update(cx, |page, cx| {
-            let messages = page.conversation.focus();
-            let lost = w
-                .focused(cx)
-                .is_none_or(|focus| focus == page.focus || focus == *messages);
-            if lost && page.conversation.visible() {
-                page.conversation.focus_input(w, cx);
-            }
+        if moved.contains(page) {
+            page.clone().update(cx, |page, cx| {
+                if page.focus.is_focused(w) && page.conversation.visible() {
+                    page.conversation.focus_input(w, cx);
+                }
+            });
+        }
+    }
+
+    /// The other side of `keep_typing`: here the focus went to a page that left.
+    fn take_focus_back(
+        &mut self,
+        moved: &[Entity<Client>],
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let gone = moved.iter().any(|page| {
+            let page = page.read(cx);
+            page.focus.is_focused(w)
+                || page.conversation.focus().is_focused(w)
+                || page.conversation.text_focused(w, cx)
         });
+        if gone && let Some(group) = self.groups.get(self.group) {
+            self.select_view(group.selected, w, cx);
+        }
     }
 
     fn move_contents(

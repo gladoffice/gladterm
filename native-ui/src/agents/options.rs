@@ -309,7 +309,8 @@ pub fn unasked(family: Option<&str>, args: &[String]) -> Option<String> {
     let table = table(family);
     // Muse Code has two layers, and only an option for each removes both.
     let open = "--disable-sandbox";
-    let both = family == Some("muse") && args.iter().any(|arg| arg == open) && quiet(table, args);
+    let mut options = args.iter().take_while(|arg| *arg != "--");
+    let both = family == Some("muse") && options.any(|arg| arg == open) && quiet(table, args);
     first_unasked(table, args).or_else(|| both.then(|| open.to_owned()))
 }
 
@@ -349,11 +350,9 @@ fn first_unasked(table: &'static [Known], args: &[String]) -> Option<String> {
 /// here if it does this for any agent, confirmed for this one or not.
 pub fn looser(args: &[String]) -> bool {
     let others = OTHERS.iter().map(|(_, table)| *table);
-    let tables = [CLAUDE, CODEX, OPENCODE, UNCONFIRMED]
+    [CLAUDE, CODEX, OPENCODE, UNCONFIRMED]
         .into_iter()
-        .chain(others);
-    tables
-        .into_iter()
+        .chain(others)
         .any(|table| first_unasked(table, args).is_some() || quiet(table, args))
 }
 

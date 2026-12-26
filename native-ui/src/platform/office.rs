@@ -5,7 +5,7 @@
 use super::{
     files::{self, Inspect as _, Metadata, MetadataExt as _},
     preview,
-    process::{self, Group},
+    process::{self, Group, Processes},
 };
 use std::{
     env, fs,
@@ -13,15 +13,24 @@ use std::{
     io::{self, ErrorKind, Read as _, Seek as _, SeekFrom},
     path::{Path, PathBuf},
     process::Stdio,
-    sync::{Arc, Mutex, OnceLock, Weak},
-    time::Duration,
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
 };
+use tempfile::TempDir;
 use url::Url;
 
-/// The largest document, and the largest file that LibreOffice may write.
+/// The largest document.
 const SIZE: u64 = 256 << 20;
-/// The kernel of Linux counts addresses. About half of this is in use.
-const MEMORY: u64 = 2 << 30;
+/// The largest file that LibreOffice may write. A sheet of a million numbers
+/// makes a PDF file of 267 MiB.
+const OUTPUT: u64 = 512 << 20;
+/// The kernel of Linux counts addresses. For that sheet they were 2.1 GiB, with
+/// 1.4 GiB in use. The other systems count what is in use.
+const MEMORY: u64 = if cfg!(target_os = "linux") { 4 } else { 2 } << 30;
 const PATIENCE: Duration = Duration::from_secs(120);
 /// LibreOffice sets up a new profile and wants to be started again.
 const AGAIN: i32 = 81;
@@ -72,6 +81,13 @@ pub fn installed() -> bool {
     program().is_some()
 }
 
+/// Whether the pages of a PDF file can be shown.
+pub fn poppler() -> bool {
+    ["pdfinfo", "pdftoppm"]
+        .iter()
+        .all(|name| super::archive::find(name).is_some())
+}
+
 /// The type of a document that can be converted. `mime` comes from the first
 /// bytes, which do not tell a document from any other ZIP or OLE file.
 pub fn document(file: &File, mime: &'static str) -> Option<&'static str> {
@@ -80,7 +96,8 @@ pub fn document(file: &File, mime: &'static str) -> Option<&'static str> {
     }
     match mime {
         RTF => Some(mime),
-        "application/zip" => office_zip(file),
+        // Without a preview the names in the archive stay.
+        "application/zip" if poppler() => office_zip(file),
         "application/msword" | "application/x-ole-storage" => ole(file).ok()?,
         _ if mime.starts_with("application/vnd.oasis.opendocument.")
             || mime.starts_with("application/vnd.openxmlformats-officedocument.") =>
@@ -134,36 +151,38 @@ fn ole(file: &File) -> io::Result<Option<&'static str>> {
     }))
 }
 
-/// Private folders that still exist.
-static FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+const FOLDER: &str = "gladterm-office-";
 
-#[derive(Debug)]
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new() -> io::Result<Self> {
-        let path = tempfile::Builder::new()
-            .prefix("gladterm-office-")
-            .tempdir()?
-            .keep();
-        FOLDERS.lock().unwrap().push(path.clone());
-        Ok(Self(path))
-    }
+/// A folder for one conversion that other users cannot read. Its name tells
+/// which process made it.
+fn private_folder(root: &Path) -> io::Result<TempDir> {
+    let prefix = format!("{FOLDER}{}-", std::process::id());
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(&prefix);
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    builder.tempdir_in(root)
 }
 
-impl Drop for Folder {
-    fn drop(&mut self) {
-        if fs::remove_dir_all(&self.0).is_ok() {
-            FOLDERS.lock().unwrap().retain(|path| *path != self.0);
+/// Remove what a process of this user left when it crashed.
+fn sweep(root: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(root)?.flatten() {
+        let name = entry.file_name();
+        let maker = name.to_str().and_then(|name| name.strip_prefix(FOLDER));
+        let maker = maker.and_then(|name| name.split_once('-')?.0.parse().ok());
+        // This does not follow a link.
+        let Some(info) = maker.and_then(|_: u32| entry.metadata().ok()) else {
+            continue;
+        };
+        #[cfg(unix)]
+        if std::os::unix::fs::MetadataExt::uid(&info) != rustix::process::geteuid().as_raw() {
+            continue;
+        }
+        if info.is_dir() && maker.is_some_and(|pid| !Processes::new().exists(pid)) {
+            let _ = fs::remove_dir_all(entry.path());
         }
     }
-}
-
-/// Before this process ends, which does not close the views.
-pub fn clean() {
-    for path in FOLDERS.lock().unwrap().drain(..) {
-        let _ = fs::remove_dir_all(path);
-    }
+    Ok(())
 }
 
 type Version = (u64, u64, u64, Option<std::time::SystemTime>);
@@ -178,43 +197,92 @@ pub struct Pdf {
     pub file: File,
     of: Version,
     /// Linux can read a deleted file.
-    _folder: Option<Folder>,
+    folder: Option<TempDir>,
+}
+
+/// PDF files that a view still has.
+static RECENT: Mutex<Vec<Weak<Pdf>>> = Mutex::new(Vec::new());
+/// One conversion at a time, because each needs much memory.
+static TURN: Mutex<()> = Mutex::new(());
+static ENDING: AtomicBool = AtomicBool::new(false);
+
+fn stopped() -> bool {
+    process::load_canceled() || ENDING.load(Ordering::Relaxed)
+}
+
+/// None while another thread has it.
+fn turn() -> Option<MutexGuard<'static, ()>> {
+    match TURN.try_lock() {
+        Ok(turn) => Some(turn),
+        Err(TryLockError::Poisoned(turn)) => Some(turn.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+fn recent() -> Vec<Arc<Pdf>> {
+    let mut recent = RECENT.lock().unwrap();
+    recent.retain(|pdf| pdf.strong_count() > 0);
+    recent.iter().filter_map(Weak::upgrade).collect()
+}
+
+/// Before this process ends, which does not close the views.
+pub fn clean() {
+    ENDING.store(true, Ordering::Relaxed);
+    // LibreOffice would make its folder again. A slow disk can delay the end.
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while turn().is_none() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    for pdf in recent() {
+        if let Some(folder) = &pdf.folder {
+            let _ = fs::remove_dir_all(folder.path());
+        }
+    }
 }
 
 /// Convert a document, or use the PDF file that a view still has.
 pub fn convert(file: &File) -> io::Result<Arc<Pdf>> {
-    static RECENT: Mutex<Vec<Weak<Pdf>>> = Mutex::new(Vec::new());
     let of = version(&file.info()?);
-    let recent = || {
-        let mut recent = RECENT.lock().unwrap();
-        recent.retain(|pdf| pdf.strong_count() > 0);
-        recent
+    let _turn = loop {
+        let turn = turn();
+        // The view before this one can have converted the same document.
+        if let Some(pdf) = recent().into_iter().find(|pdf| pdf.of == of) {
+            return Ok(pdf);
+        }
+        if stopped() {
+            return Err(ErrorKind::Interrupted.into());
+        }
+        match turn {
+            Some(turn) => break turn,
+            None => thread::sleep(Duration::from_millis(50)),
+        }
     };
-    let known = recent()
-        .iter()
-        .filter_map(Weak::upgrade)
-        .find(|pdf| pdf.of == of);
-    if let Some(pdf) = known {
-        return Ok(pdf);
-    }
-    let folder = Folder::new()?;
+    let root = env::temp_dir();
+    let _ = sweep(&root);
+    let folder = private_folder(&root)?;
+    let work = folder.path().join("work");
+    let pdf = run(file, folder.path(), &work);
+    // Not later, when the user closes the view.
+    let _ = fs::remove_dir_all(work);
     let pdf = Arc::new(Pdf {
-        file: run(file, &folder.0)?,
+        file: pdf?,
         of,
-        _folder: (!cfg!(target_os = "linux")).then_some(folder),
+        folder: (!cfg!(target_os = "linux")).then_some(folder),
     });
-    recent().push(Arc::downgrade(&pdf));
+    RECENT.lock().unwrap().push(Arc::downgrade(&pdf));
     Ok(pdf)
 }
 
-fn run(file: &File, folder: &Path) -> io::Result<File> {
+/// The PDF file goes into `folder` and everything else into `work`.
+fn run(file: &File, folder: &Path, work: &Path) -> io::Result<File> {
     // Under this name no lock file can appear beside the original.
-    let document = folder.join("document");
+    fs::create_dir(work)?;
+    let document = work.join("document");
     copy(file, &document)?;
-    let user = folder.join("profile").join("user");
+    let user = work.join("profile").join("user");
     fs::create_dir_all(&user)?;
     fs::write(user.join("registrymodifications.xcu"), settings())?;
-    let profile = Url::from_file_path(folder.join("profile"))
+    let profile = Url::from_file_path(work.join("profile"))
         .map_err(|()| io::Error::from(ErrorKind::InvalidInput))?;
     // The fonts of the user, and the list of them that is slow to make.
     #[cfg(target_os = "linux")]
@@ -225,7 +293,7 @@ fn run(file: &File, folder: &Path) -> io::Result<File> {
             ".config/fontconfig",
             ".cache/fontconfig",
         ] {
-            let link = folder.join(name);
+            let link = work.join(name);
             fs::create_dir_all(link.parent().unwrap())?;
             std::os::unix::fs::symlink(home.join(name), link)?;
         }
@@ -235,27 +303,27 @@ fn run(file: &File, folder: &Path) -> io::Result<File> {
         .args(["--headless", "--norestore", "--nolockcheck", "--nodefault"])
         .args(["--nologo", "--convert-to", "pdf", "--outdir"])
         .args([folder, &document])
-        .current_dir(folder)
-        .env("HOME", folder)
+        .current_dir(work)
+        .env("HOME", work)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     for name in ["TMPDIR", "TEMP", "TMP"] {
-        cmd.env(name, folder);
+        cmd.env(name, work);
     }
     #[cfg(unix)]
     limit_files(&mut cmd);
     process::kill_with_parent(&mut cmd);
     process::limit_memory(&mut cmd, MEMORY);
-    let mut status = Group::spawn(&mut cmd, MEMORY)?.wait(PATIENCE)?;
+    let mut status = Group::spawn(&mut cmd, MEMORY)?.wait(PATIENCE, stopped)?;
     if status.code() == Some(AGAIN) {
-        status = Group::spawn(&mut cmd, MEMORY)?.wait(PATIENCE)?;
+        status = Group::spawn(&mut cmd, MEMORY)?.wait(PATIENCE, stopped)?;
     }
     // It can end well without a result.
-    let pdf = File::open(document.with_extension("pdf"));
+    let pdf = File::open(folder.join("document.pdf"));
     match pdf {
         Ok(pdf) if status.success() => {
-            if pdf.metadata()?.len() > SIZE {
+            if pdf.metadata()?.len() > OUTPUT {
                 return Err(ErrorKind::FileTooLarge.into());
             }
             Ok(pdf)
@@ -269,7 +337,7 @@ fn copy(file: &File, to: &Path) -> io::Result<()> {
     let mut to = File::create_new(to)?;
     let mut size = 0;
     loop {
-        if process::load_canceled() {
+        if stopped() {
             return Err(ErrorKind::Interrupted.into());
         }
         let count = io::copy(&mut (&mut from).take(1 << 20), &mut to)?;
@@ -303,8 +371,8 @@ fn limit_files(cmd: &mut std::process::Command) {
     unsafe {
         cmd.pre_exec(|| {
             let limit = libc::rlimit {
-                rlim_cur: SIZE,
-                rlim_max: SIZE,
+                rlim_cur: OUTPUT,
+                rlim_max: OUTPUT,
             };
             match libc::setrlimit(libc::RLIMIT_FSIZE, &limit) {
                 0 => Ok(()),
@@ -317,11 +385,7 @@ fn limit_files(cmd: &mut std::process::Command) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use std::{
-        io::Write as _,
-        net::TcpListener,
-        sync::atomic::{AtomicBool, Ordering},
-    };
+    use std::{io::Write as _, net::TcpListener};
 
     const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -385,6 +449,60 @@ pub mod tests {
     }
 
     #[test]
+    fn only_folders_of_a_process_that_ended_are_removed() {
+        let root = tempfile::tempdir().unwrap();
+        let own = private_folder(root.path()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = own.path().metadata().unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+        let mut ended = std::process::Command::new(env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        ended.wait().unwrap();
+        let name = format!("{FOLDER}{}", ended.id());
+        let left = root.path().join(format!("{name}-a"));
+        fs::create_dir_all(left.join("work")).unwrap();
+        let others = [
+            root.path().join(&name),
+            root.path().join("gladterm-office-x-a"),
+        ];
+        for other in &others {
+            fs::create_dir(other).unwrap();
+        }
+        #[cfg(unix)]
+        let link = root.path().join(format!("{name}-b"));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&others[0], &link).unwrap();
+        sweep(root.path()).unwrap();
+        assert!(!left.exists() && own.path().exists());
+        assert!(others.iter().all(|path| path.exists()));
+        #[cfg(unix)]
+        assert!(link.is_symlink());
+    }
+
+    #[test]
+    fn views_of_the_same_document_share_one_conversion() {
+        if !installed() {
+            return;
+        }
+        let document = text_document("Pictures/none.png");
+        let pdfs = thread::scope(|scope| {
+            let views = [(); 3].map(|()| scope.spawn(|| convert(&document).unwrap()));
+            views.map(|view| view.join().unwrap())
+        });
+        assert!(pdfs.iter().all(|pdf| Arc::ptr_eq(pdf, &pdfs[0])));
+        // Only the PDF file is left of the folder.
+        if let Some(folder) = &pdfs[0].folder {
+            assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
     fn a_document_becomes_a_pdf_file_without_a_request_to_the_network() {
         if !installed() {
             return;
@@ -417,10 +535,10 @@ pub mod tests {
         );
         let canceled = Arc::new(AtomicBool::new(false));
         let flag = canceled.clone();
-        let load = std::thread::spawn(move || {
+        let load = thread::spawn(move || {
             process::cancelable(flag, || convert(&text_document("Pictures/none.png")))
         });
-        std::thread::sleep(Duration::from_millis(100));
+        thread::sleep(Duration::from_millis(100));
         canceled.store(true, Ordering::Relaxed);
         assert_eq!(
             load.join().unwrap().unwrap_err().kind(),

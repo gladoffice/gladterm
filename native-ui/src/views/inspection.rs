@@ -89,10 +89,13 @@ impl Inspection {
     /// A page of an office document.
     pub(super) fn office(file: &File, mime: &'static str, page: usize) -> Self {
         let open = || {
+            if !office::poppler() {
+                return Err(msg("Install {} to preview this file.", &[&"Poppler"]));
+            }
             let pdf = office::convert(file).map_err(|e| {
                 let text = match e.kind() {
                     ErrorKind::InvalidData => tr(
-                        "LibreOffice cannot read this file. It may be damaged or protected with a password.",
+                        "LibreOffice cannot convert this file. It may be damaged, too large or protected with a password.",
                     ),
                     ErrorKind::TimedOut => tr("LibreOffice takes too long to convert this file."),
                     ErrorKind::FileTooLarge => tr("This file is too large to convert."),

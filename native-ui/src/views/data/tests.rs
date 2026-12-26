@@ -1056,7 +1056,10 @@ fn an_office_document_shows_its_pages_and_rich_text_opens_as_text() {
     let choice = text.inspection.unwrap();
     assert!(choice.mode().is_some() && !choice.first());
     assert!(text.source.unwrap().text.is_some());
-    if Command::new("pdfinfo").output().is_err() {
+    let marked = dir.path().join("b.rtf");
+    fs::write(&marked, "\u{feff}{\\rtf1 One}").unwrap();
+    assert!(load(&marked, View::Code).inspection.is_none());
+    if !office::poppler() {
         return;
     }
     assert!(load(&odt, View::Code).inspection.unwrap().first());

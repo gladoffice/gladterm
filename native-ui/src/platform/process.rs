@@ -133,14 +133,18 @@ impl Group {
         Ok(group)
     }
 
-    /// Until it ends, the load is canceled or the time is over.
-    pub fn wait(mut self, patience: Duration) -> io::Result<process::ExitStatus> {
+    /// Until it ends, `stopped` says so or the time is over.
+    pub fn wait(
+        mut self,
+        patience: Duration,
+        stopped: impl Fn() -> bool,
+    ) -> io::Result<process::ExitStatus> {
         let deadline = Instant::now() + patience;
         loop {
             if let Some(status) = self.child.try_wait()? {
                 return Ok(status);
             }
-            if load_canceled() {
+            if stopped() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             if Instant::now() > deadline {

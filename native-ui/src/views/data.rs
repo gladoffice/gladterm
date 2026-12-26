@@ -615,11 +615,16 @@ pub fn inspection(source: &Source) -> Option<Inspection> {
         Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
             Some(Inspection::Image(image::from_svg(text)))
         }
-        Some(text)
-            if text
-                .chunks()
-                .next()
-                .is_some_and(|start| start.starts_with(r"{\rtf"))
+        // The preview looks at the same bytes, where a byte order mark counts.
+        Some(_)
+            if inspection::mime(
+                &source
+                    .chunks()
+                    .flatten()
+                    .take(5)
+                    .copied()
+                    .collect::<Vec<_>>(),
+            ) == Some(office::RTF)
                 && office::installed() =>
         {
             Some(Inspection::Convertible)

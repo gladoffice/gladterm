@@ -47,9 +47,18 @@ Each agent has one icon, even if its terminal program and its ACP adapter are se
 | An [ACP command](acp-agents.md) of one of them as well | The same | For example **OpenCode TUI** or **OpenCode ACP** |
 | Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | For example **goose ACP** |
 
-The terminal program starts without arguments, and GladTerm does not change your settings files. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode TUI**. **New OpenCode** there still opens Chat over ACP.
+The terminal program starts with the arguments that you set in [Settings](#choose-and-change-agents), by default none. GladTerm does not change the settings files of the agent. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode TUI**. **New OpenCode** there still opens Chat over ACP.
 
 Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
+
+#### Choose and change agents
+
+**Settings → Agents** has two tabs. **TUI** lists the programs that start in a terminal and **ACP** the commands for [Chat over ACP](acp-agents.md#custom-acp-launchers). Installed agents come first with their command. The others are under **Not installed**. GladTerm only looks for the executables and runs none of them.
+
+- **Show or hide.** Every installed agent is in the **+** menu and the command palette until you turn its switch off. With TUI and ACP on, both share one icon. A hidden agent still works by its name, for example with `gladterm agent start`. Its running sessions, saved tabs and shortcuts stay, as do Chat and status when you type its command in a shell.
+- **Change.** Select an agent to edit its name, program, arguments or logo. **Edited** marks it in the list. GladTerm saves only what differs, so the rest follows later versions. **Reset** brings back the built-in entry.
+- **Add your own.** **Create** adds another entry, for example **Claude Opus** with the program `claude` and the arguments `--model opus`. GladTerm recognizes a program by its file name. If it is one of the [22 agents with screen rules](#status-of-agents-without-events), the entry has the same Chat and status. Any other program is only a terminal. **Remove** deletes your entry.
+- **Arguments.** They apply when you start the agent from GladTerm and when it [continues that conversation after a restart](#continuing-after-a-restart). GladTerm sets `--settings` of Claude Code and `--remote` of Codex itself for Chat, so the form refuses them. It warns about options that skip permission questions, such as `--yolo`. OpenCode has Chat only with `--auto`, `--continue`, `--session`, `--prompt` and a folder.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
@@ -233,7 +242,7 @@ A terminal session ends when its service stops or the computer restarts. GladTer
 | [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
 | Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
 
-A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or the options you typed. Options such as `--yolo`, a model or a profile are not repeated. GladTerm never sends a message or answers a permission request when it continues a conversation.
+A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or the options you typed. Options that you typed, such as `--yolo`, a model or a profile, are not repeated. A conversation that started with the GladTerm launcher gets the arguments from [Settings → Agents](#choose-and-change-agents) as they are now, but not `--continue`. GladTerm never sends a message or answers a permission request when it continues a conversation.
 
 While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
 

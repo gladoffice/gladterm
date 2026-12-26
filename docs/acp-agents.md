@@ -24,19 +24,19 @@ For OpenCode, Claude Agent and Codex, use the [built-in commands](agents.md#two-
 
 ## Custom ACP launchers
 
-Open **Settings → ACP** or press **Ctrl+,** followed by **Ctrl+4**. The list includes presets for programs you have not installed. Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
+Open **Settings → Agents** and choose **ACP**, or press **Ctrl+,**, **Ctrl+4** and **Alt+2**. The list starts with installed agents. The presets of other programs are under **Not installed**. The switch of an agent [hides it in the **+** menu](agents.md#choose-and-change-agents). Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
 
 | Field | Example | Behavior |
 |---|---|---|
-| ID | `my-agent` | Use the foreground CLI command name to get the Chat action in Terminal. A blank new ID uses the executable filename. An override keeps the preset ID. |
+| ID | `my-agent` | Use the foreground CLI command name to get the Chat action in Terminal. A blank new ID uses the executable filename. The ID of a preset cannot be changed. |
 | Name | `My Agent` | Appears in the New menu, tab and Chat. |
 | File path | `/opt/My Agent/bin/my-agent` | Enter the executable name or absolute path without quotes. |
 | argv | `serve --stdio --profile 'Local work'` | Use quotes for arguments containing spaces. No shell is invoked. Variables, globs and pipes are literal. Use the agent's own authentication configuration. Arguments appear in tooltips and are saved as plain text. |
 | SVG | `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="teal"/></svg>` | Paste optional vector artwork up to 256 KiB. Check the preview. External files and embedded raster images are disabled. |
 
-**Check adapter** or **Ctrl+Enter** requests ACP v1 initialization only, with a 90-second timeout. It does not create a session or send a prompt. A successful response does not test login or model access. **Save** or **Ctrl+S** makes the launcher available in all windows. **Discard** drops unsaved changes to the form. Press **Esc** to return to Settings. Hover over **+** and click the logo to start a new conversation. If the agent also has a terminal program, right-click the logo and choose the entry that ends in **ACP**. An override changes only the ACP command.
+**Check adapter** or **Ctrl+Enter** requests ACP v1 initialization only, with a 90-second timeout. It does not create a session or send a prompt. A successful response does not test login or model access. **Save** or **Ctrl+S** makes the launcher available in all windows. **Discard** drops unsaved changes to the form. Press **Esc** to return to Settings. Hover over **+** and click the logo to start a new conversation. If the agent also has a terminal program, right-click the logo and choose the entry that ends in **ACP**. An override changes only the ACP command. The **TUI** tab has the terminal program.
 
-Select a saved entry and use **Reset** to restore a built-in launcher or **Remove** to delete a custom one. Confirm the change. Existing processes keep their launch arguments. Desktop overrides live in `acp.json` in the [profile configuration directory](guide/configuration.md). Explicit command-line launches use their own arguments.
+Select a saved entry and use **Reset** to restore a built-in launcher or **Remove** to delete a custom one. Confirm the change. Existing processes keep their launch arguments. Only the fields that differ from the preset are saved, in `acp.json` in the [profile configuration directory](guide/configuration.md). Explicit command-line launches use their own arguments.
 
 ## Finding an entry point
 

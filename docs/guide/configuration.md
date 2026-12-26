@@ -11,16 +11,17 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 | Imported file icon themes | `icons/*.gladicons` |
 | Keyboard shortcuts | `keys.json` |
 | Hosts | `hosts.json` |
-| ACP | `acp.json` |
+| Agents, TUI tab | `tui.json` |
+| Agents, ACP tab | `acp.json` |
 | Plugins | `plugins/` |
 
-The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and ACP, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
+The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and Agents, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
 
 The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. On Windows, look in `%LOCALAPPDATA%\gladterm\`. See [the workspace guide](workspace.md) for what reopens. The [last inputs of the search window](terminal.md#what-search-remembers) are in `search.json` in the same folder. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
 
 ### Changes from other programs
 
-When an editor, an agent or a script changes `settings.json`, `keys.json`, `acp.json` or a color theme that you use, all open windows apply it at once. GladTerm reads `hosts.json` whenever it needs the hosts. The options under [Startup](#startup) still count from the next start. The service reads the [rules for agents](#agent-permissions) from the file for each command.
+When an editor, an agent or a script changes `settings.json`, `keys.json`, `tui.json`, `acp.json` or a color theme that you use, all open windows apply it at once. GladTerm reads `hosts.json` whenever it needs the hosts. The options under [Startup](#startup) still count from the next start. The service reads the [rules for agents](#agent-permissions) from the file for each command.
 
 If the file has an error, the windows keep the values in use and one of them shows the file and the place of the error. A theme that is missing or broken keeps the current colors. GladTerm does not save over a `settings.json` or `keys.json` that it cannot read. Only **Reset all** and **Reset all keys** replace it. If a newer version of GladTerm wrote `settings.json`, an older one still opens, from 1.0.0-alpha.1 on. It uses the defaults for entries that it does not know, names them when it starts and keeps them in the file when it saves. If it cannot read the file at all when it starts, it opens with the defaults and says why. Until you correct the file, it neither checks for updates nor resumes agents. Deleting a file changes nothing until the next start.
 
@@ -103,9 +104,19 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 
 If one of these rules has an unknown value in the file, the service refuses that level and keeps the other rules. If it cannot read the file, it refuses all of them. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. For answers that last only for a session, use `gladterm permission list` and `gladterm permission revoke`. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
 
-## ACP agents
+## Agents
 
-Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving. These settings apply to Chat over ACP. They do not change the terminal program that the **+** menu starts.
+Open **Settings → Agents** to choose which agents the **+** menu shows and how they start. The **TUI** tab has the programs that open in a terminal. The **ACP** tab has the commands for [Chat over ACP](../acp-agents.md#custom-acp-launchers). See [Choose and change agents](../agents.md#choose-and-change-agents).
+
+`tui.json` and `acp.json` are lists with the same fields. An entry for a built-in agent needs only its `id` and what differs, so the rest follows later versions of GladTerm. Your own entry also needs `name` and `program`.
+
+```json
+[
+  { "id": "claude", "args": ["--model", "opus"] },
+  { "id": "gemini", "off": true },
+  { "id": "my-agent", "name": "My Agent", "program": "my-agent", "args": ["--fast"], "svg": "" }
+]
+```
 
 ## Language
 
@@ -113,7 +124,7 @@ In Settings, press **Ctrl+2** to open **Language**. Choose an [interface languag
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Notifications. **Ctrl+0** opens Search. Tools, Agent permissions and About have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. The list of agents in ACP is one stop, in which **↑/↓** choose an agent and **Enter** opens it. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, Agents, Hosts, Plugins, Keyboard shortcuts, Terminal and Notifications. **Ctrl+0** opens Search. Tools, Agent permissions and About have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. In Agents, **Alt+1** and **Alt+2** open the TUI and ACP tabs. The list there is one stop, in which **↑/↓** choose an agent and **Enter** opens it. The next stop is the switch of that agent. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. The editor follows the terminal by default. **Always use scheme background** gives both panes the window background and preserves the theme text colors. Turn it off to see each theme’s own background. [Compare the pairs offline](../color-study.html). **Edit colors** (Alt+8) [imports and exports](../theme.md#save-and-exchange-colors) themes from VS Code, Zed, iTerm2, Ghostty and other apps. **File icon theme** changes the icons in Files and Editor and [imports VS Code icon extensions](../theme.md#file-icon-themes). Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
 - **Notifications** (Ctrl+9) has [pop-ups, a sound and the count on the app icon](workspace.md#desktop-notifications-and-sound).
@@ -129,7 +140,7 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 
 **Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions and About to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
 Press **Ctrl+F** and type in the sidebar to filter all pages by label, description or keyword. Use English or the current interface language. Press **Enter** or click the magnifying glass to jump to the best match. Clear the query to return to the grouped layout. The info button shows descriptions.
 

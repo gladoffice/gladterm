@@ -64,7 +64,7 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键（[一个操作可设多个按键](docs/guide/configuration.md#keyboard-shortcuts)）或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、通知、搜索、工具、智能体权限和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、智能体、主机、插件、键盘快捷键、终端、通知、搜索、工具、智能体权限和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Shift+N | 打开新窗口，并在上次使用的终端所在的文件夹中启动Shell。在文件面板中则新建文件夹。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
@@ -110,9 +110,9 @@ cargo build --release --locked
 
 在**设置→字体与布局**中，可分别为终端、编辑器、全局界面、工具窗格、对话、输入框、状态栏和对话状态行选择主字体和最多两个后备字体，并独立设置**字号（px）**和**连字**。编辑器的设置同时适用于文本和十六进制视图。预览中可对比多种文字和`4!=9`等运算符的显示效果。终端和编辑器的字号范围为10–32像素，其余六类为10–24像素。**重置**只影响当前分类。
 
-点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言、字体与布局、终端、工具、智能体权限和关于共用`settings.json`。快捷键、主机和自定义ACP启动器分别使用`keys.json`、`hosts.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
+点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言、字体与布局、终端、工具、智能体权限和关于共用`settings.json`。快捷键和主机分别使用`keys.json`和`hosts.json`。智能体使用`tui.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
 
-点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、自定义ACP代理、已安装的插件和会话都会保留。
+点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、修改过和自定义的智能体、已安装的插件和会话都会保留。
 
 [八类字体](docs/theme.md#fonts--layout)中，状态栏默认12像素，其余均为14像素。终端和编辑器默认使用JetBrains Mono，对话状态行默认使用Geist Mono，仅控制对话中CLI和ACP提供的信息。这三项的字体列表依次列出JetBrains Mono、Geist Mono和Cascadia Code，再列出系统等宽字体。全局界面、工具窗格、对话、输入框和状态栏默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。状态栏控制各窗格底栏。工具窗格控制固定栏和分屏中的标题、列表和地址栏。终端默认关闭连字，其余七项默认开启。
 
@@ -166,7 +166,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
 
-请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
+请先用原版CLI登录。Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 
 点击左侧的**对话**和右侧的**终端**可在同一Claude Code、Codex、[OpenCode](docs/agents.md#opencode-in-chat)或（Linux上的）Antigravity进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
@@ -176,7 +176,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 [会话列表](docs/guide/workspace.md#sessions-and-notifications)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 
-在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
+在**设置→智能体**中[选择+菜单显示的智能体](docs/agents.md#choose-and-change-agents)，修改名称、程序和参数，或添加自己的启动项，例如带`--model opus`的Claude Code。粘贴可选的SVG源码即可预览图标。在**ACP**标签页中，**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
 Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
 

@@ -64,7 +64,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts, with [several keys for one action](docs/guide/configuration.md#keyboard-shortcuts) if you like, or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Notifications, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, Agents, Hosts, Plugins, Keyboard shortcuts, Terminal, Notifications, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Shift+N | Open a new window with a shell in the folder of the last active terminal. In Files, it creates a folder. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
@@ -110,9 +110,9 @@ In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/
 
 In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Tool panes, Chat, Input, Status bar and Chat statusline. Editor controls both text and hex views. Compare scripts and operators such as `4!=9` in the preview. Terminal and Editor support 10–32 px. The other six roles support 10–24 px. **Reset** affects only the current page.
 
-The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
+The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About share `settings.json`. Shortcuts and hosts use `keys.json` and `hosts.json`. Agents uses `tui.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
 
-Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions.
 
 All eight [font roles](docs/theme.md#fonts--layout) default to 14 px except Status bar, which defaults to 12 px. Terminal and Editor default to JetBrains Mono. Chat statusline defaults to Geist Mono and applies only to CLI and ACP status in Chat. All three font lists start with JetBrains Mono, Geist Mono and Cascadia Code, followed by installed monospaced fonts. Global UI, Tool panes, Chat, Input and Status bar default to Inter and list Inter, IBM Plex Sans and Geist first. Status bar controls the bottom bars across panes. The Tool panes font applies to titles, lists and address bars in docked and split views. Ligatures are off by default in Terminal and on in the other seven roles.
 
@@ -166,7 +166,7 @@ The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `-
 
 To search saved [ACP session titles and IDs](docs/agents.md#continuing-a-saved-acp-conversation) in this project, run `gladterm run agy --acp --list-sessions "release notes"`. Substitute any agent that supports session listing.
 
-Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Bash or Zsh pane, type `claude`, `codex` or `opencode`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. On Linux this also works for [`agy`](docs/agents.md#antigravity-in-its-terminal) after your first message. For `dsh` and other recognized ACP programs, right-click the tab and choose **New ACP conversation** to start a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
+Sign in with the original CLI first. Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Bash or Zsh pane, type `claude`, `codex` or `opencode`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. On Linux this also works for [`agy`](docs/agents.md#antigravity-in-its-terminal) after your first message. For `dsh` and other recognized ACP programs, right-click the tab and choose **New ACP conversation** to start a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
 
 The left **Chat** button and right **Terminal** button switch views of the same running Claude Code, Codex, [OpenCode](docs/agents.md#opencode-in-chat) or (on Linux) Antigravity process. The Bash and Zsh shortcuts isolate agent input from shell input at launch. Switching views creates no PTY. Without the shortcuts, Chat uses a verified local Claude transcript when available. Otherwise it shows the current TUI output and keeps the original input target.
 
@@ -176,7 +176,7 @@ The first row starts with Terminal, followed by Claude Code, Codex, Antigravity 
 
 [Sessions](docs/guide/workspace.md#sessions-and-notifications) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
 
-In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
+In **Settings → Agents**, [choose the agents of the + menu](docs/agents.md#choose-and-change-agents), change their name, program and arguments or add your own, such as Claude Code with `--model opus`. Paste optional SVG code to preview a logo. In the **ACP** tab, **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 
 When the CLI needs input, use [**Original prompt**](docs/agents.md#use-the-original-prompt-inside-chat) inside Claude Code or Codex Chat. Choose **Show composer** to return to your draft. Press **F6** for the full terminal at any time.
 

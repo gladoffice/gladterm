@@ -2,6 +2,6 @@
   <title>GladTerm</title>
   <path fill="#0EA5E9" d="M2.5 0H13.5Q16 0 16 2.5V13.5Q16 16 13.5 16H2.5Q0 16 0 13.5V2.5Q0 0 2.5 0Z
     M2.5 2Q2 2 2 2.5V13.5Q2 14 2.5 14H13.5Q14 14 14 13.5V2.5Q14 2 13.5 2Z"/>
-  <path d="M8 11Q10 13 12 11" fill="none" stroke="#FF5A5F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M7 11Q9.5 13 12 11" fill="none" stroke="#FF5A5F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M4 4L7 7L4 10" fill="none" stroke="#FF5A5F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

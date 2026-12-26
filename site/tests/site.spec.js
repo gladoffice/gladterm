@@ -258,7 +258,7 @@ test('try all eight features from the homepage and return to the Lua source', as
     'GladTerm’s blue robot beside the words “' + headline + '”',
   );
   const features = page.locator('.choices');
-  await features.getByText('AI agents').click();
+  await features.locator('[data-show=chat]').click();
   await expect(page.getByLabel('Chat message')).toBeInViewport();
   await features.getByText('Persistent sessions').click();
   await expect(page.locator('.command .bash-prompt')).toBeInViewport();

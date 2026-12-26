@@ -1,11 +1,10 @@
 {
-  "AI agents": ["Agents IA", "Agentes de IA", "AI智能体", "AIエージェント", "AI 에이전트"],
-  "Agent TUIs (CLIs) with a well-adapted Chat mode.": [
-    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
-    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
-    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
-    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
-    "Agent TUIs (CLIs) with a well-adapted Chat mode."
+  "Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session.": [
+    "Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session."
   ],
   "Persistent sessions": [
     "Sessions persistantes",
@@ -764,84 +763,6 @@
     "Terminal and Chat.",
     "Terminal and Chat.",
     "Terminal and Chat."
-  ],
-  "One session.": ["One session.", "One session.", "One session.", "One session.", "One session."],
-  "Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time.": [
-    "Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time.",
-    "Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time.",
-    "Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time.",
-    "Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time.",
-    "Show a running Claude Code, Codex, OpenCode or Antigravity terminal program as a conversation. Click Terminal or press F6 to go back at any time."
-  ],
-  "Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP.": [
-    "Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP.",
-    "Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP.",
-    "Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP.",
-    "Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP.",
-    "Antigravity needs Linux for this. Many other agents open their own conversation in Chat over ACP."
-  ],
-  "Read the Chat guide": [
-    "Read the Chat guide",
-    "Read the Chat guide",
-    "Read the Chat guide",
-    "Read the Chat guide",
-    "Read the Chat guide"
-  ],
-  "The same session": [
-    "The same session",
-    "The same session",
-    "The same session",
-    "The same session",
-    "The same session"
-  ],
-  "Both views show one running program. Switching starts and restarts nothing.": [
-    "Both views show one running program. Switching starts and restarts nothing.",
-    "Both views show one running program. Switching starts and restarts nothing.",
-    "Both views show one running program. Switching starts and restarts nothing.",
-    "Both views show one running program. Switching starts and restarts nothing.",
-    "Both views show one running program. Switching starts and restarts nothing."
-  ],
-  "Requests become forms": [
-    "Requests become forms",
-    "Requests become forms",
-    "Requests become forms",
-    "Requests become forms",
-    "Requests become forms"
-  ],
-  "Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal.": [
-    "Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal.",
-    "Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal.",
-    "Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal.",
-    "Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal.",
-    "Answer permission requests, questions and plans above your draft. If Chat cannot show one in full, answer it in Terminal."
-  ],
-  "Markdown you can use": [
-    "Markdown you can use",
-    "Markdown you can use",
-    "Markdown you can use",
-    "Markdown you can use",
-    "Markdown you can use"
-  ],
-  "Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor.": [
-    "Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor.",
-    "Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor.",
-    "Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor.",
-    "Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor.",
-    "Read tables and highlighted code. Copy a block, open a link in your browser or a file path in Editor."
-  ],
-  "Drafts, search and history": [
-    "Drafts, search and history",
-    "Drafts, search and history",
-    "Drafts, search and history",
-    "Drafts, search and history",
-    "Drafts, search and history"
-  ],
-  "Your draft stays when you switch. Search the conversation or bring back an earlier message.": [
-    "Your draft stays when you switch. Search the conversation or bring back an earlier message.",
-    "Your draft stays when you switch. Search the conversation or bring back an earlier message.",
-    "Your draft stays when you switch. Search the conversation or bring back an earlier message.",
-    "Your draft stays when you switch. Search the conversation or bring back an earlier message.",
-    "Your draft stays when you switch. Search the conversation or bring back an earlier message."
   ],
   "Allow or decline the edit, then switch to Terminal. Both views show the same session.": [
     "Allow or decline the edit, then switch to Terminal. Both views show the same session.",

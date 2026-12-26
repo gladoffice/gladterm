@@ -40,12 +40,12 @@ import {
   Check,
   ListTree,
   MessageSquareWarning,
+  MoveHorizontal,
 } from 'lucide';
 import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
 import Files from './DemoFiles.astro';
 import ChatMessage from './ChatMessage.astro';
-import ChatViews from './ChatViews.astro';
 import DemoSession from './DemoSession.astro';
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
@@ -149,12 +149,14 @@ const commits = [
   ['Store each location in City', '1e96ac4', '2026-12-18'],
   ['Create the project', '402bd7f', '2026-12-18'],
 ];
+// The names of the two views, with an arrow between them.
+const BOTH = 'TUI ↔ Chat';
 const demos = [
   {
     mode: 'chat',
     icon: MessageSquareText,
-    title: 'AI agents',
-    summary: 'Agent TUIs (CLIs) with a well-adapted Chat mode.',
+    title: BOTH,
+    summary: 'Agent TUIs (CLIs) with a well-adapted Chat mode. Switch any time in the same session.',
     hint: 'Allow or decline the edit, then switch to Terminal. Both views show the same session.',
     guide: 'agents/',
   },
@@ -682,12 +684,19 @@ const previews = [
       </button>
       <small>{t('This demo is simplified. The desktop app offers more features and controls.')}</small>
     </div>
-    <ChatViews locale={locale} />
     <div class="choices">
       {demos.map(({ mode, icon, title, summary }) => (
         <button data-show={mode} aria-pressed={String(mode === 'chat')}>
           <Icon icon={icon} size={24} />
-          <strong>{t(title)}</strong>
+          <strong>
+            {title === BOTH ? (
+              <>
+                TUI <Icon icon={MoveHorizontal} size={18} /> Chat
+              </>
+            ) : (
+              t(title)
+            )}
+          </strong>
           <span>{t(summary)}</span>
         </button>
       ))}
@@ -778,6 +787,11 @@ const previews = [
     font-size: clamp(20px, 1.58vw, 24px);
     font-weight: 600;
     letter-spacing: -0.03em;
+  }
+  .choices strong :global(svg) {
+    display: inline-block;
+    margin: 0 2px;
+    vertical-align: -2px;
   }
   .choices span {
     color: var(--muted);

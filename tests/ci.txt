@@ -135,6 +135,7 @@
 42 native-ui/tests/run.sh native-ui/tests/shared_editor.py
 85 native-ui/tests/run.sh native-ui/tests/file_browser.py
 32 native-ui/tests/run.sh native-ui/tests/file_views.py
+50 native-ui/tests/run.sh native-ui/tests/archives.py
 3 native-ui/tests/run.sh native-ui/tests/remote_files.py
 10 native-ui/tests/run.sh native-ui/tests/navigation_scope.py
 10 native-ui/tests/run.sh native-ui/tests/project_line.py

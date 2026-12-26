@@ -62,7 +62,7 @@ def choose(row, command, *, folder=False):
         ["path", "relative", "name", *(["tree"] if folder else [])],
         ["new", "mkdir"],
         ["cut", "copy", "paste"],
-        ["rename", "duplicate", "move"],
+        ["rename", "duplicate", "move", "compress"],
         ["trash"],
         ["properties"],
     ]
@@ -100,6 +100,7 @@ ROOT = [
     "rename",
     "duplicate",
     "move",
+    "compress",
     "trash",
     "properties",
 ]

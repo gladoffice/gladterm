@@ -79,17 +79,21 @@ class FilePreviews(ProjectDesktop):
             wait("correct invalid page and jump", lambda: dominant(0))
             click(380, 380)
 
-    @unittest.skipUnless(shutil.which("7z") or shutil.which("7zz"), "7-Zip")
     def test_zip_entry_is_copyable_without_extracting(self):
         with ZipFile(self.source.with_name("a.zip"), "w") as archive:
             archive.writestr("docs/项目.md", "hello")
         with self.project_window():
             open_row(58, 1)
-            wait("archive contents", lambda: text_at((701, 140, 931, 175)))
-            click(781, 153)
-            wait(
-                "file name and size", lambda: clipboard().strip() == "5 B  docs/项目.md"
-            )
+            wait("archive contents", lambda: text_at((701, 180, 931, 240)))
+
+            def copied():
+                # The buttons above take one or two lines.
+                for y in (194, 224):
+                    click(781, y)
+                sleep(0.2)
+                return clipboard().strip() == "5 B  docs/项目.md"
+
+            wait("file name and size", copied)
             self.assertFalse(Path("docs").exists())
             click(380, 380)
 

@@ -159,6 +159,7 @@ const demos = [
     summary: 'Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.',
     hint: 'Allow or decline the edit, then switch to Terminal. Both views show the same session.',
     guide: 'agents/',
+    link: 'Read the guide for Chat',
   },
   {
     mode: 'session',
@@ -167,14 +168,25 @@ const demos = [
     summary: 'Close the window. Keep the shell.',
     hint: 'Type ls, close the demo window, then reopen it. Your shell output stays put.',
     guide: 'guide/workspace/#reattach-and-restore',
+    link: 'Read the guide for persistent sessions',
   },
   {
     mode: 'split',
     icon: Columns2,
     title: 'Flexible layout',
     summary: 'Any terminal or tool can be a split pane, a tab or a window.',
-    hint: 'Open a folder, choose a file and try editing it. Your changes stay in this demo.',
+    hint: 'Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.',
     guide: 'guide/workspace/',
+    link: 'Read the guide for layouts',
+  },
+  {
+    mode: 'files',
+    icon: FolderCode,
+    title: 'Files and Editor',
+    summary: 'Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.',
+    hint: 'Open a folder, choose a file and try editing it. Your changes stay in this demo.',
+    guide: 'guide/workspace/#browse-local-folders',
+    link: 'Read the guide for Files and Editor',
   },
 ];
 const previews = [
@@ -668,11 +680,11 @@ const previews = [
   </div>
   <div class="explore" aria-label={t('Explore GladTerm')} role="group">
     <div class="caption">
-      {demos.map(({ mode, hint, guide }) => (
+      {demos.map(({ mode, hint, guide, link }) => (
         <div class="details" data-details={mode} hidden={mode !== 'chat'}>
           <p>{t(hint)}</p>
-          <a class="textlink" href={url('docs/' + guide)}>
-            {t('Read the guide')} <Icon icon={ArrowRight} size={17} />
+          <a class="btn" href={url('docs/' + guide)}>
+            {t(link)} <Icon icon={ArrowRight} size={17} />
           </a>
         </div>
       ))}
@@ -700,11 +712,6 @@ const previews = [
           <span>{t(summary)}</span>
         </button>
       ))}
-      <button id="explore-files" aria-controls="tour">
-        <Icon icon={FolderCode} size={24} />
-        <strong>{t('Files and Editor')}</strong>
-        <span>{t('Feature-rich file explorer and editor/viewer for text/code, image, video, PDF, etc.')}</span>
-      </button>
       {previews.map(({ icon, title, summary, href }) => (
         <a href={href}>
           <Icon icon={icon} size={24} />
@@ -726,8 +733,8 @@ const previews = [
   }
   .caption {
     display: grid;
-    grid-template-columns: 1fr auto;
-    column-gap: 24px;
+    grid-template-columns: 1fr auto auto;
+    column-gap: 12px;
     align-items: center;
     margin-bottom: 32px;
   }
@@ -740,13 +747,13 @@ const previews = [
     font-size: 14px;
   }
   #restore-layout {
-    grid-area: 1 / 2;
+    grid-area: 1 / 2 / span 2;
     display: flex;
     gap: 7px;
     align-items: center;
     justify-self: end;
-    min-height: 38px;
-    padding: 0 12px;
+    min-height: 44px;
+    padding: 0 14px;
     font-size: 14px;
     font-weight: 600;
     border: 1px solid var(--control);
@@ -757,11 +764,12 @@ const previews = [
     color: var(--blue);
     border-color: currentColor;
   }
-  .textlink {
-    grid-area: 2 / 2;
+  .caption .btn {
+    grid-area: 1 / 3 / span 2;
     justify-self: end;
-    margin: 0;
-    font-size: 14px;
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 17px;
   }
   .choices {
     display: grid;
@@ -816,13 +824,16 @@ const previews = [
     .caption small {
       grid-column: 1 / -1;
     }
-    #restore-layout {
-      grid-area: 3 / 1;
+    .caption .btn {
+      grid-area: 3 / 1 / auto / -1;
+      width: 100%;
     }
-    .textlink {
-      grid-area: 3 / 2;
-      text-align: right;
-      gap: 4px;
+    #restore-layout {
+      grid-area: 4 / 1;
+    }
+    /* Panes are tabs here, without a divider or a grip. */
+    [data-details='split'] p {
+      display: none;
     }
     .explore {
       margin-bottom: 40px;

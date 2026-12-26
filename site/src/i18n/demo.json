@@ -1,4 +1,32 @@
 {
+  "Read the guide for Chat": [
+    "Read the guide for Chat",
+    "Read the guide for Chat",
+    "Read the guide for Chat",
+    "Read the guide for Chat",
+    "Read the guide for Chat"
+  ],
+  "Read the guide for persistent sessions": [
+    "Read the guide for persistent sessions",
+    "Read the guide for persistent sessions",
+    "Read the guide for persistent sessions",
+    "Read the guide for persistent sessions",
+    "Read the guide for persistent sessions"
+  ],
+  "Read the guide for layouts": [
+    "Read the guide for layouts",
+    "Read the guide for layouts",
+    "Read the guide for layouts",
+    "Read the guide for layouts",
+    "Read the guide for layouts"
+  ],
+  "Read the guide for Files and Editor": [
+    "Read the guide for Files and Editor",
+    "Read the guide for Files and Editor",
+    "Read the guide for Files and Editor",
+    "Read the guide for Files and Editor",
+    "Read the guide for Files and Editor"
+  ],
   "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.": [
     "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.",
     "Switch between agent TUIs (CLIs) and a well-adapted Chat mode. See their status and get notified.",
@@ -68,6 +96,13 @@
     "Any terminal or tool can be a split pane, a tab or a window.",
     "Any terminal or tool can be a split pane, a tab or a window.",
     "Any terminal or tool can be a split pane, a tab or a window."
+  ],
+  "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.": [
+    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
+    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
+    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
+    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side.",
+    "Drag a divider to resize a pane. Drag the grip beside PTY 1 to move the session to the other side."
   ],
   "Open a folder, choose a file and try editing it. Your changes stay in this demo.": [
     "Ouvrez un dossier, choisissez un fichier et essayez de le modifier. Vos modifications restent dans cette démo.",
@@ -435,7 +470,6 @@
     "GladTermを詳しく見る",
     "GladTerm 둘러보기"
   ],
-  "Read the guide": ["Lire le guide", "Leer la guía", "阅读指南", "ガイドを読む", "가이드 읽기"],
   "Restore the original layout and keep your edits and conversations": [
     "Rétablir la disposition d’origine en conservant vos modifications et conversations",
     "Restaurar la disposición original y conservar tus cambios y conversaciones",

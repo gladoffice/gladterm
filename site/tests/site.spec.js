@@ -269,6 +269,7 @@ test('try all eight features from the homepage and return to the Lua source', as
   await features.getByText('Files and Editor').click();
   await expect(page.getByLabel('Demo editor')).toBeInViewport();
   await expect(page.locator('.files .explorer')).toBeInViewport();
+  await expect(features.locator('[aria-pressed=true]')).toContainText('Files and Editor');
   await features.getByText('GPU acceleration').click();
   await expect(page.locator('#performance')).toBeInViewport();
   await features.getByText('Typography').click();

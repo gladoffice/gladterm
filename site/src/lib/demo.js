@@ -357,7 +357,9 @@ function mode(view) {
   for (const b of all('button[data-mode]')) press(b, b.dataset.mode === view);
   showPane('running');
   showLatest();
-  const choice = view === 'chat' ? 'chat' : state.session === 'bash' ? 'session' : 'split';
+  highlight(view === 'chat' ? 'chat' : state.session === 'bash' ? 'session' : 'split');
+}
+function highlight(choice) {
   for (const b of all('[data-show]')) press(b, b.dataset.show === choice);
   for (const d of all('[data-details]')) d.hidden = d.dataset.details !== choice;
 }
@@ -410,9 +412,12 @@ function showDemo(key) {
   if ($('.window').hidden) $('.restore button').click();
   if (screen.classList.contains('minimized')) $('#demo-min').click();
   session(key === 'session' ? 'bash' : 'agent');
-  if (key === 'split') split();
-  mode(key === 'chat' ? 'chat' : 'terminal');
-  if (narrow.matches && key === 'split') showPane('files');
+  const panes = key === 'split' || key === 'files';
+  if (panes) split();
+  mode(key === 'chat' || key === 'files' ? 'chat' : 'terminal');
+  if (key === 'files') editor.openAt('src/city.rs', 1);
+  if (narrow.matches && panes) showPane('files');
+  highlight(key);
   screen.scrollIntoView({ block: 'nearest' });
 }
 for (const b of all('[data-show]')) b.onclick = () => showDemo(b.dataset.show);
@@ -432,11 +437,6 @@ function restoreLayout() {
   showPane('running');
 }
 click('restore-layout', restoreLayout);
-click('explore-files', () => {
-  restoreLayout();
-  if (narrow.matches) showPane('files');
-  screen.scrollIntoView({ block: 'nearest' });
-});
 function append(parent, text, className = '') {
   const block = document.createElement('div');
   block.className = className;

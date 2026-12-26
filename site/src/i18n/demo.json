@@ -1,4 +1,46 @@
 {
+  "Close tab?": [
+    "Fermer l’onglet ?",
+    "¿Cerrar la pestaña?",
+    "关闭标签页？",
+    "タブを閉じますか？",
+    "탭을 닫을까요?"
+  ],
+  "Ending a session deletes its terminal history for everyone.": [
+    "Terminer une session supprime son historique du terminal pour tout le monde.",
+    "Finalizar una sesión borra para todos su historial de la terminal.",
+    "结束会话会删除其终端历史记录，所有用户都将无法再查看这些记录。",
+    "セッションを終了すると、その端末の履歴が削除されて誰も見られなくなります。",
+    "세션을 종료하면 모든 사용자의 해당 세션 터미널 기록이 삭제됩니다."
+  ],
+  "Remember my choice": [
+    "Mémoriser mon choix",
+    "Recordar mi elección",
+    "记住我的选择",
+    "選択を記憶する",
+    "선택 기억하기"
+  ],
+  "End session": [
+    "Terminer la session",
+    "Finalizar sesión",
+    "结束会话",
+    "セッションを終了",
+    "세션 종료"
+  ],
+  "Keep running": [
+    "Laisser tourner",
+    "Mantener en ejecución",
+    "保持运行",
+    "実行を続ける",
+    "계속 실행"
+  ],
+  "Session {number} will continue running in the background. You can reconnect to it from the Sessions pane.": [
+    "La session {number} restera active en arrière-plan. Vous pourrez vous y reconnecter depuis le volet Sessions.",
+    "La sesión {number} seguirá en ejecución en segundo plano. Podrás volver a conectarte a ella desde el panel Sesiones.",
+    "会话{number}将在后台继续运行。你可以从会话窗格重新连接到该会话。",
+    "セッション{number}はバックグラウンドで動き続けます。「セッション」ペインから再接続できます。",
+    "세션 {number}의 실행이 백그라운드에서 계속됩니다. ‘세션’ 창 영역에서 다시 연결할 수 있습니다."
+  ],
   "1 item": [
     "1 élément",
     "1 elemento",
@@ -831,8 +873,20 @@
     "Tool permission requested",
     "Tool permission requested"
   ],
-  "Cancel": ["Cancel", "Cancel", "Cancel", "Cancel", "Cancel"],
-  "Confirm": ["Confirm", "Confirm", "Confirm", "Confirm", "Confirm"],
+  "Cancel": [
+    "Annuler",
+    "Cancelar",
+    "取消",
+    "キャンセル",
+    "취소"
+  ],
+  "Confirm": [
+    "Confirmer",
+    "Confirmar",
+    "确认",
+    "確定",
+    "확인"
+  ],
   "Terminal and Chat.": [
     "Terminal and Chat.",
     "Terminal and Chat.",

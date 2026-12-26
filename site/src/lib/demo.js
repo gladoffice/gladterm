@@ -388,12 +388,19 @@ function mode(view) {
   highlight(view === 'chat' ? 'chat' : state.session === 'bash' ? 'session' : 'split');
 }
 function highlight(choice) {
+  state.demo = choice;
   for (const b of all('[data-show]')) press(b, b.dataset.show === choice);
   for (const d of all('[data-details]')) d.hidden = d.dataset.details !== choice;
 }
 const drafts = { agent: '', bash: '' };
 let agentView = 'chat';
 function session(next) {
+  closing.hidden = true;
+  if (!running(next)) {
+    $('.sessions [data-session=' + next + ']').hidden = false;
+    // Claude Code resumes its conversation. A new shell starts empty.
+    if (next === 'bash') bash.replaceChildren();
+  }
   if (state.session === 'agent') agentView = state.view;
   drafts[state.session] = input.value;
   input.value = drafts[next];
@@ -429,16 +436,73 @@ $('.terminal').addEventListener('click', () => {
 });
 for (const b of all('[data-detach]'))
   b.onclick = () => {
-    const other = b.dataset.detach === 'agent' ? 'bash' : 'agent';
-    if ($('.' + other + '-tab').hidden) closeWindow();
-    else {
-      b.parentElement.hidden = true;
-      session(other);
-    }
+    if (remembered) closeTab(b.dataset.detach, remembered);
+    else askToClose(b.dataset.detach);
   };
+// The question of the app before it closes the tab of a running session.
+const closing = $('.closing');
+let remembered;
+const running = (name) => !$('.sessions [data-session=' + name + ']').hidden;
+function askToClose(name) {
+  session(name);
+  picker.hidden = true;
+  const number = '(PTY) ' + (name === 'agent' ? 1 : 2);
+  closing.dataset.closes = name;
+  closing.querySelector('b').textContent =
+    messages.session + ' ' + number + ' · ' + (name === 'agent' ? 'Claude Code' : 'bash');
+  $('#closing-text').textContent = messages.staysRunning.replace('{number}', number);
+  closing.querySelector('input').checked = false;
+  closing.hidden = false;
+  focus($('[data-close=keep]'));
+}
+function closeTab(name, choice) {
+  const chosen = state.demo;
+  const other = name === 'agent' ? 'bash' : 'agent';
+  const last = $('.' + other + '-tab').hidden;
+  if (choice === 'end') $('.sessions [data-session=' + name + ']').hidden = true;
+  else if (last) return closeWindow();
+  $('.' + name + '-tab').hidden = true;
+  session(other);
+  // The list shows whether the session is still there.
+  sidebar('sessions');
+  if (chosen === 'session') highlight(chosen);
+}
+for (const b of all('[data-close]'))
+  b.onclick = () => {
+    closing.hidden = true;
+    const choice = b.dataset.close;
+    if (choice === 'cancel') return focus(state.session === 'bash' ? input : $('#demo-new'));
+    if (closing.querySelector('input').checked) remembered = choice;
+    closeTab(closing.dataset.closes, choice);
+  };
+click('closing-sessions', () => {
+  closing.hidden = true;
+  sidebar('sessions');
+});
+// The card about sessions changes the tabs and the list. Another card undoes that.
+let before;
+function restoreTabs() {
+  if (!before) return;
+  closing.hidden = true;
+  remembered = undefined;
+  layouts = before.layouts;
+  $('.bash-tab').hidden = before.hidden;
+  $('.agent-tab').hidden = false;
+  for (const row of all('.sessions [data-session]')) row.hidden = false;
+  sidebar(before.side);
+  $('.files').hidden = !layouts.agent.files;
+  before = undefined;
+}
 function showDemo(key) {
   if ($('.window').hidden) $('.restore button').click();
   if (screen.classList.contains('minimized')) $('#demo-min').click();
+  if (key === 'session') {
+    before ??= {
+      hidden: $('.bash-tab').hidden,
+      side: Object.keys(sides).find((name) => !sides[name].hidden),
+      layouts: structuredClone(layouts),
+    };
+  } else restoreTabs();
   session(key === 'session' ? 'bash' : 'agent');
   const tools = key === 'split' || key === 'files';
   if (tools) split();
@@ -449,6 +513,7 @@ function showDemo(key) {
   filesOnly(key === 'files');
   if (narrow.matches && tools) showPane('files');
   highlight(key);
+  if (key === 'session') askToClose('bash');
   screen.scrollIntoView({ block: 'nearest' });
 }
 for (const b of all('[data-show]')) b.onclick = () => showDemo(b.dataset.show);
@@ -767,6 +832,7 @@ document.addEventListener('keydown', (e) => {
   if (e.isComposing) return;
   if (e.key === 'Escape') {
     if (!picker.hidden) dismiss();
+    else if (!closing.hidden) $('[data-close=cancel]').click();
     else if (screen.classList.contains('maximized')) maximize();
   }
   if (screen.contains(e.target) && state.session === 'agent' && e.key === 'F6') {

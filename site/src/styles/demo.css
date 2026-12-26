@@ -1473,6 +1473,78 @@
   .compose-tools small {
     margin-left: 0.5em;
   }
+  .closing {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    display: grid;
+    gap: 0.35em;
+    width: min(92%, 33em);
+    padding: 1em;
+    background: var(--status);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    box-shadow: 0 10px 38px #0007;
+    line-height: 1.5;
+    &[hidden] {
+      display: none;
+    }
+    > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: end;
+      gap: 0.5em;
+    }
+    strong {
+      margin-right: auto;
+    }
+    b {
+      margin-top: 0.4em;
+      color: var(--accent);
+      font-weight: 400;
+    }
+    p {
+      margin: 0;
+    }
+    small {
+      color: var(--muted);
+      font-size: 1em;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+      margin: 0.6em 0;
+      cursor: pointer;
+    }
+    input {
+      width: 1.1em;
+      height: 1.1em;
+      accent-color: var(--accent);
+    }
+    #closing-sessions,
+    > div:last-child button {
+      padding: 0.35em 0.85em;
+      background: var(--control);
+    }
+    > div:first-child {
+      flex-wrap: nowrap;
+    }
+    > div:last-child [data-close='end'] {
+      background: light-dark(#f6d5da, #46272f);
+      color: light-dark(#a01d33, #ffb0b8);
+    }
+    > div:last-child [data-close='keep'] {
+      background: var(--accent);
+      color: var(--paper);
+    }
+    > div button:hover {
+      filter: brightness(1.08);
+    }
+  }
   .picker {
     position: absolute;
     top: 3.55em;

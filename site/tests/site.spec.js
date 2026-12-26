@@ -348,6 +348,52 @@ test('show only Files and Editor with every view of the files', async ({ page })
   await expect(session).toBeVisible();
 });
 
+test('close the tab of a session that keeps running or ends', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.locator('#tour');
+  const card = (name) => demo.getByRole('button', { name });
+  const question = demo.getByRole('dialog', { name: 'Close tab?' });
+  const tab = demo.locator('.bash-tab');
+  const row = demo.locator('.sessions [data-session=bash]');
+  await card(/Persistent sessions/).click();
+  await expect(tab).toBeVisible();
+  await expect(question).toContainText('Session (PTY) 2 will continue running');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toBeHidden();
+  await demo.getByLabel('Demo command').fill('pwd');
+  await demo.getByLabel('Demo command').press('Enter');
+  await expect(demo.locator('.bash-log')).toContainText('/home/tom');
+
+  // The session outlives its tab, with its output.
+  await demo.getByLabel('Detach Bash').click();
+  await question.getByRole('button', { name: 'Keep running' }).click();
+  await expect(tab).toBeHidden();
+  await expect(demo.locator('[data-show=session]')).toHaveAttribute('aria-pressed', 'true');
+  await row.click();
+  await expect(tab).toBeVisible();
+  await expect(demo.locator('.bash-log')).toContainText('/home/tom');
+
+  // An ended session leaves the list. A new shell starts empty.
+  await demo.getByLabel('Detach Bash').click();
+  await question.getByRole('button', { name: 'End session' }).click();
+  await expect(tab).toBeHidden();
+  await expect(row).toBeHidden();
+  await demo.locator('#demo-new').click();
+  await expect(demo.locator('.bash-log')).toBeEmpty();
+
+  // Another card takes back what this one changed.
+  await card(/Persistent sessions/).click();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await card(/Persistent sessions/).click();
+  await question.getByRole('button', { name: 'End session' }).click();
+  await card(/TUI/).click();
+  await expect(tab).toBeHidden();
+  await expect(demo.locator('.tree')).toBeVisible();
+  await demo.locator('[data-side=sessions]').click();
+  await expect(row).toBeVisible();
+});
+
 test('restore the original demo layout without losing edits or session drafts', async ({
   page,
 }) => {

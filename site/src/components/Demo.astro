@@ -89,6 +89,9 @@ const messages = {
   tryQuestion: t('Try a question'),
   restoreDown: t('Restore down'),
   maximizeWindow: t('Maximize demo window'),
+  staysRunning: t(
+    'Session {number} will continue running in the background. You can reconnect to it from the Sessions pane.',
+  ),
   sessionRunning: t('Session {number} is still running.'),
   restoreWindow: t('Restore demo window'),
   minimizeWindow: t('Minimize demo window'),
@@ -639,6 +642,25 @@ const previews = [
       </div>
       <div class="menu popup" role="menu" hidden></div>
       <template id="menu-check"><Icon icon={Check} size={14} /></template>
+      <div class="closing" role="dialog" aria-label={t('Close tab?')} hidden>
+        <div>
+          <strong>{t('Close tab?')}</strong>
+          <button id="closing-sessions">
+            <Icon icon={ListCollapse} size={16} />
+            {t('Show sessions')}
+          </button>
+          <Button label={t('Dismiss')} icon={X} data-close="cancel" />
+        </div>
+        <b></b>
+        <p id="closing-text"></p>
+        <small>{t('Ending a session deletes its terminal history for everyone.')}</small>
+        <label><input type="checkbox" />{t('Remember my choice')}</label>
+        <div>
+          <button data-close="cancel">{t('Cancel')}</button>
+          <button data-close="end">{t('End session')}</button>
+          <button data-close="keep">{t('Keep running')}</button>
+        </div>
+      </div>
       <div class="picker" hidden>
         <div>
           <input aria-label={t('Demo action')} autocomplete="off" spellcheck="false" />

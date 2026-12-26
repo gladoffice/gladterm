@@ -1,6 +1,6 @@
 # Interface languages
 
-Open **Settings** with **Ctrl+,**. Select **Language** (**Ctrl+2**) and choose one of 42 interface languages. Open the Language dropdown and search by native name, English name or ISO code. Try `Français`, `French`, `fr` or `fra`. Use the arrow keys and **Enter** to choose, or **Esc** to dismiss the list. After you pick a language, the closed field keeps the same name as the list item, including the English name when it differs. Save with **Ctrl+S**. Cancel leaves the language unchanged. All windows use the saved choice. The [Settings guide](theme.md) covers the other display options.
+Open **Settings** with **Ctrl+,**. Select **Language** (**Ctrl+5**) and choose one of 42 interface languages. Open the Language dropdown and search by native name, English name or ISO code. Try `Français`, `French`, `fr` or `fra`. Use the arrow keys and **Enter** to choose, or **Esc** to dismiss the list. After you pick a language, the closed field keeps the same name as the list item, including the English name when it differs. Save with **Ctrl+S**. Cancel leaves the language unchanged. All windows use the saved choice. The [Settings guide](theme.md) covers the other display options.
 
 Selecting Arabic, Hebrew or Persian shows a notice before saving. Right-to-left layout is still limited, and text or controls can appear out of order.
 

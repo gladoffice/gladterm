@@ -48,7 +48,7 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 
 **Ask** shows a question in the window with the agent, the terminal and the command. A long command scrolls. GladTerm refuses a command with more than 20,000 characters without a question, because nobody could review it. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. The answers for the session and for always cover every command of that level from this agent. Manage offers only once and deny. In a window that is too small for the command, only **Deny** works. The lasting answers also need room for the note about them. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected. Choose with **←**, **→** or **Tab** and press **Enter**. From **Deny**, each of them goes to **Allow once** first. **Page Up** and **Page Down** scroll a long command. **Esc**, **Ctrl+Alt+G** or any other key returns to where you were without an answer. A key that is held down never answers, and for a moment after the switch **Enter** can only deny. After a minute without an answer, the command fails. Questions appear one at a time, and a window refuses more than 16 at once. Without an open window it fails at once. Both give exit code 5.
 
-Change the rules or remove an **Always allow** in [Settings → Agent permissions](guide/configuration.md#agent-permissions). For the answers that last for a session, use the command line:
+Change the rules or remove an **Always allow** in [Settings → CLI permissions](guide/configuration.md#cli-permissions). For the answers that last for a session, use the command line:
 
 ```sh
 gladterm permission list
@@ -246,7 +246,7 @@ gladterm notification open --focus   # The Notifications window
 | `normal` | while the window is in the background | 10 seconds |
 | `critical` | always | until you close it |
 
-The user can turn off the notifications on the desktop and in the window under **Settings → Notifications**. The list still gets everything. The sound chosen there plays for `normal` and `critical`.
+The user can turn off the notifications on the desktop and in the window under **Settings → Tools & Notifications**. The list still gets everything. The sound chosen there plays for `normal` and `critical`.
 
 A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. In the Notifications window it stays unread until you click it there or mark it read, because the terminal may not show what it says. Opening that window alone does not mark it read. Without numbers, `gladterm notification clear` removes all entries, also unread ones. If the window already shows something else, such as the result of a screenshot, the notification goes only to the list.
 

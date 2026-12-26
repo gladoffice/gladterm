@@ -64,7 +64,7 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键（[一个操作可设多个按键](docs/guide/configuration.md#keyboard-shortcuts)）或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、智能体、主机、插件、键盘快捷键、终端、通知、搜索、工具、智能体权限和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、字体与布局、终端、智能体、语言、主机、插件、键盘快捷键、搜索、工具与通知、CLI权限以及关于与更新。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Shift+N | 打开新窗口，并在上次使用的终端所在的文件夹中启动Shell。在文件面板中则新建文件夹。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
@@ -106,11 +106,11 @@ cargo build --release --locked
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
 | 编辑图片 | 在编辑器中打开PNG、JPEG、WebP或BMP图片，点击下方的铅笔图标即可[裁剪、旋转、缩放或标注](docs/guide/workspace.md#edit-a-picture)。 |
 
-在**设置→语言**（**Ctrl+2**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
+在**设置→语言**（**Ctrl+5**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
 在**设置→字体与布局**中，可分别为终端、编辑器、全局界面、工具窗格、对话、输入框、状态栏和对话状态行选择主字体和最多两个后备字体，并独立设置**字号（px）**和**连字**。编辑器的设置同时适用于文本和十六进制视图。预览中可对比多种文字和`4!=9`等运算符的显示效果。终端和编辑器的字号范围为10–32像素，其余六类为10–24像素。**重置**只影响当前分类。
 
-点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言、字体与布局、终端、工具、智能体权限和关于共用`settings.json`。快捷键和主机分别使用`keys.json`和`hosts.json`。智能体使用`tui.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
+点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、字体与布局、终端、语言、工具与通知、CLI权限以及关于与更新共用`settings.json`。快捷键和主机分别使用`keys.json`和`hosts.json`。智能体使用`tui.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
 
 点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、修改过和自定义的智能体、已安装的插件和会话都会保留。
 
@@ -263,7 +263,7 @@ print("Starting " .. argv[1])
 
 ### 更新与卸载
 
-GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧显示图标。点击图标可查看发布说明和适合你安装方式的更新步骤。GladTerm不会自行下载或安装更新，请求也不包含你的信息和当前版本。可在[设置→关于](docs/guide/README.md#update-notices)中关闭检查。
+GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧显示图标。点击图标可查看发布说明和适合你安装方式的更新步骤。GladTerm不会自行下载或安装更新，请求也不包含你的信息和当前版本。可在[设置→关于与更新](docs/guide/README.md#update-notices)中关闭检查。
 
 在Windows上，[运行新的安装程序](docs/windows.md#update)即可更新。以下步骤适用于Linux。
 

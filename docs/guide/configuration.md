@@ -6,7 +6,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 | Settings page | Local storage |
 | --- | --- |
-| Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions, About | `settings.json` |
+| Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions, About & updates | `settings.json` |
 | Custom color palettes | `themes/*.gladtheme.json`, `themes/custom-*.json` |
 | Imported file icon themes | `icons/*.gladicons` |
 | Keyboard shortcuts | `keys.json` |
@@ -21,7 +21,7 @@ The last window layout lives separately in `~/.local/state/gladterm/last-window.
 
 ### Changes from other programs
 
-When an editor, an agent or a script changes `settings.json`, `keys.json`, `tui.json`, `acp.json` or a color theme that you use, all open windows apply it at once. GladTerm reads `hosts.json` whenever it needs the hosts. The options under [Startup](#startup) still count from the next start. The service reads the [rules for agents](#agent-permissions) from the file for each command.
+When an editor, an agent or a script changes `settings.json`, `keys.json`, `tui.json`, `acp.json` or a color theme that you use, all open windows apply it at once. GladTerm reads `hosts.json` whenever it needs the hosts. The options under [Startup](#startup) still count from the next start. The service reads the [rules for agents](#cli-permissions) from the file for each command.
 
 If the file has an error, the windows keep the values in use and one of them shows the file and the place of the error. A theme that is missing or broken keeps the current colors. GladTerm does not save over a `settings.json` or `keys.json` that it cannot read. Only **Reset all** and **Reset all keys** replace it. If a newer version of GladTerm wrote `settings.json`, an older one still opens, from 1.0.0-alpha.1 on. It uses the defaults for entries that it does not know, names them when it starts and keeps them in the file when it saves. If it cannot read the file at all when it starts, it opens with the defaults and says why. Until you correct the file, it neither checks for updates nor resumes agents. Deleting a file changes nothing until the next start.
 
@@ -34,7 +34,7 @@ An open Settings window takes over the change and keeps your other unsaved edits
 Ask Claude Code or Codex in a GladTerm terminal, for example "make the terminal font larger" or "write me a startup script". [Teach the agent](../cli.md#teach-an-agent) the commands once, or tell it to run `gladterm guide`.
 
 - `gladterm guide TOPIC` prints the guide of the installed version, without a window or network. The topics include `settings`, `shortcuts`, `themes`, `lua` and `plugins`.
-- `gladterm settings set font_size=16` checks the value and saves it. GladTerm [asks you first](#agent-permissions). An agent that edits the files with its own tools follows its own permissions instead.
+- `gladterm settings set font_size=16` checks the value and saves it. GladTerm [asks you first](#cli-permissions). An agent that edits the files with its own tools follows its own permissions instead.
 - `gladterm settings export FILE` saves the current settings. Go back with `gladterm settings import FILE` or `gladterm settings reset font_size`.
 - `gladterm settings schema` and `gladterm shortcut schema` print a JSON Schema for `settings.json` and `keys.json`. If your editor needs a `"$schema"` entry in these files, GladTerm keeps it.
 
@@ -42,7 +42,7 @@ When GladTerm creates the settings folder, it adds a short `AGENTS.md` and `CLAU
 
 ## Startup
 
-Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save your changes with **Ctrl+S**.
+Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+3**). Save your changes with **Ctrl+S**.
 
 | Option | Default | Key in `settings.json` |
 | --- | --- | --- |
@@ -90,9 +90,9 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 
 [Desktop notifications and sound](workspace.md#desktop-notifications-and-sound) describes them. `python3 scripts/notification_sounds.py` makes the built-in sounds.
 
-## Agent permissions
+## CLI permissions
 
-**Settings → Agent permissions** decides what recognized agents may do with the [command line](../cli.md#permissions-of-agents). Your own commands are not affected, except that nobody can type into a terminal whose agent waits for an approval.
+**Settings → CLI permissions** decides what recognized agents may do with the [command line](../cli.md#permissions-of-agents). Your own commands are not affected, except that nobody can type into a terminal whose agent waits for an approval.
 
 | Setting | JSON key | Values |
 | --- | --- | --- |
@@ -120,25 +120,24 @@ Open **Settings → Agents** to choose which agents the **+** menu shows and how
 
 ## Language
 
-In Settings, press **Ctrl+2** to open **Language**. Choose an [interface language](../languages.md) and use **CJK form** to preview or override the default regional glyphs. Turn on **Use Chinese quotes and ellipses** for Chinese punctuation spacing in input fields in any region. Save with **Ctrl+S**. The language changes in the current window without restarting the shell.
+In Settings, press **Ctrl+5** to open **Language**. Choose an [interface language](../languages.md) and use **CJK form** to preview or override the default regional glyphs. Turn on **Use Chinese quotes and ellipses** for Chinese punctuation spacing in input fields in any region. Save with **Ctrl+S**. The language changes in the current window without restarting the shell.
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, Agents, Hosts, Plugins, Keyboard shortcuts, Terminal and Notifications. **Ctrl+0** opens Search. Tools, Agent permissions and About have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. In Agents, **Alt+1** and **Alt+2** open the TUI and ACP tabs. The list there is one stop, in which **↑/↓** choose an agent and **Enter** opens it. The next stop is the switch of that agent. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Fonts & layout, Terminal, Agents, Language, Hosts, Plugins, Keyboard shortcuts and Search. **Ctrl+0** opens Tools & Notifications. CLI permissions and About & updates have no number. Switching pages preserves edits. On every page except Keyboard shortcuts, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. In Agents, **Alt+1** and **Alt+2** open the TUI and ACP tabs. The list there is one stop, in which **↑/↓** choose an agent and **Enter** opens it. The next stop is the switch of that agent. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. The editor follows the terminal by default. **Always use scheme background** gives both panes the window background and preserves the theme text colors. Turn it off to see each theme’s own background. [Compare the pairs offline](../color-study.html). **Edit colors** (Alt+8) [imports and exports](../theme.md#save-and-exchange-colors) themes from VS Code, Zed, iTerm2, Ghostty and other apps. **File icon theme** changes the icons in Files and Editor and [imports VS Code icon extensions](../theme.md#file-icon-themes). Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
-- **Notifications** (Ctrl+9) has [pop-ups, a sound and the count on the app icon](workspace.md#desktop-notifications-and-sound).
-- **Search** (Ctrl+0) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. **Reset** (Alt+R) forgets the [last inputs and filters](terminal.md#what-search-remembers) of the search window. Changes take effect immediately.
-- **Tools** sets the folder for [screenshots](terminal.md#save-a-screenshot).
-- **About** shows your installed version and links to the homepage, documentation and GitHub repository. Select the version number to open the releases page in your browser. **Check for updates** controls the [daily check for a newer release](README.md#update-notices), and **Check now** asks right away. The JSON key is `check_updates` (a boolean, on by default). **Restart window** and **Restart service** [start the installed version](README.md#restart-after-an-update). A note tells you when the running service is not the installed one.
-- In **Terminal** (Ctrl+8), adjust **Wheel lines** and optionally enable **Right-click to copy or paste**. **Shift+right-click** opens the menu.
+- **Search** (Ctrl+9) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. **Reset** (Alt+R) forgets the [last inputs and filters](terminal.md#what-search-remembers) of the search window. Changes take effect immediately.
+- **Tools & Notifications** (Ctrl+0) has [pop-ups, a sound and the count on the app icon](workspace.md#desktop-notifications-and-sound). Below them it sets the folder for [screenshots](terminal.md#save-a-screenshot).
+- **About & updates** shows your installed version and links to the homepage, documentation and GitHub repository. Select the version number to open the releases page in your browser. **Check for updates** controls the [daily check for a newer release](README.md#update-notices), and **Check now** asks right away. The JSON key is `check_updates` (a boolean, on by default). **Restart window** and **Restart service** [start the installed version](README.md#restart-after-an-update). A note tells you when the running service is not the installed one.
+- In **Terminal** (Ctrl+3), adjust **Wheel lines** and optionally enable **Right-click to copy or paste**. **Shift+right-click** opens the menu.
 - Choose **Cursor shape** in Terminal. **Solid block** uses the terminal background for the character under the cursor. **Hollow block** and **Vertical bar** leave the character unchanged. Programs can override the shape or hide the cursor. **Always blink** is off by default and only affects the focused terminal. The JSON keys are `cursor_shape` (`solid_block`, `hollow_block` or `vertical_bar`) and `always_blink` (a boolean).
-- **Minimum contrast** in Terminal makes [text that is hard to read](../theme.md#minimum-contrast) lighter or darker. The JSON key is `minimum_contrast` (`"off"`, `"3"`, `"4.5"` or `"7"`, by default `"4.5"`).
 - **Terminal engine** in Terminal chooses what interprets the output of programs, libghostty or Alacritty. New sessions use it, and running sessions keep theirs. Try the other one if a program looks wrong, and compare the [differences](../vt.md#protocol-and-platform-limits). `gladterm terminal get` shows the engine of a session. The setting also counts for sessions that `gladterm open`, `gladterm run` and `gladterm terminal new` start, and for those that return after a restart of the service. The JSON key is `terminal_engine` (`"libghostty"`, the default, or `"alacritty"`).
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
+- **Terminal min contrast**, also in Appearance, makes [terminal text that is hard to read](../theme.md#terminal-min-contrast) lighter or darker. The JSON key is `minimum_contrast` (`"off"`, `"3"`, `"4.5"` or `"7"`, by default `"4.5"`).
 - In Fonts & layout, select a role, open the font list and type to search bundled and installed families. Use a fixed-width family for **Terminal**. Add optional second and third families in fallback order. Adjust **Font size (px)** and **Ligatures** separately for Terminal, Editor, Global UI, Tool panes, Chat, Input, Status bar and Chat statusline. The Editor font and size apply to text files and to the offsets, bytes and characters in hex views. Use **Alt+2** for Editor, **Alt+3** for Global UI, **Alt+4** for Tool panes, **Alt+7** for Status bar and **Alt+8** for Chat statusline on the Fonts page. The **Wrap lines in text editor** switch controls soft wrapping in text files and the Settings JSON editor. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
 
-**Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions and About to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
+**Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies the shared preferences from Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions and About & updates to all windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -146,7 +145,7 @@ Press **Ctrl+F** and type in the sidebar to filter all pages by label, descripti
 
 ### Edit settings.json
 
-In Appearance, Language, Fonts & layout, Terminal, Notifications, Tools, Agent permissions or About, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
+In Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions or About & updates, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
 For larger draft text and full-width Chat, set these fields in `settings.json`.
 

@@ -1,6 +1,6 @@
 # GladTerm appearance and terminal settings
 
-Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Language** and **Ctrl+3** opens **Fonts & layout**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
+Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Fonts & layout** and **Ctrl+5** opens **Language**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
 Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+9** and **Ctrl+0** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
 
@@ -82,7 +82,7 @@ Open **Import / export** to use a theme from another app or share one:
 
 ## Terminal
 
-Open **Terminal** with **Ctrl+8**. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3). **Right-click to copy or paste** is off by default. Enable it to copy and clear the selection with one right-click, then paste with another. **Shift+right-click** always opens the menu. Applications using mouse reporting receive ordinary right-clicks first.
+Open **Terminal** with **Ctrl+3**. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3). **Right-click to copy or paste** is off by default. Enable it to copy and clear the selection with one right-click, then paste with another. **Shift+right-click** always opens the menu. Applications using mouse reporting receive ordinary right-clicks first.
 
 ## Language
 
@@ -144,7 +144,7 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 ## Edit the file by hand
 
-Click the code button in Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions or About to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
+Click the code button in Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions or About & updates to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
 To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open windows [apply the file](guide/configuration.md#changes-from-other-programs) at once. Saving from Settings writes every field. If the file changed or could not be read since Settings opened, Save leaves it alone and keeps your edits in the form. Copy what you need from the JSON view, then reopen Settings.
 
@@ -265,9 +265,9 @@ GladTerm sends this report only to the program that set the mode, while it is in
 
 This needs a current window and a current service. An older service keeps answering with its dark colors, and so does the experimental Ghostty backend.
 
-### Minimum contrast
+### Terminal min contrast
 
-Some programs write light gray text even on a light background. **Settings → Terminal → Minimum contrast** makes such text darker, or lighter on a dark background, until it reaches the chosen [contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio). Choose **3**, **4.5** (default), **7** or **Off**. Text that is readable already keeps its exact color. Faint text needs two thirds of the ratio, so it still looks weaker.
+Some programs write light gray text even on a light background. **Settings → Appearance → Terminal min contrast** makes such text darker, or lighter on a dark background, until it reaches the chosen [contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio). Choose **3**, **4.5** (default), **7** or **Off**. Text that is readable already keeps its exact color. Faint text needs two thirds of the ratio, so it still looks weaker.
 
 Box drawing, blocks, Braille patterns and Powerline symbols keep their colors, and so does text over a picture. Text in the color of its background stays hidden. Only the picture changes, in the window and in screenshots. Copied text, plugins and `gladterm terminal read` get the original.
 

@@ -64,7 +64,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts, with [several keys for one action](docs/guide/configuration.md#keyboard-shortcuts) if you like, or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, Agents, Hosts, Plugins, Keyboard shortcuts, Terminal, Notifications, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Fonts & layout, Terminal, Agents, Language, Hosts, Plugins, Keyboard shortcuts, Search, Tools & Notifications, CLI permissions and About & updates. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Shift+N | Open a new window with a shell in the folder of the last active terminal. In Files, it creates a folder. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
@@ -106,11 +106,11 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 | Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |
 | Edit a picture | Click the pencil below a PNG, JPEG, WebP or BMP picture in Editor to [crop, rotate, resize or draw on it](docs/guide/workspace.md#edit-a-picture). |
 
-In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
+In **Settings → Language** (**Ctrl+5**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
 In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Tool panes, Chat, Input, Status bar and Chat statusline. Editor controls both text and hex views. Compare scripts and operators such as `4!=9` in the preview. Terminal and Editor support 10–32 px. The other six roles support 10–24 px. **Reset** affects only the current page.
 
-The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language, Fonts & layout, Terminal, Tools, Agent permissions and About share `settings.json`. Shortcuts and hosts use `keys.json` and `hosts.json`. Agents uses `tui.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
+The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Fonts & layout, Terminal, Language, Tools & Notifications, CLI permissions and About & updates share `settings.json`. Shortcuts and hosts use `keys.json` and `hosts.json`. Agents uses `tui.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, changed and custom agents, installed plugins and sessions.
 
@@ -263,7 +263,7 @@ If the service is busy, choose **Detach pane** in the command palette and retry.
 
 ### Update or uninstall
 
-GladTerm asks GitHub once a day whether a newer release exists and shows an icon at the right of the title bar when it does. Click it for the release notes and the steps for your kind of installation. GladTerm never downloads or installs an update itself. The request says nothing about you or your version. To turn the checks off, use [Settings → About](docs/guide/README.md#update-notices).
+GladTerm asks GitHub once a day whether a newer release exists and shows an icon at the right of the title bar when it does. Click it for the release notes and the steps for your kind of installation. GladTerm never downloads or installs an update itself. The request says nothing about you or your version. To turn the checks off, use [Settings → About & updates](docs/guide/README.md#update-notices).
 
 On Windows, [run the new installer](docs/windows.md#update). The steps below are for Linux.
 

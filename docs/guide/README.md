@@ -81,12 +81,12 @@ Open windows and the running service keep the version they loaded. [Restart them
 
 ### Restart after an update
 
-**Restart window** in **Settings → About** or `gladterm restart window` starts the installed desktop with the same windows. Sessions keep running. All windows of the same process restart together. GladTerm refuses and changes nothing while one of them has unsaved edits, a draft, unfinished work such as a file operation, a tab of another host or a view of a plugin. If the new program does not start within 20 seconds, the old windows stay. `startup.lua` and `window.lua` do not run again.
+**Restart window** in **Settings → About & updates** or `gladterm restart window` starts the installed desktop with the same windows. Sessions keep running. All windows of the same process restart together. GladTerm refuses and changes nothing while one of them has unsaved edits, a draft, unfinished work such as a file operation, a tab of another host or a view of a plugin. If the new program does not start within 20 seconds, the old windows stay. `startup.lua` and `window.lua` do not run again.
 
 **Restart service** or `gladterm restart service` replaces the local service. **This ends every terminal.** GladTerm first lists the sessions, also those without a tab, and the programs that run in them. Nothing ends until you confirm. Then the layout returns, and shells start again in their folders without their history. With **Restore previous layout** and **Continue agent conversations** on, saved agent conversations [continue](../agents.md#continuing-after-a-restart) when you open their tabs. If a session or program starts after you saw the list, GladTerm ends nothing and shows the new list.
 
 - Other GladTerm processes, such as a window with its own `--socket`, have to close before a service restart. A service on another socket or a remote host is never restarted.
-- For a command, also from an agent, the window shows a question like a [permission question](configuration.md#agent-permissions). It never takes the keyboard. Click an answer, or press **Ctrl+Alt+G** first. Always allow does not cover it.
+- For a command, also from an agent, the window shows a question like a [permission question](configuration.md#cli-permissions). It never takes the keyboard. Click an answer, or press **Ctrl+Alt+G** first. Always allow does not cover it.
 - Without an open window, `gladterm restart service` prints the list. It also prints a value. Add `--yes VALUE` to end exactly these sessions. Run it outside of GladTerm.
 - If a restart stops halfway, the new window says why and names a layout file. Run `gladterm layout restore --file FILE` to open what is missing.
 - Nix and AppImages keep every version in its own folder, so a copy cannot restart as a newer one. GladTerm refuses and says so. Close its windows and open the new version. If About there says that the service is older, restart the service from that window. The sessions keep running until then.
@@ -99,7 +99,7 @@ If the running service is not the installed one, About says so. The service of a
 
 About five seconds after the start and then once a day, GladTerm asks GitHub for its latest release. When a newer one exists, an icon appears at the right of the title bar. Click it to read the release notes, see how to update your installation and open the release page in your browser. **Dismiss this version** hides the icon until a newer release appears. GladTerm never downloads or installs an update.
 
-Turn off **Check for updates** in **Settings → About** to stop the automatic checks. **Check now** on the same page and the **Check for updates** command also work with the automatic checks off. A failed automatic check stays silent and waits for the next day.
+Turn off **Check for updates** in **Settings → About & updates** to stop the automatic checks. **Check now** on the same page and the **Check for updates** command also work with the automatic checks off. A failed automatic check stays silent and waits for the next day.
 
 Each check is one HTTPS request to `api.github.com` for the public [latest release](https://api.github.com/repos/gladoffice/gladterm/releases/latest). Its only headers are `Host`, `Accept: */*` and `User-Agent: GladTerm`. It carries no identifier, no account and no installed version. As with any request, GitHub sees your IP address. GladTerm respects `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`. It keeps the time of the last check, the latest release and your dismissed version in `update.json` in its state folder, normally `~/.local/state/gladterm`, so other windows and the next start do not ask again.
 

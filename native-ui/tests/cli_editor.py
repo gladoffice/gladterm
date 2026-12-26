@@ -1,7 +1,9 @@
 """gladterm editor in a real window."""
 
 import os
+import shutil
 import wave
+from pathlib import Path
 
 from audio_player import PLAYER
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
@@ -9,6 +11,7 @@ from flow import wait, x
 
 ROOT = HOME.resolve() / "work"
 TOOLS = HOME / "tools"
+DATA = Path(__file__).with_name("data")
 PLAYERS = ("pw-play", "paplay", "aplay")
 
 
@@ -143,6 +146,24 @@ def exercise(cli):
     assert again["position"] == paused["position"], (paused, again)
     assert cli.json("editor", "play")["position"] > paused["position"]
     cli.json("editor", "pause")
+
+    # A video has the same commands.
+    video = ROOT / "colors.mkv"
+    shutil.copy(DATA / video.name, video)
+    cli.json("file", "open", video, "--keep")
+    shown = cli.json("editor", "show", video)
+    state = [shown[name] for name in ("sound", "position", "length")]
+    assert state == ["paused", 0, 12], shown
+    playing = cli.json("editor", "play", "--at", 4)
+    assert playing["sound"] == "playing", playing
+    wait(
+        "later position",
+        lambda: cli.json("editor", "show", video)["position"] > playing["position"],
+    )
+    paused = cli.json("editor", "pause", video)
+    assert paused["sound"] == "paused" and paused["position"] >= 4, paused
+    cli.text("editor", "close", video)
+    cli.json("editor", "show", sound)
     for name in PLAYERS:
         (TOOLS / f"{name}-refuses").touch()
     cli.fails(FAILED, "editor", "play", sound)

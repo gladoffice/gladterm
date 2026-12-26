@@ -21,7 +21,8 @@ RATE = 8000
 PANE = (586, 140, 936, 850)
 # The same for an Editor on top of Files in the left dock.
 LEFT = (4, 140, 250, 850)
-# Reads as fast as the sound would last and notes the loudness of each part.
+# Reads as fast as the sound would last and notes the loudness and time of each
+# twentieth of a second.
 PLAYER = """#!/usr/bin/python3
 import json, os, sys, time
 name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
@@ -30,15 +31,19 @@ heard = open(f"{home}/heard", "a", buffering=1)
 print(json.dumps({"player": name, "args": args, "pid": os.getpid()}), file=heard)
 if os.path.exists(f"{home}/{name}-refuses"):
     sys.exit(1)
+options = dict(option.split("=") for option in args if "=" in option)
+second = 2 * int(options["--rate"]) * int(options["--channels"])
 sound, size, start = open(args[-1], "rb", buffering=0), 0, time.monotonic()
-while part := sound.read(800):
-    print(int.from_bytes(part[:2], "little"), file=heard)
+while part := sound.read(second // 20):
+    print(int.from_bytes(part[:2], "little"), time.monotonic(), file=heard)
     size += len(part)
-    time.sleep(max(0, start + size / 16000 - time.monotonic()))
+    time.sleep(max(0, start + size / second - time.monotonic()))
 """
 
 
-class AudioPlayer(ProjectDesktop):
+class Player(ProjectDesktop):
+    """What the tests of sounds and videos share."""
+
     def setUp(self):
         super().setUp()
         self.tools = Path.cwd() / "tools"
@@ -50,22 +55,15 @@ class AudioPlayer(ProjectDesktop):
         path = f"{programs}:{os.environ['PATH']}"
         self.enterContext(patch.dict(os.environ, PATH=path))
 
-    def write(self, seconds):
-        """A sound that gets louder each second, starting with 1."""
-        with wave.open(str(self.source.with_name("a.wav")), "wb") as file:
-            file.setparams((1, 2, RATE, 0, "NONE", ""))
-            for second in range(seconds):
-                file.writeframes(array("h", [second + 1] * RATE).tobytes())
-
     def runs(self):
-        """Every player that was started, with the seconds that it played."""
+        """Every player that was started, with the loudness of all it played."""
         heard = self.tools / "heard"
         result = []
         for line in heard.read_text().splitlines() if heard.exists() else []:
             if line.startswith("{"):
                 result.append((json.loads(line), []))
             elif line:
-                result[-1][1].append(int(line))
+                result[-1][1].append(int(line.split()[0]))
         return result
 
     def plays(self, runs):
@@ -76,7 +74,7 @@ class AudioPlayer(ProjectDesktop):
     def running(self):
         return Path(f"/proc/{self.runs()[-1][0]['pid']}").exists()
 
-    def open_sound(self):
+    def open_player(self):
         open_row(58, 1)
         wait("play button", lambda: count(classic.ACCENT, PANE) > 500)
         shot = screen()
@@ -113,10 +111,19 @@ class AudioPlayer(ProjectDesktop):
             if shot.getpixel((x, middle)) in (classic.ACCENT, classic.BORDER)
         ]
 
+
+class AudioPlayer(Player):
+    def write(self, seconds):
+        """A sound that gets louder each second, starting with 1."""
+        with wave.open(str(self.source.with_name("a.wav")), "wb") as file:
+            file.setparams((1, 2, RATE, 0, "NONE", ""))
+            for second in range(seconds):
+                file.writeframes(array("h", [second + 1] * RATE).tobytes())
+
     def test_play_pause_and_seek(self):
         self.write(60)
         with self.project_window():
-            self.open_sound()
+            self.open_player()
             capture("audio-player")
             sleep(0.5)
             self.assertEqual(self.runs(), [])
@@ -179,7 +186,7 @@ class AudioPlayer(ProjectDesktop):
     def test_end_stands_at_the_start(self):
         self.write(2)
         with self.project_window():
-            self.open_sound()
+            self.open_player()
             click(*self.button)
             x("mousemove", 760, 800)
             _, seconds = self.plays(1)
@@ -200,7 +207,7 @@ class AudioPlayer(ProjectDesktop):
         other = self.source.with_name("b.wav")
         shutil.copy(self.source.with_name("a.wav"), other)
         with self.project_window():
-            self.open_sound()
+            self.open_player()
             keys("space")
             first, _ = self.plays(1)
             wait("pause icon", lambda: self.icon() != self.idle)
@@ -219,7 +226,7 @@ class AudioPlayer(ProjectDesktop):
     def test_closing_the_editor_ends_the_sound(self):
         self.write(60)
         with self.project_window():
-            self.open_sound()
+            self.open_player()
             keys("space")
             self.plays(1)
             self.assertTrue(self.running())
@@ -232,7 +239,7 @@ class AudioPlayer(ProjectDesktop):
         self.write(5)
         (self.tools / "pw-play-refuses").touch()
         with self.project_window():
-            self.open_sound()
+            self.open_player()
             keys("space")
             player, seconds = self.plays(2)
             self.assertEqual(player["player"], "paplay")
@@ -257,7 +264,7 @@ class AudioPlayer(ProjectDesktop):
                     (path[-1] / file.name).symlink_to(file)
         path = ":".join(map(str, path))
         with patch.dict(os.environ, PATH=path), self.project_window():
-            self.open_sound()
+            self.open_player()
             y = self.button[1]
             below = (PANE[0], y + 24, PANE[2], y + 70)
             quiet = screen().crop(below).tobytes()

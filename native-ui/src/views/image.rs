@@ -18,8 +18,9 @@ use crate::{
     platform::preview,
 };
 use gpui::{
-    AnyElement, Context, Div, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, Size, Stateful,
-    Task, Window, canvas, div, img, prelude::*, px,
+    AnyElement, Context, CursorStyle, DispatchPhase, Div, HitboxBehavior, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, RenderImage, ScrollEvent,
+    ScrollHandle, Size, Stateful, Task, Window, canvas, div, img, prelude::*, px,
 };
 use image::{
     AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader,
@@ -29,12 +30,14 @@ use image::{
 };
 use resvg::usvg;
 use std::{
+    cell::Cell,
     collections::VecDeque,
     fs::File,
     hash::{BuildHasher, RandomState},
     io::{BufRead, BufReader, Cursor, Read, Seek, Write},
     num::NonZeroU32,
     panic::resume_unwind,
+    rc::Rc,
     sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -171,21 +174,95 @@ impl Viewport {
     }
 
     fn zoom(&mut self, zoom: Zoom, picture: Size<f32>) {
-        let scale = self.scale(zoom, picture) / self.scale(self.zoom, picture);
-        let size = self.scroll.bounds().size;
+        let (old, new) = (self.scale(self.zoom, picture), self.scale(zoom, picture));
         let offset = self.scroll.offset();
-        // Read a whole page from its top, and keep the middle otherwise.
-        let top = self.zoom == Zoom::Pane && zoom == Zoom::Width;
-        self.scroll.set_offset(gpui::point(
-            offset.x * scale + size.width * ((1. - scale) * 0.5),
-            if top {
+        let pane = self.scroll.bounds().size;
+        // Before the first layout there is nothing to keep in place.
+        if old > 0. {
+            let keep = |offset, pane, side| px(centered(offset, pane, side, old, new));
+            let x = keep(offset.x.into(), pane.width.into(), picture.width);
+            let y = if self.zoom == Zoom::Pane && zoom == Zoom::Width {
+                // Read a whole page from its top.
                 px(0.)
             } else {
-                offset.y * scale + size.height * ((1. - scale) * 0.5)
-            },
-        ));
+                keep(offset.y.into(), pane.height.into(), picture.height)
+            };
+            self.scroll.set_offset(gpui::point(x, y));
+        }
         self.zoom = zoom;
     }
+}
+
+/// The offset that keeps what is in the middle of the pane there. A side that is
+/// shorter than the pane is centered in it.
+fn centered(offset: f32, pane: f32, side: f32, old: f32, new: f32) -> f32 {
+    let start = |scale: f32| (pane - side * scale).max(0.) / 2.;
+    let middle = (pane / 2. - offset - start(old)) / old;
+    pane / 2. - start(new) - middle * new
+}
+
+/// Covers the image view, where the hand moves a picture larger than its pane.
+#[track_caller]
+fn hand(scroll: &ScrollHandle) -> impl IntoElement {
+    let caller = gpui::ElementId::CodeLocation(*std::panic::Location::caller());
+    let area = scroll.clone();
+    let scroll = scroll.clone();
+    canvas(
+        move |_, w, _| w.insert_hitbox(area.bounds(), HitboxBehavior::Normal),
+        move |_, hit, w, cx| {
+            // Where the mouse was last while it holds the picture.
+            let held = w
+                .use_keyed_state(caller, cx, |_, _| Rc::new(Cell::new(None)))
+                .read(cx)
+                .clone();
+            if held.get().is_some() {
+                w.set_window_cursor_style(CursorStyle::ClosedHand);
+            } else {
+                w.set_cursor_style(CursorStyle::OpenHand, &hit);
+            }
+            let owner = w.current_view();
+            let id = hit.id;
+            let start = held.clone();
+            let end = held.clone();
+            w.on_mouse_event(move |e: &MouseDownEvent, phase, w, cx| {
+                if phase == DispatchPhase::Bubble
+                    && e.button == MouseButton::Left
+                    && id.is_hovered(w)
+                {
+                    start.set(Some(e.position));
+                    cx.notify(owner);
+                }
+            });
+            w.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                if phase != DispatchPhase::Capture {
+                    return;
+                }
+                let Some(last) = held.get() else {
+                    return;
+                };
+                // The button can be released where the window does not see it.
+                held.set(e.dragging().then_some(e.position));
+                if e.dragging() {
+                    let most = scroll.max_offset();
+                    let to = scroll.offset() + e.position - last;
+                    scroll.set_offset(gpui::point(
+                        to.x.clamp(-most.x, px(0.)),
+                        to.y.clamp(-most.y, px(0.)),
+                    ));
+                }
+                cx.notify(owner);
+            });
+            w.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture
+                    && e.button == MouseButton::Left
+                    && end.take().is_some()
+                {
+                    cx.notify(owner);
+                }
+            });
+        },
+    )
+    .absolute()
 }
 
 /// The image view and the image editor have the same scrolling, zooming and
@@ -358,20 +435,25 @@ impl Picture {
                 .opacity(0.35)
                 .tooltip(crate::tabs::tip(not_editable()))
         };
+        let shown = if image.frame_count() > 1 {
+            animated(image.clone(), picture.rounds, cx)
+        } else {
+            img(image.clone())
+                .absolute()
+                .object_fit(ObjectFit::Contain)
+                .size_full()
+                .into_any_element()
+        };
         frame(
             viewport,
             |views: &mut Views| &mut views.viewport,
             image.size(0).map(|side| side.0 as f32),
             picture.label.clone(),
-            if image.frame_count() > 1 {
-                animated(image.clone(), picture.rounds, cx)
-            } else {
-                img(image.clone())
-                    .absolute()
-                    .object_fit(ObjectFit::Contain)
-                    .size_full()
-                    .into_any_element()
-            },
+            div()
+                .absolute()
+                .size_full()
+                .child(shown)
+                .child(hand(&viewport.scroll)),
             edit,
             cx,
         )

@@ -13,7 +13,8 @@ use std::{cell::Cell, rc::Rc};
 #[derive(Clone)]
 pub enum Area {
     Pixels(ScrollHandle),
-    Transcript(ListState),
+    /// The second one shows the part of a list that is wider than its pane.
+    Transcript(ListState, Option<ScrollHandle>),
     History {
         client: WeakEntity<Client>,
         history: usize,
@@ -36,7 +37,12 @@ pub const CHAT_ROW_HEIGHT: Pixels = px(64.);
 
 impl From<&ListState> for Area {
     fn from(list: &ListState) -> Self {
-        Self::Transcript(list.clone())
+        Self::Transcript(list.clone(), None)
+    }
+}
+impl From<(&ListState, &ScrollHandle)> for Area {
+    fn from((list, pane): (&ListState, &ScrollHandle)) -> Self {
+        Self::Transcript(list.clone(), Some(pane.clone()))
     }
 }
 
@@ -117,8 +123,8 @@ impl Area {
             Self::Pixels(h) => {
                 let mut area = h.bounds();
                 let visible = area.size.along(axis).into();
-                if axis == Axis::Horizontal && h.max_offset().y >= px(1.) {
-                    // The corner belongs to the vertical bar.
+                if axis == Axis::Horizontal {
+                    // The corner belongs to the vertical bar, if there is one.
                     area.size.width -= BREADTH;
                 }
                 Track::new(
@@ -129,8 +135,11 @@ impl Area {
                     (-h.offset().along(axis)).into(),
                 )
             }
-            Self::Transcript(list) => {
-                let b = list.viewport_bounds();
+            Self::Transcript(list, pane) => {
+                let b = match pane {
+                    Some(pane) => pane.bounds(),
+                    None => list.viewport_bounds(),
+                };
                 Track::new(
                     axis,
                     b,
@@ -157,7 +166,7 @@ impl Area {
     fn scroll(&self, axis: Axis, target: f32, last: f32, cx: &mut App) {
         match self {
             Self::Pixels(h) => h.set_offset(h.offset().apply_along(axis, |_| -px(target))),
-            Self::Transcript(list) => {
+            Self::Transcript(list, _) => {
                 // The GPUI pixel range excludes padding. Resume following even if the
                 // last message grew or rewrapped while the thumb was being dragged.
                 if px(target) >= list.max_offset_for_scrollbar().y {
@@ -217,14 +226,14 @@ fn bar(area: Area, axis: Axis, cx: &App) -> gpui::AnyElement {
     let use_grid_bounds = matches!(area, Area::History { .. });
     let ink = Theme::get(cx).ui().muted;
     let previous_width = match &area {
-        Area::Transcript(list) => list.viewport_bounds().size.width,
+        Area::Transcript(list, _) => list.viewport_bounds().size.width,
         _ => px(0.),
     };
     canvas(
         move |bounds, w, _| {
             // GPUI discards height estimates on the first layout and width changes.
             // Keep measured heights and seed the remaining rows without rendering them.
-            if let Area::Transcript(list) = &area
+            if let Area::Transcript(list, _) = &area
                 && list.viewport_bounds().size.width != previous_width
                 && list.item_count() > 0
             {
@@ -275,7 +284,7 @@ fn bar(area: Area, axis: Axis, cx: &App) -> gpui::AnyElement {
                     grab: within / track.thumb,
                     last: track.position,
                 };
-                if let Area::Transcript(list) = &source {
+                if let Area::Transcript(list, _) = &source {
                     list.scrollbar_drag_started();
                 }
                 if within < px(0.) || within > track.thumb {
@@ -310,7 +319,7 @@ fn bar(area: Area, axis: Axis, cx: &App) -> gpui::AnyElement {
                     && e.button == MouseButton::Left
                     && drag.take().is_some()
                 {
-                    if let Area::Transcript(list) = &area {
+                    if let Area::Transcript(list, _) = &area {
                         list.scrollbar_drag_ended();
                     }
                     cx.notify(owner);

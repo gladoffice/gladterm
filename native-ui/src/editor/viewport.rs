@@ -664,7 +664,7 @@ impl Draft {
             .min_h_0()
             .min_w_0()
             .child(input)
-            .children(crate::scrollbar::vertical(&rows, cx))
+            .children(crate::scrollbar::vertical((&rows, &self.scroll), cx))
             .children(crate::scrollbar::horizontal(&self.scroll, cx))
             .into_any_element()
     }

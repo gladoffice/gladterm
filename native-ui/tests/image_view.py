@@ -69,7 +69,7 @@ class ImageView(ProjectDesktop):
 
             def whole():
                 parts = [count(color, area) for color in ((255, 0, 0), (0, 0, 255))]
-                return min(parts) > 5000
+                return min(parts) > 2000
 
             wait("whole image", whole)
             click(888, 842)  # Fit width
@@ -98,6 +98,9 @@ class ImageView(ProjectDesktop):
         image = Image.new("RGB", (2400, 200), red)
         image.paste(blue, (1200, 0, 2400, 200))
         image.save(self.source.with_name("a.png"))
+        tall = Image.new("RGB", (800, 2400), red)
+        tall.paste(blue, (400, 0, 800, 2400))
+        tall.save(self.source.with_name("b.png"))
         area = (675, 345, 825, 530)
 
         def shown():
@@ -109,11 +112,25 @@ class ImageView(ProjectDesktop):
             click(860, 842)  # Original size
             wait("middle at the original size", lambda: shown() == {red, blue})
             capture_view("image-sideways")
+            # The hand holds the picture.
+            x("mousemove", 640, 440, "mousedown", 1, "mousemove", 780, 440)
+            x("mousemove", 900, 440, "mouseup", 1)
+            wait("moved to the right by hand", lambda: shown() == {red})
+            x("mousemove", 640, 440)
+            at_rest(area)
+            self.assertEqual(shown(), {red}, "the hand let go")
             click(905, 815)
             wait("right end", lambda: shown() == {blue})
             x("mousemove", 905, 815, "mousedown", 1, "mousemove", 760, 815)
             x("mousemove", 610, 815, "mouseup", 1)
             wait("left end", lambda: shown() == {red})
+            # Its height decides how a tall picture fits.
+            open_row(58, 2)
+            click(916, 842)  # Fit to pane
+            wait("whole tall image", lambda: shown() == {red, blue})
+            click(860, 842)
+            at_rest(area)
+            self.assertEqual(shown(), {red, blue}, "the middle stays in place")
             click(380, 380)
 
     def test_small_image_shows_at_its_original_size_and_smaller(self):

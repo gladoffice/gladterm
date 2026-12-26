@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Moving and zooming pictures
+
+| | |
+|---|---|
+| Code read | Whole pictures as the default, a scroll bar for wide content, and a hand that moves pictures in the preview and the picture editor: `bb147740..5203c776` |
+| Models | Claude Sonnet 5.6 twice, which had not written the code |
+| Findings | No P0, 2 P1 and 3 P2 found by reading. Both bars met in the corner of unwrapped code, and 1:1 showed the wrong part of tall pictures. The vertical bar of unwrapped code moved with the text, the guide was not exact about Fit width, and a test had too tight a limit |
+| Outcome | All fixed in `e2b55526`. The second reading, of the fixes and the hand, found nothing |
+
 ### 2026-12-26 · Tall pictures in Files
 
 | | |

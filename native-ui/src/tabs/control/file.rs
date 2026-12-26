@@ -101,6 +101,22 @@ impl Tabs {
         Ok((item, pane.view.clone()))
     }
 
+    /// Files for a path that somebody asked for, as in `files_at_path`.
+    fn files_for_path(
+        &mut self,
+        view: Option<u64>,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(Item, Entity<Views>)> {
+        let new = self.find_view(Kind::Files, view)?.is_none();
+        let (item, pane) = self.reveal_view(Kind::Files, view, order, w, cx)?;
+        if new {
+            pane.update(cx, |v, cx| v.pin_directory(cx));
+        }
+        Ok((item, pane))
+    }
+
     pub(super) fn view_place(&self, item: &Item) -> Place {
         Place {
             view: item.id(),
@@ -369,7 +385,7 @@ impl Tabs {
                         {
                             pane.view.read(cx).check_writing(w, cx)?;
                         }
-                        let (item, pane) = tabs.reveal_view(Kind::Files, view, &order, w, cx)?;
+                        let (item, pane) = tabs.files_for_path(view, &order, w, cx)?;
                         pane.update(cx, |v, cx| v.show_file(path, cx));
                         anyhow::Ok((item, pane))
                     })??;
@@ -629,7 +645,7 @@ async fn go_to_folder(
             pane.view.read(cx).check_writing(w, cx)?;
         }
         let (item, pane) = if add {
-            tabs.reveal_view(Kind::Files, view, order, w, cx)?
+            tabs.files_for_path(view, order, w, cx)?
         } else {
             tabs.open_view(Kind::Files, view)?
         };

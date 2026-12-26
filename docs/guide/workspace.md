@@ -262,7 +262,7 @@ You can choose an editor in another window in the same process. Moving that edit
 
 #### Follow a terminal
 
-When you open Files beside a local terminal, with **New pane** or **Ctrl+Shift+B**, the tree follows the active terminal of this window. It goes along when you switch to another terminal tab or split. A tab without a local terminal, such as an SSH session, leaves the last folder in place. Files in a tab or window of its own has no terminal beside it and follows the session from which you opened it. With no terminal selected, **New pane** and **Show sidebar** start at `/` (the system drive on Windows). Moving an already open Files pane or closing and reopening it keeps what it follows, and a restored window opens Files in its last folder.
+When you open Files beside a local terminal, with **New pane** or **Ctrl+Shift+B**, the tree follows the active terminal of this window. It goes along when you switch to another terminal tab or split. In a tab without a local terminal, such as an SSH session, it stays with the last one. Files in a tab or window of its own has no terminal beside it and follows the session from which you opened it. With no terminal selected, **New pane** and **Show sidebar** start at `/` (the system drive on Windows). Files that opens for a certain file or folder, for example with **Show in Files pane**, stays in that folder. Moving an already open Files pane keeps what it follows. If it moves to a window without a terminal, it stays with the last one. **Ctrl+Shift+B** also brings back the choice of a pane you closed. A restored window opens Files in its last folder.
 
 The icon before the path shows this. Click it to open the [folder menu](#change-the-project-of-files-and-git) and change it.
 

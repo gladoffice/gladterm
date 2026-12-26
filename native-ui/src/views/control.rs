@@ -643,6 +643,7 @@ impl Views {
         self.cancel_navigation();
         self.line._task = None;
         self.follow = follow;
+        self.follow_asked = true;
         self.restore_address(cx);
         cx.notify();
     }

@@ -117,8 +117,17 @@ def exercise(cli):
     with serve() as (_, remote):
         session = remote.call("spawn", argv=BASH, cwd=str(lib), cols=80, rows=24)
         cli.text("host", "add", "lab", "--socket", SOCKET)
+        cli.text("file", "follow", "active")
+        x("sleep", 1.2)
+        home = cli.json("file", "views")["views"][0]["folder"]
+        assert home != str(shop)
         cli.text("host", "open", "lab", "--attach", session["id"], "--focus")
         wait("remote tab", lambda: "lab" in x("getwindowname", cli.wid))
+        x("sleep", 1.2)
+        files = cli.json("file", "views")["views"][0]
+        assert (files["folder"], files["notice"]) == (home, None), "stays quietly"
+        cli.text("file", "folder", shop)
+        shown(shop)
         cli.text("file", "follow", "active")
         local = "Choose a local terminal to follow."
         wait(

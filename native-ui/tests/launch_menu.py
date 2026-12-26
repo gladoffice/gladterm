@@ -95,7 +95,7 @@ def exercise(api, wid):
     wait("launcher dismissed", lambda: not launcher_visible())
     assert len(api.call("list")["sessions"]) == 1
 
-    # Opening Files follows this exact local shell even after switching tabs.
+    # Files follows the active shell, and stays with it beside other tools.
     (HOME / "first").mkdir()
     (HOME / "second").mkdir()
     send("cd first")
@@ -153,8 +153,8 @@ def exercise(api, wid):
     wait("original shell on the right", lambda: "\n72\n" in visible(frame(1)))
     assert "72" not in visible(frame(3))
 
-    # A pinned Files pane follows its shell even after the tab containing
-    # that shell moves to a separate window.
+    # Without another shell here, Files stays with the last one even after the
+    # tab containing that shell moves to a separate window.
     click(260, 26)
     wait("Files follows the original shell", lambda: at("second"))
     click(775, 355)

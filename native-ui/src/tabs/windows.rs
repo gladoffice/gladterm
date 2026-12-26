@@ -405,6 +405,9 @@ impl Tabs {
         }
         for (id, mut item) in moved {
             if let Some(pane) = self.docks.panes.remove(&item) {
+                if clients.is_empty() {
+                    pane.keep_session(cx);
+                }
                 panes.push((item.clone(), pane.view));
             }
             if let Item::Plugin(name) = &item

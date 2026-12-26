@@ -30,11 +30,11 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 | | |
 |---|---|
-| Code read | The logo and the icons for each platform with everything that uses them: `9f159cb1` |
-| Models | Claude Sonnet 5.6, which had not written it |
-| Not reviewed | How the icons look on a real phone, and the one-line fix `f7729724` |
+| Code read | The logo and the icons for each platform with everything that uses them: `9f159cb1`, then the later changes up to `08d82d37` |
+| Models | Claude Sonnet 5.6, twice, which had not written it |
+| Not reviewed | How the icons look on a real phone |
 | Findings | No P0, 1 P1 found by reading. The GTK client did not find its logo when started from an extracted archive |
-| Outcome | Fixed |
+| Outcome | Fixed. The second reading found nothing |
 
 ### 2026-12-26 · Files follows the active terminal
 

@@ -155,6 +155,7 @@ def crashes():
                 "?{$_.Message -match 'gladterm'}|%{$_.Message}"
             ),
         ],
+        timeout=60,
         capture_output=True,
         check=False,
         encoding="utf-8",
@@ -353,6 +354,7 @@ class Desktop(unittest.TestCase):
                 "Set-Clipboard 'echo pasted-声音'",
             ],
             check=True,
+            timeout=60,
         )
         self.focus()
         press(CTRL, SHIFT, ord("V"))
@@ -383,6 +385,7 @@ class Desktop(unittest.TestCase):
             text = subprocess.run(
                 ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
                 capture_output=True,
+                timeout=60,
                 check=False,
                 encoding="utf-8",
             ).stdout
@@ -484,6 +487,7 @@ class Desktop(unittest.TestCase):
                     "(New-Object -ComObject Shell.Application).Namespace(10).Items()|%{$_.Name}"
                 ),
             ],
+            timeout=60,
             capture_output=True,
             encoding="utf-8",
             check=True,

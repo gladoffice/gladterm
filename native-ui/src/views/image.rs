@@ -45,7 +45,10 @@ use std::{
     num::NonZeroU32,
     panic::resume_unwind,
     rc::Rc,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -58,7 +61,9 @@ pub(crate) struct Picture(Result<Decoded, Failure>);
 
 #[derive(Debug)]
 struct Decoded {
-    image: Arc<RenderImage>,
+    image: Mutex<Arc<RenderImage>>,
+    /// The color of the text on a clear ground, if it follows the theme.
+    ink: Option<AtomicU32>,
     /// How often an animation plays, unless it never ends.
     rounds: Option<NonZeroU32>,
     label: String,
@@ -70,6 +75,36 @@ struct Decoded {
 pub(super) enum Failure {
     TooLarge,
     Invalid,
+}
+
+impl Decoded {
+    fn image(&self) -> Arc<RenderImage> {
+        self.image.lock().unwrap().clone()
+    }
+
+    /// The image with text in this color.
+    fn inked(&self, color: u32) -> Arc<RenderImage> {
+        if let Some(ink) = &self.ink
+            && ink.load(Ordering::Relaxed) != color
+        {
+            let bgr = |color: u32| [color as u8, (color >> 8) as u8, (color >> 16) as u8];
+            let (old, new) = (bgr(ink.swap(color, Ordering::Relaxed)), bgr(color));
+            let image = self.image();
+            let size = image.size(0).map(|side| side.0 as u32);
+            let mut bytes = image.as_bytes(0).unwrap_or_default().to_vec();
+            for pixel in bytes.as_chunks_mut::<4>().0 {
+                // Color glyphs keep theirs.
+                if pixel[..3] == old {
+                    pixel[..3].copy_from_slice(&new);
+                }
+            }
+            if let Some(pixels) = RgbaImage::from_raw(size.width, size.height, bytes) {
+                let image = RenderImage::new([Frame::new(pixels)]);
+                *self.image.lock().unwrap() = Arc::new(image);
+            }
+        }
+        self.image()
+    }
 }
 
 impl Failure {
@@ -128,6 +163,16 @@ impl Default for Viewport {
 }
 
 impl Viewport {
+    /// Read a long page of text from its top.
+    pub(super) fn start(&mut self, picture: &Picture) {
+        if let Ok(decoded) = &picture.0
+            && decoded.ink.is_some()
+            && picture.size().is_some_and(|size| size.height > size.width)
+        {
+            self.zoom = Zoom::Width;
+        }
+    }
+
     fn scale(&self, zoom: Zoom, picture: Size<f32>) -> f32 {
         let pane = self.scroll.bounds().size.map(f32::from);
         match zoom {
@@ -422,20 +467,33 @@ fn not_editable() -> &'static str {
 }
 
 impl Picture {
+    /// Black text on a clear ground, which gets the color of the theme.
+    pub(super) fn text(pixels: RgbaImage, label: String) -> Self {
+        let mut frames = [Frame::new(pixels)];
+        swap_channels(&mut frames);
+        Self(Ok(Decoded {
+            image: Mutex::new(Arc::new(RenderImage::new(frames))),
+            ink: Some(AtomicU32::new(0)),
+            rounds: None,
+            label,
+            editable: false,
+        }))
+    }
+
     pub(super) fn size(&self) -> Option<Size<f32>> {
         let picture = self.0.as_ref().ok()?;
-        Some(picture.image.size(0).map(|side| side.0 as f32))
+        Some(picture.image().size(0).map(|side| side.0 as f32))
     }
 
     /// The pixels, unless they could not be read.
     pub(super) fn still(&self) -> Option<Arc<RenderImage>> {
-        Some(self.0.as_ref().ok()?.image.clone())
+        Some(self.0.as_ref().ok()?.image())
     }
 
     /// The pixels to edit.
     pub(super) fn editable(&self) -> Result<Arc<RenderImage>, &'static str> {
         match &self.0 {
-            Ok(picture) if picture.editable => Ok(picture.image.clone()),
+            Ok(picture) if picture.editable => Ok(picture.image()),
             Ok(_) => Err(not_editable()),
             Err(error) => Err(error.message()),
         }
@@ -459,7 +517,7 @@ impl Picture {
                     .into_any_element();
             }
         };
-        let image = &picture.image;
+        let image = &picture.inked(ui.text);
         let icon = crate::icon!("pencil", 16.);
         let edit = if picture.editable && file {
             tool(EDIT, icon, ui).on_click(cx.listener(|v: &mut Views, _, _, cx| v.edit_picture(cx)))
@@ -616,7 +674,8 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
         editable: format
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
-        image: Arc::new(RenderImage::new(frames)),
+        image: Mutex::new(Arc::new(RenderImage::new(frames))),
+        ink: None,
         rounds,
         label,
     })
@@ -985,18 +1044,12 @@ pub(super) fn check(text: &str, with_fonts: bool) -> Result<(), Failure> {
             file.write_all(WITH_FONTS.as_bytes())?;
         }
         file.write_all(text.as_bytes())?;
-        // An update may have replaced the file of this program.
-        let program = if cfg!(target_os = "linux") {
-            std::path::PathBuf::from("/proc/self/exe")
-        } else {
-            std::env::current_exe()?
-        };
         let args: &[&str] = if cfg!(test) {
             &["views::image::tests::svg_helper", "--exact", "--ignored"]
         } else {
             &[CHECK_SVG]
         };
-        preview::run(file.as_file(), program, args, 4096)
+        preview::run(file.as_file(), preview::itself()?, args, 4096)
     };
     use std::io::ErrorKind::{Interrupted, InvalidData, OutOfMemory, TimedOut};
     let result = match run() {
@@ -1208,6 +1261,7 @@ mod tests {
                 .unwrap();
             let Decoded { image, label, .. } = open(&path).0.unwrap();
             assert!(label.ends_with("8 × 4"));
+            let image = image.into_inner().unwrap();
             let bgra = image.as_bytes(0).unwrap();
             assert!(
                 bgra[0].abs_diff(100) < 4 && bgra[2].abs_diff(240) < 4,
@@ -1289,7 +1343,25 @@ mod tests {
             }
             drop(encoder);
             let picture = from_bytes(&bytes).0.unwrap();
-            assert_eq!((picture.image.frame_count(), picture.rounds), (2, rounds));
+            assert_eq!((picture.image().frame_count(), picture.rounds), (2, rounds));
+        }
+    }
+
+    #[test]
+    fn text_follows_the_theme_and_color_glyphs_do_not() {
+        let mut pixels = RgbaImage::new(3, 1);
+        pixels.put_pixel(1, 0, Rgba([0, 0, 0, 90]));
+        pixels.put_pixel(2, 0, Rgba([250, 200, 1, 255]));
+        let picture = Picture::text(pixels, String::new()).0.unwrap();
+        for [r, g, b] in [[0x12, 0x34, 0x56], [0xf0, 0xf1, 0xf2]] {
+            let image = picture.inked(u32::from_be_bytes([0, r, g, b]));
+            let expected = [b, g, r, 0, b, g, r, 90, 1, 200, 250, 255];
+            assert_eq!(image.as_bytes(0).unwrap(), expected);
+            // Drawing it again makes no new copy.
+            assert!(Arc::ptr_eq(
+                &image,
+                &picture.inked(u32::from_be_bytes([0, r, g, b]))
+            ));
         }
     }
 
@@ -1316,6 +1388,7 @@ mod tests {
         .unwrap();
         let Decoded { image, label, .. } = open(&path).0.unwrap();
         assert_eq!(label, "SVG  ·  2 × 2");
+        let image = image.into_inner().unwrap();
         let pixels = image.as_bytes(0).unwrap();
         assert_eq!(&pixels[..3], &[0, 0, 255]);
         assert!(matches!(pixels[3], 127 | 128));

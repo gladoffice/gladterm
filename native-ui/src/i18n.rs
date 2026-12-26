@@ -110,6 +110,11 @@ impl Default for Language {
 }
 
 impl Language {
+    /// The language of the interface.
+    pub fn current() -> Self {
+        Self::ALL[CURRENT.load(Ordering::Relaxed) as usize]
+    }
+
     pub fn search(input: &str) -> Vec<Self> {
         let query = input.trim().to_lowercase();
         let mut hits = Vec::new();
@@ -167,8 +172,7 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn tr(key: &str) -> &str {
-    let lang = Language::ALL[CURRENT.load(Ordering::Relaxed) as usize];
-    match lang.catalog().and_then(|d| d.get(key)) {
+    match Language::current().catalog().and_then(|d| d.get(key)) {
         // Other words can look like a key in a translation.
         Some(text) if names_keys(key) => shortcut(text),
         Some(text) => text,

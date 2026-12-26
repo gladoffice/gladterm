@@ -483,6 +483,7 @@ impl Views {
             return;
         }
         let auto = !matches!(view, View::Encoded(_));
+        let turned = matches!(view, View::Pdf(_));
         let file = if kind == Kind::Editor || self.file_scope {
             let Some(path) = self.file.clone() else {
                 return;
@@ -516,6 +517,11 @@ impl Views {
                             // Loading a Markdown file again keeps the chosen mode.
                             views.show_preview = auto && views.show_preview && views.markdown_file()
                                 || auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
+                        }
+                        if let Some(inspection::Inspection::Media { image, .. }) = &doc.inspection
+                            && !turned
+                        {
+                            views.viewport.start(image);
                         }
                         if let Some(source) = doc.source.take() {
                             let edit = views.new_editor(source, doc.inspection, None, cx);

@@ -8,6 +8,7 @@ use crate::{
     i18n::{msg, tr},
     platform::{preview, video::programs},
     sound::{self, player::Sound},
+    specimen,
     video::{self, Video},
 };
 use ::image::RgbaImage;
@@ -24,16 +25,6 @@ const MAX_FRAME: usize = 3 * SIDE as usize * SIDE as usize + 4096;
 const FFMPEG: &str = "FFmpeg";
 /// The longest side of a page or frame in the Editor.
 const SIDE: u32 = 1536;
-const SAMPLE: &[&str] = &[
-    "-pointsize",
-    "140",
-    "label:Aa Bb Cc 0123",
-    "-pointsize",
-    "46",
-    "-interline-spacing",
-    "15",
-    "label:ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789  !? @# $ & * ( )",
-];
 
 /// What a file name promises. The content decides how a file is opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,14 +134,17 @@ fn stopped(kind: ErrorKind, package: &'static str) -> Error {
     }
 }
 
+/// GladTerm itself reads fonts, so no package is missing.
+fn unreadable(error: std::io::Error) -> Error {
+    match error.kind() {
+        ErrorKind::Interrupted | ErrorKind::TimedOut | ErrorKind::OutOfMemory => Error::Stopped,
+        _ => Error::Failed,
+    }
+}
+
 fn run(file: &File, program: &str, args: &[&str], limit: usize) -> Result<Vec<u8>, Error> {
-    let output = preview::run(file, program, args, limit).map_err(|error| {
-        let package = match program {
-            "magick" => "ImageMagick",
-            _ => "Poppler",
-        };
-        stopped(error.kind(), package)
-    })?;
+    let output = preview::run(file, program, args, limit)
+        .map_err(|error| stopped(error.kind(), "Poppler"))?;
     if output.is_empty() {
         return Err(Error::Failed);
     }
@@ -159,7 +153,7 @@ fn run(file: &File, program: &str, args: &[&str], limit: usize) -> Result<Vec<u8
 
 pub(super) fn render(file: &File, mime: &str, page: usize) -> Result<(Picture, usize), String> {
     let render = || {
-        Ok(match format(mime).ok_or(Error::Failed)? {
+        let (png, pages) = match format(mime).ok_or(Error::Failed)? {
             Format::Pdf => {
                 let pages = String::from_utf8_lossy(&document(file, &[])?)
                     .lines()
@@ -169,19 +163,23 @@ pub(super) fn render(file: &File, mime: &str, page: usize) -> Result<(Picture, u
                     .ok_or(Error::Failed)?;
                 (pdf(file, page, SIDE)?, pages)
             }
-            Format::Font => (font(file, SAMPLE)?, 1),
+            Format::Font => {
+                let (facts, pixels) = specimen::sheet(file, page).map_err(unreadable)?;
+                let name = format!("{} {}", facts.family, facts.style);
+                return Ok((Picture::text(pixels, name), facts.faces));
+            }
             Format::Video(..) => return Err(Error::Failed),
-        })
+        };
+        Ok((from_bytes(&png), pages))
     };
-    let (png, pages) = render().map_err(|error: Error| error.message())?;
-    Ok((from_bytes(&png), pages))
+    render().map_err(|error: Error| error.message())
 }
 
 /// The first page or frame, or a sample of a font, to fit a square.
 pub(super) fn thumbnail(file: &File, mime: &str, side: u32) -> Result<RgbaImage, Error> {
     let png = match format(mime).ok_or(Error::Failed)? {
         Format::Pdf => pdf(file, 1, side)?,
-        Format::Font => font(file, &["-pointsize", "200", "label:Aa"])?,
+        Format::Font => return specimen::thumbnail(file, side).map_err(unreadable),
         Format::Video(_, demuxers) => first_frame(file, demuxers, side)?.1,
     };
     image::small(&png, side).map_err(|_| Error::Failed)
@@ -334,32 +332,6 @@ fn first_frame(file: &File, demuxers: &str, side: u32) -> Result<(PathBuf, Vec<u
         }
         Ok(frame)
     })
-}
-
-fn font(file: &File, sample: &[&str]) -> Result<Vec<u8>, Error> {
-    let start = [
-        "-limit",
-        "thread",
-        "1",
-        "-limit",
-        "disk",
-        "0",
-        "-font",
-        INPUT,
-        "-background",
-        "#f6f7fb",
-        "-fill",
-        "#1d293b",
-    ];
-    let end = [
-        "-append",
-        "-bordercolor",
-        "#f6f7fb",
-        "-border",
-        "55",
-        "png24:-",
-    ];
-    run(file, "magick", &[&start, sample, &end].concat(), MAX_PNG)
 }
 
 #[cfg(test)]

@@ -42,6 +42,7 @@ mod scrollbar;
 #[path = "../../shared/sixel.rs"]
 mod sixel;
 mod sound;
+mod specimen;
 mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;
@@ -1076,6 +1077,9 @@ fn run() -> Result<()> {
     }
     if path == views::CHECK_SVG {
         return views::check_svg();
+    }
+    if path == specimen::DRAW_FONT {
+        specimen::helper(args.collect());
     }
     if path == "--install-plugin" {
         plugins::finish(plugins::install_piped(&args.collect::<Vec<_>>()));

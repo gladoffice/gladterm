@@ -97,6 +97,8 @@ if-addrs = "0.14"
 toml = "1.2"
 roxmltree = "0.21"
 simplecss = "0.2.2"
+# Unpacks fonts for web pages.
+wuff = "0.2.10"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 crop = { version = "0.4.3", features = ["graphemes", "utf16-metric"] }
 

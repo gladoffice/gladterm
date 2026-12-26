@@ -5,7 +5,7 @@ use std::{
     ffi::OsStr,
     fs::File,
     io,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
 };
 
@@ -33,6 +33,16 @@ pub(super) fn command(program: impl AsRef<OsStr>) -> Command {
         .envs(process::needed())
         .envs(ENVIRONMENT.iter().copied());
     cmd
+}
+
+/// This program, to run a part of it as a helper.
+pub fn itself() -> io::Result<PathBuf> {
+    // An update may have replaced the file.
+    if cfg!(target_os = "linux") {
+        Ok("/proc/self/exe".into())
+    } else {
+        std::env::current_exe()
+    }
 }
 
 /// Tools that need a seekable filename can open STDIN.

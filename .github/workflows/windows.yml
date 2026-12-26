@@ -175,10 +175,13 @@ jobs:
           python -m pip install --disable-pip-version-check pillow==12.0.0
           # At some moment the ARM runner offers to install WSL in a window of
           # its own, which keeps the keyboard.
-          while sleep 1; do
-            taskkill //F //IM wsl.exe //IM WindowsTerminal.exe || true
-          done > /dev/null 2>&1 &
-          trap "kill $!" EXIT
+          # The x64 runner has no such window, and its test hung with this loop.
+          if [ "$RUNNER_ARCH" = ARM64 ]; then
+            while sleep 1; do
+              taskkill //F //IM wsl.exe //IM WindowsTerminal.exe || true
+            done > /dev/null 2>&1 &
+            trap "kill $!" EXIT
+          fi
           python tests/windows/test_desktop.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

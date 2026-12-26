@@ -218,7 +218,7 @@ An encrypted archive asks for its password, and again after a wrong one.
 
 To make an archive, select files and folders, right-click them and choose **Compress…**. Type a name and choose **ZIP**, **7z**, **tar.gz**, **tar.xz** or **tar.zst**. The new archive goes beside the entries, or into the folder that contains all of them. A ZIP or 7z archive can have a password. Both use AES-256, which the Windows Explorer cannot open in a ZIP archive. ZIP archives always show the names inside. For 7z, **Hide file names** encrypts them too. A ZIP password has up to 99 letters, digits and symbols of a US keyboard. **tar.zst** appears if `zstd` is installed.
 
-**Fast**, **Normal** and **Smallest** choose between a quick result and a small file, for every format. Smallest can take many times longer than Normal. For 7z and tar.xz it needs up to about 700 MB of memory.
+**Fast**, **Normal** and **Smallest** choose between a quick result and a small file, for every format. Smallest can take many times longer than Normal. For 7z and tar.xz it needs up to about 700 MB of memory, and Normal up to a quarter of the memory of the computer.
 
 Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
 

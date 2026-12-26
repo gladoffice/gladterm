@@ -392,6 +392,9 @@ impl Level {
             // Higher levels need more memory to unpack.
             (Self::Smallest, Format::TarZst) => &["-19"],
             (Self::Fast, _) => &["-mx=1"],
+            // With many processors it could take several gigabytes. 7-Zip uses
+            // fewer of them to stay below a quarter of the memory.
+            (Self::Normal, Format::SevenZip | Format::TarXz) => &["-mx=5", "-mmemuse=p25"],
             (Self::Normal, _) => &["-mx=5"],
             // By itself this level takes a dictionary of 256 MiB, and more than
             // ten times as much memory for every two threads.

@@ -4815,6 +4815,7 @@ Permission: read
 Usage: gladterm notification mark-read [ID ...] [OPTIONS]
 Mark notifications as read. They leave the list.
 
+Numbers that have already left the list are skipped.
 An agent needs the manage permission for those of other sessions.
 
 Arguments
@@ -4840,7 +4841,7 @@ Usage: gladterm notification clear [ID ...] [OPTIONS]
 Remove notifications from the list without reading them.
 
 Listeners get notification.cleared instead of notification.read.
-
+Numbers that have already left the list are skipped.
 An agent needs the manage permission for those of other sessions.
 
 Arguments

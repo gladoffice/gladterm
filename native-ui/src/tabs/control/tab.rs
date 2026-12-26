@@ -428,6 +428,9 @@ impl Tabs {
 
     /// Dialogs, menus and drags refer to positions of tabs. Sending and typing
     /// belong to the selected pane.
+    pub(super) const MENU_OPEN: &str =
+        "The window has an open dialog or menu. The user has to finish it first.";
+
     pub(super) fn check_free(&self, cx: &App) -> Result<()> {
         ensure!(
             self.panel.is_none()
@@ -435,7 +438,7 @@ impl Tabs {
                 && self.view_menu.is_none()
                 && self.input_menu.is_none()
                 && self.drag.is_none(),
-            "The window has an open dialog or menu. The user has to finish it first."
+            Self::MENU_OPEN
         );
         ensure!(
             self.can_move_view(cx),

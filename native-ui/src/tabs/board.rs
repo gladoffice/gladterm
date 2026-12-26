@@ -84,8 +84,14 @@ type Event = Option<(u64, State)>;
 /// Numbers are unique in this process, so that a click on a system notification
 /// finds the window it belongs to.
 fn next_number() -> u64 {
-    static LAST: AtomicU64 = AtomicU64::new(0);
     LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+static LAST: AtomicU64 = AtomicU64::new(0);
+
+/// No notification has a higher number yet.
+pub(super) fn last_number() -> u64 {
+    LAST.load(Ordering::Relaxed)
 }
 
 /// Where a message leads.

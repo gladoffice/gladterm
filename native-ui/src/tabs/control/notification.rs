@@ -1,10 +1,10 @@
 //! `gladterm notification`
 use super::{Answer, Order};
 use crate::{
-    tabs::{Tabs, preview::Which},
+    tabs::{Tabs, board::last_number, preview::Which},
     worker::caption,
 };
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use gladterm_control::{
     commands::{
         Failure, Nothing,
@@ -70,6 +70,12 @@ impl Tabs {
                 // A preview has no keyboard yet.
                 if !open || order.focus && self.view_menu.is_none() {
                     self.check_free(cx)?;
+                    // It would take the keyboard from the + menu and give it to
+                    // the terminal.
+                    ensure!(
+                        order.focus || !self.launcher_has_keyboard(),
+                        Self::MENU_OPEN
+                    );
                     if order.focus {
                         self.open_popup(Which::Notifications, true, w, cx);
                     } else {
@@ -98,18 +104,11 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        let known = self.notifications(cx);
-        if let Some(id) = ids.iter().find(|id| known.iter().all(|e| e.id != **id)) {
-            return Err(
-                Failure::missing(format!("No notification {id}. See notification list.")).into(),
-            );
-        }
+        let known = self.notifications(cx).iter().map(|e| e.id).collect();
         // A question must not cover notifications that arrive meanwhile.
-        let ids: Vec<_> = if ids.is_empty() {
-            known.iter().map(|entry| entry.id).collect()
-        } else {
-            ids
-        };
+        let ids = listed(ids, known, last_number()).map_err(|id| {
+            Failure::missing(format!("No notification {id}. See notification list."))
+        })?;
         if ids.is_empty() {
             return Answer::now(Changed {
                 notifications: vec![],
@@ -143,5 +142,33 @@ impl Tabs {
         }
         cx.notify();
         Answer::now(Nothing)
+    }
+}
+
+/// Those of the notifications that are still in the list, all without `ids`. The
+/// error is a number that no notification ever had.
+fn listed(ids: Vec<u64>, known: Vec<u64>, last: u64) -> Result<Vec<u64>, u64> {
+    if ids.is_empty() {
+        return Ok(known);
+    }
+    if let Some(&id) = ids.iter().find(|id| !(1..=last).contains(*id)) {
+        return Err(id);
+    }
+    Ok(ids.into_iter().filter(|id| known.contains(id)).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_numbers_that_never_existed_are_refused() {
+        let known = || vec![9, 7, 4];
+        assert_eq!(listed(vec![], known(), 9), Ok(known()));
+        // The user has read 5 meanwhile.
+        assert_eq!(listed(vec![5, 7], known(), 9), Ok(vec![7]));
+        assert_eq!(listed(vec![5], known(), 9), Ok(vec![]));
+        assert_eq!(listed(vec![7, 10], known(), 9), Err(10));
+        assert_eq!(listed(vec![0], known(), 9), Err(0));
     }
 }

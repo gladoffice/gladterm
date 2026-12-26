@@ -146,6 +146,7 @@ commands! {
 
         /// Mark notifications as read. They leave the list.
         ///
+        /// Numbers that have already left the list are skipped.
         /// An agent needs the manage permission for those of other sessions.
         MarkRead "mark-read" Layout on Window -> Changed, covers [] {
             /// Numbers from notification list. All by default.
@@ -155,6 +156,7 @@ commands! {
         /// Remove notifications from the list without reading them.
         ///
         /// Listeners get notification.cleared instead of notification.read.
+        /// Numbers that have already left the list are skipped.
         /// An agent needs the manage permission for those of other sessions.
         Clear "clear" Layout on Window -> Changed, covers [] {
             /// Numbers from notification list. All by default.

@@ -184,6 +184,12 @@ fn column_name(column: Column) -> String {
         .unwrap_or_default()
 }
 
+/// Names of the same form for the rows that are no columns.
+fn property_name(title: &str) -> String {
+    let column = all_columns().find(|column| column.title() == title);
+    column.map_or_else(|| title.to_lowercase().replace(' ', "_"), column_name)
+}
+
 fn all_columns() -> impl Iterator<Item = Column> {
     Column::GROUPS
         .iter()
@@ -582,15 +588,22 @@ pub(crate) fn describe(path: &Path, total: bool) -> Result<Properties, Failure> 
     let mut rows = properties::read(&real).ok_or_else(gone)?;
     if total && real.is_dir() {
         // Files shows the number of direct items. The sum replaces it.
-        rows.retain(|(column, _)| *column != Column::Size);
-        rows.push((Column::Size, properties::total(&real)));
+        let size = Column::Size.title();
+        rows.retain(|row| row.title != size);
+        rows.push(properties::Row {
+            section: properties::GENERAL,
+            title: size,
+            text: properties::total(&real),
+        });
     }
+    rows.extend(properties::details(&real));
     let properties = rows
         .into_iter()
-        .map(|(column, value)| Property {
-            column: column_name(column),
-            title: column.title().into(),
-            value,
+        .map(|row| Property {
+            section: row.section.into(),
+            column: property_name(row.title),
+            title: row.title.into(),
+            value: row.text,
         })
         .collect();
     Ok(Properties {

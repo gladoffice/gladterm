@@ -368,7 +368,9 @@ impl Reply for Made {
 
 record! {
     pub struct Property {
-        /// Name of a column, as in `file columns`
+        /// Title of the section in the window
+        pub section: String,
+        /// Name of a column as in `file columns`, or a name of the same form
         pub column: String,
         /// Title in the window
         pub title: String,
@@ -381,7 +383,7 @@ record! {
     pub struct Properties {
         /// The path
         pub path: String,
-        /// One entry per property: column, title, value
+        /// One entry per property: section, column, title, value
         pub properties: Vec<Property>,
     }
 }
@@ -533,6 +535,9 @@ commands! {
             view: Option<u64> = "--view N",
         }
         /// Print the properties of a file or folder.
+        ///
+        /// Includes what the contents tell, such as the camera of a photo. Properties
+        /// without a value are left out.
         Properties "properties" Layout on Window -> Properties, covers ["menu.files.Properties"] {
             /// File or folder.
             path: FilePath = "PATH",

@@ -92,18 +92,26 @@ pub(super) fn supports(mime: &str) -> bool {
     format(mime).is_some()
 }
 
-/// FFmpeg's demuxers for a sound file.
-fn audio(mime: &str) -> Option<&'static str> {
+/// The name for people of a sound file, and FFmpeg's demuxers.
+fn audio(mime: &str) -> Option<(&'static str, &'static str)> {
     Some(match mime {
-        "audio/mpeg" => "mp3",
-        "audio/m4a" => "mov",
-        "audio/opus" | "audio/ogg" => "ogg",
-        "audio/x-flac" => "flac",
-        "audio/x-wav" => "wav",
-        "audio/aac" => "aac",
-        "audio/x-aiff" => "aiff",
+        "audio/mpeg" => ("MP3", "mp3"),
+        "audio/m4a" => ("M4A", "mov"),
+        "audio/opus" | "audio/ogg" => ("Ogg", "ogg"),
+        "audio/x-flac" => ("FLAC", "flac"),
+        "audio/x-wav" => ("WAV", "wav"),
+        "audio/aac" => ("AAC", "aac"),
+        "audio/x-aiff" => ("AIFF", "aiff"),
         _ => return None,
     })
+}
+
+/// The name for people and FFmpeg's demuxers of a sound or a video.
+pub(super) fn container(mime: &str) -> Option<(&'static str, &'static str)> {
+    match format(mime) {
+        Some(Format::Video(name, demuxers)) => Some((name, demuxers)),
+        _ => audio(mime),
+    }
 }
 
 #[derive(Debug)]
@@ -151,7 +159,7 @@ pub(super) fn render(file: &File, mime: &str, page: usize) -> Result<(Picture, u
     let render = || {
         Ok(match format(mime).ok_or(Error::Failed)? {
             Format::Pdf => {
-                let pages = String::from_utf8_lossy(&document(file)?)
+                let pages = String::from_utf8_lossy(&document(file, &[])?)
                     .lines()
                     .rev()
                     .find_map(|line| line.strip_prefix("Pages:")?.trim().parse().ok())
@@ -178,8 +186,8 @@ pub(super) fn thumbnail(file: &File, mime: &str, side: u32) -> Result<RgbaImage,
 }
 
 /// The properties of a PDF file, one on each line.
-pub(super) fn document(file: &File) -> Result<Vec<u8>, Error> {
-    run(file, "pdfinfo", &[INPUT], 256 * 1024)
+pub(super) fn document(file: &File, options: &[&str]) -> Result<Vec<u8>, Error> {
+    run(file, "pdfinfo", &[options, &[INPUT]].concat(), 256 * 1024)
 }
 
 /// Try each FFmpeg until one can read the file.
@@ -197,10 +205,7 @@ fn ffmpeg<T>(attempt: impl Fn(&Path) -> Result<T, Error>) -> Result<(PathBuf, T)
 
 /// What FFmpeg tells about a sound or a video before it asks what to do with it.
 pub(super) fn probe(file: &File, mime: &str) -> Result<String, Error> {
-    let demuxers = match format(mime) {
-        Some(Format::Video(_, demuxers)) => demuxers,
-        _ => audio(mime).ok_or(Error::Failed)?,
-    };
+    let (_, demuxers) = container(mime).ok_or(Error::Failed)?;
     let mut args = vec!["-nostdin", "-hide_banner", "-threads", "1"];
     args.extend(video::input(demuxers));
     let (_, report) = ffmpeg(|program| {

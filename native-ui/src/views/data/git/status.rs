@@ -3,7 +3,7 @@ use super::{check_filters, git, run_bytes, run_output};
 use crate::platform::files;
 use std::{
     collections::HashMap,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs,
     path::{Path, PathBuf},
 };
@@ -49,6 +49,17 @@ fn admin(top: &Path) -> Option<PathBuf> {
 }
 
 pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
+    query(root, OsStr::new("."))
+}
+
+/// The changes of one file. Git looks at nothing else in its folder.
+pub(in crate::views) fn of(file: &Path) -> Option<Marks> {
+    let mut scope = OsString::from(":(literal)");
+    scope.push(file.file_name()?);
+    query(file.parent()?, &scope)?.paths.remove(file)
+}
+
+fn query(root: &Path, scope: &OsStr) -> Option<Snapshot> {
     // Don't spawn Git when browsing outside a working tree.
     let (top, metadata) = root
         .ancestors()
@@ -71,8 +82,8 @@ pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
             "--ignore-submodules=all",
             "--untracked-files=all",
             "--",
-            ".",
-        ]),
+        ])
+        .arg(scope),
         false,
     )
     .ok()?;

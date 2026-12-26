@@ -1,4 +1,8 @@
 //! What is known about one entry, in a dialog. Only a click reads a whole folder.
+mod details;
+
+pub(super) use details::read as details;
+
 use super::{
     Entry, Views,
     columns::{self, Known},
@@ -17,7 +21,9 @@ use crate::{
     tabs::dialog::{Dialog, Outcome, Prompt},
     theme::Theme,
 };
-use gpui::{Context, FocusHandle, Render, Task, Window, div, prelude::*, px, rgb};
+use gpui::{
+    Context, FocusHandle, FontWeight, Render, Task, Window, div, prelude::*, relative, rgb,
+};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -28,7 +34,9 @@ use std::{
     time::Duration,
 };
 
-const ROWS: [Column; 11] = [
+pub(super) const GENERAL: &str = "General";
+
+const ROWS: [Column; 14] = [
     Column::Type,
     Column::Path,
     Column::LinkDestination,
@@ -37,10 +45,20 @@ const ROWS: [Column; 11] = [
     Column::Modified,
     Column::Created,
     Column::Accessed,
+    Column::Changed,
     Column::Permissions,
     Column::Owner,
     Column::UserGroup,
+    Column::HardLinks,
+    Column::Inode,
 ];
+
+/// The title of the section and of the row are texts of the interface.
+pub(super) struct Row {
+    pub(super) section: &'static str,
+    pub(super) title: &'static str,
+    pub(super) text: String,
+}
 
 #[derive(Default)]
 struct Total {
@@ -87,16 +105,18 @@ impl Total {
 struct Properties {
     path: PathBuf,
     is_dir: bool,
-    rows: Vec<(Column, String)>,
+    rows: Vec<Row>,
+    /// The contents of the file take a while.
+    waiting: bool,
     total: Option<Arc<Total>>,
     adding: Option<(Task<()>, CancelOnDrop)>,
     /// The button that Tab reaches.
     focus: FocusHandle,
-    _load: Task<()>,
+    _load: (Task<()>, CancelOnDrop),
 }
 
-/// None if the entry is gone.
-pub(super) fn read(path: &Path) -> Option<Vec<(Column, String)>> {
+/// What the state of the entry tells at once. None if the entry is gone.
+pub(super) fn read(path: &Path) -> Option<Vec<Row>> {
     let entry = Arc::new(Entry::read(path).ok()?);
     let stats = Stats::read(std::slice::from_ref(&entry), || ())?;
     let known = Known {
@@ -105,18 +125,25 @@ pub(super) fn read(path: &Path) -> Option<Vec<(Column, String)>> {
         items: entry.is_dir.then(|| count_items(path, true)).flatten(),
         marks: None,
     };
-    let shown = ROWS.into_iter().filter(|column| column.exists());
-    let rows = shown.filter_map(|column| {
+    let mut rows = details::Rows::new();
+    for column in ROWS.into_iter().filter(|column| column.exists()) {
         let text = match column {
             Column::Path => Some(display_path(path)),
-            Column::Size if !entry.is_dir => known.row()?.details.bytes.map(columns::exact_size),
+            Column::Size if !entry.is_dir => {
+                let bytes = known.row().and_then(|row| row.details.bytes);
+                bytes.map(columns::exact_size)
+            }
             Column::SizeOnDisk if entry.is_dir => None,
             Column::SizeOnDisk => known.row().map(|row| byte_size(row.on_disk)),
+            // Folders count the ones inside them on many file systems.
+            Column::HardLinks if entry.is_dir || known.row().is_none_or(|row| row.links < 2) => {
+                None
+            }
             _ => known.text(column),
         };
-        Some((column, text?))
-    });
-    Some(rows.collect())
+        rows.add(column.title(), text);
+    }
+    Some(rows.rows)
 }
 
 /// The contents of a folder as in the dialog.
@@ -128,15 +155,45 @@ pub(super) fn total(folder: &Path) -> String {
 
 impl Properties {
     fn new(path: PathBuf, is_dir: bool, cx: &mut Context<Self>) -> Self {
-        let target = path.clone();
-        let job = cx.background_spawn(async move { read(&target) });
+        let cancel = CancelOnDrop::default();
+        let (flag, target) = (cancel.flag(), path.clone());
+        let job =
+            cx.background_spawn(async move { process::cancelable(flag, || self::read(&target)) });
+        let (flag, target) = (cancel.flag(), path.clone());
         let load = cx.spawn(async move |this, cx| {
             let rows = job.await;
-            let _ = this.update(cx, |p, cx| {
+            let gone = rows.is_none();
+            let shown = this.update(cx, |p, cx| {
                 p.rows = rows.unwrap_or_else(|| {
                     let gone = tr("This item changed. Refresh Files and select it again.");
-                    vec![(Column::Path, gone.into())]
+                    vec![Row {
+                        section: GENERAL,
+                        title: Column::Path.title(),
+                        text: gone.into(),
+                    }]
                 });
+                cx.notify();
+            });
+            if gone || shown.is_err() {
+                return;
+            }
+            let job =
+                cx.background_spawn(
+                    async move { process::cancelable(flag, || details::read(&target)) },
+                );
+            let note = async {
+                // Most files are ready before anybody could read the note.
+                async_io::Timer::after(Duration::from_millis(300)).await;
+                let _ = this.update(cx, |p, cx| {
+                    p.waiting = true;
+                    cx.notify();
+                });
+                std::future::pending().await
+            };
+            let rows = futures_lite::future::or(job, note).await;
+            let _ = this.update(cx, |p, cx| {
+                p.waiting = false;
+                p.rows.extend(rows);
                 cx.notify();
             });
         });
@@ -144,10 +201,11 @@ impl Properties {
             path,
             is_dir,
             rows: Vec::new(),
+            waiting: false,
             total: None,
             adding: None,
             focus: cx.focus_handle().tab_stop(true),
-            _load: load,
+            _load: (load, cancel),
         }
     }
 
@@ -198,16 +256,31 @@ impl Render for Properties {
         let line = |title: &'static str| {
             div().flex().gap_3().child(
                 div()
-                    .w(px(130.))
+                    // Long titles wrap, so that a narrow window keeps room for the value.
+                    .w(relative(0.32))
                     .flex_none()
                     .text_color(rgb(ui.muted))
                     .child(tr(title)),
             )
         };
         let mut rows = div().flex().flex_col().gap_1();
-        for (column, text) in &self.rows {
-            rows = rows
-                .child(line(column.title()).child(div().flex_1().min_w_0().child(text.clone())));
+        let mut section = "";
+        for row in &self.rows {
+            if row.section != section {
+                rows = rows.child(
+                    div()
+                        .when(!section.is_empty(), |title| title.mt_3())
+                        .text_color(rgb(ui.muted))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tr(row.section)),
+                );
+                section = row.section;
+            }
+            let text = div().flex_1().min_w_0().child(row.text.clone());
+            rows = rows.child(line(row.title).child(text));
+        }
+        if self.waiting {
+            rows = rows.child(div().mt_3().text_color(rgb(ui.muted)).child(tr("Loading…")));
         }
         if !self.is_dir || self.rows.is_empty() {
             return rows;
@@ -280,6 +353,14 @@ mod tests {
         assert_eq!(total.bytes.load(Relaxed), 1000 + link);
         assert!(read(&home.path().join("gone")).is_none());
         let rows = read(&inner.join("a")).unwrap();
-        assert!(rows.iter().any(|(_, text)| text.contains("1000 B")));
+        let text = |title| {
+            rows.iter()
+                .find(|row| row.title == title)
+                .map(|row| &*row.text)
+        };
+        assert_eq!(text("Size"), Some("1000 B"));
+        assert_eq!(text("Hard links"), Some("2"));
+        let rows = read(&inner).unwrap();
+        assert!(rows.iter().all(|row| row.title != "Hard links"));
     }
 }

@@ -2,10 +2,14 @@
 //! Keep pixels with the page so closing it also releases every animation frame.
 mod drawing;
 mod editor;
+mod exif;
 mod fonts;
 mod glyphs;
 mod render;
 pub(super) use editor::{ImageEditor, Opened};
+#[cfg(test)]
+pub(super) use exif::tests::sample as sample_exif;
+pub(super) use exif::{photo, photographed};
 pub(super) use render::Typefaces;
 
 use super::{
@@ -17,14 +21,15 @@ use crate::{
     i18n::{msg, tr},
     platform::preview,
 };
+use exif::Tiff;
 use gpui::{
     AnyElement, App, Context, CursorStyle, DispatchPhase, Div, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, RenderImage, ScrollEvent,
     ScrollHandle, Size, Stateful, Task, Window, canvas, div, img, prelude::*, px,
 };
 use image::{
-    AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader,
-    Limits, Rgba, RgbaImage,
+    AnimationDecoder, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageError,
+    ImageFormat, ImageReader, Limits, Rgba, RgbaImage,
     codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder},
     metadata::LoopCount,
 };
@@ -639,6 +644,8 @@ pub(super) struct Header {
     /// The size after turning the picture as its camera was held.
     pub(super) width: u32,
     pub(super) height: u32,
+    /// Unknown for a GIF, where every decoder makes up the colors.
+    pub(super) color: Option<ExtendedColorType>,
     pub(super) exif: Option<Vec<u8>>,
 }
 
@@ -677,6 +684,7 @@ fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header
     Some(Header {
         width,
         height,
+        color: (format != ImageFormat::Gif).then(|| decoder.original_color_type()),
         exif,
     })
 }
@@ -790,57 +798,6 @@ fn multi_frame_jpeg(bytes: &[u8]) -> Option<bool> {
     let (size, start) = (index.long(entry + 4)?, index.long(entry + 8)? as usize);
     let mut kinds = (0..size as usize / 16).map_while(|i| index.long(start + 16 * i));
     Some(kinds.any(|kind| (kind >> 16) & 0xff == 2))
-}
-
-/// The directories of the TIFF format, which EXIF and MPF share.
-struct Tiff<'a> {
-    bytes: &'a [u8],
-    little: bool,
-}
-
-impl<'a> Tiff<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        let little = bytes.starts_with(b"II");
-        Self { bytes, little }
-    }
-
-    fn short(&self, at: usize) -> Option<u16> {
-        let bytes = self.bytes.get(at..at + 2)?.try_into().ok()?;
-        Some(if self.little {
-            u16::from_le_bytes(bytes)
-        } else {
-            u16::from_be_bytes(bytes)
-        })
-    }
-
-    fn long(&self, at: usize) -> Option<u32> {
-        let bytes = self.bytes.get(at..at + 4)?.try_into().ok()?;
-        Some(if self.little {
-            u32::from_le_bytes(bytes)
-        } else {
-            u32::from_be_bytes(bytes)
-        })
-    }
-
-    /// Where the entry of a directory with this tag starts.
-    fn entry(&self, directory: usize, tag: u16) -> Option<usize> {
-        (0..usize::from(self.short(directory)?))
-            .map(|i| directory + 2 + 12 * i)
-            .find(|entry| self.short(*entry) == Some(tag))
-    }
-}
-
-/// The time on the clock of the camera when it took the photo.
-pub(super) fn photographed(exif: &[u8]) -> Option<jiff::civil::DateTime> {
-    let exif = Tiff::new(exif.strip_prefix(b"Exif\0\0").unwrap_or(exif));
-    let details = exif.entry(exif.long(4)? as usize, 0x8769)?;
-    let details = exif.long(details + 8)? as usize;
-    // Taken, or digitized for a scan.
-    [0x9003, 0x9004].into_iter().find_map(|tag| {
-        let start = exif.long(exif.entry(details, tag)? + 8)? as usize;
-        let text = std::str::from_utf8(exif.bytes.get(start..start + 19)?).ok()?;
-        jiff::civil::DateTime::strptime("%Y:%m:%d %H:%M:%S", text).ok()
-    })
 }
 
 fn still(decoder: impl ImageDecoder) -> Result<Frames, Failure> {

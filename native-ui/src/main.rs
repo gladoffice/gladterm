@@ -19,6 +19,7 @@ mod i18n;
 mod icons;
 use i18n::tr;
 mod chat_view;
+mod checksums;
 #[path = "../../shared/event_log.rs"]
 mod event_log;
 #[path = "../../shared/input.rs"]

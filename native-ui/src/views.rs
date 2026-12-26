@@ -4,6 +4,7 @@ mod archive;
 mod band;
 mod browser;
 mod capture;
+mod checksums;
 mod columns;
 pub(crate) use columns::show_time;
 pub(crate) mod control;

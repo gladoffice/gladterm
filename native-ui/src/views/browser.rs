@@ -42,6 +42,9 @@ pub(super) enum Action {
     DefaultColumns,
     Filter,
     Duplicate,
+    Checksums,
+    /// Compare files with the list of this path.
+    Verify,
     Properties,
 }
 
@@ -82,7 +85,9 @@ const DUPLICATE: Binding = ("Duplicate", "Ctrl+D", Action::Duplicate);
 const COMPRESS: Binding = ("Compress…", "", Action::Compress);
 const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), DUPLICATE, MOVE, COMPRESS];
 const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
-pub(super) const PROPERTIES: &[Binding] = &[("Properties", "Alt+Enter", Action::Properties)];
+const CHECKSUMS: Binding = ("Checksums…", "", Action::Checksums);
+pub(super) const PROPERTIES: &[Binding] =
+    &[CHECKSUMS, ("Properties", "Alt+Enter", Action::Properties)];
 /// The menu of the root. Keys reach it while nothing is selected, so commands
 /// that could take away or copy the whole folder have none.
 const ROOT: &[&[Binding]] = &[
@@ -106,7 +111,13 @@ const ROOT: &[&[Binding]] = &[
 
 fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
     match entries {
-        [_, _, ..] => &[PATHS, &[CUT, COPY], &[DUPLICATE, MOVE, COMPRESS], TRASH],
+        [_, _, ..] => &[
+            PATHS,
+            &[CUT, COPY],
+            &[DUPLICATE, MOVE, COMPRESS],
+            TRASH,
+            &[CHECKSUMS],
+        ],
         [e] if e.is_dir => &[
             FOLDER,
             FOLDER_PATHS,
@@ -251,6 +262,17 @@ impl Views {
                         rows.push(how.label(&item.path), "", Some(Action::Extract(how)));
                     }
                     actions.submenu(tr("Extract"), rows);
+                }
+                if matches!(action, Action::Checksums)
+                    && let [item] = &*entries
+                    && !item.is_dir
+                    && crate::checksums::named_like_one(&item.path)
+                {
+                    let row = actions.push(tr("Verify checksums…"), "", Some(Action::Verify));
+                    row.divider = group > 0;
+                    let row = actions.push(tr(label), *shortcut, Some(action.clone()));
+                    row.divider = false;
+                    continue;
                 }
                 let enabled = self.available(action, &entries, cx);
                 let row = actions.push(tr(label), *shortcut, enabled.then(|| action.clone()));
@@ -463,6 +485,8 @@ impl Views {
             Action::Column(column) => self.change_look(|look| look.toggle(column), cx),
             Action::DefaultColumns => self.change_look(|look| look.columns = Look::columns(), cx),
             Action::Filter => self.open_filter(w, cx),
+            Action::Checksums => self.show_checksums(&super::multi::roots(&entries), w, cx),
+            Action::Verify => self.verify_checksums(item.path, w, cx),
             Action::Properties => self.show_properties(item.path, item.is_dir, w, cx),
             Action::Duplicate => {
                 let entries = super::multi::roots(&entries);

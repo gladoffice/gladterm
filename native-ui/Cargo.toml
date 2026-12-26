@@ -55,6 +55,18 @@ merman = { version = "0.13", default-features = false, features = [
     "parity-svg",
     "svg",
 ] }
+# Checksums of files. MD5 and SHA-2 are in the list too.
+blake2 = { version = "0.11", default-features = false }
+blake3 = { version = "1.8", default-features = false }
+crc = "3.4"
+crc32fast = "1.5"
+md4 = { version = "0.11", default-features = false }
+ripemd = { version = "0.2", default-features = false }
+sha1 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
+sm3 = { version = "0.5", default-features = false }
+tiger = { version = "0.3", default-features = false }
+xxhash-rust = { version = "0.8", default-features = false, features = ["xxh64"] }
 md-5 = { version = "0.11", default-features = false }
 # The image crate already uses it.
 moxcms = "0.8"

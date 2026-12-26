@@ -128,8 +128,15 @@ impl Views {
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
         }
-        let (label, _, action) = PROPERTIES[0].clone();
-        actions.push(tr(label), "", Some(action)).divider = true;
+        let mut divider = true;
+        if crate::checksums::named_like_one(file) {
+            let row = actions.push(tr("Verify checksums…"), "", Some(Action::Verify));
+            row.divider = std::mem::take(&mut divider);
+        }
+        for (label, _, action) in PROPERTIES {
+            let row = actions.push(tr(label), "", Some(action.clone()));
+            row.divider = std::mem::take(&mut divider);
+        }
         let entry = Entry {
             inode: 0,
             details: None,

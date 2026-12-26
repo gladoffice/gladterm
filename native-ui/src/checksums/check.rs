@@ -1,0 +1,232 @@
+//! Find the files to calculate, and compare files with a list.
+use super::{Algorithm, List, of_file, read};
+use crate::{
+    i18n::tr,
+    platform::{files, process::load_canceled},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    io::{self, Read},
+    path::{Path, PathBuf},
+    sync::atomic::AtomicU64,
+};
+
+/// Larger ones are no lists.
+const LIST: u64 = 64 * 1024 * 1024;
+
+/// A file below the folder of the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub path: PathBuf,
+    /// Relative to that folder, with slashes.
+    pub name: String,
+    pub size: u64,
+}
+
+/// The name of a file in a list that lies in this folder.
+pub fn name_in(folder: &Path, path: &Path) -> String {
+    let name = path.strip_prefix(folder).unwrap_or(path);
+    let name = name.to_string_lossy();
+    if cfg!(windows) {
+        name.replace('\\', "/")
+    } else {
+        name.into_owned()
+    }
+}
+
+/// The folder that has all of these.
+pub fn folder_of(paths: &[PathBuf]) -> Option<&Path> {
+    let mut folders = paths.first()?.ancestors().skip(1);
+    folders.find(|folder| paths.iter().all(|path| path.starts_with(folder)))
+}
+
+/// These files and all inside these folders, without links and devices.
+pub fn gather(folder: &Path, paths: &[PathBuf]) -> io::Result<Vec<Item>> {
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    let mut waiting: Vec<_> = paths.iter().rev().cloned().collect();
+    while let Some(path) = waiting.pop() {
+        if load_canceled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let info = path.symlink_metadata()?;
+        if info.is_dir() {
+            let entries = path.read_dir()?.map(|entry| Ok(entry?.path()));
+            let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
+            entries.sort_unstable_by(|a, b| b.cmp(a));
+            waiting.extend(entries);
+        } else if info.is_file() && seen.insert(path.clone()) {
+            found.push(Item {
+                name: name_in(folder, &path),
+                size: info.len(),
+                path,
+            });
+        }
+    }
+    Ok(found)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// All values of the list are right.
+    Same(Vec<Algorithm>),
+    Different,
+    Missing,
+    Unreadable(String),
+    /// The list names a file outside of its folder, which nobody reads.
+    Outside,
+    /// The user chose it, but it is not in the list.
+    Unlisted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Checked {
+    pub name: String,
+    pub verdict: Verdict,
+}
+
+pub fn read_list(path: &Path) -> io::Result<List> {
+    let file = files::open_no_follow(path)?;
+    let info = file.metadata()?;
+    let wrong = || io::Error::other(tr("This file is not a list of checksums."));
+    if !info.is_file() || info.len() > LIST {
+        return Err(wrong());
+    }
+    let mut bytes = Vec::new();
+    file.take(LIST).read_to_end(&mut bytes)?;
+    let list = read(&String::from_utf8(bytes).map_err(|_| wrong())?, path);
+    if list.lines.is_empty() {
+        return Err(wrong());
+    }
+    Ok(list)
+}
+
+/// Compare the files of a list, one after the other. `chosen` are files that
+/// should be in it.
+pub fn verify(
+    path: &Path,
+    list: &List,
+    chosen: &[PathBuf],
+    bytes: &AtomicU64,
+    mut found: impl FnMut(Checked),
+) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    // A file can have several lines. Read it once.
+    let mut places = HashMap::new();
+    let mut groups: Vec<Vec<_>> = Vec::new();
+    for line in &list.lines {
+        let place = *places.entry(&line.name).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[place].push(line);
+    }
+    let mut listed = HashSet::from([path.to_owned()]);
+    for lines in groups {
+        if load_canceled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let first = lines[0];
+        let verdict = match &first.path {
+            None => Verdict::Outside,
+            Some(name) => {
+                listed.insert(folder.join(name));
+                let mut wanted: Vec<_> = lines.iter().flat_map(|line| &line.algorithms).collect();
+                wanted.sort_unstable();
+                wanted.dedup();
+                let wanted: Vec<Algorithm> = wanted.into_iter().copied().collect();
+                let values =
+                    files::with_project_file(folder, name, |path| of_file(path, &wanted, bytes));
+                match values {
+                    Ok(values) => {
+                        let right = lines.iter().map(|line| {
+                            let mut both = wanted.iter().zip(&values);
+                            let same = both.find(|(one, value)| {
+                                line.algorithms.contains(one)
+                                    && value.eq_ignore_ascii_case(&line.value)
+                            });
+                            same.map(|(one, _)| *one)
+                        });
+                        let right: Option<Vec<_>> = right.collect();
+                        right.map_or(Verdict::Different, Verdict::Same)
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Verdict::Missing,
+                    Err(e) => Verdict::Unreadable(e.to_string()),
+                }
+            }
+        };
+        found(Checked {
+            name: first.name.clone(),
+            verdict,
+        });
+    }
+    for item in gather(folder, chosen)? {
+        if !listed.contains(&item.path) {
+            found(Checked {
+                name: item.name,
+                verdict: Verdict::Unlisted,
+            });
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::checksums::{Entry, write};
+    use std::fs;
+
+    #[test]
+    fn a_list_finds_what_is_different_missing_and_new() {
+        let dir = files::tempdir().unwrap();
+        let root = files::canonicalize(dir.path()).unwrap();
+        fs::create_dir(root.join("docs")).unwrap();
+        for name in ["a", "b", "c", "docs/d"] {
+            fs::write(root.join(name), name).unwrap();
+        }
+        let paths = ["docs", "a", "b", "c", "a"].map(|name| root.join(name));
+        let folder = folder_of(&paths).unwrap();
+        assert_eq!(folder, root);
+        let items = gather(folder, &paths).unwrap();
+        let names: Vec<_> = items.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(names, ["docs/d", "a", "b", "c"]);
+
+        let algorithms = [Algorithm::Sha256, Algorithm::Md5];
+        let bytes = AtomicU64::new(0);
+        let entries: Vec<_> = items
+            .iter()
+            .map(|item| Entry {
+                name: item.name.clone(),
+                size: item.size,
+                values: of_file(&item.path, &algorithms, &bytes).unwrap(),
+            })
+            .collect();
+        let path = root.join("CHECKSUMS");
+        let text = write(&algorithms, &entries) + "MD5 (../e) = 900150983cd24fb0d6963f7d28e17f72\n";
+        fs::write(&path, text).unwrap();
+        fs::write(root.join("a"), "A").unwrap();
+        fs::remove_file(root.join("b")).unwrap();
+        fs::write(root.join("new"), "").unwrap();
+
+        let list = read_list(&path).unwrap();
+        let mut found = Vec::new();
+        verify(&path, &list, std::slice::from_ref(&root), &bytes, |one| {
+            found.push((one.name, one.verdict));
+        })
+        .unwrap();
+        assert_eq!(
+            found,
+            [
+                ("docs/d".into(), Verdict::Same(algorithms.to_vec())),
+                ("a".into(), Verdict::Different),
+                ("b".into(), Verdict::Missing),
+                ("c".into(), Verdict::Same(algorithms.to_vec())),
+                ("../e".into(), Verdict::Outside),
+                ("new".into(), Verdict::Unlisted),
+            ]
+        );
+        assert!(read_list(&root.join("c")).is_err());
+    }
+}

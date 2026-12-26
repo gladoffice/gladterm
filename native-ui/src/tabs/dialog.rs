@@ -143,6 +143,13 @@ pub(crate) enum Prompt {
     },
     /// Something to read, with a button to close it and what scrolls it.
     View(gpui::AnyView, ScrollHandle),
+    /// A tool with its own buttons that stays open. The first field gets the
+    /// keyboard, and `help` is a page of the guide.
+    Tool {
+        fields: Vec<Entity<Draft>>,
+        view: gpui::AnyView,
+        help: &'static str,
+    },
     /// The keys of an action with their labels. After them comes a new key.
     Shortcut {
         keys: Vec<(String, String)>,
@@ -234,7 +241,7 @@ impl Dialog {
                     }))
                 } else {
                     let first = match &prompt {
-                        Prompt::Form { fields, .. } => fields.first(),
+                        Prompt::Form { fields, .. } | Prompt::Tool { fields, .. } => fields.first(),
                         _ => None,
                     };
                     let first = first.map(|field| field.read(cx).focus.clone());
@@ -269,7 +276,7 @@ impl Dialog {
 
     fn composing(&self, cx: &App) -> bool {
         let fields = match &self.prompt {
-            Prompt::Form { fields, .. } => fields.as_slice(),
+            Prompt::Form { fields, .. } | Prompt::Tool { fields, .. } => fields.as_slice(),
             _ => self.input.as_slice(),
         };
         let mut fields = fields.iter();
@@ -381,7 +388,7 @@ impl Dialog {
         let k = &e.keystroke;
         let plain = k.modifiers == Modifiers::default();
         let typing = match &self.prompt {
-            Prompt::Form { fields, .. } => {
+            Prompt::Form { fields, .. } | Prompt::Tool { fields, .. } => {
                 let mut fields = fields.iter();
                 fields.any(|field| field.read(cx).focus.is_focused(w))
             }
@@ -419,6 +426,12 @@ impl Dialog {
                 };
                 self.change_keys(Some(change), w, cx);
             }
+        } else if let Prompt::Tool { .. } = self.prompt {
+            if k.key != "tab" {
+                // Fields and buttons have their own keys.
+                return;
+            }
+            step(k.modifiers.shift, w, cx);
         } else if self.input.is_some() {
             if k.key != "enter" || !plain {
                 return;
@@ -485,7 +498,10 @@ impl Render for Dialog {
             .flex_col()
             .p_5()
             .gap_3()
-            .w((ui_text(cx) * 34.).max(px(500.)))
+            .w(match self.prompt {
+                Prompt::Tool { .. } => ui_text(cx) * 60.,
+                _ => (ui_text(cx) * 34.).max(px(500.)),
+            })
             .max_w_full()
             .max_h_full()
             .font(Face::Interface.font(cx.global::<Preferences>()))
@@ -509,6 +525,23 @@ impl Render for Dialog {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.title.clone()),
             )
+            .when_some(
+                match &self.prompt {
+                    Prompt::Tool { help, .. } => Some(*help),
+                    _ => None,
+                },
+                |s, help| {
+                    s.child(
+                        crate::button::button("dialog-help", tr("Help"))
+                            .rounded_md()
+                            .p_1()
+                            .hover(|s| s.bg(rgb(ui.hover)))
+                            .tooltip(super::toolbar::tip(tr("Help")))
+                            .child(crate::icon!("info", 16.))
+                            .on_click(move |_, _, cx| cx.open_url(help)),
+                    )
+                },
+            )
             .child(
                 crate::button::button("close-dialog", tr("Close"))
                     .rounded_md()
@@ -517,6 +550,14 @@ impl Render for Dialog {
                     .child(crate::icon!("x", 16.))
                     .on_click(cx.listener(|d, _, w, cx| d.close(w, cx))),
             );
+        if let Prompt::Tool { view, .. } = &self.prompt {
+            let detail = div().flex_none().truncate().text_color(rgb(ui.muted));
+            let card = root
+                .child(header)
+                .child(detail.child(self.detail.clone()))
+                .child(view.clone());
+            return self.motion.wrap(overlay, card, cx);
+        }
         let mut content = div()
             .id("dialog-content")
             .min_h_0()
@@ -614,7 +655,9 @@ impl Render for Dialog {
                     content = content.child(div().mt_3().child(view.clone()));
                     action
                 }
-                Prompt::View(..) | Prompt::Shortcut { .. } => unreachable!(),
+                Prompt::View(..) | Prompt::Tool { .. } | Prompt::Shortcut { .. } => {
+                    unreachable!()
+                }
             };
             buttons = buttons.child(cancel).child(
                 button(cx, ui, action)

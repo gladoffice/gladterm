@@ -194,7 +194,7 @@ Click the view button above the address, or press **Alt+V** in the file tree to 
 
 - **List view** is the tree. It reads only names, unless you sort by something else.
 - **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.
-- **Icon view** shows one folder at a time with large icons. Click to select, double-click to open. The arrow keys move in all four directions. Hold **Ctrl** and turn the wheel to change the size of the icons.
+- **Icon view** shows one folder at a time with large icons. Pictures, PDFs, videos and fonts show a small preview, some of them with the [tools for other formats](#preview-other-formats). Click to select, double-click to open. The arrow keys move in all four directions. Hold **Ctrl** and turn the wheel to change the size of the icons.
 
 The size of a folder is its number of direct entries, for example **12 items**. Numbers in names sort by value, so `file2` comes before `file10`. **Sort by** orders all three views and keeps **Folders first** unless you turn it off. **Ctrl+H** hides or shows names that start with a dot. Each pane keeps its own view. New panes start with the last choice.
 

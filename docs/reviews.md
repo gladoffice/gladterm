@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-26 · Tall pictures in Files
+
+| | |
+|---|---|
+| Code read | Pictures that grew out of their place in the icon view, in Chat and in agent logos: `573557d6` |
+| Models | Claude Sonnet 5.6, which had not written it |
+| Not reviewed | The fix that followed, which adds the same call in two more places |
+| Findings | No P0 or P1, 1 P2 found by reading. Tall drawings of file icon themes still had the same fault |
+| Outcome | Fixed |
+
 ### 2026-12-26 · New logo
 
 | | |

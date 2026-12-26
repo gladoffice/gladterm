@@ -95,7 +95,11 @@ impl Icons {
             }
             .into_any_element();
         };
-        img(image).flex_none().size(px(16.)).into_any_element()
+        img(image)
+            .flex_none()
+            .size(px(16.))
+            .aspect_square()
+            .into_any_element()
     }
 
     fn draw_large(
@@ -125,7 +129,11 @@ impl Icons {
                     .clone()
             });
         match image {
-            Some(image) => img(image).flex_none().size(px(side)).into_any_element(),
+            Some(image) => img(image)
+                .flex_none()
+                .size(px(side))
+                .aspect_square()
+                .into_any_element(),
             None if is_dir => crate::icon!("folder", side).into_any_element(),
             None => crate::icon!("file-text", side).into_any_element(),
         }

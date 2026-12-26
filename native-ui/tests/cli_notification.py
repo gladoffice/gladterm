@@ -190,6 +190,10 @@ def exercise(cli):
     changed = cli.json("notification", "mark-read", entry["id"])
     assert changed == {"notifications": [entry["id"]]} and entries() == []
     cli.text("notification", "show", "Of the user", "--pane", first)
+    extra = cli.json("notification", "show", "Extra", "--pane", first)["id"]
+    # One that has left the list does not stop the others.
+    changed = cli.json("notification", "clear", entry["id"], extra)
+    assert changed == {"notifications": [extra]}
     (entry,) = entries()
     cli.fails(MISSING, "notification", "mark-read", 999999)
     cli.fails(MISSING, "notification", "show", "Lost", "--pane", 999)
@@ -271,6 +275,12 @@ def exercise(cli):
         )
 
     wait("notification while the list is closed", asked)
+
+    # Without --focus it does not take the keyboard from a menu.
+    x("key", "ctrl+alt+shift+n", "sleep", 0.5)
+    cli.fails(FAILED, "notification", "open")
+    assert notifications_panel() is None
+    x("key", "Escape")
 
     # Without --focus the keyboard stays in the terminal, whose next key closes the
     # list.

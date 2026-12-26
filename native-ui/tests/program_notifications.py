@@ -8,6 +8,7 @@ import shutil
 import subprocess as sp
 
 from cli import HOME, USAGE, main
+from cli_events import listen
 from cli_notification import DESKTOP, SHOWN, WITHDRAWN, desktop, nothing_shown
 from flow import (
     ROOT,
@@ -50,7 +51,7 @@ def exercise(cli):
     pane, session = tab["pane"], tab["session"]
     received = HOME / "received"
     wait("the program", received.exists)
-    cli.text("cli", "activate-pane", "--pane-id", pane)
+    cli.text("cli", "activate-pane", "--pane-id", first)
 
     def send(*commands):
         text = "".join(f"\x1b]99;{command}\x1b\\" for command in commands)
@@ -81,11 +82,10 @@ def exercise(cli):
         session,
         pane,
     )
-    assert cli.active() == pane
+    assert cli.active() == first
     capture("program-notification")
 
     # Opening it selects the pane and tells the program once.
-    cli.text("cli", "activate-pane", "--pane-id", first)
     open_notifications()
     x("sleep", 1)
     assert len(entries()) == 1, "an open list reads nothing"
@@ -96,6 +96,7 @@ def exercise(cli):
     replies("i=1;", "i=1:p=close;")
 
     # A newer one replaces the older one, and the program can take it back.
+    cli.text("cli", "activate-pane", "--pane-id", first)
     send("i=2;10%")
     wait("10%", lambda: texts()[0] == ("10%", None))
     send("i=2;20%")
@@ -111,22 +112,27 @@ def exercise(cli):
     replies("i=3:p=close;")
 
     # Nobody needs a hint about the terminal in front.
+    cli.text("cli", "activate-pane", "--pane-id", pane)
     send("i=4:c=1:o=unfocused;Hidden", "i=5:c=1:o=invisible;Hidden")
     replies("i=4:p=close;", "i=5:p=close;")
     assert texts() == []
     cli.text("cli", "activate-pane", "--pane-id", first)
-    send("i=6:o=invisible;Now")
+    send("i=6:c=1:u=2:o=invisible;Now")
     wait("a tab in the background", lambda: texts() == [("Now", None)])
+    assert SHOWN.get(timeout=10)["title"].endswith(" · Now")
 
-    # Looking at the terminal is enough to read what its program said.
+    # Looking at the terminal is enough to read what its program said. This also takes
+    # an urgent one out of the window, which would otherwise keep the program waiting.
     cli.text("cli", "activate-pane", "--pane-id", pane)
     wait("read in the terminal", lambda: entries() == [])
+    replies("i=6:p=close;")
     cli.text("cli", "activate-pane", "--pane-id", first)
 
     # Nothing pops up for a muted terminal, and nothing is listed.
     cli.text("notification", "mute", "--pane", pane)
-    send("i=7;Quiet")
-    x("sleep", 1)
+    with listen("notification.added", "--text") as events:
+        send("i=7;Quiet")
+        assert events.next("notification.added")["text"] == "Quiet"
     assert texts() == []
     cli.text("notification", "unmute", "--pane", pane)
 
@@ -289,7 +295,12 @@ def sounds(cli, send, first, pane):
     x("sleep", 1.5)
     cli.text("notification", "unmute", "--pane", pane)
     cli.text("cli", "activate-pane", "--pane-id", pane)
-    send("i=14;Seen")
+    with listen("notification.read") as events:
+        send("i=14;Seen")
+        events.next("notification.read")
+    assert not any(
+        e["title"] == "Seen" for e in cli.json("notification", "list")["notifications"]
+    )
     x("sleep", 1.5)
     assert played() == [size("chime")]
     cli.text("cli", "activate-pane", "--pane-id", first)

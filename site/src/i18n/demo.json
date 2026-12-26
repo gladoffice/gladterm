@@ -1,11 +1,11 @@
 {
   "AI agents": ["Agents IA", "Agentes de IA", "AI智能体", "AIエージェント", "AI 에이전트"],
-  "Switch from CLI to Chat and back.": [
-    "Passez de la CLI au chat et inversement.",
-    "Cambia de la CLI al chat y viceversa.",
-    "在CLI与对话之间切换。",
-    "CLIとチャットを切り替えてみてください。",
-    "CLI와 채팅을 자유롭게 전환하세요."
+  "Agent TUIs (CLIs) with a well-adapted Chat mode.": [
+    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode.",
+    "Agent TUIs (CLIs) with a well-adapted Chat mode."
   ],
   "Persistent sessions": [
     "Sessions persistantes",

@@ -136,10 +136,11 @@ for format in deb rpm arch; do
     docs=$usr/share/doc/gladterm
     test "$(stat -c %a "$lib")" = 755
     test "$usr/bin/gladterm" -ef "$lib/gladterm"
-    for bin in "$preview"/{target/release/*,native-ui/target/release/gladterm-ui}; do
+    for bin in "$preview"/{target/release/*,native-ui/target/release/*}; do
         test "$(stat -c %a "$lib/${bin##*/}")" = 755
         cmp "$bin" "$lib/${bin##*/}"
     done
+    "$lib/7zz" i > /dev/null
     desktop=$usr/share/applications/gladterm.desktop
     desktop-file-validate "$desktop"
     grep -Fxq 'Exec=/usr/bin/gladterm %F' "$desktop"
@@ -148,7 +149,7 @@ for format in deb rpm arch; do
     cmp "$preview/packaging/linux/gladterm.svg" "$usr/share/icons/hicolor/scalable/apps/gladterm.svg"
     cmp "$preview/LICENSE" "$docs/copyright"
     cmp "$preview/assets/lucide/LICENSE" "$docs/lucide-license"
-    cmp "$preview/licenses/theme-licenses.txt" "$docs/licenses/theme-licenses.txt"
+    diff -r "$preview/licenses" "$docs/licenses"
     for notice in "$preview"/{NOTICE.md,THIRD-PARTY-LICENSES.txt,assets/fonts/*-OFL.txt}; do
         cmp "$notice" "$docs/${notice##*/}"
     done

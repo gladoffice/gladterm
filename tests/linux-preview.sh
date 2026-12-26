@@ -66,13 +66,16 @@ fi
 "$preview/scripts/install.sh"
 "$cli" --version | grep -E '^GladTerm [^ ]+ \(.+\)$'
 test -x "$lib/gladterm-ui"
+"$lib/7zz" i > /dev/null
 test -s "$lib/gladterm-zsh/.zshenv"
 for notice in LICENSE NOTICE.md THIRD-PARTY-LICENSES.txt; do
     test -s "$lib/$notice"
     cmp "$preview/$notice" "$lib/$notice"
 done
 cmp "$preview/assets/lucide/LICENSE" "$lib/lucide-license"
-cmp "$preview/licenses/theme-licenses.txt" "$lib/theme-licenses.txt"
+for license in theme-licenses.txt 7-Zip.txt; do
+    cmp "$preview/licenses/$license" "$lib/$license"
+done
 for license in "$preview"/assets/fonts/*-OFL.txt; do
     cmp "$license" "$lib/${license##*/}"
 done

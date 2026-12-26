@@ -206,6 +206,26 @@ The size of a folder is its number of direct entries, for example **12 items**. 
 - **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group and permissions of an entry. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops the count.
 - Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
 
+#### Extract and compress archives
+
+Right-click an archive and choose **Extract**. Editor has the same three buttons above the list of an open archive.
+
+- **Extract to “NAME” folder** makes a folder with the name of the archive beside it. An archive that already holds everything in one folder of that name gives you that folder, not a second one around it.
+- **Extract here** puts the entries beside the archive.
+- **Extract to…** asks for a folder with the folder dialog of your desktop.
+
+An encrypted archive asks for its password, and again after a wrong one.
+
+To make an archive, select files and folders, right-click them and choose **Compress…**. Type a name and choose **ZIP**, **7z**, **tar.gz**, **tar.xz** or **tar.zst**. The new archive goes beside the entries, or into the folder that contains all of them. A ZIP or 7z archive can have a password. Both use AES-256, which the Windows Explorer cannot open in a ZIP archive. ZIP archives always show the names inside. For 7z, **Hide file names** encrypts them too. A ZIP password has up to 99 letters, digits and symbols of a US keyboard. **tar.zst** appears if `zstd` is installed.
+
+Nothing is ever overwritten. If a name is taken, the new entry gets a number, as in `name 2.ext`. The strip above the tree shows the work and has **Cancel**. The result appears only when it is complete. After an error or **Cancel**, nothing stays behind. If GladTerm itself is killed, a hidden folder named `.gladterm-archive-` with some more characters can remain. You can delete it.
+
+GladTerm treats every archive as untrusted. An entry cannot leave the folder it is extracted to. Symbolic links that lead out of it, hard links to other files and devices are left out with a message, and programs lose their setuid and setgid bits. A tar archive with devices or with `..` in its names is refused as a whole. An archive can still unpack to far more data than its own size, so check the free space before you extract one from an unknown source. On Windows, links in an archive need the right to create symbolic links, for example from Developer Mode.
+
+GladTerm gives passwords to 7-Zip through a pipe, never on a command line where other programs could read them.
+
+The packages of GladTerm include the official 7-Zip. The formats based on tar use the `tar` of your system. On Linux it needs `gzip`, `bzip2`, `xz` or `zstd` for the matching format.
+
 #### Copy a file tree
 
 Click **Folder actions** at the end of the address and choose **Copy file tree** to copy the root folder. To copy another folder, right-click it and choose the same command. The last button above the address, **Collapse all folders**, closes every open subfolder.
@@ -414,15 +434,16 @@ The colors and the **−** and **+** buttons apply to the selected object and to
 
 #### Preview other formats
 
-GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm does not install these optional programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
+GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool. GladTerm includes 7-Zip but does not install the other programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
 
 | Format | Local tool | What you can do |
 |---|---|---|
 | PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
 | Video | FFmpeg with seekable `fd` input | Check the first frame of a supported movie. |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
-| ZIP, 7z, RAR | 7-Zip (`7z` or `7zz`) | Read sizes and names. Click a row to copy it. |
-| TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor | List entries without extracting files. |
+| ZIP, 7z, RAR | 7-Zip, included | Read sizes and names. Click a row to copy it. [Extract](#extract-and-compress-archives) with the buttons above the list. |
+| One file compressed with gzip, bzip2, xz or zstd | 7-Zip, included | Extract it with the same buttons. |
+| TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor. macOS and Windows include them. | List entries without extracting files, or extract them with the same buttons. |
 
 These previews are read-only. Choose **Hex** to inspect the underlying data. Previews run as your user with time and output limits. Treat files from unknown sources with care and keep your system tools up to date.
 

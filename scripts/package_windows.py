@@ -101,9 +101,15 @@ def stage(folder, target, placeholder):
     licenses.mkdir(parents=True)
     extra = PROGRAMS / "target" / target / "release"
     shutil.copy(extra / "gladterm-start.exe", folder)
+    seven_zip = "native-ui/target/release/7zz"
     for name in payload():
         file = ROOT / name
-        if "target/release/" in name:
+        if name == seven_zip:
+            run(
+                *(sys.executable, "-X", "utf8", "scripts/fetch_7zip.py"),
+                *("--target", target, folder),
+            )
+        elif "target/release/" in name:
             desktop = name.startswith("native-ui/")
             release = (DESKTOP if desktop else ROOT) / "target" / target / "release"
             if placeholder == "all" or (placeholder and desktop):

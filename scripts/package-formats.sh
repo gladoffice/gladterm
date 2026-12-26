@@ -30,7 +30,7 @@ install -m644 "$lib/gladterm.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/"
 cp -R "$src"/{SECURITY.md,docs,licenses} "$docs/"
 mv "$lib/LICENSE" "$docs/copyright"
 mv "$lib"/{NOTICE.md,THIRD-PARTY-LICENSES.txt,lucide-license,SymbolsNerdFont-LICENSE.txt,*-OFL.txt} "$docs/"
-rm "$lib/theme-licenses.txt"
+rm "$lib"/{theme-licenses,7-Zip}.txt
 cat > debian/control <<CONTROL
 Source: gladterm
 Section: utils

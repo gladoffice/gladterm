@@ -34,6 +34,7 @@ export MACOSX_DEPLOYMENT_TARGET
 cargo build --release --locked --features ghostty --target "$target"
 if [[ $desktop ]]; then
     cargo build --manifest-path native-ui/Cargo.toml --release --locked --target "$target"
+    python3 scripts/fetch_7zip.py --target "$target" "native-ui/target/$target/release"
 else
     # The notices still cover the desktop.
     cargo fetch --manifest-path native-ui/Cargo.toml --locked --target "$target"
@@ -95,7 +96,10 @@ for file in "$bin"/*; do
         exit 1
     fi
     # Every program must start on the oldest macOS that Info.plist allows.
-    if [[ $(vtool -show-build "$file" | awk '$1 == "minos" { print $2 }') != "$MACOSX_DEPLOYMENT_TARGET" ]]; then
+    minimum=$(vtool -show-build "$file" | awk '$1 == "minos" { print $2 }')
+    # 7-Zip allows an older one than ours.
+    if [[ ${file##*/} == 7zz && ${minimum%%.*} -lt ${MACOSX_DEPLOYMENT_TARGET%%.*} ]]; then continue; fi
+    if [[ $minimum != "$MACOSX_DEPLOYMENT_TARGET" ]]; then
         echo "Check the minimum macOS version of $file." >&2
         exit 1
     fi

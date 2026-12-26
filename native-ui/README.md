@@ -51,7 +51,7 @@ cargo build --release --locked
 ./gladterm
 ```
 
-The first command installs the Rust version named in `rust-toolchain.toml` if needed. The desktop build script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
+The desktop build script also downloads the official [7-Zip](../scripts/fetch_7zip.py) once, checks it and puts it beside the desktop program for [archives](../docs/guide/workspace.md#extract-and-compress-archives). A plain `cargo build` uses `7zz` or `7z` from your `PATH`. Use a recent version, because older ones lack options that GladTerm passes. The first command installs the Rust version named in `rust-toolchain.toml` if needed. The desktop build script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
 
 Install `libxkbcommon-x11-dev` for the X11 linker name. The original Ubuntu x86_64 test machine had only `libxkbcommon-x11.so.0`. If that exact file exists, you can create a checkout-local linker name for this build. The build script adds the directory to `LIBRARY_PATH` when it finds the link.
 

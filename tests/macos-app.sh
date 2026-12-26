@@ -57,6 +57,8 @@ if [[ ${2:-} ]]; then "$root/tests/macos-icon.sh" "$app" "$2"; fi
 for notice in LICENSE NOTICE.md SECURITY.md; do
     cmp "$root/$notice" "$app/Contents/Resources/licenses/$notice"
 done
+cmp "$root/licenses/7-Zip.txt" "$app/Contents/Resources/licenses/7-Zip.txt"
+if [[ -e $app/Contents/MacOS/gladterm-ui ]]; then "$app/Contents/MacOS/7zz" i > /dev/null; fi
 grep -q 'GladTerm macOS third-party notices' "$app/Contents/Resources/licenses/THIRD-PARTY-LICENSES.txt"
 
 # The link that docs/macos.md suggests for the command line.

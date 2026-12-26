@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 python3 ../scripts/localize.py --platform desktop --changed
+python3 ../scripts/fetch_7zip.py
 if [[ -z "${RUSTUP_HOME:-}" && -d ../target/toolchain/toolchains ]]; then
     RUSTUP_HOME="$(cd ../target/toolchain && pwd)"
     export RUSTUP_HOME

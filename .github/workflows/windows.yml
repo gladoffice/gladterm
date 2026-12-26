@@ -14,6 +14,7 @@ on:
       - pair/**
       - plugins/**
       - scripts/build_ghostty.py
+      - scripts/fetch_7zip.py
       - scripts/version.py
       - shared/**
       - shell/**
@@ -103,7 +104,7 @@ jobs:
         id: programs
         with:
           path: target/programs
-          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'pair/**', 'plugins/**', 'scripts/build_ghostty.py', 'shared/**', 'shell/**', 'vendor/**') }}
+          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'pair/**', 'plugins/**', 'scripts/build_ghostty.py', 'scripts/fetch_7zip.py', 'shared/**', 'shell/**', 'vendor/**') }}
       - if: steps.programs.outputs.cache-hit != 'true'
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
       - if: steps.programs.outputs.cache-hit != 'true'
@@ -122,6 +123,7 @@ jobs:
           cargo build --release --locked --manifest-path native-ui/Cargo.toml
           mkdir -p target/programs
           cp target/release/glad*.exe native-ui/target/release/glad*.exe target/programs
+          python scripts/fetch_7zip.py target/programs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: programs-${{ matrix.os }}
@@ -192,4 +194,7 @@ jobs:
         if: always()
         # The job limit would lose the log. The tests take four minutes.
         timeout-minutes: 20
-        run: cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast
+        run: |
+          # The programs find 7-Zip beside themselves.
+          python scripts/fetch_7zip.py native-ui/target/debug/deps
+          cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast

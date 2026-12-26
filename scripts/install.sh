@@ -5,16 +5,21 @@ cd "$(dirname "$0")/.."
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
+# scripts/fetch_7zip.py puts the official 7-Zip there.
+desktop_bins=(gladterm-ui 7zz)
+other_licenses=(theme-licenses.txt 7-Zip.txt)
 shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
 font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.txt JetBrainsMono-OFL.txt JuliaMono-OFL.txt NotoColorEmoji-OFL.txt SourceHanSans-OFL.txt SymbolsNerdFont-LICENSE.txt)
 gtk_files=(ui/{app.py,grid.py,style.css,wire.py})
 notices=(LICENSE NOTICE.md)
 if [[ $# == 1 && $1 == --payload ]]; then
     printf 'target/release/%s\n' "${bins[@]}"
-    printf '%s\n' "${notices[@]}" assets/lucide/LICENSE licenses/theme-licenses.txt
+    printf '%s\n' "${notices[@]}" assets/lucide/LICENSE
+    printf 'licenses/%s\n' "${other_licenses[@]}"
     printf 'assets/fonts/%s\n' "${font_licenses[@]}"
     printf 'shell/%s\n' "${shell_files[@]}"
-    printf '%s\n' native-ui/target/release/gladterm-ui packaging/linux/gladterm.svg "${gtk_files[@]}"
+    printf 'native-ui/target/release/%s\n' "${desktop_bins[@]}"
+    printf '%s\n' packaging/linux/gladterm.svg "${gtk_files[@]}"
     printf '%s\n' scripts/install.sh SECURITY.md docs/linux-release.md \
         docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md
     exit 0
@@ -39,8 +44,8 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${notices[@]##*/}" lucide-license
-       theme-licenses.txt "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
+files=("${bins[@]}" "${desktop_bins[@]}" gladterm.desktop gladterm.svg "${notices[@]##*/}" lucide-license
+       "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -78,11 +83,13 @@ trap 'rm -rf -- "$stage"' EXIT
 for bin in "${bins[@]}"; do
     install -m755 "target/release/$bin" "$stage/$bin"
 done
-install -m755 native-ui/target/release/gladterm-ui "$stage/"
+for bin in "${desktop_bins[@]}"; do
+    install -m755 "native-ui/target/release/$bin" "$stage/$bin"
+done
 for file in "${shell_files[@]}"; do
     install -Dm644 "shell/$file" "$stage/$file"
 done
-install -m644 packaging/linux/gladterm.svg "${notices[@]}" licenses/theme-licenses.txt "$stage/"
+install -m644 packaging/linux/gladterm.svg "${notices[@]}" "${other_licenses[@]/#/licenses/}" "$stage/"
 install -m644 assets/lucide/LICENSE "$stage/lucide-license"
 for file in "${font_licenses[@]}"; do
     install -m644 "assets/fonts/$file" "$stage/$file"

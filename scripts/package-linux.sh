@@ -24,6 +24,7 @@ export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-p
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
 cargo build --release --locked --features ghostty
 cargo build --manifest-path native-ui/Cargo.toml --release --locked
+python3 scripts/fetch_7zip.py
 
 read -r _ version _ < <(target/release/gladterm --version)
 name=gladterm-$version-linux-$arch

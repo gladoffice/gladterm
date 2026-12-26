@@ -40,7 +40,8 @@ Paths in the third column are relative to the repository root.
 | Frames and events of a remote service | SSH host | `native-ui/src/wire.rs`, `native-ui/src/grid/pictures.rs`, `native-ui/src/tabs/remote.rs`, `native-ui/src/platform/ssh.rs` |
 | Pairing | Network | `pair/src/lib.rs`, `src/bin/gladterm/share.rs`, `src/bin/gladterm/mobile.rs`, `mobile/core/src/lib.rs` |
 | Text, Markdown, formulas and diagrams | Opened files | `native-ui/src/views/data.rs`, `native-ui/src/views/markdown/` |
-| Pictures, PDF, video, archives | Opened files | `native-ui/src/views/image.rs`, `native-ui/src/views/thumbnails.rs`, `native-ui/src/views/media.rs`, `native-ui/src/views/archive.rs`, `native-ui/src/platform/preview.rs` |
+| Pictures, PDF, video, archives | Opened files | `native-ui/src/views/image.rs`, `native-ui/src/views/thumbnails.rs`, `native-ui/src/views/media.rs`, `native-ui/src/platform/preview.rs` |
+| Listing, extracting and making archives | Opened files | `native-ui/src/views/archive.rs`, `native-ui/src/views/archive/`, `native-ui/src/platform/archive.rs`, `native-ui/src/platform/archive/`, `scripts/fetch_7zip.py` |
 | Git repositories | Opened folders | `native-ui/src/views/data/git.rs`, `native-ui/src/views/data/git/` |
 | Copy, move, rename, trash | File names, links | `native-ui/src/views/transfer.rs`, `native-ui/src/platform/files.rs` |
 | Themes and icon packages | Downloaded files | `native-ui/src/theme/exchange/`, `native-ui/src/theme/file_icons.rs`, `native-ui/src/theme/library.rs` |
@@ -79,7 +80,7 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 | Links | `terminal_locations.py`, `chat_links.py` |
 | Pairing | `cargo test --locked --manifest-path pair/Cargo.toml`, [pairing tests](remote.md#pairing) |
 | SSH | [SSH tests](remote.md#ssh), `remote_files.py`, unit tests in `native-ui/src/wire.rs` |
-| Previews | `file_previews.py`, `markdown_preview.py`, `view_pictures.py`, `image_view.py` |
+| Previews and archives | `file_previews.py`, `archives.py`, `markdown_preview.py`, `view_pictures.py`, `image_view.py` |
 | Git | `git_source.py`, `builtin_views.py`, unit tests in `native-ui/src/views/data/` |
 | File operations | `file_moves.py`, `file_edit.py` |
 | Themes and icons | `cli_theme.py`, `cli_icons.py`, unit tests in `native-ui/src/theme/` |

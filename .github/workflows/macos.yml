@@ -20,6 +20,7 @@ on:
       - pair/**
       - plugins/**
       - scripts/build_ghostty.py
+      - scripts/fetch_7zip.py
       - scripts/install.sh
       - scripts/license_texts.py
       - scripts/homebrew_cask.py
@@ -211,7 +212,10 @@ jobs:
       - name: Test the desktop
         if: ${{ !cancelled() }}
         working-directory: native-ui
-        run: cargo test --release --locked --no-fail-fast
+        run: |
+          # The programs find 7-Zip beside themselves.
+          python3 ../scripts/fetch_7zip.py target/release/deps
+          cargo test --release --locked --no-fail-fast
       - name: Use a real window
         if: ${{ !cancelled() }}
         run: |

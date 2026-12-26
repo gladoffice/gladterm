@@ -210,12 +210,12 @@
     "その場で変更を確認",
     "같은 자리에서 변경 사항 검토"
   ],
-  "Browse files, edit text or hex, and compare Git revisions alongside your shell.": [
-    "Parcourez vos fichiers, modifiez du texte ou des données hexadécimales et comparez des révisions Git à côté de votre shell.",
-    "Explora archivos, edita texto o datos hexadecimales y compara revisiones de Git junto a tu shell.",
-    "在Shell旁浏览文件、编辑文本或十六进制数据，并比较Git版本。",
-    "シェルの隣でファイルを閲覧し、テキストの編集や16進数での編集、Gitリビジョンの比較ができます。",
-    "셸 옆에서 파일을 탐색하고, 텍스트나 16진수 데이터를 편집하고, Git 리비전을 비교하세요."
+  "Compare Git revisions, stage files and commit without leaving the window.": [
+    "Compare Git revisions, stage files and commit without leaving the window.",
+    "Compare Git revisions, stage files and commit without leaving the window.",
+    "Compare Git revisions, stage files and commit without leaving the window.",
+    "Compare Git revisions, stage files and commit without leaving the window.",
+    "Compare Git revisions, stage files and commit without leaving the window."
   ],
   "Reconnect over SSH": [
     "Se reconnecter en SSH",
@@ -324,19 +324,19 @@
     "ベンチマークを見る",
     "벤치마크 보기"
   ],
-  "Open more than text": [
-    "Open more than text",
-    "Open more than text",
-    "Open more than text",
-    "Open more than text",
-    "Open more than text"
+  "Preview more file types": [
+    "Preview more file types",
+    "Preview more file types",
+    "Preview more file types",
+    "Preview more file types",
+    "Preview more file types"
   ],
-  "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.": [
-    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
-    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
-    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
-    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice.",
-    "See pictures, HEIC photos and fonts, and play sounds and videos in Editor. PDF needs Poppler, Office files need LibreOffice."
+  "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.": [
+    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
+    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
+    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
+    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice.",
+    "Also open HEIC photos, fonts, sounds and Office files. PDF needs Poppler, Office files need LibreOffice."
   ],
   "Unpack, compress and inspect": [
     "Unpack, compress and inspect",

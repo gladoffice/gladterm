@@ -10,7 +10,7 @@ export const homes = Object.keys(languages).map((locale) => {
     headline,
     title: 'GladTerm · ' + headline.join(space(locale)),
     description: t(
-      'GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.',
+      'GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.',
     ),
     href: homePath(locale),
   };

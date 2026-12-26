@@ -13,12 +13,12 @@
     "カスタム自在な端末",
     "맞춤형 터미널"
   ],
-  "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.": [
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents.",
-    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI coding agents."
+  "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.": [
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents.",
+    "GladTerm is a GPU-accelerated, Lua-scriptable terminal for Linux, macOS and Windows with a full-fledged file explorer and editor. Built for shells and AI agents."
   ],
   "GladTerm’s square-faced robot with a red smile": [
     "Le robot de GladTerm au visage carré et au sourire rouge",
@@ -204,12 +204,12 @@
     "すべてのガイド（英語）",
     "모든 가이드 (영어)"
   ],
-  "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents": [
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents",
-    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI coding agents"
+  "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents": [
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents",
+    "GPU-accelerated and Lua-scriptable, with a full-fledged file explorer and editor. Built for shells and AI agents"
   ],
   "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
     "The current release is v{version}. It has packages for Linux on x64 and ARM64, macOS 11 or later and Windows 11 on x64 and ARM64. Choose one package from the release page. Install agent CLIs separately. Claude Code, Codex, OpenCode and, on Linux, Antigravity can use the same running session in Terminal and Chat. An ACP launch can open a separate session.",

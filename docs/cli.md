@@ -235,9 +235,9 @@ An agent can save its own pane in the folder from Settings. Other pictures need 
 ```sh
 gladterm notification show "Tests failed" "2 of 40"
 gladterm notification show "Deploy finished" --pane 3 --urgency critical
-gladterm notification list --unread
+gladterm notification list
 gladterm notification mute --session 4
-gladterm notification open --focus   # The Notifications window
+gladterm notification open --focus   # The list under the bell
 ```
 
 | Urgency | Desktop environment | In the window |
@@ -248,9 +248,9 @@ gladterm notification open --focus   # The Notifications window
 
 The user can turn off the notifications on the desktop and in the window under **Settings → Tools & Notifications**. The list still gets everything. The sound chosen there plays for `normal` and `critical`.
 
-A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. In the Notifications window it stays unread until you click it there or mark it read, because the terminal may not show what it says. Opening that window alone does not mark it read. Without numbers, `gladterm notification clear` removes all entries, also unread ones. If the window already shows something else, such as the result of a screenshot, the notification goes only to the list.
+A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. It leaves the desktop when you open, read or clear it, go to its terminal or close the window. It stays in the list under the bell until you click it there or mark it read, because the terminal may not show what it says. Opening the list alone does not mark it read. `gladterm notification mark-read` and `clear` both remove entries, all of them without numbers. Without `--focus`, `gladterm notification open` leaves the keyboard where it is. If the window already shows something else, such as the result of a screenshot, the notification goes only to the list.
 
-A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The list keeps the last 64. A muted session still reaches the list, marked as read, in all windows, until you unmute it or close GladTerm. An agent can mark or clear only what it sent itself without the Manage permission.
+A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The list keeps the last 64. Notifications of a muted session count as read, so no window lists them until you unmute it or close GladTerm. [Events](#events) still report them. An agent can mark or clear only what it sent itself without the Manage permission.
 
 Programs can also send notifications with OSC 9, OSC 777 and [OSC 99](guide/workspace.md#notifications-from-programs).
 

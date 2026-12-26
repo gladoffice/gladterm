@@ -314,8 +314,11 @@ impl Tabs {
                 || page.conversation.focus().is_focused(w)
                 || page.conversation.text_focused(w, cx)
         });
-        if gone && let Some(group) = self.groups.get(self.group) {
-            self.select_view(group.selected, w, cx);
+        if gone {
+            match self.groups.get(self.group) {
+                Some(group) => self.select_view(group.selected, w, cx),
+                None => w.focus(&self.panel_focus, cx),
+            }
         }
     }
 

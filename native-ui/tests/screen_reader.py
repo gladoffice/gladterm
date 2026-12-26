@@ -391,20 +391,21 @@ def settings():
         box = find(Atspi.Role.CHECK_BOX)
         return box and focused(box)
 
-    x("key", "ctrl+0", "ctrl+Tab")
+    x("key", "ctrl+0")
     wait("Tools", lambda: find(Atspi.Role.BUTTON, "Choose folder…"))
+    x("key", *(["Tab"] * 4))  # The options of notifications
     press("Tab", "Choose folder…")
-    x("key", "ctrl+8")
+    x("key", "ctrl+3")
     wait("Terminal", lambda: find(Atspi.Role.CHECK_BOX))
-    x("key", "Tab")
+    x("key", "Tab", "Tab")  # Terminal engine, then the first check box
     wait("focus on a check box", check_box)
     # The next pages have no list of their controls.
-    x("key", "ctrl+0")
+    x("key", "ctrl+9")
     wait("Search", lambda: find(Atspi.Role.BUTTON, "Add folder…"))
     press("Tab", "Refresh")
     x("key", "Tab")
     wait("focus on automatic updates", check_box)
-    x("key", "ctrl+6")
+    x("key", "ctrl+7")
     wait("Plugins", lambda: find(Atspi.Role.BUTTON, "Install / update…"))
     press("Tab", "Install / update…")
     press("shift+Tab", "Cancel")

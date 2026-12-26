@@ -151,7 +151,7 @@ class Primary(Desktop):
             wid = x("getwindowfocus").strip()
             keys("ctrl+comma")
             settings_window(wid)
-            keys("ctrl+8", "Tab", "space", "ctrl+s")
+            keys("ctrl+3", "Tab", "Tab", "space", "ctrl+s")
             return_to_main(wid)
             put("clipboard", "unrelated")
             x("mousemove", 54, 72, "click", "--repeat", 2, "--delay", 55, 1)

@@ -38,8 +38,8 @@ def exercise():
             paste("Excluded folders")
             keys("Return")
         else:
-            keys("ctrl+0")
-        wait_for_form("10")
+            keys("ctrl+9")
+        wait_for_form("9")
         wait(
             "folder controls",
             lambda: count(classic.CONTROL, (220, 180, 932, 650)) > 3000,

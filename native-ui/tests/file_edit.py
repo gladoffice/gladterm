@@ -119,7 +119,7 @@ class FileEdit(ProjectDesktop):
                 title(wid, "Settings")
                 x(
                     "key",
-                    "ctrl+3",
+                    "ctrl+2",
                     role,
                     *(["Tab"] * 6),
                     *(["Right" if amount > 0 else "Left"] * abs(amount)),
@@ -165,7 +165,7 @@ class FileEdit(ProjectDesktop):
         def change_region(*steps):
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+2", "Tab", *steps, "ctrl+s")
+            x("key", "ctrl+5", "Tab", *steps, "ctrl+s")
             return_to_main(wid)
 
         with self.project_window() as wid:
@@ -232,7 +232,7 @@ class FileEdit(ProjectDesktop):
         def toggle(role):
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+3", role, *(["Tab"] * 7), "space", "ctrl+s")
+            x("key", "ctrl+2", role, *(["Tab"] * 7), "space", "ctrl+s")
             return_to_main(wid)
 
         def samples():
@@ -299,8 +299,7 @@ class FileEdit(ProjectDesktop):
             click(380, 380)
             keys("ctrl+comma")
             settings_window(wid, "GladTerm · Settings")
-            keys("ctrl+8")
-            click(278, 680)
+            keys("ctrl+3", *(["Tab"] * 13), "Return")  # Reset layout
             keys("Tab", "Return", "Escape", "Escape")
             return_to_main(wid)
             self.assertEqual(self.source.read_text(), original)
@@ -553,7 +552,7 @@ class FileEdit(ProjectDesktop):
             wait(
                 "Mocha function in editor preview", lambda: count(mocha, appearance) > 1
             )
-            keys("ctrl+3", "alt+2")
+            keys("ctrl+2", "alt+2")
             wait("Editor font in code example", lambda: count(mocha, fonts) > 1)
             click(348, 484)
             wait(
@@ -596,7 +595,7 @@ class FileEdit(ProjectDesktop):
             def change(role, *steps):
                 x("key", "ctrl+comma")
                 title(wid, "Settings")
-                x("key", "ctrl+3", role, *steps, "ctrl+s")
+                x("key", "ctrl+2", role, *steps, "ctrl+s")
                 return_to_main(wid)
                 wait(
                     "hex editor repainted",
@@ -1203,7 +1202,7 @@ class FileEdit(ProjectDesktop):
             def change_panes(*steps):
                 x("key", "ctrl+comma")
                 title(wid, "Settings")
-                x("key", "ctrl+3", "alt+4")
+                x("key", "ctrl+2", "alt+4")
                 if steps:
                     x("key", *(["Tab"] * 6), *steps)
                 else:

@@ -205,13 +205,10 @@ def exercise(api):
         title(wid, "Session 2")
         keys("ctrl+comma")
         title(wid, "Settings")
-        keys("ctrl+8")
-        x("mousemove", 440, 600, "click", "--repeat", 5, 5)
-        click(350, 645)
-        keys("Home", "Down", "Return")
-        click(546, 645)
-        keys("End", "Return")
-        click(234, 684)
+        keys("ctrl+3", *(["Tab"] * 14))  # When closing a tab or pane
+        keys("Return", "Home", "Down", "Return")
+        keys("Tab", "Return", "End", "Return")  # When closing a window
+        keys("Tab", "space")  # Confirm before automatically ending sessions
         keys("ctrl+s")
         return_to_main(wid)
         assert saved()["close_tab"] == "keep"

@@ -43,7 +43,7 @@ def note_wraps(wid):
         return sum(b and not a for a, b in zip([False, *text], text))
 
     settings(wid)
-    x("key", "ctrl+0", *["ctrl+Tab"] * 2)  # Search, Tools, Agent permissions
+    x("key", "ctrl+0", "ctrl+Tab")  # Tools & Notifications, CLI permissions
     # The title, None and at least two lines of the note.
     wait("wrapped note", lambda: lines() >= 4)
     screen().save(ROOT / "native-ui/target/settings-permissions.png")
@@ -52,7 +52,7 @@ def note_wraps(wid):
 
 
 def fonts(selected=classic.SELECTED):
-    x("key", "ctrl+3")
+    x("key", "ctrl+2")
     wait("terminal font", lambda: count(selected, (225, 178, 300, 209)) > 800)
 
 
@@ -74,7 +74,7 @@ def keyboard_only(wid):
     settings(wid, accent)
     x("key", "Tab", "ctrl+c")
     wait("Tab enters at Hex", lambda: clipboard() == classic.hexadecimal(accent))
-    x("key", "ctrl+Tab", "Return", "Return")  # Language, English
+    x("key", "ctrl+5", "Return", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
     x("key", "Tab", "space")  # Chinese punctuation
     x("key", "Tab", "space", "Tab", "space", "Tab", "space")  # CJK spacing
@@ -82,10 +82,10 @@ def keyboard_only(wid):
     x("key", "Tab", "Tab", "space")  # Edit colors, then Background blur
     x("key", "Tab", "Left")  # Background opacity
     x("key", "alt+4")  # Switch to Light
-    x("key", "ctrl+8", "Tab", "Tab", "space")  # Enable only Ctrl+V.
+    x("key", "ctrl+3", *(["Tab"] * 3), "space")  # Enable only Ctrl+V.
     x("key", "Tab", "Tab", "Up", "Up")  # Wheel lines
     screen().save(ROOT / "native-ui/target/settings-keyboard.png")
-    x("key", "ctrl+3", "ctrl+c")  # Starts at the font name.
+    x("key", "ctrl+2", "ctrl+c")  # Starts at the font name.
     wait("Fonts page", lambda: clipboard() == before["font_family"])
     fonts_area = (236, 268, 801, 450)
     closed = screen().crop(fonts_area)
@@ -126,7 +126,7 @@ def keyboard_only(wid):
 
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+2", *(["Tab"] * 6), "Return", "ctrl+s")
+    x("key", "ctrl+5", *(["Tab"] * 6), "Return", "ctrl+s")
     title(wid, "Session 1")
     assert json.loads(config.read_bytes()) == saved | {
         "language": "en",
@@ -162,11 +162,11 @@ def keyboard_only(wid):
     )
     assert saved["ctrl_v_paste"] and not saved["ctrl_c_copy"]
     settings(wid)
-    x("key", "ctrl+8", "Tab", "Tab", "Tab", "space", "ctrl+s")
+    x("key", "ctrl+3", *(["Tab"] * 4), "space", "ctrl+s")
     title(wid, "Session 1")
     assert json.loads(config.read_bytes()) == saved | {"ctrl_c_copy": True}
     settings(wid)
-    x("key", "ctrl+8", "Tab", *(["shift+Tab"] * 3), "Return", "ctrl+s")
+    x("key", "ctrl+3", "Tab", *(["shift+Tab"] * 3), "Return", "ctrl+s")
     title(wid, "Session 1")
     reset = json.loads(config.read_bytes())
     assert not reset["ctrl_v_paste"] and not reset["ctrl_c_copy"]
@@ -250,8 +250,8 @@ def exercise(api):
         x("key", "Return")
         paste("#11ca87")
         wait("custom swatch", lambda: count((17, 202, 135), (588, 314, 626, 352)) > 90)
-        x("key", "ctrl+8")
-        increase(313, 260)  # Wheel lines
+        x("key", "ctrl+3")
+        increase(305, 387)  # Wheel lines
         assert frame()["lines"] == original["lines"]
         assert frame()["cols"] == original["cols"]
         screen().save(ROOT / "native-ui/target/settings-custom.png")
@@ -368,9 +368,9 @@ def exercise(api):
         child = title(wid, "Settings")
         x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
         # The last section scrolls into view above Reset all.
-        x("key", "ctrl+0", *["ctrl+Tab"] * 3)
+        x("key", "ctrl+0", *["ctrl+Tab"] * 2)
         wait("last section", lambda: count((69, 57, 94), (8, 75, 160, 355)) > 800)
-        x("key", "ctrl+3", "ctrl+c")
+        x("key", "ctrl+2", "ctrl+c")
         wait(
             "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"
         )

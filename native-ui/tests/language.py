@@ -37,7 +37,7 @@ def language_page():
 
 
 def search(query):
-    click(97, 288)
+    click(97, 387)
     wait("Language page", language_page)
     click(762, 194)
     wait("language menu", lambda: count(classic.SELECTED, (629, 268, 930, 478)) > 3000)
@@ -67,7 +67,7 @@ def choose(api, language, query, next_id, region_label, region):
             lambda: x("getwindowname", child) == words["GladTerm · Settings"],
         )
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
-        x("key", "ctrl+3")
+        x("key", "ctrl+2")
         wait(
             "translated fonts",
             lambda: count(classic.SELECTED, (226, 178, 320, 211)) > 800,
@@ -112,7 +112,7 @@ def rtl_notice():
 
     with window(1) as wid:
         open_settings(wid)
-        x("key", "ctrl+2")
+        x("key", "ctrl+5")
         wait("Language page", language_page)
         assert not warning()
 
@@ -157,7 +157,7 @@ def first_language():
     with window(1) as wid:
         title(wid, "Sitzung 1")
         open_settings(wid)
-        x("key", "ctrl+2", *(["Tab"] * 6), "Return", "ctrl+s")
+        x("key", "ctrl+5", *(["Tab"] * 6), "Return", "ctrl+s")
         title(wid, "Session 1")
         assert json.loads(config.read_text())["language"] == "en"
 

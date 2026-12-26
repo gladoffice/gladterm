@@ -27,7 +27,7 @@ from tests.test_daemon import visible
 def settings(wid):
     keys("ctrl+comma")
     settings_window(wid, "GladTerm · Settings")
-    keys("ctrl+8")
+    keys("ctrl+3")
 
 
 def exercise(api):
@@ -61,10 +61,10 @@ def exercise(api):
         wait("dock narrows terminal", lambda: frame(3)["cols"] < 80)
         send("n=14")
         settings(wid)
-        click(278, 680)
+        keys(*(["Tab"] * 13), "Return")  # Reset layout
         keys("Escape")
         assert attached() == {1, 2, 3}
-        click(278, 680)
+        keys("ctrl+3", *(["Tab"] * 13), "Return")
         keys("Tab", "Return")
         wait(
             "reset keeps the active terminal",
@@ -89,8 +89,8 @@ def exercise(api):
         title(wid, "Session 4")
         assert attached() == {3, 4}
         settings(wid)
-        click(234, 491)
-        click(234, 639)
+        # Restore previous layout, then Show Sessions and Files by default.
+        keys(*(["Tab"] * 8), "space", *(["Tab"] * 4), "space")
         keys("ctrl+s")
         return_to_main(wid)
         x("windowsize", wid, 1140, 800)
@@ -110,7 +110,7 @@ def exercise(api):
         x("windowsize", wid, 940, 866)
         wait("resized", lambda: frame(6)["cols"] < 80)
         settings(wid)
-        click(234, 602)
+        keys(*(["Tab"] * 11), "space")  # Remember window size and position
         keys("ctrl+s")
         return_to_main(wid)
         close(wid)
@@ -119,7 +119,7 @@ def exercise(api):
     with window() as wid:
         title(wid, "Session 7")
         settings(wid)
-        click(234, 491)
+        keys(*(["Tab"] * 8), "space")
         keys("ctrl+s")
         return_to_main(wid)
         x("windowsize", wid, 1130, 801)

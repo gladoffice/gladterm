@@ -111,7 +111,7 @@ def exercise(api):
         x("key", "Return", "Right")
         wait(
             "jumped to wheel control",
-            lambda: count(classic.CONTROL, (228, 240, 336, 277)) > 850,
+            lambda: count(classic.CONTROL, (224, 366, 332, 408)) > 850,
         )
         filter_by("文本编辑器自动换行")
         x("key", "Return", "Left")
@@ -145,7 +145,7 @@ def exercise(api):
         x("key", "ctrl+comma")
         settings_window(wid)
         filter_by("Font size (px)")
-        x("key", "Escape", "ctrl+3", "alt+2", *(["Tab"] * 6), "Right")
+        x("key", "Escape", "ctrl+2", "alt+2", *(["Tab"] * 6), "Right")
         filter_by("Ligatures")
         x("key", "Escape", "ctrl+s")
         return_to_main(wid)

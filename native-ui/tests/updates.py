@@ -125,7 +125,7 @@ def exercise(api, releases):
         assert len(releases.requests) == 2
         x("key", "ctrl+comma")
         settings_window(wid, "GladTerm · Settings")
-        x("key", "ctrl+0", *["ctrl+Tab"] * 3)
+        x("key", "ctrl+0", *["ctrl+Tab"] * 2)
         shown("Check for updates", Atspi.Role.CHECK_BOX)
         press("Check now")
         wait("manual check", lambda: len(releases.requests) == 3)
@@ -165,7 +165,7 @@ def exercise(api, releases):
         assert len(releases.requests) == 6
         x("key", "ctrl+comma")
         settings_window(wid, "GladTerm · Settings")
-        x("key", "ctrl+0", *["ctrl+Tab"] * 3)
+        x("key", "ctrl+0", *["ctrl+Tab"] * 2)
         shown("Check now")
         capture("update-settings-dark")
 

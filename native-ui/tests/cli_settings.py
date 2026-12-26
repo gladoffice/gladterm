@@ -25,6 +25,12 @@ def read(cli):
     assert {s["setting"] for s in changed} == {"close_tab", "close_window"}
     fonts = cli.json("settings", "list", "--page", "fonts")["settings"]
     assert {s["page"] for s in fonts} == {"fonts"}
+    # The former page of notifications is a part of Tools.
+    former = cli.json("settings", "list", "--page", "notifications")["settings"]
+    assert {s["page"] for s in former} == {"tools"}
+    assert {"popup_notifications", "screenshot_folder"} <= {
+        s["setting"] for s in former
+    }
     found = cli.json("settings", "list", "wheel")["settings"]
     assert "wheel_lines" in {s["setting"] for s in found}
     size = cli.json("settings", "get", "font_size")
@@ -140,8 +146,8 @@ def open_window(cli):
     window = cli.wid
     cli.text("settings", "open", "terminal", "--focus")
     settings_window(window)
-    # The fourth control is the stepper of the wheel lines.
-    x("key", "Tab", "Tab", "Tab", "Tab", "sleep", 0.3)
+    # The fifth control is the stepper of the wheel lines.
+    x("key", *(["Tab"] * 5), "sleep", 0.3)
 
     def desktop():
         return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).tobytes()

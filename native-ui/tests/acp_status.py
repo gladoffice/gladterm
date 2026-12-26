@@ -89,7 +89,7 @@ def exercise(project):
         def enlarge(role):
             x("key", "ctrl+comma")
             settings_window(wid)
-            x("key", "ctrl+3", role, *(["Tab"] * 6), *(["Right"] * 5), "ctrl+s")
+            x("key", "ctrl+2", role, *(["Tab"] * 6), *(["Right"] * 5), "ctrl+s")
             return_to_main(wid)
             wait("Chat visible", usage)
 

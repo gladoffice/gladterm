@@ -135,7 +135,7 @@ def exercise(cli):
     # An open Settings window keeps its unsaved edit and takes the rest.
     cli.text("settings", "open", "terminal", "--window", cli.window)
     settings_page = settings_window(cli.wid, "GladTerm · Settings")
-    x("key", "ctrl+8", "Tab", "space", "sleep", 0.3)
+    x("key", "ctrl+3", "Tab", "Tab", "space", "sleep", 0.3)
     replace(SETTINGS, json.dumps(settings | {"font_size": 22}))
     wait("text behind Settings", lambda: columns() == large)
     title(cli.wid, "Settings")

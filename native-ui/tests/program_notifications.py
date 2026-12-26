@@ -324,6 +324,7 @@ def sounds(cli, send, first, pane):
 
 def settings_page(cli):
     """Choosing a sound plays it, and so does the button beside it."""
+    # The former name of the page Tools & Notifications.
     cli.text("settings", "open", "notifications", "--focus")
     child = settings_window(cli.wid)
     x("key", "Tab", "Tab", "Return", "sleep", 0.3, "key", "Down", "Return")

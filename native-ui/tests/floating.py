@@ -158,7 +158,7 @@ class FloatingPanels(Desktop):
             wait("larger settings", lambda: "1140x898" in x("getwindowgeometry", child))
             x("key", "alt+4", "ctrl+4")
             x("type", "draft-acp")
-            x("key", "ctrl+6")
+            x("key", "ctrl+7")
             title("Plugins")
             x("windowraise", parent, "windowfocus", parent)
             send("echo $((7*9))")

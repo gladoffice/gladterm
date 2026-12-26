@@ -50,7 +50,7 @@ class Spacing(ProjectDesktop):
             title(wid, "Settings")
             x(
                 "key",
-                "ctrl+3",
+                "ctrl+2",
                 "alt+1",
                 *(["Tab"] * 7),
                 "space",
@@ -108,7 +108,7 @@ class Spacing(ProjectDesktop):
             before = edge(screen(), 625, 156)
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+2", *(["Tab"] * 3), "space", "ctrl+s")
+            x("key", "ctrl+5", *(["Tab"] * 3), "space", "ctrl+s")
             return_to_main(wid)
             self.assertTrue(json.loads(CONFIG.read_text())["editor_cjk_columns"])
             self.assertEqual(edge(screen(), 625, 156), before)
@@ -132,7 +132,7 @@ class Spacing(ProjectDesktop):
             self.assertEqual(edge(before, 270, 134), edge(before, 270, 154))
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+2", *(["Tab"] * 3), "space")
+            x("key", "ctrl+5", *(["Tab"] * 3), "space")
             x("key", "ctrl+s")
             return_to_main(wid)
 

@@ -20,7 +20,7 @@ def highlighted():
 def exercise(wid):
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+3", "ctrl+c")
+    x("key", "ctrl+2", "ctrl+c")
     wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
     x("key", "alt+3", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")
@@ -112,7 +112,7 @@ def exercise(wid):
 
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+3")
+    x("key", "ctrl+2")
 
     # At 20 px, both digits of the terminal size must fit on one line.
     def single_line_size():
@@ -145,7 +145,7 @@ def exercise(wid):
     for key, steps in [("Left", 6), ("Right", 23)]:
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        x("key", "ctrl+3")
+        x("key", "ctrl+2")
         for index in range(1, 9):
             x("key", f"alt+{index}", *(["Tab"] * 6), *([key] * steps))
         x("key", "ctrl+s")
@@ -157,7 +157,7 @@ def exercise(wid):
         assert sizes == ([10] * 8 if key == "Left" else [32, 32] + [24] * 6), sizes
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+3", "alt+4", "ctrl+c")
+    x("key", "ctrl+2", "alt+4", "ctrl+c")
     wait("pane font at the largest UI size", lambda: clipboard() == "Inter")
     x("key", "Escape")
     title(wid, "Session 1")

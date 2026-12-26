@@ -157,7 +157,7 @@ def exercise(api):
     selected(2)
     activate("GladTerm settings")
     focus_child("GladTerm · Settings")
-    x("key", "ctrl+0")
+    x("key", "ctrl+9")
     wait(
         "Search selected",
         lambda: find(Atspi.Role.PAGE_TAB, "Search", Atspi.StateType.SELECTED),
@@ -165,10 +165,12 @@ def exercise(api):
     automatic = "Update indexes automatically at low priority"
     checkbox = wait(automatic, lambda: find(Atspi.Role.CHECK_BOX, automatic))
     assert not checkbox.get_state_set().contains(Atspi.StateType.CHECKED)
-    x("key", "ctrl+0", *["ctrl+Tab"] * 3)
+    x("key", "ctrl+0", *["ctrl+Tab"] * 2)
     wait(
         "About selected",
-        lambda: find(Atspi.Role.PAGE_TAB, "About", Atspi.StateType.SELECTED),
+        lambda: find(
+            Atspi.Role.PAGE_TAB, "About & updates", Atspi.StateType.SELECTED
+        ),
     )
     manifest = tomllib.loads((ROOT / "native-ui/Cargo.toml").read_text())
     version = "v" + manifest["package"]["version"]

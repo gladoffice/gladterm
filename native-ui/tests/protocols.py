@@ -39,7 +39,7 @@ class Protocols(Desktop):
             def open_terminal_page():
                 keys("ctrl+comma")
                 settings_window(parent, "GladTerm · Settings")
-                keys("ctrl+8")
+                keys("ctrl+3")
 
             def save():
                 keys("ctrl+s")
@@ -57,12 +57,12 @@ class Protocols(Desktop):
             )
             os.write(fd, b"\r")
             open_terminal_page()
-            click(384, 335)
+            click(384, 472)
             wait(
                 "cursor options",
-                lambda: count(classic.SELECTED, (229, 355, 433, 453)) > 1400,
+                lambda: count(classic.SELECTED, (229, 494, 433, 592)) > 1400,
             )
-            click(320, 407)
+            click(320, 546)
             self.assertEqual(save()["cursor_shape"], "hollow_block")
             wait(
                 "outline",
@@ -73,7 +73,7 @@ class Protocols(Desktop):
             )
 
             open_terminal_page()
-            keys(*(["Tab"] * 5), "Return", "End", "Return")
+            keys(*(["Tab"] * 6), "Return", "End", "Return")
             self.assertEqual(save()["cursor_shape"], "vertical_bar")
             wait(
                 "beam",
@@ -88,7 +88,7 @@ class Protocols(Desktop):
             wait("reset returns to the chosen beam", lambda: cursor_width() == 2)
 
             open_terminal_page()
-            click(236, 374)
+            keys(*(["Tab"] * 7), "space")
             self.assertTrue(save()["always_blink"])
             wait("blink off", lambda: cursor_width() == 0)
             wait("blink on", lambda: cursor_width() == 2)

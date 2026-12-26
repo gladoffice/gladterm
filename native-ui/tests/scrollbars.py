@@ -65,7 +65,7 @@ class Scrollbars(Desktop):
             wid = x("getwindowfocus")
             keys("ctrl+comma")
             child = title(wid, "Settings")
-            keys("ctrl+2")
+            keys("ctrl+5")
             x("windowsize", child, 936, 480)
             wait(
                 "language selector",

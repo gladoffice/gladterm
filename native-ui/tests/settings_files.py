@@ -36,11 +36,11 @@ def keep_changes_on_disk(wid, config):
             settings.write_text(text)
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        x("key", "ctrl+8")
-        wait_for_form("8")
+        x("key", "ctrl+3")
+        wait_for_form("3")
         if not before_open:
             settings.write_text(text)
-        x("key", "Tab", "space", "ctrl+s", "sleep", 0.6)
+        x("key", "Tab", "Tab", "space", "ctrl+s", "sleep", 0.6)
         title(wid, "Settings")  # Refusing to save keeps the window open.
         assert settings.read_text() == text
         click(804, 131)
@@ -52,15 +52,15 @@ def keep_changes_on_disk(wid, config):
         title(wid, "Settings")
         assert settings.read_text() == text
         x("key", "Escape")
-        wait_for_form("8")
+        wait_for_form("3")
         x("key", "Escape")
         return_to_main(wid)
 
     settings.write_text(changed)
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+7")
-    wait_for_form("7")
+    x("key", "ctrl+8")
+    wait_for_form("8")
     click(804, 131)
     keys = config / "keys.json"
     wait("shortcuts JSON", lambda: copy_json() == keys.read_text().strip())
@@ -69,7 +69,7 @@ def keep_changes_on_disk(wid, config):
     x("key", "ctrl+s", "sleep", 0.6)
     assert keys.read_text() == "{}"
     x("key", "Escape")
-    wait_for_form("7")
+    wait_for_form("8")
     x("key", "Escape")
     return_to_main(wid)
 
@@ -83,12 +83,12 @@ def exercise(api):
         x("key", "ctrl+comma")
         title(wid, "Settings")
         original = settings.read_bytes()
-        x("key", "ctrl+3")
-        wait_for_form("3")
+        x("key", "ctrl+2")
+        wait_for_form("2")
         click(804, 131)
         wait("Fonts edits the common settings", lambda: '"editor_wrap"' in copy_json())
         x("key", "Escape")
-        wait_for_form("3")
+        wait_for_form("2")
         sample = {
             "id": "sample",
             "name": "Sample",
@@ -99,12 +99,12 @@ def exercise(api):
             ("4", "tui.json", [sample], '[{"id":""}]'),
             ("4", "acp.json", [sample], '[{"id":""}]'),
             (
-                "5",
+                "6",
                 "hosts.json",
                 [{"target": "example", "socket": "/tmp/control"}],
                 '[{"target":"example","socket":"relative"}]',
             ),
-            ("7", "keys.json", {"tab.new": "ctrl-shift-l"}, '{"tab.new":"x"}'),
+            ("8", "keys.json", {"tab.new": "ctrl-shift-l"}, '{"tab.new":"x"}'),
         ]
         for number, name, data, invalid in files:
             path = config / name
@@ -113,7 +113,7 @@ def exercise(api):
             if name == "acp.json":
                 x("key", "alt+2", "sleep", 0.3)
             click(804, 131)
-            empty = "{}" if number == "7" else "[]"
+            empty = "{}" if number == "8" else "[]"
             wait(
                 name + " is initially empty",
                 lambda expected=empty: copy_json() == expected,

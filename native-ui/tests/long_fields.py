@@ -58,7 +58,7 @@ class LongFields(Desktop):
             title(wid, "Settings")
             x("sleep", 0.5)
             capture("long-field-settings-before")
-            click(80, 314)  # Fonts & layout
+            click(80, 276)  # Fonts & layout
             x("sleep", 0.5)
             click(620, 233)
             x("key", "ctrl+a")

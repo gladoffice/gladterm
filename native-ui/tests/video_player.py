@@ -15,10 +15,12 @@ from builtin_views import open_row
 from cli import main
 from editor import keys
 from flow import ROOT, capture, click, count, wait, x
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 # 640 × 360 pixels for 12 seconds. Each second has its own color and gets louder.
 VIDEO = ROOT / "native-ui/tests/data/colors.mkv"
+# Its first three seconds, as an iPhone stores them.
+LIVE = ROOT / "native-ui/tests/data/live.mov"
 COLORS = [
     *((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255)),
     *((0, 255, 255), (255, 255, 255), (0, 0, 0), (128, 128, 128), (255, 165, 0)),
@@ -30,13 +32,25 @@ LOUDER = 707
 MIDDLE = (761, 465)
 
 
+# No second has this color.
+PHOTO = (90, 160, 40)
+
+
+def pixel(point):
+    x, y = point
+    box = (x, y, x + 1, y + 1)
+    return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=box).getpixel((0, 0))
+
+
+def near(shown, expected):
+    return all(abs(a - b) < 12 for a, b in zip(shown, expected, strict=True))
+
+
 def color():
     """The second of the video whose color the pane shows, or nothing."""
-    x, y = MIDDLE
-    box = (x, y, x + 1, y + 1)
-    shown = ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=box).getpixel((0, 0))
+    shown = pixel(MIDDLE)
     for second, expected in enumerate(COLORS):
-        if all(abs(a - b) < 12 for a, b in zip(shown, expected, strict=True)):
+        if near(shown, expected):
             return second
     return None
 
@@ -90,9 +104,12 @@ class VideoPlayer(audio_player.Player):
         self.open_player()
         wait("first picture", lambda: color() == 0)
 
-    def silence(self):
+    def silent(self):
         wait("silence", lambda: not self.running())
         wait("no decoder", lambda: not decoders())
+
+    def silence(self):
+        self.silent()
         wait("play icon", lambda: self.icon() == self.idle)
 
     def test_play_pause_and_seek(self):
@@ -234,6 +251,37 @@ class VideoPlayer(audio_player.Player):
         self.with_commands(exercise)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg")
+    def test_a_photo_plays_the_video_of_the_same_name(self):
+        def exercise(cli):
+            photo = self.source.with_name("IMG_1.JPG")
+            # Another shape than the video.
+            Image.new("RGB", (600, 600), PHOTO).save(photo, quality=95)
+            shutil.copy(LIVE, photo.with_suffix(".MOV"))
+            shown = lambda: near(pixel(MIDDLE), PHOTO)
+            cli.json("file", "open", photo, "--focus")
+            wait("the photo", shown)
+            sleep(0.5)
+            self.assertEqual((self.runs(), decoders()), ([], []))
+            capture("live-photo")
+
+            keys("space")
+            wait("the sound", lambda: len(self.runs()) == 1)
+            later(1)
+            capture("live-photo-playing")
+            wait("the photo again", shown)
+            self.silent()
+
+            # Pausing keeps the moment, and the start is the photo.
+            cli.json("editor", "play")
+            later(1)
+            cli.json("editor", "pause")
+            self.silent()
+            self.assertIn(color(), (1, 2))
+            keys("Home")
+            wait("the photo at the start", shown)
+
+        self.with_commands(exercise)
+
     def test_a_video_without_sound(self):
         silent = self.tools / "silent.mkv"
         copy = ["-an", "-c", "copy", silent]

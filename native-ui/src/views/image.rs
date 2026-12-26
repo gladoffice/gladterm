@@ -24,6 +24,7 @@ use super::{
 use crate::{
     i18n::{msg, tr},
     platform::preview,
+    video::Video,
 };
 use exif::Tiff;
 use gpui::{
@@ -72,6 +73,8 @@ struct Decoded {
     original: Option<(u32, u32)>,
     /// A still picture in a format that can be written.
     editable: bool,
+    /// The moving part of a Live Photo.
+    live: Option<Box<Video>>,
 }
 
 #[derive(Debug)]
@@ -470,6 +473,7 @@ impl Picture {
             format: String::new(),
             original: None,
             editable: false,
+            live: None,
         }))
     }
 
@@ -484,7 +488,20 @@ impl Picture {
             format,
             original,
             editable: false,
+            live: None,
         }))
+    }
+
+    /// With the short video that its camera took around it.
+    pub(super) fn with_live(mut self, video: Option<Video>) -> Self {
+        if let Ok(picture) = &mut self.0 {
+            picture.live = video.map(Box::new);
+        }
+        self
+    }
+
+    pub(super) fn live(&self) -> Option<&Video> {
+        self.0.as_ref().ok()?.live.as_deref()
     }
 
     pub(super) fn size(&self) -> Option<Size<f32>> {
@@ -528,6 +545,12 @@ impl Picture {
         cx: &Context<Views>,
     ) -> AnyElement {
         let viewport = &views.viewport;
+        let live = self.live().filter(|_| file);
+        if let Some(video) = live
+            && viewport.player.moving()
+        {
+            return views.live_photo(video, self, ui, cx);
+        }
         let picture = match &self.0 {
             Ok(picture) => picture,
             Err(error) => {
@@ -556,11 +579,16 @@ impl Picture {
                 .size_full()
                 .into_any_element()
         };
+        let facts = div()
+            .flex()
+            .items_center()
+            .children(live.map(|_| Views::live_button(ui, cx)))
+            .child(views.facts_line(ui, cx).flex_1().min_w_0());
         frame(
             viewport,
             |views: &mut Views| &mut views.viewport,
             image.size(0).map(|side| side.0 as f32),
-            about(views.facts_line(ui, cx), edit, cx),
+            about(facts, edit, cx),
             div()
                 .absolute()
                 .size_full()
@@ -681,6 +709,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
         editable: format
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
+        live: None,
         image: Arc::new(RenderImage::new(frames)),
         tint: None,
         rounds,

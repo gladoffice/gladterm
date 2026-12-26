@@ -562,6 +562,8 @@ Los fotogramas se decodifican con el tamaño al que los ves, hasta 1920 × 1080 
 
 `gladterm editor play`, `pause` y `show` también funcionan con vídeos.
 
+**Live Photos.** Un iPhone exporta una Live Photo como dos archivos, por ejemplo `IMG_1234.HEIC` e `IMG_1234.MOV`. Mantenlos en la misma carpeta y abre la foto. **Live Photo**, debajo de la foto, o la tecla **Espacio** reproduce el vídeo con sonido en el lugar de la foto, que vuelve al terminar. En pausa, el botón de imagen situado junto a los tiempos la recupera. También funciona con una foto JPEG. El vídeo puede durar hasta 10 segundos y su nombre debe terminar en `.MOV` o `.mov`.
+
 #### Guardar sin perder el trabajo
 
 **Si el archivo cambia en otro programa.** Cuando vuelves a un documento o Archivos detecta un cambio en una carpeta supervisada, el Editor comprueba el archivo y, si no tiene cambios locales, vuelve a cargarlo. Aunque el texto cambie, conserva la línea, la columna y la posición de desplazamiento, pero se borra el historial de deshacer. Si otro programa cambia un archivo para el que tienes ediciones sin guardar, cópialas en un lugar seguro antes de descartarlas. Compara la versión que se ha vuelto a cargar y aplica de nuevo los cambios que quieras conservar. Al guardar, se comprueban el archivo original y su contenido antes de sustituirlo, pero otro programa aún podría escribir en él entre la comprobación y la sustitución. Evita que dos programas escriban en el archivo a la vez.

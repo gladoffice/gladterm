@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     i18n::{msg, tr},
-    platform::{preview, video::programs},
+    platform::{files, preview, video::programs},
     sound::{self, player::Sound},
     specimen,
     video::{self, Video},
@@ -19,6 +19,7 @@ use std::{
     fs::File,
     io::{ErrorKind, Write as _},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 const INPUT: &str = preview::STDIN;
@@ -28,6 +29,8 @@ const MAX_FRAME: usize = 3 * SIDE as usize * SIDE as usize + 4096;
 const FFMPEG: &str = "FFmpeg";
 /// The longest side of a page or frame in the Editor.
 const SIDE: u32 = 1536;
+/// A Live Photo has about three seconds.
+const LIVE: Duration = Duration::from_secs(10);
 
 /// What a file name promises. The content decides how a file is opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -320,6 +323,19 @@ pub(super) fn player(file: &File, mime: &str) -> Option<Result<Inspection, Strin
     Some(open().map_err(|error: Error| error.message()))
 }
 
+/// The moving part of a Live Photo. An iPhone exports it next to the photo, with
+/// the same name. Any long video with this name is something else.
+pub(super) fn live(photo: &Path) -> Option<Video> {
+    let file = ["MOV", "mov"].iter().find_map(|extension| {
+        let file = files::open_no_follow(&photo.with_extension(extension)).ok()?;
+        file.metadata().ok()?.is_file().then_some(file)
+    })?;
+    match player(&file, "video/quicktime")? {
+        Ok(Inspection::Video(video, _)) if video.length? <= LIVE => Some(video),
+        _ => None,
+    }
+}
+
 /// The rate and channels of the first sound in what FFmpeg says, unless there is
 /// a video. A cover is none.
 fn only_sound(report: &str) -> Option<(u32, usize)> {
@@ -447,6 +463,28 @@ mod tests {
         fs::write(&list, "ffconcat version 1.0\nfile movie.mp4\n").unwrap();
         let list = File::open(list).unwrap();
         assert!(player(&list, "video/mp4").unwrap().is_err());
+    }
+
+    #[test]
+    fn a_short_video_with_the_name_of_a_photo_belongs_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG_1.HEIC");
+        let movie = dir.path().join("IMG_1.MOV");
+        assert!(live(&photo).is_none());
+        for (length, found) in [("3", true), ("12", false)] {
+            let made = Command::new("ffmpeg")
+                .args(["-y", "-loglevel", "error", "-f", "lavfi"])
+                .args(["-i", "color=red:s=32x24:r=5", "-t", length])
+                .args(["-c:v", "mpeg4"])
+                .arg(&movie)
+                .status();
+            if !made.is_ok_and(|made| made.success()) {
+                return;
+            }
+            assert_eq!(live(&photo).is_some(), found, "{length} s");
+        }
+        fs::write(&movie, "text").unwrap();
+        assert!(live(&photo).is_none());
     }
 
     #[test]

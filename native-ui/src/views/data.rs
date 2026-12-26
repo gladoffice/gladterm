@@ -487,6 +487,12 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     } else {
         Inspection::binary(&f, &bytes, mime, page)
     };
+    let inspection = match (inspection, mime) {
+        (Inspection::Image(photo), Some("image/jpeg" | "image/heif")) => {
+            Inspection::Image(photo.with_live(media::live(path)))
+        }
+        (other, _) => other,
+    };
     let mut doc = if truncated {
         Document {
             metadata: Some(metadata),

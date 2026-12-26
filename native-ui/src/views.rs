@@ -697,10 +697,11 @@ impl Views {
             && let Some(preview) = page.inspection()
         {
             // The player gives the keyboard to its slider.
-            use inspection::Inspection::{Sound, Video};
-            let player = matches!(preview, Sound(_) | Video(..));
             return pane
-                .when(!player, |pane| pane.track_focus(&self.editor_focus))
+                .when(!preview.in_player(self), |pane| {
+                    pane.track_focus(&self.editor_focus)
+                        .on_key_down(cx.listener(Self::photo_key))
+                })
                 .child(preview.render(self, ui, cx));
         }
         if let Some(preview) = &self.markdown {

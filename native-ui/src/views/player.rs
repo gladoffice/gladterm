@@ -2,6 +2,7 @@
 //! presses play, and only drawing keeps the clock going.
 use super::{
     Views,
+    browser::tool,
     columns::show_duration,
     control::failed,
     image::{self, Picture},
@@ -20,7 +21,7 @@ use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{
     AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, Context, DevicePixels, DispatchPhase,
     Div, Entity, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ObjectFit, Pixels, RenderImage, Role, Task, WeakEntity, Window,
+    MouseUpEvent, ObjectFit, Pixels, RenderImage, Role, Size, Stateful, Task, WeakEntity, Window,
     accesskit::Action, accesskit::ActionData, canvas, div, prelude::*, px, relative, rgb,
 };
 use std::{
@@ -105,6 +106,14 @@ impl Player {
         self.move_to(position);
     }
 
+    /// Whether a Live Photo shows its video. At the start it is a photo again.
+    pub(super) fn moving(&self) -> bool {
+        self.playing.is_some()
+            || self.picture.is_some()
+            || self.error.is_some()
+            || !self.position().is_zero()
+    }
+
     fn position(&self) -> Duration {
         self.clock.now()
     }
@@ -148,6 +157,7 @@ impl Views {
             super::Load::Ready(page) => match page.inspection()? {
                 Inspection::Sound(sound) => Some(Track::Sound(sound)),
                 Inspection::Video(video, _) => Some(Track::Video(video)),
+                Inspection::Image(photo) => photo.live().map(Track::Video),
                 _ => None,
             },
             _ => None,
@@ -390,6 +400,43 @@ impl Views {
         cx.stop_propagation();
     }
 
+    /// Space plays a Live Photo.
+    pub(super) fn photo_key(
+        &mut self,
+        event: &KeyDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let stroke = &event.keystroke;
+        if stroke.key == "space"
+            && stroke.modifiers == Modifiers::default()
+            && !event.is_held
+            && self.track().is_some()
+        {
+            self.toggle_sound(cx);
+            cx.stop_propagation();
+        }
+    }
+
+    pub(super) fn live_button(ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        crate::button::button("live-photo", tr("Live Photo"))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .h(px(24.))
+            .px_2()
+            .rounded_md()
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .child(crate::icon!("play", 14.))
+            .child(tr("Live Photo"))
+            .on_click(cx.listener(|views, _, w, cx| {
+                // The controls of the player take the place of this button.
+                w.focus(&views.editor_focus, cx);
+                views.start_sound(cx);
+            }))
+    }
+
     /// The button, the slider and the times.
     fn controls(&self, length: Option<Duration>, ui: UiColors, cx: &Context<Self>) -> Div {
         let player = &self.viewport.player;
@@ -475,6 +522,40 @@ impl Views {
         ui: UiColors,
         cx: &Context<Self>,
     ) -> AnyElement {
+        let controls = self.controls(video.length, ui, cx);
+        self.pictures(video, first, video.shown(), controls, ui, cx)
+    }
+
+    /// The video of a Live Photo in the place of the photo.
+    pub(super) fn live_photo(
+        &self,
+        video: &Video,
+        photo: &Picture,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let back = tool("Image", crate::icon!("image", 16.), ui).on_click(cx.listener(
+            |views, _, w, cx| {
+                w.focus(&views.editor_focus, cx);
+                views.close_player(cx);
+                cx.notify();
+            },
+        ));
+        let controls = self.controls(video.length, ui, cx).child(back);
+        let size = photo.size().unwrap_or(video.shown());
+        self.pictures(video, photo, size, controls, ui, cx)
+    }
+
+    /// `size` is what the zoom buttons work with.
+    fn pictures(
+        &self,
+        video: &Video,
+        first: &Picture,
+        size: Size<f32>,
+        controls: Div,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let player = &self.viewport.player;
         // The button below stays under the mouse.
         let error = player.error.clone().map(|error| {
@@ -487,12 +568,16 @@ impl Views {
                 .text_color(rgb(ui.error))
                 .child(error)
         });
-        let picture = player.picture.clone().or_else(|| first.still());
+        // The first one can be a photo with another shape.
+        let picture = match player.picture.clone() {
+            Some(picture) => Some((picture, video.shown())),
+            None => first.still().map(|picture| (picture, size)),
+        };
         let screen = div()
             .id("video")
             .absolute()
             .size_full()
-            .children(picture.map(|picture| self.screen(video, picture)))
+            .children(picture.map(|(picture, shape)| self.screen(shape, picture)))
             .child(image::hand(&self.viewport.scroll))
             .on_click(cx.listener(|views, event: &ClickEvent, _, cx| {
                 let ClickEvent::Mouse(mouse) = event else {
@@ -510,8 +595,8 @@ impl Views {
             .child(image::frame(
                 &self.viewport,
                 |views: &mut Views| &mut views.viewport,
-                video.shown(),
-                self.controls(video.length, ui, cx).min_w(px(230.)),
+                size,
+                controls.min_w(px(230.)),
                 screen,
                 cx,
             ))
@@ -519,12 +604,12 @@ impl Views {
     }
 
     /// Paints one picture and tells the player that somebody sees it.
-    fn screen(&self, video: &Video, picture: Arc<RenderImage>) -> impl IntoElement + use<> {
+    fn screen(&self, shape: Size<f32>, picture: Arc<RenderImage>) -> impl IntoElement + use<> {
         let (stage, seen) = (
             self.viewport.player.stage.clone(),
             self.viewport.player.seen.clone(),
         );
-        let shape = video.shown().map(|side| DevicePixels(side as i32));
+        let shape = shape.map(|side| DevicePixels(side as i32));
         canvas(
             move |bounds, w, _| {
                 let area = ObjectFit::Contain.get_bounds(bounds, shape);

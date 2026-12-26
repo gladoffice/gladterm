@@ -30,6 +30,8 @@ impl Views {
         let Some(path) = self.file.clone() else {
             return;
         };
+        // A Live Photo is a still photo again.
+        self.close_player(cx);
         let root = self.documents.root.clone();
         let families = cx.global::<Preferences>().picture_families();
         let job = cx.background_spawn(async move {

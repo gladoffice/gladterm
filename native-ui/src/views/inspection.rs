@@ -159,6 +159,15 @@ impl Inspection {
         !matches!(self, Self::Description { .. } | Self::Convertible)
     }
 
+    /// Whether the player shows it now, which has the keyboard on its slider.
+    pub(super) fn in_player(&self, views: &Views) -> bool {
+        match self {
+            Self::Sound(_) | Self::Video(..) => true,
+            Self::Image(photo) => photo.live().is_some() && views.viewport.player.moving(),
+            _ => false,
+        }
+    }
+
     pub(super) fn converted(&self) -> Option<Arc<Pdf>> {
         match self {
             Self::Media { converted, .. } => converted.clone(),

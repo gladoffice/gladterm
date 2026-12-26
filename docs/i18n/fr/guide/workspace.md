@@ -562,6 +562,8 @@ Les images sont décodées à leur taille d’affichage, dans la limite de 1920 
 
 `gladterm editor play`, `pause` et `show` fonctionnent aussi pour les vidéos.
 
+**Live Photos.** Un iPhone exporte une Live Photo sous forme de deux fichiers, par exemple `IMG_1234.HEIC` et `IMG_1234.MOV`. Gardez-les dans le même dossier et ouvrez la photo. **Live Photo**, sous la photo, ou la touche **Espace** lit la vidéo avec le son à la place de la photo, qui revient à la fin. En pause, le bouton d’image à côté des durées la rétablit. Cela fonctionne aussi avec une photo JPEG. La vidéo peut durer jusqu’à 10 secondes et son nom doit se terminer par `.MOV` ou `.mov`.
+
 #### Enregistrer en toute sécurité
 
 **Si le fichier change ailleurs.** Lorsque vous revenez à un document ou que Fichiers détecte une modification dans un dossier surveillé, l’éditeur vérifie le fichier et le recharge s’il ne contient pas de modifications locales. Lorsque le texte change, la ligne, la colonne et la position de défilement sont conservées, mais l’historique d’annulation est effacé. Si un autre programme modifie un fichier pour lequel vous avez des modifications non enregistrées, copiez-les en lieu sûr avant de les abandonner. Comparez la version rechargée et réappliquez les changements voulus. Au moment d’enregistrer, GladTerm vérifie le fichier d’origine et son contenu avant de le remplacer ; un autre programme pourrait néanmoins y écrire entre la vérification et le remplacement. Évitez les écritures simultanées.

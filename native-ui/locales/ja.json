@@ -849,6 +849,7 @@
   "Lines to scroll per wheel step.": "ホイールの1目盛りでスクロールする行数。",
   "List available skills": "利用可能なスキルを一覧表示する",
   "Live": "ライブ",
+  "Live Photo": "Live Photo",
   "Live preview": "ライブプレビュー",
   "Ln {}, Col {}": "{}行、{}列",
   "Loading sessions…": "セッションを読み込み中…",

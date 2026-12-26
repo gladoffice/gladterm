@@ -562,6 +562,8 @@ Pictures are decoded in the size that you see, up to 1920 × 1080 and 30 per sec
 
 `gladterm editor play`, `pause` and `show` work for videos too.
 
+**Live Photos.** An iPhone exports a Live Photo as two files, such as `IMG_1234.HEIC` and `IMG_1234.MOV`. Keep them in the same folder and open the photo. **Live Photo** below it, or **Space**, plays the video with its sound in place of the photo, and the photo returns at the end. If you pause, the picture button beside the times brings it back. This also works with a JPEG photo. The video can have up to 10 seconds, and its name can end in `.MOV` or `.mov`.
+
 #### Save safely
 
 **If the file changes elsewhere.** When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads it if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file, but another program can still write between the check and the replacement. Avoid simultaneous writers.

@@ -23,7 +23,10 @@ use gpui::{
     ScrollHandle, SharedString, Stateful, Window, anchored, deferred, div, point, prelude::*, px,
     rgb,
 };
-use std::time::{Duration, SystemTime};
+use std::{
+    cell::RefCell,
+    time::{Duration, SystemTime},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Cursor {
@@ -34,22 +37,51 @@ enum Cursor {
 
 #[derive(Default)]
 pub(super) struct List {
-    cursor: Option<Cursor>,
+    /// Keys and Clear all mean what the user sees, not what has arrived since.
+    shown: RefCell<Shown>,
     scroll: ScrollHandle,
     /// The pointer is on the panel.
     pub over: bool,
 }
 
+/// The rows as last drawn, as number and source, and the selection.
+#[derive(Default)]
+struct Shown {
+    rows: Vec<(u64, Source)>,
+    cursor: Option<Cursor>,
+}
+
+impl Shown {
+    fn selected(&self) -> Option<usize> {
+        let Some(Cursor::Row(source)) = self.cursor else {
+            return None;
+        };
+        self.rows.iter().position(|(_, row)| *row == source)
+    }
+
+    /// The next row takes the place of a selected one that is gone.
+    fn update(&mut self, rows: Vec<(u64, Source)>) {
+        let at = self.selected();
+        self.rows = rows;
+        if let Some(at) = at
+            && self.selected().is_none()
+        {
+            let row = self.rows.get(at).or(self.rows.last());
+            self.cursor = row.map(|(_, source)| Cursor::Row(*source));
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum Key {
     Clear,
-    Open(Source),
+    Open(u64),
     Close,
     Stay,
 }
 
 impl List {
-    fn key(&mut self, e: &KeyDownEvent, rows: &[Source]) -> Key {
+    fn key(&mut self, e: &KeyDownEvent) -> Key {
         let k = &e.keystroke;
         let key = k.key.as_str();
         let back = key == "tab" && k.modifiers == Modifiers::shift();
@@ -58,17 +90,14 @@ impl List {
         {
             return Key::Stay;
         }
-        let row = match self.cursor {
-            Some(Cursor::Row(source)) => rows.iter().position(|row| *row == source),
-            _ => None,
-        };
-        let last = rows.len().saturating_sub(1);
-        let next = match (key, row) {
+        let shown = self.shown.get_mut();
+        let last = shown.rows.len().saturating_sub(1);
+        let next = match (key, shown.selected()) {
             ("escape", _) => return Key::Close,
-            ("enter" | "space", Some(i)) => return Key::Open(rows[i]),
-            ("enter" | "space", None) if self.cursor == Some(Cursor::Clear) => return Key::Clear,
+            ("enter" | "space", Some(i)) => return Key::Open(shown.rows[i].0),
+            ("enter" | "space", None) if shown.cursor == Some(Cursor::Clear) => return Key::Clear,
             ("tab", Some(_)) => {
-                self.cursor = Some(Cursor::Clear);
+                shown.cursor = Some(Cursor::Clear);
                 return Key::Stay;
             }
             ("down", Some(i)) if i < last => i + 1,
@@ -77,10 +106,19 @@ impl List {
             ("down" | "home" | "tab", _) => 0,
             _ => return Key::Stay,
         };
-        self.cursor = rows.get(next).copied().map(Cursor::Row);
+        let row = shown.rows.get(next);
+        shown.cursor = row.map(|(_, source)| Cursor::Row(*source));
         self.scroll.scroll_to_item(next);
         Key::Stay
     }
+}
+
+/// What the list shows of these.
+fn rows(notes: &[Note]) -> Vec<(u64, Source)> {
+    notes
+        .iter()
+        .map(|note| (note.number, note.source))
+        .collect()
 }
 
 impl Tabs {
@@ -92,9 +130,11 @@ impl Tabs {
     }
 
     pub(super) fn notifications_content(&self, keyboard: bool, cx: &App) -> List {
-        let first = keyboard.then(|| self.notes(cx).list.first().map(|note| note.source));
+        let rows = rows(&self.notes(cx).list);
+        let first = rows.first().filter(|_| keyboard);
+        let cursor = first.map(|(_, source)| Cursor::Row(*source));
         List {
-            cursor: first.flatten().map(Cursor::Row),
+            shown: Shown { rows, cursor }.into(),
             ..Default::default()
         }
     }
@@ -112,20 +152,23 @@ impl Tabs {
             }
             return;
         }
-        let notes = self.notes(cx).list;
-        let rows: Vec<_> = notes.iter().map(|note| note.source).collect();
         let Some(list) = self.notification_list() else {
             return;
         };
-        match list.key(e, &rows) {
-            Key::Clear => self.clear_all_notifications(cx),
-            Key::Open(source) => {
-                if let Some(note) = notes.iter().find(|note| note.source == source) {
-                    self.open_notification(note.number, true, w, cx);
-                }
-            }
+        match list.key(e) {
+            Key::Clear => self.clear_shown_notifications(cx),
+            Key::Open(number) => self.open_notification(number, true, w, cx),
             Key::Close => self.dismiss_menu(w, cx),
             Key::Stay => cx.notify(),
+        }
+    }
+
+    fn clear_shown_notifications(&mut self, cx: &mut Context<Self>) {
+        if let Some(list) = self.notification_list() {
+            let rows = &list.shown.get_mut().rows;
+            let numbers: Vec<_> = rows.iter().map(|(number, _)| *number).collect();
+            self.clear_notifications(&numbers, cx);
+            cx.notify();
         }
     }
 
@@ -153,6 +196,11 @@ impl Tabs {
         const HEIGHT: f32 = 560.;
         let ui = Theme::get(cx).ui();
         let notes = self.notes(cx);
+        let cursor = {
+            let mut shown = list.shown.borrow_mut();
+            shown.update(rows(&notes.list));
+            shown.cursor
+        };
         let bell = self.bell.bounds();
         let room = w.viewport_size();
         let clear = button("clear-notifications", tr("Clear all"))
@@ -167,10 +215,10 @@ impl Tabs {
                     return disabled(s).opacity(0.4);
                 }
                 s.hover(|s| s.bg(rgb(ui.hover)))
-                    .when(list.cursor == Some(Cursor::Clear), |s| {
+                    .when(cursor == Some(Cursor::Clear), |s| {
                         ring(s, cx).aria_active_descendant()
                     })
-                    .on_click(cx.listener(|tabs, _, _, cx| tabs.clear_all_notifications(cx)))
+                    .on_click(cx.listener(|tabs, _, _, cx| tabs.clear_shown_notifications(cx)))
             });
         let header = div()
             .flex_none()
@@ -198,7 +246,7 @@ impl Tabs {
                 .child(text)
         });
         let rows = notes.list.iter().map(|note| {
-            let current = list.cursor == Some(Cursor::Row(note.source));
+            let current = cursor == Some(Cursor::Row(note.source));
             self.notification_row(note, current, cx)
         });
         let rows = div()
@@ -361,20 +409,40 @@ mod tests {
         assert_eq!((before.len(), before.contains(':')), (10, false));
     }
 
+    fn list(rows: &[(u64, Source)]) -> List {
+        let shown = Shown {
+            rows: rows.to_vec(),
+            cursor: None,
+        };
+        List {
+            shown: shown.into(),
+            ..Default::default()
+        }
+    }
+
+    fn press(list: &mut List, key: &'static str) -> (Key, Option<Cursor>) {
+        let event = KeyDownEvent {
+            keystroke: Keystroke::parse(key).unwrap(),
+            is_held: false,
+            prefer_character_input: false,
+        };
+        (list.key(&event), list.shown.borrow().cursor)
+    }
+
+    const ROWS: [(u64, Source); 3] = [
+        (9, Source::Session(4)),
+        (7, Source::Message(7)),
+        (5, Source::Session(2)),
+    ];
+
+    fn row(i: usize) -> (Key, Option<Cursor>) {
+        (Key::Stay, Some(Cursor::Row(ROWS[i].1)))
+    }
+
     #[test]
     fn keys_move_between_the_rows_and_the_button() {
-        let rows = [Source::Session(4), Source::Message(7), Source::Session(2)];
-        let mut list = List::default();
-        let mut press = |key: &'static str, rows: &[Source]| {
-            let event = KeyDownEvent {
-                keystroke: Keystroke::parse(key).unwrap(),
-                is_held: false,
-                prefer_character_input: false,
-            };
-            (list.key(&event, rows), list.cursor)
-        };
-        let row = |i: usize| (Key::Stay, Some(Cursor::Row(rows[i])));
-        assert_eq!(press("enter", &rows), (Key::Stay, None));
+        let list = &mut list(&ROWS);
+        assert_eq!(press(list, "enter"), (Key::Stay, None));
         for (key, i) in [
             ("down", 0),
             ("down", 1),
@@ -383,16 +451,37 @@ mod tests {
             ("up", 2),
             ("home", 0),
         ] {
-            assert_eq!(press(key, &rows), row(i), "{key}");
+            assert_eq!(press(list, key), row(i), "{key}");
         }
-        assert_eq!(press("tab", &rows), (Key::Stay, Some(Cursor::Clear)));
-        assert_eq!(press("enter", &rows).0, Key::Clear);
-        assert_eq!(press("shift-tab", &rows), row(0));
-        assert_eq!(press("enter", &rows).0, Key::Open(rows[0]));
-        // The selected one left the list.
-        assert_eq!(press("enter", &rows[1..]).0, Key::Stay);
-        assert_eq!(press("down", &rows[1..]), row(1));
-        assert_eq!(press("down", &[]), (Key::Stay, None));
-        assert_eq!(press("escape", &[]).0, Key::Close);
+        assert_eq!(press(list, "tab"), (Key::Stay, Some(Cursor::Clear)));
+        assert_eq!(press(list, "enter").0, Key::Clear);
+        assert_eq!(press(list, "shift-tab"), row(0));
+        assert_eq!(press(list, "enter").0, Key::Open(9));
+        list.shown.get_mut().update(vec![]);
+        assert_eq!(press(list, "down"), (Key::Stay, None));
+        assert_eq!(press(list, "escape").0, Key::Close);
+    }
+
+    #[test]
+    fn the_next_row_replaces_a_selected_one_that_is_gone() {
+        let list = &mut list(&ROWS);
+        press(list, "home");
+        press(list, "down");
+        // Enter means the row on screen until the list is drawn again.
+        assert_eq!(press(list, "enter").0, Key::Open(7));
+        list.shown.get_mut().update(vec![ROWS[0], ROWS[2]]);
+        assert_eq!(press(list, "enter"), (Key::Open(5), row(2).1));
+        assert_eq!(press(list, "up"), row(0));
+        // The last one gives way to the one above it.
+        press(list, "end");
+        list.shown.get_mut().update(vec![ROWS[0]]);
+        assert_eq!(press(list, "enter").0, Key::Open(9));
+        // A newer alert of the same session keeps the selection.
+        list.shown
+            .get_mut()
+            .update(vec![(12, Source::Message(12)), (11, ROWS[0].1)]);
+        assert_eq!(press(list, "enter").0, Key::Open(11));
+        list.shown.get_mut().update(vec![]);
+        assert_eq!(press(list, "enter"), (Key::Stay, None));
     }
 }

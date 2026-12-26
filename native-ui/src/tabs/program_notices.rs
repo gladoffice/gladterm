@@ -41,7 +41,7 @@ struct Shown {
     session: u64,
     /// As the service counts.
     number: u64,
-    /// In the list.
+    /// In the list or in the notice of the window.
     message: u64,
     report: bool,
 }
@@ -162,6 +162,8 @@ impl Tabs {
             When::Unfocused => !focused,
             When::Invisible => !visible,
         };
+        // The user looks at this terminal and has read what it says.
+        let seen = w.is_window_active() && self.pane_visible(pane);
         // Session numbers of another computer mean nothing here. Name it instead.
         let (from, title) = match client.route.host() {
             None => (Some(session), title),
@@ -172,7 +174,7 @@ impl Tabs {
             agent: None,
         };
         let added = wanted
-            .then(|| self.add_message(from, pane, (title, text, urgency), w, cx))
+            .then(|| self.add_message(from, pane, (title, text, urgency), seen, w, cx))
             .and_then(Result::ok);
         match added {
             Some((message, _, _)) => self.program_notices.shown.push(Shown {
@@ -199,7 +201,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         if let Some(old) = self.program_notices.take(path, session, number) {
-            self.hide_notification(old.message, cx);
+            self.take_back_notification(old.message, cx);
             self.clear_notifications(&[old.message], cx);
             cx.notify();
         }
@@ -214,7 +216,7 @@ impl Tabs {
         }
     }
 
-    /// Tell programs that wait about messages that left the list.
+    /// Tell programs that wait about messages that left the list and the window.
     pub(super) fn close_program_notices(&mut self, cx: &Context<Self>) {
         if self.program_notices.shown.iter().any(|s| s.report) {
             self.sweep_program_notices(cx);
@@ -229,7 +231,7 @@ impl Tabs {
             .collect();
         let shown = std::mem::take(&mut self.program_notices.shown);
         for shown in shown {
-            if kept.contains(&shown.message) {
+            if kept.contains(&shown.message) || self.shows_message(shown.message) {
                 self.program_notices.shown.push(shown);
             } else {
                 self.answer_program(&shown, false, cx);

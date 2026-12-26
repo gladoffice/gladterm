@@ -41,7 +41,7 @@ mod updates;
 mod welcome;
 use super::chat::Harness;
 use super::platform::transcript;
-use board::MessagePlace;
+use board::{MessagePlace, SessionPlace};
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
@@ -78,7 +78,7 @@ pub enum Action {
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
     /// Go to the session of an alert in the list of notifications.
-    Visit(u64),
+    Visit(SessionPlace),
     /// Go where a message leads, which can have left the list.
     OpenMessage(u64, MessagePlace),
     ZoomPane,
@@ -738,7 +738,7 @@ impl Tabs {
                 }
             }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
-            Action::Visit(number) => self.visit(number, window, cx),
+            Action::Visit(place) => self.visit(place, window, cx),
             Action::OpenMessage(number, place) => self.open_message(number, place, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::Capture(view) => self.capture_view(view, window, cx),

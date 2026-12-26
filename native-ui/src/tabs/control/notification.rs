@@ -50,7 +50,7 @@ impl Tabs {
                         }
                         let content = (title, text, urgency.unwrap_or(Urgency::Normal));
                         let (id, window, system) = tabs
-                            .add_message(caller, pane, content, w, cx)
+                            .add_message(caller, pane, content, false, w, cx)
                             .map_err(anyhow::Error::msg)?;
                         Ok(Added { id, window, system })
                     })?

@@ -118,11 +118,15 @@ impl Tabs {
 
     /// Hide a message that leaves the list.
     pub(super) fn take_back_notification(&mut self, id: u64, cx: &mut Context<Self>) {
-        if self.notice.as_ref().is_some_and(
-            |notice| matches!(notice.subject, Subject::Message { number, .. } if number == id),
-        ) {
+        if self.shows_message(id) {
             self.clear_notice(cx);
         }
+    }
+
+    pub(super) fn shows_message(&self, id: u64) -> bool {
+        self.notice.as_ref().is_some_and(
+            |notice| matches!(notice.subject, Subject::Message { number, .. } if number == id),
+        )
     }
 
     /// The pane that a message leads to is gone.

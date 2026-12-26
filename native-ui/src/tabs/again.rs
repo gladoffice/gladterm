@@ -441,7 +441,10 @@ impl Tabs {
             .filter_map(|(key, part)| {
                 let (shown, job) = match part {
                     Part::Terminal(t) => match self.route_again(t, &mut routes, cx) {
-                        Ok(route) => (self.pane_showing(t, cx), Job::Return(route, t.clone())),
+                        Ok(route) => (
+                            self.pane_showing(&t.instance, t.id, cx),
+                            Job::Return(route, t.clone()),
+                        ),
                         Err(e) => return Some(Err(e)),
                     },
                     Part::View(item, saved) => (None, Job::View(item.clone(), saved.clone())),
@@ -465,13 +468,6 @@ impl Tabs {
                 .ok_or_else(|| anyhow!(tr("No closed tab to reopen")));
         }
         Ok(self.open_again(tab, jobs, None, focus, w, cx))
-    }
-
-    fn pane_showing(&self, terminal: &Terminal, cx: &App) -> Option<u64> {
-        self.pages.iter().find_map(|(key, page)| {
-            let page = page.read(cx);
-            (page.view.instance == terminal.instance && page.view.id == terminal.id).then_some(*key)
-        })
     }
 
     /// Open all panes and then add the tab, or change nothing. The work goes on

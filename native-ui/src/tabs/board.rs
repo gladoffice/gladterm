@@ -94,12 +94,15 @@ pub(super) fn last_number() -> u64 {
     LAST.load(Ordering::Relaxed)
 }
 
+/// A terminal, as service and session.
+pub(super) type SessionPlace = (String, u64);
+
 /// Where a message leads.
 #[derive(Clone)]
 pub struct MessagePlace {
-    /// The pane and the terminal in it, as service and session.
+    /// The pane and the local terminal in it.
     pane: u64,
-    terminal: Option<(String, u64)>,
+    terminal: Option<SessionPlace>,
 }
 
 /// What a program or the user sent with `gladterm notification show`.
@@ -120,7 +123,16 @@ pub(super) struct Message {
 impl Message {
     fn withdraw(&mut self, cx: &mut App) {
         if std::mem::take(&mut self.system) {
-            notification::withdraw(&format!("{TAG}{}", self.number), cx);
+            notification::withdraw(&self.tag(), cx);
+        }
+    }
+
+    /// For the desktop. A click finds the terminal even if the message is read by
+    /// then.
+    fn tag(&self) -> String {
+        match &self.place.terminal {
+            Some((instance, id)) => format!("{TAG}{}-{id}-{instance}", self.number),
+            None => format!("{TAG}{}", self.number),
         }
     }
 
@@ -653,7 +665,7 @@ impl Tabs {
     }
 
     /// Whether the center of this window shows the pane.
-    fn pane_visible(&self, key: u64) -> bool {
+    pub(super) fn pane_visible(&self, key: u64) -> bool {
         self.groups
             .get(self.group)
             .is_some_and(|group| group.tree.visible(key))
@@ -692,48 +704,56 @@ impl Tabs {
         }
     }
 
-    /// Go to the session of an alert. It stays unread until its terminal is there.
-    pub(super) fn visit(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
-        let found = self.activity().find_map(|(path, instance, feed)| {
-            let alert = feed.alerts.iter().find(|a| a.number == number)?;
-            Some((path, instance, feed, alert.id))
-        });
-        let Some((path, instance, feed, id)) = found else {
+    /// Go to the session of an alert, also when the alert is read by now. It stays
+    /// unread until its terminal is there.
+    pub(super) fn visit(&mut self, place: SessionPlace, w: &mut Window, cx: &mut Context<Self>) {
+        let (instance, id) = place;
+        if let Some(key) = self.pane_showing(&instance, id, cx) {
+            self.select_view(key, w, cx);
+            let board = self.board.as_ref().filter(|b| b.instance == instance);
+            let read = board.map(|b| b.feed.alerts_of(&[id])).unwrap_or_default();
+            self.mark_notifications_read(&read, cx);
             return;
-        };
-        let Some(entry) = feed
-            .snapshot
-            .as_ref()
-            .and_then(|s| s.sessions.iter().find(|e| e.id == id))
-        else {
-            return;
-        };
-        if let Some((key, _)) = self.pages.iter().find(|(_, p)| {
-            let view = &p.read(cx).view;
-            view.instance == instance && view.id == id
-        }) {
-            self.select_view(*key, w, cx);
-            self.mark_notifications_read(&[number], cx);
-        } else {
-            let access = if entry.controlled {
-                Access::Watch
-            } else {
-                Access::Control
-            };
-            let Some(route) = self.source(path, instance, cx) else {
-                return;
-            };
-            let origin = LaunchOrigin {
-                route,
-                instance: Some(instance.into()),
-                parent: None,
-            };
-            let launch = Launch {
-                origin: Some(origin),
-                ..Default::default()
-            };
-            self.connect_with(Some((id, access)), Placement::Tab, Some(launch), w, cx);
         }
+        let Some((path, controlled)) = self.listed_session(&instance, id) else {
+            return self.report_closed(cx);
+        };
+        let Some(route) = self.source(path, &instance, cx) else {
+            return;
+        };
+        let access = if controlled {
+            Access::Watch
+        } else {
+            Access::Control
+        };
+        let origin = LaunchOrigin {
+            route,
+            instance: Some(instance),
+            parent: None,
+        };
+        let launch = Launch {
+            origin: Some(origin),
+            ..Default::default()
+        };
+        self.connect_with(Some((id, access)), Placement::Tab, Some(launch), w, cx);
+    }
+
+    /// The pane that shows a session.
+    pub(super) fn pane_showing(&self, instance: &str, id: u64, cx: &App) -> Option<u64> {
+        let (key, _) = self.pages.iter().find(|(_, page)| {
+            let view = &page.read(cx).view;
+            view.id == id && view.instance == instance
+        })?;
+        Some(*key)
+    }
+
+    /// The path of the service of a session, and whether a window controls it,
+    /// as of the last look.
+    fn listed_session(&self, instance: &str, id: u64) -> Option<(&str, bool)> {
+        let (path, _, feed) = self.activity().find(|(_, i, _)| *i == instance)?;
+        let sessions = &feed.snapshot.as_ref()?.sessions;
+        let entry = sessions.iter().find(|e| e.id == id)?;
+        Some((path, entry.controlled))
     }
 
     /// What the open list shows.
@@ -782,22 +802,20 @@ impl Tabs {
         if let Some(message) = message {
             return Some(Action::OpenMessage(number, message.place.clone()));
         }
-        let mut alerts = self.activity().flat_map(|(.., feed)| &feed.alerts);
-        let known = alerts.any(|a| a.number == number);
-        known.then_some(Action::Visit(number))
+        self.activity().find_map(|(_, instance, feed)| {
+            let alert = feed.alerts.iter().find(|a| a.number == number)?;
+            Some(Action::Visit((instance.to_owned(), alert.id)))
+        })
     }
 
     /// Bring this window to the front and go to what a notification is about. The
     /// desktop asks for it, so this window need not be active yet.
-    pub(super) fn jump(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+    fn jump(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
         let active = w.is_window_active();
         w.activate_window();
         if self.blocked(cx).is_some() {
             return;
         }
-        let Some(action) = self.notification_action(number) else {
-            return;
-        };
         self.close_launcher(w, cx);
         if let Some((_, page)) = self.active_page() {
             page.update(cx, |page, cx| {
@@ -1048,12 +1066,14 @@ impl Tabs {
 
     /// Add a message to the list and show it. The error is a sentence for the
     /// sender. Returns the number, and whether the window and the system show it.
-    /// One of a muted session counts as read.
+    /// One of a muted session counts as read, and so does one that is `seen`. The
+    /// window still shows the latter.
     pub(super) fn add_message(
         &mut self,
         from: Caller,
         pane: u64,
         (title, text, urgency): (String, Option<String>, Urgency),
+        seen: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(u64, bool, bool), String> {
@@ -1098,6 +1118,11 @@ impl Tabs {
         }
         let popup = cx.global::<Preferences>().popup_notifications;
         let shown = popup && self.show_notification(&message, cx);
+        if seen {
+            self.changed("notification.read", || json!({"ids":[number]}));
+            cx.notify();
+            return Ok((number, shown, false));
+        }
         let system = popup
             && match urgency {
                 Urgency::Low => false,
@@ -1108,7 +1133,7 @@ impl Tabs {
             message.system = true;
             let title = format!("{} · {}", message.origin(), message.title);
             let text = message.text.clone().unwrap_or_default();
-            show_in_system(format!("{TAG}{number}"), title, text, cx);
+            show_in_system(message.tag(), title, text, cx);
         }
         if let Some(about) = message.about.as_ref().filter(|a| !a.instance.is_empty()) {
             let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
@@ -1196,23 +1221,15 @@ impl Tabs {
                 !remove
             });
         }
+        // The notice in the window goes with its message.
+        for number in &removed {
+            self.take_back_notification(*number, cx);
+        }
         if !removed.is_empty() {
             self.withdraw_popups(cx);
             self.changed(event, || json!({"ids":removed}));
         }
         removed
-    }
-
-    /// Empty the list. The notice in the window goes with its message.
-    pub(super) fn clear_all_notifications(&mut self, cx: &mut Context<Self>) {
-        let messages = self.messages.list.iter().map(|m| m.number);
-        let alerts = self.board.iter().flat_map(|board| &board.feed.alerts);
-        let numbers: Vec<_> = messages.chain(alerts.map(|a| a.number)).collect();
-        for number in &numbers {
-            self.take_back_notification(*number, cx);
-        }
-        self.clear_notifications(&numbers, cx);
-        cx.notify();
     }
 
     /// The window closes, and its messages with it.
@@ -1443,7 +1460,14 @@ fn open_from_system(tag: &str, cx: &mut App) {
         }
         return;
     }
-    let Some(number) = tag.strip_prefix(TAG).and_then(|n| n.parse().ok()) else {
+    let Some(tag) = tag.strip_prefix(TAG) else {
+        return;
+    };
+    let (number, place) = match tag.split_once('-') {
+        Some((number, place)) => (number, place.split_once('-')),
+        None => (tag, None),
+    };
+    let Ok(number) = number.parse() else {
         return;
     };
     for window in cx.windows() {
@@ -1451,36 +1475,42 @@ fn open_from_system(tag: &str, cx: &mut App) {
             continue;
         };
         let found = window.update(cx, |tabs, w, cx| {
-            let found = tabs.messages.list.iter().any(|m| m.number == number);
-            if found {
-                tabs.jump(number, w, cx);
+            let action = tabs.notification_action(number);
+            let found = action.is_some();
+            if let Some(action) = action {
+                tabs.jump(action, w, cx);
             }
             found
         });
         if matches!(found, Ok(true)) {
-            break;
+            return;
         }
+    }
+    // It was read when the window came to the front.
+    if let Some((id, instance)) = place
+        && let Ok(id) = id.parse()
+    {
+        open_session(instance, id, cx);
     }
 }
 
-/// Go to the session of an alert in the window that has its terminal, or in one
-/// that can open it.
+/// Go to a session in the window that has its terminal, or in one that can open
+/// it. Its alert can be read by now.
 fn open_session(instance: &str, id: u64, cx: &mut App) {
     let windows = cx.windows().into_iter();
     let windows = windows.filter_map(|window| window.downcast::<Tabs>());
     let found = windows.filter_map(|window| {
         let tabs = window.read(cx).ok()?;
-        let feed = tabs.activity().find(|(_, i, _)| *i == instance)?.2;
-        let number = feed.alerts.iter().find(|a| a.id == id)?.number;
+        let has_it = tabs.pane_showing(instance, id, cx).is_some();
+        if !has_it && tabs.listed_session(instance, id).is_none() {
+            return None;
+        }
         let watched = tabs.board.as_ref().is_some_and(|b| b.instance == instance);
-        let has_it = tabs.pages.iter().any(|(_, page)| {
-            let view = &page.read(cx).view;
-            view.id == id && view.instance == instance
-        });
-        Some(((has_it, watched), window, number))
+        Some(((has_it, watched), window))
     });
-    if let Some((_, window, number)) = found.max_by_key(|(best, ..)| *best) {
-        let _ = window.update(cx, |tabs, w, cx| tabs.jump(number, w, cx));
+    if let Some((_, window)) = found.max_by_key(|(best, _)| *best) {
+        let action = Action::Visit((instance.to_owned(), id));
+        let _ = window.update(cx, |tabs, w, cx| tabs.jump(action, w, cx));
     } else {
         activate(cx);
     }

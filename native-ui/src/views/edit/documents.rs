@@ -258,10 +258,8 @@ impl Views {
                         edit.document.rewrite.set(false);
                         edit.document.original.replace(source);
                         edit.document.saved_revision.set(0);
-                        edit.document.emit(
-                            Update::Reread(filename(&path), inspection.map(Arc::new)),
-                            cx,
-                        );
+                        edit.document
+                            .emit(Update::Reread(filename(&path), inspection), cx);
                     }
                     Reread::Other => v.reload_document(View::Code, cx),
                 }

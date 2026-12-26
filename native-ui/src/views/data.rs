@@ -178,7 +178,7 @@ pub(super) enum Reread {
     Same,
     /// Only the metadata changed.
     Touched(Arc<Source>),
-    Text(Arc<Source>, Option<Inspection>),
+    Text(Arc<Source>, Option<Arc<Inspection>>),
     /// Load it again. The file is gone, binary or unreadable.
     Other,
 }
@@ -209,7 +209,7 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
             let at = old.start.min(page.total - 1);
             next = load_segment(root, path, &next, Segment::At(at))?;
         }
-        Ok::<_, String>(Reread::Text(Arc::new(next), doc.inspection))
+        Ok::<_, String>(Reread::Text(Arc::new(next), doc.inspection.map(Arc::new)))
     };
     let chosen = source
         .chosen

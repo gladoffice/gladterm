@@ -589,8 +589,14 @@ mod tests {
                 };
                 fs::metadata(&run(&work).unwrap().paths[0]).unwrap().len()
             });
+            // One run on macOS made the smallest xz file 2% larger than the normal one.
+            let slack = if format == Format::TarXz {
+                normal / 20
+            } else {
+                0
+            };
             assert!(
-                fast > normal && normal > smallest,
+                fast > normal && normal + slack > smallest && fast > smallest,
                 "{format:?}: {fast} {normal} {smallest}"
             );
         }

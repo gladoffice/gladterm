@@ -405,11 +405,13 @@ fn limit_files(cmd: &mut std::process::Command) {
 pub mod tests {
     use super::*;
     use std::{io::Write as _, net::TcpListener};
+    use tempfile::NamedTempFile;
 
     const WORD: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-    fn zipped(parts: &[(&str, &str)]) -> File {
-        let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+    // On Windows, `tempfile()` locks its file against other handles.
+    fn zipped(parts: &[(&str, &str)]) -> NamedTempFile {
+        let mut zip = zip::ZipWriter::new(NamedTempFile::new().unwrap());
         for (name, text) in parts {
             let options = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Stored);
@@ -420,7 +422,7 @@ pub mod tests {
     }
 
     /// A text with a picture from this address.
-    pub fn text_document(picture: &str) -> File {
+    pub fn text_document(picture: &str) -> NamedTempFile {
         const NAMES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink""#;
         zipped(&[
             ("mimetype", "application/vnd.oasis.opendocument.text"),
@@ -443,9 +445,12 @@ pub mod tests {
         // Python libraries write the document last.
         let word = [types, ("_rels/.rels", ""), ("docProps/core.xml", "")];
         let word = [&word[..], &[("word/document.xml", "")]].concat();
-        assert_eq!(office_zip(&zipped(&word)), Some(WORD));
-        assert_eq!(office_zip(&zipped(&word[1..])), None);
-        assert_eq!(office_zip(&zipped(&[types, ("lib/word/a", "")])), None);
+        assert_eq!(office_zip(zipped(&word).as_file()), Some(WORD));
+        assert_eq!(office_zip(zipped(&word[1..]).as_file()), None);
+        assert_eq!(
+            office_zip(zipped(&[types, ("lib/word/a", "")]).as_file()),
+            None
+        );
     }
 
     #[test]
@@ -457,9 +462,9 @@ pub mod tests {
             for (at, unit) in name.encode_utf16().enumerate() {
                 bytes[1024 + 128 + 2 * at..][..2].copy_from_slice(&unit.to_le_bytes());
             }
-            let mut file = tempfile::tempfile().unwrap();
+            let mut file = NamedTempFile::new().unwrap();
             file.write_all(&bytes).unwrap();
-            ole(&file).unwrap()
+            ole(file.as_file()).unwrap()
         };
         assert_eq!(kind("WordDocument"), Some("application/msword"));
         assert_eq!(kind("Workbook"), Some("application/vnd.ms-excel"));
@@ -519,7 +524,7 @@ pub mod tests {
         }
         let document = text_document("Pictures/none.png");
         let pdfs = thread::scope(|scope| {
-            let views = [(); 3].map(|()| scope.spawn(|| convert(&document).unwrap()));
+            let views = [(); 3].map(|()| scope.spawn(|| convert(document.as_file()).unwrap()));
             views.map(|view| view.join().unwrap())
         });
         assert!(pdfs.iter().all(|pdf| Arc::ptr_eq(pdf, &pdfs[0])));
@@ -538,7 +543,7 @@ pub mod tests {
         server.set_nonblocking(true).unwrap();
         let address = format!("http://{}/a.png", server.local_addr().unwrap());
         let document = text_document(&address);
-        let pdf = convert(&document).unwrap();
+        let pdf = convert(document.as_file()).unwrap();
         let mut start = [0; 5];
         files::reopen(&pdf.file)
             .unwrap()
@@ -547,7 +552,7 @@ pub mod tests {
         assert_eq!(&start, b"%PDF-");
         assert_eq!(server.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
         // Another page of the same version needs no new conversion.
-        assert!(Arc::ptr_eq(&pdf, &convert(&document).unwrap()));
+        assert!(Arc::ptr_eq(&pdf, &convert(document.as_file()).unwrap()));
     }
 
     #[test]
@@ -557,13 +562,15 @@ pub mod tests {
         }
         let damaged = zipped(&[("[Content_Types].xml", ""), ("word/document.xml", "")]);
         assert_eq!(
-            convert(&damaged).unwrap_err().kind(),
+            convert(damaged.as_file()).unwrap_err().kind(),
             ErrorKind::InvalidData
         );
         let canceled = Arc::new(AtomicBool::new(false));
         let flag = canceled.clone();
         let load = thread::spawn(move || {
-            process::cancelable(flag, || convert(&text_document("Pictures/none.png")))
+            process::cancelable(flag, || {
+                convert(text_document("Pictures/none.png").as_file())
+            })
         });
         thread::sleep(Duration::from_millis(100));
         canceled.store(true, Ordering::Relaxed);

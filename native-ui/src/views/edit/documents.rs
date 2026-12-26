@@ -245,7 +245,7 @@ impl Views {
                 match result {
                     Reread::Same => {}
                     Reread::Touched(source) => {
-                        edit.document.original.replace(Arc::new(source));
+                        edit.document.original.replace(source);
                     }
                     _ if edit.dirty(cx) || peer_editing(&path, cx) => {
                         edit.error = Some(
@@ -256,7 +256,7 @@ impl Views {
                     Reread::Text(source, inspection) => {
                         edit.document.encoding.set(source.encoding);
                         edit.document.rewrite.set(false);
-                        edit.document.original.replace(Arc::new(source));
+                        edit.document.original.replace(source);
                         edit.document.saved_revision.set(0);
                         edit.document.emit(
                             Update::Reread(filename(&path), inspection.map(Arc::new)),

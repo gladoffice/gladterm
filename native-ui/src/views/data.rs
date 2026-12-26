@@ -177,8 +177,8 @@ pub(super) fn changed_on_disk(old: &Metadata, root: &Path, path: &Path) -> bool 
 pub(super) enum Reread {
     Same,
     /// Only the metadata changed.
-    Touched(Source),
-    Text(Source, Option<Inspection>),
+    Touched(Arc<Source>),
+    Text(Arc<Source>, Option<Inspection>),
     /// Load it again. The file is gone, binary or unreadable.
     Other,
 }
@@ -190,10 +190,10 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
         return Reread::Same;
     }
     if let Some(metadata) = source.touched(root, path) {
-        return Reread::Touched(Source {
+        return Reread::Touched(Arc::new(Source {
             metadata: Some(metadata),
             ..source.clone()
-        });
+        }));
     }
     if edited || source.text.is_none() {
         return Reread::Other;
@@ -209,7 +209,7 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
             let at = old.start.min(page.total - 1);
             next = load_segment(root, path, &next, Segment::At(at))?;
         }
-        Ok::<_, String>(Reread::Text(next, doc.inspection))
+        Ok::<_, String>(Reread::Text(Arc::new(next), doc.inspection))
     };
     let chosen = source
         .chosen

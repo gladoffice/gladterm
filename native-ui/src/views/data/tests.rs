@@ -904,7 +904,7 @@ fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
     let Reread::Text(next, _) = reread(&touched, root, &path, false) else {
         panic!("the text changed");
     };
-    assert_eq!(next.text.unwrap(), "one\n2\n");
+    assert_eq!(next.text.as_ref().unwrap(), "one\n2\n");
     fs::remove_file(&path).unwrap();
     assert!(matches!(
         reread(&touched, root, &path, false),
@@ -945,7 +945,7 @@ fn a_changed_file_keeps_the_chosen_encoding_while_it_still_fits() {
             panic!("the text changed");
         };
         assert_eq!(next.encoding, expected);
-        assert_eq!(next.text.unwrap(), text);
+        assert_eq!(next.text.as_ref().unwrap(), text);
     }
 }
 

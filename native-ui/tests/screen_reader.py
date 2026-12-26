@@ -409,10 +409,18 @@ def settings():
     press("Tab", "Install / update…")
     press("shift+Tab", "Cancel")
     x("key", "ctrl+4")
+    wait("Agents", lambda: find(Atspi.Role.PAGE_TAB, "ACP"))
+    x("key", "alt+2")
     wait("ACP", lambda: find(Atspi.Role.BUTTON, "Check adapter"))
     settled()
+    # An installed agent has its switch between the list and the first field.
     x("key", "shift+Tab")
-    first = wait("focus on an agent", pressed_by_enter)
+    settled()
+    if pressed_by_enter() is None:
+        x("key", "shift+Tab")
+    first = wait("focus on the list", pressed_by_enter)
+    if first.startswith("Not installed"):
+        x("key", "Return")
     x("key", "Down")
     wait("focus on the next one", lambda: pressed_by_enter() not in (None, first))
     x("key", "Return")

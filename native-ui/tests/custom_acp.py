@@ -1,4 +1,5 @@
-"""Configure an ACP command, negotiate in isolation, then start real Chat from New."""
+"""Configure an ACP command, negotiate in isolation, then start real Chat from New.
+Then add a terminal program with arguments and switch it off."""
 
 import json
 import os
@@ -18,18 +19,30 @@ from tests.opencode_acp import ready
 from tests.test_acp import STATUS_AGENT
 
 config = HOME / ".config/gladterm/acp.json"
+programs = HOME / ".config/gladterm/tui.json"
+terminal_calls = HOME / "terminal-calls"
 marker = HOME / "initialized"
 calls = HOME / "calls"
 logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<rect width="24" height="24" fill="#fe37ab"/>\n</svg>'
 pink = (254, 55, 171)
 
 
-def settings(wid):
+def settings(wid, acp=True):
     wait("terminal", terminal_active)
     keys("ctrl+comma")
     title(wid, "Settings")
     keys("ctrl+4")
     sleep(0.6)
+    if acp:
+        keys("alt+2")
+        sleep(0.3)
+
+
+def fill(*values):
+    for value in values:
+        paste(value)
+        sleep(0.65)  # Keep the X11 clipboard owner until GPUI handles the paste.
+        keys("Tab")
 
 
 def exercise(api, wid, command):
@@ -45,15 +58,7 @@ def exercise(api, wid, command):
     keys("End")
     click(262, 725)  # Discard. A new empty form takes the text below.
     sleep(0.3)
-    for value in (
-        "test-cli",
-        "Orchid",
-        str(command),
-        "--stdio 'literal value' '$HOME'",
-    ):
-        paste(value)
-        sleep(0.65)  # Keep the X11 clipboard owner until GPUI handles the paste.
-        keys("Tab")
+    fill("test-cli", "Orchid", str(command), "--stdio 'literal value' '$HOME'")
     paste("<svg")
     keys("ctrl+s")
     sleep(0.4)
@@ -91,6 +96,45 @@ def exercise(api, wid, command):
     wait("live ACP reply", lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15)
 
 
+def terminal_program(wid, program):
+    """An own entry for Claude Code gets its arguments and those of Chat."""
+
+    def saved():
+        return json.loads(programs.read_text()) if programs.exists() else None
+
+    keys("ctrl+shift+t")  # Settings needs a terminal to return to.
+    settings(wid, acp=False)
+    fill("claude-opus", "Claude Opus", str(program))
+    paste("--settings=mine.json")
+    keys("ctrl+s")
+    sleep(0.6)
+    assert not programs.exists()  # Chat needs this option itself.
+    keys("ctrl+a")
+    paste("--model opus")
+    sleep(0.65)
+    keys("ctrl+s")
+    entry = {
+        "id": "claude-opus",
+        "name": "Claude Opus",
+        "program": str(program),
+        "args": ["--model", "opus"],
+    }
+    wait("saved program", lambda: saved() == [entry])
+    screen().save(ROOT / "native-ui/target/custom-tui.png")
+    # From the name back to the switch of its row.
+    keys("shift+Tab")
+    keys("space")
+    wait("off", lambda: saved() == [entry | {"off": True}])
+    assert not terminal_calls.exists()
+    keys("Escape")
+    # Its name still starts it. The fake program never becomes ready.
+    start = ["agent", "start", "claude-opus", "--timeout", "3"]
+    sp.run([APP, *start], check=False, capture_output=True, timeout=30)
+    wait("started by name", terminal_calls.exists)
+    args = json.loads(terminal_calls.read_text())
+    assert args[0] == "--settings" and args[2:] == ["--model", "opus"], args
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
@@ -108,6 +152,17 @@ if __name__ == "__main__":
         )
     )
     program.chmod(0o700)
+    claude = HOME / "tools/claude"
+    claude.parent.mkdir()
+    claude.write_text(
+        "#!/usr/bin/python3\nimport json, pathlib, sys\n"
+        "out = pathlib.Path.home() / 'terminal-calls'\n"
+        "part = out.with_suffix('.part')\n"
+        "part.write_text(json.dumps(sys.argv[1:]))\n"
+        "part.rename(out)\n"
+        "input()\n"
+    )
+    claude.chmod(0o700)
     os.environ["PATH"] = f"{ROOT}/target/x11/usr/bin:/usr/bin:/bin"
     control = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME) as daemon:
@@ -119,6 +174,7 @@ if __name__ == "__main__":
             ):
                 try:
                     exercise(api, wid, program)
+                    terminal_program(wid, claude)
                 except Exception:
                     screen().save(ROOT / "native-ui/target/failed-custom.png")
                     raise

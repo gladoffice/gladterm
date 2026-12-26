@@ -89,20 +89,15 @@ def exercise(api):
         wait("Fonts edits the common settings", lambda: '"editor_wrap"' in copy_json())
         x("key", "Escape")
         wait_for_form("3")
+        sample = {
+            "id": "sample",
+            "name": "Sample",
+            "program": "/bin/echo",
+            "args": ["--acp"],
+        }
         files = [
-            (
-                "4",
-                "acp.json",
-                [
-                    {
-                        "id": "sample",
-                        "name": "Sample",
-                        "program": "/bin/echo",
-                        "args": ["--acp"],
-                    }
-                ],
-                '[{"id":""}]',
-            ),
+            ("4", "tui.json", [sample], '[{"id":""}]'),
+            ("4", "acp.json", [sample], '[{"id":""}]'),
             (
                 "5",
                 "hosts.json",
@@ -115,6 +110,8 @@ def exercise(api):
             path = config / name
             x("key", "ctrl+" + number)
             wait_for_form(number)
+            if name == "acp.json":
+                x("key", "alt+2", "sleep", 0.3)
             click(804, 131)
             empty = "{}" if number == "7" else "[]"
             wait(
@@ -140,8 +137,9 @@ def exercise(api):
         return_to_main(wid)
         x("key", "ctrl+shift+l")
         title(wid, "Session 2")
-        assert json.loads((config / "hosts.json").read_text()) == files[1][2]
-        assert json.loads((config / "acp.json").read_text())[0]["id"] == "sample"
+        assert json.loads((config / "hosts.json").read_text()) == files[2][2]
+        for name in ("tui.json", "acp.json"):
+            assert json.loads((config / name).read_text())[0]["id"] == "sample"
         keep_changes_on_disk(wid, config)
 
 

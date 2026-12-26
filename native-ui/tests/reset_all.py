@@ -20,7 +20,8 @@ def exercise(api, wid, config):
 
     ui = config / "settings.json"
     keys = config / "keys.json"
-    saved = [config / f for f in ("hosts.json", "acp.json", "plugins/length.chat.lua")]
+    kept = ("hosts.json", "tui.json", "acp.json", "plugins/length.chat.lua")
+    saved = [config / f for f in kept]
     original = {f: f.read_bytes() for f in [ui, keys, *saved]}
     open_settings(wid)
     click(105, 727)
@@ -88,6 +89,7 @@ if __name__ == "__main__":
     (config / "hosts.json").write_text(
         '[{"target":"workstation","socket":"/tmp/test.sock"}]'
     )
+    (config / "tui.json").write_text('[{"id":"claude","off":true}]')
     (config / "acp.json").write_text(
         '[{"id":"test-cli","name":"Test","program":"test-cli","args":["--stdio"]}]'
     )

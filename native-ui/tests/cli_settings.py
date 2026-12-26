@@ -205,6 +205,36 @@ def agents(cli):
     cli.text("settings", "remove-agent", "mine")
     cli.fails(MISSING, "settings", "remove-agent", "mine")
     cli.fails(MISSING, "settings", "remove-agent", "opencode")
+    terminal_agents(cli, true)
+
+
+def terminal_agents(cli, true):
+    """The programs that start in a terminal have a file of their own."""
+    acp = (CONFIG / "acp.json").read_text()
+
+    def saved():
+        return json.loads((CONFIG / "tui.json").read_text())
+
+    def claude():
+        found = cli.json("settings", "agents", "--tui")["agents"]
+        return next(a for a in found if a["id"] == "claude")
+
+    edit = ("settings", "set-agent", "claude", "--tui")
+    before = claude()
+    assert before["command"] == ["claude"] and not before["custom"]
+    # A built-in entry stores only what differs.
+    cli.text(*edit, "--off", "--", true, "--model", "opus")
+    args = ["--model", "opus"]
+    assert saved() == [{"id": "claude", "program": true, "args": args, "off": True}]
+    assert claude()["off"] and claude()["name"] == "Claude Code"
+    cli.text(*edit, "--on")
+    assert saved() == [{"id": "claude", "program": true, "args": args}]
+    cli.fails(USAGE, *edit, "--on", "--off")
+    # Chat passes this option itself.
+    cli.fails(FAILED, *edit, "--", "claude", "--settings", "x")
+    cli.text("settings", "remove-agent", "claude", "--tui")
+    assert saved() == [] and claude() == before
+    assert (CONFIG / "acp.json").read_text() == acp
 
 
 def repair(cli):

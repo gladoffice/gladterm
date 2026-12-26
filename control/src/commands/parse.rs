@@ -28,7 +28,9 @@ fn value(arg: &Arg, text: &str) -> Result<Json, Failure> {
             .map_err(|_| Failure::usage("Use a UTF-8 path."))?
             .into(),
         Kind::Choice(names) => {
-            if !names.contains(&text) {
+            // Notifications was a page of Settings. The request turns it into Tools.
+            let former = text == "notifications" && names.contains(&"tools");
+            if !names.contains(&text) && !former {
                 return Err(Failure::usage(format!(
                     "Use {} for {}, not {text:?}.",
                     names.join(", "),

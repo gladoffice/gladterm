@@ -60,98 +60,23 @@
       "description": "Show scrollbars when content overflows.",
       "default": true
     },
+    "minimum_contrast": {
+      "type": "string",
+      "enum": [
+        "off",
+        "3",
+        "4.5",
+        "7"
+      ],
+      "title": "Terminal min contrast",
+      "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
+      "default": "4.5"
+    },
     "file_icons": {
       "type": "string",
       "title": "File icon theme",
       "description": "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions. See gladterm icons list.",
       "default": "material"
-    },
-    "language": {
-      "type": "string",
-      "enum": [
-        "en",
-        "fr",
-        "de",
-        "es",
-        "zh-CN",
-        "zh-TW",
-        "ja",
-        "ko",
-        "pt-BR",
-        "pt-PT",
-        "ar",
-        "bg",
-        "bn",
-        "ca",
-        "cs",
-        "da",
-        "el",
-        "et",
-        "fa",
-        "fi",
-        "he",
-        "hi",
-        "hr",
-        "hu",
-        "id",
-        "it",
-        "lt",
-        "lv",
-        "ms",
-        "nb",
-        "nl",
-        "pl",
-        "ro",
-        "ru",
-        "sk",
-        "sl",
-        "sr",
-        "sv",
-        "th",
-        "tr",
-        "uk",
-        "vi"
-      ],
-      "title": "Language",
-      "description": "Choose the interface language."
-    },
-    "cjk": {
-      "type": "string",
-      "enum": [
-        "auto",
-        "cn",
-        "tw",
-        "hk",
-        "jp",
-        "kr"
-      ],
-      "title": "CJK form",
-      "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",
-      "default": "auto"
-    },
-    "chinese_punctuation": {
-      "type": "boolean",
-      "title": "Use Chinese quotes and ellipses",
-      "description": "When enabled, input fields use Source Han Sans for curly quotes (“ ” ‘ ’) and paired ellipses (……), overriding the font order above. The text itself stays unchanged.",
-      "default": false
-    },
-    "editor_cjk_columns": {
-      "type": "boolean",
-      "title": "Align CJK characters to two columns in Editor",
-      "description": "With a monospaced font, each wide CJK character occupies two columns. Terminal always uses its own grid.",
-      "default": false
-    },
-    "auto_spacing": {
-      "type": "boolean",
-      "title": "Automatic spacing between CJK and Latin text",
-      "description": "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.",
-      "default": true
-    },
-    "normalize_spaces": {
-      "type": "boolean",
-      "title": "Apply automatic spacing to existing spaces between CJK and Latin text or numbers",
-      "description": "With automatic spacing on, sentences in Chat replies display a single ordinary space at these boundaries as the same narrow gap. Names, paths, code and input show every space.",
-      "default": true
     },
     "font_family": {
       "type": "string",
@@ -437,6 +362,16 @@
       "description": "Wrap long lines in the text editor.",
       "default": true
     },
+    "terminal_engine": {
+      "type": "string",
+      "enum": [
+        "libghostty",
+        "alacritty"
+      ],
+      "title": "Terminal engine",
+      "description": "Choose which engine interprets the output of programs. New sessions use it. Running sessions keep theirs.",
+      "default": "libghostty"
+    },
     "right_click_copy_paste": {
       "type": "boolean",
       "title": "Right-click to copy or paste",
@@ -479,40 +414,6 @@
       "title": "Always blink",
       "description": "Blink while the terminal has focus. Programs can still hide the cursor.",
       "default": false
-    },
-    "minimum_contrast": {
-      "type": "string",
-      "enum": [
-        "off",
-        "3",
-        "4.5",
-        "7"
-      ],
-      "title": "Minimum contrast",
-      "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
-      "default": "4.5"
-    },
-    "terminal_engine": {
-      "type": "string",
-      "enum": [
-        "libghostty",
-        "alacritty"
-      ],
-      "title": "Terminal engine",
-      "description": "Choose which engine interprets the output of programs. New sessions use it. Running sessions keep theirs.",
-      "default": "libghostty"
-    },
-    "program_copy": {
-      "type": "boolean",
-      "title": "Let programs copy to the clipboard",
-      "description": "Programs in the focused pane can copy text, for example when you select text in Claude Code. They can never read the clipboard.",
-      "default": true
-    },
-    "shell_marks": {
-      "type": "boolean",
-      "title": "Mark prompts and commands in shells",
-      "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
-      "default": true
     },
     "restore_layout": {
       "type": "boolean",
@@ -570,6 +471,105 @@
       "type": "boolean",
       "title": "Confirm before automatically ending sessions",
       "description": "When End sessions is the default, ask first if a program may still be running.",
+      "default": true
+    },
+    "program_copy": {
+      "type": "boolean",
+      "title": "Let programs copy to the clipboard",
+      "description": "Programs in the focused pane can copy text, for example when you select text in Claude Code. They can never read the clipboard.",
+      "default": true
+    },
+    "shell_marks": {
+      "type": "boolean",
+      "title": "Mark prompts and commands in shells",
+      "description": "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.",
+      "default": true
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en",
+        "fr",
+        "de",
+        "es",
+        "zh-CN",
+        "zh-TW",
+        "ja",
+        "ko",
+        "pt-BR",
+        "pt-PT",
+        "ar",
+        "bg",
+        "bn",
+        "ca",
+        "cs",
+        "da",
+        "el",
+        "et",
+        "fa",
+        "fi",
+        "he",
+        "hi",
+        "hr",
+        "hu",
+        "id",
+        "it",
+        "lt",
+        "lv",
+        "ms",
+        "nb",
+        "nl",
+        "pl",
+        "ro",
+        "ru",
+        "sk",
+        "sl",
+        "sr",
+        "sv",
+        "th",
+        "tr",
+        "uk",
+        "vi"
+      ],
+      "title": "Language",
+      "description": "Choose the interface language."
+    },
+    "cjk": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "cn",
+        "tw",
+        "hk",
+        "jp",
+        "kr"
+      ],
+      "title": "CJK form",
+      "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",
+      "default": "auto"
+    },
+    "chinese_punctuation": {
+      "type": "boolean",
+      "title": "Use Chinese quotes and ellipses",
+      "description": "When enabled, input fields use Source Han Sans for curly quotes (“ ” ‘ ’) and paired ellipses (……), overriding the font order above. The text itself stays unchanged.",
+      "default": false
+    },
+    "editor_cjk_columns": {
+      "type": "boolean",
+      "title": "Align CJK characters to two columns in Editor",
+      "description": "With a monospaced font, each wide CJK character occupies two columns. Terminal always uses its own grid.",
+      "default": false
+    },
+    "auto_spacing": {
+      "type": "boolean",
+      "title": "Automatic spacing between CJK and Latin text",
+      "description": "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.",
+      "default": true
+    },
+    "normalize_spaces": {
+      "type": "boolean",
+      "title": "Apply automatic spacing to existing spaces between CJK and Latin text or numbers",
+      "description": "With automatic spacing on, sentences in Chat replies display a single ordinary space at these boundaries as the same narrow gap. Names, paths, code and input show every space.",
       "default": true
     },
     "popup_notifications": {

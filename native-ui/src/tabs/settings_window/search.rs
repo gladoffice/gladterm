@@ -123,8 +123,8 @@ impl SettingsWindow {
                     spec.value,
                     spec.description,
                     tr(&spec.description),
-                    section.rows[i].heading,
-                    tr(&section.rows[i].heading)
+                    section.heading(i),
+                    tr(section.heading(i))
                 );
                 let role = control
                     .font_role()
@@ -288,7 +288,7 @@ impl SettingsWindow {
                     .child(tr(&spec.description)),
             );
             if matches!(target, Target::Preference(..)) {
-                let editor = self.editor.widget(control, cx);
+                let editor = self.editor.widget(control, true, cx);
                 line = line.child(div().flex().mt_1().child(editor));
             }
             body = body.child(line.py_3().border_b_1().border_color(rgb(ui.border)));

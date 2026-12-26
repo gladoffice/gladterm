@@ -4969,7 +4969,7 @@ shortcuts and saved permissions have their own groups.
 
 Arguments
   TEXT                     Only settings with these words in the name, label, description or keywords.
-  --page PAGE              Only the settings of this page. One of appearance, language, fonts, acp, hosts, plugins, keys, terminal, notifications, search, tools, permissions, about.
+  --page PAGE              Only the settings of this page. One of appearance, fonts, terminal, acp, language, hosts, plugins, keys, search, tools, permissions, about.
   --changed                Only values that differ from the default.
 
 Options
@@ -5058,7 +5058,7 @@ unreadable settings file. Hosts, ACP agents, plugins and sessions stay.
 
 Arguments
   SETTING ...              Names from settings list.
-  --page PAGE              All settings of this page. One of appearance, language, fonts, acp, hosts, plugins, keys, terminal, notifications, search, tools, permissions, about.
+  --page PAGE              All settings of this page. One of appearance, fonts, terminal, acp, language, hosts, plugins, keys, search, tools, permissions, about.
   --all                    All settings and keyboard shortcuts.
 
 Options
@@ -5136,7 +5136,7 @@ Without --focus, a window that is already open stays where it is. The
 desktop can give the keyboard to a new window.
 
 Arguments
-  PAGE                     The page to show. One of appearance, language, fonts, acp, hosts, plugins, keys, terminal, notifications, search, tools, permissions, about.
+  PAGE                     The page to show. One of appearance, fonts, terminal, acp, language, hosts, plugins, keys, search, tools, permissions, about.
 
 Options
   --window N               A window number from window list

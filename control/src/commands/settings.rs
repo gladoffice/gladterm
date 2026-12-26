@@ -6,15 +6,15 @@ choices! {
     /// The pages of the Settings window.
     pub enum Page {
         Appearance "appearance",
-        Language "language",
         Fonts "fonts",
+        Terminal "terminal",
         Acp "acp",
+        Language "language",
         Hosts "hosts",
         Plugins "plugins",
         Keys "keys",
-        Terminal "terminal",
-        Notifications "notifications",
         Search "search",
+        #[serde(alias = "notifications")]
         Tools "tools",
         Permissions "permissions",
         About "about",
@@ -460,7 +460,7 @@ commands! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{Kind, Value};
+    use crate::commands::{Kind, Value, find, parse};
     use serde_json::json;
 
     #[test]
@@ -477,6 +477,17 @@ mod tests {
             .map(|page| page["id"].as_str().unwrap())
             .collect();
         assert_eq!(names, pages);
+    }
+
+    #[test]
+    fn the_former_notifications_page_is_a_part_of_tools() {
+        let words = ["notifications".to_owned()];
+        let parsed = parse(find("settings open").unwrap(), &words).unwrap();
+        let request = InWindow::parse("open", &parsed.call.args);
+        assert!(matches!(
+            request,
+            Some(Ok(InWindow::Open { page: Some(Page::Tools) }))
+        ));
     }
 
     #[test]

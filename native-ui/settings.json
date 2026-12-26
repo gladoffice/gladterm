@@ -10,20 +10,9 @@
         { "divider": true, "top": 14 },
         { "heading": "Pane backgrounds", "items": ["blur", "opacity"], "wrap": true, "top": 8 },
         { "items": ["scrollbars"], "wrap": true, "top": 8 },
+        { "items": ["minimum_contrast"], "wrap": true, "top": 8 },
         { "divider": true, "top": 14 },
         { "items": ["file_icons"], "top": 8 }
-      ]
-    },
-    {
-      "id": "language", "title": "Language", "icon": "languages",
-      "rows": [
-        { "items": ["language"] },
-        { "divider": true, "top": 8 },
-        { "items": ["cjk"], "wrap": true },
-        { "items": ["punctuation"], "top": 8 },
-        { "items": ["editor_cjk_columns"], "top": 8 },
-        { "items": ["auto_spacing"], "top": 8 },
-        { "items": ["normalize_spaces"], "top": 8 }
       ]
     },
     {
@@ -36,18 +25,20 @@
         { "preview": true, "top": 8 }
       ]
     },
-    { "id": "acp", "title": "Agents", "icon": "bot", "rows": [{ "items": ["agents"] }] },
-    { "id": "hosts", "title": "Hosts", "icon": "server", "rows": [{ "items": ["connections"] }] },
-    { "id": "plugins", "title": "Plugins", "icon": "plug", "rows": [{ "items": ["adapters"] }] },
-    { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] },
     {
       "id": "terminal", "title": "Terminal", "icon": "terminal",
       "rows": [
-        { "items": ["right_click_copy_paste", "ctrl_v_paste", "ctrl_c_copy"], "wrap": true },
+        { "heading": "Terminal engine" },
+        { "items": ["terminal_engine"], "top": 8 },
+        { "divider": true, "top": 10 },
+        { "heading": "Copy & paste", "top": 4 },
+        { "items": ["right_click_copy_paste", "ctrl_v_paste", "ctrl_c_copy"], "wrap": true, "top": 8 },
+        { "divider": true, "top": 10 },
+        { "heading": "Wheel lines", "top": 4 },
         { "items": ["wheel_lines"], "top": 8 },
-        { "items": ["cursor_shape", "terminal_engine"], "wrap": true, "top": 8 },
-        { "items": ["always_blink", "minimum_contrast"], "wrap": true, "top": 8 },
-        { "items": ["program_copy", "shell_marks"], "wrap": true, "top": 8 },
+        { "divider": true, "top": 10 },
+        { "heading": "Cursor shape", "top": 4 },
+        { "items": ["cursor_shape", "always_blink"], "wrap": true, "top": 8 },
         { "divider": true, "top": 10 },
         { "heading": "Startup", "top": 4 },
         { "items": ["restore_layout"], "top": 8 },
@@ -59,21 +50,43 @@
         { "divider": true, "top": 10 },
         { "heading": "Closing", "top": 4 },
         { "items": ["close_tab", "close_window"], "top": 8, "wrap": true },
-        { "items": ["confirm_running"], "top": 8 }
+        { "items": ["confirm_running"], "top": 8 },
+        { "divider": true, "top": 10 },
+        { "heading": "Misc", "top": 4 },
+        { "items": ["program_copy", "shell_marks"], "wrap": true, "top": 8 }
       ]
     },
+    { "id": "acp", "title": "Agents", "icon": "bot", "rows": [{ "items": ["agents"] }] },
     {
-      "id": "notifications", "title": "Notifications", "icon": "bell",
+      "id": "language", "title": "Language", "icon": "languages",
       "rows": [
-        { "items": ["popup_notifications"] },
-        { "items": ["notification_sound"], "top": 8 },
-        { "items": ["notification_badge"], "top": 8 }
+        { "items": ["language"] },
+        { "divider": true, "top": 8 },
+        { "items": ["cjk"], "wrap": true },
+        { "items": ["punctuation"], "top": 8 },
+        { "items": ["editor_cjk_columns"], "top": 8 },
+        { "items": ["auto_spacing"], "top": 8 },
+        { "items": ["normalize_spaces"], "top": 8 }
       ]
     },
+    { "id": "hosts", "title": "Hosts", "icon": "server", "rows": [{ "items": ["connections"] }] },
+    { "id": "plugins", "title": "Plugins", "icon": "plug", "rows": [{ "items": ["adapters"] }] },
+    { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] },
     { "id": "search", "title": "Search", "icon": "search", "rows": [{ "items": ["indexes"] }] },
-    { "id": "tools", "title": "Tools", "icon": "wrench", "rows": [{ "items": ["screenshot_folder"] }] },
     {
-      "id": "permissions", "title": "Agent permissions", "icon": "shield",
+      "id": "tools", "title": "Tools & Notifications", "icon": "wrench",
+      "rows": [
+        { "heading": "Notifications" },
+        { "items": ["popup_notifications"], "top": 8 },
+        { "items": ["notification_sound"], "top": 8 },
+        { "items": ["notification_badge"], "top": 8 },
+        { "divider": true, "top": 10 },
+        { "heading": "Screenshots", "top": 4 },
+        { "items": ["screenshot_folder"], "top": 8 }
+      ]
+    },
+    {
+      "id": "permissions", "title": "CLI permissions", "icon": "shield",
       "rows": [
         { "items": ["agent_layout", "agent_read"], "wrap": true },
         { "items": ["agent_input", "agent_manage"], "top": 8, "wrap": true },
@@ -81,7 +94,7 @@
         { "items": ["agent_permissions"], "top": 8 }
       ]
     },
-    { "id": "about", "title": "About", "icon": "info", "rows": [
+    { "id": "about", "title": "About & updates", "icon": "info", "rows": [
       { "items": ["about"] },
       { "divider": true },
       { "items": ["check_updates"], "top": 8 },
@@ -153,7 +166,7 @@
       "keywords": "caret beam hollow solid block vertical bar cursor 光标 竖线 方块 空心 实心"
     },
     "minimum_contrast": {
-      "title": "Minimum contrast", "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
+      "title": "Terminal min contrast", "description": "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.",
       "type": "choice", "value": "minimum_contrast", "options": ["Off", "3", "4.5", "7"],
       "keywords": "readable legible gray dim faint text color wcag accessibility light background 对比度 可读 灰色 文字 颜色 无障碍"
     },

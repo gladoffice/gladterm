@@ -181,7 +181,7 @@ impl Editor {
             .flex_wrap()
             .items_end()
             .child(
-                self.dropdown(Menu::Icons, cx)
+                self.dropdown(Menu::Icons, true, cx)
                     .min_w(crate::theme::ui_width(cx, 180.))
                     .max_w(crate::theme::ui_width(cx, 260.)),
             )
@@ -217,7 +217,7 @@ impl Editor {
             .min_w(crate::theme::ui_width(cx, 210.))
             .flex_1()
             .items_end()
-            .child(self.dropdown(Menu::Theme(layer), cx))
+            .child(self.dropdown(Menu::Theme(layer), true, cx))
             .child(
                 crate::button::button(("edit-theme", layer as usize), name.clone())
                     .tooltip(tip(name))
@@ -287,7 +287,7 @@ impl Editor {
             .items_end()
             .mb_3()
             .child(
-                self.dropdown(Menu::Color, cx)
+                self.dropdown(Menu::Color, true, cx)
                     .min_w(crate::theme::ui_width(cx, 150.)),
             )
             .child(self.color_field(cx))

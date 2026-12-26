@@ -916,7 +916,6 @@ impl SettingsWindow {
             Page::Appearance
                 | Page::Language
                 | Page::Terminal
-                | Page::Notifications
                 | Page::Permissions
                 | Page::Tools
                 | Page::Fonts
@@ -1129,7 +1128,6 @@ impl SettingsWindow {
                     match page {
                         Page::Language
                         | Page::Terminal
-                        | Page::Notifications
                         | Page::Permissions
                         | Page::Tools
                         | Page::About => {
@@ -1720,7 +1718,7 @@ impl Editor {
             )
     }
 
-    fn stepper(&self, control: Control, cx: &Context<SettingsWindow>) -> Div {
+    fn stepper(&self, control: Control, titled: bool, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let name = tr(control.name());
         let mut options = self.options.clone();
@@ -1767,7 +1765,7 @@ impl Editor {
             .id(("stepper", control as usize))
             .role(Role::SpinButton)
             .aria_label(format!("{name} · {text}"))
-            .my_2()
+            .when(titled, |s| s.my_2())
             .child(step(false))
             .child(
                 div()
@@ -1779,8 +1777,7 @@ impl Editor {
             .child(step(true));
         div()
             .flex_none()
-            .ml_2()
-            .child(label(cx, ui, name))
+            .when(titled, |s| s.ml_2().child(label(cx, ui, name)))
             .child(self.mark(control, group))
     }
 
@@ -1865,7 +1862,7 @@ impl Editor {
         cx.notify();
     }
 
-    fn dropdown(&self, menu: Menu, cx: &Context<SettingsWindow>) -> Div {
+    fn dropdown(&self, menu: Menu, titled: bool, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let current = menu.current(self);
         let (label_text, keys) = match menu {
@@ -1939,7 +1936,7 @@ impl Editor {
             .role(Role::Button)
             .aria_label(format!("{} · {name}", tr(label_text)))
             .aria_expanded(open)
-            .mt_1()
+            .when(titled, |s| s.mt_1())
             .h(if menu == Menu::Color {
                 Draft::field_height(cx)
             } else {
@@ -1963,7 +1960,9 @@ impl Editor {
             .relative()
             .flex_1()
             .min_w_0()
-            .child(label(cx, ui, tr(label_text)).truncate())
+            .when(titled, |s| {
+                s.child(label(cx, ui, tr(label_text)).truncate())
+            })
             .child(self.command(menu.control(), trigger, cx));
         if let Some((open, at)) = self.menu
             && menu == open
@@ -2090,7 +2089,8 @@ impl Editor {
             .overflow_y_scroll()
     }
 
-    pub(super) fn widget(&self, c: Control, cx: &Context<SettingsWindow>) -> Div {
+    /// `titled` is off where a heading above already names the control.
+    pub(super) fn widget(&self, c: Control, titled: bool, cx: &Context<SettingsWindow>) -> Div {
         let spec = c.spec();
         let ui = self.options.colors().ui();
         let name = tr(&spec.title);
@@ -2109,7 +2109,7 @@ impl Editor {
                     .flex_wrap()
                     .items_end()
                     .child(
-                        self.dropdown(Menu::Sound, cx)
+                        self.dropdown(Menu::Sound, titled, cx)
                             .min_w(crate::theme::ui_width(cx, 180.))
                             .max_w(crate::theme::ui_width(cx, 260.)),
                     )
@@ -2124,6 +2124,7 @@ impl Editor {
                         Control::CloseTab | Control::CloseWindow => Menu::Closing(c),
                         _ => Menu::Rule(c),
                     },
+                    titled,
                     cx,
                 )
                 .map(|field| match c {
@@ -2137,7 +2138,7 @@ impl Editor {
                 }),
             Widget::Permissions => self.saved_permissions(cx),
             Widget::Language => self.language_choices(cx).flex_1(),
-            Widget::Stepper => self.stepper(c, cx),
+            Widget::Stepper => self.stepper(c, titled, cx),
             Widget::Button if c == Control::ScreenshotFolder => {
                 let folder = &self.options.screenshot_folder;
                 let choose = tr("Choose folder…");
@@ -2230,7 +2231,9 @@ impl Editor {
                     spec.options.iter().map(|s| tr(s)).collect()
                 };
                 wrapping()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                    .when(titled, |s| {
+                        s.child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                    })
                     .children(
                         self.choices(c, names, cx).into_iter().map(|s| {
                             s.when(c == Control::Mode, |s| s.tooltip(tip(shortcut("Alt+4"))))
@@ -2289,7 +2292,8 @@ impl Editor {
                 .render(card, &self.installed, ui, cx);
         }
         let mut body = self.scroll_page().children(header);
-        for group in &page.section().rows {
+        let section = page.section();
+        for (i, group) in section.rows.iter().enumerate() {
             let content = if group.preview {
                 div()
                     .font(Face::Interface.font(&self.options))
@@ -2318,7 +2322,10 @@ impl Editor {
                                 .child(tr(&group.heading)),
                         )
                     })
-                    .children(items.clone().map(|id| self.widget(id, cx)));
+                    .children(items.clone().map(|id| {
+                        let titled = section.heading(i) != id.spec().title;
+                        self.widget(id, titled, cx)
+                    }));
                 let line = line.when_some(
                     group.items.iter().copied().find(|id| {
                         id.visible(self.face)

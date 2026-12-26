@@ -44,7 +44,6 @@ pub enum Icon {
     Plug,
     Keyboard,
     Terminal,
-    Bell,
     Search,
     Wrench,
     Shield,
@@ -131,6 +130,15 @@ impl Section {
             .enumerate()
             .flat_map(|(i, row)| row.items.iter().map(move |&id| (id, i)))
     }
+    /// The heading of a row, or the one with a line to itself above it.
+    pub fn heading(&self, row: usize) -> &str {
+        let above = self.rows[..=row].iter().enumerate().rev();
+        above
+            .take_while(|(_, r)| !r.divider)
+            .find(|(i, r)| !r.heading.is_empty() && (*i == row || r.items.is_empty()))
+            .map_or("", |(_, r)| &r.heading)
+    }
+
     pub fn editor(&self) -> Option<Widget> {
         let (id, _) = self.fields().next()?;
         match id.spec().widget {
@@ -189,6 +197,27 @@ mod tests {
         for (label, region) in options.iter().zip(regions) {
             assert_eq!(label.to_ascii_lowercase(), region.as_str().unwrap());
         }
+    }
+
+    #[test]
+    fn a_heading_covers_the_rows_up_to_the_next_divider() {
+        let heading = |page: Page, control| {
+            let section = page.section();
+            let (_, row) = section.fields().find(|(id, _)| *id == control).unwrap();
+            section.heading(row)
+        };
+        // These headings are the names of their controls.
+        for control in [
+            Control::TerminalEngine,
+            Control::WheelLines,
+            Control::CursorShape,
+        ] {
+            assert_eq!(heading(Page::Terminal, control), control.spec().title);
+        }
+        assert_eq!(heading(Page::Terminal, Control::ResetLayout), "Startup");
+        assert_eq!(heading(Page::Appearance, Control::Blur), "Pane backgrounds");
+        assert_eq!(heading(Page::Appearance, Control::Scrollbars), "");
+        assert_eq!(heading(Page::About, Control::CheckNow), "");
     }
 
     #[test]

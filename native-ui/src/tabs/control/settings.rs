@@ -101,7 +101,6 @@ fn page_name(page: settings_window::Page) -> Page {
         From::Plugins => Page::Plugins,
         From::Keys => Page::Keys,
         From::Terminal => Page::Terminal,
-        From::Notifications => Page::Notifications,
         From::Search => Page::Search,
         From::Tools => Page::Tools,
         From::Permissions => Page::Permissions,

@@ -718,6 +718,12 @@ class FileBrowser(ProjectDesktop):
             sleep(0.5)
             keys("ctrl+h")
             listed([".github", "workflows", "test.yml", "late.yml", *source])
+            keys("alt+i")
+            for key in ("ctrl+h", "alt+i", "ctrl+h"):
+                keys(key)
+                sleep(0.3)
+            listed([".github", "workflows", "test.yml", "late.yml", *source])
+            wait("an answer", lambda: "loading" not in cli.text("file", "views"))
 
     def test_external_changes_preserve_selection_and_expansion(self):
         with self.project_window():

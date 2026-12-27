@@ -381,7 +381,7 @@ impl Views {
         let (send, recv) = async_channel::bounded(2);
         let plan = self.look.clone();
         let without_rules = plan.ignored;
-        let old = listing.complete.then(|| listing.contents.clone());
+        let old = (listing.complete && !without_rules).then(|| listing.contents.clone());
         let job = cx.background_spawn(async move {
             process::cancelable(flag, || {
                 Contents::load(&target, &plan, old.as_ref(), |partial| {
@@ -432,7 +432,8 @@ impl Views {
                         dir.message = Some(error);
                     }
                 }
-                if preview {
+                // The switch can ask again while a hidden folder has its answer.
+                if preview || !open {
                     dir.open = open;
                 }
                 if open {

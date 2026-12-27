@@ -827,9 +827,11 @@ impl Client {
             {
                 cx.notify()
             }
-            // Nothing takes this text while the user has hidden the composer.
+            // Nothing takes this text while the user has hidden the composer, or
+            // if it could be left over from a dialog that closed.
             _ if self.in_chat()
-                && self.event_draft() == Some(false)
+                && self.event_draft().is_some()
+                && !self.conversation.editor.read(cx).lent()
                 && self.conversation.focus().is_focused(window)
                 && !(k.modifiers.control || k.modifiers.alt || k.modifiers.platform)
                 && (k.key_char.as_ref())
@@ -894,6 +896,11 @@ impl Render for Client {
         {
             self.conversation.load_earlier(&chat.state, window);
             self.conversation.sync_buttons(window);
+            let free = self.event_draft() == Some(true)
+                && !self.form_visible()
+                && !chat.permission_blocks(&self.frame)
+                && self.handoff.is_none();
+            self.conversation.lend_keys(free, cx);
         }
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();

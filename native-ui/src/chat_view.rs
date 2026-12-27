@@ -444,6 +444,9 @@ pub struct ChatView {
     kept: Option<Kept>,
     focus: FocusHandle,
     cursor: Option<Cursor>,
+    /// The user clicked the messages. Keys that come after that are not left
+    /// over from something else.
+    clicked: bool,
     /// The messages have the keyboard.
     reading: bool,
     /// Chat followed the end when a button became current.
@@ -483,6 +486,7 @@ impl ChatView {
             kept: None,
             focus: cx.focus_handle(),
             cursor: None,
+            clicked: false,
             reading: false,
             followed: false,
             revealing: false,
@@ -794,7 +798,7 @@ impl ChatView {
         self.pages = 1;
         self.wanted = None;
         self.selection = None;
-        self.cursor = None;
+        self.forget_cursor();
         self.mode = EditorMode::Hidden;
         self.editor.update(cx, |draft, cx| {
             draft.set_commands(&[]);
@@ -1253,6 +1257,10 @@ impl ChatView {
                 ("document", Rc::as_ptr(&self.layout) as usize)
             })
             .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|client, _, _, _| client.conversation.clicked = true),
+            )
             .role(gpui::Role::Log)
             .aria_label(tr("Chat"))
             .line_height(px(20.))

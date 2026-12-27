@@ -199,8 +199,23 @@ impl ChatView {
     /// Take the keys that were meant for something that is gone. Without a
     /// current message, Escape does not go on to the draft.
     pub(super) fn catch_keys(&mut self, w: &mut Window, cx: &mut App) {
-        self.cursor = None;
+        self.forget_cursor();
         w.focus(&self.focus, cx);
+    }
+
+    /// Keys mean nothing here until the user clicks or marks a message.
+    pub(super) fn forget_cursor(&mut self) {
+        self.cursor = None;
+        self.clicked = false;
+    }
+
+    /// Let text that is typed while the messages have the keyboard go to the
+    /// draft, together with the keyboard.
+    pub(crate) fn lend_keys(&self, free: bool, cx: &mut App) {
+        let lends = free && self.visible() && (self.clicked || self.cursor.is_some());
+        self.editor.update(cx, |draft, cx| {
+            draft.lend(lends.then(|| self.focus.clone()), cx);
+        });
     }
 
     fn button_on_screen(&self) -> bool {
@@ -443,6 +458,8 @@ impl Client {
                 }
                 return true;
             }
+            // It presses buttons, so it is no text here.
+            "space" if reader.cursor.is_some() => return true,
             // After a click in the text no message is current.
             "escape" if plain && reader.cursor.is_some() => {
                 if !e.is_held {

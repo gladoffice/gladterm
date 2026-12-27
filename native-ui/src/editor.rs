@@ -246,6 +246,7 @@ fn text_pasted_into_a_one_row_field_stays_on_one_line() {
 
 pub(crate) struct Draft {
     pub focus: FocusHandle,
+    lender: Option<FocusHandle>,
     /// An open menu has the keys. Only one element may claim the focus.
     pub menu: std::cell::Cell<bool>,
     pub composer: Option<gladterm_plugin::Composer>,
@@ -355,6 +356,7 @@ impl Draft {
     pub fn new(cx: &App) -> Self {
         Self {
             focus: cx.focus_handle(),
+            lender: None,
             menu: Default::default(),
             composer: None,
             buffer: Buffer::default(),
@@ -433,6 +435,37 @@ impl Draft {
 
     pub fn composing(&self) -> bool {
         self.buffer.mark.is_some()
+    }
+
+    /// Also take the text that is typed while something else has the focus.
+    pub(crate) fn lend(&mut self, lender: Option<FocusHandle>, cx: &mut Context<Self>) {
+        if self.lender != lender {
+            self.lender = lender;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn lent(&self) -> bool {
+        self.lender.is_some()
+    }
+
+    /// Whether typed text belongs here. The first one from elsewhere brings the
+    /// focus with it.
+    fn takes(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !window.is_window_active() && !text.is_empty() {
+            return false;
+        }
+        if self.focus.is_focused(window) {
+            return true;
+        }
+        let lent = self.lender.as_ref().is_some_and(|f| f.is_focused(window))
+            && !text.is_empty()
+            && !text.contains(char::is_control);
+        if lent {
+            self.reset(cx);
+            window.focus(&self.focus, cx);
+        }
+        lent
     }
 
     pub(crate) fn canceling_composition(&self) -> bool {
@@ -810,7 +843,7 @@ impl EntityInputHandler for Draft {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.focus.is_focused(window) || (!window.is_window_active() && !text.is_empty()) {
+        if !self.takes(text, window, cx) {
             return;
         }
         let bytes = range.map(|r| self.buffer.text.bytes_for_utf16(r));
@@ -830,7 +863,7 @@ impl EntityInputHandler for Draft {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.focus.is_focused(window) || (!window.is_window_active() && !text.is_empty()) {
+        if !self.takes(text, window, cx) {
             return;
         }
         let bytes = range.map(|r| self.buffer.text.bytes_for_utf16(r));
@@ -1067,6 +1100,7 @@ impl Render for Draft {
         self.layout = Some(layout.clone());
         let index = buf.head;
         let focus = self.focus.clone();
+        let lender = self.lender.clone();
         let entity = cx.entity();
         let scroll = self.scroll.clone();
         let reveal = std::mem::take(&mut self.reveal);
@@ -1076,7 +1110,10 @@ impl Render for Draft {
         let cursor = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
-                window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
+                let typed_in = lender
+                    .filter(|lender| lender.is_focused(window))
+                    .unwrap_or_else(|| focus.clone());
+                window.handle_input(&typed_in, ElementInputHandler::new(bounds, entity), cx);
                 let active = focus.is_focused(window);
                 if (active || single)
                     && let Some(origin) = layout.position_for_index(index)

@@ -137,7 +137,7 @@ impl Client {
     /// original prompt and must not change or send a draft.
     pub(crate) fn leave_original(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let focus = if self.focus.is_focused(w) {
-            self.conversation.cursor = None;
+            self.conversation.forget_cursor();
             Some(self.conversation.focus().clone())
         } else {
             w.focused(cx)

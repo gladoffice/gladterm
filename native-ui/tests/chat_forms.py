@@ -425,7 +425,8 @@ def exercise(api):
         answers.append(answer)
         report("idle")
         wait("form closed", lambda: not form() and not asks())
-        x("key", "ctrl+shift+e")
+        # A key for the form that comes too late does not join the draft.
+        x("key", "z", "space", "ctrl+shift+e")
 
     answers = []
     with window(cli=[APP, "open", "--cd", work, "--", *BASH]):

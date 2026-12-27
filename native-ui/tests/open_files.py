@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 from pathlib import Path
+from time import sleep
 
 from cli import APP, DENIED, FAILED, HOME, USAGE, Agent, main, rules
 from cli_notification import SHOWN, desktop, nothing_shown
@@ -25,6 +26,15 @@ def exercise(cli):
 
     def documents():
         return cli.json("editor", "list")["documents"]
+
+    def settled():
+        """Colors and folds of a file come after its text."""
+        seen = documents()
+        while True:
+            sleep(0.5)
+            last, seen = seen, documents()
+            if seen == last:
+                return seen
 
     def shown():
         return [d["path"] for d in documents() if d["current"] and d["visible"]]
@@ -62,7 +72,7 @@ def exercise(cli):
     assert [v["folder"] for v in views if v["visible"]] == [str(folder)]
 
     # What cannot open changes nothing.
-    before = documents()
+    before = settled()
     cli.fails(FAILED, "edit", WORK / "missing")
     cli.fails(FAILED, "edit", "/dev/null")
     cli.fails(USAGE, "edit", "file://host.example/etc/hostname")
@@ -71,7 +81,8 @@ def exercise(cli):
     rules(layout="deny")
     code, _, error = agent.run(third)
     assert code == DENIED, (code, error)
-    assert documents() == before
+    after = documents()
+    assert after == before, [pair for pair in zip(before, after) if pair[0] != pair[1]]
 
     # A name that is not UTF-8 stops nothing else, and the desktop says so.
     broken = os.fsencode(folder) + b"/\xff.txt"

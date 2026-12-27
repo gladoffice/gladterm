@@ -233,6 +233,25 @@ class Archives(ProjectDesktop):
             wait("dialog closed", lambda: not text_at(result))
             click(370, 340)
 
+    def test_reset_calculates_checksums_of_several_files(self):
+        Path("one.txt").write_text("1")
+        Path("two.txt").write_text("2")
+        with self.project_window():
+            keys("ctrl+a")
+            menu(1, "shift+76")
+            keys("Return")
+            # Four files, so each algorithm adds four rows.
+            fourth, eighth = ((442, y - 9, 700, y + 9) for y in (462, 574))
+            wait("SHA-256", lambda: text_at(fourth) and not text_at(eighth))
+            click(79, 313)  # SHA-1
+            click(831, 687)  # Calculate
+            wait("SHA-1 too", lambda: text_at(eighth))
+            click(558, 341)  # Reset
+            wait("only SHA-256", lambda: text_at(fourth) and not text_at(eighth))
+            keys("Escape")
+            wait("dialog closed", lambda: not text_at(fourth))
+            click(370, 340)
+
     def test_compress_several_items_and_read_them_with_python(self):
         Path("one.txt").write_text("1")
         Path("two.txt").write_text("2")

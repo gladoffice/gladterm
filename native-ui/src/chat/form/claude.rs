@@ -64,7 +64,7 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
     // tells equal ones from each other.
     let shown = shown.filter(|old| old.same_place(&form));
     let shown = shown.and_then(|old| Some(&old.request.as_ref()?.id));
-    let mut folder = "";
+    let mut first_call: Option<&Call> = None;
     for call in calls.iter().rev() {
         let Some(request) = dialog.request(call, &form.question) else {
             // This one could look the same and ask for more.
@@ -73,9 +73,11 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
             }
             continue;
         };
-        if let Some(first) = &form.request {
-            if (&request.about, &request.body, call.folder.as_str())
-                != (&first.about, &first.body, folder)
+        if let (Some(first), Some(other)) = (&form.request, first_call) {
+            // Two file changes can differ only inside a gap.
+            if (&request.about, &request.body, &call.folder)
+                != (&first.about, &first.body, &other.folder)
+                || matches!(request.body, Body::Changes(_)) && call.input != other.input
                 || form.place.is_none() && request.id != first.id
             {
                 return None;
@@ -84,7 +86,7 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
                 form.request = Some(request);
             }
         } else {
-            folder = &call.folder;
+            first_call = Some(call);
             form.request = Some(request);
         }
     }
@@ -389,17 +391,13 @@ impl<'a> Dialog<'a> {
                 }
                 let verb = title.split(' ').next()?.to_lowercase();
                 asks = format!("Do you want to {verb} {}?", file_name(path)?);
-                let rows = changed(self.lines, title == "Overwrite file", &[&content])?;
-                let new = side(&rows, '-');
-                if new != content.strip_suffix('\n').unwrap_or(&content) {
-                    return None;
-                }
-                let action = if title == "Create file" {
-                    Action::Add
+                let overwrite = title == "Overwrite file";
+                let rows = changed(self.lines, overwrite, &[&content])?;
+                if overwrite {
+                    change(path, Action::Edit, rows, Some(&content))?
                 } else {
-                    Action::Edit
-                };
-                change(path, action, rows)
+                    complete(path, Action::Add, rows, &content)?
+                }
             }
             ("Edit file", "Edit") => {
                 let path = self.names(text("file_path")?, &call.folder)?;
@@ -409,18 +407,23 @@ impl<'a> Dialog<'a> {
                 }
                 asks = format!("Do you want to make this edit to {}?", file_name(path)?);
                 let rows = changed(self.lines, true, &[&old, &new])?;
-                let before = side(&rows, '+');
-                let places = before.matches(&old).count();
-                let all = call.input["replace_all"] == true;
-                // A change of blanks alone would look like none.
-                if old.is_empty()
-                    || old == new
-                    || !(places == 1 || all && places > 1)
-                    || before.replace(&old, &new) != side(&rows, '-')
-                {
+                if old.is_empty() || old == new {
                     return None;
                 }
-                change(path, Action::Edit, rows)
+                let mut places = 0;
+                for part in &rows {
+                    let before = part.side('+');
+                    let after = part.side('-');
+                    let count = before.matches(&old).count();
+                    if count == 0 || before == after || before.replace(&old, &new) != after {
+                        return None;
+                    }
+                    places += count;
+                }
+                if places != 1 && call.input["replace_all"] != true {
+                    return None;
+                }
+                change(path, Action::Edit, rows, None)?
             }
             ("Edit notebook", "NotebookEdit") => {
                 let (path, cell) = (text("notebook_path")?, text("cell_id")?);
@@ -445,10 +448,7 @@ impl<'a> Dialog<'a> {
                 lines.push(format!("Replace cell contents for cell {cell}"));
                 let source = plain(text("new_source")?)?;
                 let rows = changed(self.lines, true, &[&source])?;
-                if side(&rows, '-') != source.strip_suffix('\n').unwrap_or(&source) {
-                    return None;
-                }
-                change(path, Action::Edit, rows)
+                complete(path, Action::Edit, rows, &source)?
             }
             ("Read file", "Read") if self.about.is_empty() => {
                 let path = text("file_path").filter(|path| visible(path))?;
@@ -597,14 +597,71 @@ fn plain(text: &str) -> Option<String> {
     Some(out)
 }
 
-/// The lines of a file or of a change, each with its sign. A blank between
-/// two rows of a line can be missing on screen, but not in these texts.
-fn changed(rows: &[Line], signs: bool, texts: &[&str]) -> Option<Vec<(char, String)>> {
+struct Part {
+    // First line in the new file, even if the part starts with removals.
+    start: usize,
+    lines: Vec<(usize, char, String)>,
+}
+
+impl Part {
+    fn side(&self, without: char) -> String {
+        self.lines
+            .iter()
+            .filter(|(_, sign, _)| *sign != without)
+            .map(|(_, _, text)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+fn changed(rows: &[Line], signs: bool, texts: &[&str]) -> Option<Vec<Part>> {
+    let known: Vec<_> = texts.iter().flat_map(|text| text.lines()).collect();
+    let mut parts = Vec::new();
+    let (mut old, mut new) = (1usize, 1usize);
+    for rows in rows.split(|row| signs && row.text == " ...") {
+        let lines = numbered_lines(rows, signs, &known)?;
+        // Only removals carry old numbers. Skipped context advances both
+        // counters equally. A separator must skip at least one line.
+        let position = |sign: char, old, new| if sign == '-' { old } else { new };
+        let (number, sign, _) = lines.first()?;
+        let skip = number.checked_sub(position(*sign, old, new))?;
+        if skip == 0 && !parts.is_empty() {
+            return None;
+        }
+        old = old.checked_add(skip)?;
+        new = new.checked_add(skip)?;
+        let start = new;
+        for (number, sign, _) in &lines {
+            if *number != position(*sign, old, new) {
+                return None;
+            }
+            if *sign != '+' {
+                old = old.checked_add(1)?;
+            }
+            if *sign != '-' {
+                new = new.checked_add(1)?;
+            }
+        }
+        if signs && !lines.iter().any(|(_, sign, _)| *sign != ' ') {
+            return None;
+        }
+        parts.push(Part { start, lines });
+    }
+    Some(parts)
+}
+
+// Each part has its own number column. A blank at a wrap can be missing
+// on screen, but not in the recorded text.
+fn numbered_lines(
+    rows: &[Line],
+    signs: bool,
+    known: &[&str],
+) -> Option<Vec<(usize, char, String)>> {
     let first = rows.first()?;
     let digits = first.body().bytes().take_while(u8::is_ascii_digit).count();
     // All numbers end in this column, and a blank follows.
     let width = first.indent + digits + 1;
-    let mut lines: Vec<(char, Vec<&str>)> = Vec::new();
+    let mut lines: Vec<(usize, char, Vec<&str>)> = Vec::new();
     for row in rows {
         let (number, rest) = row.text.split_at_checked(width).unwrap_or((&row.text, ""));
         let (sign, rest) = match rest.chars().next() {
@@ -613,42 +670,114 @@ fn changed(rows: &[Line], signs: bool, texts: &[&str]) -> Option<Vec<(char, Stri
             Some(sign @ (' ' | '+' | '-')) => (sign, &rest[1..]),
             Some(_) => return None,
         };
+        if number.len() == width && !number.ends_with(' ') {
+            return None;
+        }
         let number = number.trim();
         if number.is_empty() {
-            let (last, line) = lines.last_mut()?;
+            let (_, last, line) = lines.last_mut()?;
             if *last != sign {
                 return None;
             }
             line.push(rest);
         } else if number.bytes().all(|c| c.is_ascii_digit()) {
-            lines.push((sign, vec![rest]));
+            lines.push((number.parse().ok()?, sign, vec![rest]));
         } else {
             return None;
         }
     }
-    let known: Vec<_> = texts.iter().flat_map(|text| text.lines()).collect();
     let whole = |rows: Vec<&str>| match known.iter().find(|line| holds(&rows, line)) {
         Some(line) if rows.len() > 1 => (*line).to_owned(),
         _ => rows.concat(),
     };
-    let lines = lines.into_iter();
-    Some(lines.map(|(sign, rows)| (sign, whole(rows))).collect())
+    Some(
+        lines
+            .into_iter()
+            .map(|(n, sign, rows)| (n, sign, whole(rows)))
+            .collect(),
+    )
 }
 
-/// The text without the lines of one sign.
-fn side(lines: &[(char, String)], without: char) -> String {
-    let lines = lines.iter().filter(|(sign, _)| *sign != without);
-    let lines: Vec<_> = lines.map(|(_, text)| text.as_str()).collect();
-    lines.join("\n")
+// New files and notebook cells must be shown in full.
+fn complete(path: &str, action: Action, parts: Vec<Part>, content: &str) -> Option<Body> {
+    let [part] = parts.as_slice() else {
+        return None;
+    };
+    if part.start != 1
+        || !part
+            .lines
+            .iter()
+            .filter(|(_, sign, _)| *sign != '-')
+            .map(|(_, _, text)| text.as_str())
+            .eq(content.lines())
+    {
+        return None;
+    }
+    change(path, action, parts, None)
 }
 
-fn change(path: &str, action: Action, lines: Vec<(char, String)>) -> Body {
-    let lines = lines.into_iter();
-    Body::Changes(vec![Change {
+fn change(path: &str, action: Action, parts: Vec<Part>, overwrite: Option<&str>) -> Option<Body> {
+    // Claude leaves out the ends without a marker. Only Write tells us
+    // how many lines the new file has.
+    let (leading, trailing) = if let Some(content) = overwrite {
+        let expected: Vec<_> = content.lines().collect();
+        let mut end = 0;
+        for part in &parts {
+            end = part.start - 1;
+            for (number, sign, text) in &part.lines {
+                if *sign != '-' {
+                    if expected.get(number - 1) != Some(&text.as_str()) {
+                        return None;
+                    }
+                    end = *number;
+                }
+            }
+        }
+        (parts.first()?.start > 1, end < expected.len())
+    } else {
+        (false, false)
+    };
+
+    // Keep locations so a later screen with a different gap cannot compare equal.
+    let count = parts.len();
+    let numbered = leading || trailing || count > 1;
+    let mut lines = Vec::new();
+    for (i, part) in parts.into_iter().enumerate() {
+        let before = leading || i > 0;
+        let after = trailing || i + 1 < count;
+        // A cut screen can look like a gap. Claude keeps three unchanged
+        // lines on each visible side, regardless of wrapping.
+        if before && part.lines.iter().take_while(|line| line.1 == ' ').count() < 3
+            || after
+                && part
+                    .lines
+                    .iter()
+                    .rev()
+                    .take_while(|line| line.1 == ' ')
+                    .count()
+                    < 3
+        {
+            return None;
+        }
+        if before {
+            lines.push(" ...".to_owned());
+        }
+        lines.extend(part.lines.into_iter().map(|(number, sign, text)| {
+            if numbered {
+                format!("{sign}{number} {text}")
+            } else {
+                format!("{sign}{text}")
+            }
+        }));
+    }
+    if trailing {
+        lines.push(" ...".to_owned());
+    }
+    Some(Body::Changes(vec![Change {
         path: path.to_owned(),
         action,
-        lines: lines.map(|(sign, text)| format!("{sign}{text}")).collect(),
-    }])
+        lines,
+    }]))
 }
 
 /// The arguments of an MCP tool, if each one is on screen as a whole.
@@ -1108,6 +1237,329 @@ pub(crate) mod tests {
         assert!(show(&two, edit()).is_none());
     }
 
+    fn file_dialog(rows: &str) -> String {
+        let (head, rest) = EDIT.split_once("[CUT]").unwrap();
+        let (_, tail) = rest.split_once("[CUT]").unwrap();
+        format!("{head}[CUT]\n{rows}\n[CUT]{tail}")
+    }
+
+    fn write(content: &str) -> Call {
+        call(
+            "Write",
+            json!({"file_path":"/work/app/src/page.py","content":content}),
+        )
+    }
+
+    fn overwrite_dialog(rows: &str) -> String {
+        file_dialog(rows)
+            .replace("Edit file", "Overwrite file")
+            .replace("make this edit to", "overwrite")
+    }
+
+    fn overwrite(rows: &str, content: &str) -> Option<Form> {
+        show(&overwrite_dialog(rows), write(content))
+    }
+
+    #[test]
+    fn two_writes_that_differ_only_in_a_gap_are_ambiguous() {
+        let screen = overwrite_dialog(ENDS).replace(
+            "Overwrite file",
+            &format!("{:<102}1 of 2", "Overwrite file"),
+        );
+        let content = ends();
+        let one = write(&content);
+        let mut other = write(&content.replace("line 20", "other"));
+        other.id = "other".into();
+        let form = wide(&screen, std::slice::from_ref(&one)).unwrap();
+        assert_eq!(form.place, Some((1, 2)));
+        assert!(wide(&screen, &[one, other]).is_none());
+    }
+
+    fn changes(form: &Form) -> &[String] {
+        let Body::Changes(changes) = &form.request.as_ref().unwrap().body else {
+            panic!("{form:?}");
+        };
+        &changes[0].lines
+    }
+
+    #[test]
+    fn replace_all_must_explain_each_part_separately() {
+        let rows = " 2 -red\n 2 +blue\n 3 +sky\n 4  a\n 5  b\n 6  c\n ...\n  8  d\n  9  e\n 10  f\n 10 -red\n 11 +blue\n 12 +sky\n 13  end";
+        let edit = |old: &str, new: &str, all: bool| {
+            call(
+                "Edit",
+                json!({"file_path":"/work/app/src/page.py","old_string":old,
+                    "new_string":new,"replace_all":all}),
+            )
+        };
+        let both = || edit("red", "blue\nsky", true);
+        let form = show(&file_dialog(rows), both()).unwrap();
+        assert_eq!(
+            changes(&form),
+            [
+                "-2 red", "+2 blue", "+3 sky", " 4 a", " 5 b", " 6 c", " ...", " 8 d", " 9 e",
+                " 10 f", "-10 red", "+11 blue", "+12 sky", " 13 end"
+            ]
+        );
+        assert!(show(&file_dialog(rows), edit("red", "blue\nsky", false)).is_none());
+        for wrong in [
+            rows.replace(" 6  c\n", ""),
+            rows.replace("  8  d\n", ""),
+            rows.replace("10 -red", "11 -red"),
+            rows.replace("11 +blue", "10 +blue"),
+            rows.replace("11 +blue", "11 +green"),
+            rows.replace("13  end", "11 -end\n 13 +extra"),
+            rows.replace("13  end", "13  red"),
+        ] {
+            assert!(show(&file_dialog(&wrong), both()).is_none(), "{wrong}");
+        }
+        let split = file_dialog(ENDS);
+        for middle in ["", "line 20\n"] {
+            let context = format!("line 2\nline 3\nline 4\n{middle}line 57\nline 58\nline 59");
+            let old = format!("line 1\n{context}\nline 60");
+            let new = format!("FIRST\n{context}\nLAST");
+            assert!(show(&split, edit(&old, &new, true)).is_none());
+        }
+    }
+
+    fn file(n: usize) -> String {
+        (1..=n).map(|i| format!("line {i}\n")).collect()
+    }
+
+    const ENDS: &str = "  1 -line 1
+  1 +FIRST
+  2  line 2
+  3  line 3
+  4  line 4
+ ...
+  57  line 57
+  58  line 58
+  59  line 59
+  60 -line 60
+  60 +LAST";
+
+    fn ends() -> String {
+        file(60)
+            .replace("line 1\n", "FIRST\n")
+            .replace("line 60", "LAST")
+    }
+
+    #[test]
+    fn changes_at_both_ends_need_context_only_inside() {
+        let content = ends();
+        let form = overwrite(ENDS, &content).unwrap();
+        assert_eq!(
+            changes(&form),
+            [
+                "-1 line 1",
+                "+1 FIRST",
+                " 2 line 2",
+                " 3 line 3",
+                " 4 line 4",
+                " ...",
+                " 57 line 57",
+                " 58 line 58",
+                " 59 line 59",
+                "-60 line 60",
+                "+60 LAST"
+            ]
+        );
+        for wrong in [
+            content.replace("line 20", "extra\nline 20"),
+            content.replace("LAST", "other"),
+            content.replace("line 58", "other"),
+            format!("{content}extra"),
+        ] {
+            assert!(overwrite(ENDS, &wrong).is_none(), "{wrong}");
+        }
+        for wrong in [
+            format!(" ...\n{ENDS}"),
+            format!("{ENDS}\n ..."),
+            ENDS.replace(" ...", " ...\n ..."),
+            ENDS.replace(" ...", "  ..."),
+            ENDS.replace(" ...", " …"),
+            ENDS.replace(" ...\n", ""),
+            ENDS.replace("  4  line 4\n", ""),
+            ENDS.replace("  57  line 57\n", ""),
+            ENDS.replace("60 -line", "59 -line"),
+            ENDS.replace("58  line", "59  line"),
+        ] {
+            assert!(overwrite(&wrong, &content).is_none(), "{wrong}");
+        }
+        let mut shifted = ENDS.to_owned();
+        for n in (57..=60).rev() {
+            shifted = shifted.replace(&format!("  {n} "), &format!("  {} ", n + 1));
+        }
+        let later = overwrite(&shifted, &content.replace("line 20", "extra\nline 20")).unwrap();
+        assert!(!form.same_page(&later));
+    }
+
+    #[test]
+    fn wrapped_context_and_literal_dots_are_file_lines() {
+        let rows = ENDS
+            .replace("line 4", "blue\n     sky")
+            .replace("line 57", "...");
+        let content = ends()
+            .replace("line 4\n", "blue sky\n")
+            .replace("line 57", "...");
+        let form = overwrite(&rows, &content).unwrap();
+        assert_eq!(&changes(&form)[4..7], [" 4 blue sky", " ...", " 57 ..."]);
+        assert!(overwrite(&rows.replace("  2  line 2\n", ""), &content).is_none());
+    }
+
+    #[test]
+    fn one_overwrite_marks_only_the_missing_ends() {
+        let rows = "  27  line 27
+  28  line 28
+  29  line 29
+  30 -line 30
+  30 +CHANGED 30
+  31  line 31
+  32  line 32
+  33  line 33";
+        let content = file(60).replace("line 30", "CHANGED 30");
+        let form = overwrite(rows, &content).unwrap();
+        assert_eq!(
+            changes(&form),
+            [
+                " ...",
+                " 27 line 27",
+                " 28 line 28",
+                " 29 line 29",
+                "-30 line 30",
+                "+30 CHANGED 30",
+                " 31 line 31",
+                " 32 line 32",
+                " 33 line 33",
+                " ..."
+            ]
+        );
+        for cut in ["  27  line 27\n", "\n  33  line 33"] {
+            assert!(overwrite(&rows.replace(cut, ""), &content).is_none());
+        }
+        let full = overwrite(" 1 -old\n 1 +new", "new\n").unwrap();
+        assert_eq!(changes(&full), ["-old", "+new"]);
+    }
+
+    #[test]
+    fn insertions_and_removals_shift_the_next_part() {
+        let shift = "   2  line 2
+   3  line 3
+   4  line 4
+   5 -line 5
+   5 +NEW A
+   6 +NEW B
+   7 +CHANGED 5
+   8  line 6
+   9  line 7
+  10  line 8
+ ...
+  29  line 27
+  30  line 28
+  31  line 29
+  30 -line 30
+  31 -line 31
+  32  line 32
+  33  line 33
+  34  line 34
+ ...
+  47  line 47
+  48  line 48
+  49  line 49
+  50 -line 50
+  50 +CHANGED 50
+  51  line 51
+  52  line 52
+  53  line 53";
+        let content = file(60)
+            .replace("line 5\n", "NEW A\nNEW B\nCHANGED 5\n")
+            .replace("line 30\nline 31\n", "")
+            .replace("line 50", "CHANGED 50");
+        let form = overwrite(shift, &content).unwrap();
+        assert_eq!(changes(&form).iter().filter(|s| *s == " ...").count(), 4);
+        assert!(overwrite(&shift.replace("30 -line", "32 -line"), &content).is_none());
+
+        let removal = "   7  line 7
+   8  line 8
+   9  line 9
+  10 -line 10
+  11 -line 11
+  10  line 12
+  11  line 13
+  12  line 14
+ ...
+  35  line 37
+  36  line 38
+  37  line 39
+  40 -line 40
+  38  line 41
+  39  line 42
+  40  line 43";
+        let content = file(60)
+            .replace("line 10\nline 11\n", "")
+            .replace("line 40\n", "");
+        let form = overwrite(removal, &content).unwrap();
+        assert_eq!(&changes(&form)[13..15], ["-40 line 40", " 38 line 41"]);
+
+        let hundred = "   5  line 5
+   6  line 6
+   7  line 7
+   8 -line 8
+   8 +NEW
+   9 +CHANGED 8
+  10  line 9
+  11  line 10
+  12  line 11
+ ...
+  108  line 107
+  109  line 108
+  110  line 109
+  110 -line 110
+  111 +CHANGED 110
+  112  line 111
+  113  line 112
+  114  line 113";
+        let content = file(120)
+            .replace("line 8\n", "NEW\nCHANGED 8\n")
+            .replace("line 110", "CHANGED 110");
+        let form = overwrite(hundred, &content).unwrap();
+        assert_eq!(
+            &changes(&form)[14..16],
+            ["-110 line 110", "+111 CHANGED 110"]
+        );
+    }
+
+    #[test]
+    fn replace_all_with_places_not_shown_stays_in_terminal() {
+        let screen = file_dialog(
+            " 17  line 17
+ 18  line 18
+ 19  line 19
+ 20 -same old line
+ 20 +same
+ 21 +new line
+ 22  line 21
+ 23  line 22
+ 24  line 23",
+        );
+        let edit = || {
+            call(
+                "Edit",
+                json!({"file_path":"/work/app/src/page.py","old_string":"same old line",
+                    "new_string":"same\nnew line","replace_all":true}),
+            )
+        };
+        assert!(show(&screen, edit()).is_some());
+        let note = "The diff doesn't show all of what this edit changes: 3 places in the file.";
+        let hint = "One-time Yes only: places not shown · ";
+        let warned = screen.replace(" Do you", &format!(" {note}\n\n Do you"));
+        for dialog in [&screen, &warned] {
+            let footer = dialog.replace("tab to amend", &format!("{hint}tab to amend"));
+            assert!(show(&footer, edit()).is_none());
+        }
+        assert!(show(&warned, edit()).is_none());
+    }
+
     #[test]
     fn a_new_file_shows_its_whole_content() {
         let text = "\
@@ -1136,6 +1588,8 @@ pub(crate) mod tests {
         assert!(show(text, write("# Notes\n\n\tone\n")).is_some());
         assert!(show(text, write("# Notes\n\n  one\n  two\n")).is_none());
         assert!(show(text, write("# Notes\n  one\n")).is_none());
+        let gap = text.replace("  2\n", " ...\n");
+        assert!(show(&gap, write("# Notes\n\n  one\n")).is_none());
     }
 
     #[test]

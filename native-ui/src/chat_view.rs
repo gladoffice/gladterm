@@ -447,6 +447,8 @@ pub struct ChatView {
     /// The user clicked the messages. Keys that come after that are not left
     /// over from something else.
     clicked: bool,
+    /// A form, a request or the original prompt needed the keyboard.
+    taken: bool,
     /// The messages have the keyboard.
     reading: bool,
     /// Chat followed the end when a button became current.
@@ -487,6 +489,7 @@ impl ChatView {
             focus: cx.focus_handle(),
             cursor: None,
             clicked: false,
+            taken: false,
             reading: false,
             followed: false,
             revealing: false,

@@ -210,9 +210,15 @@ impl ChatView {
     }
 
     /// Let text that is typed while the messages have the keyboard go to the
-    /// draft, together with the keyboard.
-    pub(crate) fn lend_keys(&self, free: bool, cx: &mut App) {
-        let lends = free && self.visible() && (self.clicked || self.cursor.is_some());
+    /// draft, together with the keyboard. When something else needs the keyboard
+    /// or ends, keys can be on their way to it, wherever the focus is. Only a
+    /// click or a mark after that counts.
+    pub(crate) fn lend_keys(&mut self, open: bool, taken: bool, cx: &mut App) {
+        if std::mem::replace(&mut self.taken, taken) != taken {
+            self.forget_cursor();
+        }
+        let marked = self.clicked || self.cursor.is_some();
+        let lends = open && !taken && self.visible() && marked;
         self.editor.update(cx, |draft, cx| {
             draft.lend(lends.then(|| self.focus.clone()), cx);
         });

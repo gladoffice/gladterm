@@ -12,6 +12,7 @@ from time import sleep
 
 import classic
 from automation import APP, BASH
+from cli import DENIED
 from codex_chat import ready
 from crash import serve, window
 from editor import check_draft, check_kept_draft
@@ -412,10 +413,16 @@ def background_command(api):
         x("key", "Return")
         x("type", " one")
         check_draft("next one")
+        x("key", "BackSpace")
         assert received.read_bytes() == sent
         # After /resume the program can show a background session.
         report("idle", parkedJobId="0a1b2c3d")
         wait("Chat of another conversation closed", lambda: not chat_active())
+        assert received.read_bytes() == sent
+        command = [APP, "agent", "message", "Hello", "--session", "1"]
+        done = sp.run(command, check=False, capture_output=True, text=True, timeout=60)
+        assert done.returncode == DENIED, done
+        assert "Conversation changed" in done.stderr, done
         assert received.read_bytes() == sent
 
 

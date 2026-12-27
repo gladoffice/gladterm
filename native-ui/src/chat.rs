@@ -1095,6 +1095,7 @@ impl Client {
             self.conversation.clear_sent_draft(&sent.text, cx);
             self.status("Sent   ·   F6   Original terminal", cx);
         }
+        let items = items.iter().map(|item| notice::written(item)).collect();
         self.conversation.set_queue(items, managed);
         cx.notify();
     }
@@ -1375,9 +1376,15 @@ impl Client {
             return self.status("Waiting for the app. Check its status with F6.", cx);
         };
         let target = target.clone();
-        let write = self
-            .view
-            .prompt(data, target, harness, &self.frame, review, true);
+        let write = self.view.prompt(
+            data,
+            target,
+            harness,
+            &self.frame,
+            review,
+            true,
+            self.local(),
+        );
         let rx = match write {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
@@ -1607,12 +1614,20 @@ impl Client {
         }
     }
 
+    /// Whether the programs of this pane run on this computer.
+    fn local(&self) -> bool {
+        self.route.host().is_none()
+    }
+
     fn write_prompt(
         &self,
         data: Vec<u8>,
         target: &crate::Foreground,
         revision: &Review,
     ) -> Result<async_channel::Receiver<crate::wire::Response>, String> {
+        if self.local() && target.program == "claude" && Claude::strays(target.group) {
+            return Err(CONVERSATION_CHANGED.into());
+        }
         if let Review::Log(r) = revision
             && self
                 .chat
@@ -1708,6 +1723,7 @@ impl Client {
                 &self.frame,
                 revision.clone(),
                 false,
+                self.local(),
             )
         } else {
             self.write_prompt(data, target, revision)

@@ -896,11 +896,11 @@ impl Render for Client {
         {
             self.conversation.load_earlier(&chat.state, window);
             self.conversation.sync_buttons(window);
-            let free = self.event_draft() == Some(true)
-                && !self.form_visible()
-                && !chat.permission_blocks(&self.frame)
-                && self.handoff.is_none();
-            self.conversation.lend_keys(free, cx);
+            let taken = self.form_visible()
+                || chat.permission_blocks(&self.frame)
+                || self.handoff.is_some();
+            let open = self.event_draft() == Some(true);
+            self.conversation.lend_keys(open, taken, cx);
         }
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();

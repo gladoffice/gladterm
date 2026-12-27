@@ -993,6 +993,8 @@ enum Command {
         target: Foreground,
         /// A key works beside a draft. A message needs an empty prompt.
         key: bool,
+        /// The program runs on this computer, so its files can be read.
+        local: bool,
         data: Vec<u8>,
     },
     Watch {
@@ -1429,6 +1431,7 @@ impl View {
             target,
         })
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn prompt(
         &self,
         data: Vec<u8>,
@@ -1437,6 +1440,7 @@ impl View {
         frame: &Frame,
         review: crate::feed::Review,
         key: bool,
+        local: bool,
     ) -> Result<Receiver<Response>, String> {
         self.request(Command::Prompt {
             instance: self.instance.clone(),
@@ -1446,6 +1450,7 @@ impl View {
             review,
             target,
             key,
+            local,
             data,
         })
     }
@@ -1602,6 +1607,7 @@ async fn write_commands(
             review,
             target,
             key,
+            local,
             data,
         } = request
         {
@@ -1620,7 +1626,7 @@ async fn write_commands(
                 || inline != latest.inline
                 || !ready
                 || !review.holds(target.group, &latest)
-                || harness == crate::chat::Harness::Claude && Claude::strays(target.group)
+                || local && harness == crate::chat::Harness::Claude && Claude::strays(target.group)
             {
                 refuse(done);
                 continue;
@@ -1880,22 +1886,28 @@ mod tests {
                 program: "claude".into(),
             },
             key: false,
+            local: true,
             data: b"prompt\r".to_vec(),
         }
     }
 
-    #[test]
-    fn a_prompt_that_nobody_waits_for_is_never_submitted() {
+    /// The reply with a screen of Claude Code that takes a message.
+    fn empty_prompt() -> String {
         let run = |col: usize, text: &str, width: usize| {
             json!([col, text, "#ffffff", "#000000", 0, width])
         };
         let border = json!([run(0, "────", 4)]);
-        let empty_prompt = json!({
+        let screen = json!({
             "seq": 7, "cols": 4, "rows": 3, "offset": 0, "history": 0, "cursor": [2, 1],
             "modes": ["bracketed"], "wraps": [], "exit": null, "inline": null,
             "lines": [border, [run(0, "❯", 1), run(1, "\u{a0}", 1)], border],
         });
-        let screen = format!("{empty_prompt}\n");
+        format!("{screen}\n")
+    }
+
+    #[test]
+    fn a_prompt_that_nobody_waits_for_is_never_submitted() {
+        let screen = empty_prompt();
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("control");
         let service = gladterm_control::UnixListener::bind(&path).unwrap();
@@ -1952,6 +1964,66 @@ mod tests {
                 future::or(writer, user).await;
             }
         });
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_prompt_never_reaches_a_conversation_that_chat_does_not_show() {
+        let screen = empty_prompt();
+        let home = tempfile::tempdir().unwrap();
+        let me = std::process::id();
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let info = json!({"pid": me, "procStart": start, "sessionId": "f00",
+            "cwd": "/work", "status": "idle"});
+        let mut parked = info.clone();
+        parked["parkedJobId"] = "0a1b2c3d".into();
+        std::fs::create_dir(home.path().join("sessions")).unwrap();
+        let file = home.path().join(format!("sessions/{me}.json"));
+        crate::platform::transcript::HOME.set(Some(home.path().into()));
+        let path = home.path().join("control");
+        let service = gladterm_control::UnixListener::bind(&path).unwrap();
+        async_io::block_on(async {
+            let service = local::Listener::new(service).unwrap();
+            for (text, here, sent) in [
+                (info.to_string(), true, true),
+                (parked.to_string(), true, false),
+                (info.to_string()[1..].to_owned(), true, false),
+                // Another computer can have a process of the same number.
+                (parked.to_string(), false, true),
+            ] {
+                std::fs::write(&file, &text).unwrap();
+                let (client, server) = local::pair().unwrap();
+                let mut connection = Connection(BufReader::new(client));
+                let mut peer = BufReader::new(server);
+                let (tx, rx) = async_channel::bounded(1);
+                let (events, _updates) = async_channel::bounded(1);
+                let (done, waiting) = async_channel::bounded::<Response>(1);
+                let mut request = prompt();
+                if let Command::Prompt { target, local, .. } = &mut request {
+                    target.group = me;
+                    *local = here;
+                }
+                tx.try_send((request, Some(done))).unwrap();
+                let user = async {
+                    let mut packet = String::new();
+                    let mut ask = BufReader::new(service.accept().await.unwrap());
+                    ask.read_line(&mut packet).await.unwrap();
+                    ask.get_mut().write_all(screen.as_bytes()).await.unwrap();
+                    packet.clear();
+                    let refused = async { waiting.recv().await.unwrap().is_err() };
+                    let written = async { peer.read_line(&mut packet).await.unwrap() == 0 };
+                    assert_eq!(future::or(refused, written).await, !sent, "{text}");
+                };
+                let writer = async {
+                    let path = path.to_str().unwrap();
+                    let _ = write_commands(path, &mut connection, &rx, &events).await;
+                    panic!("ended early");
+                };
+                future::or(writer, user).await;
+            }
+        });
+        crate::platform::transcript::HOME.set(None);
     }
 
     #[test]

@@ -14,7 +14,7 @@ from automation import APP, BASH
 from chat_recovery import ordinary_service
 from cli import DENIED
 from crash import window
-from editor import clipboard
+from editor import check_draft, clipboard
 from flow import (
     CHAT_X,
     at_rest,
@@ -491,6 +491,19 @@ def exercise(api):
         assert notes("key")[before:] == []
         report("idle")
         wait("badge gone", lambda: not asks())
+
+        # A form can open and close while the messages have the keyboard. A click
+        # from before does not send the next keys to the draft.
+        click(500, 500)
+        show("one", "input needed")
+        wait("form beside the messages", form)
+        close()
+        wait("form gone", lambda: not form())
+        x("key", "z", "Return", "ctrl+shift+e")
+        x("type", "free")
+        check_draft("free")
+        x("key", "BackSpace")
+        assert notes("key")[before:] == []
 
         # Enter chooses the marked row first and confirms it the second time.
         ask("one")

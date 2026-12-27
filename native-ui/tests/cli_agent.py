@@ -433,12 +433,24 @@ def refuse(cli):
     assert entry(cli, agent.session)["state"] == "working"
     cli.fails(TIMEOUT, *agent.on("wait", "--timeout", 1))
     cli.fails(DENIED, *agent.on("message", "hello", "--wait"))
+    # After /resume the program can show a background session, whose turn this
+    # is not. A broken file says nothing, and must not stay in the way.
+    listed = HOME / f".claude/sessions/{agent.dir.name}.json"
+    whole = listed.read_text()
+    listed.write_text(json.dumps(json.loads(whole) | {"parkedJobId": "0a1b2c3d"}))
+    for args in (("interrupt",), ("message", "hello")):
+        refused = cli.fails(DENIED, *agent.on(*args))
+        assert "Conversation changed" in refused, refused
+    assert agent.received() == before
+    listed.write_text(whole[:-1])
     state = cli.json(*agent.on("interrupt"))
     before += b"\x1b"
     assert state["state"] == "interrupted", state
     assert agent.received() == before
 
+    # This message is sent as well.
     cli.fails(DENIED, *agent.on("message", "ask", "--wait", "--timeout", 20))
+    listed.write_text(whole)
     before += paste("ask")
     state = cli.json(*agent.on("wait", "--until", "approval", "--timeout", 20))
     assert state["state"] == "approval"

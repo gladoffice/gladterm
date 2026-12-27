@@ -471,7 +471,7 @@ impl Recipient {
         let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
         self.check_page(cx)?;
         let write = self.view(cx, |view| match native {
-            Some(harness) => view.prompt(data, target, harness, &frame, review, false),
+            Some(harness) => view.prompt(data, target, harness, &frame, review, false, true),
             None => view.guarded(data, frame.seq, Some(target)),
         })?;
         let reply = write.map_err(|e| failed(format!("Nothing was sent. {e}")))?;
@@ -735,7 +735,15 @@ impl Recipient {
                         },
                         None => None,
                     };
-                    if log.is_some() && revision.is_none() {
+                    let group = target.group;
+                    let strays = *harness == Harness::Claude
+                        && cx
+                            .background_spawn(async move { Claude::strays(group) })
+                            .await;
+                    if strays && Instant::now() >= until {
+                        return Err(Failure::denied(CONVERSATION_CHANGED));
+                    }
+                    if strays || log.is_some() && revision.is_none() {
                         false
                     } else {
                         let reply = self

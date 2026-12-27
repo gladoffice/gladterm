@@ -1,6 +1,7 @@
 //! Claude records task notifications and compaction summaries as user messages.
 //! Chat shows them as folded notices, not as something the user wrote.
 use serde_json::Value;
+use std::collections::HashMap;
 
 pub const ID: &str = "notice-";
 /// A notice that a turn was interrupted or failed.
@@ -61,57 +62,79 @@ pub fn inside<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
 pub fn typed(text: &str) -> Option<String> {
     let start = text.trim_start();
     if start.starts_with("<bash-input>") {
-        return Some(format!("! {}", inside(text, "bash-input")?));
+        return Some(format!("! {}", pasted(inside(text, "bash-input")?)));
     }
     if !start.starts_with("<command-name>") && !start.starts_with("<command-message>") {
         return None;
     }
-    let args = inside(text, "command-args").unwrap_or_default();
+    let args = pasted(inside(text, "command-args").unwrap_or_default());
     let line = format!("{} {args}", inside(text, "command-name")?);
     Some(line.trim_end().to_owned())
 }
 
 /// Claude Code puts long pasted text between two tags with the same ID, on lines
 /// of their own. Return the message as it was typed. Text that only talks about
-/// such tags stays.
+/// such tags stays. Never do this twice: a pasted message can have tags too.
 pub fn pasted(text: &str) -> String {
     const OPEN: &str = "<pasted_content id=\"";
-    let mut out = String::with_capacity(text.len());
-    let (mut rest, mut from) = (text, 0);
-    while let Some(at) = rest[from..].find(OPEN).map(|at| from + at) {
-        let (before, tail) = (&rest[..at], &rest[at + OPEN.len()..]);
-        let found = tail.split_once("\">\n").and_then(|(id, body)| {
-            let plain = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric());
-            let close = format!("\n</pasted_content id=\"{id}\">");
-            body.split_once(&close).filter(|_| plain)
-        });
-        // The empty lines around the tags are not from the user. A message can
-        // lose them at its start and at its end.
-        let before = before
-            .strip_suffix("\n\n")
-            .or(before.is_empty().then_some(before));
-        let parts = found.zip(before).and_then(|((body, after), before)| {
-            let after = match after {
-                "" | "\n" => "",
-                _ => after.strip_prefix("\n\n")?,
-            };
-            Some((before, body, after))
-        });
-        let Some((before, body, after)) = parts else {
-            from = at + OPEN.len();
-            continue;
-        };
-        out.push_str(before);
-        out.push_str(body);
-        (rest, from) = (after, 0);
+    const CLOSE: &str = "\n</pasted_content id=\"";
+    /// The rest of a tag after its ID of four digits.
+    const END: &str = "\">";
+    let id = |at: usize| {
+        let id = text.get(at..at + 4)?;
+        let plain = id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        (plain && text[at + 4..].starts_with(END)).then_some(id)
+    };
+    // A message can have many tags without a partner. Look for each only once.
+    let mut ends = HashMap::<_, Vec<usize>>::new();
+    for (at, _) in text.match_indices(CLOSE) {
+        if let Some(id) = id(at + CLOSE.len()) {
+            ends.entry(id).or_default().push(at);
+        }
     }
-    out + rest
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (at, _) in text.match_indices(OPEN) {
+        if at < done {
+            continue;
+        }
+        let part = || {
+            let ends = ends.get(id(at + OPEN.len())?)?;
+            let start = at + OPEN.len() + 4 + END.len();
+            text[start..].strip_prefix('\n')?;
+            let end = *ends.get(ends.partition_point(|&end| end <= start))?;
+            // The empty lines around the tags are not from the user. A message
+            // can lose them at its start and at its end.
+            let before = &text[done..at];
+            let before = before
+                .strip_suffix("\n\n")
+                .or(before.is_empty().then_some(before))?;
+            let after = end + CLOSE.len() + 4 + END.len();
+            let next = match &text[after..] {
+                "" | "\n" => text.len(),
+                rest if rest.starts_with("\n\n") => after + 2,
+                _ => return None,
+            };
+            Some((before, &text[start + 1..end], next))
+        };
+        if let Some((before, body, next)) = part() {
+            out.push_str(before);
+            out.push_str(body);
+            done = next;
+        }
+    }
+    out + &text[done..]
+}
+
+/// What the user wrote, from the text of a user row or of the queue.
+pub fn written(text: &str) -> String {
+    typed(text).unwrap_or_else(|| pasted(text))
 }
 
 /// Whether Claude Code recorded exactly this message. It drops empty lines at
-/// the ends.
+/// the ends. A message with such tags of its own can be there without others.
 pub fn same(recorded: &str, sent: &str) -> bool {
-    pasted(recorded).trim() == sent.trim()
+    recorded.trim() == sent.trim() || pasted(recorded).trim() == sent.trim()
 }
 
 pub fn shorten(text: &str) -> String {

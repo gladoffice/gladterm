@@ -21,6 +21,7 @@ use std::{
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 /// What Claude Code writes about its interactive session.
@@ -42,12 +43,18 @@ struct Advert {
 
 impl Advert {
     /// Claude Code writes the file again in place. The end of a longer one can
-    /// follow the object, and a read can find nothing or only a part.
-    fn read(file: impl Read) -> Result<Self> {
+    /// follow the object, and a read can find nothing or only a part. That is an
+    /// error. Another version can have other fields, which is none.
+    fn read(file: impl Read) -> Result<Option<Self>> {
         let mut found = serde_json::Deserializer::from_reader(file.take(65536)).into_iter();
-        Ok(found.next().context("Empty file")??)
+        let object: serde_json::Value = found.next().context("Empty file")??;
+        ensure!(object.is_object());
+        Ok(serde_json::from_value(object).ok())
     }
 }
+
+/// Claude Code finishes its session file long before.
+const WRITING: Duration = Duration::from_secs(1);
 
 /// What a waiting agent asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,12 +198,13 @@ impl Queue {
         (before != after).then_some(after)
     }
 
-    // Agents and background tasks report through the same queue.
+    // Agents and background tasks report through the same queue. The items are
+    // as Claude Code recorded them.
     fn visible(&self) -> Vec<String> {
         self.items
             .iter()
             .filter(|s| !s.trim().is_empty() && !notice::internal(s))
-            .map(|s| notice::pasted(s))
+            .cloned()
             .collect()
     }
 
@@ -428,7 +436,17 @@ fn rows(
     Ok(())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The folder of Claude Code for a test that runs on one thread.
+    pub(crate) static HOME: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 fn claude_home() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(home) = HOME.with_borrow(Clone::clone) {
+        return Some(home);
+    }
     env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -494,7 +512,7 @@ impl Pending {
                 }
                 // The conversation is still the last one that was seen.
                 Err(_) if self.log.is_some() => break,
-                Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
             }
         }
         match self.log.clone() {
@@ -627,7 +645,7 @@ impl Claude {
         })
     }
 
-    /// An error means that the file is there and cannot be read right now.
+    /// An error means that Claude Code is writing the file right now.
     fn advertised(group: u32) -> Result<Option<(Self, String)>> {
         claude_home().map_or(Ok(None), |home| Self::advertised_in(&home, group))
     }
@@ -641,7 +659,12 @@ impl Claude {
         if !meta.is_file() {
             return Ok(None);
         }
-        let info = Advert::read(file)?;
+        let info = match Advert::read(file) {
+            Ok(Some(info)) => info,
+            Err(e) if meta.modified()?.elapsed().is_ok_and(|age| age < WRITING) => return Err(e),
+            // Nobody finishes this file. It must not block Chat for good.
+            Ok(None) | Err(_) => return Ok(None),
+        };
         if info.pid != group
             || !started_at(group, &info.proc_start)
             || info.session_id.is_empty()
@@ -749,13 +772,13 @@ impl Claude {
 }
 
 fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
-    let (role, text) = visible_message(row)?;
-    Some(if role == "user" && notice::interrupted(&text) {
+    let (role, text, automatic) = visible_message(row)?;
+    Some(if automatic && notice::interrupted(&text) {
         Event::Message {
             id: format!("{}{offset}", notice::STATUS),
             text: tr("Interrupted").into(),
         }
-    } else if role == "user" && notice::automatic(row, &text) {
+    } else if automatic {
         Event::Message {
             id: format!("{}{offset}", notice::ID),
             text: notice::shorten(&text),
@@ -766,9 +789,7 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
             text: calls::clip(&text, calls::LINE),
         }
     } else if role == "user" {
-        Event::Submitted {
-            text: Some(notice::pasted(&text)),
-        }
+        Event::Submitted { text: Some(text) }
     } else {
         Event::Message {
             id: offset.to_string(),
@@ -779,14 +800,12 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
 
 /// A message the user or Claude wrote.
 pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> {
-    let (role, text) = visible_message(row)?;
-    if role != "user" {
-        return Some((role, text));
-    }
-    (!notice::automatic(row, &text)).then(|| (role, notice::pasted(&text)))
+    let (role, text, automatic) = visible_message(row)?;
+    (!automatic).then_some((role, text))
 }
 
-fn visible_message(row: &serde_json::Value) -> Option<(&str, String)> {
+/// The role, the text and whether Claude Code wrote it for the user.
+fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
     if row["isMeta"] == true || row["isSidechain"] == true {
         return None;
     }
@@ -817,9 +836,14 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String)> {
             .collect::<Vec<_>>()
             .join("\n"),
     };
-    let typed = (role == "user").then(|| notice::typed(&text)).flatten();
-    let text = typed.unwrap_or(text);
-    (!text.is_empty()).then_some((role, text))
+    // The tags around a paste say that the user wrote what is between them.
+    let automatic = role == "user" && notice::automatic(row, &text);
+    let text = if role == "user" && !automatic {
+        notice::written(&text)
+    } else {
+        text
+    };
+    (!text.is_empty()).then_some((role, text, automatic))
 }
 
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
@@ -928,6 +952,10 @@ mod tests {
             format!("Two IDs:\n\n{}", tags.replacen("0a1b", "0a1c", 1)),
             tags.replace("</pasted_content id=\"0a1b\">", "</pasted_content>"),
             "`<pasted_content id=\"x\">a</pasted_content id=\"x\">`".to_owned(),
+            tags.replace("0a1b", "0A1B"),
+            tags.replace("0a1b", "0a1b2"),
+            // This takes minutes if each tag looks for its partner alone.
+            "\n\n<pasted_content id=\"0a1b\">\n".repeat(200_000),
         ] {
             assert_eq!(notice::pasted(&other), other);
         }
@@ -942,9 +970,29 @@ mod tests {
         let pasted = row(&format!("\n\n{}\n", wrapped(report)));
         assert_eq!(claude_message(&pasted).unwrap().1, report);
 
+        // Short text with tags of its own is recorded as it is.
+        let own = format!("Look:\n\n{tags}\n\nWhy?");
+        assert!(notice::same(&own, &own));
+        assert!(!notice::same(&own, "Look:Why?"));
+        // The tags are removed once, also in the arguments of a command.
+        let nested = wrapped(&own.replace("0a1b", "ffff"));
+        let command = |args: &str| {
+            let text = format!(
+                "<command-message>go</command-message>\n<command-name>/go</command-name>\n\
+                 <command-args>{args}</command-args>"
+            );
+            claude_message(&row(&text)).unwrap().1
+        };
+        assert_eq!(command(&tags), format!("/go {long}"));
+        assert_eq!(command(&format!("now\n\n{tags}")), format!("/go now{long}"));
+        assert_eq!(
+            command(&nested),
+            format!("/go {}", own.replace("0a1b", "ffff"))
+        );
+
         let mut queue = Queue::default();
         queue.apply("enqueue", Some(&tags));
-        assert_eq!(queue.visible(), [long]);
+        assert_eq!(queue.visible(), [tags.as_str()]);
         queue.apply("remove", Some(&tags));
         assert!(queue.items.is_empty());
     }
@@ -984,6 +1032,28 @@ mod tests {
             other[key] = value;
             std::fs::write(&file, other.to_string()).unwrap();
             assert!(find().unwrap().is_none(), "{key}");
+        }
+        // Another version. It is no reason to block Chat.
+        for (key, value) in [
+            ("status", serde_json::Value::Null),
+            ("procStart", serde_json::json!(1)),
+        ] {
+            let mut other = info.clone();
+            other[key] = value;
+            std::fs::write(&file, other.to_string()).unwrap();
+            assert!(find().unwrap().is_none(), "{key}");
+            other.as_object_mut().unwrap().remove(key);
+            std::fs::write(&file, other.to_string()).unwrap();
+            assert!(find().unwrap().is_none(), "no {key}");
+        }
+        // Claude Code ended while it wrote, or something broke the file.
+        for part in ["", &whole[1..]] {
+            std::fs::write(&file, part).unwrap();
+            assert!(find().is_err());
+            let old = std::time::SystemTime::now() - 2 * WRITING;
+            let open = File::options().write(true).open(&file).unwrap();
+            open.set_modified(old).unwrap();
+            assert!(find().unwrap().is_none(), "{part}");
         }
         // After /resume opened a background session here.
         let mut parked = info;

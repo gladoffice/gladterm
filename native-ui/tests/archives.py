@@ -13,7 +13,17 @@ from zipfile import ZipFile
 
 from builtin_views import ProjectDesktop, text_at
 from editor import clipboard, keys
-from flow import ROOT, at_rest, capture, click, count, screen, wait, x
+from flow import (
+    ROOT,
+    at_rest,
+    capture,
+    click,
+    count,
+    editor_at_right,
+    screen,
+    wait,
+    x,
+)
 
 # The rows below in the menu of an entry, counted from its end.
 EXTRACT, COMPRESS = 5, 4
@@ -304,6 +314,7 @@ class Archives(ProjectDesktop):
         with self.project_window():
             select("foo.zip")
             keys("Return")
+            editor_at_right()
             wait("listing", lambda: text_at((640, 208, 931, 232)))
             at_rest()
             capture("archive-editor")

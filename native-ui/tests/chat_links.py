@@ -10,7 +10,17 @@ from accessibility import accessibility_bus, descendants
 from crash import window
 from editor import clipboard, keys
 from file_browser import copy_path
-from flow import CLI, ROOT, click, count, drag, screen, wait
+from flow import (
+    CLI,
+    ROOT,
+    click,
+    count,
+    drag,
+    editor_at_right,
+    move_divider,
+    screen,
+    wait,
+)
 from flow import x as xdo
 from hosts import local_service
 from workspace import send
@@ -98,6 +108,7 @@ def exercise():
             "directory in Files only",
             lambda: count(classic.CONTROL, (10, 91, 190, 112)) > 700,
         )
+        move_divider(220, 252)
         assert not count(classic.CURRENT_LINE, (790, 135, 940, 204))
         click(146, 142)
         keys("ctrl+a", "ctrl+c")
@@ -113,6 +124,7 @@ def exercise():
         click(700, 289)
         keys(*["Tab"] * 7)
         xdo("keydown", "Return", "sleep", 1.5, "keyup", "Return")
+        editor_at_right()
         wait(
             "editor on line two",
             lambda: screen().getpixel((929, 173)) == classic.CURRENT_LINE,

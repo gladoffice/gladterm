@@ -182,11 +182,11 @@ def exercise(api, wid):
     wait("fixed root without a terminal", lambda: clipboard() == "/")
     click(55, 68)
     wait("Git in the second tab", lambda: screen().getpixel((55, 85)) == classic.ACCENT)
-    click(362, 68)
+    click(284, 68)
     wait("Git removed", lambda: screen().crop((74, 57, 104, 80)).getcolors(1))
     click(24, 68)
     wait("Files selected again", lambda: screen().getpixel((24, 85)) == classic.ACCENT)
-    click(362, 68)
+    click(284, 68)
     x("mousemove", 650, 700)
     wait(
         "Files tab removed from the sidebar",
@@ -196,7 +196,7 @@ def exercise(api, wid):
         "one pinned tool beside the start page",
         tools_beside_start_page,
     )
-    click(362, 68)
+    click(284, 68)
     empty_workspace()
 
     pid = x("getwindowpid", wid)

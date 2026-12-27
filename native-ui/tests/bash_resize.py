@@ -43,7 +43,7 @@ class BashResize(Desktop):
                 "prompt wrapped beside Editor",
                 lambda: self.frame()["cols"] < len(PROMPT),
             )
-            click(370, 510)
+            click(830, 510)
             for draft in ["", "xyz"]:
                 if draft:
                     x("type", draft)

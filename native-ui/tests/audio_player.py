@@ -18,7 +18,7 @@ import shared_editor
 from builtin_views import ProjectDesktop, open_row
 from cli import main
 from editor import keys
-from flow import ROOT, capture, click, count, screen, wait, x
+from flow import ROOT, capture, click, count, editor_at_right, screen, wait, x
 
 RATE = 8000
 # Below the path and above the end of the pane.
@@ -219,6 +219,8 @@ class AudioPlayer(Player):
         def exercise(cli):
             for number, file in enumerate(files):
                 cli.json("file", "open", file, "--focus")
+                if not number:
+                    editor_at_right()
 
                 def shown(file=file):
                     return cli.json("editor", "show", file)

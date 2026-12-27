@@ -86,7 +86,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         )
                         click(650, 310)
                         before = frame()["cols"]
-                        drag(383, 300, 285, 300)
+                        drag(303, 300, 205, 300)
                         wait("narrower Sessions pane", lambda: frame()["cols"] > before)
                         columns = frame()["cols"]
                         x("type", "n=11; echo $((n*3))")
@@ -188,7 +188,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                             ),
                         )
                         x(
-                            "mousemove", 188, 68, "click", 3, "key", "Home", "Return"
+                            "mousemove", 150, 68, "click", 3, "key", "Home", "Return"
                         )  # Stack Files beside Editor in the right dock.
                         wait("tree beside Editor", right_tree)
                         close_window(wid)

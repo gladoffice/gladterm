@@ -14,7 +14,18 @@ import classic
 from conflict import conflict
 from crash import window
 from editor import check_changed_draft, check_draft, clipboard
-from flow import CLI, ROOT, chat_active, click, count, screen, terminal_active, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    chat_active,
+    click,
+    count,
+    screen,
+    terminal_active,
+    wait,
+    widen_sessions,
+    x,
+)
 from launch_menu import hover_plus
 
 from ui.wire import Connection
@@ -311,6 +322,7 @@ def exercise(api):
         time.sleep(0.3)
         screen().save(ROOT / "native-ui/target/chat-codex.png")
         x("key", "ctrl+shift+o")
+        widen_sessions()
         wait(
             "Codex ready in Sessions",
             lambda: count((147, 212, 255), (0, 280, 375, 342)) > 15,

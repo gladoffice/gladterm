@@ -5,10 +5,21 @@ from contextlib import chdir
 from pathlib import Path
 
 import classic
-from builtin_views import file_row, open_row, src_folder, text_at
+from builtin_views import file_row, src_folder, text_at
 from crash import serve, window
 from editor import check_draft, keys
-from flow import capture, click, count, drag, keep_sessions, terminal_active, wait, x
+from flow import (
+    capture,
+    click,
+    count,
+    dividers,
+    drag,
+    keep_sessions,
+    move_divider,
+    terminal_active,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import send, title
 
@@ -44,13 +55,18 @@ def exercise(api):
         send("n=14")
         click(260, 26)
         wait("Files selected in the left dock", src_folder)
-        open_row(58, 1)
+        click(58, file_row(1))
+        keys("Return")
+        # The dock leaves 200 pixels to the terminal.
+        wait("Editor beside Files", lambda: dividers() == [296, 728])
         check_draft(readme.read_text())
         x("type", "edited")
-        drag(602, 68, 295, 390)  # Move Editor to the right edge of Files.
-        wait("Editor now beside Files", lambda: editor_beside_files(283))
+        move_divider(728, 560)
+        wait("narrower dock", lambda: dividers() == [227, 560])
+        move_divider(227, 280)
+        wait("wider Files", lambda: editor_beside_files(283))
         keys("ctrl+s")
-        wait("Editor saved from the moved pane", lambda: readme.read_text() == "edited")
+        wait("Editor saved", lambda: readme.read_text() == "edited")
         drag(89, 68, 123, 784)  # Sessions below Files, alongside Editor.
         title(wid, "Sessions")
         # The window title can change before the new split has hit targets.
@@ -151,10 +167,13 @@ def exercise(api):
         click(76, file_row(1))
         keys("Return")
         check_draft(source.read_text())
-        click(544, 68)  # Closing Editor gives its area back to the remaining stack.
+        click(544, 68)  # Close Editor.
         wait(
-            "Files selection extends across the former Editor",
-            lambda: count(classic.SELECTED, (242, 191, 362, 207)) > 900,
+            "Files has the width from before Editor and the restart",
+            lambda: (
+                dividers() == [320]
+                and count(classic.SELECTED, (242, 191, 298, 207)) > 400
+            ),
         )
         assert len(api.call("list")["sessions"]) == 2
 

@@ -19,7 +19,7 @@ from builtin_views import (
 )
 from editor import check_draft, clipboard, keys
 from file_browser import address, choose, choose_root, root_menu
-from flow import capture, click, count, screen, wait, x
+from flow import capture, click, count, editor_at_right, screen, wait, x
 from PIL import Image
 
 COLLAPSE, EDITOR = (174, 103), (920, 110)
@@ -138,6 +138,7 @@ class PaneMenus(ProjectDesktop):
             click(142, file_row(0))  # Collapse src.
             wait("collapsed src", lambda: not file_visible(2))
             open_file(nested.resolve())
+            editor_at_right()
             show()
             selected(nested)
             wait(

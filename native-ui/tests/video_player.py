@@ -14,7 +14,7 @@ from audio_player import PANE
 from builtin_views import open_row
 from cli import main
 from editor import keys
-from flow import ROOT, capture, click, count, wait, x
+from flow import ROOT, capture, click, count, editor_at_right, wait, x
 from PIL import Image, ImageGrab
 
 # 640 × 360 pixels for 12 seconds. Each second has its own color and gets louder.
@@ -94,6 +94,7 @@ class VideoPlayer(audio_player.Player):
         def start(cli):
             with self.picture_of_failure():
                 cli.json("file", "open", video, "--focus")
+                editor_at_right()
                 self.find_player()
                 wait("first picture", lambda: color() == 0)
                 exercise(cli)

@@ -154,9 +154,9 @@ The shortcuts of the window work from every view. A view keeps the keys that it 
 To keep a project visible as you switch between shells, start with a single terminal.
 
 1. Click **New pane**. Files opens on the left, followed by the Git and Sessions tabs.
-2. Open a text file. Drag the **Editor** header to the right edge of the **Files** pane and release when the right side is highlighted. The file tree and editor now share the left dock.
+2. Click a text file. **Editor** opens between Files and the terminal, in the same dock. Files keeps its width, and the dock returns to it when you close Editor.
 3. Focus the terminal and press **Ctrl+Shift+T**. The dock stays in place. Drag its inner divider to give Editor more room.
-4. To put Editor below Files, drag the Editor header to the bottom edge of Files. To combine them as tabs, drop it in the center.
+4. To put Editor below Files, drag the Editor header to the bottom edge of Files. To combine them as tabs, drop it in the center. Right-click the header to move it to the right or bottom dock. GladTerm remembers the place with the layout.
 
 - A single tool has a plain title. Stacked tools share one tab strip in both docks and splits. The tabs of Files, Editor, Git and Sessions show only an icon. Hover over a tab for its name. If several Files, Editor or Git views are open, a number stands beside the icon. Terminals, agents and plugin views keep their names. A lone terminal next to tools keeps its full height.
 - Any of the four edges splits a dock pane. You can also drag in a top-level tab containing just one tool. To move one tool out, drag its tab to a split, the empty workspace or the empty part of the tab strip. Other tools stay pinned.
@@ -407,7 +407,7 @@ File searches stay on the selected filesystem. Choose a mounted folder directly 
 
 ### Edit a local file
 
-Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location. **Esc** restores the previous address.
+Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. A new Editor opens in the left dock, to the right of Files. [Drag it](#split-a-pinned-dock) to any other place. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location. **Esc** restores the previous address.
 
 Without a file, Editor is an empty document that you can type in right away. **Save** asks for a path and never replaces an existing file. Once it contains text, closing it asks whether to save, as with any edited file.
 

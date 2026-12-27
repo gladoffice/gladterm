@@ -19,7 +19,7 @@ def exercise(api, source):
     x("key", "ctrl+shift+b")
     wait("file in the linked project", lambda: file_visible(0))
     click(92, file_row(0))
-    wait("opened source", lambda: text_at((611, 137, 766, 165)))
+    wait("opened source", lambda: text_at((290, 137, 440, 165)))
     review_trash(0)
     x("key", "Tab", "Return")  # Move to Trash
     wait("file in Trash", lambda: not source.exists())

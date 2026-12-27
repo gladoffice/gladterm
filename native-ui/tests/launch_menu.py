@@ -14,6 +14,8 @@ from flow import (
     click,
     colored_mark,
     count,
+    dividers,
+    drag,
     drag_to_new_window,
     keep_sessions,
     screen,
@@ -43,6 +45,16 @@ def hover_plus(button_x=224):
 def hover_panes():
     x("mousemove", 260, 26)
     wait("Left dock selected", lambda: count(classic.ACCENT, (160, 101, 200, 145)) > 65)
+
+
+def stack_editor_on_files():
+    """Open an Editor, which stands beside Files, and drop it on Files as a tab."""
+    before = dividers()
+    hover_panes()
+    click(300, 73)
+    lines = wait("Editor beside Files", lambda: (d := dividers()) != before and d)
+    drag(lines[0] + 28, 68, lines[0] // 2, 450)
+    wait("Editor on Files", lambda: dividers() == before)
 
 
 def exercise(api, wid):
@@ -111,7 +123,7 @@ def exercise(api, wid):
     click(153, 143)
     wait("Files follows cd", lambda: at("second"))
     x("mousemove", 55, 68, "click", 2)  # Close Git first.
-    click(364, 68)
+    click(284, 68)
     title(wid, "Sessions")
     x("key", "Escape")
     title(wid, "Session 1")

@@ -252,6 +252,12 @@ impl Tile {
         let old = std::mem::replace(self, Self::Pane(0));
         *self = old.beside(Self::Pane(new), axis, before);
     }
+    /// Move the first divider.
+    pub fn divide(&mut self, share: f32) {
+        if let Self::Split { fraction, .. } = self {
+            *fraction = share;
+        }
+    }
     fn beside(self, new: Tile, axis: Axis, before: bool) -> Self {
         Self::Split {
             axis,

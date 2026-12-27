@@ -18,7 +18,17 @@ from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_browser import choose, choose_root, copy_path, dialog_error
 from file_edit import error_message, paste, toolbar
-from flow import capture, click, count, drag, screen, terminal_active, wait, x
+from flow import (
+    capture,
+    click,
+    count,
+    drag,
+    editor_at_right,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from launch_menu import hover_panes
 from tab_titles import paste as replace_selection
 
@@ -219,6 +229,7 @@ class FileMoves(ProjectDesktop):
         original = self.source.read_bytes()
         with self.project_window():
             click(92, file_row(1))
+            editor_at_right()
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             choose(1, "rename")
             keys("ctrl+c")
@@ -255,6 +266,7 @@ class FileMoves(ProjectDesktop):
         backup = self.source.with_name("main.rs~")
         with self.project_window():
             click(92, file_row(1))
+            editor_at_right()
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             # sed -i.bak keeps the old file. Vim deletes it after writing.
             for kept in [True, False]:
@@ -663,6 +675,7 @@ class FileMoves(ProjectDesktop):
         with self.project_window():
             choose(1, "cut")  # Cut before editing.
             click(92, file_row(1))
+            editor_at_right()
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             save(self.source, "fn first() {}")
             choose_root("paste")

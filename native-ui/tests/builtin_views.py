@@ -16,7 +16,11 @@ from flow import (
     capture,
     click,
     count,
+    dividers,
+    drag,
+    editor_at_right,
     forget_searches,
+    move_divider,
     screen,
     wait,
     x,
@@ -24,6 +28,10 @@ from flow import (
 
 ADDED = classic.mix(classic.BACKGROUND, (63, 185, 80), 20)
 REMOVED = classic.mix(classic.BACKGROUND, (248, 81, 73), 20)
+
+
+# The tests click at places in a dock of this width, not of the usual 220.
+FILES_WIDTH = 252
 
 
 def text_at(bounds):
@@ -37,10 +45,24 @@ def colored(bounds):
     return any(red > 200 and red - green > 90 for _, (red, green, _) in colors)
 
 
+def open_files():
+    """Open Files in the empty left dock and drag it to FILES_WIDTH."""
+    keys("ctrl+shift+b")
+    wait("src folder", src_folder)
+    move_divider(220, FILES_WIDTH)
+    wait("wider Files", lambda: FILES_WIDTH in dividers())
+
+
 def open_row(x, row):
-    """Open a file from Files and go to Editor. A click alone stays in Files."""
+    """Open a file from Files and go to Editor. A click alone stays in Files.
+
+    The first Editor moves to the right dock.
+    """
+    lines = dividers()
     click(x, file_row(row))
     keys("Return")
+    if len(lines) == 1 and x < lines[0]:
+        editor_at_right()
 
 
 def file_row(index):
@@ -151,8 +173,7 @@ class ProjectDesktop(Desktop):
         with window(self.sid) as wid:
             try:
                 wait("initial terminal", lambda: text_at((15, 60, 110, 97)))
-                x("key", "ctrl+shift+b")
-                wait("src folder", src_folder)
+                open_files()
                 click(142, file_row(0))
                 wait("second child", lambda: file_visible(2))
                 yield wid
@@ -190,6 +211,25 @@ class BuiltinViews(ProjectDesktop):
             title(wid, f"Session {self.sid}")
             check_draft(self.source.read_text())
             click(450, 380)
+
+    def test_editor_opens_between_files_and_the_terminal(self):
+        with self.project_window():
+            columns = self.frame()["cols"]
+            click(142, file_row(1))
+            wait(
+                "Editor beside Files",
+                lambda: dividers() == [FILES_WIDTH, FILES_WIDTH + 466],
+            )
+            wait("source", lambda: text_at((288, 137, 443, 165)))
+            self.assertTrue(file_visible(2))
+            wait("narrow terminal", lambda: 20 < self.frame()["cols"] < 30)
+            capture_view("builtin-editor-beside-files")
+            drag(255, 400, 205, 400)
+            wait("wider Editor", lambda: text_at((238, 137, 280, 165)))
+            click(702, 68)  # Close Editor.
+            wait("former width", lambda: self.frame()["cols"] == columns)
+            self.assertTrue(src_folder() and file_visible(2))
+            click(380, 380)
 
     def test_theme_follows_docks_and_context_menu(self):
         config = Path.home() / ".config/gladterm/settings.json"

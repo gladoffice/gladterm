@@ -286,7 +286,7 @@ class Tools(Desktop):
         self.shell()
         with self.window():
             x("key", "ctrl+shift+b")
-            files = (4, 120, 230, 830)
+            files = (4, 120, 215, 830)
             wait("Files", lambda: count(classic.PANEL, (4, 56, 240, 80)) > 500)
             x("sleep", 0.8)
             click(600, 500)

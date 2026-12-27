@@ -6,7 +6,7 @@ import signal
 import subprocess as sp
 import unittest
 from contextlib import chdir, contextmanager
-from itertools import groupby
+from itertools import groupby, pairwise
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -188,6 +188,8 @@ def title(wid, expected):
         )
         x("windowfocus", "--sync", wid)
     wait(expected, lambda: x("getwindowname", wid) == name)
+    if expected == "Sessions":
+        widen_sessions()
     return wid
 
 
@@ -329,6 +331,67 @@ def take_control():
 def review():
     image = screen()
     return all(image.getpixel((x, 24)) == classic.ACCENT for x in (710, 805))
+
+
+def dividers():
+    """The left edges of the upright lines between docks and panes."""
+    image = screen()
+    rows = [[image.getpixel((x, y)) for x in range(940)] for y in (56, 180, 300, 420)]
+    # A line is 6 pixels wide. It differs from both sides in every row, while a
+    # cursor or a glyph changes only one of them.
+    columns = list(zip(*rows, strict=True))
+    edges = [
+        x
+        for x, sides in enumerate(pairwise(columns), 1)
+        if all(a != b for a, b in zip(*sides, strict=True))
+    ]
+    return [x for x in edges if x + 6 in edges and len(set(columns[x : x + 6])) == 1]
+
+
+def move_divider(old, new):
+    """Drag a line between docks. The mouse is exact, so its place is, too."""
+    x("mousemove", old + 3, 300, "mousedown", 1, "sleep", 0.1)
+    x("mousemove", new, 300, "mouseup", 1, "mousemove", 1200, 980)
+
+
+def editor_at_right():
+    """Move a new Editor from the left dock, alone or beside Files, to the right.
+
+    Most tests click at the places of this older layout. The Editor has the
+    keyboard afterwards.
+    """
+
+    def header():
+        lines = dividers()
+        return next((a + 70 for a in (-6, *lines) if a + 466 in lines), None)
+
+    x(
+        "mousemove",
+        wait("Editor in the left dock", header),
+        68,
+        "click",
+        3,
+        "key",
+        "Home",
+        "Return",
+    )
+    wait("Editor at the right", lambda: 474 in dividers())
+    move_divider(474, 580)
+    wait("narrower Editor", lambda: 574 in dividers())
+
+
+def widen_sessions():
+    """Drag a new Sessions dock from 320 to 380 pixels.
+
+    The filters then need two rows, as the places in most tests expect.
+    """
+    deadline = monotonic() + 1
+    while not {320, 380} & set(lines := dividers()) and monotonic() < deadline:
+        sleep(0.06)
+    if 320 in lines and 380 not in lines:
+        move_divider(320, 380)
+        # A dock at the right can leave less room than that.
+        wait("wider Sessions", lambda: 320 not in dividers())
 
 
 def confirm_paste():

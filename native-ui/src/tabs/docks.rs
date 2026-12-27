@@ -54,10 +54,10 @@ impl Side {
     }
     pub(super) fn default_size(self, active: Option<&Item>) -> f32 {
         match (self, active) {
-            (Self::Left, Some(Item::Sessions(_))) => 380.,
+            (Self::Left, Some(Item::Sessions(_))) => 320.,
             (Self::Left | Self::Right, Some(Item::Builtin(Kind::Editor | Kind::Git, _))) => 460.,
             (Self::Right, _) => 360.,
-            (Self::Left, _) => 252.,
+            (Self::Left, _) => 220.,
             (Self::Bottom, _) => 260.,
         }
     }
@@ -122,14 +122,21 @@ impl Item {
     }
     fn edge(&self) -> Side {
         match self {
-            Self::Sessions(_) | Self::Builtin(Kind::Files, _) => Side::Left,
+            Self::Sessions(_) | Self::Builtin(Kind::Files | Kind::Editor, _) => Side::Left,
             Self::Builtin(Kind::Git, _) => Side::Bottom,
             _ => Side::Right,
         }
     }
+
+    fn is_editor(&self) -> bool {
+        matches!(self, Self::Builtin(Kind::Editor, _))
+    }
 }
 pub(super) struct Dock {
     pub size: f32,
+    /// The width without the Editor that opened beside the other tools. The
+    /// dock returns to it when the Editor leaves.
+    tools: Option<f32>,
     items: Vec<Item>,
     pub(super) group: Option<Group>,
 }
@@ -137,6 +144,7 @@ impl Dock {
     fn new(size: f32) -> Self {
         Self {
             size,
+            tools: None,
             items: vec![],
             group: None,
         }
@@ -161,6 +169,12 @@ impl Dock {
         })
     }
 
+    /// The visible views, the active one last. Select them again to keep them
+    /// in front of views that were added since.
+    fn shown(&self) -> Vec<Item> {
+        self.visible().chain(self.active()).cloned().collect()
+    }
+
     fn index(&self, item: &Item) -> u64 {
         self.items.iter().position(|v| v == item).unwrap() as u64
     }
@@ -179,6 +193,9 @@ impl Dock {
     // Dock keys index the local item list. Compact both together after a
     // close or when omitting plugins from the saved layout.
     fn retain(&mut self, keep: impl Fn(&Item) -> bool) {
+        let beside = self
+            .tools
+            .map(|tools| (tools, self.extent(Axis::Across, &keep)));
         let mut ids = HashMap::new();
         let mut old = 0;
         self.items.retain(|v| {
@@ -196,6 +213,36 @@ impl Dock {
         if let Some(g) = &mut self.group {
             g.remap(&ids);
         }
+        if let Some((tools, rest)) = beside {
+            if !self.items.iter().any(Item::is_editor) {
+                self.size = tools;
+                self.tools = None;
+            } else if self.items.iter().all(Item::is_editor) {
+                self.size = rest;
+            }
+        }
+    }
+
+    /// The length of the stacks that hold one of these views.
+    fn extent(&self, axis: Axis, of: impl Fn(&Item) -> bool) -> f32 {
+        let mut leaves = Vec::new();
+        if let Some(group) = &self.group {
+            let area = Rect {
+                w: self.size,
+                h: self.size,
+                ..Rect::default()
+            };
+            group.tree.arrange(area, &mut leaves, &mut Vec::new());
+        }
+        leaves
+            .into_iter()
+            .filter(|(key, _)| self.members(*key).into_iter().any(&of))
+            .map(|(_, r)| match axis {
+                Axis::Across => (r.x, r.x + r.w),
+                Axis::Down => (r.y, r.y + r.h),
+            })
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            .map_or(self.size, |(start, end)| end - start)
     }
 
     pub(super) fn remove(&mut self, item: &Item) {
@@ -228,6 +275,87 @@ impl Dock {
             g.selected = id;
         } else {
             self.group = Some(Group::new(id));
+        }
+    }
+
+    /// Add a new view. In the left dock, the Editor and the other tools stay
+    /// side by side, `Files | Editor`, and keep their widths.
+    fn add(&mut self, side: Side, item: Item) {
+        let usual = side.default_size(Some(&item));
+        let editor = item.is_editor();
+        let peer = |v: &&Item| v.is_editor() == editor;
+        let shown = self.active().filter(peer);
+        let shown = shown.or_else(|| self.visible().find(peer));
+        let peer = shown.or_else(|| self.items.iter().find(peer)).cloned();
+        if side != Side::Left || self.group.is_none() {
+            if side == Side::Left && editor {
+                self.tools = Some(self.size);
+                self.size = usual;
+            }
+            self.insert(item, None);
+        } else if let Some(peer) = peer {
+            self.select(peer);
+            self.insert(item, None);
+        } else {
+            let (tools, width) = if editor {
+                (self.size, usual)
+            } else {
+                let tools = self.tools.unwrap_or(side.default_size(None));
+                (tools, self.size)
+            };
+            self.tools = Some(tools);
+            self.size = tools + GAP + width;
+            let id = self.items.len() as u64;
+            self.items.push(item);
+            let group = self.group.as_mut().unwrap();
+            group.tree.split_root(id, Axis::Across, !editor);
+            group.tree.divide(tools / (tools + width));
+            group.selected = id;
+        }
+    }
+
+    /// The tool to the left of an Editor that has the other side of the dock.
+    fn beside_editor(&self, side: Side) -> Option<&Item> {
+        let Tile::Split { axis, panes, .. } = &self.group.as_ref()?.tree else {
+            return None;
+        };
+        if side.axis() != Axis::Across || *axis != Axis::Across {
+            return None;
+        }
+        let editors = |tile: &Tile| {
+            let mut all = true;
+            tile.for_each_pane(&mut |id| all &= self.items[id as usize].is_editor());
+            all
+        };
+        (!editors(&panes[0]) && editors(&panes[1])).then(|| &self.items[panes[0].first() as usize])
+    }
+
+    /// Make room for Sessions. An Editor beside it keeps its width.
+    fn widen(&mut self, side: Side, item: &Item) {
+        if !matches!(item, Item::Sessions(_)) {
+            return;
+        }
+        let width = side.default_size(Some(item));
+        if self.beside_editor(side).is_none() {
+            self.size = self.size.max(width);
+            return;
+        }
+        let editor = self.extent(Axis::Across, Item::is_editor);
+        let tools = (self.size - GAP - editor).max(width);
+        self.size = tools + GAP + editor;
+        self.tools = self.tools.map(|former| former.max(width));
+        let tree = &mut self.group.as_mut().unwrap().tree;
+        tree.divide(tools / (tools + editor));
+    }
+
+    /// The size with which a dock opens.
+    pub(super) fn usual_size(&self, side: Side) -> f32 {
+        match self.beside_editor(side) {
+            Some(tool) => {
+                let editor = Item::Builtin(Kind::Editor, 0);
+                side.default_size(Some(tool)) + GAP + side.default_size(Some(&editor))
+            }
+            None => side.default_size(self.active()),
         }
     }
 }
@@ -290,10 +418,9 @@ impl Docks {
     pub fn display(&mut self, item: Item) -> Side {
         let side = self.edge(&item).unwrap_or_else(|| {
             let side = item.edge();
-            if matches!(item, Item::Sessions(_)) {
-                let slot = &mut self.slots[side as usize];
-                slot.size = slot.size.max(side.default_size(Some(&item)));
-            }
+            let slot = &mut self.slots[side as usize];
+            slot.add(side, item.clone());
+            slot.widen(side, &item);
             side
         });
         self.slots[side as usize].select(item);
@@ -341,6 +468,8 @@ pub(super) struct Pane {
 #[serde(from = "StoredDock")]
 struct SavedDock {
     size: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<f32>,
     items: Vec<Item>,
     selected: Option<Item>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -350,6 +479,8 @@ struct SavedDock {
 #[derive(serde::Deserialize)]
 struct StoredDock {
     size: f32,
+    #[serde(default)]
+    tools: Option<f32>,
     items: Vec<StoredItem>,
     selected: Option<StoredItem>,
     tree: Option<Tile>,
@@ -373,6 +504,7 @@ impl From<StoredDock> for SavedDock {
         }
         Self {
             size: dock.size,
+            tools: dock.tools,
             items,
             selected: dock.selected.and_then(StoredItem::item),
             tree,
@@ -419,11 +551,13 @@ impl Snapshot {
     /// The sizes come from a file that anybody can edit.
     pub(super) fn check(&mut self) {
         for slot in &mut self.slots {
-            slot.size = if slot.size.is_finite() {
-                slot.size.clamp(100., 10_000.)
-            } else {
-                Side::Left.default_size(None)
-            };
+            for size in std::iter::once(&mut slot.size).chain(&mut slot.tools) {
+                *size = if size.is_finite() {
+                    size.clamp(100., 10_000.)
+                } else {
+                    Side::Left.default_size(None)
+                };
+            }
         }
     }
 }
@@ -434,12 +568,14 @@ impl Docks {
             slots: self.slots.each_ref().map(|dock| {
                 let mut local = Dock {
                     size: dock.size,
+                    tools: dock.tools,
                     items: dock.items.clone(),
                     group: dock.group.clone(),
                 };
                 local.retain(|v| !matches!(v, Item::Plugin(_)));
                 SavedDock {
                     size: local.size,
+                    tools: local.tools,
                     selected: local.active().cloned(),
                     items: local.items,
                     tree: local.group.map(|g| g.tree),
@@ -551,6 +687,7 @@ impl Tabs {
                 slot.activate(selected);
             }
             slot.size = saved.size;
+            slot.tools = saved.tools;
         }
     }
 
@@ -575,24 +712,21 @@ impl Tabs {
             return;
         }
         let left = Side::Left as usize;
-        let shown = if files.is_none() && sessions {
-            Some(self.session_item())
-        } else {
-            self.docks.slots[left].active().cloned()
-        };
+        let mut shown = self.docks.slots[left].shown();
+        if files.is_none() && sessions {
+            shown.push(self.session_item());
+        }
         // Git opened on its own belongs at the bottom. The sidebar shortcut
         // stacks it with Files and Sessions without moving any existing tools.
         if git {
             let git = Item::Builtin(Kind::Git, 0).fresh();
-            self.docks.slots[left].insert(git, None);
+            self.docks.slots[left].add(Side::Left, git);
         }
         if sessions {
             self.display_sessions();
         }
         let left = &mut self.docks.slots[left];
-        if let Some(shown) = shown.or_else(|| left.items.first().cloned()) {
-            left.select(shown);
-        }
+        shown.into_iter().for_each(|item| left.select(item));
         self.show_dock(Side::Left, w, cx);
     }
 
@@ -706,20 +840,26 @@ impl Tabs {
         let remove = keys.iter().copied().collect();
         let items: Vec<_> = keys.iter().filter_map(|k| self.tools.remove(k)).collect();
         self.remove_pages(&remove, w, cx);
-        for item in items {
-            self.move_view(item, side);
+        let mut items = items.into_iter();
+        if let Some(first) = items.next() {
+            self.move_view(first, side);
         }
-        self.docks.slots[side as usize].select(selected);
+        let slot = &mut self.docks.slots[side as usize];
+        for item in items {
+            slot.insert(item.clone(), None);
+            slot.widen(side, &item);
+        }
+        slot.select(selected);
         self.show_dock(side, w, cx);
     }
 
     pub(super) fn unpin(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         let slot = &mut self.docks.slots[side as usize];
         let Some(g) = slot.group.as_ref() else { return };
-        let size = slot.size;
         let members = g.tree.members(g.selected);
         let selected = members.iter().position(|&i| i == g.selected).unwrap();
         let items: Vec<_> = slot.members(g.selected).into_iter().cloned().collect();
+        let size = slot.extent(side.axis(), |item| items.contains(item));
         slot.retain(|item| !items.contains(item));
         self.dock_changed(side);
         let mut keys = Vec::new();
@@ -868,10 +1008,16 @@ impl Tabs {
             self.docks.slots[from as usize].remove(&item);
         }
         let slot = &mut self.docks.slots[to as usize];
-        if slot.items.is_empty() || matches!(item, Item::Sessions(_)) {
-            slot.size = slot.size.max(to.default_size(Some(&item)));
+        let usual = to.default_size(Some(&item));
+        if slot.items.is_empty() && !(to == Side::Left && item.is_editor()) {
+            slot.size = slot.size.max(usual);
         }
-        slot.select(item);
+        if slot.items.contains(&item) {
+            slot.select(item.clone());
+        } else {
+            slot.add(to, item.clone());
+        }
+        slot.widen(to, &item);
     }
     fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
         // Keep the dock tabs in place until the pending click is confirmed or canceled.
@@ -1297,5 +1443,116 @@ impl Tabs {
         })
         .detach();
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FILES: Item = Item::Builtin(Kind::Files, 1);
+    const EDITOR: Item = Item::Builtin(Kind::Editor, 2);
+
+    fn docks(items: &[Item]) -> Docks {
+        let mut docks = Docks::new(PathBuf::new());
+        for item in items {
+            docks.display(item.clone());
+        }
+        docks
+    }
+
+    /// The width of the left dock and the visible views in it.
+    fn left(docks: &Docks) -> (f32, Vec<(&'static str, f32)>) {
+        let dock = &docks.slots[0];
+        let views = dock.visible();
+        let views = views.map(|item| (item.kind(), dock.extent(Axis::Across, |v| v == item)));
+        (dock.size, views.collect())
+    }
+
+    #[test]
+    fn a_new_editor_opens_beside_files_which_keeps_its_width() {
+        let mut docks = docks(&[FILES, EDITOR]);
+        assert_eq!(
+            left(&docks),
+            (686., vec![("files", 220.), ("editor", 460.)])
+        );
+        assert_eq!(docks.slots[0].stacks(), [["files:1"], ["editor:2"]]);
+        // Another Editor joins the first one, also while Files is active.
+        docks.display(FILES);
+        docks.display(EDITOR.fresh());
+        assert_eq!(docks.slots[0].stacks()[1].len(), 2);
+        assert_eq!(docks.slots[0].size, 686.);
+        // Sessions joins Files and gets its room.
+        docks.display(Item::Sessions(3));
+        assert_eq!(docks.slots[0].stacks()[0], ["files:1", "sessions:3"]);
+        assert_eq!(left(&docks).0, 786.);
+        assert_eq!(docks.slots[0].usual_size(Side::Left), 786.);
+        docks.slots[0].retain(|item| !item.is_editor());
+        assert_eq!(left(&docks), (320., vec![("sessions", 320.)]));
+    }
+
+    #[test]
+    fn an_editor_stands_beside_other_tools_and_alone() {
+        let docks_of = |items: &[Item]| left(&docks(items));
+        let sessions = Item::Sessions(3);
+        assert_eq!(
+            docks_of(&[sessions, EDITOR]),
+            (786., vec![("sessions", 320.), ("editor", 460.)])
+        );
+        assert_eq!(docks_of(&[EDITOR]), (460., vec![("editor", 460.)]));
+        let mut docks = docks(&[EDITOR, FILES]);
+        assert_eq!(docks.slots[0].stacks(), [["files:1"], ["editor:2"]]);
+        assert_eq!(left(&docks).0, 686.);
+        docks.slots[0].remove(&FILES);
+        assert_eq!(left(&docks), (460., vec![("editor", 460.)]));
+        docks.slots[0].remove(&EDITOR);
+        assert_eq!(docks.slots[0].size, 220.);
+    }
+
+    #[test]
+    fn the_left_dock_gets_its_width_back_after_a_resize_and_a_restart() {
+        let mut docks = docks(&[FILES]);
+        docks.slots[0].size = 250.;
+        docks.display(EDITOR);
+        assert_eq!(
+            left(&docks),
+            (716., vec![("files", 250.), ("editor", 460.)])
+        );
+        let dock = &mut docks.slots[0];
+        dock.size = 900.;
+        dock.group.as_mut().unwrap().tree.divide(0.5);
+        let saved = serde_json::to_value(SavedDock {
+            size: dock.size,
+            tools: dock.tools,
+            items: dock.items.clone(),
+            selected: dock.active().cloned(),
+            tree: dock.group.clone().map(|group| group.tree),
+        });
+        let saved: SavedDock = serde_json::from_value(saved.unwrap()).unwrap();
+        dock.size = saved.size;
+        dock.tools = saved.tools;
+        dock.group.as_mut().unwrap().tree = saved.tree.unwrap();
+        dock.remove(&EDITOR);
+        assert_eq!(left(&docks), (250., vec![("files", 250.)]));
+    }
+
+    #[test]
+    fn a_saved_or_chosen_place_of_an_editor_stays() {
+        let old = serde_json::json!({"size":360.0,"items":[{"Tool":["Editor",2]}],
+            "selected":{"Tool":["Editor",2]},"tree":{"Pane":0}});
+        let saved: SavedDock = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(serde_json::to_value(saved).unwrap(), old);
+        let mut docks = docks(&[FILES]);
+        docks.slots[Side::Right as usize].select(EDITOR);
+        assert_eq!(docks.display(EDITOR), Side::Right);
+        assert_eq!(left(&docks), (220., vec![("files", 220.)]));
+        // A tab in the stack of Files stays there and leaves the width alone.
+        docks.slots[Side::Right as usize].remove(&EDITOR);
+        docks.slots[0].insert(EDITOR, None);
+        docks.display(FILES);
+        docks.display(EDITOR);
+        assert_eq!(docks.slots[0].stacks(), [["files:1", "editor:2"]]);
+        docks.slots[0].remove(&EDITOR);
+        assert_eq!(docks.slots[0].size, 220.);
     }
 }

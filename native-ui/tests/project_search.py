@@ -5,7 +5,16 @@ from pathlib import Path
 
 from builtin_views import ProjectDesktop, text_at
 from editor import check_draft, clipboard, keys
-from flow import click, paste, return_to_main, title, wait, x
+from flow import (
+    click,
+    dividers,
+    editor_at_right,
+    paste,
+    return_to_main,
+    title,
+    wait,
+    x,
+)
 
 
 def search(wid, folder, query, *toggles):
@@ -30,6 +39,8 @@ def jump(wid, file):
     # The file opens in the main window. Search stays until it is closed.
     keys("Return", "Escape")
     return_to_main(wid)
+    if 574 not in dividers():
+        editor_at_right()
     wait("search result in the Editor", lambda: text_at((630, 137, 780, 165)))
 
 

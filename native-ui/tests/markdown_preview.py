@@ -8,7 +8,7 @@ from pathlib import Path
 
 from builtin_views import ProjectDesktop, capture_view, file_row, open_row
 from editor import clipboard
-from flow import click, count, drag, wait, x
+from flow import click, count, drag, editor_at_right, wait, x
 from PIL import Image
 
 SAMPLE = Path(__file__).parent / "data/markdown"
@@ -165,6 +165,8 @@ class MarkdownPreview(ProjectDesktop):
         with self.project_window():
             for row, title in ((1, "Title"), (8, "Top")):
                 x("mousemove", 58, file_row(row), "click", "--repeat", 2, 1)
+                if row == 1:
+                    editor_at_right()
                 x("sleep", 0.8)
                 click(PREVIEW, 110)
                 x("sleep", 0.6)

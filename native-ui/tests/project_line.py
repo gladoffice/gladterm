@@ -71,6 +71,7 @@ def exercise(cli):
     cli.text("dock", "show", "files")
     cli.text("dock", "show", "git")
     cli.text("dock", "resize", "bottom", "--size", 310)
+    cli.text("dock", "resize", "left", "--size", 252)
     for folder in (lib, shop):
         cli.text("file", "folder", folder)
         shows("git", folder, "auto")

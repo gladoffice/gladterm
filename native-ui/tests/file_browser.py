@@ -10,12 +10,14 @@ from unittest.mock import patch
 
 import classic
 from builtin_views import (
+    FILES_WIDTH,
     ProjectDesktop,
     capture_view,
     check_hex,
     file_row,
     file_visible,
     hex_address,
+    open_row,
     src_folder,
     text_at,
 )
@@ -29,6 +31,8 @@ from flow import (
     click,
     confirm_paste,
     count,
+    editor_at_right,
+    move_divider,
     review,
     screen,
     terminal_active,
@@ -36,7 +40,7 @@ from flow import (
     x,
 )
 from hosts import local_service
-from launch_menu import hover_panes
+from launch_menu import stack_editor_on_files
 from primary import put
 
 from tests.test_daemon import visible
@@ -261,7 +265,7 @@ class FileBrowser(ProjectDesktop):
             )
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("editor code", lambda: text_at((630, 145, 741, 160)))
             click(380, 380)
             x("mousemove", 150, 143)
@@ -358,27 +362,29 @@ class FileBrowser(ProjectDesktop):
             keys("alt+c")
             wait("right-clicked folder name", lambda: clipboard() == "src")
             keys("Down", "Return")
-            wait("keyboard opened source", lambda: text_at((640, 143, 805, 159)))
+            wait("keyboard opened source", lambda: text_at((320, 143, 485, 159)))
             check_draft(self.source.read_text())
-            click(370, 340)
+            click(830, 340)  # The terminal is to the right of Editor.
 
     def test_a_click_previews_a_file_and_leaves_the_keyboard_in_files(self):
         original = self.source.read_text()
 
-        def opened():
-            return text_at((611, 137, 766, 165))
+        def opened(left=611):
+            # The terminal has text in the same place, but not in this color.
+            return count(classic.FUNCTION, (left, 137, left + 155, 165)) > 0
 
         def trash():
             return count(classic.ACCENT, (500, 430, 700, 600)) > 800
 
         with self.project_window():
             click(58, file_row(1))
-            wait("preview in a new Editor", opened)
+            wait("preview in a new Editor beside Files", lambda: opened(289))
             keys("alt+c")
             wait("name of the selected file", lambda: clipboard() == "main.rs")
             # Text selects names. It never reaches the document.
             keys("z", "alt+c")
             wait("typing selects in Files", lambda: clipboard() == "z.bin")
+            editor_at_right()
             click(58, file_row(1))
             keys("Delete")
             wait("Delete asks about the file", trash)
@@ -396,8 +402,7 @@ class FileBrowser(ProjectDesktop):
 
     def test_a_click_keeps_files_in_front_of_an_editor_in_the_same_stack(self):
         with self.project_window():
-            hover_panes()
-            click(300, 73)  # Editor
+            stack_editor_on_files()
             wait("Editor covers Files", lambda: not src_folder())
             click(28, 68)
             wait("Files in front", src_folder)
@@ -418,11 +423,11 @@ class FileBrowser(ProjectDesktop):
             top = min(y + 5, 866 - MARGIN - height)
             last = top + height - 26, top + height - 2
             x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
-            wait("last command visible", lambda: text_at((164, last[0], 490, last[1])))
+            # Its shortcut is right of the text in the status bar.
+            wait("last command visible", lambda: text_at((404, last[0], 489, last[1])))
             before = screen()
-            # Check both sides of the divider and the last shortcut in the popup.
+            # Check both sides of the divider in the popup.
             self.assertTrue(text_at((403, top + 7, 489, top + 27)))
-            self.assertTrue(text_at((404, last[0], 489, last[1])))
             self.assertNotEqual(before.getpixel((320, top + 132)), classic.TOOLBAR)
             box = (157, top, 497, top + height)
             x("mousemove", 299, top + 205, "click", 5, "mousemove", 540, y)
@@ -490,7 +495,7 @@ class FileBrowser(ProjectDesktop):
             size = (190, 837, 248, 862)
             wait("folder permissions", lambda: text_at(permission))
             self.assertFalse(text_at(size))
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("file size", lambda: text_at(size))
             self.assertTrue(text_at(permission))
             # The last row stays usable above the details strip after opening a file.
@@ -512,7 +517,7 @@ class FileBrowser(ProjectDesktop):
             return count(classic.SELECTED, bottom)
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("details below the list", lambda: text_at((5, 837, 116, 862)))
             x("mousemove", 100, 500, "click", "--repeat", 40, "5")
             wait("end of the list", lambda: not src_folder())
@@ -833,6 +838,7 @@ class FileBrowser(ProjectDesktop):
             choose(1, "relative")
             wait("relative file path", lambda: clipboard() == "src/main.rs")
             choose(2, "open")
+            editor_at_right()
             wait("open binary as bytes", hex_address)
             check_hex("00 FF 47 6C 61 64 21 21")
             choose(1, "open")
@@ -951,6 +957,7 @@ class FileBrowser(ProjectDesktop):
             wait("Files", lambda: file_visible(0))
             src = {"follow": "active", "folder": str(root / "src")}
             wait("shell in src", lambda: files_view(wid).items() >= src.items())
+            move_divider(220, FILES_WIDTH)
             choose_root("trash")
             x("sleep", 0.3)
             keys("Tab", "Return")

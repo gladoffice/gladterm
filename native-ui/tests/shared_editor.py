@@ -19,7 +19,7 @@ from file_edit import paste
 from file_previews import dominant
 from flow import child_window, click, count, drag, screen, wait, x
 from image_edit import BASE, PANE, PENCIL, RECTANGLE, RED, bounds
-from launch_menu import hover_panes
+from launch_menu import hover_panes, stack_editor_on_files
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 from sessions import close_window
@@ -29,8 +29,7 @@ class SharedEditor(ProjectDesktop):
     def open_left(self, path, ready=None):
         # The first document is in the right dock. Stack another Editor with
         # Files in the left dock so both document bodies remain visible.
-        hover_panes()
-        click(300, 73)
+        stack_editor_on_files()
         keys("ctrl+l")
         paste(str(path.resolve()))
         keys("Return")

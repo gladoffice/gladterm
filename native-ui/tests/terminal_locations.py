@@ -7,7 +7,7 @@ import classic
 from builtin_views import ProjectDesktop, text_at
 from crash import window
 from editor import keys
-from flow import CLI, click, count, screen, wait, x
+from flow import CLI, click, count, editor_at_right, screen, wait, x
 from hosts import local_service
 
 
@@ -40,6 +40,7 @@ class TerminalLocations(ProjectDesktop):
                 lambda: self.received.exists() and text_at((21, 64, 86, 82)),
             )
             follow(72)
+            editor_at_right()
             wait("source editor", lambda: count(classic.FUNCTION, (500, 139, 780, 165)))
             keys("x", "ctrl+s")
             wait("exact column", lambda: "    xlet x = 1;" in self.source.read_text())

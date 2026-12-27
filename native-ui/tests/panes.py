@@ -10,7 +10,7 @@ from pathlib import Path
 from time import sleep
 
 import classic
-from builtin_views import open_row, src_folder, text_at
+from builtin_views import open_files, open_row, src_folder, text_at
 from closing import review_ready
 from crash import serve, shell, window
 from editor import check_draft, check_kept_draft, keys
@@ -28,6 +28,7 @@ from flow import (
     screen,
     visible_windows,
     wait,
+    widen_sessions,
     x,
 )
 from launch_menu import hover_panes, hover_plus
@@ -236,8 +237,7 @@ class Panes(unittest.TestCase):
     def test_drag_dirty_editor_into_another_windows_dock(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("Files visible", src_folder)
+            open_files()
             open_row(58, 1)
             check_draft("# GladTerm\n")
             x("type", "draft")
@@ -502,8 +502,7 @@ class Panes(unittest.TestCase):
     def test_move_pinned_editor_to_window_keeps_dirty_buffer(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("Files visible", src_folder)
+            open_files()
             path = Path("README.md")
             open_row(58, 1)
             check_draft(path.read_text())
@@ -528,6 +527,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files active in first position", src_folder)
+            widen_sessions()
             drag(89, 68, 358, 360)
             title(wid, "Sessions")
             wait("side by side", lambda: src_folder() and self.size(1)[0] < 40)
@@ -634,8 +634,7 @@ class Panes(unittest.TestCase):
 
     def end_all_with_an_edit(self, wid, *answer):
         title(wid, "Session 1")
-        keys("ctrl+shift+b")
-        wait("Files in the left dock", src_folder)
+        open_files()
         path = Path("README.md")
         open_row(58, 1)
         check_draft(path.read_text())
@@ -672,8 +671,7 @@ class Panes(unittest.TestCase):
     def test_drag_editor_across_docks_and_into_a_split_keeps_draft(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("Files in the left dock", src_folder)
+            open_files()
             path = Path("README.md")
             open_row(58, 1)
             check_draft(path.read_text())
@@ -701,6 +699,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files active", src_folder)
+            widen_sessions()
             drag(25, 68, 510, 27)
             title(wid, "Files")
             wait("Files on a top-level tab", lambda: src_folder(386))
@@ -722,6 +721,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files in pinned stack", src_folder)
+            widen_sessions()
             click(340, 68)  # Unpin the tool stack.
             title(wid, "Files")
             wait("no redundant terminal strip", lambda: self.size(1)[1] == 38)
@@ -798,8 +798,7 @@ class Panes(unittest.TestCase):
     def test_focus_existing_tools_from_a_fixed_editor(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("files", src_folder)
+            open_files()
             open_row(58, 1)
             check_draft("# GladTerm\n")
             keys("ctrl+shift+o")
@@ -814,8 +813,7 @@ class Panes(unittest.TestCase):
         Path("second.txt").write_text("second file")
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("Files visible", src_folder)
+            open_files()
             open_row(58, 1)
             check_draft("# GladTerm\n")
             hover_panes()
@@ -837,8 +835,7 @@ class Panes(unittest.TestCase):
         Path("second.txt").write_text("second file")
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("Files visible", src_folder)
+            open_files()
             open_row(58, 1)
             check_draft("# GladTerm\n")
             hover_panes()
@@ -950,6 +947,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files in the dock", src_folder)
+            widen_sessions()
             # Each tab is a square of 34 pixels with its icon in the middle.
             for left in (4, 38, 72):
                 self.assertTrue(text_at((left + 7, 59, left + 27, 78)))

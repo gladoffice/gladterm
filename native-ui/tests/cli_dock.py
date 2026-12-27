@@ -26,6 +26,31 @@ def narrow_sessions(cli):
     cli.text("dock", "hide", "left")
 
 
+def editor_beside_files(cli):
+    """A new Editor stands beside Files, unless the command names a place."""
+    files = cli.json("dock", "show", "files")["name"]
+    cli.json("dock", "resize", "left", "--size", 240)
+
+    def left():
+        return cli.json("dock", "list")["docks"][0]
+
+    first = cli.json("dock", "new", "editor")
+    assert first["place"] == "left" and first["visible"], first
+    assert views(cli)[files]["visible"]
+    assert left()["stacks"] == [[files], [first["name"]]], left()
+    assert left()["size"] == left()["shown"] == 240 + 6 + 460, left()
+    second = cli.json("dock", "new", "editor", "--to", "left")
+    assert second["stack"] == [first["name"], second["name"]], second
+    cli.text("dock", "resize", files, "--percent", 50)
+    cli.text("dock", "hide", second["name"])
+    cli.text("dock", "hide", first["name"])
+    assert left()["size"] == 240 and left()["stacks"] == [[files]], left()
+    assert cli.json("dock", "new", "editor", "--to", "right")["place"] == "right"
+    cli.text("dock", "move", "editor", "left", "--beside", files)
+    assert left()["size"] == 240 and len(left()["stacks"]) == 1, left()
+    cli.text("dock", "hide", "left")
+
+
 def exercise(cli):
     """Test each command, a wrong target, an agent and the focus."""
     listing = cli.json("dock", "list")
@@ -74,7 +99,7 @@ def exercise(cli):
     assert cli.json("dock", "resize", "left", "--size", 300)["size"] == 300
     assert cli.json("dock", "resize", "left", "--by=-40")["size"] == 260
     assert cli.json("dock", "resize", "left", "--size", 1)["size"] == 170
-    assert cli.json("dock", "resize", "left", "--reset")["size"] == 252
+    assert cli.json("dock", "resize", "left", "--reset")["size"] == 220
     cli.fails(USAGE, "dock", "resize", "left")
     cli.fails(USAGE, "dock", "resize", "left", "--reset", "--size", 300)
     cli.fails(MISSING, "dock", "resize", "right", "--size", 300)
@@ -123,6 +148,7 @@ def exercise(cli):
     cli.fails(MISSING, "dock", "hide", "left")
 
     narrow_sessions(cli)
+    editor_beside_files(cli)
 
     # Another window. From now on each command needs its number.
     own = ("--window", cli.window)

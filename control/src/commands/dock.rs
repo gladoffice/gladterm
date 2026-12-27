@@ -192,6 +192,7 @@ commands! {
 
         /// Open another Files, Editor, Git or Sessions view.
         ///
+        /// In the left dock, an Editor opens to the right of the other tools.
         /// For example: dock new files --to tab --split right --beside 3
         New "new" Layout on Window focus -> ViewInfo, covers [] {
             /// The kind of view.
@@ -224,8 +225,10 @@ commands! {
 
         /// Move a view to a dock, a tab or another window.
         ///
-        /// Joins the active stack of a dock. PLACE tab makes a tab of its own, or
-        /// joins or splits a pane with --beside. PLACE window opens a new window.
+        /// Joins the active stack of a dock. In the left dock, an Editor stays to the
+        /// right of the other tools unless --beside names one of them. PLACE tab
+        /// makes a tab of its own, or joins or splits a pane with --beside. PLACE
+        /// window opens a new window.
         /// A window without any view or terminal left closes, as with the mouse.
         /// The view with the keyboard needs --focus if typed text would reach another pane.
         Move "move" Layout on Window focus -> ViewInfo, covers ["menu.tab.MoveDock"] {

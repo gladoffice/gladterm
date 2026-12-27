@@ -52,7 +52,7 @@ impl Side {
 }
 
 impl Dock {
-    fn stacks(&self) -> Vec<Vec<String>> {
+    pub(super) fn stacks(&self) -> Vec<Vec<String>> {
         let Some(group) = &self.group else {
             return vec![];
         };
@@ -497,7 +497,7 @@ impl Tabs {
 
     /// The size with which a dock opens.
     pub(in crate::tabs) fn usual_dock_size(&self, side: Side) -> f32 {
-        side.default_size(self.docks.slots[side as usize].active())
+        self.docks.slots[side as usize].usual_size(side)
     }
 
     pub(in crate::tabs) fn resize_stack(

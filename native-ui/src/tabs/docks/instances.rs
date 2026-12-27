@@ -108,12 +108,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Item {
         let item = Item::Builtin(kind, 0).fresh();
-        let slot = &mut self.docks.slots[item.edge() as usize];
-        let shown = slot.active().cloned();
-        slot.insert(item.clone(), None);
-        if let Some(shown) = shown {
-            slot.select(shown);
-        }
+        let side = item.edge();
+        let slot = &mut self.docks.slots[side as usize];
+        let shown = slot.shown();
+        slot.add(side, item.clone());
+        shown.into_iter().for_each(|item| slot.select(item));
         self.refresh_layout(w, cx);
         cx.notify();
         item

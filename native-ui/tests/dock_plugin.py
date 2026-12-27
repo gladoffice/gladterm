@@ -88,7 +88,7 @@ def exercise(api, wid):
     x(
         "mousemove", 875, 69, "click", 3, "key", "Home", "Return"
     )  # Move to the narrower left dock, keeping the Lua state.
-    press(COPY, 220)
+    press(COPY, 188)
     wait("stateful button action", lambda: clipboard() == "cargo check --workspace")
     # Drag the running view into a split. Switching parents must not reset Lua.
     drag(32, 69, 917, 460)

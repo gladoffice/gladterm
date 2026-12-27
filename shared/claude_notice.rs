@@ -71,6 +71,49 @@ pub fn typed(text: &str) -> Option<String> {
     Some(line.trim_end().to_owned())
 }
 
+/// Claude Code puts long pasted text between two tags with the same ID, on lines
+/// of their own. Return the message as it was typed. Text that only talks about
+/// such tags stays.
+pub fn pasted(text: &str) -> String {
+    const OPEN: &str = "<pasted_content id=\"";
+    let mut out = String::with_capacity(text.len());
+    let (mut rest, mut from) = (text, 0);
+    while let Some(at) = rest[from..].find(OPEN).map(|at| from + at) {
+        let (before, tail) = (&rest[..at], &rest[at + OPEN.len()..]);
+        let found = tail.split_once("\">\n").and_then(|(id, body)| {
+            let plain = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric());
+            let close = format!("\n</pasted_content id=\"{id}\">");
+            body.split_once(&close).filter(|_| plain)
+        });
+        // The empty lines around the tags are not from the user. A message can
+        // lose them at its start and at its end.
+        let before = before
+            .strip_suffix("\n\n")
+            .or(before.is_empty().then_some(before));
+        let parts = found.zip(before).and_then(|((body, after), before)| {
+            let after = match after {
+                "" | "\n" => "",
+                _ => after.strip_prefix("\n\n")?,
+            };
+            Some((before, body, after))
+        });
+        let Some((before, body, after)) = parts else {
+            from = at + OPEN.len();
+            continue;
+        };
+        out.push_str(before);
+        out.push_str(body);
+        (rest, from) = (after, 0);
+    }
+    out + rest
+}
+
+/// Whether Claude Code recorded exactly this message. It drops empty lines at
+/// the ends.
+pub fn same(recorded: &str, sent: &str) -> bool {
+    pasted(recorded).trim() == sent.trim()
+}
+
 pub fn shorten(text: &str) -> String {
     let cut = &text[..text.floor_char_boundary(BYTES)];
     let mut short = cut.lines().take(LINES).collect::<Vec<_>>().join("\n");

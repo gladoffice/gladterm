@@ -101,6 +101,8 @@ impl QueueBookmark {
         }
         file.seek(SeekFrom::Start(self.offset)).ok()?;
         let session = self.log.file_stem()?.to_str()?;
+        let same =
+            |row: &serde_json::Value, text| row.as_str().is_some_and(|row| notice::same(row, text));
         let mut enqueued = false;
         let mut reader = BufReader::new(file.take(len));
         let mut buf = String::new();
@@ -117,9 +119,9 @@ impl QueueBookmark {
                 return None;
             }
             match row["operation"].as_str()? {
-                "enqueue" if !enqueued && row["content"] == text => enqueued = true,
+                "enqueue" if !enqueued && same(&row["content"], text) => enqueued = true,
                 "enqueue" if enqueued => {}
-                "popAll" if enqueued && row["content"] == text => {
+                "popAll" if enqueued && same(&row["content"], text) => {
                     return Some(QueueResult::Withdrawn);
                 }
                 "popAll" if enqueued => {}
@@ -169,7 +171,7 @@ impl Queue {
         self.items
             .iter()
             .filter(|s| !s.trim().is_empty() && !notice::internal(s))
-            .cloned()
+            .map(|s| notice::pasted(s))
             .collect()
     }
 
@@ -196,8 +198,10 @@ impl Queue {
         let found = text.and_then(|text| self.items.iter().position(|item| item == text));
         match operation {
             "enqueue" => self.items.push(text.unwrap_or_default().to_owned()),
+            // Claude Code takes what somebody typed before its own reports.
             "dequeue" if !self.items.is_empty() => {
-                self.items.remove(0);
+                let typed = self.items.iter().position(|item| !notice::internal(item));
+                self.items.remove(typed.unwrap_or(0));
             }
             "remove" | "popAll" if found.is_some() => {
                 self.items.remove(found.unwrap());
@@ -702,7 +706,9 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
             text: calls::clip(&text, calls::LINE),
         }
     } else if role == "user" {
-        Event::Submitted { text: Some(text) }
+        Event::Submitted {
+            text: Some(notice::pasted(&text)),
+        }
     } else {
         Event::Message {
             id: offset.to_string(),
@@ -713,7 +719,11 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
 
 /// A message the user or Claude wrote.
 pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> {
-    visible_message(row).filter(|(role, text)| *role != "user" || !notice::automatic(row, text))
+    let (role, text) = visible_message(row)?;
+    if role != "user" {
+        return Some((role, text));
+    }
+    (!notice::automatic(row, &text)).then(|| (role, notice::pasted(&text)))
 }
 
 fn visible_message(row: &serde_json::Value) -> Option<(&str, String)> {
@@ -809,6 +819,73 @@ mod tests {
         assert_eq!(step("remove", Some("two")), ["two"]);
         assert_eq!(step("remove", Some("unknown")), ["two"]);
         assert!(step("popAll", Some("two")).is_empty());
+    }
+
+    #[test]
+    fn a_typed_message_leaves_the_queue_before_reports() {
+        let report = "<task-notification>x</task-notification>";
+        let mut queue = Queue::default();
+        for text in [report, "one", report, "two"] {
+            queue.apply("enqueue", Some(text));
+        }
+        queue.apply("dequeue", None);
+        assert_eq!(queue.visible(), ["two"]);
+        queue.apply("dequeue", None);
+        assert_eq!(queue.items, [report, report]);
+        queue.apply("dequeue", None);
+        assert_eq!(queue.items, [report]);
+    }
+
+    /// A row as Claude Code 2.1.358 records it. The ID is made up.
+    fn wrapped(text: &str) -> String {
+        format!("<pasted_content id=\"0a1b\">\n{text}\n</pasted_content id=\"0a1b\">")
+    }
+
+    #[test]
+    fn pasted_text_comes_without_its_tags() {
+        let long = "one\n\n  two <b>\nthree";
+        let tags = wrapped(long);
+        for (recorded, text) in [
+            (format!("\n\n{tags}\n"), long.to_owned()),
+            (tags.clone(), long.to_owned()),
+            (
+                format!("See\n\n{tags}\n\n and\n\n{tags}\n\nthis"),
+                format!("See{long} and{long}this"),
+            ),
+            // The user pasted a message that already had tags.
+            (
+                format!("\n\n{}\n", wrapped(&tags.replace("0a1b", "ffff"))),
+                tags.replace("0a1b", "ffff"),
+            ),
+        ] {
+            assert_eq!(notice::pasted(&recorded), text);
+            assert!(notice::same(&recorded, &format!("{text}\n")));
+        }
+        for other in [
+            "<pasted_content id=\"0a1b\">".to_owned(),
+            format!("Why does it write {tags}?"),
+            format!("Two IDs:\n\n{}", tags.replacen("0a1b", "0a1c", 1)),
+            tags.replace("</pasted_content id=\"0a1b\">", "</pasted_content>"),
+            "`<pasted_content id=\"x\">a</pasted_content id=\"x\">`".to_owned(),
+        ] {
+            assert_eq!(notice::pasted(&other), other);
+        }
+
+        let row = |text: &str| serde_json::json!({"type":"user","message":{"content":text}});
+        let recorded = row(&format!("\n\n{tags}\n"));
+        assert_eq!(claude_message(&recorded).unwrap().1, long);
+        assert!(matches!(message(&recorded, 1),
+            Some(Event::Submitted { text: Some(text) }) if text == long));
+        // Whoever pastes a report wrote that message.
+        let report = "<task-notification>\nx\n</task-notification>";
+        let pasted = row(&format!("\n\n{}\n", wrapped(report)));
+        assert_eq!(claude_message(&pasted).unwrap().1, report);
+
+        let mut queue = Queue::default();
+        queue.apply("enqueue", Some(&tags));
+        assert_eq!(queue.visible(), [long]);
+        queue.apply("remove", Some(&tags));
+        assert!(queue.items.is_empty());
     }
 
     #[test]

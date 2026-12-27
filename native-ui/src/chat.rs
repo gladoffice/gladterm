@@ -21,12 +21,13 @@ use std::{
 const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
-use crate::worker::{BUSY, Live, SessionKey, acp, profile::Detector};
+use crate::worker::{BUSY, Live, SessionKey, acp, notice, profile::Detector};
 
 pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
 
-const CONVERSATION_CHANGED: &str = "Conversation changed. Check the latest message before sending.";
+pub(crate) const CONVERSATION_CHANGED: &str =
+    "Conversation changed. Check the latest message before sending.";
 
 const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
 
@@ -1063,7 +1064,9 @@ impl Client {
         if let Some(chat) = &mut self.chat
             && chat.sending
             && chat.pending.is_none()
-            && let Some(sent) = chat.sent.pop_back_if(|s| queued.contains(&s.text))
+            && let Some(sent) = chat
+                .sent
+                .pop_back_if(|s| queued.iter().any(|q| notice::same(q, &s.text)))
         {
             chat.sending = false;
             self.conversation.clear_sent_draft(&sent.text, cx);
@@ -1080,7 +1083,7 @@ impl Client {
             && chat.sending
             && chat.pending.is_none()
             && let Some(sent) = chat.sent.back()
-            && items.contains(&sent.text)
+            && items.iter().any(|item| notice::same(item, &sent.text))
         {
             chat.sending = false;
             self.conversation.clear_sent_draft(&sent.text, cx);

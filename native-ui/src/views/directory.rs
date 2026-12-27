@@ -1,8 +1,10 @@
 //! An expanded folder keeps its rows during refresh. Collapsing it cancels
 //! its listing, and hiding Files releases the entire watch group.
 mod arrange;
+mod ignored;
 mod status;
 pub(super) use arrange::{Contents, Counts, fact_time};
+pub(super) use ignored::{Matches, Refresh, Rules, untracked};
 pub(super) use status::Status;
 
 use super::{
@@ -43,6 +45,7 @@ impl Views {
     /// Folders are still being read or ordered.
     pub(super) fn listing(&self) -> bool {
         self.sorting.is_some()
+            || self.ignoring.pending
             || self
                 .dirs
                 .values()
@@ -52,6 +55,7 @@ impl Views {
     pub(super) fn clear_dirs(&mut self) {
         self.monitor = None;
         self.file_status = Status::default();
+        self.ignoring = Refresh::default();
         self.dirs.clear();
         self.counts = Counts::default();
         self.sorting = None;
@@ -95,6 +99,7 @@ impl Views {
                 self.dirs
                     .keys()
                     .chain(self.file_status.snapshot.watch.iter())
+                    .chain(&self.ignoring.watch)
                     .cloned()
                     .collect(),
             )
@@ -248,6 +253,13 @@ impl Views {
         // a shell. Registering the .git watch alone needs no second Git run.
         if !changes.subscription || affected.iter().any(|d| self.dirs.contains_key(d)) {
             self.queue_status(cx);
+            self.queue_ignored(cx);
+        }
+        // The rules also count for the numbers of items in closed folders.
+        let mut files = changes.metadata.iter();
+        if !self.look.ignored && files.any(|path| path.ends_with(".gitignore")) {
+            self.counts.outdate_all();
+            cx.notify();
         }
         if !changes.subscription
             && let Some(admin) = self.file_status.snapshot.watch.as_ref()

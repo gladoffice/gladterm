@@ -1,6 +1,9 @@
 //! Metadata for columns, sorting and previews. A plain list never loads it.
 //! Everything here runs off the UI thread.
-use super::{Entry, data};
+use super::{
+    Entry, data,
+    directory::{Matches, Rules, untracked},
+};
 use crate::platform::{
     files::{self, Metadata, MetadataExt},
     process,
@@ -97,17 +100,64 @@ impl Stats {
     }
 }
 
+/// Count what these folders show. Git answers once for all of them.
+pub(super) fn count_all(
+    folders: Vec<PathBuf>,
+    hidden: bool,
+    ignored: bool,
+) -> Vec<(PathBuf, Option<u64>)> {
+    let folders = folders
+        .into_iter()
+        .take_while(|_| !process::load_canceled());
+    if ignored {
+        return folders
+            .map(|path| {
+                let items = count_items(&path, hidden);
+                (path, items)
+            })
+            .collect();
+    }
+    let mut rules = Rules::default();
+    let (counts, found): (Vec<_>, Vec<Option<Matches>>) = folders
+        .map(|path| {
+            let mut entries = Vec::new();
+            let items = count_each(&path, hidden, |entry, is_dir| {
+                entries.push((entry.path(), is_dir));
+            });
+            let listed = entries
+                .iter()
+                .map(|(path, is_dir)| (path.as_path(), *is_dir));
+            let found = rules.matches(&path, listed);
+            ((path, items), found)
+        })
+        .unzip();
+    let ignored = untracked(found);
+    let counts = counts.into_iter().zip(ignored);
+    counts
+        .map(|((path, items), ignored)| (path, items.map(|n| n - ignored.len() as u64)))
+        .collect()
+}
+
 /// How many entries a folder shows. None if it cannot be read.
 pub(super) fn count_items(folder: &Path, hidden: bool) -> Option<u64> {
+    count_each(folder, hidden, |_, _| ())
+}
+
+fn count_each(
+    folder: &Path,
+    hidden: bool,
+    mut each: impl FnMut(&fs::DirEntry, bool),
+) -> Option<u64> {
     let mut count = 0;
     for entry in fs::read_dir(folder).ok()? {
         if process::load_canceled() {
             return None;
         }
         let entry = entry.ok()?;
-        if data::listed(&entry).ok()?.is_some()
+        if let Some(kind) = data::listed(&entry).ok()?
             && (hidden || !super::order::is_hidden(&entry.file_name()))
         {
+            each(&entry, kind.is_dir());
             count += 1;
         }
     }

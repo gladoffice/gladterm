@@ -233,6 +233,10 @@ def exercise(cli):
     assert (view["hidden"], view["mode"], view["sort"]) == (True, "details", "size")
     assert ".hidden" in names(cli)
     cli.json("file", "set", "--hidden", "off", "--mode", "list", "--sort", "name")
+    assert view["ignored"]
+    assert not cli.json("file", "set", "--ignored", "off")["ignored"]
+    assert "no ignored files" in cli.text("file", "views")
+    cli.json("file", "set", "--ignored", "on")
     first = cli.json("file", "entries", "--limit", 2)
     assert len(first["entries"]) == 2 and first["next"] == 2
     cli.fails(USAGE, "file", "entries", "--limit", 0)

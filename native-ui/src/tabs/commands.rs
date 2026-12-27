@@ -264,10 +264,10 @@ impl Tabs {
         }
         match cmd {
             Sessions | Hosts | Plugins | Notifications | Search | FileSearch | HistorySearch
-            | Files | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git
-            | ChooseProject | Palette | Keys | Help | Settings | NewWindow | Minimize
-            | Maximize | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
-            | PickColor | CheckUpdates | TabMenu | PaneMenu | Buttons => {
+            | Files | FilesIcons | FilesList | FilesDetails | FilesHidden | FilesIgnored
+            | Editor | Git | ChooseProject | Palette | Keys | Help | Settings | NewWindow
+            | Minimize | Maximize | Fullscreen | Tools | ScreenshotArea | ScreenshotAll
+            | ScreenshotScroll | PickColor | CheckUpdates | TabMenu | PaneMenu | Buttons => {
                 return None;
             }
             // A terminal keeps these keys for its program.
@@ -488,14 +488,15 @@ impl Tabs {
                 self.perform_action(super::Action::ConnectionLog(self.terminal().0), w, cx)
             }
             Reconnect => self.reconnect(w, cx),
-            FilesIcons | FilesList | FilesDetails | FilesHidden => {
+            FilesIcons | FilesList | FilesDetails | FilesHidden | FilesIgnored => {
                 self.open_tool(self.builtin(Kind::Files), w, cx);
                 let files = self.ensure_views(Kind::Files, w, cx);
                 files.update(cx, |v, cx| match cmd {
                     FilesIcons => v.set_mode(LookMode::Icons, cx),
                     FilesList => v.set_mode(LookMode::List, cx),
                     FilesDetails => v.set_mode(LookMode::Details, cx),
-                    _ => v.toggle_hidden(cx),
+                    FilesHidden => v.toggle_hidden(cx),
+                    _ => v.toggle_ignored(cx),
                 });
             }
             Files | Editor | Git => {

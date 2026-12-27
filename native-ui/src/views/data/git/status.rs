@@ -1,8 +1,8 @@
 //! Git's NUL-delimited paths are relative to the worktree, even for nested roots.
-use super::{check_filters, git, run_bytes, run_output};
+use super::{check_filters, git, run_bytes, run_limited, run_output};
 use crate::platform::files;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::{OsStr, OsString},
     fs,
     path::{Path, PathBuf},
@@ -48,24 +48,107 @@ fn admin(top: &Path) -> Option<PathBuf> {
     Some(top.join(link.strip_prefix("gitdir:")?.trim()))
 }
 
+/// The folder that holds what linked worktrees share.
+fn common(admin: PathBuf) -> PathBuf {
+    let shared = fs::read_to_string(admin.join("commondir"));
+    let shared = shared.and_then(|path| files::canonicalize(&admin.join(path.trim())));
+    shared.unwrap_or(admin)
+}
+
+/// Files with ignore rules for the whole worktree, the strongest first.
+pub(in crate::views) fn excludes(top: &Path) -> Vec<PathBuf> {
+    let Some(common) = admin(top).map(common) else {
+        return Vec::new();
+    };
+    // Start Git only if the repository can name a file of its own.
+    let config = fs::read(common.join("config")).unwrap_or_default();
+    let config = String::from_utf8_lossy(&config).to_lowercase();
+    let own = ["excludesfile", "include", "worktreeconfig"]
+        .iter()
+        .any(|name| config.contains(name))
+        .then(|| {
+            let mut query = git(top);
+            query.args(["config", "-z", "--path", "--get", "core.excludesFile"]);
+            let (path, _) = run_bytes(&mut query, true).ok()?;
+            let path = path.strip_suffix(b"\0")?;
+            Some(top.join(files::os_str(path).ok()?))
+        })
+        .flatten();
+    let global = own.or_else(ignore::gitignore::gitconfig_excludes_path);
+    let private = common.join("info/exclude");
+    [private].into_iter().chain(global).collect()
+}
+
+/// Folders of the repository where its index and private rules change.
+pub(in crate::views) fn rule_folders(top: &Path) -> impl Iterator<Item = PathBuf> {
+    let admin = admin(top);
+    let rules = admin.clone().map(|admin| common(admin).join("info"));
+    admin.into_iter().chain(rules)
+}
+
+/// The tracked files at or below these paths, with all folders above them.
+/// Git reads only its index for this. Empty if it fails.
+pub(in crate::views) fn tracked(top: &Path, paths: &[&Path]) -> HashSet<PathBuf> {
+    // Enough for a million files. A longer answer helps nobody.
+    const LIMIT: usize = 64 * 1024 * 1024;
+    let mut found = HashSet::new();
+    // A command line has a limited length, on Windows 32,767 characters.
+    for paths in paths.chunks(100) {
+        let mut cmd = git(top);
+        cmd.args(["ls-files", "-z", "--"]);
+        for path in paths {
+            let path = path.strip_prefix(top).unwrap_or(path);
+            let whole = path.as_os_str().is_empty();
+            cmd.arg(if whole { Path::new(".") } else { path });
+        }
+        let Ok((list, false)) = run_limited(&mut cmd, false, LIMIT) else {
+            continue;
+        };
+        for name in list.split(|&b| b == 0).filter(|name| !name.is_empty()) {
+            let Some(file) = file(top, name) else {
+                continue;
+            };
+            for path in file.ancestors().take_while(|path| path.starts_with(top)) {
+                if !found.insert(path.to_owned()) {
+                    break;
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Whether a worktree starts at this folder. None without any `.git` in it.
+pub(in crate::views) fn starts(folder: &Path) -> Option<bool> {
+    let found = folder.join(".git").symlink_metadata().ok()?;
+    Some(found.is_dir() || found.is_file())
+}
+
+/// The worktree of a folder, without starting Git.
+pub(in crate::views) fn top(root: &Path) -> Option<&Path> {
+    let mut found = root.ancestors().filter_map(|dir| Some((dir, starts(dir)?)));
+    found.next().filter(|(_, valid)| *valid).map(|(dir, _)| dir)
+}
+
+pub(in crate::views) fn load_in(top: &Path, root: &Path) -> Option<Snapshot> {
+    query(top, root, OsStr::new("."))
+}
+
+#[cfg(test)]
 pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
-    query(root, OsStr::new("."))
+    load_in(top(root)?, root)
 }
 
 /// The changes of one file. Git looks at nothing else in its folder.
 pub(in crate::views) fn of(file: &Path) -> Option<Marks> {
     // `git` takes every path as it is written.
-    query(file.parent()?, file.file_name()?)?.paths.remove(file)
+    let folder = file.parent()?;
+    query(top(folder)?, folder, file.file_name()?)?
+        .paths
+        .remove(file)
 }
 
-fn query(root: &Path, scope: &OsStr) -> Option<Snapshot> {
-    // Don't spawn Git when browsing outside a working tree.
-    let (top, metadata) = root
-        .ancestors()
-        .find_map(|dir| dir.join(".git").symlink_metadata().ok().map(|m| (dir, m)))?;
-    if !(metadata.is_dir() || metadata.is_file()) {
-        return None;
-    }
+fn query(top: &Path, root: &Path, scope: &OsStr) -> Option<Snapshot> {
     check_filters(&mut git(root)).ok()?;
     let mut cmd = git(root);
     if let Some(setting) = global_excludes(root) {
@@ -130,6 +213,16 @@ fn the_status_names_the_branch_like_source_control() {
     assert!(head(b" M a.txt\0").is_none());
 }
 
+fn file(top: &Path, name: &[u8]) -> Option<PathBuf> {
+    let file = top.join(files::os_str(name).ok()?);
+    // Git writes slashes on Windows too.
+    Some(if cfg!(windows) {
+        file.components().collect()
+    } else {
+        file
+    })
+}
+
 fn parse(bytes: &[u8], top: &Path, root: &Path) -> Option<HashMap<PathBuf, Marks>> {
     let mut paths = HashMap::<PathBuf, Marks>::new();
     let mut entries = bytes.split(|&b| b == 0);
@@ -145,15 +238,7 @@ fn parse(bytes: &[u8], top: &Path, root: &Path) -> Option<HashMap<PathBuf, Marks
             // -z writes the new path first, followed by the old one.
             entries.next()?;
         }
-        let file = {
-            let file = top.join(files::os_str(name).ok()?);
-            // Git writes slashes on Windows too.
-            if cfg!(windows) {
-                file.components().collect()
-            } else {
-                file
-            }
-        };
+        let file = file(top, name)?;
         let conflict = xy.contains(&b'U') || matches!(&xy, b"DD" | b"AA");
         let deleted = !conflict && xy.contains(&b'D');
         let added = matches!(x, b'?' | b'A' | b'C');

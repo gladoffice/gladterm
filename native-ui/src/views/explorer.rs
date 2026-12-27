@@ -12,7 +12,7 @@ use super::{
 use crate::{
     context_menu::Actions,
     i18n::shortcut,
-    platform::shortcuts::{HIDDEN, VIEW, words},
+    platform::shortcuts::{HIDDEN, IGNORED, VIEW, words},
     theme::pane_text,
 };
 use gpui::{DragMoveEvent, ObjectFit, Point, ScrollStrategy, Window, img};
@@ -816,6 +816,10 @@ impl Views {
         actions
             .push(tr("Show hidden files"), HIDDEN, Some(Action::Hidden))
             .checked = self.look.hidden;
+        let ignored = (!self.file_status.outside).then_some(Action::Ignored);
+        actions
+            .push(tr("Show ignored files"), IGNORED, ignored)
+            .checked = self.look.ignored;
         self.show_menu(actions, cx);
     }
 
@@ -830,6 +834,15 @@ impl Views {
 
     pub(crate) fn toggle_hidden(&mut self, cx: &mut Context<Self>) {
         self.change_look(|look| look.hidden = !look.hidden, cx);
+    }
+
+    pub(crate) fn toggle_ignored(&mut self, cx: &mut Context<Self>) {
+        if self.file_status.outside {
+            self.notice =
+                Some(tr("This folder is not in a Git repository. Choose another folder.").into());
+            return cx.notify();
+        }
+        self.change_look(|look| look.ignored = !look.ignored, cx);
     }
 
     pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {

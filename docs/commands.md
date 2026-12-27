@@ -2440,7 +2440,7 @@ Options
   --focus                  Also select the result and give it the keyboard
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2460,6 +2460,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2522,7 +2523,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2542,6 +2543,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2565,7 +2567,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2585,6 +2587,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2596,7 +2599,7 @@ Permission: layout
 #### file set
 
 ```text
-Usage: gladterm file set [--mode MODE] [--sort COLUMN] [--order ORDER] [--folders-first ON] [--hidden ON] [--icon-size N] [--columns LIST] [--filter TEXT] [--editor N] [--view N] [OPTIONS]
+Usage: gladterm file set [--mode MODE] [--sort COLUMN] [--order ORDER] [--folders-first ON] [--hidden ON] [--ignored ON] [--icon-size N] [--columns LIST] [--filter TEXT] [--editor N] [--view N] [OPTIONS]
 Change how the Files view shows its folder.
 
 New Files views start with the last choice, as in the window.
@@ -2607,6 +2610,7 @@ Arguments
   --order ORDER            Direction. A new --sort column starts ascending. One of ascending, descending.
   --folders-first ON       List folders before files. One of on, off.
   --hidden ON              List hidden files. One of on, off.
+  --ignored ON             List files that Git ignores. One of on, off.
   --icon-size N            Icons: 48, 64, 96, 128, 192 or 256 pixels.
   --columns LIST           Columns of the detail view in order, such as size:90,modified, or default. name:200 sets the width of the names.
   --filter TEXT            List only names with this text. Empty text lists all.
@@ -2617,7 +2621,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2637,6 +2641,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2706,7 +2711,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2726,6 +2731,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2748,7 +2754,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2768,6 +2774,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2793,7 +2800,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2813,6 +2820,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |
@@ -2834,7 +2842,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, icon_size, columns, filter, selected, expanded, editor, notice
+JSON fields: view, tab, dock, visible, loading, folder, follow, session, mode, sort, order, folders_first, hidden, ignored, icon_size, columns, filter, selected, expanded, editor, notice
 
 Permission: layout
 ```
@@ -2854,6 +2862,7 @@ Permission: layout
 | `order` | ascending or descending |
 | `folders_first` | Whether folders come first |
 | `hidden` | Whether hidden files are listed |
+| `ignored` | Whether files that Git ignores are listed |
 | `icon_size` | Size of the icons in pixels |
 | `columns` | Columns of the detail view: column, width |
 | `filter` | Only names with this text are listed |

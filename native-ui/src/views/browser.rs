@@ -6,7 +6,7 @@ use super::multi::Batch;
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
 use crate::context_menu::{Actions, matches_shortcut};
-use crate::platform::shortcuts::{HIDDEN, VIEW};
+use crate::platform::shortcuts::{HIDDEN, IGNORED, VIEW};
 use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 
 #[derive(Clone)]
@@ -38,6 +38,7 @@ pub(super) enum Action {
     Descending(bool),
     FoldersFirst,
     Hidden,
+    Ignored,
     Column(Column),
     DefaultColumns,
     Filter,
@@ -347,6 +348,12 @@ impl Views {
             }
             return true;
         }
+        if matches_shortcut(e, IGNORED) {
+            if !e.is_held {
+                self.toggle_ignored(cx);
+            }
+            return true;
+        }
         if matches_shortcut(e, "Ctrl+F") {
             self.open_filter(w, cx);
             return true;
@@ -482,6 +489,7 @@ impl Views {
                 self.change_look(|look| look.folders_first = !look.folders_first, cx)
             }
             Action::Hidden => self.toggle_hidden(cx),
+            Action::Ignored => self.toggle_ignored(cx),
             Action::Column(column) => self.change_look(|look| look.toggle(column), cx),
             Action::DefaultColumns => self.change_look(|look| look.columns = Look::columns(), cx),
             Action::Filter => self.open_filter(w, cx),

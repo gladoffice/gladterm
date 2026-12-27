@@ -255,8 +255,9 @@ pub(crate) struct LookChange {
     mode: Option<Mode>,
     sort: Option<Column>,
     descending: Option<bool>,
-    folders_first: Option<bool>,
-    hidden: Option<bool>,
+    pub folders_first: Option<bool>,
+    pub hidden: Option<bool>,
+    pub ignored: Option<bool>,
     icon_size: Option<u16>,
     columns: Option<Widths>,
 }
@@ -266,8 +267,6 @@ impl LookChange {
         mode: Option<ViewMode>,
         sort: Option<&str>,
         order: Option<Order>,
-        folders_first: Option<bool>,
-        hidden: Option<bool>,
         icon_size: Option<u16>,
         columns: Option<&str>,
     ) -> Result<Self, Failure> {
@@ -284,8 +283,9 @@ impl LookChange {
             }),
             sort: sort.map(parse_column).transpose()?,
             descending: order.map(|order| order == Order::Descending),
-            folders_first,
-            hidden,
+            folders_first: None,
+            hidden: None,
+            ignored: None,
             icon_size,
             columns: columns.map(parse_columns).transpose()?,
         })
@@ -301,6 +301,7 @@ impl LookChange {
         look.descending = self.descending.unwrap_or(look.descending);
         look.folders_first = self.folders_first.unwrap_or(look.folders_first);
         look.hidden = self.hidden.unwrap_or(look.hidden);
+        look.ignored = self.ignored.unwrap_or(look.ignored);
         look.icon_size = self.icon_size.unwrap_or(look.icon_size);
         if let Some((name_width, columns)) = self.columns {
             look.columns = columns;
@@ -704,6 +705,7 @@ impl Views {
             .into(),
             folders_first: look.folders_first,
             hidden: look.hidden,
+            ignored: look.ignored,
             icon_size: look.icon_size,
             columns: std::iter::once((Column::Name, look.name_width))
                 .chain(look.columns.iter().copied())
@@ -939,15 +941,14 @@ mod tests {
             descending: true,
             ..Look::default()
         };
-        let change =
-            |sort, order| LookChange::new(None, Some(sort), order, None, None, None, None).unwrap();
+        let change = |sort, order| LookChange::new(None, Some(sort), order, None, None).unwrap();
         change("name", None).apply(&mut look);
         assert!(look.descending);
         change("size", None).apply(&mut look);
         assert!(!look.descending);
         change("type", Some(Order::Descending)).apply(&mut look);
         assert!(look.descending && look.sort == Column::Type);
-        assert!(LookChange::new(None, None, None, None, None, Some(50), None).is_err());
+        assert!(LookChange::new(None, None, None, Some(50), None).is_err());
     }
 
     #[test]

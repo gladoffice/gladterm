@@ -151,6 +151,8 @@ record! {
         pub folders_first: bool,
         /// Whether hidden files are listed
         pub hidden: bool,
+        /// Whether files that Git ignores are listed
+        pub ignored: bool,
         /// Size of the icons in pixels
         pub icon_size: u16,
         /// Columns of the detail view: column, width
@@ -185,7 +187,7 @@ pub(super) fn place(tab: Option<usize>, dock: Option<&str>, visible: bool) -> St
 impl FilesView {
     fn lines(&self) -> String {
         let mut text = format!(
-            "View {}, {}: {}\n  {} view, sorted by {}, {}{}{}",
+            "View {}, {}: {}\n  {} view, sorted by {}, {}{}{}{}",
             self.view,
             place(self.tab, self.dock.as_deref(), self.visible),
             self.folder.escape_debug(),
@@ -193,6 +195,7 @@ impl FilesView {
             self.sort,
             self.order,
             if self.hidden { "" } else { ", no hidden files" },
+            if self.ignored { "" } else { ", no ignored files" },
             if self.loading { ", loading" } else { "" },
         );
         let mut line = |name: &str, value: &str| {
@@ -658,9 +661,9 @@ commands! {
         /// New Files views start with the last choice, as in the window.
         Set "set" Layout on Window -> FilesView, covers [
             "menu.files.Mode", "menu.files.Sort", "menu.files.Descending",
-            "menu.files.FoldersFirst", "menu.files.Hidden", "menu.files.Column",
-            "menu.files.DefaultColumns", "menu.files.Filter", "menu.files.Editor",
-            "files.icons", "files.list", "files.details", "files.hidden"
+            "menu.files.FoldersFirst", "menu.files.Hidden", "menu.files.Ignored",
+            "menu.files.Column", "menu.files.DefaultColumns", "menu.files.Filter", "menu.files.Editor",
+            "files.icons", "files.list", "files.details", "files.hidden", "files.ignored"
         ] {
             /// View mode.
             mode: Option<ViewMode> = "--mode MODE",
@@ -672,6 +675,8 @@ commands! {
             folders_first: Option<OnOff> = "--folders-first ON",
             /// List hidden files.
             hidden: Option<OnOff> = "--hidden ON",
+            /// List files that Git ignores.
+            ignored: Option<OnOff> = "--ignored ON",
             /// Icons: 48, 64, 96, 128, 192 or 256 pixels.
             icon_size: Option<u16> = "--icon-size N",
             /// Columns of the detail view in order, such as size:90,modified, or default. name:200 sets the width of the names.

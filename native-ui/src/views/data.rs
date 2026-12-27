@@ -958,4 +958,4 @@ fn hex_dump(bytes: &[u8]) -> Document {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

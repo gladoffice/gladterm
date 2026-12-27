@@ -253,7 +253,9 @@ Click the view button above the address, or press **Alt+V** in the file tree to 
 - **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.
 - **Icon view** shows one folder at a time with large icons. Pictures, PDFs, videos and fonts show a small preview, some of them with the [tools for other formats](#preview-other-formats). Click to select, double-click to open. The arrow keys move in all four directions. Hold **Ctrl** and turn the wheel to change the size of the icons.
 
-The size of a folder is its number of direct entries, for example **12 items**. Numbers in names sort by value, so `file2` comes before `file10`. **Sort by** orders all three views and keeps **Folders first** unless you turn it off. **Ctrl+H** hides or shows names that start with a dot. Each pane keeps its own view. New panes start with the last choice.
+The size of a folder is its number of direct entries, for example **12 items**. Numbers in names sort by value, so `file2` comes before `file10`. **Sort by** orders all three views and keeps **Folders first** unless you turn it off. **Ctrl+H** hides or shows names that start with a dot, and **Alt+I** files that Git ignores. Each pane keeps its own view. New panes start with the last choice.
+
+With **Show ignored files** off, Files leaves out what the rules of Git exclude, such as `target/` or `node_modules/`. The `.gitignore` files, `.git/info/exclude` and your global ignore file count. A tracked file stays visible even if a rule matches it. The list follows changes of the rules in the project. After a change of your global file, refresh the tree. If you open an ignored folder as the root, its files appear. A folder with its own `.gitignore` for everything, as some tools create for caches, stays visible because no rule excludes the folder itself. Outside a repository, the entry in the menu is off and **Alt+I** says why.
 
 #### Find, duplicate and inspect entries
 
@@ -345,6 +347,7 @@ Use **Up** and **Down** to select an entry without opening it. **Right** opens a
 | Show the containing folder | **Alt+R** |
 | Go back, forward or to the parent folder | **Alt+Left**, **Alt+Right** or **Alt+Up** |
 | Show or hide hidden files | **Ctrl+H** |
+| Show or hide files that Git ignores | **Alt+I** |
 | Filter names | **Ctrl+F** |
 | Choose the view or sort | **Alt+V** |
 | Open the menu of the selected entry, or of the root folder if nothing is selected | **Menu** or **Shift+F10** |
@@ -470,7 +473,7 @@ The encoding menu offers UTF-8, UTF-16LE and UTF-16BE with or without a byte ord
 Point at the menu button at the right end of the address bar, click it or press **Alt+M** in Editor. Choose a command with the arrow keys and **Enter**, or press **Esc** to close the menu. The commands work for every file in Editor, including images, PDFs and files without a preview.
 
 - **Open with default app** opens the file outside of GladTerm. The other app reads the file on disk, so save your edits first.
-- **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it stops following a terminal and shows the root of the file’s Git repository, or the parent folder outside a repository. Hidden and ignored files appear like any other. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
+- **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it stops following a terminal and shows the root of the file’s Git repository, or the parent folder outside a repository. Hidden and ignored files appear like any other, unless you turned them off in the view menu. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
 - **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
 - **Properties** shows the same dialog as [in Files](#find-duplicate-and-inspect-entries). It describes the file on disk, so save your edits first.
 

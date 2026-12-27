@@ -118,6 +118,14 @@ fn run_output(cmd: &mut Command, diff_exit: bool) -> Result<(String, bool), Stri
 }
 
 fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), String> {
+    run_limited(cmd, diff_exit, BYTES)
+}
+
+fn run_limited(
+    cmd: &mut Command,
+    diff_exit: bool,
+    limit: usize,
+) -> Result<(Vec<u8>, bool), String> {
     let mut child = cmd.spawn().map_err(|e| {
         // A missing folder fails like a missing program.
         if let Some(folder) = cmd.get_current_dir().filter(|dir| !dir.is_dir()) {
@@ -129,8 +137,8 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
         )
     })?;
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let result = process::output(&mut child, &mut out, &mut err, BYTES);
-    let truncated = out.len() > BYTES;
+    let result = process::output(&mut child, &mut out, &mut err, limit);
+    let truncated = out.len() > limit;
     if !truncated {
         match result {
             Ok(status)
@@ -149,7 +157,7 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
             Err(e) => return Err(msg("Cannot read Git output. {}", &[&e])),
         }
     }
-    out.truncate(BYTES);
+    out.truncate(limit);
     Ok((out, truncated))
 }
 

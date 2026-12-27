@@ -14,6 +14,8 @@ use std::{
 #[derive(Default)]
 pub(in crate::views) struct Status {
     pub(in crate::views) snapshot: status::Snapshot,
+    /// The folder is known to be outside a repository.
+    pub(in crate::views) outside: bool,
     task: Option<Task<()>>,
     // Files changed since the running query started.
     dirty: bool,
@@ -91,15 +93,20 @@ impl Views {
                 }
                 let started = Instant::now();
                 let (root, flag) = (root.clone(), cancel.flag());
-                let snapshot = cx
+                let (outside, snapshot) = cx
                     .background_spawn(async move {
-                        process::cancelable(flag, || status::load(&root).unwrap_or_default())
+                        process::cancelable(flag, || {
+                            let top = status::top(&root);
+                            let found = top.and_then(|top| status::load_in(top, &root));
+                            (top.is_none(), found.unwrap_or_default())
+                        })
                     })
                     .await;
                 // Keep a slow repository from using a core while files change.
                 pause = (started.elapsed() * 4)
                     .clamp(Duration::from_millis(250), Duration::from_secs(5));
                 let again = this.update(cx, |v, cx| {
+                    v.file_status.outside = outside;
                     v.show_status(snapshot, cx);
                     if !v.file_status.dirty {
                         v.file_status.task = None;

@@ -596,6 +596,96 @@ class FileBrowser(ProjectDesktop):
             wait("clean tree after commit", lambda: not text_at((180, 170, 250, 231)))
             click(370, 340)
 
+    def test_ignored_files_hide_and_follow_the_rules_of_git(self):
+        def git(*args):
+            who = ("-c", "user.name=Demo", "-c", "user.email=demo@example.org")
+            sp.run(["git", *who, *args], check=True, timeout=5)
+
+        git("init", "-qb", "main")
+        for path in ("target/debug/out", "kept.log", "new.log", "readme.txt"):
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text("text")
+        rules = Path(".gitignore")
+        rules.write_text("target/\n*.log\n")
+        git("add", "-f", "kept.log")
+        git("commit", "-qm", "original")
+        source = ["src", "main.rs", "z.bin"]
+        every = [*source, "target", ".gitignore", "kept.log", "new.log", "readme.txt"]
+        some = [*source, ".gitignore", "kept.log", "readme.txt"]
+        shell = [CLI[0], "open", "--", "/bin/bash", "--noprofile", "--norc", "-i"]
+        with local_service(), window(cli=shell) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files", lambda: file_visible(0))
+            cli = Cli(None, wid)
+            cli.json("file", "expand", Path("src").resolve())
+
+            def listed(names):
+                def same():
+                    entries = cli.json("file", "entries")["entries"]
+                    return [Path(entry["path"]).name for entry in entries] == names
+
+                wait(f"{len(names)} entries", same)
+
+            def selected():
+                return [Path(path).name for path in files_view(wid)["selected"]]
+
+            listed(every)
+            keys("End", "alt+i")
+            listed(some)
+            self.assertEqual(selected(), ["readme.txt"])
+            self.assertFalse(files_view(wid)["ignored"])
+            keys("alt+v")
+            x("sleep", 0.3)
+            capture_view("files-ignored")
+            keys("Escape")
+            # Every change of the rules or the index counts at once.
+            with rules.open("a") as file:
+                file.write("readme.txt\n")
+            listed([name for name in some if name != "readme.txt"])
+            # A hidden entry keeps the selection, as with hidden files.
+            rules.write_text("target/\n")
+            listed([name for name in every if name != "target"])
+            self.assertEqual(selected(), ["readme.txt"])
+            Path(".git/info/exclude").write_text("*.log\n")
+            listed(some)
+            git("add", "-f", "new.log")
+            listed([name for name in every if name != "target"])
+            Path("late.log").write_text("text")
+            Path("shown.txt").write_text("text")
+            listed(
+                [*source, ".gitignore", "kept.log", "new.log", "readme.txt"]
+                + ["shown.txt"]
+            )
+            keys("Home")
+            cli.json("file", "folder", Path("target").resolve())
+            listed(["debug"])
+            cli.json("file", "folder", Path("src").resolve())
+            listed(["main.rs", "z.bin"])
+            # The rules of the folders above count here too.
+            rules.write_text("target/\nz.bin\n")
+            listed(["main.rs"])
+            cli.json("file", "folder", Path.cwd())
+            listed(
+                ["src", ".gitignore", "kept.log", "new.log", "readme.txt"]
+                + ["shown.txt"]
+            )
+            keys("alt+i")
+            listed(
+                ["src", "target", ".gitignore", "kept.log", "late.log", "new.log"]
+                + ["readme.txt", "shown.txt"]
+            )
+            # Outside a repository the switch explains itself and stays.
+            cli.json("file", "folder", Path.cwd().parent)
+            sleep(1)
+            keys("alt+i")
+            wait("reason", lambda: "Git" in (files_view(wid)["notice"] or ""))
+            self.assertTrue(files_view(wid)["ignored"])
+            keys("alt+v")
+            sleep(0.3)
+            capture_view("files-ignored-off")
+            keys("Escape")
+
     def test_external_changes_preserve_selection_and_expansion(self):
         with self.project_window():
             keys("Down")

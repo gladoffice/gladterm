@@ -73,6 +73,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `files.list` |  | **Files as a list** Show the folders as a tree in Files. |
 | `files.details` |  | **Files as a table** Show columns for sizes, dates and more in Files. |
 | `files.hidden` |  | **Toggle hidden files** Show or hide files whose names start with a dot. |
+| `files.ignored` |  | **Toggle ignored files** Show or hide files that Git ignores. |
 | `view.editor` | ctrl-shift-k | **Editor** Edit text or binary files. |
 | `view.git` | ctrl-shift-g | **Git** Browse commits and review changes. |
 | `project.choose` |  | **Choose project…** Choose a recent folder or the folder of a session for Files and Git. |

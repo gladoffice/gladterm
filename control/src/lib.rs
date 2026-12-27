@@ -140,6 +140,7 @@ catalog! {
         FilesList "files.list" "Files as a list" "Show the folders as a tree in Files." [];
         FilesDetails "files.details" "Files as a table" "Show columns for sizes, dates and more in Files." [];
         FilesHidden "files.hidden" "Toggle hidden files" "Show or hide files whose names start with a dot." [];
+        FilesIgnored "files.ignored" "Toggle ignored files" "Show or hide files that Git ignores." [];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
         ChooseProject "project.choose" "Choose project…" "Choose a recent folder or the folder of a session for Files and Git." [];

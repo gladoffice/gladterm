@@ -244,6 +244,7 @@ pub(crate) struct Views {
     dirs: HashMap<PathBuf, directory::Listing>,
     monitor: Option<directory::Monitor>,
     file_status: directory::Status,
+    ignoring: directory::Refresh,
     selected_info: Option<directory::Selected>,
     tree: Vec<(usize, Arc<Entry>)>,
     tree_scroll: UniformListScrollHandle,
@@ -311,6 +312,7 @@ impl Views {
             dirs: HashMap::new(),
             monitor: None,
             file_status: Default::default(),
+            ignoring: Default::default(),
             selected_info: None,
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
@@ -363,6 +365,7 @@ impl Views {
                 Kind::Files => {
                     self.monitor = None;
                     self.file_status = Default::default();
+                    self.ignoring = Default::default();
                     // Showing the pane again lists and orders its folders.
                     self.sorting = None;
                     thumbnails::Thumbnails::close(cx);

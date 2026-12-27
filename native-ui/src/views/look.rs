@@ -136,6 +136,7 @@ pub(super) struct Order {
     pub descending: bool,
     pub folders_first: bool,
     pub hidden: bool,
+    pub ignored: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +147,8 @@ pub(crate) struct Look {
     pub descending: bool,
     pub folders_first: bool,
     pub hidden: bool,
+    /// Also entries that Git ignores.
+    pub ignored: bool,
     #[serde(deserialize_with = "icon_size")]
     pub icon_size: u16,
     pub name_width: u16,
@@ -167,6 +170,7 @@ impl Default for Look {
             descending: false,
             folders_first: true,
             hidden: true,
+            ignored: true,
             icon_size: 64,
             name_width: Column::Name.width(),
             columns: Self::columns(),
@@ -199,6 +203,7 @@ impl Look {
             descending: self.descending,
             folders_first: self.folders_first,
             hidden: self.hidden,
+            ignored: self.ignored,
         }
     }
 

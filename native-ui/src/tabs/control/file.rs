@@ -522,21 +522,19 @@ impl Tabs {
                 order: direction,
                 folders_first,
                 hidden,
+                ignored,
                 icon_size,
                 columns,
                 filter,
                 editor,
                 view,
             } => {
-                let look = LookChange::new(
-                    mode,
-                    sort.as_deref(),
-                    direction,
-                    folders_first.map(|value| value.on()),
-                    hidden.map(|value| value.on()),
-                    icon_size,
-                    columns.as_deref(),
-                )?;
+                let columns = columns.as_deref();
+                let mut look =
+                    LookChange::new(mode, sort.as_deref(), direction, icon_size, columns)?;
+                look.folders_first = folders_first.map(|value| value.on());
+                look.hidden = hidden.map(|value| value.on());
+                look.ignored = ignored.map(|value| value.on());
                 let editor = match editor.as_deref() {
                     None => None,
                     Some("recent") => Some(None),

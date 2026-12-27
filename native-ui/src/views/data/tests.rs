@@ -66,7 +66,7 @@ fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     );
 }
 
-fn run_git(root: &Path, args: &[&str]) {
+pub(in crate::views) fn run_git(root: &Path, args: &[&str]) {
     run_git_at(root, "@1700000000 +0000", args);
 }
 

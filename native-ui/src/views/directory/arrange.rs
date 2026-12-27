@@ -9,9 +9,10 @@ use super::super::{
     look::{Column, Look, Mode, Order, Source},
     msg,
     order::{self, Value},
-    stats::{Count, Stat, Stats, count_items},
+    stats::{Count, Stat, Stats, count_all},
     thumbnails::Thumbnails,
 };
+use super::ignored::{Ignored, Rules};
 use crate::{platform::process, theme::Preferences};
 use gpui::{Context, Task, prelude::*};
 use std::{
@@ -32,10 +33,12 @@ type FactValues = HashMap<PathBuf, (SystemTime, Option<Value>)>;
 pub(in crate::views) struct Contents {
     pub entries: Arc<Vec<Arc<Entry>>>,
     stats: Option<Arc<Stats>>,
+    /// Empty unless the pane hides these entries.
+    pub(super) ignored: Ignored,
     /// Positions of the visible entries in display order.
     rows: Vec<u32>,
     /// None if the order is missing or outdated.
-    arranged: Option<Order>,
+    pub(super) arranged: Option<Order>,
     /// One changed file must not read all others again.
     facts: Option<(Column, Arc<FactValues>)>,
 }
@@ -64,29 +67,38 @@ impl Contents {
         mut partial: impl FnMut(Self),
     ) -> Result<(Self, Items), String> {
         let order = first_order(look);
-        let bare = |entries: Vec<Arc<Entry>>| {
+        let mut rules = (!look.ignored).then(Rules::default);
+        let bare = |entries: Vec<Arc<Entry>>, ignored: Ignored| {
             let mut contents = Self {
                 entries: Arc::new(entries),
+                ignored,
                 ..Self::default()
             };
             contents.arrange(order, &Inputs::none());
             contents
         };
-        let entries = data::list_directory(path, |entries| partial(bare(entries.to_vec())))?;
+        let entries = data::list_directory(path, |entries| {
+            let rules = rules.as_mut();
+            let ignored = rules.map(|rules| rules.guess(path, entries));
+            partial(bare(entries.to_vec(), ignored.unwrap_or_default()));
+        })?;
+        let ignored = rules.map(|mut rules| rules.find(path, &entries));
+        let ignored = ignored.unwrap_or_default();
         if !look.needs_stats() {
-            return Ok((bare(entries), Vec::new()));
+            return Ok((bare(entries, ignored), Vec::new()));
         }
         let started = Instant::now();
         let mut waiting = true;
         let stats = Stats::read(&entries, || {
             if waiting && started.elapsed() > Duration::from_millis(150) {
                 waiting = false;
-                partial(bare(entries.clone()));
+                partial(bare(entries.clone(), ignored.clone()));
             }
         });
         let mut contents = Self {
             entries: Arc::new(entries),
             stats: stats.map(Arc::new),
+            ignored,
             ..Self::default()
         };
         let counts = contents.count(order, &HashMap::new());
@@ -106,12 +118,17 @@ impl Contents {
         if order.key != Column::Size {
             return Vec::new();
         }
-        self.entries
-            .iter()
-            .take_while(|entry| entry.is_dir && !process::load_canceled())
-            .filter(|entry| !fresh.contains_key(&entry.path))
-            .map(|entry| (entry.path.clone(), count_items(&entry.path, order.hidden)))
-            .collect()
+        let folders = (0..)
+            .zip(self.entries.iter())
+            .take_while(|(_, entry)| entry.is_dir)
+            .filter(|(i, entry)| self.lists(*i, order) && !fresh.contains_key(&entry.path))
+            .map(|(_, entry)| entry.path.clone())
+            .collect();
+        count_all(folders, order.hidden, order.ignored)
+    }
+
+    fn lists(&self, i: u32, order: Order) -> bool {
+        order.ignored || self.ignored.binary_search(&i).is_err()
     }
 
     fn arrange(&mut self, order: Order, inputs: &Inputs) {
@@ -129,6 +146,9 @@ impl Contents {
             }
             .value(order.key)
         });
+        let mut rows = std::mem::take(&mut self.rows);
+        rows.retain(|&i| self.lists(i, order));
+        self.rows = rows;
         self.arranged = Some(order);
     }
 
@@ -210,6 +230,12 @@ impl Counts {
         }
     }
 
+    pub fn outdate_all(&mut self) {
+        for count in self.known.values_mut() {
+            count.fresh = false;
+        }
+    }
+
     pub fn extend(&mut self, counts: Items) {
         self.known.extend(
             counts
@@ -272,10 +298,11 @@ impl Views {
 
     fn apply_look(&mut self, old: &Look, cx: &mut Context<Self>) {
         cx.notify();
-        if old.hidden != self.look.hidden {
-            for count in self.counts.known.values_mut() {
-                count.fresh = false;
-            }
+        if (old.hidden, old.ignored) != (self.look.hidden, self.look.ignored) {
+            self.counts.outdate_all();
+        }
+        if old.ignored != self.look.ignored {
+            self.ignored_switched(cx);
         }
         if self.look.needs_stats() {
             let bare: Vec<_> = self
@@ -507,26 +534,18 @@ impl Views {
         if wanted.is_empty() || self.counts.task.is_some() {
             return;
         }
-        let hidden = self.look.hidden;
+        let (hidden, ignored) = (self.look.hidden, self.look.ignored);
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
-            process::cancelable(flag, || {
-                wanted
-                    .into_iter()
-                    .map(|path| {
-                        let items = count_items(&path, hidden);
-                        (path, items)
-                    })
-                    .collect::<Vec<_>>()
-            })
+            process::cancelable(flag, || count_all(wanted, hidden, ignored))
         });
         self.counts.task = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
             let counts = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.counts.task = None;
-                if v.look.hidden == hidden {
+                if (v.look.hidden, v.look.ignored) == (hidden, ignored) {
                     v.counts.extend(counts);
                 }
                 cx.notify();

@@ -94,6 +94,11 @@ impl Client {
             )
         );
         let editor = self.conversation.editor.clone();
+        // Enter must send the draft that the user has seen.
+        ensure!(
+            !replaced || !editor.read(cx).focus.is_focused(w),
+            Failure::denied(WRITING)
+        );
         ensure!(
             !replaced || editor.read(cx).can_undo_replacement(&text),
             Failure::denied("Undo cannot restore this draft. Copy and clear it in Chat first.")

@@ -319,6 +319,9 @@ def views(cli, project):
         assert cli.active() == agent.pane
         x("key", "ctrl+r", "ctrl+s")
         check_kept_draft("two\nlines")
+        # The user is about to press Enter.
+        cli.fails(DENIED, *agent.on("draft", "other", "--replace"))
+        check_kept_draft("two\nlines")
         assert agent.received() == b""
         x("key", "Right", "Return")
         wait("sent draft", lambda a=agent: a.received() == paste("two\nlines"))

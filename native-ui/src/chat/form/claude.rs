@@ -90,6 +90,23 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
             form.request = Some(request);
         }
     }
+    // An edit can hide its middle in a gap and then match nothing here. If it
+    // changes another file of the same name, the dialog could be about that one.
+    let file = |call: &Call| (call.folder.clone(), call.input["file_path"].clone());
+    let chosen = file(first_call?);
+    let named = |call: &&Call| {
+        let path = call.input["file_path"].as_str();
+        path.is_some_and(|path| dialog.names(path, &call.folder).is_some())
+    };
+    if dialog.tool() == "Edit file"
+        && calls
+            .iter()
+            .filter(|call| call.name == "Edit")
+            .filter(named)
+            .any(|call| file(call) != chosen)
+    {
+        return None;
+    }
     // A server chooses the title and the description of its tools.
     let request = form.request.as_ref()?;
     let labels = form.options.iter().map(|option| &option.label);
@@ -1273,6 +1290,31 @@ pub(crate) mod tests {
         let form = wide(&screen, std::slice::from_ref(&one)).unwrap();
         assert_eq!(form.place, Some((1, 2)));
         assert!(wide(&screen, &[one, other]).is_none());
+    }
+
+    #[test]
+    fn an_edit_with_a_gap_in_another_folder_is_ambiguous() {
+        let rows = " 1 -red\n 1 +blue\n 2  a\n 3  b\n 4  c\n ...\n  8  d\n  9  e\n 10  f\n 11 -red\n 11 +blue\n 12  end";
+        let screen = file_dialog(rows);
+        let edit = |id: &str, folder: &str, old: &str, all: bool| Call {
+            id: id.into(),
+            folder: native(folder),
+            ..call(
+                "Edit",
+                json!({"file_path":native(&format!("{folder}/src/page.py")),"old_string":old,
+                    "new_string":old.replace("red", "blue"),"replace_all":all}),
+            )
+        };
+        let one = edit("one", "/work/app", "red", true);
+        let whole = "red\na\nb\nc\n5\n6\n7\nd\ne\nf\nred";
+        let ask = |calls: &[Call]| look(&frame(48, &screen), calls);
+        assert!(ask(std::slice::from_ref(&one)).is_some());
+        let far = edit("other", "/work/copy", whole, false);
+        assert!(ask(&[one.clone(), far.clone()]).is_none());
+        assert!(ask(&[far, one.clone()]).is_none());
+        // Another edit of the same file waits often.
+        let near = edit("other", "/work/app", "other", false);
+        assert!(ask(&[one, near]).is_some());
     }
 
     fn changes(form: &Form) -> &[String] {

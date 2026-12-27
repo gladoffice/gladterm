@@ -1,4 +1,4 @@
-# GladTerm v1.0.0-alpha.0.dev.8预alpha版
+# GladTerm v1.0.0-alpha.1（alpha版）
 
 GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人。关闭窗口后，程序仍会运行；在终端旁边就能浏览文件、使用编辑器和Git，还能在对话视图中与Claude Code、Codex等智能体交谈。这是首个公开的alpha版本，优先面向Linux。请保留另一款已安装的终端。
 

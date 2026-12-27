@@ -1,6 +1,6 @@
 [package]
 name = "gladtermd"
-version = "1.0.0-alpha.0.dev.8"
+version = "1.0.0-alpha.1"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
@@ -55,5 +55,5 @@ ghostty = ["dep:cc"]
 
 [package.metadata.gladterm]
 # Updated by scripts/version.py alongside the package version.
-release-phase = "Pre-alpha"
-build-number = 9
+release-phase = "Alpha"
+build-number = 10

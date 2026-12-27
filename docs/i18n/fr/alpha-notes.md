@@ -1,4 +1,4 @@
-# GladTerm v1.0.0-alpha.0.dev.8 : pré-alpha
+# GladTerm v1.0.0-alpha.1 : alpha
 
 GladTerm est un terminal pour celles et ceux qui gardent plusieurs shells et agents de programmation ouverts. Vos programmes continuent de tourner quand vous fermez la fenêtre. À côté des terminaux, vous disposez d’un navigateur de fichiers, d’un éditeur, de Git et d’un chat pour des agents comme Claude Code et Codex. Il s’agit de la première alpha publique. Elle est conçue en priorité pour Linux. Gardez un autre terminal installé.
 

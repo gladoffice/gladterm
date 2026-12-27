@@ -1,6 +1,6 @@
-# Linux版GladTerm・v1.0.0-alpha.0.dev.8プレアルファ版
+# Linux版GladTerm・v1.0.0-alpha.1アルファ版
 
-この手順は、x64およびARM64のLinuxで**v1.0.0-alpha.0.dev.8**を使う場合を対象としています。配布中のビルドは[GitHub Releases](https://github.com/gladoffice/gladterm/releases)で確認してください。パッケージを1つ選び、そのリリースページからリンクされている手順に従ってください。GitHubのソースアーカイブにはバイナリが含まれていません。ベータ版の前に、独立した第三者によるセキュリティレビューを予定しています。復旧に備えて、別の端末もインストールしたままにしてください。
+この手順は、x64およびARM64のLinuxで**v1.0.0-alpha.1**を使う場合を対象としています。配布中のビルドは[GitHub Releases](https://github.com/gladoffice/gladterm/releases)で確認してください。パッケージを1つ選び、そのリリースページからリンクされている手順に従ってください。GitHubのソースアーカイブにはバイナリが含まれていません。ベータ版の前に、独立した第三者によるセキュリティレビューを予定しています。復旧に備えて、別の端末もインストールしたままにしてください。
 
 ## まず試してみること
 
@@ -31,10 +31,10 @@
 **v1.0.0-alpha.0.dev.2**以降、リリース用ワークフローでは、公開するバイナリパッケージすべてに署名付きのビルド証明が必要です。ダウンロード先のディレクトリで次の[GitHub CLIコマンド](https://cli.github.com/manual/gh_attestation_verify)を実行してください。Debianパッケージのファイル名は、ダウンロードしたファイルの正確な名前に置き換えてください。
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-alpha.1-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.0.dev.8
+  --source-ref refs/tags/v1.0.0-alpha.1
 ```
 
 このコマンドは、ダウンロードしたファイルが対象のリリースタグに対して実行されたGladTermのパッケージ作成ワークフローで生成されたことを確認します。検証に失敗した場合はそこで中止し、ファイル名とタグを確認してからダウンロードし直してください。署名付きのビルド証明は、GitHubが配布ファイルとは別に保管しています。ローカルパッケージを`apt`、`dnf`、`pacman`でインストールしても、この検証は実行されません。
@@ -89,19 +89,19 @@ gladterm --version
 ### UbuntuとDebian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-alpha.1-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
 ```
 
 ### openSUSE
 
 ```bash
-sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
 ```
 
 GitHubが提供するのはRPMの署名ではなく、ビルド証明です。このオプションを付けないと、zypperは処理を止め、署名がないことについて確認を求めます。
@@ -109,7 +109,7 @@ GitHubが提供するのはRPMの署名ではなく、ビルド証明です。�
 ### Arch LinuxとArch Linux ARM
 
 ```bash
-sudo pacman -U ./gladterm-1.0.0alpha.0.dev.8-1-x86_64.pkg.tar.zst
+sudo pacman -U ./gladterm-1.0.0alpha.1-1-x86_64.pkg.tar.zst
 ```
 
 pacmanではパッケージのリリース番号の区切りにハイフンを使うため、パッケージのバージョン表記では`alpha`の前のハイフンを省いています。CLIには元のバージョンが表示されます。GitHubが提供するのはpacmanの署名ではなく、ビルド証明です。ローカルのポリシーで署名付きパッケージしか認められていない場合は、検証済みのtar.gzアーカイブかAppImageを使ってください。
@@ -121,7 +121,7 @@ pacmanではパッケージのリリース番号の区切りにハイフンを�
 [ダウンロードしたファイルを検証](#verify-the-download)したら、そのディレクトリで一般ユーザーとして次のコマンドを実行してください。
 
 ```bash
-image=./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.AppImage
+image=./gladterm-1.0.0-alpha.1-linux-x86_64.AppImage
 chmod +x "$image"
 "$image"
 ```
@@ -149,7 +149,7 @@ CPUに合ったアーカイブを選んでください。Bash、グラフィカ�
 アーカイブを展開する前に、[ダウンロードしたファイルを検証](#verify-the-download)してください。
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0.dev.8-linux-x86_64
+bundle=gladterm-1.0.0-alpha.1-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm

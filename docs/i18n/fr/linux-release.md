@@ -1,6 +1,6 @@
-# GladTerm pour Linux · v1.0.0-alpha.0.dev.8 pré-alpha
+# GladTerm pour Linux · v1.0.0-alpha.1 alpha
 
-Ces instructions concernent **v1.0.0-alpha.0.dev.8** sous Linux x64 et ARM64. Consultez les [versions sur GitHub](https://github.com/gladoffice/gladterm/releases) pour connaître les versions disponibles. Choisissez un paquet et suivez les instructions indiquées sur la page de sa version. Les archives de code source de GitHub ne contiennent pas de binaires. Une revue de sécurité indépendante par un tiers est prévue avant la bêta. Gardez un autre terminal installé pour pouvoir vous dépanner.
+Ces instructions concernent **v1.0.0-alpha.1** sous Linux x64 et ARM64. Consultez les [versions sur GitHub](https://github.com/gladoffice/gladterm/releases) pour connaître les versions disponibles. Choisissez un paquet et suivez les instructions indiquées sur la page de sa version. Les archives de code source de GitHub ne contiennent pas de binaires. Une revue de sécurité indépendante par un tiers est prévue avant la bêta. Gardez un autre terminal installé pour pouvoir vous dépanner.
 
 ## À essayer
 
@@ -31,10 +31,10 @@ L’entrée installée par chaque format propose GladTerm dans le gestionnaire d
 Depuis **v1.0.0-alpha.0.dev.2**, le processus de publication exige une attestation de provenance de compilation signée pour chaque paquet binaire publié. Dans le répertoire de téléchargement, exécutez la [commande de la CLI GitHub](https://cli.github.com/manual/gh_attestation_verify) suivante. Remplacez le nom du fichier Debian par le nom exact de votre téléchargement.
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-alpha.1-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.0.dev.8
+  --source-ref refs/tags/v1.0.0-alpha.1
 ```
 
 Cette commande vérifie que le fichier téléchargé provient du processus de création des paquets de GladTerm pour ce tag de publication. Si la vérification échoue, arrêtez-vous et vérifiez le nom du fichier et le tag avant de télécharger à nouveau. GitHub conserve l’attestation de provenance signée à part. Installer un paquet local avec `apt`, `dnf` ou `pacman` n’effectue pas cette vérification.
@@ -89,19 +89,19 @@ Vérifiez le téléchargement et enregistrez votre travail. Si vous avez une ins
 ### Ubuntu et Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-alpha.1-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
 ```
 
 ### openSUSE
 
 ```bash
-sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
 ```
 
 GitHub fournit une attestation de compilation plutôt qu’une signature RPM. Sans cette option, zypper s’arrête et demande une confirmation à propos de la signature manquante.
@@ -109,7 +109,7 @@ GitHub fournit une attestation de compilation plutôt qu’une signature RPM. Sa
 ### Arch Linux et Arch Linux ARM
 
 ```bash
-sudo pacman -U ./gladterm-1.0.0alpha.0.dev.8-1-x86_64.pkg.tar.zst
+sudo pacman -U ./gladterm-1.0.0alpha.1-1-x86_64.pkg.tar.zst
 ```
 
 La version du paquet omet le tiret avant `alpha`, car pacman réserve le tiret au numéro de révision du paquet. La CLI affiche toujours la version d’origine. GitHub fournit une attestation de compilation plutôt qu’une signature pacman. Si votre politique locale exige des paquets signés, utilisez l’archive tar.gz vérifiée ou l’AppImage.
@@ -121,7 +121,7 @@ Lancez `/usr/bin/gladterm` avec votre compte utilisateur habituel. Les mentions 
 Après avoir [vérifié le téléchargement](#verify-the-download), exécutez ces commandes depuis son répertoire avec votre compte utilisateur habituel.
 
 ```bash
-image=./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.AppImage
+image=./gladterm-1.0.0-alpha.1-linux-x86_64.AppImage
 chmod +x "$image"
 "$image"
 ```
@@ -149,7 +149,7 @@ Choisissez l’archive de votre processeur. Il vous faut Bash, une session graph
 [Vérifiez le téléchargement](#verify-the-download) avant d’extraire l’archive.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0.dev.8-linux-x86_64
+bundle=gladterm-1.0.0-alpha.1-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm

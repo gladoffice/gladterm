@@ -10,7 +10,7 @@ From a clean source checkout with the desktop dependencies and Rust 1.100.1 acti
 
 ```bash
 scripts/package-linux.sh
-archive=target/dist/gladterm-1.0.0-alpha.0.dev.8-linux-$(uname -m).tar.gz
+archive=target/dist/gladterm-1.0.0-alpha.1-linux-$(uname -m).tar.gz
 tests/linux-preview.sh "$archive"
 ```
 
@@ -18,7 +18,7 @@ Pass a previous extracted build directory as the second test argument to verify 
 
 ```bash
 scripts/package-formats.sh "$archive"
-tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.8
+tests/linux-packages.sh target/dist 1.0.0-alpha.1
 ```
 
 To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.

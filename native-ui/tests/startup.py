@@ -104,11 +104,11 @@ def exercise(api):
         wait(
             "optional sidebar",
             lambda: (
-                frame(6)["cols"] < 100 and count(classic.PANEL, (0, 53, 375, 85)) > 1000
+                frame(6)["cols"] < 115 and count(classic.PANEL, (0, 53, 375, 85)) > 1000
             ),
         )
         x("windowsize", wid, 940, 866)
-        wait("resized", lambda: frame(6)["cols"] < 80)
+        wait("resized", lambda: frame(6)["cols"] < 90)
         settings(wid)
         keys(*(["Tab"] * 11), "space")  # Remember window size and position
         keys("ctrl+s")

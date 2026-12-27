@@ -372,12 +372,19 @@ impl Dock {
 
     /// The size with which a dock opens.
     pub(super) fn usual_size(&self) -> f32 {
-        match self.beside_editor() {
-            Some(tool) => {
-                let editor = Item::Builtin(Kind::Editor, 0);
-                self.side.default_size(Some(tool)) + GAP + self.side.default_size(Some(&editor))
-            }
-            None => self.side.default_size(self.active()),
+        // Git needs room for changes only where it is alone.
+        let mut tools = self.items.iter().filter(|item| !item.is_editor());
+        let shared = self.side == Side::Left && tools.nth(1).is_some();
+        let usual = |item: Option<&Item>| {
+            let item = item.filter(|item| !shared || item.is_editor());
+            self.side.default_size(item)
+        };
+        if self.beside_editor().is_some() {
+            let editor = Item::Builtin(Kind::Editor, 0);
+            let tool = self.items.iter().find(|item| !item.is_editor());
+            usual(tool) + GAP + usual(Some(&editor))
+        } else {
+            usual(self.active())
         }
     }
 }
@@ -1034,9 +1041,9 @@ impl Tabs {
             slot.size = slot.size.max(usual);
         }
         if slot.items.contains(&item) {
-            slot.select(item.clone());
+            slot.select(item);
         } else {
-            slot.add(item.clone());
+            slot.add(item);
         }
     }
     fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
@@ -1601,6 +1608,19 @@ mod tests {
     }
 
     #[test]
+    fn only_git_alone_opens_a_wide_left_dock() {
+        let git = Item::Builtin(Kind::Git, 4);
+        let mut docks = docks(&[FILES, Item::Sessions(3)]);
+        let dock = &mut docks.slots[0];
+        dock.place(git.clone(), FILES, None);
+        assert_eq!(dock.active(), Some(&git));
+        assert_eq!((dock.size, dock.usual_size()), (220., 220.));
+        dock.remove(&FILES);
+        dock.remove(&Item::Sessions(3));
+        assert_eq!(dock.usual_size(), 460.);
+    }
+
+    #[test]
     fn widths_stay_after_many_editors_and_more_tools() {
         let mut docks = docks(&[FILES]);
         docks.slots[0].size = 250.4;
@@ -1671,7 +1691,10 @@ mod tests {
         let git = Item::Builtin(Kind::Git, 4);
         dock.place(git, EDITOR, Some((Axis::Down, false)));
         assert!(dock.beside_editor().is_none());
-        assert_eq!(docks.slots[0].tools, Some(220.));
+        let size = dock.size;
+        docks.display(Item::Sessions(3));
+        let dock = &docks.slots[0];
+        assert_eq!((dock.size, dock.tools), (size, Some(220.)));
         let right = &mut docks.slots[Side::Right as usize];
         right.select(FILES);
         right.place(EDITOR, FILES, Some((Axis::Across, false)));

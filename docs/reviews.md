@@ -37,6 +37,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | 2 P2 and 4 P3 from reading the code: the dock kept a wrong width after an Editor was dropped beside Files or came from an older layout, and closing one of two Editors squeezed the other. Second round: 4 P3. |
 | Outcome | The first round fixed in `77e4971e`, 2 P3 of the second in the commit that adds this entry. 2 P3 left: after a drop in half, the next Editor opens as narrow as that one, and a lone Editor from an older layout leaves its width behind. |
 | Later | Claude Sonnet 5.6 read `0c9172ce`, hints of Sessions that do not fit, and all catalogs. No findings |
+| Later | Claude Opus 5.6 read `e2634017`, a left dock of 220 pixels also with Sessions, and `a531cff0`, a link in the footer of the website. 3 P3: weaker checks in two tests and a wide reset with Git in front. Fixed in the commit that adds this line |
 
 ### 2026-12-27 · Permission requests of subagents
 

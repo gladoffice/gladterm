@@ -55,14 +55,17 @@ def exercise(api):
         send("n=14")
         click(260, 26)
         wait("Files selected in the left dock", src_folder)
+        # The width must come back at the end, not the default.
+        move_divider(220, 250)
+        wait("wider dock", lambda: dividers() == [250])
         click(58, file_row(1))
         keys("Return")
-        wait("Editor beside Files", lambda: dividers() == [220, 686])
+        wait("Editor beside Files", lambda: dividers() == [250, 716])
         check_draft(readme.read_text())
         x("type", "edited")
-        move_divider(686, 560)
-        wait("narrower dock", lambda: dividers() == [179, 560])
-        move_divider(179, 280)
+        move_divider(716, 560)
+        wait("narrower dock", lambda: dividers() == [195, 560])
+        move_divider(195, 280)
         wait("wider Files", lambda: editor_beside_files(283))
         keys("ctrl+s")
         wait("Editor saved", lambda: readme.read_text() == "edited")
@@ -170,21 +173,21 @@ def exercise(api):
         wait(
             "Files has the width from before Editor and the restart",
             lambda: (
-                dividers() == [220]
-                and count(classic.SELECTED, (142, 191, 198, 207)) > 400
+                dividers() == [250]
+                and count(classic.SELECTED, (172, 191, 228, 207)) > 400
             ),
         )
         # An Editor from the right dock, dropped at the right edge of Files.
         click(76, file_row(1))
         keys("Return")
-        wait("Editor as wide as the last one", lambda: dividers() == [220, 570])
-        x("mousemove", 289, 68, "click", 3, "key", "Home", "Return")
-        wait("Editor in the right dock", lambda: dividers() == [220, 794])
-        drag(815, 68, 210, 390)
+        wait("Editor as wide as the last one", lambda: dividers() == [250, 600])
+        x("mousemove", 319, 68, "click", 3, "key", "Home", "Return")
+        wait("Editor in the right dock", lambda: dividers() == [250, 794])
+        drag(815, 68, 240, 390)
         wait("Editor beside Files", lambda: dividers() == [277, 560])
         check_draft(source.read_text())
         click(544, 68)  # Close Editor.
-        wait("Files has its width again", lambda: dividers() == [220])
+        wait("Files has its width again", lambda: dividers() == [250])
         assert len(api.call("list")["sessions"]) == 2
 
 

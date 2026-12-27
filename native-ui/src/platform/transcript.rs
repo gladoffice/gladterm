@@ -34,6 +34,19 @@ struct Advert {
     status: String,
     #[serde(default)]
     waiting_for: String,
+    /// The process moved its conversation to a background job and shows another
+    /// one, which it does not name.
+    #[serde(default)]
+    parked_job_id: Option<String>,
+}
+
+impl Advert {
+    /// Claude Code writes the file again in place. The end of a longer one can
+    /// follow the object, and a read can find nothing or only a part.
+    fn read(file: impl Read) -> Result<Self> {
+        let mut found = serde_json::Deserializer::from_reader(file.take(65536)).into_iter();
+        Ok(found.next().context("Empty file")??)
+    }
 }
 
 /// What a waiting agent asks for.
@@ -52,6 +65,7 @@ pub struct Claude {
     revision: Option<Revision>,
     status: String,
     waiting_for: String,
+    parked: bool,
 }
 
 // A local Claude hook identifies a submission but has no corresponding
@@ -84,8 +98,10 @@ impl QueueBookmark {
     }
 
     pub fn check(&self, text: &str) -> QueueResult {
-        if !Claude::locate(self.group).is_some_and(|session| session.log == self.log) {
-            return QueueResult::Finished;
+        match Claude::advertised(self.group) {
+            Err(_) => return QueueResult::Waiting,
+            Ok(Some((claude, _))) if claude.log == self.log => {}
+            Ok(_) => return QueueResult::Finished,
         }
         self.tail(text).unwrap_or(QueueResult::Finished)
     }
@@ -139,28 +155,37 @@ pub(crate) struct Queue {
     log: PathBuf,
     offset: u64,
     items: Vec<String>,
+    /// The program shows a conversation that Chat does not know.
+    pub parked: bool,
 }
 
 impl Queue {
     /// Return the list only when it changed.
     pub fn poll(&mut self, group: u32) -> Option<Vec<String>> {
+        self.update(Claude::advertised(group))
+    }
+
+    fn update(&mut self, found: Result<Option<(Claude, String)>>) -> Option<Vec<String>> {
         let before = self.visible();
-        match Claude::locate(group) {
-            Some(claude) => {
-                let idle = claude.idle();
+        match found {
+            Ok(Some((claude, _))) => {
+                let (idle, parked) = (claude.idle(), claude.parked);
                 if self.log != claude.log {
                     *self = Self {
                         log: claude.log,
                         ..Default::default()
                     };
                 }
+                self.parked = parked;
                 // Another process may be writing the last line. Try it later.
                 let _ = self.read();
                 if idle {
                     self.items.clear();
                 }
             }
-            None => self.items.clear(),
+            Ok(None) => self.items.clear(),
+            // The next look tells more.
+            Err(_) => {}
         }
         let after = self.visible();
         (before != after).then_some(after)
@@ -303,13 +328,14 @@ pub enum Session {
 }
 
 impl Session {
-    /// The conversation of exactly this process.
-    pub fn locate(harness: Harness, group: u32, phase: Phase) -> Option<Self> {
-        match harness {
-            Harness::Claude => Claude::locate(group).map(Self::Claude),
+    /// The conversation of exactly this process. An error says nothing about it,
+    /// because the program was just writing.
+    pub fn locate(harness: Harness, group: u32, phase: Phase) -> Result<Option<Self>> {
+        Ok(match harness {
+            Harness::Claude => Claude::advertised(group)?.map(|(claude, _)| Self::Claude(claude)),
             Harness::Agy => Agy::locate(group, phase).map(Self::Agy),
             Harness::Codex | Harness::OpenCode => None,
-        }
+        })
     }
 
     pub fn source(&self) -> &'static str {
@@ -447,13 +473,34 @@ struct OpenCalls {
 /// The transcripts of a session and its subagents. Each read continues where
 /// the last one ended, because agents at work write all the time.
 #[derive(Default)]
-pub(crate) struct Pending(HashMap<PathBuf, OpenCalls>);
+pub(crate) struct Pending {
+    log: Option<PathBuf>,
+    open: HashMap<PathBuf, OpenCalls>,
+}
 
 impl Pending {
     /// The tool calls of this process that have no result yet. They include
     /// those that wait for a permission.
     pub fn read(&mut self, group: u32) -> Vec<Call> {
-        Claude::locate(group).map_or_else(Vec::new, |claude| self.follow(&claude.log))
+        self.look(|| Claude::advertised(group))
+    }
+
+    fn look(&mut self, find: impl Fn() -> Result<Option<(Claude, String)>>) -> Vec<Call> {
+        for _ in 0..4 {
+            match find() {
+                Ok(found) => {
+                    self.log = found.map(|(claude, _)| claude.log);
+                    break;
+                }
+                // The conversation is still the last one that was seen.
+                Err(_) if self.log.is_some() => break,
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            }
+        }
+        match self.log.clone() {
+            Some(log) => self.follow(&log),
+            None => Vec::new(),
+        }
     }
 
     fn follow(&mut self, log: &Path) -> Vec<Call> {
@@ -475,7 +522,7 @@ impl Pending {
             let Ok(len) = std::fs::metadata(&log).map(|info| info.len()) else {
                 continue;
             };
-            let seen = self.0.entry(log.clone()).or_default();
+            let seen = self.open.entry(log.clone()).or_default();
             // Results can be in the part that is gone or too long to read.
             if len.checked_sub(seen.offset).is_none_or(|new| new > WINDOW) {
                 *seen = OpenCalls::default();
@@ -548,15 +595,21 @@ fn plan_name(folder: &Path, session: &str, shown: &str) -> Option<String> {
 
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
-        Self::advertised(group).map(|(claude, _)| claude)
+        let (claude, _) = Self::advertised(group).ok()??;
+        Some(claude)
+    }
+
+    /// Whether a message typed now can reach a conversation that Chat does not
+    /// show.
+    pub fn strays(group: u32) -> bool {
+        Self::advertised(group).map_or(true, |found| found.is_some_and(|(claude, _)| claude.parked))
     }
 
     /// The conversation of this process and the directory it belongs to.
     /// There is nothing to continue before its first message.
-    pub fn conversation(group: u32) -> Option<(String, String)> {
-        let (claude, directory) = Self::advertised(group)?;
-        claude.revision?;
-        Some((claude.id().to_owned(), directory))
+    pub fn conversation(group: u32) -> Result<Option<(String, String)>> {
+        let found = Self::advertised(group)?.filter(|(claude, _)| claude.revision.is_some());
+        Ok(found.map(|(claude, directory)| (claude.id().to_owned(), directory)))
     }
 
     /// Whether a live process on this computer shows the conversation.
@@ -574,15 +627,21 @@ impl Claude {
         })
     }
 
-    fn advertised(group: u32) -> Option<(Self, String)> {
-        let home = claude_home()?;
+    /// An error means that the file is there and cannot be read right now.
+    fn advertised(group: u32) -> Result<Option<(Self, String)>> {
+        claude_home().map_or(Ok(None), |home| Self::advertised_in(&home, group))
+    }
+
+    fn advertised_in(home: &Path, group: u32) -> Result<Option<(Self, String)>> {
         let session = home.join("sessions").join(format!("{group}.json"));
-        let file = open_no_follow(&session).ok()?;
-        let meta = file.info().ok()?;
+        let Ok(file) = open_no_follow(&session) else {
+            return Ok(None);
+        };
+        let meta = file.info()?;
         if !meta.is_file() {
-            return None;
+            return Ok(None);
         }
-        let info: Advert = serde_json::from_reader(file.take(65536)).ok()?;
+        let info = Advert::read(file)?;
         if info.pid != group
             || !started_at(group, &info.proc_start)
             || info.session_id.is_empty()
@@ -592,7 +651,7 @@ impl Claude {
                 .all(|c| c.is_ascii_hexdigit() || c == b'-')
             || !Path::new(&info.cwd).is_absolute()
         {
-            return None;
+            return Ok(None);
         }
         let project = info.cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
         let log = home
@@ -607,8 +666,9 @@ impl Claude {
             revision,
             status: info.status,
             waiting_for: info.waiting_for,
+            parked: info.parked_job_id.is_some(),
         };
-        Some((claude, info.cwd))
+        Ok(Some((claude, info.cwd)))
     }
 
     pub fn current(&self) -> bool {
@@ -781,6 +841,7 @@ pub(crate) fn replay(rows: &[serde_json::Value], step: usize) -> Vec<Batch> {
                 revision: Some(stamp),
                 status: "idle".into(),
                 waiting_for: String::new(),
+                parked: false,
             };
             claude.events(&mut offset).unwrap()
         })
@@ -886,6 +947,100 @@ mod tests {
         assert_eq!(queue.visible(), [long]);
         queue.apply("remove", Some(&tags));
         assert!(queue.items.is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_session_file_can_be_read_while_claude_writes_it() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir(home.path().join("sessions")).unwrap();
+        let me = std::process::id();
+        let file = home.path().join(format!("sessions/{me}.json"));
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let info = serde_json::json!({"pid":me, "procStart":start, "sessionId":"f00",
+            "cwd":"/work", "status":"idle"});
+        let find = || Claude::advertised_in(home.path(), me);
+        assert!(find().unwrap().is_none());
+        for tail in ["", "\n", "}", "\"}\n", " {\"pid\":1}"] {
+            std::fs::write(&file, format!("{info}{tail}")).unwrap();
+            let (claude, folder) = find().unwrap().unwrap();
+            assert_eq!((claude.id(), folder.as_str()), ("f00", "/work"));
+            assert!(!claude.parked);
+        }
+        // Nothing is known yet, which is not the same as another program.
+        let whole = info.to_string();
+        for part in ["", " ", &whole[..whole.len() - 1], &whole[1..]] {
+            std::fs::write(&file, part).unwrap();
+            assert!(find().is_err(), "{part}");
+        }
+        for (key, value) in [
+            ("pid", serde_json::json!(me + 1)),
+            ("procStart", "1".into()),
+            ("sessionId", "../f00".into()),
+            ("cwd", "work".into()),
+        ] {
+            let mut other = info.clone();
+            other[key] = value;
+            std::fs::write(&file, other.to_string()).unwrap();
+            assert!(find().unwrap().is_none(), "{key}");
+        }
+        // After /resume opened a background session here.
+        let mut parked = info;
+        parked["parkedJobId"] = "0a1b2c3d".into();
+        std::fs::write(&file, parked.to_string()).unwrap();
+        assert!(find().unwrap().unwrap().0.parked);
+    }
+
+    #[test]
+    fn one_failed_look_forgets_neither_calls_nor_prompts() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let rows = [
+            serde_json::json!({"cwd":"/work","message":{"content":[
+                {"type":"tool_use","id":"one","name":"Bash","input":{}}]}}),
+            serde_json::json!({"type":"queue-operation","operation":"enqueue","content":"next"}),
+        ];
+        std::fs::write(&log, rows.map(|row| format!("{row}\n")).concat()).unwrap();
+        let stamp = Revision::new(&log.metadata().unwrap());
+        let claude = Claude {
+            session: log.clone(),
+            stamp,
+            log,
+            revision: Some(stamp),
+            status: "busy".into(),
+            waiting_for: String::new(),
+            parked: false,
+        };
+        let found = || Ok(Some((claude.clone(), String::new())));
+        let failed = || Err(anyhow::anyhow!("half a file"));
+
+        let mut queue = Queue::default();
+        assert_eq!(queue.update(found()).unwrap(), ["next"]);
+        assert_eq!(queue.update(failed()), None);
+        assert_eq!(queue.visible(), ["next"]);
+        assert!(queue.update(Ok(None)).unwrap().is_empty());
+
+        let mut parked = claude.clone();
+        parked.parked = true;
+        let mut queue = Queue::default();
+        queue.update(Ok(Some((parked, String::new()))));
+        assert!(queue.parked);
+
+        let mut pending = Pending::default();
+        assert_eq!(pending.look(found).len(), 1);
+        assert_eq!(pending.look(failed).len(), 1);
+        assert!(pending.look(|| Ok(None)).is_empty());
+        // The first look of all tries again.
+        let first = std::cell::Cell::new(true);
+        let look = || {
+            if first.replace(false) {
+                failed()
+            } else {
+                found()
+            }
+        };
+        assert_eq!(Pending::default().look(look).len(), 1);
     }
 
     #[test]
@@ -1006,6 +1161,7 @@ mod tests {
             revision: Some(stamp),
             status: "idle".into(),
             waiting_for: String::new(),
+            parked: false,
         };
         let (events, details, _) = claude.events(&mut 0).unwrap();
         assert_eq!(details.len(), 2);
@@ -1035,6 +1191,7 @@ mod tests {
             revision: Some(stamp),
             status: "idle".into(),
             waiting_for: String::new(),
+            parked: false,
         };
         let (events, ..) = claude.events(&mut 0).unwrap();
         assert!(matches!(&events[..], [
@@ -1065,6 +1222,7 @@ mod tests {
                 revision: Some(stamp),
                 status: status.into(),
                 waiting_for: String::new(),
+                parked: false,
             };
             let mut offset = 0;
             let (events, ..) = claude.events(&mut offset).unwrap();
@@ -1092,6 +1250,7 @@ mod tests {
             revision: Some(stamp),
             status: "busy".into(),
             waiting_for: String::new(),
+            parked: false,
         };
         let (.., queued) = claude.events(&mut 0).unwrap();
         assert_eq!(queued, queue);
@@ -1167,6 +1326,7 @@ mod tests {
                 revision: Some(stamp),
                 status: status.into(),
                 waiting_for: waiting_for.into(),
+                parked: false,
             };
             assert_eq!(claude.dialog(), dialog, "{status} {waiting_for}");
             let now = Session::Claude(claude);

@@ -431,6 +431,13 @@ impl Recipient {
                 return later("The agent is still starting.");
             }
         }
+        if native == Some(Harness::Claude) {
+            let group = target.group;
+            let strays = cx.background_spawn(async move { Claude::strays(group) });
+            if strays.await {
+                return later(CONVERSATION_CHANGED);
+            }
+        }
         let review = match (&self.log, native) {
             (Some(log), _) => log.revision.clone(),
             (None, Some(harness @ (Harness::Claude | Harness::Agy))) => {
@@ -441,7 +448,8 @@ impl Recipient {
                 };
                 let session = cx
                     .background_spawn(async move { Session::locate(harness, group, phase) })
-                    .await;
+                    .await
+                    .unwrap_or_default();
                 // The dialog can open while the prompt still looks empty.
                 if session.as_ref().is_some_and(|s| s.dialog().is_some()) {
                     return later(APPROVAL);

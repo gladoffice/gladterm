@@ -341,20 +341,21 @@ def background_command(api):
         target = api.call("foreground", id=1).get("target")
         return target and target["program"] == "claude" and target["group"]
 
-    def report(status):
+    def report(status, **more):
         new = home / "status"
-        new.write_text(
-            json.dumps(
-                {
-                    "pid": pid,
-                    "procStart": start,
-                    "sessionId": "f00",
-                    "cwd": str(work),
-                    "status": status,
-                }
-            )
-        )
+        row = {
+            "pid": pid,
+            "procStart": start,
+            "sessionId": "f00",
+            "cwd": str(work),
+            "status": status,
+        }
+        new.write_text(json.dumps(row | more))
         new.replace(claude / "sessions" / f"{pid}.json")
+
+    def record(**row):
+        with (project / "f00.jsonl").open("a") as log:
+            log.write(json.dumps(row) + "\n")
 
     with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
         wait("shell", terminal_active)
@@ -381,10 +382,41 @@ def background_command(api):
         # Claude Code reports "shell" instead of "idle" while a command runs.
         report("shell")
         wait("ready with a background command", ready)
+        # Claude Code writes its file in place. The end of a longer one can stay,
+        # and a look can find it empty. Chat waits and keeps the draft.
+        session = claude / "sessions" / f"{pid}.json"
+        whole = session.read_text()
+        session.write_text("")
+        wait("not ready without its status", lambda: not ready())
+        assert chat_active()
+        session.write_text(whole + '"}')
+        wait("ready with the rest of an old status", ready)
         assert received.read_bytes() == b""
-        x("key", "End", "Return")
-        sent = f"\x1b[200~{DRAFT}\x1b[201~\r".encode()
+        x("key", "End", "shift+Return")
+        x("type", "and this line")
+        x("key", "Return")
+        text = f"{DRAFT}\nand this line"
+        sent = f"\x1b[200~{text}\x1b[201~\r".encode()
         wait("message sent", lambda: received.read_bytes() == sent)
+        # Claude Code records a paste between tags.
+        tag = 'pasted_content id="0a1b"'
+        text = f"<{tag}>\n{text}\n</{tag}>"
+        record(type="queue-operation", operation="enqueue", content=text)
+        x("sleep", 1)
+        x("type", "next")
+        check_draft("next")
+        # Text that is typed after a click in the messages goes to the draft.
+        wait("ready again", ready)
+        x("key", "End")
+        click(500, 500)
+        x("key", "Return")
+        x("type", " one")
+        check_draft("next one")
+        assert received.read_bytes() == sent
+        # After /resume the program can show a background session.
+        report("idle", parkedJobId="0a1b2c3d")
+        wait("Chat of another conversation closed", lambda: not chat_active())
+        assert received.read_bytes() == sent
 
 
 if __name__ == "__main__":

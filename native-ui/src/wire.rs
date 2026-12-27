@@ -1,6 +1,6 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
-use crate::platform::{files, local};
+use crate::platform::{files, local, transcript::Claude};
 use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use futures_lite::{
@@ -1620,6 +1620,7 @@ async fn write_commands(
                 || inline != latest.inline
                 || !ready
                 || !review.holds(target.group, &latest)
+                || harness == crate::chat::Harness::Claude && Claude::strays(target.group)
             {
                 refuse(done);
                 continue;

@@ -171,7 +171,9 @@ impl Check {
             }),
             Self::Process(pid, agent) => {
                 let found = if agent == "claude" {
-                    Claude::conversation(pid).map(|(id, directory)| (id, directory.into()))
+                    Claude::conversation(pid)
+                        .ok()?
+                        .map(|(id, directory)| (id, directory.into()))
                 } else if agent == "codex" {
                     conversation::codex_argument(pid).zip(process::working_directory(pid).ok())
                 } else {

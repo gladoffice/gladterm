@@ -143,17 +143,31 @@ impl Client {
                 let mut reader = Reader::default();
                 let mut shown = pages.count;
                 let mut missing = 0;
+                let mut blocked = false;
                 loop {
                     let phase = if harness == Harness::Agy {
                         this.read_with(cx, |page, _| crate::chat::agy_phase(&page.frame))?
                     } else {
                         Phase::Unknown
                     };
-                    let snapshot = cx
-                        .background_spawn(async move {
-                            Session::locate(harness, group, phase).map(Arc::new)
-                        })
+                    let found = cx
+                        .background_spawn(async move { Session::locate(harness, group, phase) })
                         .await;
+                    if found.is_err() && missing < 3 {
+                        // Claude Code was writing. Send nothing until it is
+                        // clear that it still shows the same conversation.
+                        missing += 1;
+                        blocked = true;
+                        this.update(cx, |page, cx| {
+                            if let Mode::Chat(Projection::Events { review, .. }) = &mut page.mode {
+                                *review = None;
+                                cx.notify();
+                            }
+                        })?;
+                        pages.or_after(300).await;
+                        continue;
+                    }
+                    let snapshot = found.unwrap_or_default().map(Arc::new);
                     if harness == Harness::Agy && snapshot.is_none() {
                         let empty = matches!(&last, Some(Review::Transcript(old))
                             if matches!(&**old, Session::Agy(agy) if agy.id().is_none()));
@@ -182,7 +196,7 @@ impl Client {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
                             anyhow::ensure!(
                                 harness == Harness::Agy,
-                                "Conversation changed. Check the latest message before sending."
+                                crate::chat::CONVERSATION_CHANGED
                             );
                             // Its lock names the new one, so follow it from the start.
                             (worker, replies) = Worker::start(&source.plugin)?;
@@ -198,7 +212,10 @@ impl Client {
                             Review::Viewport(this.read_with(cx, |page, _| page.frame.seq)?)
                         }
                     };
-                    if last.as_ref() != Some(&review) || pages.count != shown {
+                    if last.as_ref() != Some(&review)
+                        || pages.count != shown
+                        || std::mem::take(&mut blocked)
+                    {
                         shown = pages.count;
                         let batch = match &review {
                             Review::Transcript(t) => {
@@ -371,7 +388,7 @@ impl Client {
         let queue = group
             .filter(|_| local_claude || direct && source.plugin == "claude")
             .map(|group| {
-                cx.spawn(async move |this, cx| {
+                cx.spawn_in(window, async move |this, cx| {
                     let mut queue = Queue::default();
                     loop {
                         let change;
@@ -381,6 +398,12 @@ impl Client {
                                 (queue, change)
                             })
                             .await;
+                        if queue.parked {
+                            let _ = this.update_in(cx, |page, window, cx| {
+                                page.pause(crate::chat::CONVERSATION_CHANGED, window, cx);
+                            });
+                            break;
+                        }
                         if let Some(items) = change
                             && this
                                 .update(cx, |page, cx| page.receive_queue(items, cx))

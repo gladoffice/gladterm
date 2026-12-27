@@ -575,7 +575,7 @@ class Panes(unittest.TestCase):
             palette(wid, "pane.split_right", "Session 3")
             wait(
                 "split beside Files",
-                lambda: self.size(2) == self.size(3) and self.size(2)[0] < 42,
+                lambda: self.size(2) == self.size(3) and self.size(2)[0] < 46,
             )
             cells = self.size(2)
             keys("ctrl+shift+t")

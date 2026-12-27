@@ -71,7 +71,7 @@ def select(name):
 
 def menu(row, key="Menu"):
     keys(key)
-    sleep(0.4)
+    sleep(1)  # A slow computer needs time to open it.
     keys(*["Up"] * row)
 
 

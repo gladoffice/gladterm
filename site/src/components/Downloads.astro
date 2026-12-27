@@ -14,6 +14,7 @@ const base = release.replace('/tag/', '/download/') + '/gladterm-';
 const commands = [
   ['install.sh', 'Linux · x64, ARM64', 'curl -fsSL https://gladterm.com/install.sh | sh'],
   ['Nix', t('{system} with Nix').replace('{system}', 'Linux') + ' · x64, ARM64', 'nix profile add github:gladoffice/gladterm'],
+  ['Homebrew', 'macOS, Linux · x64, ARM64', 'brew install --cask gladoffice/tap/gladterm'],
 ];
 const packages = [
   ['.AppImage', t('Portable')],

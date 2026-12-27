@@ -915,6 +915,7 @@ test('copy installation commands and verify the script at the URL in the command
   for (const [label, command] of [
     ['Copy install.sh', 'curl -fsSL https://gladterm.com/install.sh | sh'],
     ['Copy Nix', 'nix profile add github:gladoffice/gladterm'],
+    ['Copy Homebrew', 'brew install --cask gladoffice/tap/gladterm'],
   ]) {
     await page.getByRole('button', { name: label }).click();
     await expect(page.locator('.install-commands [role=status]')).toHaveText('Copied');

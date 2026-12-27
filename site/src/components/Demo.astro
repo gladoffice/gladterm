@@ -20,7 +20,6 @@ import {
   Minus,
   Pin,
   RotateCw,
-  RotateCcwClock,
   Quote,
   ChevronDown,
   ChevronsDownUp,
@@ -82,7 +81,6 @@ const messages = {
     'This demo works offline. Try “Explain this file” or “How does this project start?”',
   ),
   sampleQuestion: t('Try a sample question'),
-  messageHistory: t('Message history'),
   copied: t('Copied'),
   copy: t('Copy'),
   source: t('Source'),
@@ -599,7 +597,6 @@ const previews = [
               <div class="compose-tools">
                 <Button label={t('Quote')} icon={Quote} size={15} id="quote" />
                 <Button label={messages.copy} icon={Copy} size={15} id="copy" />
-                <Button label={t('History')} icon={RotateCcwClock} size={15} id="history" />
                 <small>{messages.waiting}</small>
                 <span class="space"></span>
                 <button id="send">

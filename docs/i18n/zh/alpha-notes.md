@@ -41,6 +41,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 - **为已保存的对话建立索引**。搜索**AI对话**时，GladTerm会在状态目录中保留你发出的消息和收到的回复的未加密副本。它不会离开本机，你也可以[将其删除](agents.md#the-local-index-of-conversations)。
 - **每天向GitHub查询一次**，了解是否发布了新版本。可在**设置→关于与更新**中关闭。
 - **文件**。单击即可预览文件，键盘焦点仍留在文件视图内。拖动以移动文件时会先询问。
+- **编辑器**。新的编辑器现在在左侧停靠栏中打开，位于文件视图和终端之间，而不是右侧停靠栏。已保存的布局保持原有位置。新建的文件和会话停靠栏更窄；双击分隔线即可应用新宽度。
 - **窗口**。如果还有其他窗口开着，关掉当前窗口最后的标签页和停靠栏后，窗口也会随之关闭。
 - 命令行用不同的**退出码**区分错误。截至dev.8，当时已有的命令一律用1表示错误。所有退出码见[此表](cli.md)。
   - **4**：结果未知，因为`open`、`run`、`codex`、`claude`、`close`、`stop`或`cli`的回复丢失。重试命令前请先检查。
@@ -125,6 +126,7 @@ dev.8也会忽略一项操作绑定了多个快捷键的设置。Claude Code和C
 - **在对话视图中使用OpenCode和Antigravity**。对话视图和终端现在会显示[OpenCode 2](agents.md#opencode-in-chat)中的同一段对话；Linux上的[Antigravity](agents.md#antigravity-in-its-terminal)也一样。其他可识别程序的终端不显示对话按钮，避免点击后误入不同的对话。
 - **在对话视图中答复问题和权限请求**。[表单](agents.md#answer-questions-and-permission-requests-in-chat)会显示Claude Code和Codex的问题、计划和权限请求，以及Antigravity的部分此类内容。OpenCode的请求也会出现在对话视图中。表单完整显示请求，不预选任何选项，并标明哪些选项的授权不限于这一次。如果屏幕内容与程序记录不一致，就改为显示原程序的提示。
 - **在对话视图中停止当前轮次或切换模式**。使用Claude Code、Codex和Antigravity时，可点击**停止**或连按两次**Esc**停止当前轮次；按**Shift+Tab**可[切换到下一模式](agents.md#stop-a-turn-or-change-the-mode-in-chat)。
+- **不用鼠标使用消息中的按钮**。按两次**Ctrl+Alt+J**，用**Tab**移到消息区，然后按**Enter**。之后用[方向键和Tab](agents.md#read-and-write-in-chat)可以到达每条消息、每个按钮和链接。
 - **查看ACP智能体实际执行的内容**。对话视图中的工具调用卡片现在会显示相应命令或路径。磁盘上的私有事件文件也会保留这行简短记录，其中可能含有敏感文本。
 - **复制已保存对话中的任意文字**。在**AI对话**页面上拖选消息或会话信息，然后按**Ctrl+C**。
 - **在对话中查找**。此功能取代**Find replies**，搜索范围也包括你自己的消息。在对话视图中按**Ctrl+Shift+F**，即可在**AI对话**中打开它。对于本机的Claude Code、Codex、OpenCode和Antigravity，可以搜索命令行程序保存的整个会话。使用其他ACP智能体或通过SSH连接的会话时，只能搜索[对话视图中仍保留的消息](agents.md#long-conversations-and-search)。
@@ -143,6 +145,7 @@ dev.8也会忽略一项操作绑定了多个快捷键的设置。Claude Code和C
 - **保留提交消息**。关闭Git视图、所在的标签页或窗口，以及重置布局时，尚未提交的消息草稿都不会再丢失。
 - **文件、Git和搜索共用一个文件夹菜单**。点击路径或前面的图标，或按**Ctrl+L**，可以跟随某个终端或转到最近使用的文件夹。在文件或Git视图中操作时，[两个视图的项目会一同切换](guide/workspace.md#change-the-project-of-files-and-git)。
 - **以图标、列表或详细信息查看文件**。用地址上方的视图按钮可在带预览的大图标、树形列表和[可排序的详情列](guide/workspace.md#icons-list-and-details)之间切换。按**Ctrl+F**按名称筛选，按**Ctrl+D**创建副本，按**Alt+Enter**查看属性。
+- **隐藏Git忽略的文件**。视图菜单中的**显示已忽略的文件**或**Alt+I**可以隐藏`target/`、`node_modules/`等文件夹。Git跟踪的文件[仍会显示](guide/workspace.md#icons-list-and-details)。
 - **对根文件夹使用全部文件夹命令**。文件视图中地址后面的三横线是**文件夹操作**按钮，可用于[更改终端目录、复制路径、新建、重命名等操作](guide/workspace.md#browse-local-folders)。右键点击空白处也会打开同一菜单。
 - **拖动以移动文件时先确认**。询问会列出名称、原文件夹和目标文件夹。移动后，提示中会提供**撤销**。拖放到地址栏或空白处即可移至根文件夹。Documents等标准文件夹有[额外保护](guide/workspace.md#browse-local-folders)。
 - **单击即可预览文件，键盘焦点仍留在文件视图中**。因此**Delete**、**F2**和**Ctrl+C**作用于文件，键入的文字不会写入文档。双击或按**回车**即可切换到编辑器。

@@ -12,7 +12,7 @@ use super::super::{
     stats::{Count, Stat, Stats, count_all},
     thumbnails::Thumbnails,
 };
-use super::ignored::{Found, Ignored, Rules};
+use super::ignored::{Found, Ignored, Places, Rules};
 use crate::{platform::process, theme::Preferences};
 use gpui::{Context, Task, prelude::*};
 use std::{
@@ -35,6 +35,7 @@ pub(in crate::views) struct Contents {
     stats: Option<Arc<Stats>>,
     /// Empty unless the pane hides these entries.
     pub(super) ignored: Ignored,
+    pub(super) places: Places,
     /// Positions of the visible entries in display order.
     rows: Vec<u32>,
     /// None if the order is missing or outdated.
@@ -103,7 +104,7 @@ impl Contents {
             ignored,
             ..Self::default()
         };
-        let counts = contents.count(order, &HashMap::new());
+        let (counts, all) = contents.count(order, &HashMap::new(), true);
         let items = known(&counts);
         contents.arrange(
             order,
@@ -112,21 +113,27 @@ impl Contents {
                 ..Inputs::none()
             },
         );
+        // The folders without a number are counted for the next order.
+        contents.arranged = contents.arranged.filter(|_| all);
         Ok((contents, counts, found))
     }
 
-    /// Count the folders only if the order depends on it.
-    fn count(&self, order: Order, fresh: &HashMap<PathBuf, u64>) -> Items {
+    /// Count the folders only if the order depends on it. A `quick` count can
+    /// miss some, and then returns false.
+    fn count(&self, order: Order, fresh: &HashMap<PathBuf, u64>, quick: bool) -> (Items, bool) {
         if order.key != Column::Size {
-            return Vec::new();
+            return (Vec::new(), true);
         }
-        let folders = (0..)
+        let folders: Vec<_> = (0..)
             .zip(self.entries.iter())
             .take_while(|(_, entry)| entry.is_dir)
             .filter(|(i, entry)| self.lists(*i, order) && !fresh.contains_key(&entry.path))
             .map(|(_, entry)| entry.path.clone())
             .collect();
-        count_all(folders, order.hidden, order.ignored)
+        let wanted = folders.len();
+        let counts = count_all(folders, order.hidden, order.ignored, quick);
+        let all = counts.len() == wanted;
+        (counts, all)
     }
 
     fn lists(&self, i: u32, order: Order) -> bool {
@@ -432,7 +439,7 @@ impl Views {
                 let (marks, mut items) = (marks.clone(), items.clone());
                 let job = cx.background_spawn(async move {
                     process::cancelable(flag, || {
-                        let counts = contents.count(order, &items);
+                        let (counts, _) = contents.count(order, &items, false);
                         items.extend(known(&counts));
                         contents.forget_removed();
                         let facts = contents.facts.clone();
@@ -460,6 +467,7 @@ impl Views {
                 v.rebuild_tree();
                 cx.notify();
                 v.arrange_folders(cx);
+                v.finish_reveal();
             });
         });
         self.sorting = Some((order, task));
@@ -553,7 +561,7 @@ impl Views {
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
-            process::cancelable(flag, || count_all(wanted, hidden, ignored))
+            process::cancelable(flag, || count_all(wanted, hidden, ignored, false))
         });
         self.counts.task = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;

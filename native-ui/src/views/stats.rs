@@ -100,11 +100,13 @@ impl Stats {
     }
 }
 
-/// Count what these folders show. Git answers once for all of them.
+/// Count what these folders show. Git answers once for all of them. A `quick`
+/// count leaves out the folders that it cannot answer.
 pub(super) fn count_all(
     folders: Vec<PathBuf>,
     hidden: bool,
     ignored: bool,
+    quick: bool,
 ) -> Vec<(PathBuf, Option<u64>)> {
     let folders = folders
         .into_iter()
@@ -117,7 +119,11 @@ pub(super) fn count_all(
             })
             .collect();
     }
-    let mut rules = Rules::default();
+    let mut rules = if quick {
+        Rules::quick()
+    } else {
+        Rules::default()
+    };
     let (counts, found): (Vec<_>, Vec<_>) = folders
         .map(|path| {
             let mut entries = Vec::new();
@@ -131,14 +137,13 @@ pub(super) fn count_all(
             ((path, items), found)
         })
         .unzip();
-    let ignored = untracked(&found, process::PATIENCE);
+    let ignored = untracked(&found, rules.patience);
     let counts = counts.into_iter().zip(ignored);
     counts
+        .filter(|(_, ignored)| !quick || ignored.is_some())
         .map(|((path, items), ignored)| {
-            (
-                path,
-                items.map(|n| n - ignored.map_or(0, |i| i.len()) as u64),
-            )
+            let ignored = ignored.map_or(0, |ignored| ignored.len() as u64);
+            (path, items.map(|items| items - ignored))
         })
         .collect()
 }

@@ -41,23 +41,26 @@ fn global_excludes(root: &Path) -> Option<OsString> {
 }
 
 /// Read a file with rules or settings of a repository, which can be anything.
-fn small(file: io::Result<File>) -> Option<Vec<u8>> {
+fn small(file: io::Result<File>) -> io::Result<Vec<u8>> {
     const LIMIT: u64 = 1024 * 1024;
-    let file = file
-        .ok()
-        .filter(|f| f.metadata().is_ok_and(|m| m.is_file()))?;
+    let file = file?;
     let mut bytes = Vec::new();
-    file.take(LIMIT + 1).read_to_end(&mut bytes).ok()?;
-    (bytes.len() as u64 <= LIMIT).then_some(bytes)
+    if file.metadata()?.is_file() {
+        (&file).take(LIMIT + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 <= LIMIT {
+            return Ok(bytes);
+        }
+    }
+    Err(io::ErrorKind::InvalidData.into())
 }
 
 /// The rules in a folder. Like Git, do not follow a link here.
 pub(in crate::views) fn folder_rules(folder: &Path) -> Option<Vec<u8>> {
-    small(files::open_no_follow(&folder.join(".gitignore")))
+    small(files::open_no_follow(&folder.join(".gitignore"))).ok()
 }
 
 /// A file inside `.git` or of the user.
-fn shared_file(path: &Path) -> Option<Vec<u8>> {
+fn shared_file(path: &Path) -> io::Result<Vec<u8>> {
     small(files::open_source(path))
 }
 
@@ -67,13 +70,14 @@ fn admin(top: &Path) -> Option<PathBuf> {
     if path.is_dir() {
         return Some(path);
     }
-    let link = String::from_utf8(shared_file(&path)?).ok()?;
+    let link = String::from_utf8(shared_file(&path).ok()?).ok()?;
     Some(top.join(link.strip_prefix("gitdir:")?.trim()))
 }
 
 /// The folder that holds what linked worktrees share.
 fn common(admin: PathBuf) -> PathBuf {
     let shared = shared_file(&admin.join("commondir"))
+        .ok()
         .and_then(|path| String::from_utf8(path).ok())
         .and_then(|path| files::canonicalize(&admin.join(path.trim())).ok());
     shared.unwrap_or(admin)
@@ -88,32 +92,42 @@ pub(in crate::views) struct Setup {
     pub fold: bool,
 }
 
-pub(in crate::views) fn setup(top: &Path, patience: Duration) -> Setup {
-    let Some(common) = admin(top).map(common) else {
-        return Setup::default();
+/// None if something cannot be read, because then the rules are not known.
+pub(in crate::views) fn setup(top: &Path, patience: Duration) -> Option<Setup> {
+    let common = admin(top).map(common)?;
+    let config = match shared_file(&common.join("config")) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        config => config.ok()?,
     };
-    let config = shared_file(&common.join("config")).unwrap_or_default();
     let config = String::from_utf8_lossy(&config).to_lowercase();
     // Start Git only if the repository can name a file of its own.
-    let own = ["excludesfile", "include", "worktreeconfig"]
+    let named = ["excludesfile", "include", "worktreeconfig"]
         .iter()
-        .any(|name| config.contains(name))
-        .then(|| {
-            let mut query = git(top);
-            query.args(["config", "-z", "--path", "--get", "core.excludesFile"]);
-            let (path, _) = run_limited(&mut query, true, 4096, patience).ok()?;
-            let path = path.strip_suffix(b"\0")?;
-            Some(top.join(files::os_str(path).ok()?))
-        })
-        .flatten();
-    let global = own.or_else(ignore::gitignore::gitconfig_excludes_path);
-    let files = [common.join("info/exclude")].into_iter().chain(global);
-    Setup {
-        rules: files.filter_map(|path| shared_file(&path)).collect(),
-        fold: config
-            .lines()
-            .any(|line| line.replace([' ', '\t'], "") == "ignorecase=true"),
+        .any(|name| config.contains(name));
+    let mut own = Vec::new();
+    if named {
+        let mut query = git(top);
+        query.args(["config", "-z", "--path", "--get", "core.excludesFile"]);
+        let truncated;
+        (own, truncated) = run_limited(&mut query, true, 4096, patience).ok()?;
+        if truncated {
+            return None;
+        }
     }
+    // Without a value Git prints nothing.
+    let global = match own.strip_suffix(b"\0") {
+        Some(path) => Some(top.join(files::os_str(path).ok()?)),
+        None => ignore::gitignore::gitconfig_excludes_path(),
+    };
+    let files = [common.join("info/exclude")].into_iter().chain(global);
+    Some(Setup {
+        rules: files.filter_map(|path| shared_file(&path).ok()).collect(),
+        fold: config.lines().any(|line| {
+            let line = line.replace([' ', '\t'], "");
+            let value = line.strip_prefix("ignorecase");
+            matches!(value, Some("" | "=true" | "=yes" | "=on" | "=1"))
+        }),
+    })
 }
 
 /// Folders of the repository where its index and private rules change.
@@ -153,6 +167,11 @@ pub(in crate::views) fn tracked(
         cmd.args(["ls-files", "-z", "--"]);
         for path in paths {
             let path = path.strip_prefix(top).unwrap_or(path);
+            // Git compares only ASCII letters without case.
+            let mut known = path
+                .ancestors()
+                .filter(|p| !fold || p.as_os_str().is_ascii());
+            let path = known.next().unwrap_or(path);
             if path.as_os_str().is_empty() {
                 cmd.arg(".");
                 continue;

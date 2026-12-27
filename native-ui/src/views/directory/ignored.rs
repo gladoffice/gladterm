@@ -10,7 +10,7 @@ use crate::platform::process;
 use gpui::{Context, Task, prelude::*};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -25,6 +25,8 @@ struct Scope {
     /// The first file with a matching rule decides.
     rules: Vec<Arc<Gitignore>>,
     fold: bool,
+    /// The settings of the repository could be read.
+    known: bool,
     /// A rule matches the folder itself or one above it.
     ignored: bool,
     /// The ignore file of the folder also matches itself.
@@ -43,7 +45,7 @@ impl Scope {
 /// The rules read so far. A new one sees the current files.
 pub(in crate::views) struct Rules {
     known: HashMap<PathBuf, Option<Arc<Scope>>>,
-    patience: Duration,
+    pub patience: Duration,
 }
 
 impl Default for Rules {
@@ -74,12 +76,22 @@ impl Matches {
     }
 }
 
+/// Folders whose files say what counts for a listed one.
+#[derive(Clone, Default)]
+pub(in crate::views) struct Places {
+    /// Those above it in the repository.
+    pub above: Vec<PathBuf>,
+    /// Those of Git, with the index and the private rules.
+    pub git: Vec<PathBuf>,
+    /// The number of files with rules.
+    pub rules: usize,
+}
+
 /// What a listing knows about its ignored entries.
 #[derive(Default)]
 pub(in crate::views) struct Found {
     pub ignored: Ignored,
-    /// Folders outside the listing with rules for it, or with the index.
-    pub watch: HashSet<PathBuf>,
+    pub places: Places,
     /// Git has not named the tracked files yet.
     pub open: bool,
 }
@@ -121,11 +133,14 @@ impl Rules {
             Some(false) => return None,
             Some(true) => {
                 let setup = status::setup(folder, self.patience);
+                let known = setup.is_some();
+                let setup = setup.unwrap_or_default();
                 let rules = setup.rules.iter();
                 Scope {
                     top: folder.to_owned(),
                     rules: rules.filter_map(|r| parse(folder, r, setup.fold)).collect(),
                     fold: setup.fold,
+                    known,
                     ignored: false,
                     own: false,
                 }
@@ -136,6 +151,7 @@ impl Rules {
                     top: above.top.clone(),
                     rules: above.rules.clone(),
                     fold: above.fold,
+                    known: above.known,
                     ignored: above.ignored || above.matches(folder, true),
                     own: false,
                 }
@@ -184,7 +200,7 @@ impl Rules {
                 found.push((i, path.to_owned()));
             }
         }
-        (!found.is_empty()).then(|| Matches {
+        (!found.is_empty() || !scope.known).then(|| Matches {
             folder: folder.to_owned(),
             whole: scope.ignored || scope.own && found.len() == count,
             scope,
@@ -201,8 +217,6 @@ impl Rules {
     /// A new listing asks Git at once. A later one keeps what the `old` one
     /// shows until the comparison after the change.
     pub fn find(&mut self, folder: &Path, entries: &[Arc<Entry>], old: Option<&Contents>) -> Found {
-        let mut watch = HashSet::new();
-        self.watch(folder, &mut watch);
         let found = [self.matches(folder, listed(entries))];
         let answer = match old {
             Some(_) if found[0].is_some() => None,
@@ -224,19 +238,22 @@ impl Rules {
         });
         Found {
             ignored: Arc::new(ignored),
-            watch,
+            places: self.places(folder),
             open,
         }
     }
 
-    fn watch(&mut self, folder: &Path, watch: &mut HashSet<PathBuf>) {
+    fn places(&mut self, folder: &Path) -> Places {
         let Some(scope) = self.scope(folder) else {
-            return;
+            return Places::default();
         };
         let above = folder.ancestors().skip(1);
         let above = above.take_while(|dir| dir.starts_with(&scope.top));
-        watch.extend(above.map(Path::to_owned));
-        watch.extend(status::rule_folders(&scope.top));
+        Places {
+            above: above.map(Path::to_owned).collect(),
+            git: status::rule_folders(&scope.top).collect(),
+            rules: scope.rules.len(),
+        }
     }
 }
 
@@ -252,7 +269,7 @@ pub(in crate::views) fn untracked(
     patience: Duration,
 ) -> Vec<Option<Vec<u32>>> {
     let mut questions = HashMap::<&Path, (bool, Vec<&Path>)>::new();
-    for found in found.iter().flatten() {
+    for found in found.iter().flatten().filter(|found| found.scope.known) {
         let (fold, paths) = questions.entry(&found.scope.top).or_default();
         *fold = found.scope.fold;
         // One question about the folder is faster than many about its files.
@@ -270,7 +287,7 @@ pub(in crate::views) fn untracked(
         let Some(found) = found else {
             return Some(Vec::new());
         };
-        let tracked = answers[&*found.scope.top].as_ref()?;
+        let tracked = answers.get(&*found.scope.top)?.as_ref()?;
         let tracked = |path: &Path| tracked.contains(&status::key(path, found.scope.fold));
         if found.whole && !tracked(&found.folder) {
             return Some(Vec::new());
@@ -289,31 +306,32 @@ pub(in crate::views) struct Refresh {
     task: Option<Task<()>>,
     // Files changed since the running comparison started.
     dirty: bool,
-    /// The user waits for Git, after the switch or for a new folder.
-    pub pending: bool,
-    /// Folders with rules for the listed ones, or with an index.
-    pub watch: HashSet<PathBuf>,
 }
 
 type Listing = (PathBuf, Arc<Vec<Arc<Entry>>>);
 
-fn compare(folders: &[Listing]) -> (Vec<Ignored>, HashSet<PathBuf>) {
+fn compare(folders: &[Listing]) -> Vec<(Ignored, Places)> {
     let mut rules = Rules::default();
-    let mut watch = HashSet::new();
     let found: Vec<_> = folders
         .iter()
-        .map(|(folder, entries)| {
-            rules.watch(folder, &mut watch);
-            rules.matches(folder, listed(entries))
-        })
+        .map(|(folder, entries)| rules.matches(folder, listed(entries)))
         .collect();
     let ignored = untracked(&found, rules.patience).into_iter();
-    // Unknown files stay visible.
-    let ignored = ignored.map(|ignored| Arc::new(ignored.unwrap_or_default()));
-    (ignored.collect(), watch)
+    folders
+        .iter()
+        .zip(ignored)
+        // Unknown files stay visible.
+        .map(|((folder, _), ignored)| (Arc::new(ignored.unwrap_or_default()), rules.places(folder)))
+        .collect()
 }
 
 impl Views {
+    /// The user waits for Git, after the switch or for a new folder.
+    pub(super) fn unanswered(&self) -> bool {
+        let mut dirs = self.dirs.iter();
+        !self.look.ignored && dirs.any(|(path, dir)| dir.open && !self.hides(path))
+    }
+
     pub(super) fn queue_ignored(&mut self, cx: &mut Context<Self>) {
         if !self.visible || self.look.ignored {
             return;
@@ -322,7 +340,7 @@ impl Views {
         if self.ignoring.task.is_some() {
             return;
         }
-        let mut pause = Duration::from_millis(if self.ignoring.pending { 0 } else { 100 });
+        let mut pause = Duration::from_millis(if self.unanswered() { 0 } else { 100 });
         let cancel = process::CancelOnDrop::default();
         self.ignoring.task = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -338,7 +356,7 @@ impl Views {
                 };
                 let started = Instant::now();
                 let flag = cancel.flag();
-                let (folders, (ignored, watch)) = cx
+                let (folders, found) = cx
                     .background_spawn(async move {
                         process::cancelable(flag, || {
                             let found = compare(&folders);
@@ -350,12 +368,11 @@ impl Views {
                 pause = (started.elapsed() * 4)
                     .clamp(Duration::from_millis(250), Duration::from_secs(5));
                 let again = this.update(cx, |v, cx| {
-                    v.show_ignored(folders, ignored, watch, cx);
+                    v.show_ignored(folders, found, cx);
                     if !v.ignoring.dirty {
                         v.ignoring.task = None;
-                        v.ignoring.pending = false;
-                        v.finish_reveal();
                     }
+                    v.finish_reveal();
                     v.ignoring.dirty
                 });
                 if !again.unwrap_or(false) {
@@ -368,15 +385,18 @@ impl Views {
     fn show_ignored(
         &mut self,
         folders: Vec<Listing>,
-        ignored: Vec<Ignored>,
-        watch: HashSet<PathBuf>,
+        found: Vec<(Ignored, Places)>,
         cx: &mut Context<Self>,
     ) {
         let mut changed = false;
-        for ((path, entries), ignored) in folders.into_iter().zip(ignored) {
+        for ((path, entries), (ignored, places)) in folders.into_iter().zip(found) {
             let Some(dir) = self.dirs.get_mut(&path) else {
                 continue;
             };
+            // A folder that always changes must not make the user wait forever.
+            dir.open = false;
+            changed |= dir.contents.places.rules != places.rules;
+            dir.contents.places = places;
             let current = Arc::ptr_eq(&dir.contents.entries, &entries);
             self.ignoring.dirty |= !current;
             if current && dir.contents.ignored != ignored {
@@ -390,7 +410,6 @@ impl Views {
             self.sorting = None;
             self.arrange_folders(cx);
         }
-        self.ignoring.watch.extend(watch);
         self.sync_watches(cx);
     }
 
@@ -398,7 +417,9 @@ impl Views {
     pub(super) fn ignored_switched(&mut self, cx: &mut Context<Self>) {
         self.ignoring = Refresh::default();
         if self.visible && !self.look.ignored {
-            self.ignoring.pending = true;
+            for dir in self.dirs.values_mut() {
+                dir.open = true;
+            }
             self.queue_ignored(cx);
         }
     }
@@ -432,7 +453,7 @@ mod tests {
                 .filter(|(i, _)| !ignored.contains(i))
                 .map(|(_, e)| e.path.file_name().unwrap().to_str().unwrap().to_owned())
                 .collect();
-            let counts = count_all(vec![folder], true, false);
+            let counts = count_all(vec![folder], true, false, false);
             assert_eq!(counts[0].1, Some(names.len() as u64));
             names
         };
@@ -492,9 +513,12 @@ mod tests {
         run_git(&top, &["add", "-f", "case/One.log"]);
         fs::rename(top.join("case/One.log"), top.join("case/one.LOG")).unwrap();
         write("case/two.LOG", "");
+        write("case/Größe Ä.log", "");
+        run_git(&top, &["add", "-f", "case/Größe Ä.log"]);
+        fs::rename(top.join("case/Größe Ä.log"), top.join("case/größe ä.log")).unwrap();
         assert_eq!(shown("case"), ["one.LOG", "two.LOG"]);
-        run_git(&top, &["config", "core.ignorecase", "true"]);
-        assert_eq!(shown("case"), ["one.LOG"]);
+        run_git(&top, &["config", "core.ignorecase", "yes"]);
+        assert_eq!(shown("case"), ["größe ä.log", "one.LOG"]);
         run_git(&top, &["config", "core.ignorecase", "false"]);
 
         // The repository can name another file with rules for everything.
@@ -511,8 +535,9 @@ mod tests {
         let found = Rules::default().find(&linked, &entries, None);
         let hidden = found.ignored.iter().map(|&i| &entries[i as usize].path);
         assert!(hidden.eq([&linked.join("private")]));
-        let (_, watch) = compare(&[(linked.join("build"), Default::default())]);
-        assert!(watch.contains(&linked) && watch.contains(&top.join(".git/info")));
+        let (_, places) = &compare(&[(linked.join("build"), Default::default())])[0];
+        assert_eq!(places.above, [linked]);
+        assert!(places.git.contains(&top.join(".git/info")));
     }
 
     #[test]
@@ -543,13 +568,26 @@ mod tests {
         run_git(&top, &["config", "core.excludesFile", "/dev/zero"]);
         assert_eq!(hidden(), (1, false));
 
+        // Settings that cannot be read say nothing about the rules.
+        let config = top.join(".git/config");
+        let good = fs::read(&config).unwrap();
+        fs::remove_file(&rules).unwrap();
+        fs::write(&rules, "*.log\n").unwrap();
+        fs::write(&config, "[core]\n\texcludesFile").unwrap();
+        assert_eq!(hidden(), (1, true));
+        let entries = Arc::new(data::list_directory(&top, |_| {}).unwrap());
+        assert!(compare(&[(top.clone(), entries)])[0].0.is_empty());
+        fs::write(&config, good).unwrap();
+
         // Without the index nobody knows which files are tracked.
         fs::write(top.join(".git/index"), "damaged").unwrap();
         let entries = Arc::new(data::list_directory(&top, |_| {}).unwrap());
         assert!(Rules::default().find(&top, &entries, None).open);
-        let (ignored, _) = compare(&[(top.clone(), entries)]);
-        assert!(ignored[0].is_empty());
-        assert_eq!(count_all(vec![top.clone()], true, false)[0].1, Some(3));
+        assert!(compare(&[(top.clone(), entries)])[0].0.is_empty());
+        assert_eq!(
+            count_all(vec![top.clone()], true, false, false)[0].1,
+            Some(3)
+        );
     }
 
     #[test]

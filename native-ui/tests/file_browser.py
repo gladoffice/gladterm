@@ -695,6 +695,29 @@ class FileBrowser(ProjectDesktop):
             listed([*below, "shown.txt"])
             Path(".git/info/exclude").write_text("*.log\nshown.txt\n")
             listed(below)
+            # A folder is read again when it opens, also if its rules were watched.
+            for path in ("src/a/deep.txt", ".github/workflows/test.yml"):
+                Path(path).parent.mkdir(parents=True)
+                Path(path).write_text("text")
+            cli.json("file", "folder", Path.cwd())
+            for path in ("src", "src/a"):
+                cli.json("file", "expand", Path(path).resolve())
+            rest = ["main.rs", ".gitignore", "kept.log", "new.log", "readme.txt"]
+            listed([".github", "src", "a", "deep.txt", *rest])
+            cli.json("file", "collapse", Path("src").resolve())
+            cli.json("file", "expand", Path("src").resolve())
+            listed([".github", "src", "a", *rest])
+            # It is also read again when it comes back on the screen.
+            for path in (".github", ".github/workflows"):
+                cli.json("file", "expand", Path(path).resolve())
+            source = ["src", "a", *rest]
+            listed([".github", "workflows", "test.yml", *source])
+            keys("ctrl+h")
+            listed([name for name in source if name != ".gitignore"])
+            Path(".github/late.yml").write_text("text")
+            sleep(0.5)
+            keys("ctrl+h")
+            listed([".github", "workflows", "test.yml", "late.yml", *source])
 
     def test_external_changes_preserve_selection_and_expansion(self):
         with self.project_window():

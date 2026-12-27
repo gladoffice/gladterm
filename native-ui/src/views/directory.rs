@@ -28,10 +28,15 @@ pub(super) struct Listing {
     task: Option<Task<()>>,
     dirty: bool,
     pub complete: bool,
+    /// The rows wait for a first answer about ignored files.
+    open: bool,
 }
 
 pub(super) struct Monitor {
     paths: async_channel::Sender<HashSet<PathBuf>>,
+    /// The open folders on the screen.
+    open: HashSet<PathBuf>,
+    /// These and the folders with rules for them.
     watched: HashSet<PathBuf>,
     _task: Task<()>,
 }
@@ -46,7 +51,7 @@ impl Views {
     /// Folders are still being read or ordered.
     pub(super) fn listing(&self) -> bool {
         self.sorting.is_some()
-            || self.ignoring.pending
+            || self.unanswered()
             || self
                 .dirs
                 .iter()
@@ -84,11 +89,13 @@ impl Views {
             return;
         }
         let open = self.dirs.keys().filter(|path| !self.hides(path));
-        let paths: HashSet<_> = open
-            .chain(self.file_status.snapshot.watch.iter())
-            .chain(&self.ignoring.watch)
-            .cloned()
-            .collect();
+        let open: HashSet<_> = open.cloned().collect();
+        let mut paths = open.clone();
+        paths.extend(self.file_status.snapshot.watch.clone());
+        if !self.look.ignored {
+            let places = open.iter().map(|path| &self.dirs[path].contents.places);
+            paths.extend(places.flat_map(|p| p.above.iter().chain(&p.git)).cloned());
+        }
         let monitor = self.monitor.get_or_insert_with(|| {
             let (send, subscriptions) = async_channel::unbounded();
             let (scheduler, recv) = async_channel::bounded(2);
@@ -110,16 +117,29 @@ impl Views {
             });
             Monitor {
                 paths: send,
+                open: HashSet::new(),
                 watched: HashSet::new(),
                 _task: task,
             }
         });
-        if monitor.watched == paths {
-            return;
+        // A new watch reports its folder. One that had rules needs its first scan.
+        let known = open.difference(&monitor.open);
+        let known: Vec<_> = known
+            .filter(|path| monitor.watched.contains(*path))
+            .cloned()
+            .collect();
+        monitor.open = open;
+        if monitor.watched != paths {
+            monitor.watched.clone_from(&paths);
+            if monitor.paths.try_send(paths).is_err() {
+                return self.reload_directories(cx);
+            }
         }
-        monitor.watched.clone_from(&paths);
-        if monitor.paths.try_send(paths).is_err() {
-            self.reload_directories(cx);
+        if !known.is_empty() {
+            self.queue_status(cx);
+        }
+        for path in known {
+            self.scan(path, cx);
         }
     }
 
@@ -265,18 +285,26 @@ impl Views {
         let affected = changes.directories;
         // An initial listing also covers repositories discovered while following
         // a shell. Registering the .git watch alone needs no second Git run.
-        if !changes.subscription || affected.iter().any(|d| self.dirs.contains_key(d)) {
+        // Folders above the root only matter for their rules.
+        let status = self.file_status.snapshot.watch.as_deref();
+        let status = status.filter(|_| !changes.subscription);
+        let mut folders = affected.iter().map(PathBuf::as_path);
+        let mut files = changes.metadata.iter().filter_map(|path| path.parent());
+        let own = |dir: &Path| self.dirs.contains_key(dir) || status == Some(dir);
+        if folders.any(own) || files.any(own) {
             self.queue_status(cx);
         }
         if !changes.subscription && !self.look.ignored {
             self.queue_ignored(cx);
             // The rules also count for the numbers of items in closed folders.
-            let watch = &self.ignoring.watch;
-            let mut files = changes.metadata.iter();
-            if !watch.is_disjoint(&affected)
-                || files.any(|path| {
-                    path.ends_with(".gitignore") || path.parent().is_some_and(|p| watch.contains(p))
-                })
+            let git = |dir: &Path| {
+                let mut dirs = self.dirs.values();
+                dirs.any(|open| open.contents.places.git.iter().any(|git| git == dir))
+            };
+            let renamed = changes.renamed.iter().map(|(_, to)| to);
+            let mut files = changes.metadata.iter().chain(renamed);
+            if affected.iter().any(|dir| git(dir))
+                || files.any(|path| path.ends_with(".gitignore") || path.parent().is_some_and(git))
             {
                 self.counts.outdate_all();
                 cx.notify();
@@ -387,7 +415,11 @@ impl Views {
                 match result {
                     Ok((mut contents, items, found)) => {
                         open |= found.open;
-                        views.ignoring.watch.extend(found.watch);
+                        // A deleted ignore file has no change of its own.
+                        if !preview && dir.contents.places.rules != found.places.rules {
+                            views.counts.outdate_all();
+                        }
+                        contents.places = found.places;
                         if !preview {
                             contents.keep_order(&dir.contents, views.look.order());
                         }
@@ -400,8 +432,10 @@ impl Views {
                         dir.message = Some(error);
                     }
                 }
-                if open && !views.look.ignored {
-                    views.ignoring.pending |= preview;
+                if preview {
+                    dir.open = open;
+                }
+                if open {
                     views.queue_ignored(cx);
                 }
                 views.counts.outdate(&path);
@@ -452,7 +486,8 @@ impl Views {
         if let Some(index) = self.tree.iter().position(|(_, row)| &row.path == path) {
             self.scroll_to(index, gpui::ScrollStrategy::Center);
             self.revealing = false;
-        } else if !self.ignoring.pending
+        } else if !self.unanswered()
+            && self.sorting.is_none()
             && path
                 .ancestors()
                 .skip(1)

@@ -528,12 +528,7 @@ impl Client {
             Ok("") => self.status("Type a draft first.", cx),
             Ok(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                let message = if self.conversation.remember(cx).is_ok() {
-                    "Copied and saved in this tab’s history. Check the prompt with F6 before pasting."
-                } else {
-                    "Copied. History keeps nonblank drafts up to 8 KiB."
-                };
-                self.status(message, cx);
+                self.status("Copied local draft. Terminal input unchanged.", cx);
             }
             Err(e) => self.status(e, cx),
         }
@@ -685,26 +680,6 @@ impl Client {
             cx.stop_propagation();
             return;
         }
-        if self.handoff.is_none()
-            && self.conversation.visible()
-            && !e.prefer_character_input
-            && k.modifiers == gpui::Modifiers::secondary_key(cx)
-            && matches!(k.key.as_str(), "r" | "s")
-        {
-            if !e.is_held {
-                if k.key == "r" {
-                    self.toggle_history(window, cx);
-                } else {
-                    let message = match self.conversation.remember(cx) {
-                        Ok(()) => "Saved in this tab’s history. Press Ctrl+R to search.",
-                        Err(error) => error,
-                    };
-                    self.status(message, cx);
-                }
-            }
-            cx.stop_propagation();
-            return;
-        }
         if let Mode::Review { paste, .. } = &mut self.mode {
             let plain = k.modifiers == gpui::Modifiers::default();
             let shift = k.modifiers == gpui::Modifiers::shift();
@@ -790,7 +765,7 @@ impl Client {
                 if k.modifiers == gpui::Modifiers::default()
                     && self.conversation.editing(window, cx)
                     && !self.conversation.editor.read(cx).canceling_composition()
-                    && !self.conversation.editor.read(cx).completing()
+                    && !self.conversation.editor.read(cx).choosing_command()
                     && self.can_stop() =>
             {
                 // The first one still reaches the editor.
@@ -809,13 +784,13 @@ impl Client {
                 }
             }
             // Tab goes from the composer to the form above it and back. The draft
-            // stays. A completion or a history search uses the key first.
+            // stays. Slash commands use the key first.
             "tab"
                 if k.modifiers == gpui::Modifiers::default()
                     && self.form_visible()
                     && self.conversation.editing(window, cx)
                     && !self.composing(cx)
-                    && !self.conversation.editor.read(cx).completing() =>
+                    && !self.conversation.editor.read(cx).choosing_command() =>
             {
                 if !e.is_held {
                     self.enter_form(window, cx);

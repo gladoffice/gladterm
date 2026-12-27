@@ -70,6 +70,8 @@ If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-t
 
 Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. To select text, drag across it, or click at the start and **Shift+click** at the end. **Quote** then appears below the input box and puts the selected text there. The selection stays while a reply grows below it. Copying it uses the visible text in the current view. When the selection covers several messages, each one starts with **You:** or the agent's name. Text from a single message is copied as is. **Copy code** copies only the contents of a fenced block.
 
+In the status lines below the message box, drag to select text, double-click a word, or triple-click a full row, including text hidden by an ellipsis.
+
 The buttons in messages also work without the mouse. Press **Ctrl+Alt+J** twice, move to the messages with **Tab** and press **Enter**. **Ctrl+Shift+E** also moves the keyboard to the messages when it collapses the input box. A line on the left marks the current message, and a ring marks the current button.
 
 - **↑** and **↓** go to the previous or next message.

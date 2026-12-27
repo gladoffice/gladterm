@@ -7,9 +7,8 @@ In a Chat draft, press **Ctrl+Z** to undo and **Ctrl+Shift+Z** or **Ctrl+Y** to 
 - **Ctrl+Left** and **Ctrl+Right** move by word in every text field and in Editor. Hold Shift to select. **Ctrl+Backspace** and **Ctrl+Delete** delete a word, at every caret. Chinese and Japanese text moves by words from a dictionary.
 - A burst of typing counts as one edit. Moving the caret or pausing for a second starts another. A paste, a cut, a template or a committed input method suggestion takes one step to undo.
 - Undo restores the previous selection. Type over it to replace that text. Making a new edit discards the redo steps.
-- **Ctrl+S** saves a draft in this tab. **Ctrl+R** opens the search field. Use **Esc** or **×** to return to the original draft. After choosing a result, press **Ctrl+Z** to recover the draft it replaced.
 
-Each field keeps up to 128 edits and 1 MiB of changed text in memory. An edit larger than that clears the undo history. When Chat clears a sent message, its undo history goes with it. Use **Ctrl+R** to look for saved messages. Undo never recalls a message from the running program.
+Each field keeps up to 128 edits and 1 MiB of changed text in memory. An edit larger than that clears the undo history. When Chat clears a sent message, its undo history goes with it. To find a sent message, use the magnifier in the Chat header or open **AI conversations** with **Ctrl+Alt+A**. Undo never recalls a message from the running program.
 
 ## Multiple selections in the file editor
 

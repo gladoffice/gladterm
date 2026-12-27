@@ -14,7 +14,7 @@ from automation import APP, BASH
 from chat_recovery import ordinary_service
 from cli import DENIED
 from crash import window
-from editor import check_draft, clipboard
+from editor import check_draft, clipboard, keys
 from flow import (
     CHAT_X,
     at_rest,
@@ -337,6 +337,19 @@ def check_status_line():
     image, left, top, right, _ = area(FRAME)
     line = image.crop((left, top, right, top + 1))
     assert line.getcolors() == [(line.width, FRAME)], line.getcolors()
+
+    # Even before the first message, copy the real box characters from Chat.
+    x("mousemove", (left + right) // 2, top, "click", "--repeat", 3, 1)
+    x("key", "ctrl+c")
+    wait("copy the status row", lambda: clipboard().strip() == "┌──────┐")
+    wait("status highlight", lambda: count((52, 100, 144), (left, top, right, top + 6)))
+    selected = screen().convert("RGB").crop((left, top, right, top + 1))
+    assert selected.getcolors() == [(line.width, FRAME)], selected.getcolors()
+    # Typed text still goes to the message, as after a click on a reply.
+    x("type", "Hi")
+    keys("ctrl+a", "ctrl+c")
+    wait("typing goes on", lambda: clipboard() == "Hi")
+    keys("BackSpace")
 
 
 def exercise(api):

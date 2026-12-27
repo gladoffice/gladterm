@@ -3,10 +3,16 @@
 //! are painted like in the grid, so that they join without gaps.
 use super::{Run, blocks::Symbol, layout::Pictures};
 use gpui::{
-    Bounds, Div, HighlightStyle, StyledText, TextAlign, canvas, div, point, prelude::*, rgb,
+    Bounds, Div, HighlightStyle, SharedString, StyledText, TextAlign, TextLayout, canvas,
+    combine_highlights, div, point, prelude::*, rgb,
 };
 
-pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
+pub(crate) fn line(
+    runs: &[Run],
+    selected: std::ops::Range<usize>,
+    highlight: HighlightStyle,
+    color: impl Fn(&Run) -> u32,
+) -> (Div, TextLayout, SharedString) {
     let mut text = String::new();
     let mut colors = Vec::new();
     let mut symbols = Vec::new();
@@ -18,7 +24,14 @@ pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
         // The text keeps the place of a drawing. GPUI blends a transparent color
         // with the one below, so fade it out.
         let fade_out = symbol.map(|_| 1.);
-        symbols.extend(symbol.map(|symbol| (start, symbol, ink)));
+        symbols.extend(symbol.map(|symbol| {
+            let ink = if selected.contains(&start) {
+                highlight.color.map_or(ink, Into::into)
+            } else {
+                ink
+            };
+            (start, symbol, ink)
+        }));
         colors.push((
             start..text.len(),
             HighlightStyle {
@@ -28,9 +41,16 @@ pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
             },
         ));
     }
-    let text = StyledText::new(text).with_highlights(colors);
+    let original = SharedString::from(text);
+    let text = StyledText::new(original.clone());
+    let text = if selected.is_empty() {
+        text.with_highlights(colors)
+    } else {
+        text.with_highlights(combine_highlights(colors, [(selected, highlight)]))
+    };
     let layout = text.layout().clone();
     let drawings = (!symbols.is_empty()).then(|| {
+        let layout = layout.clone();
         canvas(
             |_, _, _| {},
             move |_, (), window, cx| {
@@ -77,5 +97,6 @@ pub(crate) fn line(runs: &[Run], color: impl Fn(&Run) -> u32) -> Div {
         .absolute()
         .size_full()
     });
-    div().relative().truncate().child(text).children(drawings)
+    let row = div().relative().truncate().child(text).children(drawings);
+    (row, layout, original)
 }

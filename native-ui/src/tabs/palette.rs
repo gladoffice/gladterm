@@ -571,11 +571,6 @@ const GUIDE: &[(&str, &str, &str)] = &[
         "Only when Send is enabled. Shift+Enter inserts a line break.",
     ),
     (
-        "Draft history",
-        "Ctrl+R / Ctrl+S",
-        "Search or save drafts in this tab. Detaching removes the local history.",
-    ),
-    (
         "Switch hosts",
         "Sessions",
         "Use a trusted SSH profile. Each host owns its own processes and directories.",

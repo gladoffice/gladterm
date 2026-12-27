@@ -9,6 +9,7 @@ from pathlib import Path
 from time import sleep
 
 from cli import DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
+from editor import check_kept_draft
 from flow import Connection, wait, x
 from history_search import transcript
 
@@ -316,16 +317,22 @@ def views(cli, project):
     for agent in (split, hidden):
         assert view(agent, "chat", "--focus") == "chat"
         assert cli.active() == agent.pane
+        x("key", "ctrl+r", "ctrl+s")
+        check_kept_draft("two\nlines")
         assert agent.received() == b""
-        x("key", "Return")
+        x("key", "Right", "Return")
         wait("sent draft", lambda a=agent: a.received() == paste("two\nlines"))
         cli.text(*agent.on("wait", "--timeout", 20))
+        # Tab must not complete a prefix of the message just sent.
+        x("key", "t", "w", "o", "Tab")
+        check_kept_draft("two")
+        x("key", "BackSpace")
         # A draft that nobody has read never gets the keyboard.
         sent = agent.received()
         x("key", "ctrl+shift+e")
         sleep(0.5)
         cli.json(*agent.on("draft", "word " * 2000))
-        assert "8 KiB" in cli.fails(DENIED, *agent.on("draft", "x", "--replace"))
+        assert cli.json(*agent.on("draft", "x", "--replace"))["replaced"]
         sleep(0.5)
         x("key", "Return")
         sleep(1)

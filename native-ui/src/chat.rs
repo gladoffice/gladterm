@@ -1787,13 +1787,13 @@ impl Client {
                     }
                     return this.send_again(text, intent, session, until, w, cx);
                 }
-                if viewport && matches!(received,Ok(Ok(_))) {
+                if viewport && matches!(received, Ok(Ok(_))) {
                     // With no event channel we can confirm only the guarded
                     // write, never that the CLI has accepted a model turn.
-                    chat.pending=None;
-                    chat.sending=false;
-                    this.conversation.clear_sent_draft(&text,cx);
-                    this.status("F6   Original terminal   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",cx);
+                    chat.pending = None;
+                    chat.sending = false;
+                    this.conversation.clear_sent_draft(&text, cx);
+                    this.status("F6   Original terminal   ·   Ctrl+Shift+E   Composer", cx);
                     return;
                 }
                 match chat.record_pty_write(received, index, text) {

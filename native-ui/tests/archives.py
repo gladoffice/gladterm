@@ -212,6 +212,13 @@ class Archives(ProjectDesktop):
             capture("checksums-same")
             keys("BackSpace", "3")
             wait("different", lambda: not marked())
+            sha1 = (270, 434, 612, 452)
+            wait("SHA-1", lambda: text_at(sha1))
+            click(87, 443)
+            click(830, 789)  # Calculate
+            wait("no SHA-1", lambda: not text_at(sha1))
+            click(106, 755)  # Reset
+            wait("SHA-1 again", lambda: text_at(sha1))
             keys("Escape")
             closed()
             select("SHA256SUMS")

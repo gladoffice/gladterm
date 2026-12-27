@@ -278,7 +278,7 @@ With **Show ignored files** off, Files leaves out what the rules of Git exclude,
 
 A checksum shows whether a download is complete and unchanged. Choose **Checksums…** in the menu of a file, or in the menu of the Editor.
 
-- **One file.** The window calculates the checksums at once. Select others and click **Calculate**. GladTerm remembers the selection, separately for one file and for several. **Reset** restores the defaults. Click the copy button beside a value to copy it.
+- **One file.** The window calculates the checksums at once. Select others and click **Calculate**. GladTerm remembers the selection, separately for one file and for several. **Reset** restores the defaults and calculates again. Click the copy button beside a value to copy it.
 - **Compare.** Paste the checksum from the website, or an `ed2k://` link, into the field at the top. GladTerm recognizes the algorithm by the length and calculates it even if it is not selected.
 - **Several files or a folder.** **Create** makes a list of all files, also of those in folders. **Copy list** or **Save list…** gives you the format that `sha256sum` and similar programs read. CRC32 gives an `.sfv` file and ED2K gives eMule links. Several algorithms share one list.
 - **Verify.** Choose **Verify checksums…** in the menu of a list such as `SHA256SUMS`, `app.iso.sha256` or `files.sfv`. The window shows files that are different, missing or not readable. Select **Show all files** to see the others too. Names that lead outside of the folder of the list are never read.

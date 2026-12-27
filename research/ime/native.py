@@ -23,6 +23,7 @@ from flow import (
     confirm_paste,
     count,
     drag_to_new_window,
+    editor_at_right,
     review,
     screen,
     terminal_active,
@@ -344,6 +345,7 @@ def picture(api):
         key("ctrl+shift+b")
         sleep(1)
         click(142, file_row(0))
+        editor_at_right()
         wait("picture", image_edit.bounds)
         click(*image_edit.PENCIL)
         wait("tools", lambda: count(image_edit.RED, (586, 170, 612, 200)) > 40)

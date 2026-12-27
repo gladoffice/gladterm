@@ -31,6 +31,7 @@ from flow import (
     click,
     confirm_paste,
     count,
+    dividers,
     editor_at_right,
     move_divider,
     review,
@@ -201,7 +202,7 @@ class FileBrowser(ProjectDesktop):
             paste("example.txt")
             keys("Return")
             wait("file inside the empty folder", Path("empty/example.txt").is_file)
-            click(370, 340)
+            click(830, 340)  # The terminal is to the right of Editor.
 
     def test_folder_actions_change_the_root_and_follow_it(self):
         root = Path.cwd()
@@ -461,7 +462,7 @@ class FileBrowser(ProjectDesktop):
             paste("edited")
             keys("ctrl+s")
             wait("saved the new file", lambda: created.read_text() == "edited")
-            click(370, 340)
+            click(830, 340)  # The terminal is to the right of Editor.
 
     def test_short_window_keeps_keyboard_selection_visible(self):
         with self.project_window() as wid:
@@ -886,7 +887,7 @@ class FileBrowser(ProjectDesktop):
                 lambda: created.read_text() == "fn test() {}",
             )
             copy_path(2, created)
-            click(370, 340)
+            click(830, 340)  # The terminal is to the right of Editor.
 
     def test_create_in_empty_root_and_reject_parent_paths(self):
         empty = Path.cwd().parent / "empty"
@@ -958,6 +959,7 @@ class FileBrowser(ProjectDesktop):
             src = {"follow": "active", "folder": str(root / "src")}
             wait("shell in src", lambda: files_view(wid).items() >= src.items())
             move_divider(220, FILES_WIDTH)
+            wait("wider Files", lambda: FILES_WIDTH in dividers())
             choose_root("trash")
             x("sleep", 0.3)
             keys("Tab", "Return")

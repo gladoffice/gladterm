@@ -86,7 +86,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         )
                         click(650, 310)
                         before = frame()["cols"]
-                        drag(303, 300, 205, 300)
+                        drag(323, 300, 205, 300)
                         wait("narrower Sessions pane", lambda: frame()["cols"] > before)
                         columns = frame()["cols"]
                         x("type", "n=11; echo $((n*3))")

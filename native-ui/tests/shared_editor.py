@@ -17,7 +17,7 @@ from crash import title
 from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
 from file_previews import dominant
-from flow import child_window, click, count, drag, screen, wait, x
+from flow import child_window, click, count, drag, editor_at_right, screen, wait, x
 from image_edit import BASE, PANE, PENCIL, RECTANGLE, RED, bounds
 from launch_menu import hover_panes, stack_editor_on_files
 from PIL import Image
@@ -174,7 +174,7 @@ class SharedEditor(ProjectDesktop):
         self.addCleanup(path.unlink, missing_ok=True)
         with self.project_window() as wid:
             keys("ctrl+shift+k")
-            wait("Editor", lambda: self.frame()["cols"] < 60)
+            editor_at_right()
             paste("first")
             check_draft("first")
             keys("ctrl+70")  # Physical Ctrl+F4 closes the document.

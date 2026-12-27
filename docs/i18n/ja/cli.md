@@ -95,13 +95,14 @@ gladterm tab new --attach 7
 
 ```sh
 gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane split down --whole-tab --size 25%
 gladterm pane resize --pane 3 --cols +5
 gladterm pane move --pane 3 --beside 1 --side down
 gladterm pane swap --pane 3 --with 5
 gladterm pane close --pane 3 --end
 ```
 
-- `split`の`--size`には列数、行数、または分割するペインの割合を指定します。`resize`では、パーセントはタブ全体に対する割合です。ペインが小さくなりすぎる場合は、プログラムを起動する前に拒否されます。
+- `split`の`--size`には列数、行数、または分割するペインの割合を指定します。`--whole-tab`を付けると、新しいペインはほかのすべてのペインと並んでタブの端に配置されます。ドックに置けるのはツールだけなので、下端いっぱいに端末を開くにはこのオプションを使います。`resize`では、パーセントはタブ全体に対する割合です。ペインが小さくなりすぎる場合は、プログラムを起動する前に拒否されます。
 - `pane move`、`pane swap`、`dock move`と別のウィンドウへの`tab move`では、フォーカスのあるペインを移動すると入力した文字が別のペインに届いてしまう場合、その移動は拒否されます。`--focus`を付けると、キーボードフォーカスもペインの移動先に移ります。
 - `pane close`は閉じる際の設定に従います。設定が「確認する」の場合は、`--keep`または`--end`を選んでください。`--end`だけでは実行中のプログラムは停止せず、そのためには`--force`が必要です。変更されたファイルには`--save`または`--discard`が必要です。メッセージの下書きには`--discard`が必要ですが、あとで使うために残す場合は`--keep --save`を指定してください。Gitのコミットメッセージには`--discard`が必要です。
 
@@ -166,9 +167,13 @@ gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
 gladterm agent read --session 4 --last 6
 gladterm agent wait --session 4 --until ready --until failed --timeout 900
 gladterm agent interrupt --session 4
+gladterm agent view chat --session 4
+gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **メッセージはチャットから送るときと同じ手順で送信されます。** エージェントが承認を待っている場合、未送信の下書きがある場合、またはダイアログが表示されている場合は何も入力されません。Claude Codeは動作中にもメッセージを受け取れますが、ほかのエージェントは拒否します。`--wait`を指定した場合、エージェントは作業中であってはなりません。権限の要求に回答するコマンドはありません。
+- **チャットと元のプログラム。**`agent view`はF6と同じように、ペインの表示を切り替えます。プログラムには何も入力せず、下書きも残ります。ペインにキーボードフォーカスがある場合は、`--focus`を追加してください。先に入力メソッドの入力を終える必要がある場合は、`pending`がtrueになり、押すべきキーがペインに表示されます。
+- **下書きはユーザーのためのものです。**`agent draft`はチャットの入力欄に文字を入れるだけで、何も送信しません。`--replace`がなければ、既存の下書きの置き換えは拒否されます。古い下書きは入力欄の下書き履歴に移ります。8 KiBを超える下書きは履歴に入らないため、置き換えられません。
 - **終了コード4**は、メッセージが届いた可能性があることを意味します。端末を確認し、もう一度送らないでください。`--wait`が制限時間に達しても、送信済みのメッセージは取り消されません。`agent start`の最初のメッセージの送信に失敗した場合、エージェントは動き続け、エラーには該当するセッションが示されます。
 - **状態は結果ではありません。** JSONの`certain`がtrueになるのは、エージェント自体が状態を報告した場合だけです。画面から読み取った状態には`agent list`で疑問符が付き、そこでの`ready`はターンが終了したことの証明にはなりません。[GladTermによる状態の判定方法](agents.md#status-of-agents-without-events)と[待機時の終了コード](#wait-for-a-status)を参照してください。
 
@@ -196,6 +201,7 @@ gladterm file extract private.7z --password-stdin < password.txt
 gladterm file checksum dist --save dist/SHA256SUMS
 gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
+gladterm editor insert "Done" --end --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
 gladterm git history src/main.rs
@@ -207,7 +213,7 @@ gladterm git history src/main.rs
 - **アーカイブ。** `file extract`と`file compress`は[「ファイル」のメニュー](guide/workspace.md#extract-and-compress-archives)と同じ処理をします。処理の終了を待ち、作成したものを表示し、既存のファイルは上書きしません。コマンドを終了すると処理が取り消されます。パスワードがない場合や正しくない場合はエラーとなり、ダイアログは開きません。コマンドラインはほかのプログラムから見える可能性があるため、`--password-stdin`はファイルまたはパイプの最初の1行からパスワードを読み取ります。`--level fast`または`--level smallest`で`file compress`の圧縮レベルを変更できます。エージェントには`file copy`と同じ権限が必要です。
 - **プロパティ。** `file properties PATH`は[「ファイル」の**プロパティ**](guide/workspace.md#find-duplicate-and-inspect-entries)に表示される内容を出力します。`--total`でフォルダーの内容の合計サイズを求め、`--checksum`でファイルのSHA-256チェックサムを求めます。
 - **チェックサム。** `file checksum PATH...`は、ファイルとフォルダー内のすべてのSHA-256チェックサムの一覧を出力します。`--algorithm md5`で別のアルゴリズムを選べ、このオプションは繰り返し指定できます。`--save SHA256SUMS`は一覧をファイルに書き込み、名前はそのファイルがあるフォルダーを起点にします。リダイレクトよりもこちらを使ってください。出力される一覧の名前は、すべてのパスを含むフォルダーが起点になり、フォルダーを1つだけ指定した場合はその中が起点になるため、現在のフォルダーとは限りません。既存の一覧を置き換えるには`--replace`が必要で、エージェントが保存するには入力の権限が必要です。`file verify-checksums SHA256SUMS`はファイルを一覧と照合し、問題を理由とともに出力します。パスを追加すると一覧にないファイルも検出し、`--all`を付けると一致したファイルも表示します。ファイルが一致しない、見つからない、読み取れない、または一覧のフォルダーの外にある場合も、コマンドは結果を出力し、終了コード1で終了します。`file checksum`がファイルを読み取れない場合も同じです。MD5、SHA-1などの古いまたは短いチェックサムは破損を検出できますが、同じ値になる別のファイルは誰でも作れます。公開されている値との照合にだけ使ってください。
-- **エディター。** これらのコマンドは開いている文書に対して動作し、文書のテキストは出力しません。テキストを変更するコマンドにはパスまたは`--untitled`が必要です。編集内容は`editor save`までエディターに留まります。ほかのプログラムがファイルを変更していた場合、保存は失敗します。未保存の編集内容があると`editor close`は拒否され、`editor revert`で変更を破棄するには`--discard`が必要です。`--focus`を付けなければ、キーボードフォーカスのあるエディターのカーソルは動きません。背面のタブにある文書は、先に`editor show PATH --focus`などで読み込む必要があることがあります。`editor play`と`editor pause`で開いている[音声ファイル](guide/workspace.md#play-a-sound-file)または[動画](guide/workspace.md#play-a-video)を操作でき、`editor show`で現在位置と長さを確認できます。
+- **エディター。** これらのコマンドは開いている文書に対して動作し、文書のテキストは出力しません。テキストを変更するコマンドにはパスまたは`--untitled`が必要です。`editor insert`は、カーソル位置、`--line`で指定した行、または`--end`で末尾にテキストを挿入します。編集内容は`editor save`までエディターに留まります。ほかのプログラムがファイルを変更していた場合、保存は失敗します。未保存の編集内容があると`editor close`は拒否され、`editor revert`で変更を破棄するには`--discard`が必要です。`--focus`を付けなければ、キーボードフォーカスのあるエディターのカーソルは動きません。背面のタブにある文書は、先に`editor show PATH --focus`などで読み込む必要があることがあります。`editor play`と`editor pause`で開いている[音声ファイル](guide/workspace.md#play-a-sound-file)または[動画](guide/workspace.md#play-a-video)を操作でき、`editor show`で現在位置と長さを確認できます。
 - **Git。** これらのコマンドは表示するだけです。ステージ、コミット、プッシュは行いません。応答には変更されたファイルの一覧が含まれます。差分のテキストを取得したい場合は、Git自体を使ってください。コマンドで表示するリポジトリを変更したあとは、`git follow auto`までビューはそのリポジトリに留まります。
 
 ## 検索

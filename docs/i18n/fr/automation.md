@@ -9,10 +9,11 @@ Dans un shell local de GladTerm, exécutez ces commandes. Dans une copie de trav
 ```bash
 pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
 gladterm pane split right --pane "$pane"
+gladterm pane split down --whole-tab --size 25% --pane "$pane"
 gladterm window rename Monitoring
 ```
 
-La première commande démarre `top` dans un nouvel onglet en arrière-plan. L’action de scinder le volet ouvre un shell à sa droite. Le nom vous aide à trouver la fenêtre dans le sélecteur du bureau. `gladterm window rename --reset` rétablit le titre automatique. Depuis l’extérieur de GladTerm, ajoutez `--window N` avec un numéro issu de `gladterm window list` si plusieurs fenêtres sont ouvertes. Les noms des commandes et des actions sont identiques dans toutes les langues de l’interface.
+La première commande démarre `top` dans un nouvel onglet en arrière-plan. La première division ouvre un shell à sa droite, la seconde un shell sous les deux. Le nom vous aide à trouver la fenêtre dans le sélecteur du bureau. `gladterm window rename --reset` rétablit le titre automatique. Depuis l’extérieur de GladTerm, ajoutez `--window N` avec un numéro issu de `gladterm window list` si plusieurs fenêtres sont ouvertes. Les noms des commandes et des actions sont identiques dans toutes les langues de l’interface.
 
 [Lua](cli.md#trusted-lua-scripts) peut conserver le numéro de volet renvoyé, choisir la cible suivante et construire une disposition complète. Essayez l’[exemple à trois volets](../examples/window.lua) dans une fenêtre locale réservée à cet essai.
 

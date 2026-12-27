@@ -9,10 +9,11 @@
 ```bash
 pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
 gladterm pane split right --pane "$pane"
+gladterm pane split down --whole-tab --size 25% --pane "$pane"
 gladterm window rename Monitoring
 ```
 
-最初のコマンドは、バックグラウンドの新しいタブで`top`を起動します。分割すると、その右側にシェルが開きます。ウィンドウに名前を付けておくと、デスクトップでウィンドウを切り替えるときに見つけやすくなります。`gladterm window rename --reset`で自動生成のタイトルに戻せます。GladTermの外から操作するときに複数のウィンドウが開いている場合は、`gladterm window list`に表示される番号を使って`--window N`を追加してください。コマンド名とアクション名はどの表示言語でも同じです。
+最初のコマンドは、バックグラウンドの新しいタブで`top`を起動します。1回目の分割ではその右側に、2回目では両方の下にシェルが開きます。ウィンドウに名前を付けておくと、デスクトップでウィンドウを切り替えるときに見つけやすくなります。`gladterm window rename --reset`で自動生成のタイトルに戻せます。GladTermの外から操作するときに複数のウィンドウが開いている場合は、`gladterm window list`に表示される番号を使って`--window N`を追加してください。コマンド名とアクション名はどの表示言語でも同じです。
 
 [Lua](cli.md#trusted-lua-scripts)なら、返されたペイン番号を保持し、次の操作先を選びながらレイアウト全体を組み立てられます。試しに、閉じても構わないローカルウィンドウで[3ペインの例](../examples/window.lua)を実行してください。
 

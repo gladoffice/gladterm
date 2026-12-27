@@ -9,10 +9,11 @@ GladTerm의 로컬 셸에서 다음 명령을 실행하세요. 소스 코드를 
 ```bash
 pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
 gladterm pane split right --pane "$pane"
+gladterm pane split down --whole-tab --size 25% --pane "$pane"
 gladterm window rename Monitoring
 ```
 
-첫 번째 명령은 백그라운드의 새 탭에서 `top`을 시작합니다. 분할하면 오른쪽에 셸이 열립니다. 창에 이름을 붙이면 데스크톱의 창 전환기에서 쉽게 찾을 수 있습니다. `gladterm window rename --reset`으로 자동 제목을 복원합니다. GladTerm 밖에서 실행할 때 여러 창이 열려 있다면 `gladterm window list`에 나온 번호와 함께 `--window N`을 추가하세요. 명령과 동작의 이름은 인터페이스 언어에 관계없이 동일합니다.
+첫 번째 명령은 백그라운드의 새 탭에서 `top`을 시작합니다. 첫 번째 분할은 오른쪽에 셸을 열고, 두 번째 분할은 둘 아래에 셸을 엽니다. 창에 이름을 붙이면 데스크톱의 창 전환기에서 쉽게 찾을 수 있습니다. `gladterm window rename --reset`으로 자동 제목을 복원합니다. GladTerm 밖에서 실행할 때 여러 창이 열려 있다면 `gladterm window list`에 나온 번호와 함께 `--window N`을 추가하세요. 명령과 동작의 이름은 인터페이스 언어에 관계없이 동일합니다.
 
 [Lua](cli.md#trusted-lua-scripts)는 반환된 창 영역 번호를 보관하고 다음 대상을 선택해 전체 레이아웃을 구성할 수 있습니다. 임시 로컬 창에서 [창 영역 3개를 만드는 예제](../examples/window.lua)를 실행해 보세요.
 

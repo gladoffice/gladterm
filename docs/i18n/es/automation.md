@@ -9,10 +9,11 @@ Ejecuta estos comandos desde un shell local de GladTerm. Si dispones de una copi
 ```bash
 pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
 gladterm pane split right --pane "$pane"
+gladterm pane split down --whole-tab --size 25% --pane "$pane"
 gladterm window rename Monitoring
 ```
 
-El primer comando inicia `top` en una nueva pestaña en segundo plano. La división abre un shell a su derecha. El nombre te ayuda a encontrar la ventana en el selector de ventanas del escritorio. `gladterm window rename --reset` restablece el título automático. Desde fuera de GladTerm, añade `--window N` con un número obtenido de `gladterm window list` si hay varias ventanas abiertas. Los nombres de los comandos y las acciones son los mismos en todos los idiomas de la interfaz.
+El primer comando inicia `top` en una nueva pestaña en segundo plano. La primera división abre un shell a su derecha y la segunda, un shell debajo de ambos. El nombre te ayuda a encontrar la ventana en el selector de ventanas del escritorio. `gladterm window rename --reset` restablece el título automático. Desde fuera de GladTerm, añade `--window N` con un número obtenido de `gladterm window list` si hay varias ventanas abiertas. Los nombres de los comandos y las acciones son los mismos en todos los idiomas de la interfaz.
 
 Puedes usar [Lua](cli.md#trusted-lua-scripts) para guardar el número de panel devuelto, elegir el destino siguiente y construir una disposición completa. Prueba [el ejemplo de tres paneles](../examples/window.lua) en una ventana local que puedas cerrar sin consecuencias.
 

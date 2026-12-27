@@ -9,10 +9,11 @@
 ```bash
 pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
 gladterm pane split right --pane "$pane"
+gladterm pane split down --whole-tab --size 25% --pane "$pane"
 gladterm window rename Monitoring
 ```
 
-第一条命令在后台打开新标签页并启动`top`。分屏操作在其右侧打开一个Shell。这个名称便于在桌面的窗口切换器中找到目标窗口。`gladterm window rename --reset`恢复自动标题。如果在GladTerm之外操作且打开了多个窗口，请添加`--window N`，其中的编号来自`gladterm window list`。命令和操作的名称在任何界面语言下都相同。
+第一条命令在后台打开新标签页并启动`top`。第一次分屏在其右侧打开一个Shell，第二次在两者下方打开一个Shell。这个名称便于在桌面的窗口切换器中找到目标窗口。`gladterm window rename --reset`恢复自动标题。如果在GladTerm之外操作且打开了多个窗口，请添加`--window N`，其中的编号来自`gladterm window list`。命令和操作的名称在任何界面语言下都相同。
 
 [Lua](cli.md#trusted-lua-scripts)可以保存返回的窗格编号，选择下一个目标并建立完整布局。请在一个临时的本地窗口中试用[三窗格示例](../examples/window.lua)。
 

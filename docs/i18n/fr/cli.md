@@ -95,13 +95,14 @@ gladterm tab new --attach 7
 
 ```sh
 gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane split down --whole-tab --size 25%
 gladterm pane resize --pane 3 --cols +5
 gladterm pane move --pane 3 --beside 1 --side down
 gladterm pane swap --pane 3 --with 5
 gladterm pane close --pane 3 --end
 ```
 
-- Pour `split`, `--size` indique un nombre de colonnes ou de lignes, ou un pourcentage du volet à scinder. Pour `resize`, un pourcentage se rapporte à l’onglet entier. Si un volet risquait de devenir trop petit, l’opération est refusée avant le démarrage de son programme.
+- Pour `split`, `--size` indique un nombre de colonnes ou de lignes, ou un pourcentage du volet à scinder. `--whole-tab` place le nouveau volet au bord de l’onglet, le long de tous les autres volets. Les docks n’accueillent que des outils ; c’est donc ainsi qu’on place un terminal sur toute la largeur en bas. Pour `resize`, un pourcentage se rapporte à l’onglet entier. Si un volet risquait de devenir trop petit, l’opération est refusée avant le démarrage de son programme.
 - `pane move`, `pane swap`, `dock move` et `tab move` vers une autre fenêtre refusent de déplacer le volet qui a le focus si les frappes devaient ensuite aboutir dans un autre volet. Avec `--focus`, le focus suit le volet déplacé.
 - `pane close` respecte le réglage de fermeture. Si celui-ci prévoit de demander confirmation, choisissez `--keep` ou `--end`. Sans `--force`, `--end` n’arrête pas un programme en cours. Les fichiers modifiés nécessitent `--save` ou `--discard`. Pour un brouillon de message, utilisez `--discard`, ou `--keep --save` pour le conserver. Un message de commit dans Git nécessite `--discard`.
 
@@ -166,9 +167,13 @@ gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
 gladterm agent read --session 4 --last 6
 gladterm agent wait --session 4 --until ready --until failed --timeout 900
 gladterm agent interrupt --session 4
+gladterm agent view chat --session 4
+gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **Un message est envoyé comme dans le chat.** Rien n’est saisi si l’agent attend une autorisation, si un brouillon n’a pas été envoyé ou si une boîte de dialogue est affichée. Claude Code accepte les messages pendant qu’il travaille ; les autres agents les refusent. Avec `--wait`, l’agent ne doit pas être en train de travailler. Aucune commande ne peut répondre à une demande d’autorisation.
+- **Chat ou programme d’origine.** `agent view` change ce qu’affiche le volet, comme F6. La commande ne saisit jamais rien dans le programme et les brouillons sont conservés. Si le volet a le focus du clavier, ajoutez `--focus`. Si la méthode de saisie doit d’abord terminer, `pending` vaut vrai et le volet indique sur quoi appuyer.
+- **Un brouillon est destiné à l’utilisateur.** `agent draft` remplit la zone de saisie du chat et n’envoie rien. Sans `--replace`, il refuse de remplacer un brouillon. L’ancien brouillon passe dans l’historique des brouillons de la zone de saisie. Un brouillon de plus de 8 Kio n’y tient pas ; il n’est donc pas remplacé.
 - **Le code de sortie 4** signifie que le message est peut-être arrivé. Lisez le terminal et ne renvoyez pas le message. Si le délai de `--wait` est dépassé, le message reste envoyé. Si l’envoi du premier message de `agent start` échoue, l’agent continue de fonctionner et le message d’erreur précise sa session.
 - **Un état n’est pas un résultat.** Dans le JSON, `certain` ne vaut vrai que si l’agent a signalé lui-même son état. Dans `agent list`, un état déduit de l’écran est suivi d’un point d’interrogation ; un tel état `ready` ne prouve pas qu’un tour est terminé. Voyez [comment GladTerm détermine l’état](agents.md#status-of-agents-without-events) et [les codes de sortie de l’attente](#wait-for-a-status).
 
@@ -196,6 +201,7 @@ gladterm file extract private.7z --password-stdin < password.txt
 gladterm file checksum dist --save dist/SHA256SUMS
 gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
+gladterm editor insert "Done" --end --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
 gladterm git history src/main.rs
@@ -207,7 +213,7 @@ gladterm git history src/main.rs
 - **Archives.** `file extract` et `file compress` fonctionnent comme [le menu de Fichiers](guide/workspace.md#extract-and-compress-archives). Ces commandes attendent la fin de l’opération, indiquent ce qu’elles ont créé et ne remplacent jamais un fichier. Interrompre la commande annule l’opération. Un mot de passe manquant ou incorrect provoque une erreur sans ouvrir de dialogue. `--password-stdin` lit le mot de passe sur la première ligne d’un fichier ou d’un tube, car d’autres programmes peuvent voir la ligne de commande. `--level fast` ou `--level smallest` règle l’effort de compression de `file compress`. Un agent a besoin de la même autorisation que pour `file copy`.
 - **Propriétés.** `file properties PATH` affiche les mêmes informations que [**Propriétés** dans Fichiers](guide/workspace.md#find-duplicate-and-inspect-entries). `--total` calcule la taille totale d’un dossier et `--checksum` la somme de contrôle SHA-256 d’un fichier.
 - **Sommes de contrôle.** `file checksum PATH...` affiche une liste de sommes de contrôle SHA-256 pour les fichiers et tout le contenu des dossiers. `--algorithm md5` choisit un autre algorithme, et vous pouvez répéter cette option. `--save SHA256SUMS` écrit la liste dans un fichier, avec des noms qui partent du dossier de ce fichier. Préférez cette option à une redirection : une liste affichée contient des noms qui partent du dossier contenant tous les chemins, ou de l’intérieur du dossier si vous n’en indiquez qu’un, qui n’est pas forcément celui où vous vous trouvez. Remplacer une liste existante nécessite `--replace`, et un agent a besoin de l’autorisation Saisie pour enregistrer. `file verify-checksums SHA256SUMS` compare les fichiers avec une liste et affiche chaque problème avec sa raison. Ajoutez des chemins pour trouver aussi les fichiers absents de la liste, et `--all` pour voir les fichiers qui concordent. Si un fichier est différent, manquant, illisible ou hors du dossier de la liste, la commande affiche quand même son résultat et se termine avec le code de sortie 1. Il en va de même pour `file checksum` lorsqu’il ne peut pas lire un fichier. MD5, SHA-1 et les autres sommes de contrôle anciennes ou courtes détectent les dommages, mais n’importe qui peut fabriquer un fichier différent ayant la même valeur. Utilisez-les uniquement pour comparer avec une valeur publiée.
-- **Éditeur.** Ces commandes agissent sur les documents ouverts et n’affichent jamais leur texte. Celles qui modifient du texte exigent le chemin ou `--untitled`. Les modifications restent dans l’Éditeur jusqu’à `editor save`, qui échoue si un autre programme a modifié le fichier. `editor close` refuse de fermer un document aux modifications non enregistrées ; pour les abandonner avec `editor revert`, il faut `--discard`. Sans `--focus`, une commande ne déplace pas le curseur d’un Éditeur qui a le focus. Il peut être nécessaire de charger au préalable un document ouvert dans un onglet d’arrière-plan, par exemple avec `editor show PATH --focus`. `editor play` et `editor pause` pilotent la lecture d’un [fichier audio](guide/workspace.md#play-a-sound-file) ou d’une [vidéo](guide/workspace.md#play-a-video) déjà ouverts ; `editor show` en indique la position de lecture et la durée.
+- **Éditeur.** Ces commandes agissent sur les documents ouverts et n’affichent jamais leur texte. Celles qui modifient du texte exigent le chemin ou `--untitled`. `editor insert` insère du texte à la position du curseur, à la ligne donnée par `--line` ou à la fin avec `--end`. Les modifications restent dans l’Éditeur jusqu’à `editor save`, qui échoue si un autre programme a modifié le fichier. `editor close` refuse de fermer un document aux modifications non enregistrées ; pour les abandonner avec `editor revert`, il faut `--discard`. Sans `--focus`, une commande ne déplace pas le curseur d’un Éditeur qui a le focus. Il peut être nécessaire de charger au préalable un document ouvert dans un onglet d’arrière-plan, par exemple avec `editor show PATH --focus`. `editor play` et `editor pause` pilotent la lecture d’un [fichier audio](guide/workspace.md#play-a-sound-file) ou d’une [vidéo](guide/workspace.md#play-a-video) déjà ouverts ; `editor show` en indique la position de lecture et la durée.
 - **Git.** Ces commandes servent uniquement à consulter. Elles n’indexent rien, ne créent aucun commit et ne font aucun push. La réponse liste les fichiers modifiés. Pour obtenir le texte d’un diff, utilisez Git lui-même. Une fois qu’une commande a changé le dépôt affiché, la vue y reste jusqu’à `git follow auto`.
 
 ## Recherche

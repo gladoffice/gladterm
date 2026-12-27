@@ -95,13 +95,14 @@ gladterm tab new --attach 7
 
 ```sh
 gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane split down --whole-tab --size 25%
 gladterm pane resize --pane 3 --cols +5
 gladterm pane move --pane 3 --beside 1 --side down
 gladterm pane swap --pane 3 --with 5
 gladterm pane close --pane 3 --end
 ```
 
-- `--size` de `split` es un número de columnas o líneas, o un porcentaje del panel que se divide. En `resize`, un porcentaje se refiere a toda la pestaña. Si el panel quedaría demasiado pequeño, se rechaza la operación antes de iniciar el programa.
+- `--size` de `split` es un número de columnas o líneas, o un porcentaje del panel que se divide. `--whole-tab` coloca el panel nuevo en un borde de la pestaña, junto a todos los demás paneles. Los docks solo admiten herramientas, así que esta es la forma de tener una terminal a lo ancho en la parte inferior. En `resize`, un porcentaje se refiere a toda la pestaña. Si el panel quedaría demasiado pequeño, se rechaza la operación antes de iniciar el programa.
 - `pane move`, `pane swap`, `dock move` y `tab move` a otra ventana no quitan el panel que tiene el foco del teclado si, al hacerlo, el texto que escribas podría llegar a otro panel. Con `--focus`, el foco del teclado sigue al panel desplazado.
 - `pane close` respeta el ajuste de cierre. Si es «preguntar», elige `--keep` o `--end`. `--end` no detiene un programa en ejecución sin `--force`. Los archivos modificados requieren `--save` o `--discard`. Los borradores de mensajes requieren `--discard`, o `--keep --save` para conservarlos para más adelante. Un mensaje de commit de Git requiere `--discard`.
 
@@ -166,9 +167,13 @@ gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
 gladterm agent read --session 4 --last 6
 gladterm agent wait --session 4 --until ready --until failed --timeout 900
 gladterm agent interrupt --session 4
+gladterm agent view chat --session 4
+gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **Los mensajes se envían como en Chat.** No se escribe nada si el agente espera aprobación, tiene un borrador sin enviar o muestra un cuadro de diálogo. Claude Code acepta mensajes mientras trabaja; los demás agentes los rechazan. Con `--wait`, el agente no debe estar trabajando. Ningún comando responde a una solicitud de permiso.
+- **Chat o el programa original.** `agent view` cambia lo que muestra el panel, igual que F6. Nunca escribe nada en el programa y los borradores se conservan. Si el panel tiene el foco del teclado, añade `--focus`. Si antes tiene que terminar el método de entrada, `pending` es true y el panel indica qué pulsar.
+- **Los borradores son para el usuario.** `agent draft` rellena el cuadro de entrada del chat y no envía nada. Sin `--replace`, se niega a sustituir un borrador. El borrador anterior pasa al historial de borradores del cuadro de entrada. Un borrador de más de 8 KiB no cabe allí, así que no se sustituye.
 - **Código de salida 4** significa que el mensaje puede haber llegado. Lee la terminal y no vuelvas a enviarlo. Aunque `--wait` agote el tiempo de espera, el mensaje ya se ha enviado. Si falla el primer mensaje de `agent start`, el agente sigue en ejecución y el error indica su sesión.
 - **Un estado no es un resultado.** `certain` en el JSON es true solo si el agente notificó el estado por sí mismo. Un estado leído de la pantalla lleva un signo de interrogación en `agent list`; que muestre `ready` no demuestra que haya terminado un turno. Consulta [cómo determina GladTerm el estado](agents.md#status-of-agents-without-events) y los [códigos de salida al esperar](#wait-for-a-status).
 
@@ -196,6 +201,7 @@ gladterm file extract private.7z --password-stdin < password.txt
 gladterm file checksum dist --save dist/SHA256SUMS
 gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
+gladterm editor insert "Done" --end --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
 gladterm git history src/main.rs
@@ -207,7 +213,7 @@ gladterm git history src/main.rs
 - **Archivos comprimidos.** `file extract` y `file compress` hacen lo mismo que [el menú de Archivos](guide/workspace.md#extract-and-compress-archives). Esperan hasta el final, imprimen lo que han creado y nunca sobrescriben un archivo. Terminar el comando cancela la tarea. Si la contraseña falta o es incorrecta, se produce un error y no se abre ningún diálogo. `--password-stdin` lee la contraseña de la primera línea de un archivo o tubería, porque otros programas pueden ver la línea de comandos. `--level fast` o `--level smallest` cambia la intensidad de la compresión de `file compress`. Un agente necesita el mismo permiso que para `file copy`.
 - **Propiedades.** `file properties PATH` imprime lo que muestra [**Propiedades** en Archivos](guide/workspace.md#find-duplicate-and-inspect-entries). `--total` suma el tamaño del contenido de una carpeta y `--checksum` calcula la suma de comprobación SHA-256 de un archivo.
 - **Sumas de comprobación.** `file checksum PATH...` imprime una lista de sumas de comprobación SHA-256 de los archivos y de todo el contenido de las carpetas. `--algorithm md5` elige otro algoritmo, y puedes repetir la opción. `--save SHA256SUMS` escribe la lista en un archivo, con nombres que parten de la carpeta de ese archivo. Es preferible a una redirección: una lista impresa tiene nombres que parten de la carpeta que contiene todas las rutas, o del interior de la carpeta si indicas solo una, que puede no ser la carpeta en la que estás. Para sustituir una lista existente hace falta `--replace`, y un agente necesita el permiso Entrada para guardar. `file verify-checksums SHA256SUMS` compara los archivos con una lista e imprime cada problema con su motivo. Añade rutas para encontrar también los archivos que no están en la lista, y `--all` para ver los archivos que coinciden. Si un archivo es distinto, falta, no se puede leer o está fuera de la carpeta de la lista, el comando imprime igualmente su resultado y termina con el código de salida 1. Lo mismo ocurre con `file checksum` cuando no puede leer un archivo. MD5, SHA-1 y las demás sumas de comprobación antiguas o cortas detectan daños, pero cualquiera puede crear un archivo distinto con el mismo valor. Úsalas solo para comparar con un valor publicado.
-- **Editor.** Estos comandos actúan sobre documentos abiertos y nunca imprimen su texto. Los comandos que cambian el texto necesitan la ruta o `--untitled`. Las ediciones se mantienen en el Editor hasta `editor save`, que falla si otro programa ha cambiado el archivo. `editor close` se niega a cerrar un documento con cambios sin guardar y `editor revert` requiere `--discard` para descartarlas. Sin `--focus`, un comando no mueve el cursor de un Editor que tiene el foco del teclado. Puede ser necesario cargar primero un documento que esté en una pestaña en segundo plano, por ejemplo, con `editor show PATH --focus`. `editor play` y `editor pause` controlan un [archivo de audio](guide/workspace.md#play-a-sound-file) o [vídeo](guide/workspace.md#play-a-video) abierto, y `editor show` indica la posición y duración.
+- **Editor.** Estos comandos actúan sobre documentos abiertos y nunca imprimen su texto. Los comandos que cambian el texto necesitan la ruta o `--untitled`. `editor insert` inserta texto en la posición del cursor, en la línea indicada con `--line` o al final con `--end`. Las ediciones se mantienen en el Editor hasta `editor save`, que falla si otro programa ha cambiado el archivo. `editor close` se niega a cerrar un documento con cambios sin guardar y `editor revert` requiere `--discard` para descartarlas. Sin `--focus`, un comando no mueve el cursor de un Editor que tiene el foco del teclado. Puede ser necesario cargar primero un documento que esté en una pestaña en segundo plano, por ejemplo, con `editor show PATH --focus`. `editor play` y `editor pause` controlan un [archivo de audio](guide/workspace.md#play-a-sound-file) o [vídeo](guide/workspace.md#play-a-video) abierto, y `editor show` indica la posición y duración.
 - **Git.** Estos comandos solo muestran información. Nunca preparan cambios, crean commits ni hacen push. La respuesta enumera los archivos modificados. Para obtener el texto de un diff, usa Git directamente. Si un comando cambia el repositorio mostrado, la vista se queda en ese repositorio hasta `git follow auto`.
 
 ## Búsqueda

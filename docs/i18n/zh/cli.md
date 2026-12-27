@@ -95,13 +95,14 @@ gladterm tab new --attach 7
 
 ```sh
 gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane split down --whole-tab --size 25%
 gladterm pane resize --pane 3 --cols +5
 gladterm pane move --pane 3 --beside 1 --side down
 gladterm pane swap --pane 3 --with 5
 gladterm pane close --pane 3 --end
 ```
 
-- `split`的`--size`可以是列数、行数，或占被拆分窗格的百分比。对于`resize`，百分比则以整个标签页为基准。如果窗格会因此变得太小，程序启动前就会拒绝操作。
+- `split`的`--size`可以是列数、行数，或占被拆分窗格的百分比。`--whole-tab`把新窗格放在标签页的边缘，与其他所有窗格并列。停靠栏只能放工具，因此要在底部放一个横贯整个标签页的终端，就用这个选项。对于`resize`，百分比则以整个标签页为基准。如果窗格会因此变得太小，程序启动前就会拒绝操作。
 - 如果移动有键盘焦点的窗格会导致输入被发到其他窗格，`pane move`、`pane swap`、`dock move`和跨窗口的`tab move`都会拒绝执行。使用`--focus`时，键盘焦点随窗格移动。
 - `pane close`遵循关闭设置。如果设置为“询问”，请选择`--keep`或`--end`。正在运行程序时，单用`--end`不会停止它，还需要`--force`。有改动的文件需要`--save`或`--discard`；消息草稿需要`--discard`，或用`--keep --save`保留供下次继续。Git中的提交消息需要`--discard`。
 
@@ -166,9 +167,13 @@ gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
 gladterm agent read --session 4 --last 6
 gladterm agent wait --session 4 --until ready --until failed --timeout 900
 gladterm agent interrupt --session 4
+gladterm agent view chat --session 4
+gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **发送方式与对话视图相同**。如果智能体正在等待审批、有未发送的草稿或显示着对话框，就不会输入任何内容。Claude Code在工作时仍接受消息，其他智能体会拒绝。使用`--wait`时，智能体不能处于工作中。没有任何命令能代你回答授权请求。
+- **对话还是原版程序**。`agent view`切换窗格显示的内容，效果与F6相同。它不会向程序输入任何内容，草稿也会保留。如果窗格有键盘焦点，请添加`--focus`。如果必须先结束输入法的输入，`pending`为true，窗格会提示该按什么。
+- **草稿留给用户处理**。`agent draft`只填写对话的输入框，不发送任何内容。不加`--replace`时，它不会替换已有草稿。旧草稿会存入输入框的草稿历史。超过8 KiB的草稿放不进历史，因此不会被替换。
 - **退出码4**表示消息可能已送达。阅读终端内容，不要重发。如果`--wait`超时，消息仍然已经发出。如果`agent start`的首条消息未能发出，智能体会继续运行，错误信息会标出其会话。
 - **状态不等于结果**。只有智能体自己报告状态时，JSON中的`certain`才为true。在`agent list`中，从屏幕推断出的状态带有问号；这样的`ready`不能证明一轮交互已结束。请参阅[GladTerm如何判断状态](agents.md#status-of-agents-without-events)和[等待状态时的退出码](#wait-for-a-status)。
 
@@ -196,6 +201,7 @@ gladterm file extract private.7z --password-stdin < password.txt
 gladterm file checksum dist --save dist/SHA256SUMS
 gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
+gladterm editor insert "Done" --end --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
 gladterm git history src/main.rs
@@ -207,7 +213,7 @@ gladterm git history src/main.rs
 - **压缩包**。`file extract`和`file compress`与[文件视图中的菜单](guide/workspace.md#extract-and-compress-archives)作用相同。命令会一直等到操作完成，列出生成的内容，不会覆盖已有文件。结束命令就会取消操作。密码缺失或错误时，命令会报错，不会弹出对话框。其他程序可能看到命令行，因此可用`--password-stdin`从文件或管道的第一行读取密码。`--level fast`或`--level smallest`可调整`file compress`的压缩强度。智能体需要的权限与`file copy`相同。
 - **属性**。`file properties PATH`输出[文件视图中的**属性**](guide/workspace.md#find-duplicate-and-inspect-entries)所显示的信息。`--total`统计文件夹的总大小，`--checksum`计算文件的SHA-256校验和。
 - **校验和**。`file checksum PATH...`输出文件及文件夹中所有内容的SHA-256校验和列表。`--algorithm md5`可选择其他算法，该选项可重复使用。`--save SHA256SUMS`将列表写入文件，其中的名称以该文件所在的文件夹为起点。建议使用它而不是重定向：直接输出的列表中，名称以包含所有路径的文件夹为起点；如果只指定一个文件夹，则以该文件夹内部为起点，而这未必是你当前所在的文件夹。覆盖已有列表需要`--replace`，智能体保存列表需要输入权限。`file verify-checksums SHA256SUMS`将文件与列表比对，并输出每个问题及其原因。加上路径还可找出列表中没有的文件，加上`--all`可查看相符的文件。如果有文件不相符、缺失、无法读取或位于列表所在文件夹之外，命令仍会输出结果，并以退出码1结束。`file checksum`无法读取某个文件时也是如此。MD5、SHA-1以及其他陈旧或较短的校验和能发现损坏，但任何人都能制作出值相同的另一个文件。它们只应用于与公布的值比对。
-- **编辑器**。这些命令对已打开的文档生效，不会输出文档正文。修改文本时，必须指定路径或`--untitled`。编辑内容留在编辑器中，直到运行`editor save`；如果其他程序改动过文件，保存会失败。有未保存的更改时，`editor close`会拒绝关闭，`editor revert`需要加`--discard`才能放弃更改。如果编辑器已有键盘焦点，不加`--focus`的命令不会移动其中的光标。后台标签页里的文档可能要先加载，例如用`editor show PATH --focus`。`editor play`和`editor pause`可控制已打开的[音频](guide/workspace.md#play-a-sound-file)或[视频](guide/workspace.md#play-a-video)，`editor show`可查看播放位置和时长。
+- **编辑器**。这些命令对已打开的文档生效，不会输出文档正文。修改文本时，必须指定路径或`--untitled`。`editor insert`可在光标处、`--line`指定的行或用`--end`在末尾插入文本。编辑内容留在编辑器中，直到运行`editor save`；如果其他程序改动过文件，保存会失败。有未保存的更改时，`editor close`会拒绝关闭，`editor revert`需要加`--discard`才能放弃更改。如果编辑器已有键盘焦点，不加`--focus`的命令不会移动其中的光标。后台标签页里的文档可能要先加载，例如用`editor show PATH --focus`。`editor play`和`editor pause`可控制已打开的[音频](guide/workspace.md#play-a-sound-file)或[视频](guide/workspace.md#play-a-video)，`editor show`可查看播放位置和时长。
 - **Git**。这些命令只用于查看，不会暂存、提交或推送。返回的结果会列出有改动的文件。要看差异的正文，请直接用Git。用命令切换视图所显示的仓库后，视图会停留在该仓库，直到运行`git follow auto`。
 
 ## 搜索

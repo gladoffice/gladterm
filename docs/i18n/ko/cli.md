@@ -95,13 +95,14 @@ gladterm tab new --attach 7
 
 ```sh
 gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane split down --whole-tab --size 25%
 gladterm pane resize --pane 3 --cols +5
 gladterm pane move --pane 3 --beside 1 --side down
 gladterm pane swap --pane 3 --with 5
 gladterm pane close --pane 3 --end
 ```
 
-- `split`의 `--size`는 열 수, 줄 수 또는 분할할 창 영역의 백분율입니다. `resize`에서 백분율은 탭 전체를 기준으로 합니다. 창 영역이 너무 작아지는 작업은 프로그램을 시작하기 전에 거부합니다.
+- `split`의 `--size`는 열 수, 줄 수 또는 분할할 창 영역의 백분율입니다. `--whole-tab`은 새 창 영역을 다른 모든 창 영역 옆, 탭의 가장자리에 배치합니다. 도크에는 도구만 넣을 수 있으므로 하단 전체에 터미널을 두려면 이 옵션을 사용합니다. `resize`에서 백분율은 탭 전체를 기준으로 합니다. 창 영역이 너무 작아지는 작업은 프로그램을 시작하기 전에 거부합니다.
 - `pane move`, `pane swap`, `dock move` 및 다른 창으로 이동하는 `tab move`는 포커스가 있는 창 영역을 옮긴 결과 입력이 다른 창 영역에 전달된다면 이를 거부합니다. `--focus`를 지정하면 키보드 포커스가 이동한 창 영역을 따라갑니다.
 - `pane close`는 닫기 설정을 따릅니다. 설정이 "묻기"라면 `--keep` 또는 `--end`를 선택하세요. `--end`는 `--force` 없이는 실행 중인 프로그램을 중지하지 않습니다. 수정한 파일에는 `--save` 또는 `--discard`가 필요합니다. 메시지 초안을 버리려면 `--discard`, 나중에 쓰도록 보존하려면 `--keep --save`를 지정해야 합니다. Git의 커밋 메시지에는 `--discard`가 필요합니다.
 
@@ -166,9 +167,13 @@ gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
 gladterm agent read --session 4 --last 6
 gladterm agent wait --session 4 --until ready --until failed --timeout 900
 gladterm agent interrupt --session 4
+gladterm agent view chat --session 4
+gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **메시지는 채팅과 같은 방식으로 전송됩니다.** 에이전트가 승인을 기다리거나 미전송 초안이 있거나 대화 상자를 표시 중이면 아무것도 입력하지 않습니다. Claude Code는 작업 중에 메시지를 받지만 다른 에이전트는 거부합니다. `--wait`를 사용하려면 에이전트가 작업 중이면 안 됩니다. 어떤 명령도 권한 요청에 응답하지 않습니다.
+- **채팅 또는 원래 프로그램.** `agent view`는 F6처럼 창 영역에 표시되는 화면을 바꿉니다. 프로그램에는 아무것도 입력하지 않으며 초안은 유지됩니다. 창 영역에 키보드 포커스가 있으면 `--focus`를 추가하세요. 입력기의 입력을 먼저 끝내야 하면 `pending`이 true가 되고 창 영역에 눌러야 할 키가 표시됩니다.
+- **초안은 사용자를 위한 것입니다.** `agent draft`는 채팅의 입력 상자를 채울 뿐 아무것도 보내지 않습니다. `--replace` 없이는 기존 초안을 바꾸지 않습니다. 이전 초안은 입력 상자의 초안 기록으로 옮겨집니다. 8 KiB를 넘는 초안은 기록에 들어가지 않으므로 교체되지 않습니다.
 - **종료 코드 4**는 메시지가 도착했을 수 있음을 의미합니다. 터미널을 읽어 확인하고 다시 보내지 마세요. `--wait`의 제한 시간에 도달해도 메시지는 이미 전송된 상태입니다. `agent start`의 첫 메시지 전송에 실패해도 에이전트는 계속 실행되며 오류 메시지에 세션이 표시됩니다.
 - **상태는 결과가 아닙니다.** JSON의 `certain`은 에이전트 자신이 상태를 보고했을 때만 true입니다. 화면을 통해 알아낸 상태에는 `agent list`에서 물음표가 붙으며 해당 상태의 `ready`가 턴의 종료를 보장하지는 않습니다. [GladTerm이 상태를 알아내는 방식](agents.md#status-of-agents-without-events)과 [대기 명령의 종료 코드](#wait-for-a-status)를 참조하세요.
 
@@ -196,6 +201,7 @@ gladterm file extract private.7z --password-stdin < password.txt
 gladterm file checksum dist --save dist/SHA256SUMS
 gladterm file verify-checksums dist/SHA256SUMS dist
 gladterm editor replace colour color --all --word --file notes.md
+gladterm editor insert "Done" --end --file notes.md
 gladterm editor save notes.md
 gladterm git diff --from v1.0 --to HEAD
 gladterm git history src/main.rs
@@ -207,7 +213,7 @@ gladterm git history src/main.rs
 - **압축 파일.** `file extract`와 `file compress`는 [파일 보기의 메뉴](guide/workspace.md#extract-and-compress-archives)와 같습니다. 작업이 끝날 때까지 기다리고 만든 파일을 출력하며 파일을 절대 덮어쓰지 않습니다. 명령을 종료하면 작업을 취소합니다. 암호가 없거나 틀리면 대화 상자를 열지 않고 오류를 반환합니다. 다른 프로그램에서 명령줄을 볼 수 있으므로 `--password-stdin`은 파일이나 파이프의 첫 줄에서 암호를 읽습니다. `--level fast` 또는 `--level smallest`로 `file compress`의 압축 강도를 조절합니다. 에이전트에는 `file copy`와 같은 권한이 필요합니다.
 - **속성.** `file properties PATH`는 파일 보기의 [**속성**](guide/workspace.md#find-duplicate-and-inspect-entries)에 표시되는 내용을 출력합니다. `--total`은 폴더의 총 크기를 계산하고 `--checksum`은 파일의 SHA-256 체크섬을 계산합니다.
 - **체크섬.** `file checksum PATH...`는 파일과 폴더 안의 모든 항목에 대한 SHA-256 체크섬 목록을 출력합니다. `--algorithm md5`로 다른 알고리즘을 선택할 수 있으며 이 옵션은 반복해서 지정할 수 있습니다. `--save SHA256SUMS`는 목록을 파일에 쓰며, 이름은 그 파일이 있는 폴더를 기준으로 합니다. 리디렉션보다 이 옵션을 사용하세요. 출력한 목록의 이름은 모든 경로를 포함하는 폴더를 기준으로 하고, 폴더 하나만 지정하면 그 폴더 안을 기준으로 하므로 현재 폴더가 아닐 수 있습니다. 기존 목록을 바꾸려면 `--replace`가 필요하고, 에이전트가 저장하려면 입력 권한이 필요합니다. `file verify-checksums SHA256SUMS`는 파일을 목록과 비교하고 각 문제를 이유와 함께 출력합니다. 경로를 추가하면 목록에 없는 파일도 찾고, `--all`을 사용하면 일치하는 파일도 보여 줍니다. 파일이 다르거나, 없거나, 읽을 수 없거나, 목록의 폴더 밖에 있어도 명령은 결과를 출력하고 종료 코드 1로 끝납니다. `file checksum`이 파일을 읽을 수 없을 때도 같습니다. MD5, SHA-1 및 그 밖의 오래되었거나 짧은 체크섬은 손상을 찾아내지만, 누구나 같은 값을 가진 다른 파일을 만들 수 있습니다. 게시된 값과 비교할 때만 사용하세요.
-- **편집기.** 이 명령들은 열린 문서에 작용하며 문서 텍스트를 출력하지 않습니다. 텍스트를 변경하는 명령에는 경로나 `--untitled`를 지정해야 합니다. 편집 내용은 `editor save`를 실행하기 전까지 편집기에만 남습니다. 다른 프로그램에서 파일을 변경했으면 저장에 실패합니다. `editor close`는 저장하지 않은 편집 내용이 있으면 거부하며, `editor revert`로 편집 내용을 잃으려면 `--discard`가 필요합니다. `--focus` 없이는 키보드 포커스가 있는 편집기의 커서를 움직이지 않습니다. 뒤쪽 탭의 문서는 먼저 불러와야 할 수 있습니다. 예를 들어 `editor show PATH --focus`를 사용하세요. `editor play`와 `editor pause`는 열린 [오디오 파일](guide/workspace.md#play-a-sound-file)이나 [동영상](guide/workspace.md#play-a-video)을 제어하고 `editor show`는 재생 위치와 길이를 알려 줍니다.
+- **편집기.** 이 명령들은 열린 문서에 작용하며 문서 텍스트를 출력하지 않습니다. 텍스트를 변경하는 명령에는 경로나 `--untitled`를 지정해야 합니다. `editor insert`는 커서 위치, `--line`으로 지정한 줄 또는 `--end`로 문서 끝에 텍스트를 삽입합니다. 편집 내용은 `editor save`를 실행하기 전까지 편집기에만 남습니다. 다른 프로그램에서 파일을 변경했으면 저장에 실패합니다. `editor close`는 저장하지 않은 편집 내용이 있으면 거부하며, `editor revert`로 편집 내용을 잃으려면 `--discard`가 필요합니다. `--focus` 없이는 키보드 포커스가 있는 편집기의 커서를 움직이지 않습니다. 뒤쪽 탭의 문서는 먼저 불러와야 할 수 있습니다. 예를 들어 `editor show PATH --focus`를 사용하세요. `editor play`와 `editor pause`는 열린 [오디오 파일](guide/workspace.md#play-a-sound-file)이나 [동영상](guide/workspace.md#play-a-video)을 제어하고 `editor show`는 재생 위치와 길이를 알려 줍니다.
 - **Git.** 이 명령들은 조회만 수행합니다. 스테이징, 커밋, 푸시는 하지 않습니다. 응답은 변경한 파일을 나열합니다. diff 텍스트는 Git 자체를 사용해 확인하세요. 명령으로 표시하는 저장소를 바꾼 뒤에는 `git follow auto`를 실행하기 전까지 보기가 해당 저장소에 머뭅니다.
 
 ## 검색

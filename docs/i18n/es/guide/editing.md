@@ -7,9 +7,8 @@ En un borrador de Chat, pulsa **Ctrl+Z** para deshacer y **Ctrl+Shift+Z** o **Ct
 - **Ctrl+Left** y **Ctrl+Right** permiten avanzar o retroceder por palabras en todos los campos de texto y en Editor. Mantén pulsada la tecla Shift para seleccionar. **Ctrl+Backspace** y **Ctrl+Delete** borran una palabra en cada cursor de texto. El desplazamiento por palabras en textos chinos y japoneses se basa en un diccionario.
 - Una secuencia continua de escritura cuenta como una sola modificación. Mover el cursor de texto o detenerse un segundo inicia otra. Pegar, cortar, insertar una plantilla o confirmar una sugerencia del método de entrada se deshace en un solo paso.
 - Deshacer restaura la selección anterior. Escribe sobre ella para sustituir ese texto. Una modificación nueva descarta los pasos que se podían rehacer.
-- **Ctrl+S** guarda un borrador en esta pestaña. **Ctrl+R** abre el campo de búsqueda. Usa **Esc** o **×** para volver al borrador original. Después de elegir un resultado, pulsa **Ctrl+Z** para recuperar el borrador al que sustituyó.
 
-Cada campo conserva en memoria hasta 128 modificaciones y 1 MiB de texto modificado. Una modificación mayor borra el historial de deshacer. Cuando Chat borra un mensaje enviado, también elimina su historial de deshacer. Usa **Ctrl+R** para buscar mensajes guardados. Deshacer nunca retira un mensaje del programa en ejecución.
+Cada campo conserva en memoria hasta 128 modificaciones y 1 MiB de texto modificado. Una modificación mayor borra el historial de deshacer. Cuando Chat borra un mensaje enviado, también elimina su historial de deshacer. Para encontrar un mensaje enviado, usa la lupa de la cabecera del chat o abre **Conversaciones con IA** con **Ctrl+Alt+A**. Deshacer nunca retira un mensaje del programa en ejecución.
 
 ## Varias selecciones en el editor de archivos
 

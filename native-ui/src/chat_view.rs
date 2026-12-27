@@ -889,13 +889,9 @@ impl ChatView {
         });
     }
 
-    pub fn remember(&self, cx: &mut App) -> Result<(), &'static str> {
-        self.editor.update(cx, |draft, _| draft.remember())
-    }
-
     pub fn transformed(&mut self, before: &str, text: String, cx: &mut App) -> bool {
         self.editor.update(cx, |draft, cx| {
-            if draft.composing() || draft.searching() || draft.text() != before {
+            if draft.composing() || draft.text() != before {
                 return false;
             }
             draft.transform(&text, cx);
@@ -946,9 +942,8 @@ impl ChatView {
     pub(crate) fn clear_sent_draft(&self, sent: &str, cx: &mut App) {
         // The composer can be collapsed while the app confirms submission.
         let draft = self.editor.read(cx);
-        if draft.text() == sent && !draft.searching() && !self.composing(cx) {
+        if draft.text() == sent && !self.composing(cx) {
             self.editor.update(cx, |draft, cx| {
-                let _ = draft.remember();
                 draft.set_text(String::new(), cx);
             });
         }
@@ -958,8 +953,6 @@ impl ChatView {
         let text = self.editor.read(cx).text();
         if self.mode == EditorMode::Hidden {
             Err("Use Terminal to interact with this screen.")
-        } else if self.editor.read(cx).searching() {
-            Err("Choose a draft or press Esc to close history first.")
         } else if self.composing(cx) {
             Err("Finish composing or press Escape first.")
         } else {
@@ -1433,18 +1426,6 @@ impl Client {
         let agent = self.chat.as_ref().filter(|_| self.in_chat());
         self.conversation
             .selection_text(agent.map(|chat| chat.harness.title.as_str()))
-    }
-
-    pub(super) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.composing(cx) {
-            return self.status(crate::COMPOSING, cx);
-        }
-        if self.handoff.is_none() {
-            self.conversation
-                .editor
-                .update(cx, |draft, cx| draft.toggle_history(window, cx));
-            cx.notify();
-        }
     }
 }
 

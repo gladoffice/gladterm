@@ -469,7 +469,7 @@ commands! {
         Draft "draft" Input on Terminal -> Drafted, covers [] {
             /// Text of the draft.
             text: String = "TEXT",
-            /// Take the place of an existing draft. Undo or Ctrl+R in the input box brings it back.
+            /// Take the place of an existing draft. Use Undo in Chat to restore it before sending.
             replace: bool = "--replace",
         }
 

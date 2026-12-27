@@ -2141,7 +2141,7 @@ agent view, or if the user has a draft there.
 
 Arguments
   TEXT                     Text of the draft.
-  --replace                Take the place of an existing draft. Undo or Ctrl+R in the input box brings it back.
+  --replace                Take the place of an existing draft. Use Undo in Chat to restore it before sending.
 
 Options
   --current                The caller's own terminal, the default inside GladTerm

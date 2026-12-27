@@ -96,7 +96,7 @@ def exercise():
         assert not opened.exists()
         # Selected text brings the Quote button to the input box.
         selected = clipboard()
-        click(108, 775)
+        click(77, 775)
         keys("ctrl+a", "ctrl+c")
         wait("quoted text", lambda: clipboard() == f"> {selected}\n")
         keys("BackSpace")

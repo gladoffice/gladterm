@@ -903,7 +903,6 @@ impl Client {
                 |this, _, _, cx| {
                     if let Some(text) = this.conversation.hidden_draft(cx) {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                        let _ = this.conversation.remember(cx);
                         if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
                             this.status("Copied local draft. Terminal input unchanged.", cx);
                         }

@@ -215,15 +215,7 @@ def chat(api, wid, case):
     draft("ab你好")
     assert text(api) == original
 
-    if case == "history":
-        activate("keyboard-us")
-        key("ctrl+s", "ctrl+a", "x", "y", "z", "ctrl+s", "ctrl+r")
-        activate("rime")
-        key(*"nihao", "space")
-        activate("keyboard-us")
-        key("Return")
-        draft("ab你好")
-    elif case == "chat-send":
+    if case == "chat-send":
         key("ctrl+a", *"nihao")
 
         def paused():
@@ -399,7 +391,6 @@ def main():
             "sessions",
             "split",
             "inline-switch",
-            "history",
             "chat-send",
             "control-queued",
             "mouse",

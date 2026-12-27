@@ -383,27 +383,12 @@ impl Draft {
     }
 
     pub fn text(&self) -> &str {
-        let draft = self.suggestions.original.as_ref().unwrap_or(&self.buffer);
-        draft.text.input()
+        self.buffer.text.input()
     }
 
     /// The text without what an input method is still composing.
     pub(crate) fn settled(&self) -> Cow<'_, str> {
         self.buffer.settled()
-    }
-
-    pub fn searching(&self) -> bool {
-        self.suggestions.original.is_some()
-    }
-
-    pub fn remember(&mut self) -> Result<(), &'static str> {
-        if self.searching() {
-            return Err("Choose a draft or press Esc to close history first.");
-        }
-        if self.composing() {
-            return Err(crate::COMPOSING);
-        }
-        self.suggestions.remember(self.buffer.text.input())
     }
 
     pub fn set_commands(&mut self, commands: &'static [(&'static str, &'static str)]) {
@@ -473,7 +458,7 @@ impl Draft {
     }
 
     pub fn reset(&mut self, cx: &mut Context<Self>) {
-        self.suggestions.cancel(&mut self.buffer);
+        self.suggestions.dismiss();
         self.buffer.reset_selection();
         if let Some(code) = &mut self.code {
             code.refresh(&self.buffer.text, self.buffer.head, true, cx);
@@ -585,9 +570,7 @@ impl Draft {
             self.buffer.anchor = index;
         }
         self.buffer.head = index;
-        if !self.searching() {
-            self.suggestions.dismiss();
-        }
+        self.suggestions.dismiss();
         self.selection_changed(window, cx);
     }
 
@@ -809,9 +792,7 @@ impl EntityInputHandler for Draft {
         self.buffer.extra.clear();
         self.buffer
             .set_selection(self.buffer.text.bytes_for_utf16(range));
-        if !self.searching() {
-            self.suggestions.dismiss();
-        }
+        self.suggestions.dismiss();
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -1040,9 +1021,7 @@ impl Render for Draft {
         let single = self.single_line;
         let rows = editor.map_or(3, |c| c.rows);
         let lines = if single { self.line_count() } else { 1 };
-        let rows = if self.searching() {
-            1
-        } else if single {
+        let rows = if single {
             // Grow with the lines up to the requested height, usually one row.
             rows.min(u8::try_from(lines).unwrap_or(u8::MAX))
         } else {
@@ -1054,8 +1033,7 @@ impl Render for Draft {
         } else {
             px(16. + 32. * choices as f32)
         };
-        let chat = self.grow && !self.searching();
-        let face = if chat {
+        let face = if self.grow {
             Face::Input
         } else if editor.is_some_and(|c| c.monospace) {
             Face::Terminal
@@ -1195,8 +1173,8 @@ impl Render for Draft {
             })
             .when(!self.menu.get(), |s| s.track_focus(&self.focus))
             .track_scroll(&self.scroll)
-            .when(side && !self.searching(), |s| s.flex_1().min_h_0())
-            .when(!side && !self.searching(), |s| {
+            .when(side, |s| s.flex_1().min_h_0())
+            .when(!side, |s| {
                 if self.grow {
                     // Let GPUI measure actual wrapped text, including preedit.
                     // Keep the transcript visible and scroll long drafts locally.
@@ -1205,7 +1183,6 @@ impl Render for Draft {
                     s.h(height)
                 }
             })
-            .when(self.searching(), |s| s.h(height).border_color(rgb(marker)))
             .font(face.font(prefs))
             .w_full()
             .overflow_y_scroll()
@@ -1214,19 +1191,17 @@ impl Render for Draft {
             .text_color(rgb(theme.input.ink(0xe5edfa)))
             .bg(rgb(theme.input.0))
             .border_1()
-            .when(!self.searching(), |s| {
-                s.border_color(if self.grow && self.focus.is_focused(window) {
-                    gpui::rgba((marker << 8) | 0x99)
-                } else {
-                    rgb(0x334457)
-                })
+            .border_color(if self.grow && self.focus.is_focused(window) {
+                gpui::rgba((marker << 8) | 0x99)
+            } else {
+                rgb(0x334457)
             })
             .rounded_md()
             .px_3()
             .py(px(padding))
             .cursor_text()
             .whitespace_normal()
-            .when(chat, |s| s.flex().flex_col())
+            .when(self.grow, |s| s.flex().flex_col())
             .when(single, |s| {
                 s.flex()
                     .flex_row()
@@ -1258,27 +1233,20 @@ impl Render for Draft {
                     })
                     // Auto margins center a short draft but leave the top
                     // reachable once wrapped text exceeds the viewport.
-                    .when(chat, |s| s.flex_none().my(gpui::auto()))
+                    .when(self.grow, |s| s.flex_none().my(gpui::auto()))
                     .child(styled)
-                    .when(
-                        buf.text.is_empty() && (self.searching() || editor.is_some()),
-                        |s| {
-                            s.child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .left_0()
-                                    .right_0()
-                                    .truncate()
-                                    .text_color(rgb(if light { 0x536779 } else { 0x899cb5 }))
-                                    .child(if self.searching() {
-                                        tr("Search this tab’s saved drafts…").to_owned()
-                                    } else {
-                                        editor.unwrap().placeholder.clone()
-                                    }),
-                            )
-                        },
-                    )
+                    .when_some(editor.filter(|_| buf.text.is_empty()), |s, editor| {
+                        s.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .truncate()
+                                .text_color(rgb(if light { 0x536779 } else { 0x899cb5 }))
+                                .child(editor.placeholder.clone()),
+                        )
+                    })
                     .child(cursor),
             );
         let extra = if let Some(shown) = self.secret {
@@ -1334,7 +1302,7 @@ impl Render for Draft {
             .flex()
             .flex_col()
             .min_h_0()
-            .when(side && !self.searching(), |s| s.flex_1())
+            .when(side, |s| s.flex_1())
             .when_some(self.suggestion_panel(choices, cx), |s, menu| s.child(menu))
             .child(input)
             .children(crate::scrollbar::vertical(&self.scroll, cx))

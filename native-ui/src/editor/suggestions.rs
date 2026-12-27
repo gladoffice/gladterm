@@ -6,40 +6,16 @@ use gpui::{
     Context, Div, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, Window, div, prelude::*, px,
     rgb,
 };
-use std::sync::Arc;
-
-#[derive(Clone, PartialEq)]
-enum Choice {
-    Command(&'static str, &'static str),
-    Recall(Arc<str>),
-}
 
 #[derive(Default)]
 pub(super) struct Suggestions {
     pub commands: &'static [(&'static str, &'static str)],
-    history: Vec<Arc<str>>,
-    // Search borrows the editor's IME and selection implementation. Preserve
-    // the entire unfinished draft, including a backwards selection, on Esc.
-    pub original: Option<Buffer>,
-    items: Vec<Choice>,
+    items: Vec<(&'static str, &'static str)>,
     active: usize,
     wheel: f32,
 }
 
 impl Suggestions {
-    pub fn remember(&mut self, text: &str) -> Result<(), &'static str> {
-        if text.len() > 8192 {
-            return Err("Shorten the draft to 8 KiB to save it in history.");
-        }
-        if text.trim().is_empty() {
-            return Err("Type a draft before saving it.");
-        }
-        self.history.retain(|entry| **entry != *text);
-        self.history.insert(0, text.into());
-        self.history.truncate(32);
-        Ok(())
-    }
-
     pub fn dismiss(&mut self) {
         self.items.clear();
         self.active = 0;
@@ -54,30 +30,12 @@ impl Suggestions {
             .min(((space / px(32.)) as usize).clamp(1, 4))
     }
 
-    pub fn cancel(&mut self, buffer: &mut Buffer) {
-        if let Some(original) = self.original.take() {
-            *buffer = original;
-        }
-        self.dismiss();
-    }
-
     pub fn refresh(&mut self, buffer: &Buffer) {
         self.dismiss();
         if buffer.mark.is_some() {
             return;
         }
         let text = buffer.text.input();
-        if self.original.is_some() {
-            let query = text.to_lowercase();
-            self.items.extend(
-                self.history
-                    .iter()
-                    .filter(|s| query.is_empty() || s.to_lowercase().contains(&query))
-                    .cloned()
-                    .map(Choice::Recall),
-            );
-            return;
-        }
         if !buffer.selection().is_empty() || buffer.head != text.len() {
             return;
         }
@@ -86,67 +44,26 @@ impl Suggestions {
                 self.commands
                     .iter()
                     .filter(|(name, _)| name.len() > text.len() && name.starts_with(text))
-                    .map(|&(name, description)| Choice::Command(name, description)),
+                    .copied(),
             );
-        } else if !self.history.is_empty()
-            && text.chars().nth(2).is_some()
-            && let Some(entry) = self
-                .history
-                .iter()
-                .find(|s| s.len() > text.len() && s.starts_with(text))
-        {
-            self.items.push(Choice::Recall(entry.clone()));
         }
     }
 
     fn apply(&mut self, buffer: &mut Buffer) {
-        match &self.items[self.active] {
-            Choice::Command(name, _) => buffer.replace_all(name),
-            Choice::Recall(text) => {
-                if let Some(original) = self.original.take() {
-                    *buffer = original;
-                }
-                buffer.replace(Some(0..buffer.text.len()), text);
-            }
-        }
+        buffer.replace_all(self.items[self.active].0);
         self.dismiss();
     }
 }
 
-fn preview(text: &str) -> String {
-    text.chars()
-        .take(120)
-        .collect::<String>()
-        .replace('\n', r"\n")
-}
-
 impl Draft {
     pub(crate) fn choosing_command(&self) -> bool {
-        matches!(self.suggestions.items.first(), Some(Choice::Command(..)))
-    }
-
-    /// Whether Tab would accept something here.
-    pub(crate) fn completing(&self) -> bool {
-        self.searching() || !self.suggestions.items.is_empty()
+        !self.suggestions.items.is_empty()
     }
 
     pub(crate) fn can_complete_at_end(&self) -> bool {
-        (self.suggestions.items.is_empty() || self.choosing_command())
-            && !self.searching()
-            && !self.canceling_composition()
+        !self.canceling_composition()
             && self.buffer.selection().is_empty()
             && self.buffer.head == self.buffer.text.len()
-    }
-
-    pub(crate) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.searching() {
-            self.suggestions.cancel(&mut self.buffer);
-        } else {
-            self.buffer.history.typing = None;
-            self.suggestions.original = Some(std::mem::take(&mut self.buffer));
-            self.suggestions.refresh(&self.buffer);
-        }
-        self.finish_choice(window, cx);
     }
 
     fn finish_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -167,24 +84,23 @@ impl Draft {
         if stroke.modifiers != gpui::Modifiers::default() || event.prefer_character_input {
             return false;
         }
-        let command = self.choosing_command();
-        let search = self.searching();
         let menu = &mut self.suggestions;
         let count = menu.items.len();
+        if count == 0 {
+            return false;
+        }
         match stroke.key.as_str() {
-            "escape" if search || count != 0 => {
-                menu.cancel(&mut self.buffer);
+            "escape" => {
+                menu.dismiss();
                 self.finish_choice(window, cx);
             }
-            "up" | "down" if search || command || count > 1 => {
-                if count != 0 {
-                    let step = if stroke.key == "up" { count - 1 } else { 1 };
-                    menu.active = (menu.active + step) % count;
-                    cx.notify();
-                }
+            "up" | "down" => {
+                let step = if stroke.key == "up" { count - 1 } else { 1 };
+                menu.active = (menu.active + step) % count;
+                cx.notify();
             }
-            "tab" | "enter" if command || search || (stroke.key == "tab" && count != 0) => {
-                if !event.is_held && count != 0 {
+            "tab" | "enter" => {
+                if !event.is_held {
                     menu.apply(&mut self.buffer);
                     self.finish_choice(window, cx);
                 }
@@ -218,7 +134,7 @@ impl Draft {
     pub(super) fn suggestion_panel(&self, rows: usize, cx: &Context<Self>) -> Option<Div> {
         let menu = &self.suggestions;
         let count = menu.items.len();
-        if !self.searching() && count == 0 {
+        if count == 0 {
             return None;
         }
         let mut panel = div()
@@ -233,75 +149,15 @@ impl Draft {
             .text_color(rgb(0xc8d7e8))
             .line_height(px(24.))
             .on_scroll(cx.listener(Self::scroll_choices));
-        if self.searching() {
-            let button = |name: &'static str| {
-                div()
-                    .id(name)
-                    .cursor_pointer()
-                    .px_2()
-                    .rounded_md()
-                    .text_color(rgb(0xc2d6ee))
-                    .hover(|s| s.bg(rgb(0x28394d)))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(tr(name))
-            };
-            panel = panel.child(
-                div()
-                    .flex()
-                    .px_2()
-                    .gap_1()
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .text_color(rgb(crate::SKY))
-                            .child(tr("Draft history   ·   This tab")),
-                    )
-                    .when(!menu.history.is_empty(), |s| {
-                        s.child(button("Clear all").on_click(cx.listener(|this, _, _, cx| {
-                            this.suggestions.history.clear();
-                            this.suggestions.dismiss();
-                            cx.notify();
-                        })))
-                    })
-                    .child(
-                        button("Cancel   Esc")
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .px_1()
-                            .child(crate::icon!("x", 15.))
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                if this.searching() && !this.composing() {
-                                    this.toggle_history(w, cx);
-                                }
-                            })),
-                    ),
-            );
-            if count == 0 && !self.composing() {
-                let tip = if menu.history.is_empty() {
-                    "No drafts yet. Use Ctrl+S in the editor to save one."
-                } else {
-                    "No match. Try a shorter search."
-                };
-                panel = panel.child(div().px_2().text_color(rgb(0x96aabe)).child(tr(tip)));
-            }
-        }
         let first = (menu.active + 1).saturating_sub(rows);
-        for (i, item) in menu.items.iter().enumerate().skip(first).take(rows) {
+        for (i, &choice) in menu.items.iter().enumerate().skip(first).take(rows) {
             let selected = i == menu.active;
-            let (label, detail) = match item {
-                Choice::Command(name, description) => {
-                    ((*name).to_owned(), tr(description).to_owned())
-                }
-                Choice::Recall(text) => (tr("History").to_owned(), preview(text)),
-            };
-            let choice = item.clone();
-            let hint = if self.searching() { tr("Enter") } else { "Tab" };
+            let (label, description) = choice;
+            let detail = tr(description);
             let hint = if count > 1 {
-                format!("{} / {count}    {hint}", i + 1)
+                format!("{} / {count}    Tab", i + 1)
             } else {
-                hint.into()
+                "Tab".into()
             };
             panel = panel.child(
                 div()
@@ -360,46 +216,6 @@ mod tests {
         let mut b = Buffer::default();
         b.replace(None, text);
         b
-    }
-
-    #[test]
-    fn recall_deduplicates_and_evicts_the_oldest_draft() {
-        let mut s = Suggestions::default();
-        assert!(s.remember("  \n").is_err());
-        assert!(s.remember(&"a".repeat(8193)).is_err());
-        for i in 0..32 {
-            s.remember(&format!("Draft {i}")).unwrap();
-        }
-        s.remember("Draft 0").unwrap();
-        s.remember("中文\nDraft last").unwrap();
-        assert_eq!(s.history.len(), 32);
-        assert_eq!(&*s.history[1], "Draft 0");
-        assert!(!s.history.iter().any(|entry| &**entry == "Draft 1"));
-        s.original = Some(buffer("unsaved"));
-        let mut query = buffer("dRAft L");
-        s.refresh(&query);
-        assert_eq!(s.items.len(), 1);
-        s.apply(&mut query);
-        assert_eq!(query.text.input(), "中文\nDraft last");
-        assert!(s.original.is_none());
-        assert!(query.undo());
-        assert_eq!(query.text.input(), "unsaved");
-    }
-
-    #[test]
-    fn search_cancel_restores_the_original_selection_and_never_completes_preedit() {
-        let mut s = Suggestions::default();
-        let mut original = buffer("中a🙂");
-        original.head = 3;
-        s.original = Some(original);
-        s.remember("历史").unwrap();
-        let mut b = Buffer::default();
-        b.preedit(None, "历", None);
-        s.refresh(&b);
-        assert!(s.items.is_empty());
-        s.cancel(&mut b);
-        assert_eq!(b.text.input(), "中a🙂");
-        assert_eq!((b.anchor, b.head), (8, 3));
     }
 
     #[test]

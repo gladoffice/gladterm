@@ -94,15 +94,11 @@ impl Client {
             )
         );
         let editor = self.conversation.editor.clone();
-        let before = editor.read(cx).text().to_owned();
-        if !before.trim().is_empty() {
-            // Sending the new text clears undo, so the old one must fit here.
-            self.conversation.remember(cx).map_err(Failure::denied)?;
-        }
         ensure!(
-            self.conversation.transformed(&before, text, cx),
-            Failure::denied("The user is searching earlier drafts in Chat. Try again later.")
+            !replaced || editor.read(cx).can_undo_replacement(&text),
+            Failure::denied("Undo cannot restore this draft. Copy and clear it in Chat first.")
         );
+        editor.update(cx, |draft, cx| draft.transform(&text, cx));
         w.notify_text_input_changed(&editor.read(cx).focus);
         if let Some(feed) = &mut self.feed {
             feed.draft = true;

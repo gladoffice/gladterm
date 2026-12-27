@@ -24,7 +24,6 @@ The [X11 driver](native.py) sends Latin keystrokes with XTest and reads the resu
 | `research/ime/native.sh tab` | The draft survives a new tab and the return to Chat. |
 | `research/ime/native.sh pane` | Only the next fresh keystroke reaches the other shell. |
 | `research/ime/native.sh --on-the-spot split` | Composing survives a resize of two real, side-by-side panes. |
-| `research/ime/native.sh --on-the-spot history` | A Chinese query recalls the matching draft without sending it. |
 | `research/ime/native.sh --on-the-spot chat-send` | Pressing the paused Send button during composition sends nothing. Enter then submits one confirmed message. |
 | `research/ime/native.sh control-queued` | A delayed F6 and Space keep the candidate in the original draft. |
 | `research/ime/native.sh mouse` | Clicking Terminal while composing leaves the candidate in Chat. |

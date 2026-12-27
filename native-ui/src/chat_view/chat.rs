@@ -60,11 +60,10 @@ fn symbol_with_keys(cx: &gpui::App, label: &'static str, keys: &str) -> gpui::St
     let icon = match label {
         "Source" => crate::icon!(own "markdown", 16.),
         "Preview" => crate::icon!("book-open", 16.),
-        "Copy" => crate::icon!("copy", 15.),
         "Quote" => crate::icon!("quote", 15.),
         "Stop" => crate::icon!("ban", 16.),
         "Find in conversation" => crate::icon!(own "search", 16.),
-        _ => crate::icon!("rotate-ccw-clock", 15.),
+        _ => crate::icon!("copy", 15.),
     };
     button(cx, label)
         .flex_none()
@@ -141,8 +140,7 @@ fn split_queue<'a>(
 
 impl ChatView {
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
-        let d = self.editor.read(cx);
-        self.visible() && d.focus.is_focused(window) && !d.searching()
+        self.visible() && self.text_focused(window, cx)
     }
 
     pub(crate) fn follow_chat(&self) {
@@ -1282,115 +1280,103 @@ impl Client {
                     );
             }
             compose = compose.child(self.conversation.editor.clone());
-            if !self.conversation.editor.read(cx).searching() {
-                // Narrow panes must still explain why Enter won't send.
-                if separate_hint {
-                    compose = compose.child(
-                        div()
-                            .mt_1()
-                            .px_1()
-                            .whitespace_normal()
-                            .text_size(crate::theme::ui_text(cx))
-                            .line_height(crate::theme::ui_text(cx) + px(4.))
-                            .text_color(rgb(warning))
-                            .child(hint),
-                    );
-                }
-                let control = |label| {
-                    symbol_action(cx, label)
-                        .text_color(rgb(theme.tab.ink(0xc8d8ec)))
-                        .bg(rgb(theme.tab.0))
-                };
-                let mut actions = div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .mt_2()
-                    .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
-                    .child(
-                        control("History")
-                            .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
-                    )
-                    // The last one, so that it moves no other button.
-                    .when(self.conversation.has_selection(), |s| {
-                        s.child(control("Quote").on_click(cx.listener(|c, _, w, cx| {
-                            if let Err(e) = c.conversation.quote(w, cx) {
-                                c.status(e, cx)
-                            }
-                        })))
-                    })
-                    .child(div().flex_1());
-                if !compact && !separate_hint {
-                    actions = actions.child(
-                        div()
-                            .truncate()
-                            .text_size(crate::theme::ui_text(cx))
-                            .text_color(rgb(if can_send { muted } else { warning }))
-                            .mr_2()
-                            .child(hint),
-                    );
-                }
-                if !copy_only {
-                    actions = actions.child(
-                        div()
-                            .id(if can_send { "send" } else { "send-paused" })
-                            .role(gpui::Role::Button)
-                            .aria_label(tr("Send"))
-                            .when(!can_send, |s| {
-                                s.aria_description(crate::platform::shortcuts::words(hint))
-                            })
-                            .rounded_lg()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .h(px(31.))
-                            .px(px(if compact { 10. } else { 16. }))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(crate::theme::ui_text(cx))
-                            .bg(rgb(if can_send { theme.accent.0 } else { 0x423429 }))
-                            .text_color(rgb(if can_send {
-                                theme.accent.ink(0xffffff)
-                            } else {
-                                0xffcc92
-                            }))
-                            // X11 unmarks before mouse-down. Stop the press before GPUI
-                            // can pair it with a release on the redrawn Send button.
-                            .capture_any_mouse_down(cx.listener(
-                                |client, e: &gpui::MouseDownEvent, w, cx| {
-                                    if e.button == MouseButton::Left {
-                                        w.prevent_default();
-                                        if client
-                                            .conversation
-                                            .editor
-                                            .read(cx)
-                                            .canceling_composition()
-                                        {
-                                            cx.stop_propagation();
-                                        }
-                                    }
-                                },
-                            ))
-                            .when(can_send, |s| {
-                                s.cursor_pointer()
-                                    .hover(|s| {
-                                        s.bg(rgb(if theme.accent.is_light() {
-                                            theme.accent.mix(Color(0xffffff), 12).0
-                                        } else {
-                                            theme.ui().accent_hover
-                                        }))
-                                    })
-                                    .on_click(cx.listener(|client, _, window, cx| {
-                                        client.send_message(window, cx)
-                                    }))
-                            })
-                            .child(tr("Send"))
-                            .when(can_send, |s| s.gap_1().child(crate::icon!("arrow-up", 15.))),
-                    );
-                }
-                compose = compose.child(actions);
+            // Narrow panes must still explain why Enter won't send.
+            if separate_hint {
+                compose = compose.child(
+                    div()
+                        .mt_1()
+                        .px_1()
+                        .whitespace_normal()
+                        .text_size(crate::theme::ui_text(cx))
+                        .line_height(crate::theme::ui_text(cx) + px(4.))
+                        .text_color(rgb(warning))
+                        .child(hint),
+                );
             }
-            compose
+            let control = |label| {
+                symbol_action(cx, label)
+                    .text_color(rgb(theme.tab.ink(0xc8d8ec)))
+                    .bg(rgb(theme.tab.0))
+            };
+            let mut actions = div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .mt_2()
+                .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
+                // The last one, so that it moves no other button.
+                .when(self.conversation.has_selection(), |s| {
+                    s.child(control("Quote").on_click(cx.listener(|c, _, w, cx| {
+                        if let Err(e) = c.conversation.quote(w, cx) {
+                            c.status(e, cx)
+                        }
+                    })))
+                })
+                .child(div().flex_1());
+            if !compact && !separate_hint {
+                actions = actions.child(
+                    div()
+                        .truncate()
+                        .text_size(crate::theme::ui_text(cx))
+                        .text_color(rgb(if can_send { muted } else { warning }))
+                        .mr_2()
+                        .child(hint),
+                );
+            }
+            if !copy_only {
+                actions = actions.child(
+                    div()
+                        .id(if can_send { "send" } else { "send-paused" })
+                        .role(gpui::Role::Button)
+                        .aria_label(tr("Send"))
+                        .when(!can_send, |s| {
+                            s.aria_description(crate::platform::shortcuts::words(hint))
+                        })
+                        .rounded_lg()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .h(px(31.))
+                        .px(px(if compact { 10. } else { 16. }))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(crate::theme::ui_text(cx))
+                        .bg(rgb(if can_send { theme.accent.0 } else { 0x423429 }))
+                        .text_color(rgb(if can_send {
+                            theme.accent.ink(0xffffff)
+                        } else {
+                            0xffcc92
+                        }))
+                        // X11 unmarks before mouse-down. Stop the press before GPUI
+                        // can pair it with a release on the redrawn Send button.
+                        .capture_any_mouse_down(cx.listener(
+                            |client, e: &gpui::MouseDownEvent, w, cx| {
+                                if e.button == MouseButton::Left {
+                                    w.prevent_default();
+                                    if client.conversation.editor.read(cx).canceling_composition() {
+                                        cx.stop_propagation();
+                                    }
+                                }
+                            },
+                        ))
+                        .when(can_send, |s| {
+                            s.cursor_pointer()
+                                .hover(|s| {
+                                    s.bg(rgb(if theme.accent.is_light() {
+                                        theme.accent.mix(Color(0xffffff), 12).0
+                                    } else {
+                                        theme.ui().accent_hover
+                                    }))
+                                })
+                                .on_click(cx.listener(|client, _, window, cx| {
+                                    client.send_message(window, cx)
+                                }))
+                        })
+                        .child(tr("Send"))
+                        .when(can_send, |s| s.gap_1().child(crate::icon!("arrow-up", 15.))),
+                );
+            }
+            compose.child(actions)
         } else {
             div().px_5().pb_2().child(
                 action(cx, "Show composer")

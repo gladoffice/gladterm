@@ -1,4 +1,4 @@
-//! Keep only the text touched by an edit. A search query gets its own Buffer.
+//! Keep only the text touched by an edit.
 use super::{Buffer, Draft};
 use std::{
     collections::VecDeque,
@@ -104,6 +104,10 @@ impl History {
 }
 
 impl Draft {
+    pub(crate) fn can_undo_replacement(&self, text: &str) -> bool {
+        self.text().len() + text.len() <= MAX_BYTES
+    }
+
     /// Only committed file edits cross into another view. Input methods may
     /// have a private preedit at either end, and each view owns its selection.
     pub(crate) fn follow_file(&mut self, other: &gpui::Entity<Self>, cx: &mut gpui::Context<Self>) {

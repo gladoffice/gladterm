@@ -90,22 +90,18 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
             form.request = Some(request);
         }
     }
-    // An edit can hide its middle in a gap and then match nothing here. If it
-    // changes another file of the same name, the dialog could be about that one.
-    let file = |call: &Call| (call.folder.clone(), call.input["file_path"].clone());
-    let chosen = file(first_call?);
-    let named = |call: &&Call| {
-        let path = call.input["file_path"].as_str();
-        path.is_some_and(|path| dialog.names(path, &call.folder).is_some())
-    };
-    if dialog.tool() == "Edit file"
-        && calls
-            .iter()
-            .filter(|call| call.name == "Edit")
-            .filter(named)
-            .any(|call| file(call) != chosen)
-    {
-        return None;
+    // The shown change can belong to a call that matches nothing here, such as
+    // an edit whose middle is hidden in a gap or a path with "..". If that call
+    // changes another file of the same name, the dialog could be about it.
+    let chosen = first_call?;
+    if matches!(chosen.name.as_str(), "Edit" | "Write") {
+        let file = target(chosen)?;
+        for call in calls.iter().filter(|call| call.name == chosen.name) {
+            let other = target(call)?;
+            if other != file && dialog.names(other.to_str()?, &call.folder).is_some() {
+                return None;
+            }
+        }
     }
     // A server chooses the title and the description of its tools.
     let request = form.request.as_ref()?;
@@ -541,6 +537,22 @@ impl<'a> Dialog<'a> {
 
 fn file_name(path: &str) -> Option<&str> {
     Path::new(path).file_name()?.to_str()
+}
+
+/// The whole path of the file that a call changes, without "." and "..".
+fn target(call: &Call) -> Option<PathBuf> {
+    let path = Path::new(&call.folder).join(call.input["file_path"].as_str()?);
+    let mut whole = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                whole.pop();
+            }
+            part => whole.push(part),
+        }
+    }
+    Some(whole)
 }
 
 fn relative(path: &str, folder: &str) -> Option<String> {
@@ -1312,8 +1324,14 @@ pub(crate) mod tests {
         let far = edit("other", "/work/copy", whole, false);
         assert!(ask(&[one.clone(), far.clone()]).is_none());
         assert!(ask(&[far, one.clone()]).is_none());
+        // The dialog shows a path without "..".
+        let mut around = edit("other", "/work/copy", "red", true);
+        around.input["file_path"] = native("/work/copy/src/../src/page.py").into();
+        assert!(ask(&[one.clone(), around]).is_none());
         // Another edit of the same file waits often.
-        let near = edit("other", "/work/app", "other", false);
+        let mut near = edit("other", "/work/app", "other", false);
+        assert!(ask(&[one.clone(), near.clone()]).is_some());
+        near.input["file_path"] = "src/page.py".into();
         assert!(ask(&[one, near]).is_some());
     }
 

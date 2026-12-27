@@ -23,6 +23,33 @@ pub use system::{
 #[cfg(unix)]
 pub use unix::*;
 
+pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;
+
+/// Refuse a folder whose rule files could block the walker or fill the memory.
+/// The walker opens them itself, so a file can still change after this check.
+pub fn check_rules(folder: &Path, parents: bool, dot_ignore: bool) -> io::Result<()> {
+    let check = |dir: &Path| {
+        let names = [".gitignore", ".git/info/exclude"];
+        for name in names.into_iter().chain(dot_ignore.then_some(".ignore")) {
+            let path = dir.join(name);
+            // The walker goes on without a folder or a file that it cannot open.
+            if let Ok(m) = fs::metadata(&path)
+                && !m.is_dir()
+                && !(m.is_file() && m.len() <= RULE_FILE_LIMIT)
+            {
+                let kind = io::ErrorKind::InvalidData;
+                return Err(io::Error::new(kind, format!("{}: {kind}", path.display())));
+            }
+        }
+        Ok(())
+    };
+    if parents {
+        folder.canonicalize()?.ancestors().try_for_each(check)
+    } else {
+        check(folder)
+    }
+}
+
 /// Use the folder from Settings. An empty value means Pictures/GladTerm.
 pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
     if !custom.is_empty() {
@@ -309,6 +336,39 @@ pub use copy::copy_into;
 #[cfg(test)]
 pub fn tempdir() -> io::Result<tempfile::TempDir> {
     tempfile::tempdir_in(canonicalize(&env::temp_dir())?)
+}
+
+#[cfg(test)]
+pub fn test_rule_walk(run: impl FnOnce(&Path) + Send + 'static) {
+    let dir = tempdir().unwrap();
+    let root = dir.path().to_owned();
+    for folder in ["good", "large/.git/info", "large/sub"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::write(root.join(".gitignore"), "*.txt\n").unwrap();
+    fs::write(root.join("good/.gitignore"), "!keep.txt\n").unwrap();
+    fs::create_dir(root.join("good/.ignore")).unwrap(); // Harmless.
+    for name in ["good/keep.txt", "good/drop.txt", "large/sub/large.txt"] {
+        fs::write(root.join(name), "").unwrap();
+    }
+    fs::File::create(root.join("large/.git/info/exclude"))
+        .unwrap()
+        .set_len(RULE_FILE_LIMIT + 1)
+        .unwrap();
+    #[cfg(unix)]
+    {
+        use rustix::fs::{CWD, Mode, mkfifoat};
+        fs::create_dir(root.join("pipe")).unwrap();
+        mkfifoat(CWD, root.join("pipe/.gitignore"), Mode::RUSR | Mode::WUSR).unwrap();
+        fs::write(root.join("pipe/pipe.txt"), "").unwrap();
+    }
+    // A regression that opens the FIFO must fail the test without waiting for a writer.
+    let (send, recv) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        run(&root);
+        send.send(()).unwrap();
+    });
+    recv.recv_timeout(Duration::from_secs(10)).unwrap();
 }
 
 /// The top of all folders, or of the drive with the system on Windows.

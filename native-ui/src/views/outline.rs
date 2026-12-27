@@ -26,6 +26,7 @@ struct Child {
 }
 
 fn children(folder: &Path, repository: bool) -> io::Result<Vec<Child>> {
+    crate::platform::files::check_rules(folder, true, false)?;
     let mut rows = Vec::new();
     // Files shows hidden entries. Outside a repository, rules of the folders
     // themselves still apply. Inside one, rules above it do not.
@@ -205,6 +206,19 @@ mod tests {
         crate::platform::files::symlink("..", root.join("src/up")).unwrap();
         crate::platform::files::symlink("missing", root.join("link")).unwrap();
         (dir, root)
+    }
+
+    #[test]
+    fn rule_walk_marks_unsafe_folders_and_keeps_nested_exceptions() {
+        crate::platform::files::test_rule_walk(|root| {
+            let text = Outline::new(root, ENTRIES).unwrap().text;
+            assert!(text.contains("keep.txt"));
+            assert!(!text.contains("drop.txt"));
+            assert!(text.contains("large/ ["));
+            assert!(!text.contains("large.txt"));
+            #[cfg(unix)]
+            assert!(text.contains("pipe/ ["));
+        });
     }
 
     #[test]

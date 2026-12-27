@@ -7,7 +7,10 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufWriter, Seek, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc,
+    },
 };
 
 pub(crate) mod content;
@@ -204,9 +207,14 @@ pub(crate) fn walk_excluding(
     mount_id: u64,
     cache: PathBuf,
     excluded: &[PathBuf],
-) -> ignore::Walk {
+) -> (ignore::Walk, mpsc::Receiver<PathBuf>) {
+    let (reject, skipped) = mpsc::channel();
+    if files::check_rules(start, true, true).is_err() {
+        let _ = reject.send(start.to_owned());
+        return (WalkBuilder::empty().build(), skipped);
+    }
     let excluded = excluded.to_owned();
-    WalkBuilder::new(start)
+    let walk = WalkBuilder::new(start)
         .require_git(false)
         .same_file_system(true)
         .filter_entry(move |entry| {
@@ -217,10 +225,20 @@ pub(crate) fn walk_excluding(
             {
                 return false;
             }
-            !entry.file_type().is_some_and(|kind| kind.is_dir())
-                || directory_info(path).is_ok_and(|info| info.mount == mount_id)
+            if !entry.file_type().is_some_and(|kind| kind.is_dir()) {
+                return true;
+            }
+            if !directory_info(path).is_ok_and(|info| info.mount == mount_id) {
+                return false;
+            }
+            if files::check_rules(path, false, true).is_err() {
+                let _ = reject.send(path.to_owned());
+                return false;
+            }
+            true
         })
-        .build()
+        .build();
+    (walk, skipped)
 }
 
 struct Builder<'a> {
@@ -244,7 +262,7 @@ impl Builder<'_> {
     fn scan(&mut self, start: &Path) -> io::Result<()> {
         let mount_id = directory_info(self.root)?.mount;
         let cache = self.cache.clone();
-        let walk = walk_excluding(start, mount_id, cache, self.excluded);
+        let (walk, skipped) = walk_excluding(start, mount_id, cache, self.excluded);
         for entry in walk {
             cancelled_or_continue(self.cancelled)?;
             let Ok(entry) = entry else {
@@ -279,6 +297,22 @@ impl Builder<'_> {
                 (None, false)
             };
             self.append(Entry { path, stamp, rules })?;
+        }
+        // Keep unreadable folders in the snapshot so repairs invalidate it.
+        // A snapshot with skips always gets a full rebuild on change.
+        for folder in skipped.try_iter() {
+            cancelled_or_continue(self.cancelled)?;
+            self.stats.skipped += 1;
+            if folder != self.root {
+                let path = folder.strip_prefix(self.root).unwrap();
+                if let Ok((value, rules)) = stamp(&folder, true, false) {
+                    self.append(Entry {
+                        path,
+                        stamp: Some(value),
+                        rules,
+                    })?;
+                }
+            }
         }
         Ok(())
     }

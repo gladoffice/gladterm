@@ -39,6 +39,29 @@ fn results(index: &Snapshot) -> Option<Vec<(String, bool)>> {
 }
 
 #[test]
+fn rule_walk_indexes_nested_exceptions_and_counts_unsafe_folders() {
+    files::test_rule_walk(|root| {
+        let temp = files::tempdir().unwrap();
+        let index = Snapshot {
+            root: root.to_owned(),
+            format: storage::NAMES,
+            dir: temp.path().join("private"),
+        };
+        let stats = index.build(&[], &AtomicBool::new(false)).unwrap();
+        assert_eq!(stats.skipped, 1 + usize::from(cfg!(unix)));
+        let mut expected = vec![
+            ("good".into(), true),
+            ("good/keep.txt".into(), false),
+            ("large".into(), true),
+        ];
+        if cfg!(unix) {
+            expected.push(("pipe".into(), true));
+        }
+        assert_eq!(results(&index).unwrap(), expected);
+    });
+}
+
+#[test]
 fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
     let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());

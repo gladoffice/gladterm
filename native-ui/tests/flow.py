@@ -381,17 +381,17 @@ def editor_at_right():
 
 
 def widen_sessions():
-    """Drag a new Sessions dock from 320 to 380 pixels.
+    """Drag a new Sessions dock from 220 to 380 pixels.
 
     The filters then need two rows, as the places in most tests expect.
     """
     deadline = monotonic() + 1
-    while not {320, 380} & set(lines := dividers()) and monotonic() < deadline:
+    while not {220, 380} & set(lines := dividers()) and monotonic() < deadline:
         sleep(0.06)
-    if 320 in lines and 380 not in lines:
-        move_divider(320, 380)
+    if 220 in lines and 380 not in lines:
+        move_divider(220, 380)
         # A dock at the right can leave less room than that.
-        wait("wider Sessions", lambda: 320 not in dividers())
+        wait("wider Sessions", lambda: 220 not in dividers())
 
 
 def confirm_paste():

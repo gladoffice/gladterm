@@ -53,7 +53,7 @@ def exercise(api):
         keys("ctrl+shift+t")
         title(wid, "Session 3")
         click(413, 26)
-        wait("Files opens on the left", lambda: frame(3)["cols"] < 80)
+        wait("Files opens on the left", lambda: frame(3)["cols"] < 100)
         click(89, 68)
         title(wid, "Sessions")
         click(602, 407)

@@ -41,7 +41,7 @@ Until step 4, these features do not work or are incomplete: new pictures and not
 - **Saved conversations are indexed.** Searching **AI conversations** keeps an unencrypted copy of prompts and replies in your state folder. It never leaves the computer. You can [delete it](agents.md#the-local-index-of-conversations).
 - **A daily request to GitHub** looks for a new release. Turn it off in **Settings → About & updates**.
 - **Files.** A click shows a file but leaves the keyboard in Files. Moving by drag asks first.
-- **Editor.** A new Editor opens in the left dock, between Files and the terminal, instead of the right dock. Saved layouts keep their places. New Files and Sessions docks are narrower. Double-click a divider for the new width.
+- **Editor.** A new Editor opens in the left dock, between Files and the terminal, instead of the right dock. Saved layouts keep their places. A new left dock is narrower, 220 pixels for all tools except Git alone. Double-click its divider for the new width.
 - **Windows.** A window closes with its last tab and dock if another one is open.
 - **Exit codes** of the command line tell errors apart. Until dev.8, every error was 1 in the commands that dev.8 already had. The [table](cli.md) lists all codes.
   - **4:** the result is unknown, because the reply to `open`, `run`, `codex`, `claude`, `close`, `stop` or `cli` was lost. Check before you repeat the command.

@@ -54,7 +54,6 @@ impl Side {
     }
     pub(super) fn default_size(self, active: Option<&Item>) -> f32 {
         match (self, active) {
-            (Self::Left, Some(Item::Sessions(_))) => 320.,
             (Self::Left | Self::Right, Some(Item::Builtin(Kind::Editor | Kind::Git, _))) => 460.,
             (Self::Right, _) => 360.,
             (Self::Left, _) => 220.,
@@ -371,24 +370,6 @@ impl Dock {
         (!editors(&panes[0]) && editors(&panes[1])).then(|| &self.items[panes[0].first() as usize])
     }
 
-    /// Make room for Sessions. An Editor beside it keeps its width.
-    fn widen(&mut self, item: &Item) {
-        if !matches!(item, Item::Sessions(_)) {
-            return;
-        }
-        let width = self.side.default_size(Some(item));
-        self.tools = self.tools.map(|former| former.max(width));
-        if self.beside_editor().is_none() {
-            self.size = self.size.max(width);
-            return;
-        }
-        let editor = self.extent(Axis::Across, Item::is_editor);
-        let tools = (self.size - GAP - editor).max(width);
-        self.size = tools + GAP + editor;
-        let tree = &mut self.group.as_mut().unwrap().tree;
-        tree.divide(tools / (tools + editor));
-    }
-
     /// The size with which a dock opens.
     pub(super) fn usual_size(&self) -> f32 {
         match self.beside_editor() {
@@ -461,7 +442,6 @@ impl Docks {
             let side = item.edge();
             let slot = &mut self.slots[side as usize];
             slot.add(item.clone());
-            slot.widen(&item);
             side
         });
         self.slots[side as usize].select(item);
@@ -888,8 +868,7 @@ impl Tabs {
         }
         let slot = &mut self.docks.slots[side as usize];
         for item in items {
-            slot.insert(item.clone(), None);
-            slot.widen(&item);
+            slot.insert(item, None);
         }
         slot.select(selected);
         self.show_dock(side, w, cx);
@@ -1059,7 +1038,6 @@ impl Tabs {
         } else {
             slot.add(item.clone());
         }
-        slot.widen(&item);
     }
     fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
         // Keep the dock tabs in place until the pending click is confirmed or canceled.
@@ -1524,13 +1502,13 @@ mod tests {
         docks.display(EDITOR.fresh());
         assert_eq!(docks.slots[0].stacks()[1].len(), 2);
         assert_eq!(docks.slots[0].size, 686.);
-        // Sessions joins Files and gets its room.
+        // Sessions joins Files without a change of the width.
         docks.display(Item::Sessions(3));
         assert_eq!(docks.slots[0].stacks()[0], ["files:1", "sessions:3"]);
-        assert_eq!(left(&docks).0, 786.);
-        assert_eq!(docks.slots[0].usual_size(), 786.);
+        assert_eq!(left(&docks).0, 686.);
+        assert_eq!(docks.slots[0].usual_size(), 686.);
         docks.slots[0].retain(|item| !item.is_editor());
-        assert_eq!(left(&docks), (320., vec![("sessions", 320.)]));
+        assert_eq!(left(&docks), (220., vec![("sessions", 220.)]));
     }
 
     #[test]
@@ -1539,7 +1517,7 @@ mod tests {
         let sessions = Item::Sessions(3);
         assert_eq!(
             docks_of(&[sessions, EDITOR]),
-            (786., vec![("sessions", 320.), ("editor", 460.)])
+            (686., vec![("sessions", 220.), ("editor", 460.)])
         );
         assert_eq!(docks_of(&[EDITOR]), (460., vec![("editor", 460.)]));
         let mut docks = docks(&[EDITOR, FILES]);
@@ -1686,15 +1664,14 @@ mod tests {
     }
 
     #[test]
-    fn sessions_and_the_right_dock_keep_their_own_rules() {
-        // Sessions below Files, beside an Editor that is split in turn.
+    fn a_split_editor_and_the_right_dock_keep_their_own_rules() {
+        // Files beside an Editor that is split in turn.
         let mut docks = docks(&[FILES, EDITOR]);
         let dock = &mut docks.slots[0];
         let git = Item::Builtin(Kind::Git, 4);
         dock.place(git, EDITOR, Some((Axis::Down, false)));
         assert!(dock.beside_editor().is_none());
-        docks.display(Item::Sessions(3));
-        assert_eq!(docks.slots[0].tools, Some(320.));
+        assert_eq!(docks.slots[0].tools, Some(220.));
         let right = &mut docks.slots[Side::Right as usize];
         right.select(FILES);
         right.place(EDITOR, FILES, Some((Axis::Across, false)));

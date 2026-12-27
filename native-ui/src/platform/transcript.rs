@@ -666,9 +666,18 @@ impl Claude {
         if !meta.is_file() {
             return Ok(None);
         }
-        let info = match Advert::read(file) {
+        let info = match Advert::read(&file) {
             Ok(Some(info)) => info,
-            Err(e) if meta.modified()?.elapsed().is_ok_and(|age| age < WRITING) => return Err(e),
+            // The write can have started after the first look at the file.
+            Err(e)
+                if file
+                    .info()?
+                    .modified()?
+                    .elapsed()
+                    .is_ok_and(|age| age < WRITING) =>
+            {
+                return Err(e);
+            }
             // Nobody finishes this file. It must not block Chat for good.
             Ok(None) | Err(_) => return Ok(None),
         };

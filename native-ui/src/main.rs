@@ -896,10 +896,9 @@ impl Render for Client {
         {
             self.conversation.load_earlier(&chat.state, window);
             self.conversation.sync_buttons(window);
-            let taken = self.form_visible()
-                || chat.permission_blocks(&self.frame)
-                || self.handoff.is_some();
-            let open = self.event_draft() == Some(true);
+            let taken = self.form_visible() || chat.permission_blocks(&self.frame);
+            // A shortcut can wait for the input method. The click still counts then.
+            let open = self.event_draft() == Some(true) && self.handoff.is_none();
             self.conversation.lend_keys(open, taken, cx);
         }
         let prefs = cx.global::<theme::Preferences>();

@@ -17,8 +17,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long one press of Send keeps looking for a quiet moment.
 pub(crate) const REVIEW: &str = "F6: review the permission request.";
+/// How long one press of Send keeps looking for a quiet moment.
 const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};

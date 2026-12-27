@@ -172,8 +172,8 @@ gladterm agent draft "Also update the docs" --session 4
 ```
 
 - **A message is sent as in Chat.** Nothing is typed if the agent waits for approval, has an unsent draft or shows a dialog. Claude Code accepts messages while it works, other agents refuse them. With `--wait`, the agent must not be working. No command answers a permission request.
-- **Chat or the original program.** `agent view` changes what the pane shows, as F6 does. It never types into the program, and drafts stay. The pane with the keyboard needs `--focus`. If the input method has to finish first, `pending` is true and the pane says what to press.
-- **A draft is for the user.** `agent draft` fills the input box of Chat and sends nothing. It refuses to replace a draft without `--replace`. The old draft goes to the history of the input box, which takes up to 8 KiB. A longer one is not replaced.
+- **Chat or the original program.** `agent view` changes what the pane shows, as F6 does. It never types into the program, and drafts stay. If the pane has the keyboard, add `--focus`. If the input method has to finish first, `pending` is true and the pane says what to press.
+- **A draft is for the user.** `agent draft` fills the input box of Chat and sends nothing. It refuses to replace a draft without `--replace`. The old draft goes to the history of the input box. A draft over 8 KiB does not fit there, so it is not replaced.
 - **Exit code 4** means that the message may have arrived. Read the terminal and do not send it again. If `--wait` reaches its time limit, the message stays sent. If the first message of `agent start` fails, the agent keeps running and the error names its session.
 - **A state is not a result.** `certain` in the JSON is true only if the agent reported the state itself. A state from the screen has a question mark in `agent list`, and its `ready` does not prove that a turn ended. See [how GladTerm finds the status](agents.md#status-of-agents-without-events) and [exit codes of waiting](#wait-for-a-status).
 

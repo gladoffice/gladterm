@@ -175,6 +175,17 @@ def exercise(api):
                 and count(classic.SELECTED, (242, 191, 298, 207)) > 400
             ),
         )
+        # An Editor from the right dock, dropped at the right edge of Files.
+        click(76, file_row(1))
+        keys("Return")
+        wait("Editor as wide as the last one", lambda: dividers() == [320, 670])
+        x("mousemove", 389, 68, "click", 3, "key", "Home", "Return")
+        wait("Editor in the right dock", lambda: dividers() == [320, 794])
+        drag(815, 68, 310, 390)
+        wait("Editor beside Files", lambda: dividers() == [277, 560])
+        check_draft(source.read_text())
+        click(544, 68)  # Close Editor.
+        wait("Files has its width again", lambda: dividers() == [320])
         assert len(api.call("list")["sessions"]) == 2
 
 

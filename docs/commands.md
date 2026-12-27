@@ -1018,7 +1018,8 @@ Permission: layout
 Usage: gladterm dock new TOOL [--to PLACE] [--split SIDE] [--beside TARGET] [OPTIONS]
 Open another Files, Editor, Git or Sessions view.
 
-In the left dock, an Editor opens to the right of the other tools.
+In the left dock, an Editor opens to the right of the other tools unless
+--split or --beside names another place.
 For example: dock new files --to tab --split right --beside 3
 
 Arguments
@@ -1110,9 +1111,9 @@ Usage: gladterm dock move VIEW PLACE [--split SIDE] [--beside TARGET] [--positio
 Move a view to a dock, a tab or another window.
 
 Joins the active stack of a dock. In the left dock, an Editor stays to the
-right of the other tools unless --beside names one of them. PLACE tab
-makes a tab of its own, or joins or splits a pane with --beside. PLACE
-window opens a new window.
+right of the other tools unless --split or --beside names another place.
+PLACE tab makes a tab of its own, or joins or splits a pane with --beside.
+PLACE window opens a new window.
 A window without any view or terminal left closes, as with the mouse.
 The view with the keyboard needs --focus if typed text would reach another pane.
 

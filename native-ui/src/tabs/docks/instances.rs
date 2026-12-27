@@ -111,7 +111,7 @@ impl Tabs {
         let side = item.edge();
         let slot = &mut self.docks.slots[side as usize];
         let shown = slot.shown();
-        slot.add(side, item.clone());
+        slot.add(item.clone());
         shown.into_iter().for_each(|item| slot.select(item));
         self.refresh_layout(w, cx);
         cx.notify();

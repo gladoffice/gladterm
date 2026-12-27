@@ -46,6 +46,10 @@ def editor_beside_files(cli):
     cli.text("dock", "hide", first["name"])
     assert left()["size"] == 240 and left()["stacks"] == [[files]], left()
     assert cli.json("dock", "new", "editor", "--to", "right")["place"] == "right"
+    cli.text("dock", "move", "editor", "left", "--split", "right", "--beside", files)
+    assert left()["size"] == 560 and len(left()["stacks"]) == 2, left()
+    cli.text("dock", "move", "editor", "right")
+    assert left()["size"] == 240 and left()["stacks"] == [[files]], left()
     cli.text("dock", "move", "editor", "left", "--beside", files)
     assert left()["size"] == 240 and len(left()["stacks"]) == 1, left()
     cli.text("dock", "hide", "left")

@@ -719,7 +719,7 @@ impl Render for Tabs {
                                     }
                                     Drag::Dock(side) => {
                                         let dock = &mut t.docks.slots[side as usize];
-                                        dock.size = dock.usual_size(side);
+                                        dock.size = dock.usual_size();
                                     }
                                 }
                                 t.reflow(w, cx);

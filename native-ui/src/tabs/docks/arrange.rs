@@ -497,7 +497,7 @@ impl Tabs {
 
     /// The size with which a dock opens.
     pub(in crate::tabs) fn usual_dock_size(&self, side: Side) -> f32 {
-        self.docks.slots[side as usize].usual_size(side)
+        self.docks.slots[side as usize].usual_size()
     }
 
     pub(in crate::tabs) fn resize_stack(

@@ -154,7 +154,7 @@ The shortcuts of the window work from every view. A view keeps the keys that it 
 To keep a project visible as you switch between shells, start with a single terminal.
 
 1. Click **New pane**. Files opens on the left, followed by the Git and Sessions tabs.
-2. Click a text file. **Editor** opens between Files and the terminal, in the same dock. Files keeps its width, and the dock returns to it when you close Editor.
+2. Click a text file. **Editor** opens between Files and the terminal, in the same dock. Files keeps its width if the window has room for both. When you close the last Editor in the dock, the dock returns to the width that it had before. The next Editor there opens as wide as the last one.
 3. Focus the terminal and press **Ctrl+Shift+T**. The dock stays in place. Drag its inner divider to give Editor more room.
 4. To put Editor below Files, drag the Editor header to the bottom edge of Files. To combine them as tabs, drop it in the center. Right-click the header to move it to the right or bottom dock. GladTerm remembers the place with the layout.
 

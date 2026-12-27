@@ -138,6 +138,8 @@ def submit(message):
     if message == "subagent":
         shown.extend(PANEL)
         return request("Approve subagent action")
+    if message == "long":
+        return report("working")
     if message == "plan":
         return request("Approve plan")
     report("done")
@@ -365,6 +367,32 @@ def exercise(api):
         x("type", "too late")
         late("Return")
         late("shift+Tab")
+
+        # The same goes for Escape, and Chat says why nothing stopped.
+        def notice():
+            return screen().crop((0, 840, 500, 866)).tobytes()
+
+        send("long")
+        wait("Stop", lambda: count((60, 40, 45), (240, 55, 925, 98)) > 200)
+        plain = notice()
+        x("key", "Escape")
+        wait("hint to press Escape again", lambda: notice() != plain)
+        at_rest()
+        hint, before = notice(), notes("key")
+        os.kill(foreground(), signal.SIGUSR1)
+        x("key", "Escape")
+        wait("badge for the late request", asks)
+        wait("reason", lambda: notice() != hint)
+        capture("chat-agy-stop")
+        assert notes("key") == before
+        x("key", "F6")
+        wait("Terminal", terminal_active)
+        x("key", "ctrl+k")
+        x("key", "F6")
+        wait("Chat again", chat_active)
+        wait("badge gone", lambda: not asks())
+        x("sleep", 1)
+        at_rest()
 
         # A dialog that differs from the transcript stays in the original.
         (work / "lie").touch()

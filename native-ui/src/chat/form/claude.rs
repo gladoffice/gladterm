@@ -31,7 +31,9 @@ pub struct Call {
     pub folder: String,
 }
 
-pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
+/// The records can hold a request that equals the shown one. As long as both
+/// have a place, the shown one keeps its call.
+pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
     if f.exit.is_some() || f.offset != 0 || calls.is_empty() {
         return None;
     }
@@ -60,6 +62,8 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     // Agents can ask for the same in different folders, and a call that ended
     // early can stay open. The dialog does not tell them apart. Only the place
     // tells equal ones from each other.
+    let shown = shown.filter(|old| old.same_place(&form));
+    let shown = shown.and_then(|old| Some(&old.request.as_ref()?.id));
     let mut folder = "";
     for call in calls.iter().rev() {
         let Some(request) = dialog.request(call, &form.question) else {
@@ -75,6 +79,9 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
                 || form.place.is_none() && request.id != first.id
             {
                 return None;
+            }
+            if Some(&request.id) == shown {
+                form.request = Some(request);
             }
         } else {
             folder = &call.folder;
@@ -240,10 +247,11 @@ fn options(rows: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
 /// prompt, and which of the waiting requests this is. Nothing else can be there.
 fn heading<'a>(line: &'a Line, cols: usize) -> Option<(&'a str, Option<(usize, usize)>)> {
     let Some((title, right)) = line.body().split_once("  ") else {
-        // The request of an agent always has a hint or a place there. A narrow
-        // window leaves out both, and then the place is unknown.
-        let agent = line.body().contains(AGENT);
-        return (!agent).then_some((line.body(), None));
+        // A narrow window leaves out the hint first and then the place of the
+        // request of an agent. Without room for both digits the place is unknown.
+        let room = line.end + "  10 of 12".len() < cols;
+        let known = room || !line.body().contains(AGENT);
+        return known.then_some((line.body(), None));
     };
     let right = right.trim_start();
     let number = |text: &str| {
@@ -767,8 +775,12 @@ pub(crate) mod tests {
         )
     }
 
+    fn look(f: &Frame, calls: &[Call]) -> Option<Form> {
+        parse(f, calls, None)
+    }
+
     fn show(text: &str, call: Call) -> Option<Form> {
-        parse(&frame(48, text), &[call])
+        look(&frame(48, text), &[call])
     }
 
     fn edit() -> Call {
@@ -800,10 +812,13 @@ pub(crate) mod tests {
     /// A window with 110 columns.
     fn wide(text: &str, calls: &[Call]) -> Option<Form> {
         let text = text.replace("touch *\n      commands", "touch * commands");
-        parse(&frame(110, &text), calls)
+        look(&frame(110, &text), calls)
     }
 
     fn title(left: &str, right: &str) -> String {
+        if right.is_empty() {
+            return BASH.replace("Bash command", left);
+        }
         let gap = 108 - left.width() - right.width();
         let row = format!("{left}{}{right}", " ".repeat(gap));
         BASH.replace("Bash command", &row)
@@ -837,10 +852,17 @@ pub(crate) mod tests {
             // None of them leaves before this one, so another one is alone now.
             assert!(!first.same_page(&alone));
         }
-        // Without its right end the title of an agent hides the place.
-        assert!(headed("Bash command", "").unwrap().place.is_none());
-        for hidden in [agent, &format!("{agent} 1 of 2")] {
-            assert!(headed(hidden, "").is_none(), "{hidden}");
+        // The title of an agent hides the place where it has no room.
+        for (left, cols, known) in [
+            ("Bash command", 50, true),
+            (agent, 50, false),
+            (agent, 56, false),
+            (agent, 57, true),
+            (agent, 110, true),
+        ] {
+            let text = title(left, "").replace("touch *\n      commands", "touch *");
+            let form = look(&frame(cols, &text), &[bash("touch new.txt && echo done")]);
+            assert_eq!(form.map(|form| form.place), known.then_some(None), "{cols}");
         }
         for right in [
             "Later",
@@ -910,7 +932,7 @@ pub(crate) mod tests {
             (BASH, command(), elsewhere(command())),
             (EDIT, edit(), elsewhere(far)),
         ] {
-            let ask = |calls: &[Call]| parse(&frame(48, text), calls);
+            let ask = |calls: &[Call]| look(&frame(48, text), calls);
             assert!(ask(std::slice::from_ref(&other)).is_some());
             assert!(ask(&[one.clone(), other.clone()]).is_none());
             assert!(ask(&[other, one.clone()]).is_none());
@@ -933,6 +955,17 @@ pub(crate) mod tests {
             assert!(ask(REPORT, &both).is_none());
             let first = ask("1 of 2", &both).unwrap();
             assert!(!first.same_page(&ask("2 of 2", &both).unwrap()));
+            // Another equal call does not take the place of the shown one.
+            let place = |right: &str, shown: &Form| {
+                let text =
+                    title(left, right).replace("touch *\n      commands", "touch * commands");
+                parse(&frame(110, &text), &both, Some(shown)).unwrap()
+            };
+            for call in &both {
+                let old = ask(REPORT, std::slice::from_ref(call)).unwrap();
+                assert!(old.same_page(&place("1 of 2", &old)));
+                assert!(!old.same_page(&place("2 of 2", &old)));
+            }
             // The first one was answered elsewhere. The rest shows no place.
             for call in &both {
                 let rest = ask(REPORT, std::slice::from_ref(call)).unwrap();
@@ -958,7 +991,7 @@ pub(crate) mod tests {
             (BASH, normal(), bash("touch new.txt && echo\u{200b} done")),
             (EDIT, edit(), change),
         ] {
-            let ask = |calls: &[Call]| parse(&frame(48, text), calls);
+            let ask = |calls: &[Call]| look(&frame(48, text), calls);
             assert!(ask(&[one.clone(), twin.clone()]).is_none());
             assert!(ask(&[twin.clone(), one.clone()]).is_none());
             // Another dialog has nothing to do with this one.
@@ -984,7 +1017,7 @@ pub(crate) mod tests {
         ] {
             assert!(show(BASH, bash(command)).is_none(), "{command:?}");
         }
-        assert!(parse(&frame(48, BASH), &[]).is_none());
+        assert!(look(&frame(48, BASH), &[]).is_none());
         // The dialog does not tell that this one leaves the sandbox.
         let mut call = bash("touch new.txt && echo done");
         call.input["dangerouslyDisableSandbox"] = true.into();
@@ -1133,10 +1166,10 @@ pub(crate) mod tests {
             " ❯ 1. Yes\n   2. No, and tell Claude what to do differently\n\n enter to confirm · esc to cancel",
         );
         let get = |url: &str| call("WebFetch", json!({"url":url,"prompt":"Read it"}));
-        let form = parse(&frame(60, &fetch), &[get("https://example.invalid/page")]).unwrap();
+        let form = look(&frame(60, &fetch), &[get("https://example.invalid/page")]).unwrap();
         // Here No takes no message although it says so.
         assert_eq!(form.text_row(), None);
-        assert!(parse(&frame(60, &fetch), &[get("https://example.invalid/other")]).is_none());
+        assert!(look(&frame(60, &fetch), &[get("https://example.invalid/other")]).is_none());
         assert_eq!(host("https://bank.example@evil.invalid/"), None);
 
         let tool = dialog(

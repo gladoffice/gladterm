@@ -536,7 +536,7 @@ impl Pending {
         agents.sort();
         logs.extend(agents.into_iter().rev().take(AGENTS).map(|(_, path)| path));
         let mut calls = Vec::new();
-        for log in logs {
+        for (i, log) in logs.into_iter().enumerate() {
             let Ok(len) = std::fs::metadata(&log).map(|info| info.len()) else {
                 continue;
             };
@@ -546,8 +546,15 @@ impl Pending {
                 *seen = OpenCalls::default();
             }
             let open = &mut seen.calls;
-            // Both kinds of rows contain this part.
-            let read = tail(&log, &mut seen.offset, "\"tool_", |row| {
+            let read = tail(&log, &mut seen.offset, "\"message\"", |row| {
+                // The user can only go on after every call of the turn. One that
+                // is still open died with its process. A message that waits in
+                // the queue has another type, and agents get none.
+                let typed = |row| matches!(claude_message(row), Some(("user", _)));
+                if i == 0 && row["type"] == "user" && row["isCompactSummary"] != true && typed(&row)
+                {
+                    open.clear();
+                }
                 let blocks = row["message"]["content"].as_array();
                 for block in blocks.into_iter().flatten() {
                     if block["type"] == "tool_result" {
@@ -1152,7 +1159,40 @@ mod tests {
         std::fs::write(&log, format!("{}\n{row}\n", "x".repeat(len - 1))).unwrap();
         assert_eq!(ids(pending.follow(&log)), ["two", "four", "three"]);
         assert_eq!(ids(Pending::default().follow(&log)), ["four", "three"]);
+        // A call without a result is over once the user goes on. Messages in
+        // the queue, notices and results say nothing about it.
+        let add = |path: &Path, row: serde_json::Value| {
+            let text = std::fs::read_to_string(path).unwrap();
+            std::fs::write(path, format!("{text}{row}\n")).unwrap();
+        };
+        let said = |text: &str| serde_json::json!({"type":"user","message":{"content":text}});
+        let mut summary = said("Summary");
+        summary["isCompactSummary"] = true.into();
+        let mut meta = said("Meta");
+        meta["isMeta"] = true.into();
+        for row in [
+            serde_json::json!({"type":"queue-operation","operation":"enqueue","content":"Next"}),
+            serde_json::json!({"type":"attachment","message":{},"attachment":{
+                "type":"queued_command","commandMode":"prompt","humanTurn":true,
+                "origin":{"kind":"human"},"prompt":"Next"}}),
+            serde_json::json!({"type":"user","message":{"content":[
+                {"type":"tool_result","tool_use_id":"other","content":"ok"}]}}),
+            said("[Request interrupted by user]"),
+            said("<task-notification><summary>Done</summary></task-notification>"),
+            summary,
+            meta,
+        ] {
+            add(&log, row.clone());
+            assert_eq!(ids(pending.follow(&log)), ["two", "four", "three"], "{row}");
+        }
+        add(&agents.join("agent-a.jsonl"), said("Go on"));
+        assert_eq!(ids(pending.follow(&log)), ["two", "four", "three"]);
+        add(&log, said("Go on"));
+        assert_eq!(ids(pending.follow(&log)), ["three"]);
+        assert_eq!(ids(Pending::default().follow(&log)), ["three"]);
         // A shorter file is a new one.
+        std::fs::write(&log, "").unwrap();
+        pending.follow(&log);
         write(&log, &["five"], "other");
         assert_eq!(ids(pending.follow(&log)), ["five", "three"]);
     }

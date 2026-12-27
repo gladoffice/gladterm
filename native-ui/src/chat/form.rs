@@ -124,9 +124,9 @@ pub enum Records {
 }
 
 impl Records {
-    pub fn parse(&self, f: &Frame) -> Option<Form> {
+    pub fn parse(&self, f: &Frame, shown: Option<&Form>) -> Option<Form> {
         match self {
-            Self::Claude(calls) => claude::parse(f, calls),
+            Self::Claude(calls) => claude::parse(f, calls, shown),
             Self::Codex(requests) => codex::parse(f, requests),
             Self::Agy(calls) => agy::parse(f, calls),
         }
@@ -175,20 +175,23 @@ impl Form {
         (self.own != Own::Never).then(|| self.options.len() - 1)
     }
 
+    /// More requests can come while this one waits, but none leaves. Two equal
+    /// ones in a row differ only in their place.
+    fn same_place(&self, other: &Self) -> bool {
+        let place = |form: &Self| form.place.unwrap_or((1, 1));
+        let ((at, count), (now, total)) = (place(self), place(other));
+        at == now && count <= total
+    }
+
     /// Whether a later form shows the same page, whatever is chosen on it.
     pub fn same_page(&self, other: &Self) -> bool {
         let fixed = |form: &Self| form.text_row().unwrap_or(form.options.len());
         // Another width wraps the same words at other places.
         let mut options = self.options[..fixed(self)].iter().zip(&other.options);
         let mut answers = self.answers.iter().zip(&other.answers);
-        // More requests can come while this one waits, but none leaves. Two equal
-        // ones in a row differ only in their place.
-        let place = |form: &Self| form.place.unwrap_or((1, 1));
-        let ((at, count), (now, total)) = (place(self), place(other));
         self.kind == other.kind
             && self.title == other.title
-            && at == now
-            && count <= total
+            && self.same_place(other)
             && self.request == other.request
             && self.tab == other.tab
             && self.tabs.len() == other.tabs.len()

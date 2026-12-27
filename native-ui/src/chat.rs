@@ -18,6 +18,7 @@ use std::{
 };
 
 /// How long one press of Send keeps looking for a quiet moment.
+pub(crate) const REVIEW: &str = "F6: review the permission request.";
 const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
@@ -774,7 +775,7 @@ impl Chat {
         } else if self.harness.has_helper() && self.state.permission {
             "Review the tool request above."
         } else if self.permission_blocks(frame) {
-            "F6: review the permission request."
+            REVIEW
         } else if self.harness.draft_only() {
             return self.harness.prompt_blocker(frame);
         } else if self.starting.is_some() {
@@ -1350,6 +1351,14 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         let Some(harness) = self.takes_key() else {
+            // A request that opens right now refuses to stop.
+            let chat = self.chat.as_ref();
+            if stop
+                && !self.form_visible()
+                && chat.is_some_and(|chat| chat.permission_blocks(&self.frame))
+            {
+                self.status(REVIEW, cx);
+            }
             return;
         };
         let Mode::Chat(Projection::Events {

@@ -359,7 +359,10 @@ impl Chat {
     /// The dialog on the screen, if the program waits for it and every row is
     /// known.
     pub(crate) fn dialog(&self, frame: &Frame) -> Option<Form> {
-        let recorded = || self.lookup.records.as_ref()?.parse(frame);
+        let recorded = || {
+            let shown = self.form.as_ref().map(|view| &view.form);
+            self.lookup.records.as_ref()?.parse(frame, shown)
+        };
         let approves = |form: &Form| matches!(form.kind, Kind::Plan | Kind::Permission);
         match program(&self.harness)? {
             Harness::Claude | Harness::Agy if self.state.permission => {

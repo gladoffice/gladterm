@@ -110,7 +110,7 @@ impl Client {
     pub(crate) fn settle_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         const HINTS: [&str; 3] = [
             "Answer the question above first.",
-            "F6: review the permission request.",
+            crate::chat::REVIEW,
             "Review the tool request above.",
         ];
         let Some(chat) = &self.chat else { return };

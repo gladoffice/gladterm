@@ -159,10 +159,10 @@ class Dialog:
             cut = "╌" * cols
             agent, right = read("agent"), read("count").strip()
             left = " Bash command" + agent
-            # An agent has a hint there unless the window is too narrow.
+            # An agent has a hint there. A narrow window leaves out both.
             if agent and not right:
                 right = "ctrl+x r to report unwanted prompt"
-            if os.path.exists("narrow"):
+            if len(left) + 2 + len(right) >= cols:
                 right = ""
             yield from ("─" * cols, left + right.rjust(cols - 1 - len(left)))
             yield from (" Create a file", "", cut)
@@ -173,7 +173,8 @@ class Dialog:
             yield f" {self.arrow(2)}3. No" + (f", {told}" if self.open else "")
             yield ""
             amend = "" if self.open or self.row == 1 else "tab to amend · "
-            yield f" {amend}ctrl+x r to report unwanted prompt · esc to cancel"
+            report = "ctrl+x r to report unwanted prompt · " if cols > 80 else ""
+            yield f" {amend}{report}esc to cancel"
             return
         if plan:
             yield " Here is Claude's plan:"
@@ -223,6 +224,8 @@ dialog = None
 
 def draw(*_):
     cols = os.get_terminal_size(1).columns
+    with open("cols", "w") as file:
+        file.write(str(cols))
     if dialog:
         text = "\x1b[?25l" + "\r\n".join(["● Earlier output", *dialog.lines(cols)])
     else:
@@ -643,6 +646,10 @@ def exercise(api):
         done(["Use blue"])
         assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "\t", "Use blue", "\r"]
 
+        def add(row):
+            with log.open("a") as file:
+                file.write(json.dumps(row) + "\n")
+
         # More requests come while a message is typed. It stays, whoever asks.
         def recount(text):
             before = screen().crop(FORM).tobytes()
@@ -652,7 +659,15 @@ def exercise(api):
             at_rest(FORM)
             assert form()
 
-        for agent in ("", " · from the test agent"):
+        def fit(width):
+            """Only Terminal gives the program the width of the window."""
+            before = (work / "cols").read_text()
+            x("windowsize", x("getwindowfocus"), width, 866)
+            x("key", "F6")
+            wait("new width", lambda: (work / "cols").read_text() not in ("", before))
+            x("key", "F6")
+
+        for agent in ("", " · from the general-purpose testing agent"):
             (work / "agent").write_text(agent)
             ask("run", "permission prompt")
             x("key", "3")
@@ -662,16 +677,20 @@ def exercise(api):
             recount("1 of 3")
             capture("chat-form-count")
             if agent:
-                # A narrow window hides the place. The text waits for it.
-                (work / "narrow").touch()
-                os.kill(pid, signal.SIGWINCH)
-                wait("original prompt without the place", lambda: not form())
-                (work / "narrow").unlink()
-                os.kill(pid, signal.SIGWINCH)
+                # A narrow terminal hides the place. The text waits for it.
+                fit(520)
+                wait("original prompt without the place", asks)
+                stays("no form without the place", lambda: not form())
+                capture("chat-form-narrow")
+                fit(940)
                 wait("form with the place", form)
-                x("key", "ctrl+shift+e", "Tab")
+                x("key", "Tab")
+                # An equal request of another agent does not clear it either.
+                add({**row, "message": {"content": [{**call, "id": "twin"}]}})
             x("key", "Return")
             done(["Use blue, not red"])
+            result = {"type": "tool_result", "tool_use_id": "twin"}
+            add({"type": "user", "message": {"content": [result]}})
             (work / "count").unlink()
 
         # Neither do they stop an answer on its way to the program.
@@ -730,6 +749,13 @@ def exercise(api):
         # Without a place nothing tells the two equal requests apart.
         no_form("run", "permission prompt")
         close()
+        # Both are over once the user goes on. The next equal one is alone.
+        add({"type": "user", "message": {"content": "Go on"}})
+        call["id"] = "t3"
+        add(row)
+        ask("run", "permission prompt")
+        x("key", "1", "Return")
+        done(["Yes"])
         (work / "agent").unlink()
         no_form("lie", "permission prompt")
         close()

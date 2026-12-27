@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-27 · Chat approvals, status line and checksums after alpha.1
+
+| | |
+|---|---|
+| Commits | `6c8eb345`, `67e5ed41`, `98657958`, `745beff9`, `c34ff77d`, `9e0acab1`, `c946d905`, `9436fcb5`, `90d9aa10` |
+| Models | Codex wrote the first five and Claude Opus 5.6 read them. Codex then read the parts that Claude had added or changed, in two rounds. |
+| Read in full | Changes in several places as a form, selecting text in the status line, the removal of the draft history, limits for ignore rules, and Reset of the checksums. |
+| Not reviewed | `90d9aa10` after the second round, by a second model. Selecting text while the status line changes was only covered by unit tests. |
+| Findings | First round: 2 P1, a form could name a file of the same name in another folder, and an agent could replace a draft in use. Second round: 1 P1 and 1 P2 about paths with `..` and relative paths. All from reading the code. |
+| Outcome | Fixed in `9436fcb5` and `90d9aa10`. Left as designed: an agent that may write drafts can fill an empty message box that has the cursor. |
+
 ### 2026-12-27 · Editor in the left dock
 
 | | |

@@ -1,5 +1,5 @@
 ; The installer for one CPU. scripts/package_windows.py runs Inno Setup with
-; Version, Title, Numbers, Arch, Source, Output and Name. See docs/windows.md.
+; Version, Title, Numbers, Arch, Source, Output and Name. See docs/packaging.md.
 #if Arch == "aarch64"
   #define Cpu "arm64"
 #else

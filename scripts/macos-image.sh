@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sign GladTerm.app, put it into a disk image and write the checksum. With an
 # Apple identity and API key, Apple also notarizes both. The Bash 3.2 of macOS
-# runs this script. docs/macos.md describes the variables.
+# runs this script. docs/packaging.md describes the variables.
 set -euo pipefail
 usage='Usage: scripts/macos-image.sh GladTerm.app IMAGE.dmg'
 app=${1:?$usage}

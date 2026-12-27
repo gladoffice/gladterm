@@ -32,6 +32,7 @@ class ReleaseVersion(unittest.TestCase):
             paths = [
                 "scripts/version.py",
                 "docs/linux-release.md",
+                "docs/packaging.md",
                 "docs/alpha-notes.md",
                 "README.md",
                 "README.zh.md",
@@ -79,6 +80,10 @@ class ReleaseVersion(unittest.TestCase):
                 "--source-ref refs/tags/v7.8.9-beta.2.dev.9", guide.read_text()
             )
             self.assertTrue(guide.read_text().endswith(rollback))
+            self.assertIn(
+                "tests/linux-packages.sh target/dist 7.8.9-beta.2.dev.9",
+                (root / "docs/packaging.md").read_text(),
+            )
             self.assertIn(
                 'CFBundleShortVersionString: "7.8.9"',
                 (root / "mobile/ios/project.yml").read_text(),

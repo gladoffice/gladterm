@@ -1,5 +1,5 @@
 # The one Windows build of the installer and the ZIP, used by branches and by
-# the release workflow. See docs/windows.md.
+# the release workflow. See docs/packaging.md.
 name: Package for Windows
 on:
   workflow_call:

@@ -107,8 +107,10 @@ def update(version, build):
         version.replace("-", ""),
     )
     edit(guide, r"(?<=--source-ref refs/tags/v)[\w.-]+", version)
-    edit(guide, r"(?<=tests/linux-packages.sh target/dist )[\w.-]+", version)
     changes[file] += boundary + history
+    packaging = "docs/packaging.md"
+    edit(packaging, r"(?<=gladterm-)[\w.-]+(?=-linux-)", version)
+    edit(packaging, r"(?<=tests/linux-packages.sh target/dist )[\w.-]+", version)
     return {path: text for path, text in changes.items() if path.read_text() != text}
 
 

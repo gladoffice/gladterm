@@ -1,7 +1,7 @@
 #!/bin/bash
 # Put the signing identity of a workflow run into its own keychain and print the
 # variables for scripts/macos-image.sh. Reads the five MACOS_* secrets that
-# docs/macos.md lists. Without any of them it prints nothing.
+# docs/packaging.md lists. Without any of them it prints nothing.
 set -euo pipefail
 dir=${1:?Usage: scripts/macos-identity.sh EMPTY_PRIVATE_DIR}
 names=(MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD MACOS_NOTARY_KEY MACOS_NOTARY_KEY_ID MACOS_NOTARY_ISSUER)

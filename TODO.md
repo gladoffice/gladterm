@@ -77,7 +77,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before the first stable release
 
-- [ ] Sign the Windows programs and publish the installers through [WinGet](docs/windows.md#winget).
+- [ ] Sign the Windows programs and publish the installers through [WinGet](docs/packaging.md#winget).
 - [ ] Check flags, color emoji and one-column symbols such as ⏺ and ✻ in the terminal and Chat on Windows. GladTerm names the bundled Noto Color Emoji there because Segoe UI Emoji has no flags.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.

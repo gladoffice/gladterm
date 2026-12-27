@@ -51,7 +51,7 @@ jobs:
         with:
           target: ${{ matrix.arch }}-apple-darwin
 
-      # docs/macos.md lists the secrets. Without them the application is signed
+      # docs/packaging.md lists the secrets. Without them the application is signed
       # ad hoc and Gatekeeper asks before opening it.
       - name: Import the signing identity
         id: identity
@@ -69,7 +69,7 @@ jobs:
             echo notarized=true >> "$GITHUB_OUTPUT"
             echo 'These macOS images are signed and notarized.' >> "$GITHUB_STEP_SUMMARY"
           else
-            message='These macOS images are NOT signed by a developer and NOT notarized. The secrets in docs/macos.md are not set.'
+            message='These macOS images are NOT signed by a developer and NOT notarized. The secrets in docs/packaging.md are not set.'
             echo "::notice::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
           fi

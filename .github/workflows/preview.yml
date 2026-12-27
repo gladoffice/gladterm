@@ -377,6 +377,6 @@ jobs:
       - name: Report a failed update
         if: failure()
         run: |
-          message="The Homebrew tap still has the previous version. Rerun this job, or see Homebrew in docs/macos.md."
+          message="The Homebrew tap still has the previous version. Rerun this job, or see Homebrew in docs/packaging.md."
           echo "::error::$message"
           echo "$message" >> "$GITHUB_STEP_SUMMARY"

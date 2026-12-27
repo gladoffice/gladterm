@@ -159,38 +159,6 @@ tar -xzf "$bundle.tar.gz" &&
 
 자신의 사용자 계정으로 설치하세요. 제거하거나 이전 버전으로 되돌릴 때 쓰도록 압축을 푼 디렉터리를 보관하세요. 압축 파일에는 [프리뷰 릴리스 정보](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [테마 크레디트](../licenses/theme-licenses.txt), `assets/fonts/`의 글꼴 라이선스가 들어 있습니다. 설치 프로그램은 라이선스와 제3자 고지 사항을 `~/.local/lib/gladterm/`에도 배치합니다. 이 문서의 소스 및 개발 가이드 링크는 전체 저장소를 가리킵니다.
 
-## Build a preview archive
-
-From a clean source checkout with the desktop dependencies and Rust 1.100.1 active, run the following. The script stops if Git reports local changes, then records the commit that `gladterm --version` prints. For a source tree without Git, set `GLADTERM_BUILD_COMMIT` to the commit it came from. The packaging tests need Xvfb, xauth, xdotool and a software graphics driver such as Mesa Lavapipe. To build the other four formats, install the tools from the [release workflow](../.github/workflows/preview.yml), including makepkg, pacman, fakeroot, libarchive-tools, zstd and squashfs-tools. The AppImage step fetches a pinned Type 2 runtime and checks its SHA-256 digest.
-
-```bash
-scripts/package-linux.sh
-archive=target/dist/gladterm-1.0.0-alpha.0.dev.8-linux-$(uname -m).tar.gz
-tests/linux-preview.sh "$archive"
-```
-
-Pass a previous extracted build directory as the second test argument to verify a live upgrade and launch a shell after rollback. For example, run `tests/linux-preview.sh "$archive" /path/to/previous-build`. The test runs a temporary installation with a private home and X server. Only use archives you trust. To build and test the remaining four formats, run the following commands.
-
-```bash
-scripts/package-formats.sh "$archive"
-tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.8
-```
-
-To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
-
-Run the tests as an ordinary user. Local package transactions require unprivileged user namespaces. The [Linux preview packages workflow](../.github/workflows/preview.yml) tests all five formats on each native architecture. Its Ubuntu runners provide the runtime libraries and check Debian dependencies. The isolated RPM and pacman databases skip dependency resolution, so check dependency installation on Fedora and Arch separately.
-
-A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
-
-Before publishing, confirm the minimum glibc version on the binaries from the workflow, not on a local build. Extract the archive for each architecture and run the following command inside it. Update the [glibc requirement](#install-a-preview-archive) if the highest version is not 2.39.
-
-```bash
-objdump -T target/release/* native-ui/target/release/gladterm-ui |
-    grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n1
-```
-
-To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
-
 ## 소스 코드에서 설치하기
 
 대상은 X11 또는 Wayland와 정상 작동하는 Vulkan 또는 OpenGL 드라이버를 갖춘 Linux입니다. 참조 빌드는 x86-64의 Ubuntu 26.04.1에서 이루어졌습니다. [빌드 의존성](guide/README.md#build-and-install)과 [데스크톱 앱용 Rust 1.100.1](../native-ui/README.md#build-and-run)을 설치하세요. 저장소 루트에서 자신의 사용자 계정으로 다음 명령을 실행합니다.

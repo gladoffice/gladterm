@@ -42,12 +42,13 @@ fn global_excludes(root: &Path) -> Option<OsString> {
 
 /// Read a file with rules or settings of a repository, which can be anything.
 fn small(file: io::Result<File>) -> io::Result<Vec<u8>> {
-    const LIMIT: u64 = 1024 * 1024;
     let file = file?;
     let mut bytes = Vec::new();
     if file.metadata()?.is_file() {
-        (&file).take(LIMIT + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 <= LIMIT {
+        (&file)
+            .take(files::RULE_FILE_LIMIT + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 <= files::RULE_FILE_LIMIT {
             return Ok(bytes);
         }
     }

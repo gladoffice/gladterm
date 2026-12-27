@@ -21,7 +21,7 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
     },
 };
@@ -421,10 +421,17 @@ fn search_folders(
         if visited.iter().any(|(path, mount): &(PathBuf, u64)| {
             *mount == info.mount
                 && root.starts_with(path)
-                && walk(&options, path, excluded, Some(*mount), Some(&root))
-                    .build()
-                    .flatten()
-                    .any(|entry| entry.path() == root)
+                && walk(
+                    &options,
+                    path,
+                    excluded,
+                    Some(*mount),
+                    Some(&root),
+                    Arc::default(),
+                )
+                .build()
+                .flatten()
+                .any(|entry| entry.path() == root)
         }) {
             continue;
         }
@@ -469,24 +476,42 @@ fn walk(
     excluded: &[PathBuf],
     mount: Option<u64>,
     target: Option<&Path>,
+    skipped: Arc<AtomicUsize>,
 ) -> WalkBuilder {
     let excluded = excluded.to_owned();
     let target = target.map(Path::to_owned);
+    let rules = !options.ignored;
+    if rules && files::check_rules(root, true, true).is_err() {
+        skipped.fetch_add(1, Relaxed);
+        return WalkBuilder::empty();
+    }
     let mut walk = WalkBuilder::new(root);
-    walk.standard_filters(!options.ignored)
+    walk.standard_filters(rules)
         .require_git(false)
         .hidden(!options.hidden)
         .same_file_system(true)
         .filter_entry(move |e| {
             let path = e.path();
-            e.file_name() != ".git"
-                && target.as_ref().is_none_or(|t| t.starts_with(path))
-                && !excluded.iter().any(|p| path.starts_with(p))
-                && mount.is_none_or(|id| {
-                    !file_index::sensitive(path)
-                        && (!e.file_type().is_some_and(|kind| kind.is_dir())
-                            || files::directory_info(path).is_ok_and(|info| info.mount == id))
-                })
+            if e.file_name() == ".git"
+                || target.as_ref().is_some_and(|t| !t.starts_with(path))
+                || excluded.iter().any(|p| path.starts_with(p))
+                || (mount.is_some() && file_index::sensitive(path))
+            {
+                return false;
+            }
+            if !e.file_type().is_some_and(|kind| kind.is_dir()) {
+                return true;
+            }
+            if let Some(id) = mount
+                && !files::directory_info(path).is_ok_and(|info| info.mount == id)
+            {
+                return false;
+            }
+            if rules && files::check_rules(path, false, true).is_err() {
+                skipped.fetch_add(1, Relaxed);
+                return false;
+            }
+            true
         });
     walk
 }
@@ -567,7 +592,7 @@ fn search_folder(
     } else {
         None
     };
-    let skipped = AtomicUsize::new(0);
+    let skipped = Arc::new(AtomicUsize::new(0));
     let done = AtomicBool::new(false);
     let stopped = || cancelled.load(Relaxed) || done.load(Relaxed);
     let emit = Mutex::new(emit);
@@ -579,7 +604,7 @@ fn search_folder(
         }
         true
     };
-    let walker = walk(options, root, exclusions, mount, None)
+    let walker = walk(options, root, exclusions, mount, None, skipped.clone())
         .threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
         .build_parallel();
 
@@ -672,7 +697,7 @@ fn search_folder(
         })
     });
     Ok(Summary {
-        skipped: skipped.into_inner(),
+        skipped: skipped.load(Relaxed),
         indexed: excluded.is_some(),
     })
 }
@@ -781,6 +806,40 @@ mod tests {
         assert_eq!(summary.skipped, 0);
         hits.sort_by(|a, b| a.path.cmp(&b.path));
         hits
+    }
+
+    #[test]
+    fn rule_walk_skips_unsafe_folders_unless_ignored_files_are_requested() {
+        files::test_rule_walk(|root| {
+            let mut opts = Options {
+                root: root.to_owned(),
+                query: "*.txt".into(),
+                ..Default::default()
+            };
+            let mut hits = vec![];
+            let summary = search(
+                opts.clone(),
+                HashMap::new(),
+                &AtomicBool::new(false),
+                |hit| {
+                    hits.push(hit.path);
+                    true
+                },
+            )
+            .unwrap();
+            assert_eq!(hits, [root.join("good/keep.txt")]);
+            assert_eq!(summary.skipped, 1 + usize::from(cfg!(unix)));
+            opts.ignored = true;
+            assert_eq!(
+                matches(&opts, HashMap::new()).len(),
+                3 + usize::from(cfg!(unix))
+            );
+            opts.ignored = false;
+            opts.root = root.join("large/sub");
+            let summary =
+                search(opts, HashMap::new(), &AtomicBool::new(false), |_| panic!()).unwrap();
+            assert_eq!(summary.skipped, 1);
+        });
     }
 
     #[test]

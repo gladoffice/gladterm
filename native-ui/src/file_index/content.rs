@@ -286,12 +286,13 @@ fn create(
     let mut skipped = 0;
     let mut buf = vec![0; 64 * 1024];
     let mut bits = [0; WIDTH];
-    for entry in walk_excluding(
+    let (walk, rejected) = walk_excluding(
         &root,
         directory_info(&root)?.mount,
         files::canonicalize(&index.dir)?,
         &excluded,
-    ) {
+    );
+    for entry in walk {
         cancelled_or_continue(cancelled)?;
         let Ok(entry) = entry else {
             skipped += 1;
@@ -322,6 +323,7 @@ fn create(
         current.append(key, &bits[..len])?;
     }
     cancelled_or_continue(cancelled)?;
+    skipped += rejected.try_iter().count();
     if let Some(previous) = &old
         && output.is_none()
         && previous.reused == previous.source.stats.entries

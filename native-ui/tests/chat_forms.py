@@ -157,7 +157,9 @@ class Dialog:
         several = page.get("several")
         if "command" in page:
             cut = "╌" * cols
-            yield from ("─" * cols, " Bash command", " Create a file", "", cut)
+            left, right = " Bash command" + read("agent"), read("count")
+            yield from ("─" * cols, left + right.rjust(cols - 1 - len(left)))
+            yield from (" Create a file", "", cut)
             yield from (" " + page["command"], cut, "", " Do you want to proceed?")
             for i, (label, _) in enumerate(page["options"]):
                 yield f" {self.arrow(i)}{i + 1}. {label}"
@@ -165,7 +167,7 @@ class Dialog:
             yield f" {self.arrow(2)}3. No" + (f", {told}" if self.open else "")
             yield ""
             amend = "" if self.open or self.row == 1 else "tab to amend · "
-            yield f" {amend}esc to cancel"
+            yield f" {amend}ctrl+x r to report unwanted prompt · esc to cancel"
             return
         if plan:
             yield " Here is Claude's plan:"
@@ -206,6 +208,10 @@ class Dialog:
         return f"{BLUE}❯{END} " if row == self.row else "  "
 
 
+def read(name):
+    return open(name, newline="").read() if os.path.exists(name) else ""
+
+
 dialog = None
 
 
@@ -215,8 +221,7 @@ def draw(*_):
         text = "\x1b[?25l" + "\r\n".join(["● Earlier output", *dialog.lines(cols)])
     else:
         line = "─" * cols
-        below = open("status", newline="").read() if os.path.exists("status") else ""
-        text = f"{line}\r\n\x1b[1m❯{END}\u00a0\r\n{line}{below}\x1b[2;3H\x1b[?25h"
+        text = f"{line}\r\n\x1b[1m❯{END}\u00a0\r\n{line}{read('status')}\x1b[2;3H\x1b[?25h"
     # One update per frame, as Claude does.
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{text}\x1b[?2026l".encode())
 
@@ -264,8 +269,20 @@ def main():
             if dialog:
                 dialog.key(key)
                 if dialog.done is not None:
-                    done, dialog = dialog.done, None
-                    note(done=done)
+                    note(done=dialog.done)
+                    # The next request can follow without an empty prompt between.
+                    dialog = Dialog(dialog.name) if os.path.exists("next") else None
+                    if dialog:
+                        os.replace("next", "count")
+                elif race := read("race"):
+                    # The count changes together with the effect of this key. With
+                    # another place the user has answered in the terminal.
+                    count, _, race = race.partition("\n")
+                    for name, text in (("count", count), ("race", race)):
+                        with open(name, "w") as file:
+                            file.write(text)
+                    if count.startswith("2"):
+                        dialog = Dialog(dialog.name)
         draw()
 
 
@@ -599,6 +616,80 @@ def exercise(api):
         x("key", "Return")
         done(["Use blue"])
         assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "\t", "Use blue", "\r"]
+
+        # More requests come while a message is typed. It stays, whoever asks.
+        def recount(text):
+            before = screen().crop(FORM).tobytes()
+            (work / "count").write_text(text)
+            os.kill(pid, signal.SIGWINCH)
+            wait("new count", lambda: screen().crop(FORM).tobytes() != before)
+            at_rest(FORM)
+            assert form()
+
+        for agent in ("", " · from the test agent"):
+            (work / "agent").write_text(agent)
+            ask("run", "permission prompt")
+            x("key", "3")
+            x("type", "Use blue")
+            recount("1 of 2")
+            x("type", ", not red")
+            recount("1 of 3")
+            capture("chat-form-count")
+            x("key", "Return")
+            done(["Use blue, not red"])
+            (work / "count").unlink()
+
+        # Neither do they stop an answer on its way to the program.
+        def refuse(race):
+            (work / "count").write_text("1 of 2")
+            (work / "race").write_text("\n".join(race))
+            ask("run", "permission prompt")
+            before = len(notes("key"))
+            x("key", "3")
+            x("type", "Use blue")
+            x("key", "Return")
+            return before
+
+        whole = ["\x1b[B", "\x1b[B", "\t", "Use blue", "\r"]
+        before = refuse([f"1 of {n}" for n in range(3, 7)])
+        done(["Use blue"])
+        assert notes("key")[before:] == whole
+
+        # An equal request that takes the place of this one gets no key.
+        def replaced(sent):
+            before = refuse(["1 of 3"] * (sent - 1) + ["2 of 3"])
+            wait("keys before the change", lambda: len(notes("key")) >= before + sent)
+            stays(
+                "no key for the next request",
+                lambda: notes("key")[before:] == whole[:sent],
+            )
+            assert notes("done") == answers
+            close()
+            x("key", "ctrl+shift+e")
+
+        for sent in (1, 3, 4):
+            replaced(sent)
+
+        # An equal request that follows at once has its own answer.
+        call["id"] = "t2"
+        with log.open("a") as file:
+            file.write(json.dumps(row) + "\n")
+        (work / "count").write_text("1 of 2")
+        (work / "next").write_text("2 of 2")
+        ask("run", "permission prompt")
+        before = len(notes("key"))
+        page = screen().crop(FORM).tobytes()
+        x("key", "Return", "Return")
+        wait("first answer", lambda: len(notes("done")) > len(answers))
+        answers.append(["Yes"])
+        # Longer than an answer without an effect takes to fail.
+        stays("form of the next request", form)
+        assert screen().crop(FORM).tobytes() != page
+        x("key", "3", "Return")
+        done(["No"])
+        assert notes("key")[before:] == ["\r", "\x1b[B", "\x1b[B", "\r"]
+        (work / "count").unlink()
+        (work / "agent").unlink()
         no_form("lie", "permission prompt")
         close()
 

@@ -964,6 +964,10 @@ impl Client {
                     .child(div().flex_none().child(title))
                     .when(!form.title.is_empty(), |s| {
                         s.child(div().min_w_0().truncate().child(form.title.clone()))
+                    })
+                    .when_some(form.place, |s, (place, count)| {
+                        let place = format!("{place}/{count}");
+                        s.child(div().flex_none().ml_auto().child(place))
                     }),
             )
             .when(!form.tabs.is_empty(), |s| {

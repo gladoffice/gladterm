@@ -137,6 +137,9 @@ impl Records {
 pub struct Form {
     pub kind: Kind,
     pub title: String,
+    /// Which of the waiting requests this is and how many there are. Claude
+    /// counts them only while there are several.
+    pub place: Option<(usize, usize)>,
     /// Empty for a single question. The last tab is the submit page.
     pub tabs: Vec<Tab>,
     pub tab: usize,
@@ -178,8 +181,12 @@ impl Form {
         // Another width wraps the same words at other places.
         let mut options = self.options[..fixed(self)].iter().zip(&other.options);
         let mut answers = self.answers.iter().zip(&other.answers);
+        // More requests can come while this one waits. Two equal ones in a row
+        // differ only in their place.
+        let place = |form: &Self| form.place.map_or(1, |(place, _)| place);
         self.kind == other.kind
             && self.title == other.title
+            && place(self) == place(other)
             && self.request == other.request
             && self.tab == other.tab
             && self.tabs.len() == other.tabs.len()

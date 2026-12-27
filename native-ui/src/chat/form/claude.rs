@@ -18,6 +18,7 @@ pub const DIFFERENTLY: [&str; 2] = [
 ];
 
 const CUT: &str = "(ctrl+o to expand description)";
+const REPORT: &str = "ctrl+x r to report unwanted prompt";
 
 /// A tool call without a result.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +54,7 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     }
     let dialog = Dialog::read(&above[..at], f.cols)?;
     form.title = dialog.title.to_owned();
+    form.place = dialog.place;
     // Agents can ask for the same in different folders, and a call that ended
     // early can stay open. The dialog does not tell them apart.
     let mut folder = "";
@@ -161,7 +163,7 @@ impl Footer {
             match hint {
                 "tab to amend" => footer.amends = true,
                 "enter to confirm" => footer.confirms = true,
-                "ctrl+x ctrl+k twice to stop background agents" => {}
+                REPORT | "ctrl+x ctrl+k twice to stop background agents" => {}
                 _ => return None,
             }
         }
@@ -228,8 +230,35 @@ fn options(rows: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
     (footer.amends == amends).then_some(form)
 }
 
+/// Split what Claude adds at the right edge from the title: how to report the
+/// prompt, and which of the waiting requests this is. Nothing else can be there.
+fn heading<'a>(line: &'a Line, cols: usize) -> Option<(&'a str, Option<(usize, usize)>)> {
+    let Some((title, right)) = line.body().split_once("  ") else {
+        return Some((line.body(), None));
+    };
+    let right = right.trim_start();
+    let number = |text: &str| {
+        let digits = !text.starts_with('0') && text.bytes().all(|c| c.is_ascii_digit());
+        digits.then(|| text.parse().ok()).flatten()
+    };
+    let place = |text: &str| {
+        let (at, count) = text.split_once(" of ")?;
+        Some((number(at)?, number(count)?)).filter(|(at, count)| at <= count)
+    };
+    // A narrow window shortens the hint or leaves it out.
+    let hint = |text| text == REPORT || text == "ctrl+x r to report";
+    let (known, count) = match right.split_once(" · ") {
+        Some((left, count)) => (hint(left), Some(count)),
+        None if hint(right) => (true, None),
+        None => (true, Some(right)),
+    };
+    let place = count.and_then(place);
+    (known && place.is_some() == count.is_some() && line.end + 1 == cols).then_some((title, place))
+}
+
 struct Dialog<'a> {
     title: &'a str,
+    place: Option<(usize, usize)>,
     about: Vec<&'a str>,
     body: Vec<&'a str>,
     /// The same rows with their columns.
@@ -269,7 +298,7 @@ impl<'a> Dialog<'a> {
             (None, None) => (&rest[..0], rest),
             _ => return None,
         };
-        let title = title.body();
+        let (title, place) = heading(title, cols)?;
         if rest.iter().any(|line| line.body() == CUT) {
             return None;
         }
@@ -287,6 +316,7 @@ impl<'a> Dialog<'a> {
         }
         Some(Self {
             title,
+            place,
             about: texts(about)?,
             body: if numbers { Vec::new() } else { texts(lines)? },
             lines,
@@ -667,6 +697,7 @@ pub(crate) mod tests {
     use super::super::tests::{frame, native, recorded};
     use super::*;
     use serde_json::json;
+    use unicode_width::UnicodeWidthStr;
 
     pub const BASH: &str = "\
 ● I will create it.
@@ -758,6 +789,86 @@ pub(crate) mod tests {
         // An agent of the program is named in the title.
         let agent = BASH.replace("Bash command", "Bash command · from the test agent");
         assert!(show(&agent, bash("touch new.txt && echo done")).is_some());
+    }
+
+    /// The title row of a window with 110 columns.
+    fn headed(left: &str, right: &str) -> Option<Form> {
+        let gap = 108 - left.width() - right.width();
+        let row = format!("{left}{}{right}", " ".repeat(gap));
+        let text = BASH.replace("Bash command", &row);
+        let text = text.replace("touch *\n      commands", "touch * commands");
+        parse(&frame(110, &text), &[bash("touch new.txt && echo done")])
+    }
+
+    #[test]
+    fn the_place_among_the_waiting_requests_is_not_part_of_the_title() {
+        let agent = "Bash command · from the general-purpose agent";
+        let short = "ctrl+x r to report";
+        for left in ["Bash command", agent] {
+            let alone = headed(left, REPORT).unwrap();
+            assert_eq!((alone.title.as_str(), alone.place), (left, None));
+            for (right, place) in [
+                (format!("{REPORT} · 1 of 2"), (1, 2)),
+                (format!("{short} · 2 of 3"), (2, 3)),
+                ("5 of 16".into(), (5, 16)),
+            ] {
+                let form = headed(left, &right).unwrap();
+                assert_eq!((form.title.as_str(), form.place), (left, Some(place)));
+            }
+            // More requests can wait behind this one. The next one is another.
+            let first = headed(left, "1 of 2").unwrap();
+            assert!(alone.same_page(&first));
+            assert!(first.same_page(&headed(left, "1 of 3").unwrap()));
+            assert!(!first.same_page(&headed(left, "2 of 2").unwrap()));
+        }
+        for right in [
+            "Later",
+            "1 of",
+            "of 2",
+            "1 of 2 of 3",
+            "1 of 2  more",
+            "1 of 2 · more",
+            "more · 1 of 2",
+            "ctrl+x r to report wanted prompt",
+            "ctrl+x r to report unwanted prompt · more · 1 of 2",
+            "3 of 2",
+            "0 of 2",
+            "01 of 2",
+            "+1 of 2",
+            "1 of 2 ",
+            "1 of many",
+            "ctrl+x x to report · 1 of 2",
+            "ctrl+x r to report ·",
+        ] {
+            for left in ["Bash command", agent] {
+                assert!(headed(left, right).is_none(), "{left}, {right}");
+            }
+        }
+        assert!(headed("Bash command  1 of 2  more", "").is_none());
+        // Only the right edge has it. An agent can have such a name.
+        let named = "Bash command · from the 1 of 2";
+        assert_eq!(headed(named, "1 of 3").unwrap().title, named);
+        let text = BASH.replace("Bash command", named);
+        let form = show(&text, bash("touch new.txt && echo done")).unwrap();
+        assert_eq!((form.title.as_str(), form.place), (named, None));
+    }
+
+    #[test]
+    fn the_footer_can_say_how_to_report_a_prompt() {
+        let ask = |footer: &str| {
+            let text = BASH.replace("tab to amend · ", footer);
+            show(&text, bash("touch new.txt && echo done"))
+        };
+        let form = ask(&format!("tab to amend · {REPORT} · ")).unwrap();
+        assert_eq!(form, ask("tab to amend · ").unwrap());
+        assert!(ask(&format!("{REPORT} · tab to amend · ")).is_some());
+        for footer in [
+            "tab to amend · ctrl+x r to report wanted prompt · ",
+            "tab to amend · ctrl+x r to re… · ",
+            &format!("tab to amend · {REPORT} · x to explain · "),
+        ] {
+            assert!(ask(footer).is_none(), "{footer}");
+        }
     }
 
     #[test]

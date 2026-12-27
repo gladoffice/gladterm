@@ -353,6 +353,47 @@ mod tests {
     }
 
     #[test]
+    fn only_another_place_among_the_requests_stops_an_answer() {
+        let mut ask = form(SINGLE);
+        (ask.kind, ask.own, ask.place) = (Kind::Permission, Own::Extra, Some((1, 2)));
+        let goal = Goal::Text("Use blue".into());
+        // More requests come after any key, together with its effect.
+        let mut keys = Vec::new();
+        let mut now = ask.clone();
+        loop {
+            let step = next(&now, &goal).unwrap().unwrap();
+            keys.push(step.keys);
+            let Then::Page(mut page) = step.then.clone() else {
+                break;
+            };
+            page.place = Some((1, 3 + keys.len()));
+            assert!(step.then.reached(&now, Some(&page)) && page.same_page(&now));
+            // Without the effect of the key a new count is no progress.
+            let mut same = now.clone();
+            same.place = page.place;
+            assert!(!step.then.reached(&now, Some(&same)));
+            // An equal request in its place gets no further key.
+            for state in [&ask, &page] {
+                let mut other = state.clone();
+                other.place = Some((2, 2));
+                assert!(!step.then.reached(&now, Some(&other)));
+                assert!(!other.same_page(&now));
+            }
+            now = *page;
+        }
+        assert_eq!(keys, [DOWN, DOWN, TAB, b"Use blue", ENTER]);
+        // After the last key only the next request shows that it is over.
+        let mut same = now.clone();
+        same.place = Some((1, 9));
+        assert!(!Then::Leave.reached(&now, Some(&same)));
+        let other = Form {
+            place: Some((2, 9)),
+            ..ask
+        };
+        assert!(Then::Leave.reached(&now, Some(&other)));
+    }
+
+    #[test]
     fn a_message_for_a_refusal_needs_an_open_field() {
         let mut ask = form(SINGLE);
         ask.kind = Kind::Permission;

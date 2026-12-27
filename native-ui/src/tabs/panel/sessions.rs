@@ -128,7 +128,7 @@ impl Picker {
     }
 
     fn placeholder() -> &'static str {
-        tr("Name, project, program or ID    Ctrl+F")
+        tr("Name, project, program or ID")
     }
 
     pub(super) fn translate(&self, cx: &mut App) {
@@ -349,6 +349,11 @@ impl Picker {
                     .min_w_0()
                     .flex_1()
                     .aria_label(tr("Filter sessions"))
+                    .tooltip(tip(format!(
+                        "{}    {}",
+                        tr("Filter sessions"),
+                        crate::i18n::shortcut("Ctrl+F")
+                    )))
                     .child(self.search.clone()),
             )
             .when(!self.search.read(cx).text().is_empty(), |row| {

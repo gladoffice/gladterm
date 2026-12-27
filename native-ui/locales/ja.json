@@ -942,7 +942,7 @@
   "Move view to right dock": "ビューを右ドックに移動",
   "Move works on one drive. Copy the item to the other drive first.": "移動できるのは同じドライブ内だけです。先に別のドライブへ項目をコピーしてください。",
   "Name": "名前",
-  "Name, project, program or ID    Ctrl+F": "名前、プロジェクト、プログラム、ID（Ctrl+F）",
+  "Name, project, program or ID": "名前、プロジェクト、プログラム、ID",
   "Narrow pane": "ペインを狭くする",
   "Needs approval": "要承認",
   "Needs input": "要入力",

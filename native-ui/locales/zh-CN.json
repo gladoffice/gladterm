@@ -942,7 +942,7 @@
   "Move view to right dock": "将视图移到右侧停靠栏",
   "Move works on one drive. Copy the item to the other drive first.": "仅支持在同一文件系统内移动。请先复制到目标磁盘。",
   "Name": "名称",
-  "Name, project, program or ID    Ctrl+F": "名称、项目、程序或编号·Ctrl+F",
+  "Name, project, program or ID": "名称、项目、程序或编号",
   "Narrow pane": "缩窄窗格",
   "Needs approval": "待审批",
   "Needs input": "待回应",

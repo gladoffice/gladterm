@@ -1403,6 +1403,8 @@ impl Tabs {
         let text = f32::from(crate::theme::pane_text(cx));
         // Reserve room for the checkbox, row actions and a legible name.
         let narrow = rect.w < 110. + 13. * text;
+        // The keys stand beside two buttons. Cut off they would help nobody.
+        let keys = rect.w >= 110. + 19. * text;
         let short = rect.h < 310. + 4. * text
             && self
                 .sessions
@@ -1621,7 +1623,7 @@ impl Tabs {
                     let attach = available.attach.len();
                     let hint = "Up/Down   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back";
                     card.child(actions().flex_none().text_size(crate::theme::pane_text(cx))
-                        .when(!narrow || picker.marked.is_some(), |row| row.child(div().id("session-keys").flex_1().min_w_0().truncate()
+                        .when(keys || picker.marked.is_some(), |row| row.child(div().id("session-keys").flex_1().min_w_0().truncate()
                             .text_color(rgb(ui.muted)).tooltip(tip(tr(hint)))
                             .child(if picker.marked.is_none() {
                                 format!("W {}  F5 {}",tr("Watch"),tr("Refresh"))

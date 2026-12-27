@@ -39,7 +39,7 @@ La couleur d’un onglet apparaît sous la forme d’une teinte légère et d’
 
 - **Tab**, **Shift+Tab** et les touches fléchées permettent de passer d’un bouton à l’autre.
 - **Entrée** ou **Espace** actionne le bouton. Maintenir la touche enfoncée ne l’actionne qu’une fois.
-- Les listes de fichiers, de commits et de sessions conservent leurs propres commandes de déplacement par flèches. Les boutons à l’intérieur de leurs lignes ne font pas partie du parcours.
+- Les listes de fichiers, de commits et de sessions conservent leurs propres commandes de déplacement par flèches. Les boutons à l’intérieur de leurs lignes ne font pas partie du parcours. Les messages d’un chat forment une seule étape. **Entrée** donne accès aux [boutons qu’ils contiennent](../agents.md#read-and-write-in-chat).
 - **Échap** vous ramène là où vous étiez. Les raccourcis de la fenêtre fonctionnent aussi.
 
 Tant qu’un bouton porte ce contour, le terminal ne reçoit aucune de vos frappes. Le raccourci est sans effet si une composition est en cours avec une méthode de saisie. Si le terminal que vous avez quitté se termine, le focus reste en haut jusqu’à ce que vous choisissiez un onglet. Pour changer le raccourci, modifiez **Aller aux boutons** dans les [raccourcis clavier](configuration.md#keyboard-shortcuts).
@@ -154,9 +154,9 @@ Les raccourcis de la fenêtre fonctionnent depuis toutes les vues. Une vue garde
 Pour garder un projet visible en passant d’un shell à un autre, partez d’un seul terminal.
 
 1. Cliquez sur **Nouveau volet**. Fichiers s’ouvre à gauche, suivi des onglets Git et Sessions.
-2. Ouvrez un fichier texte. Faites glisser l’en-tête **Éditeur** sur le bord droit du volet **Fichiers** et relâchez-le lorsque le côté droit est en surbrillance. L’arborescence et l’éditeur se partagent désormais le panneau fixe de gauche.
+2. Cliquez sur un fichier texte. **Éditeur** s’ouvre entre Fichiers et le terminal, dans le même panneau fixe. Fichiers garde sa largeur si la fenêtre peut accueillir les deux. Lorsque vous fermez le dernier éditeur du panneau, celui-ci reprend sa largeur précédente. L’éditeur suivant ouvert à cet endroit prend la même largeur que le dernier.
 3. Donnez le focus au terminal et appuyez sur **Ctrl+Shift+T**. Le panneau fixe reste en place. Faites glisser sa séparation intérieure pour donner plus de place à l’éditeur.
-4. Pour placer l’éditeur sous Fichiers, faites glisser son en-tête sur le bord inférieur de Fichiers. Pour les regrouper sous forme d’onglets, déposez-le au centre.
+4. Pour placer l’éditeur sous Fichiers, faites glisser son en-tête sur le bord inférieur de Fichiers. Pour les regrouper sous forme d’onglets, déposez-le au centre. Faites un clic droit sur l’en-tête pour déplacer l’éditeur vers le panneau fixe de droite ou du bas. GladTerm mémorise cet emplacement avec la disposition.
 
 - Un outil seul porte un simple titre. Les outils empilés partagent une barre d’onglets, dans les panneaux fixes comme dans les volets scindés. Les onglets de Fichiers, Éditeur, Git et Sessions n’affichent qu’une icône. Survolez l’onglet pour lire son nom. Si plusieurs vues Fichiers, Éditeur ou Git sont ouvertes, un numéro figure à côté de l’icône. Les terminaux, les agents et les vues d’extensions gardent leur nom. Un terminal seul à côté d’outils garde toute sa hauteur.
 - Vous pouvez scinder le volet d’un panneau fixe en déposant un outil sur l’un des quatre bords. Vous pouvez aussi y faire glisser un onglet de premier niveau contenant un seul outil. Pour en sortir un outil, faites glisser son onglet sur un volet scindé, sur l’espace de travail vide ou sur la partie vide de la barre d’onglets. Les autres outils restent épinglés.
@@ -253,7 +253,9 @@ Cliquez sur le bouton d’affichage au-dessus de l’adresse, ou appuyez sur **A
 - **Vue détaillée** ajoute des colonnes à l’arborescence. Cliquez sur un titre pour trier selon cette colonne, puis à nouveau pour inverser l’ordre. Un petit triangle signale la colonne de tri. Faites glisser le bord droit d’un titre pour modifier la largeur. Faites glisser un titre sur un autre pour déplacer la colonne. Maintenez **Shift** et tournez la molette pour faire défiler horizontalement. Faites un clic droit sur les titres pour choisir les colonnes de propriétés générales, de documents, d’images, d’audio et de vidéo. **Colonnes par défaut** rétablit **Taille** et **Modifié**.
 - **Vue en icônes** affiche un dossier à la fois avec de grandes icônes. Les images, PDF, vidéos et polices ont un petit aperçu, parfois généré avec les [outils pour d’autres formats](#preview-other-formats). Cliquez pour sélectionner, double-cliquez pour ouvrir. Les flèches déplacent la sélection dans les quatre directions. Maintenez **Ctrl** et tournez la molette pour changer la taille des icônes.
 
-La taille d’un dossier correspond au nombre d’entrées directement à l’intérieur de celui-ci, par exemple **12 éléments**. Les nombres dans les noms sont triés selon leur valeur : `file2` précède donc `file10`. **Trier par** gère le tri dans les trois modes et garde **Dossiers en premier** activé à moins que vous ne le désactiviez. **Ctrl+H** masque ou affiche les noms commençant par un point. Chaque volet garde son propre mode d’affichage. Les nouveaux volets reprennent le dernier choix.
+La taille d’un dossier correspond au nombre d’entrées directement à l’intérieur de celui-ci, par exemple **12 éléments**. Les nombres dans les noms sont triés selon leur valeur : `file2` précède donc `file10`. **Trier par** gère le tri dans les trois modes et garde **Dossiers en premier** activé à moins que vous ne le désactiviez. **Ctrl+H** masque ou affiche les noms commençant par un point, et **Alt+I** les fichiers que Git ignore. Chaque volet garde son propre mode d’affichage. Les nouveaux volets reprennent le dernier choix.
+
+Lorsque **Afficher les fichiers ignorés** est désactivé, Fichiers laisse de côté ce que les règles de Git excluent, comme `target/` ou `node_modules/`. Les fichiers `.gitignore`, `.git/info/exclude` et votre fichier d’exclusion global sont pris en compte. Un fichier suivi reste visible même si une règle lui correspond. La liste suit les changements de règles dans le projet. Après une modification de votre fichier global, actualisez l’arborescence. Si vous ouvrez un dossier ignoré comme racine, ses fichiers apparaissent. Un dossier dont le propre `.gitignore` exclut tout son contenu, comme `.venv/` ou `.ruff_cache/`, est masqué lui aussi, sauf s’il contient un fichier suivi ou constitue lui-même un dépôt. Si Git ne peut pas lire un dépôt, ses fichiers restent visibles. En dehors d’un dépôt, cette option ne change rien.
 
 #### Rechercher, dupliquer et examiner des entrées
 
@@ -345,6 +347,7 @@ Utilisez **↑** et **↓** pour sélectionner une entrée sans l’ouvrir. **�
 | Afficher le dossier parent | **Alt+R** |
 | Revenir en arrière, avancer ou remonter au dossier parent | **Alt+Left**, **Alt+Right** ou **Alt+Up** |
 | Afficher ou masquer les fichiers cachés | **Ctrl+H** |
+| Afficher ou masquer les fichiers que Git ignore | **Alt+I** |
 | Filtrer les noms | **Ctrl+F** |
 | Choisir le mode d’affichage ou le tri | **Alt+V** |
 | Ouvrir le menu de l’entrée sélectionnée, ou du dossier racine si rien n’est sélectionné | **Menu** ou **Shift+F10** |
@@ -404,7 +407,7 @@ La recherche de fichiers se limite au système de fichiers sélectionné. Choisi
 
 ### Modifier un fichier local
 
-Choisissez un fichier dans **Fichiers** ou ouvrez **Éditeur** avec **Ctrl+Shift+K**. Dans l’éditeur, appuyez sur **Ctrl+L** pour saisir un chemin tel que `~/src/main.rs`. Les chemins relatifs partent du dossier de travail de l’éditeur. Au départ, celui-ci provient de Fichiers ou de l’espace de travail. **Entrée** ouvre le fichier et définit son dossier parent comme dossier de travail de l’éditeur. Fichiers garde son propre emplacement. **Échap** rétablit l’adresse précédente.
+Choisissez un fichier dans **Fichiers** ou ouvrez **Éditeur** avec **Ctrl+Shift+K**. Un nouvel éditeur s’ouvre dans le panneau fixe de gauche, à droite de Fichiers. [Faites-le glisser](#split-a-pinned-dock) pour le placer ailleurs. Dans l’éditeur, appuyez sur **Ctrl+L** pour saisir un chemin tel que `~/src/main.rs`. Les chemins relatifs partent du dossier de travail de l’éditeur. Au départ, celui-ci provient de Fichiers ou de l’espace de travail. **Entrée** ouvre le fichier et définit son dossier parent comme dossier de travail de l’éditeur. Fichiers garde son propre emplacement. **Échap** rétablit l’adresse précédente.
 
 Sans fichier ouvert, l’éditeur affiche un document vide dans lequel vous pouvez écrire immédiatement. **Enregistrer** vous demande un chemin et ne remplace jamais un fichier existant. Dès que le document contient du texte, sa fermeture vous demande si vous souhaitez l’enregistrer, comme pour tout fichier modifié.
 
@@ -470,7 +473,7 @@ Le menu d’encodage propose UTF-8, UTF-16LE et UTF-16BE, avec ou sans marque d�
 Survolez le bouton de menu à l’extrémité droite de la barre d’adresse, cliquez dessus ou appuyez sur **Alt+M** dans l’éditeur. Choisissez une commande avec les flèches et **Entrée**, ou appuyez sur **Échap** pour fermer le menu. Les commandes fonctionnent pour tous les fichiers de l’éditeur, y compris les images, les PDF et les fichiers sans aperçu.
 
 - **Ouvrir avec l’application par défaut** ouvre le fichier en dehors de GladTerm. L’autre application lit le fichier sur le disque : enregistrez d’abord vos modifications.
-- **Afficher dans le volet Fichiers** sélectionne le fichier dans le dernier volet Fichiers utilisé dans cette fenêtre, en privilégiant un volet visible. S’il n’y en a pas, la commande en ouvre un dans le panneau fixe de gauche. Si le fichier se trouve dans le dossier actuel, le volet conserve ce dossier et la cible qu’il suit. Sinon, il cesse de suivre le terminal et affiche la racine du dépôt Git du fichier ou, hors dépôt, son dossier parent. Les fichiers cachés et ignorés apparaissent comme les autres. Dans un projet, Fichiers ne liste pas le contenu de `.git` : le volet vous le signale et ne change pas de dossier. Pour un fichier ouvert via un lien symbolique, c’est la cible qui est sélectionnée.
+- **Afficher dans le volet Fichiers** sélectionne le fichier dans le dernier volet Fichiers utilisé dans cette fenêtre, en privilégiant un volet visible. S’il n’y en a pas, la commande en ouvre un dans le panneau fixe de gauche. Si le fichier se trouve dans le dossier actuel, le volet conserve ce dossier et la cible qu’il suit. Sinon, il cesse de suivre le terminal et affiche la racine du dépôt Git du fichier ou, hors dépôt, son dossier parent. Les fichiers cachés et ignorés apparaissent comme les autres, sauf si vous les avez désactivés dans le menu d’affichage. Dans un projet, Fichiers ne liste pas le contenu de `.git` : le volet vous le signale et ne change pas de dossier. Pour un fichier ouvert via un lien symbolique, c’est la cible qui est sélectionnée.
 - **Ouvrir le dossier parent** affiche le fichier dans le gestionnaire de fichiers du système. Les bureaux qui utilisent le portail du gestionnaire de fichiers sélectionnent le fichier. Les autres ouvrent son dossier.
 - **Propriétés** affiche la même boîte de dialogue que [dans Fichiers](#find-duplicate-and-inspect-entries). Elle décrit le fichier sur le disque : enregistrez d’abord vos modifications.
 

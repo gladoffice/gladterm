@@ -39,7 +39,7 @@ El color de la pestaña se muestra como un fondo ligeramente teñido con una lí
 
 - **Tab**, **Shift+Tab** y las flechas te permiten moverte entre los botones.
 - **Intro** o **Espacio** activa el botón. Mantener pulsada la tecla solo lo activa una vez.
-- Las listas de archivos, commits y sesiones siguen usando las flechas para su propia navegación. Los botones de sus filas quedan fuera del recorrido.
+- Las listas de archivos, commits y sesiones siguen usando las flechas para su propia navegación. Los botones de sus filas quedan fuera del recorrido. Los mensajes de un chat son una sola parada. **Intro** lleva a [los botones que contienen](../agents.md#read-and-write-in-chat).
 - **Esc** te devuelve al punto de partida. Los atajos de la ventana también funcionan.
 
 Mientras un botón tenga el anillo, no se enviará a la terminal nada de lo que escribas. El atajo no tiene efecto si hay una composición en curso en un método de entrada. Si finaliza la terminal de la que venías, el foco permanece en la barra superior hasta que elijas una pestaña. Para usar otra tecla, cambia **Ir a los botones** en [Atajos de teclado](configuration.md#keyboard-shortcuts).
@@ -154,9 +154,9 @@ Los atajos de la ventana funcionan en todas las vistas. Cada vista conserva las 
 Para mantener un proyecto a la vista mientras alternas entre shells, empieza con una sola terminal.
 
 1. Haz clic en **Nuevo panel**. A la izquierda se abrirá Archivos, seguido de las pestañas de Git y Sesiones.
-2. Abre un archivo de texto. Arrastra la cabecera del **Editor** al borde derecho del panel **Archivos** y suéltala cuando se resalte el lado derecho. El árbol de archivos y el editor compartirán el panel fijo de la izquierda.
+2. Haz clic en un archivo de texto. El **Editor** se abre entre Archivos y la terminal, en el mismo panel fijo. Archivos conserva su anchura si en la ventana caben los dos. Cuando cierras el último Editor del panel fijo, este recupera la anchura que tenía antes. El siguiente Editor que se abra allí tendrá la misma anchura que el último.
 3. Lleva el foco a la terminal y pulsa **Ctrl+Shift+T**. El panel fijo no se mueve. Arrastra su separador interior para dejar más espacio al Editor.
-4. Para colocar el Editor debajo de Archivos, arrastra la cabecera del Editor al borde inferior de Archivos. Para combinarlos como pestañas, suéltala en el centro.
+4. Para colocar el Editor debajo de Archivos, arrastra la cabecera del Editor al borde inferior de Archivos. Para combinarlos como pestañas, suéltala en el centro. Haz clic derecho en la cabecera para moverlo al panel fijo de la derecha o al inferior. GladTerm recuerda el lugar junto con la disposición.
 
 - Una herramienta sola tiene un título sencillo. Las herramientas apiladas comparten una barra de pestañas tanto en los paneles fijos como en las divisiones. Las pestañas de Archivos, Editor, Git y Sesiones muestran solo un icono. Pasa el puntero por una pestaña para ver el nombre. Si hay varias vistas abiertas de Archivos, Editor o Git, aparece un número junto al icono. Las terminales, los agentes y las vistas de los complementos conservan sus nombres. Una terminal sola junto a las herramientas conserva toda su altura.
 - Puedes dividir un panel fijo soltando una herramienta sobre cualquiera de sus cuatro bordes. También puedes arrastrar hasta allí una pestaña de la barra superior que contenga una sola herramienta. Para sacar una herramienta del panel fijo, arrastra su pestaña hasta una división, hasta el espacio de trabajo vacío o hasta la parte vacía de la barra de pestañas. Las demás herramientas siguen ancladas.
@@ -253,7 +253,9 @@ Haz clic en el botón de vista situado encima de la dirección o pulsa **Alt+V**
 - La **Vista de detalles** añade columnas al árbol. Haz clic en un título para ordenar por esa columna y vuelve a hacer clic para invertir el orden. Un pequeño triángulo indica la columna por la que se ordena. Arrastra el borde derecho de un título para cambiar la anchura. Arrastra un título sobre otro para mover la columna. Mantén pulsada **Shift** y gira la rueda para desplazarte en horizontal. Haz clic derecho en los títulos para elegir columnas de propiedades generales, documentos, imágenes, audio o vídeo. **Columnas predeterminadas** recupera **Tamaño** y **Modificado**.
 - La **Vista de iconos** muestra una carpeta cada vez, con iconos grandes. Las imágenes, los PDF, los vídeos y las fuentes muestran una vista previa pequeña, en algunos casos mediante las [herramientas para otros formatos](#preview-other-formats). Haz clic para seleccionar y doble clic para abrir. Las flechas permiten moverse en las cuatro direcciones. Mantén pulsada **Ctrl** y gira la rueda para cambiar el tamaño de los iconos.
 
-El tamaño de una carpeta es el número de entradas que contiene directamente, por ejemplo, **12 elementos**. Los números de los nombres se ordenan por su valor, por lo que `file2` aparece antes que `file10`. **Ordenar por** se aplica a las tres vistas y mantiene **Carpetas primero** salvo que desactives la opción. **Ctrl+H** oculta o muestra los nombres que empiezan por un punto. Cada panel conserva su propia vista. Los paneles nuevos usan la última vista elegida.
+El tamaño de una carpeta es el número de entradas que contiene directamente, por ejemplo, **12 elementos**. Los números de los nombres se ordenan por su valor, por lo que `file2` aparece antes que `file10`. **Ordenar por** se aplica a las tres vistas y mantiene **Carpetas primero** salvo que desactives la opción. **Ctrl+H** oculta o muestra los nombres que empiezan por un punto y **Alt+I**, los archivos que Git ignora. Cada panel conserva su propia vista. Los paneles nuevos usan la última vista elegida.
+
+Con **Mostrar archivos ignorados** desactivado, Archivos omite lo que excluyen las reglas de Git, como `target/` o `node_modules/`. Cuentan los archivos `.gitignore`, `.git/info/exclude` y tu archivo global de exclusiones. Un archivo con seguimiento sigue visible aunque coincida con una regla. La lista refleja los cambios de las reglas del proyecto. Después de cambiar tu archivo global, actualiza el árbol. Si abres como raíz una carpeta ignorada, aparecen sus archivos. Una carpeta cuyo propio `.gitignore` excluye todo su contenido, como `.venv/` o `.ruff_cache/`, también se oculta, salvo que contenga un archivo con seguimiento o sea un repositorio en sí misma. Si Git no puede leer un repositorio, sus archivos siguen visibles. Fuera de un repositorio, la opción no cambia nada.
 
 #### Buscar, duplicar e inspeccionar entradas
 
@@ -345,6 +347,7 @@ Usa **Arriba** y **Abajo** para seleccionar una entrada sin abrirla. **Derecha**
 | Mostrar la carpeta contenedora | **Alt+R** |
 | Retroceder, avanzar o ir a la carpeta superior | **Alt+Left**, **Alt+Right** o **Alt+Up** |
 | Mostrar u ocultar los archivos ocultos | **Ctrl+H** |
+| Mostrar u ocultar los archivos que Git ignora | **Alt+I** |
 | Filtrar nombres | **Ctrl+F** |
 | Elegir la vista o el orden | **Alt+V** |
 | Abrir el menú de la entrada seleccionada o, si no hay ninguna, el de la carpeta raíz | **Menú** o **Shift+F10** |
@@ -404,7 +407,7 @@ La búsqueda de archivos no sale del sistema de archivos seleccionado. Para busc
 
 ### Editar un archivo local
 
-Elige un archivo en **Archivos** o abre el **Editor** con **Ctrl+Shift+K**. En el Editor, pulsa **Ctrl+L** para introducir una ruta como `~/src/main.rs`. Las rutas relativas parten de la carpeta de trabajo del editor. Al principio es la que determina Archivos o el espacio de trabajo. **Intro** abre el archivo y establece su carpeta contenedora como carpeta de trabajo del editor. Archivos mantiene su propia ubicación. **Esc** recupera la dirección anterior.
+Elige un archivo en **Archivos** o abre el **Editor** con **Ctrl+Shift+K**. Un Editor nuevo se abre en el panel fijo de la izquierda, a la derecha de Archivos. [Arrástralo](#split-a-pinned-dock) a cualquier otro lugar. En el Editor, pulsa **Ctrl+L** para introducir una ruta como `~/src/main.rs`. Las rutas relativas parten de la carpeta de trabajo del editor. Al principio es la que determina Archivos o el espacio de trabajo. **Intro** abre el archivo y establece su carpeta contenedora como carpeta de trabajo del editor. Archivos mantiene su propia ubicación. **Esc** recupera la dirección anterior.
 
 Sin un archivo abierto, el Editor muestra un documento vacío en el que puedes escribir de inmediato. **Guardar** te pide una ruta y nunca reemplaza un archivo existente. Si el documento ya contiene texto, al cerrarlo se te pregunta si quieres guardarlo, como con cualquier archivo editado.
 
@@ -470,7 +473,7 @@ El menú de codificación ofrece UTF-8, UTF-16LE y UTF-16BE, con o sin marca de 
 Pasa el puntero por el botón de menú situado en el extremo derecho de la barra de dirección, haz clic en él o pulsa **Alt+M** en el Editor. Elige un comando con las flechas e **Intro**, o pulsa **Esc** para cerrar el menú. Los comandos funcionan con todos los archivos del Editor, incluidas las imágenes, los PDF y los archivos sin vista previa.
 
 - **Abrir con la aplicación predeterminada** abre el archivo fuera de GladTerm. La otra aplicación lee la copia del disco, así que guarda antes los cambios.
-- **Mostrar en el panel Archivos** selecciona el archivo en el último panel de Archivos que hayas usado en esa ventana, dando preferencia a los paneles visibles. Si no hay ningún panel de Archivos, abre uno en el panel fijo de la izquierda. Si el archivo se encuentra dentro de la carpeta actual, el panel conserva esa carpeta y sigue lo mismo que antes. De lo contrario, deja de seguir la terminal y muestra la raíz del repositorio Git del archivo, o la carpeta superior si no pertenece a un repositorio. Los archivos ocultos y los excluidos aparecen como los demás. Archivos no enumera el contenido de `.git` dentro de un proyecto: el panel lo indica y no cambia de carpeta. Para un archivo abierto a través de un enlace simbólico, selecciona el destino del enlace.
+- **Mostrar en el panel Archivos** selecciona el archivo en el último panel de Archivos que hayas usado en esa ventana, dando preferencia a los paneles visibles. Si no hay ningún panel de Archivos, abre uno en el panel fijo de la izquierda. Si el archivo se encuentra dentro de la carpeta actual, el panel conserva esa carpeta y sigue lo mismo que antes. De lo contrario, deja de seguir la terminal y muestra la raíz del repositorio Git del archivo, o la carpeta superior si no pertenece a un repositorio. Los archivos ocultos y los excluidos aparecen como los demás, salvo que los hayas desactivado en el menú de vista. Archivos no enumera el contenido de `.git` dentro de un proyecto: el panel lo indica y no cambia de carpeta. Para un archivo abierto a través de un enlace simbólico, selecciona el destino del enlace.
 - **Abrir carpeta contenedora** muestra el archivo en el gestor de archivos del sistema. Los escritorios que disponen del portal del gestor de archivos seleccionan el archivo. Los demás abren su carpeta.
 - **Propiedades** muestra el mismo cuadro de diálogo que [en Archivos](#find-duplicate-and-inspect-entries). Describe la copia del disco, así que guarda antes los cambios.
 

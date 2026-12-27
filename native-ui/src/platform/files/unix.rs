@@ -234,7 +234,7 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
         .create(path)
 }
 
-pub fn open_source(path: &str) -> io::Result<File> {
+pub fn open_source(path: impl AsRef<Path>) -> io::Result<File> {
     File::options()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)

@@ -12,7 +12,7 @@ use super::super::{
     stats::{Count, Stat, Stats, count_all},
     thumbnails::Thumbnails,
 };
-use super::ignored::{Ignored, Rules};
+use super::ignored::{Found, Ignored, Rules};
 use crate::{platform::process, theme::Preferences};
 use gpui::{Context, Task, prelude::*};
 use std::{
@@ -64,10 +64,11 @@ impl Contents {
     pub fn load(
         path: &Path,
         look: &Look,
+        old: Option<&Self>,
         mut partial: impl FnMut(Self),
-    ) -> Result<(Self, Items), String> {
+    ) -> Result<(Self, Items, Found), String> {
         let order = first_order(look);
-        let mut rules = (!look.ignored).then(Rules::default);
+        let mut rules = (!look.ignored).then(Rules::quick);
         let bare = |entries: Vec<Arc<Entry>>, ignored: Ignored| {
             let mut contents = Self {
                 entries: Arc::new(entries),
@@ -82,10 +83,11 @@ impl Contents {
             let ignored = rules.map(|rules| rules.guess(path, entries));
             partial(bare(entries.to_vec(), ignored.unwrap_or_default()));
         })?;
-        let ignored = rules.map(|mut rules| rules.find(path, &entries));
-        let ignored = ignored.unwrap_or_default();
+        let found = rules.map(|mut rules| rules.find(path, &entries, old));
+        let found = found.unwrap_or_default();
+        let ignored = found.ignored.clone();
         if !look.needs_stats() {
-            return Ok((bare(entries, ignored), Vec::new()));
+            return Ok((bare(entries, ignored), Vec::new(), found));
         }
         let started = Instant::now();
         let mut waiting = true;
@@ -110,7 +112,7 @@ impl Contents {
                 ..Inputs::none()
             },
         );
-        Ok((contents, counts))
+        Ok((contents, counts, found))
     }
 
     /// Count the folders only if the order depends on it.
@@ -129,6 +131,18 @@ impl Contents {
 
     fn lists(&self, i: u32, order: Order) -> bool {
         order.ignored || self.ignored.binary_search(&i).is_err()
+    }
+
+    /// Whether an entry of this folder is known to be ignored.
+    pub(super) fn ignores(&self, path: &Path) -> Option<bool> {
+        let i = self.position(path)? as u32;
+        Some(self.ignored.binary_search(&i).is_ok())
+    }
+
+    pub(super) fn hides(&self, path: &Path, order: Order) -> bool {
+        let dot = !order.hidden && path.file_name().is_some_and(order::is_hidden);
+        self.position(path)
+            .is_some_and(|i| dot || !self.lists(i as u32, order))
     }
 
     fn arrange(&mut self, order: Order, inputs: &Inputs) {
@@ -304,6 +318,7 @@ impl Views {
         if old.ignored != self.look.ignored {
             self.ignored_switched(cx);
         }
+        self.sync_watches(cx);
         if self.look.needs_stats() {
             let bare: Vec<_> = self
                 .dirs
@@ -635,7 +650,7 @@ mod tests {
             sort: Column::Git,
             ..Look::default()
         };
-        let load = || Contents::load(dir.path(), &look, |_| ()).unwrap().0;
+        let load = || Contents::load(dir.path(), &look, None, |_| ()).unwrap().0;
         for name in ["a", "b", "c"] {
             std::fs::write(dir.path().join(name), "").unwrap();
         }
@@ -660,7 +675,7 @@ mod tests {
             ..Look::default()
         };
         let order = look.order();
-        let mut shown = Contents::load(dir.path(), &look, |_| ()).unwrap().0;
+        let mut shown = Contents::load(dir.path(), &look, None, |_| ()).unwrap().0;
         let mut sorted = shown.clone();
         let words = [3, 1, 2].map(Value::Number);
         let facts = std::iter::zip(sorted.entries.iter().enumerate(), words)
@@ -685,7 +700,7 @@ mod tests {
         assert_eq!(shown.without_facts(&facts), [1]);
 
         // A new listing takes over the order and the facts.
-        let mut listed = Contents::load(dir.path(), &look, |_| ()).unwrap().0;
+        let mut listed = Contents::load(dir.path(), &look, None, |_| ()).unwrap().0;
         listed.take_order(sorted, order);
         assert_eq!(listed.rows, [1, 2, 0]);
         assert!(listed.facts.is_some());

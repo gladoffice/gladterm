@@ -50,7 +50,14 @@ fn indexed(path: &Path) -> Option<Arc<str>> {
         .spawn()
         .ok()?;
     let mut bytes = vec![];
-    let status = process::output(&mut child, &mut bytes, &mut vec![], MAX_BYTES).ok()?;
+    let status = process::output(
+        &mut child,
+        &mut bytes,
+        &mut vec![],
+        MAX_BYTES,
+        process::PATIENCE,
+    )
+    .ok()?;
     if !status.success() || bytes.contains(&0) {
         return None;
     }

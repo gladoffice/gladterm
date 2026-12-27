@@ -160,7 +160,15 @@ fn output(
 ) -> io::Result<ExitStatus> {
     cmd.current_dir("/").stderr(Stdio::piped());
     let mut child = spawn(&mut cmd)?;
-    process::output_within(&mut child, before, out, messages, limits, MEMORY)
+    process::output_within(
+        &mut child,
+        before,
+        out,
+        messages,
+        limits,
+        MEMORY,
+        process::PATIENCE,
+    )
 }
 
 fn succeeded(status: ExitStatus) -> io::Result<()> {

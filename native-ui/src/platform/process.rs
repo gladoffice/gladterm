@@ -272,13 +272,17 @@ pub fn cancelable<T>(canceled: Arc<AtomicBool>, job: impl FnOnce() -> T) -> T {
     result
 }
 
+/// How long a helper may take. A busy test computer says nothing about it.
+pub const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 30 } else { 5 });
+
 pub fn output(
     child: &mut Child,
     out: &mut Vec<u8>,
     err: &mut Vec<u8>,
     limit: usize,
+    patience: Duration,
 ) -> io::Result<process::ExitStatus> {
-    output_within(child, None, out, err, (limit, 4096), u64::MAX)
+    output_within(child, None, out, err, (limit, 4096), u64::MAX, patience)
 }
 
 /// The memory limit also counts for a process `before` this one in a pipe.
@@ -289,6 +293,7 @@ pub(super) fn output_within(
     err: &mut Vec<u8>,
     (limit, errors): (usize, u64),
     memory: u64,
+    patience: Duration,
 ) -> io::Result<process::ExitStatus> {
     let pids = before.into_iter().chain([child.id()]);
     let canceled = CANCELED.with_borrow(Clone::clone);
@@ -308,9 +313,7 @@ pub(super) fn output_within(
             }
         },
         async {
-            // A busy test computer says nothing about the program.
-            let patience = if cfg!(test) { 30 } else { 5 };
-            let deadline = Instant::now() + Duration::from_secs(patience);
+            let deadline = Instant::now() + patience;
             while Instant::now() < deadline {
                 if canceled
                     .as_ref()

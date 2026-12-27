@@ -2,7 +2,7 @@
 //! Everything here runs off the UI thread.
 use super::{
     Entry, data,
-    directory::{Matches, Rules, untracked},
+    directory::{Rules, untracked},
 };
 use crate::platform::{
     files::{self, Metadata, MetadataExt},
@@ -118,7 +118,7 @@ pub(super) fn count_all(
             .collect();
     }
     let mut rules = Rules::default();
-    let (counts, found): (Vec<_>, Vec<Option<Matches>>) = folders
+    let (counts, found): (Vec<_>, Vec<_>) = folders
         .map(|path| {
             let mut entries = Vec::new();
             let items = count_each(&path, hidden, |entry, is_dir| {
@@ -131,10 +131,15 @@ pub(super) fn count_all(
             ((path, items), found)
         })
         .unzip();
-    let ignored = untracked(found);
+    let ignored = untracked(&found, process::PATIENCE);
     let counts = counts.into_iter().zip(ignored);
     counts
-        .map(|((path, items), ignored)| (path, items.map(|n| n - ignored.len() as u64)))
+        .map(|((path, items), ignored)| {
+            (
+                path,
+                items.map(|n| n - ignored.map_or(0, |i| i.len()) as u64),
+            )
+        })
         .collect()
 }
 

@@ -4,7 +4,7 @@ mod arrange;
 mod ignored;
 mod status;
 pub(super) use arrange::{Contents, Counts, fact_time};
-pub(super) use ignored::{Matches, Refresh, Rules, untracked};
+pub(super) use ignored::{Refresh, Rules, untracked};
 pub(super) use status::Status;
 
 use super::{
@@ -32,6 +32,7 @@ pub(super) struct Listing {
 
 pub(super) struct Monitor {
     paths: async_channel::Sender<HashSet<PathBuf>>,
+    watched: HashSet<PathBuf>,
     _task: Task<()>,
 }
 
@@ -48,8 +49,21 @@ impl Views {
             || self.ignoring.pending
             || self
                 .dirs
-                .values()
-                .any(|dir| dir.task.is_some() || !dir.complete)
+                .iter()
+                .any(|(path, dir)| (dir.task.is_some() || !dir.complete) && !self.hides(path))
+    }
+
+    /// An open folder that is hidden or inside a hidden one. It stays open, but
+    /// nothing reads it until it is shown again.
+    pub(super) fn hides(&self, folder: &Path) -> bool {
+        let order = self.look.order();
+        folder
+            .ancestors()
+            .take_while(|dir| *dir != self.root && dir.starts_with(&self.root))
+            .any(|dir| {
+                let above = dir.parent().and_then(|above| self.dirs.get(above));
+                above.is_some_and(|above| above.contents.hides(dir, order))
+            })
     }
 
     pub(super) fn clear_dirs(&mut self) {
@@ -69,6 +83,12 @@ impl Views {
         if !self.visible {
             return;
         }
+        let open = self.dirs.keys().filter(|path| !self.hides(path));
+        let paths: HashSet<_> = open
+            .chain(self.file_status.snapshot.watch.iter())
+            .chain(&self.ignoring.watch)
+            .cloned()
+            .collect();
         let monitor = self.monitor.get_or_insert_with(|| {
             let (send, subscriptions) = async_channel::unbounded();
             let (scheduler, recv) = async_channel::bounded(2);
@@ -90,21 +110,15 @@ impl Views {
             });
             Monitor {
                 paths: send,
+                watched: HashSet::new(),
                 _task: task,
             }
         });
-        if monitor
-            .paths
-            .try_send(
-                self.dirs
-                    .keys()
-                    .chain(self.file_status.snapshot.watch.iter())
-                    .chain(&self.ignoring.watch)
-                    .cloned()
-                    .collect(),
-            )
-            .is_err()
-        {
+        if monitor.watched == paths {
+            return;
+        }
+        monitor.watched.clone_from(&paths);
+        if monitor.paths.try_send(paths).is_err() {
             self.reload_directories(cx);
         }
     }
@@ -253,13 +267,20 @@ impl Views {
         // a shell. Registering the .git watch alone needs no second Git run.
         if !changes.subscription || affected.iter().any(|d| self.dirs.contains_key(d)) {
             self.queue_status(cx);
-            self.queue_ignored(cx);
         }
-        // The rules also count for the numbers of items in closed folders.
-        let mut files = changes.metadata.iter();
-        if !self.look.ignored && files.any(|path| path.ends_with(".gitignore")) {
-            self.counts.outdate_all();
-            cx.notify();
+        if !changes.subscription && !self.look.ignored {
+            self.queue_ignored(cx);
+            // The rules also count for the numbers of items in closed folders.
+            let watch = &self.ignoring.watch;
+            let mut files = changes.metadata.iter();
+            if !watch.is_disjoint(&affected)
+                || files.any(|path| {
+                    path.ends_with(".gitignore") || path.parent().is_some_and(|p| watch.contains(p))
+                })
+            {
+                self.counts.outdate_all();
+                cx.notify();
+            }
         }
         if !changes.subscription
             && let Some(admin) = self.file_status.snapshot.watch.as_ref()
@@ -315,6 +336,9 @@ impl Views {
     }
 
     fn scan(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.hides(&path) {
+            return;
+        }
         let Some(listing) = self.dirs.get_mut(&path) else {
             return;
         };
@@ -328,9 +352,11 @@ impl Views {
         let flag = cancel.flag();
         let (send, recv) = async_channel::bounded(2);
         let plan = self.look.clone();
+        let without_rules = plan.ignored;
+        let old = listing.complete.then(|| listing.contents.clone());
         let job = cx.background_spawn(async move {
             process::cancelable(flag, || {
-                Contents::load(&target, &plan, |partial| {
+                Contents::load(&target, &plan, old.as_ref(), |partial| {
                     if preview {
                         let _ = send.try_send(partial);
                     }
@@ -357,8 +383,11 @@ impl Views {
                 let rescan = std::mem::take(&mut dir.dirty);
                 dir.complete = true;
                 let mut counts = Vec::new();
+                let mut open = without_rules;
                 match result {
-                    Ok((mut contents, items)) => {
+                    Ok((mut contents, items, found)) => {
+                        open |= found.open;
+                        views.ignoring.watch.extend(found.watch);
                         if !preview {
                             contents.keep_order(&dir.contents, views.look.order());
                         }
@@ -370,6 +399,10 @@ impl Views {
                         dir.contents = Contents::default();
                         dir.message = Some(error);
                     }
+                }
+                if open && !views.look.ignored {
+                    views.ignoring.pending |= preview;
+                    views.queue_ignored(cx);
                 }
                 views.counts.outdate(&path);
                 views.counts.extend(counts);
@@ -384,8 +417,8 @@ impl Views {
                     views
                         .dirs
                         .retain(|d, _| !missing.iter().any(|p| d.starts_with(p)));
-                    views.sync_watches(cx);
                 }
+                views.sync_watches(cx);
                 views.rebuild_tree();
                 if preview
                     && path == views.root
@@ -419,15 +452,15 @@ impl Views {
         if let Some(index) = self.tree.iter().position(|(_, row)| &row.path == path) {
             self.scroll_to(index, gpui::ScrollStrategy::Center);
             self.revealing = false;
-        } else if path
-            .ancestors()
-            .skip(1)
-            .take_while(|dir| dir.starts_with(&self.root))
-            .all(|dir| {
-                self.dirs
-                    .get(dir)
-                    .is_none_or(|d| d.complete && d.task.is_none())
-            })
+        } else if !self.ignoring.pending
+            && path
+                .ancestors()
+                .skip(1)
+                .take_while(|dir| dir.starts_with(&self.root))
+                .all(|dir| {
+                    let dirs = self.dirs.get(dir);
+                    dirs.is_none_or(|d| d.complete && d.task.is_none()) || self.hides(dir)
+                })
         {
             self.notice = Some(msg("Files does not list {}.", &[&display_path(path)]));
             self.revealing = false;

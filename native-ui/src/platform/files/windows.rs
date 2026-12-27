@@ -487,8 +487,8 @@ fn open(path: &Path, flags: u32) -> io::Result<File> {
     Ok(file)
 }
 
-pub fn open_source(path: &str) -> io::Result<File> {
-    open(Path::new(path), FILE_FLAG_BACKUP_SEMANTICS.0)
+pub fn open_source(path: impl AsRef<Path>) -> io::Result<File> {
+    open(path.as_ref(), FILE_FLAG_BACKUP_SEMANTICS.0)
 }
 
 pub fn open_no_follow(path: &Path) -> io::Result<File> {

@@ -9,6 +9,7 @@ use std::{
     io,
     path::Path,
     process::{Command, Stdio},
+    time::Duration,
 };
 
 pub(in crate::views) mod source;
@@ -118,13 +119,14 @@ fn run_output(cmd: &mut Command, diff_exit: bool) -> Result<(String, bool), Stri
 }
 
 fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), String> {
-    run_limited(cmd, diff_exit, BYTES)
+    run_limited(cmd, diff_exit, BYTES, process::PATIENCE)
 }
 
 fn run_limited(
     cmd: &mut Command,
     diff_exit: bool,
     limit: usize,
+    patience: Duration,
 ) -> Result<(Vec<u8>, bool), String> {
     let mut child = cmd.spawn().map_err(|e| {
         // A missing folder fails like a missing program.
@@ -137,7 +139,7 @@ fn run_limited(
         )
     })?;
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let result = process::output(&mut child, &mut out, &mut err, limit);
+    let result = process::output(&mut child, &mut out, &mut err, limit, patience);
     let truncated = out.len() > limit;
     if !truncated {
         match result {

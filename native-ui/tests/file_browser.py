@@ -19,7 +19,7 @@ from builtin_views import (
     src_folder,
     text_at,
 )
-from cli import Cli
+from cli import FAILED, Cli
 from crash import title, window
 from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
@@ -631,6 +631,8 @@ class FileBrowser(ProjectDesktop):
                 return [Path(path).name for path in files_view(wid)["selected"]]
 
             listed(every)
+            # An open folder can be hidden and comes back as it was.
+            cli.json("file", "expand", Path("target").resolve())
             keys("End", "alt+i")
             listed(some)
             self.assertEqual(selected(), ["readme.txt"])
@@ -639,6 +641,15 @@ class FileBrowser(ProjectDesktop):
             x("sleep", 0.3)
             capture_view("files-ignored")
             keys("Escape")
+            out = Path("target/debug/out").resolve()
+            reason = cli.fails(FAILED, "file", "show", out)
+            self.assertIn("Files does not list", reason)
+            listed(some)
+            cli.json("file", "select", Path("readme.txt").resolve())
+            # A folder that excludes itself, as tools create it.
+            Path("cache").mkdir()
+            Path("cache/.gitignore").write_text("*\n")
+            listed(some)
             # Every change of the rules or the index counts at once.
             with rules.open("a") as file:
                 file.write("readme.txt\n")
@@ -672,19 +683,18 @@ class FileBrowser(ProjectDesktop):
             )
             keys("alt+i")
             listed(
-                ["src", "target", ".gitignore", "kept.log", "late.log", "new.log"]
+                ["cache", "src", "target"]
+                + [".gitignore", "kept.log", "late.log", "new.log"]
                 + ["readme.txt", "shown.txt"]
             )
-            # Outside a repository the switch explains itself and stays.
+            # The switch also counts for a repository below the folder.
             cli.json("file", "folder", Path.cwd().parent)
-            sleep(1)
+            cli.json("file", "expand", Path.cwd())
             keys("alt+i")
-            wait("reason", lambda: "Git" in (files_view(wid)["notice"] or ""))
-            self.assertTrue(files_view(wid)["ignored"])
-            keys("alt+v")
-            sleep(0.3)
-            capture_view("files-ignored-off")
-            keys("Escape")
+            below = ["hello", "src", ".gitignore", "kept.log", "new.log", "readme.txt"]
+            listed([*below, "shown.txt"])
+            Path(".git/info/exclude").write_text("*.log\nshown.txt\n")
+            listed(below)
 
     def test_external_changes_preserve_selection_and_expansion(self):
         with self.project_window():

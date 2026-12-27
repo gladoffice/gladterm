@@ -4,8 +4,10 @@ use crate::platform::files;
 use std::{
     collections::{HashMap, HashSet},
     ffi::{OsStr, OsString},
-    fs,
+    fs::File,
+    io::{self, Read as _},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -38,45 +40,80 @@ fn global_excludes(root: &Path) -> Option<OsString> {
     })
 }
 
+/// Read a file with rules or settings of a repository, which can be anything.
+fn small(file: io::Result<File>) -> Option<Vec<u8>> {
+    const LIMIT: u64 = 1024 * 1024;
+    let file = file
+        .ok()
+        .filter(|f| f.metadata().is_ok_and(|m| m.is_file()))?;
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= LIMIT).then_some(bytes)
+}
+
+/// The rules in a folder. Like Git, do not follow a link here.
+pub(in crate::views) fn folder_rules(folder: &Path) -> Option<Vec<u8>> {
+    small(files::open_no_follow(&folder.join(".gitignore")))
+}
+
+/// A file inside `.git` or of the user.
+fn shared_file(path: &Path) -> Option<Vec<u8>> {
+    small(files::open_source(path))
+}
+
 // A linked worktree has a file that names its administrative directory.
 fn admin(top: &Path) -> Option<PathBuf> {
     let path = top.join(".git");
     if path.is_dir() {
         return Some(path);
     }
-    let link = fs::read_to_string(path).ok()?;
+    let link = String::from_utf8(shared_file(&path)?).ok()?;
     Some(top.join(link.strip_prefix("gitdir:")?.trim()))
 }
 
 /// The folder that holds what linked worktrees share.
 fn common(admin: PathBuf) -> PathBuf {
-    let shared = fs::read_to_string(admin.join("commondir"));
-    let shared = shared.and_then(|path| files::canonicalize(&admin.join(path.trim())));
+    let shared = shared_file(&admin.join("commondir"))
+        .and_then(|path| String::from_utf8(path).ok())
+        .and_then(|path| files::canonicalize(&admin.join(path.trim())).ok());
     shared.unwrap_or(admin)
 }
 
-/// Files with ignore rules for the whole worktree, the strongest first.
-pub(in crate::views) fn excludes(top: &Path) -> Vec<PathBuf> {
+/// What the settings of a repository say about ignored files.
+#[derive(Default)]
+pub(in crate::views) struct Setup {
+    /// Rules for the whole worktree, the strongest first.
+    pub rules: Vec<Vec<u8>>,
+    /// Names differ only in case, as on macOS and Windows.
+    pub fold: bool,
+}
+
+pub(in crate::views) fn setup(top: &Path, patience: Duration) -> Setup {
     let Some(common) = admin(top).map(common) else {
-        return Vec::new();
+        return Setup::default();
     };
-    // Start Git only if the repository can name a file of its own.
-    let config = fs::read(common.join("config")).unwrap_or_default();
+    let config = shared_file(&common.join("config")).unwrap_or_default();
     let config = String::from_utf8_lossy(&config).to_lowercase();
+    // Start Git only if the repository can name a file of its own.
     let own = ["excludesfile", "include", "worktreeconfig"]
         .iter()
         .any(|name| config.contains(name))
         .then(|| {
             let mut query = git(top);
             query.args(["config", "-z", "--path", "--get", "core.excludesFile"]);
-            let (path, _) = run_bytes(&mut query, true).ok()?;
+            let (path, _) = run_limited(&mut query, true, 4096, patience).ok()?;
             let path = path.strip_suffix(b"\0")?;
             Some(top.join(files::os_str(path).ok()?))
         })
         .flatten();
     let global = own.or_else(ignore::gitignore::gitconfig_excludes_path);
-    let private = common.join("info/exclude");
-    [private].into_iter().chain(global).collect()
+    let files = [common.join("info/exclude")].into_iter().chain(global);
+    Setup {
+        rules: files.filter_map(|path| shared_file(&path)).collect(),
+        fold: config
+            .lines()
+            .any(|line| line.replace([' ', '\t'], "") == "ignorecase=true"),
+    }
 }
 
 /// Folders of the repository where its index and private rules change.
@@ -86,36 +123,58 @@ pub(in crate::views) fn rule_folders(top: &Path) -> impl Iterator<Item = PathBuf
     admin.into_iter().chain(rules)
 }
 
-/// The tracked files at or below these paths, with all folders above them.
-/// Git reads only its index for this. Empty if it fails.
-pub(in crate::views) fn tracked(top: &Path, paths: &[&Path]) -> HashSet<PathBuf> {
-    // Enough for a million files. A longer answer helps nobody.
+/// A path as the repository compares it.
+pub(in crate::views) fn key(path: &Path, fold: bool) -> PathBuf {
+    if fold {
+        path.to_string_lossy().to_lowercase().into()
+    } else {
+        path.to_owned()
+    }
+}
+
+/// The keys of the tracked files at or below these paths and of all folders
+/// above them. Git reads only its index for this. None if any answer is
+/// missing, because then nobody knows which files are tracked.
+pub(in crate::views) fn tracked(
+    top: &Path,
+    paths: &[&Path],
+    fold: bool,
+    patience: Duration,
+) -> Option<HashSet<PathBuf>> {
+    // Enough for a million files.
     const LIMIT: usize = 64 * 1024 * 1024;
     let mut found = HashSet::new();
     // A command line has a limited length, on Windows 32,767 characters.
     for paths in paths.chunks(100) {
         let mut cmd = git(top);
+        if fold {
+            cmd.arg("--no-literal-pathspecs");
+        }
         cmd.args(["ls-files", "-z", "--"]);
         for path in paths {
             let path = path.strip_prefix(top).unwrap_or(path);
-            let whole = path.as_os_str().is_empty();
-            cmd.arg(if whole { Path::new(".") } else { path });
-        }
-        let Ok((list, false)) = run_limited(&mut cmd, false, LIMIT) else {
-            continue;
-        };
-        for name in list.split(|&b| b == 0).filter(|name| !name.is_empty()) {
-            let Some(file) = file(top, name) else {
+            if path.as_os_str().is_empty() {
+                cmd.arg(".");
                 continue;
-            };
+            }
+            let mut name = OsString::from(if fold { ":(literal,icase)" } else { "" });
+            name.push(path);
+            cmd.arg(name);
+        }
+        let (list, truncated) = run_limited(&mut cmd, false, LIMIT, patience).ok()?;
+        if truncated {
+            return None;
+        }
+        for name in list.split(|&b| b == 0).filter(|name| !name.is_empty()) {
+            let file = file(top, name)?;
             for path in file.ancestors().take_while(|path| path.starts_with(top)) {
-                if !found.insert(path.to_owned()) {
+                if !found.insert(key(path, fold)) {
                     break;
                 }
             }
         }
     }
-    found
+    Some(found)
 }
 
 /// Whether a worktree starts at this folder. None without any `.git` in it.
@@ -125,18 +184,13 @@ pub(in crate::views) fn starts(folder: &Path) -> Option<bool> {
 }
 
 /// The worktree of a folder, without starting Git.
-pub(in crate::views) fn top(root: &Path) -> Option<&Path> {
+fn top(root: &Path) -> Option<&Path> {
     let mut found = root.ancestors().filter_map(|dir| Some((dir, starts(dir)?)));
     found.next().filter(|(_, valid)| *valid).map(|(dir, _)| dir)
 }
 
-pub(in crate::views) fn load_in(top: &Path, root: &Path) -> Option<Snapshot> {
-    query(top, root, OsStr::new("."))
-}
-
-#[cfg(test)]
 pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
-    load_in(top(root)?, root)
+    query(top(root)?, root, OsStr::new("."))
 }
 
 /// The changes of one file. Git looks at nothing else in its folder.

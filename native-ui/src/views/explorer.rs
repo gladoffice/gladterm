@@ -816,9 +816,8 @@ impl Views {
         actions
             .push(tr("Show hidden files"), HIDDEN, Some(Action::Hidden))
             .checked = self.look.hidden;
-        let ignored = (!self.file_status.outside).then_some(Action::Ignored);
         actions
-            .push(tr("Show ignored files"), IGNORED, ignored)
+            .push(tr("Show ignored files"), IGNORED, Some(Action::Ignored))
             .checked = self.look.ignored;
         self.show_menu(actions, cx);
     }
@@ -837,11 +836,6 @@ impl Views {
     }
 
     pub(crate) fn toggle_ignored(&mut self, cx: &mut Context<Self>) {
-        if self.file_status.outside {
-            self.notice =
-                Some(tr("This folder is not in a Git repository. Choose another folder.").into());
-            return cx.notify();
-        }
         self.change_look(|look| look.ignored = !look.ignored, cx);
     }
 

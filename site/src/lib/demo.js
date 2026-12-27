@@ -377,8 +377,7 @@ const input = $('.command input'),
   draft = $('.composer textarea');
 const log = $('.history'),
   bash = $('.bash-log'),
-  thread = $('.messages > div'),
-  history = [$('.messages .source').textContent];
+  thread = $('.messages > div');
 const suggestions = [messages.explainFile, messages.projectStart, messages.listFiles];
 function showLatest() {
   $('.scrollback').scrollTop = $('.scrollback').scrollHeight;
@@ -571,7 +570,6 @@ function say(template, text) {
 }
 function ask(question) {
   if (!question) return;
-  history.push(question);
   const normalized = question.toLowerCase();
   const sample = suggestions.find((text) => text.toLowerCase() === normalized);
   let answer = messages.fallbackReply;
@@ -736,12 +734,6 @@ click('suggest', () =>
   choose(
     messages.sampleQuestion,
     suggestions.map((q) => [q, () => compose(q)]),
-  ),
-);
-click('history', () =>
-  choose(
-    messages.messageHistory,
-    [...history].reverse().map((q) => [q, () => compose(q)]),
   ),
 );
 click('quote', () =>

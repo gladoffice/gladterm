@@ -28,9 +28,9 @@ use crate::{
 };
 pub(crate) use editor::{Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
-    KeyDownEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
+    App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle, ListAlignment,
+    ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
+    SharedString, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
 };
 use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc, time::Instant};
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -317,6 +317,39 @@ fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
 }
 
 type Position = (usize, usize); // visible row index, UTF-8 byte in its block
+
+// The ellipsis stands for the whole omitted suffix, regardless of its byte length.
+fn status_byte(text: &str, shown: &str, index: usize) -> usize {
+    if text != shown && index >= shown.strip_suffix('…').unwrap_or(shown).len() {
+        text.len()
+    } else {
+        index
+    }
+}
+
+fn status_click(text: &str, (row, at): Position, count: usize) -> Selection {
+    use unicode_segmentation::UnicodeSegmentation;
+    let range = match count {
+        1 => at..at,
+        2 => text
+            .split_word_bound_indices()
+            .rfind(|(start, _)| *start <= at)
+            .map_or(at..at, |(start, word)| start..start + word.len()),
+        _ => 0..text.len(),
+    };
+    Selection {
+        anchor: (row, range.start),
+        head: (row, range.end),
+    }
+}
+
+#[derive(Clone)]
+enum Source {
+    Message(usize, Rc<Layout>),
+    Status(Rc<Vec<SharedString>>),
+}
+
+#[derive(Clone, Copy)]
 struct Selection {
     anchor: Position,
     head: Position,
@@ -358,6 +391,48 @@ impl Selection {
             }
         };
         local(self.anchor.min(self.head))..local(self.anchor.max(self.head))
+    }
+
+    fn status_text(&self, rows: &[SharedString]) -> Option<String> {
+        let (first, start) = self.anchor.min(self.head);
+        let (last, end) = self.anchor.max(self.head);
+        let mut text = String::new();
+        for (i, row) in rows.get(first..=last)?.iter().enumerate() {
+            if i > 0 {
+                text.push('\n');
+            }
+            let from = if i == 0 { start } else { 0 };
+            let to = if first + i == last { end } else { row.len() };
+            text.push_str(row.get(from..to)?);
+        }
+        Some(text)
+    }
+
+    // A counter or spinner before the selection can change its byte offset.
+    fn keep_status(&mut self, rows: &[SharedString], text: &str) -> bool {
+        if self.status_text(rows).as_deref() == Some(text) {
+            return true;
+        }
+        let row = self.anchor.0;
+        if row != self.head.0 || text.is_empty() {
+            return false;
+        }
+        let Some(line) = rows.get(row) else {
+            return false;
+        };
+        let Some(start) = line.find(text) else {
+            return false;
+        };
+        if line.rfind(text) != Some(start) {
+            return false;
+        }
+        let end = start + text.len();
+        (self.anchor.1, self.head.1) = if self.anchor < self.head {
+            (start, end)
+        } else {
+            (end, start)
+        };
+        true
     }
 
     /// Name the speakers when the selection covers more than one message.
@@ -441,6 +516,7 @@ pub struct ChatView {
     settling: bool,
     mode: EditorMode,
     selection: Option<Selection>,
+    status_selection: Option<(Selection, String)>,
     kept: Option<Kept>,
     focus: FocusHandle,
     cursor: Option<Cursor>,
@@ -485,6 +561,7 @@ impl ChatView {
             settling: false,
             mode: EditorMode::Hidden,
             selection: None,
+            status_selection: None,
             kept: None,
             focus: cx.focus_handle(),
             cursor: None,
@@ -716,7 +793,9 @@ impl ChatView {
             let same = selection.text(&self.blocks, &self.layout, None) == kept.text;
             same.then_some(selection)
         });
-        self.selection = selection;
+        if self.status_selection.is_none() {
+            self.selection = selection;
+        }
         self.follow_chat();
         if let Some((item_ix, offset_in_item)) = top {
             self.rows.scroll_to(ListOffset {
@@ -801,6 +880,7 @@ impl ChatView {
         self.pages = 1;
         self.wanted = None;
         self.selection = None;
+        self.status_selection = None;
         self.forget_cursor();
         self.mode = EditorMode::Hidden;
         self.editor.update(cx, |draft, cx| {
@@ -888,6 +968,9 @@ impl ChatView {
     }
 
     pub(crate) fn selection_text(&self, agent: Option<&str>) -> String {
+        if let Some((_, text)) = &self.status_selection {
+            return text.clone();
+        }
         self.selection
             .as_ref()
             .map(|s| s.text(&self.blocks, &self.layout, agent))
@@ -926,18 +1009,37 @@ impl ChatView {
         Ok(())
     }
 
+    fn selected_in(&self, source: &Source) -> Option<Selection> {
+        match source {
+            Source::Message(..) => self.selection,
+            Source::Status(_) => self.status_selection.as_ref().map(|s| s.0),
+        }
+    }
+
+    fn select(&mut self, source: &Source, selection: Selection) {
+        self.selection = None;
+        self.status_selection = None;
+        match source {
+            Source::Message(..) => self.selection = Some(selection),
+            Source::Status(rows) => {
+                self.status_selection = selection.status_text(rows).map(|text| (selection, text));
+            }
+        }
+    }
+
     fn selectable(
         &self,
-        row: usize,
+        source: Source,
         line: Div,
         spans: Vec<(usize, TextLayout)>,
         cx: &Context<Client>,
     ) -> Div {
         // A projection may be replaced between painting and event dispatch.
-        let source = self.layout.clone();
         let spans = Rc::new(spans);
-        let hit = move |reader: &ChatView, p: Point<Pixels>| {
-            if !Rc::ptr_eq(&source, &reader.layout) {
+        let hit = move |source: &Source, reader: &ChatView, p: Point<Pixels>| {
+            if let Source::Message(_, layout) = source
+                && !Rc::ptr_eq(layout, &reader.layout)
+            {
                 return None;
             }
             // The empty margin to the right selects through the final letter.
@@ -949,26 +1051,45 @@ impl ChatView {
                 (dy, dx)
             })?;
             let index = layout.index_for_position(p).unwrap_or_else(|i| i);
-            Some((row, start + index))
+            Some(match source {
+                Source::Message(row, _) => (*row, start + index),
+                Source::Status(rows) => {
+                    let text = &rows[*start];
+                    let shown = layout.text();
+                    let byte = status_byte(text, &shown, index);
+                    (*start, byte)
+                }
+            })
         };
         let drag = hit.clone();
+        let moving = source.clone();
         line.cursor_text()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |client, event: &MouseDownEvent, window, cx| {
                     let reader = &mut client.conversation;
                     if !reader.composing(cx)
-                        && let Some(pos) = hit(reader, event.position)
+                        && let Some(pos) = hit(&source, reader, event.position)
                     {
                         // Selecting in the document ends the old selection
                         // in the draft. Quoting must not overwrite it later.
                         reader.editor.update(cx, Draft::reset);
                         window.focus(&reader.focus, cx);
-                        let anchor = match &reader.selection {
-                            Some(selection) if event.modifiers.shift => selection.anchor,
-                            _ => pos,
+                        // The status line is outside of what this focus tracks.
+                        window.prevent_default();
+                        let mut selection = Selection {
+                            anchor: pos,
+                            head: pos,
                         };
-                        reader.selection = Some(Selection { anchor, head: pos });
+                        if event.modifiers.shift
+                            && let Some(old) = reader.selected_in(&source)
+                        {
+                            selection.anchor = old.anchor;
+                        } else if let Source::Status(rows) = &source {
+                            selection = status_click(&rows[pos.0], pos, event.click_count);
+                        }
+                        reader.select(&source, selection);
+                        reader.clicked = true;
                         reader.cursor = None;
                         reader.followed = false;
                         cx.notify();
@@ -981,10 +1102,11 @@ impl ChatView {
                     if event.dragging()
                         && !cx.has_active_drag()
                         && reader.focus.is_focused(window)
-                        && let Some(pos) = drag(reader, event.position)
-                        && let Some(selection) = &mut reader.selection
+                        && let Some(pos) = drag(&moving, reader, event.position)
+                        && let Some(mut selection) = reader.selected_in(&moving)
                     {
                         selection.head = pos;
+                        reader.select(&moving, selection);
                         cx.notify();
                     }
                 }),
@@ -1221,7 +1343,7 @@ impl ChatView {
                 .pt_2()
                 .child(self.code_header(row, index, line, cx));
         }
-        let line = self.selectable(row, line, spans, cx);
+        let line = self.selectable(Source::Message(row, self.layout.clone()), line, spans, cx);
         line.id(("row", row))
             .when(speaking.is_some() && !block.text.trim().is_empty(), |s| {
                 // Only the text at the top can hide the name above it.
@@ -1304,17 +1426,6 @@ impl ChatView {
                 .py_4(),
             )
             .children(crate::scrollbar::vertical(&self.rows, cx))
-            .on_key_down(cx.listener(|client, event: &KeyDownEvent, _, cx| {
-                let k = &event.keystroke;
-                if k.key == "c" && k.modifiers.secondary(cx) {
-                    let text = client.selected_chat_text();
-                    if !text.is_empty() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                        client.status("Copied selected text.", cx);
-                    }
-                    cx.stop_propagation();
-                }
-            }))
     }
 }
 impl Client {
@@ -1340,6 +1451,41 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_clicks_and_backward_drag_copy_the_program_text() {
+        let rows: Vec<SharedString> = vec!["  main  42".into(), "┌──┐".into()];
+        let word = status_click(&rows[0], (0, 3), 2);
+        assert_eq!(word.status_text(&rows).unwrap(), "main");
+        let line = status_click(&rows[1], (1, 3), 3);
+        assert_eq!(line.status_text(&rows).unwrap(), "┌──┐");
+        let drag = Selection {
+            anchor: line.head,
+            head: word.head,
+        };
+        assert_eq!(drag.status_text(&rows).unwrap(), "  42\n┌──┐");
+        assert_eq!(drag.within(0, 0..rows[0].len()), 6..rows[0].len());
+    }
+
+    #[test]
+    fn status_ellipsis_selects_the_hidden_suffix() {
+        let text = "along tail";
+        for index in [1, 4] {
+            let end = status_byte(text, "a…", index);
+            assert_eq!(&text[..end], text);
+        }
+        assert_eq!(status_byte("a…", "a…", 1), 1);
+    }
+
+    #[test]
+    fn status_selection_follows_an_unchanged_word_and_drops_changed_text() {
+        let mut selection = status_click("9 main 12", (0, 3), 2);
+        assert!(selection.keep_status(&["9 main 13".into()], "main"));
+        assert!(selection.keep_status(&["10 main 14".into()], "main"));
+        assert_eq!(selection.anchor, (0, 3));
+        assert!(!selection.keep_status(&["10 中文 15".into()], "main"));
+        assert!(!selection.keep_status(&[], "main"));
+    }
 
     #[test]
     fn paste_only_accepts_one_printable_line_up_to_8_kib() {

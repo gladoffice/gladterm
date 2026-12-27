@@ -468,8 +468,13 @@ impl ChatView {
             cells = cells.child(cell);
             start = end + 1;
         }
-        self.selectable(row, cells, spans, cx)
-            .id(("table-row", row))
+        self.selectable(
+            super::Source::Message(row, self.layout.clone()),
+            cells,
+            spans,
+            cx,
+        )
+        .id(("table-row", row))
     }
     pub(super) fn message_line(
         &self,
@@ -881,8 +886,23 @@ impl Client {
                     .child(message.clone()),
             );
         }
+        let document_menu = menu == Some(self.conversation.focus());
         let messages = div()
             .id("messages")
+            .when(self.conversation.blocks.is_empty() && !document_menu, |s| {
+                s.track_focus(self.conversation.focus())
+            })
+            .on_key_down(cx.listener(|client, event: &gpui::KeyDownEvent, _, cx| {
+                let k = &event.keystroke;
+                if k.key == "c" && k.modifiers.secondary(cx) {
+                    let text = client.selected_chat_text();
+                    if !text.is_empty() {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                        client.status("Copied selected text.", cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }))
             .px(pad)
             .flex()
             .flex_1()
@@ -926,18 +946,41 @@ impl Client {
         } else {
             self.reach_messages(messages, cx)
                 .child(self.conversation.scroller(
-                side,
-                self.speech.is_some(),
-                menu == Some(self.conversation.focus()),
-                cx,
-            ))
+                    side,
+                    self.speech.is_some(),
+                    document_menu,
+                    cx,
+                ))
         });
         root = root.children(self.conversation.queued(pad + side, cx));
         let terminal_colors = cx.global::<Preferences>().terminal();
+        let reader = &mut self.conversation;
+        if let Some((selection, text)) = &mut reader.status_selection
+            && !text.is_empty()
+        {
+            let rows: Vec<_> = h
+                .footer(&self.frame)
+                .map(|line| line.iter().map(|run| &*run.1).collect::<String>().into())
+                .collect();
+            if !selection.keep_status(&rows, text) {
+                reader.status_selection = None;
+            }
+        }
+        let mut spans = Vec::new();
+        let mut rows = Vec::new();
         let info: Vec<_> = h
             .footer(&self.frame)
-            .map(|line| {
-                crate::grid::line(line, |run| {
+            .enumerate()
+            .map(|(row, line)| {
+                let selected = reader
+                    .status_selection
+                    .as_ref()
+                    .filter(|(_, text)| !text.is_empty())
+                    .map_or(0..0, |(s, _)| {
+                        s.within(row, 0..line.iter().map(|run| run.1.len()).sum())
+                    });
+                let highlight = super::selection_highlight(theme.status.is_light());
+                let (line, layout, text) = crate::grid::line(line, selected, highlight, |run| {
                     let fg = Color(terminal_colors.resolve(run.2, run.6[0]));
                     let fg = if theme.status.is_light() && fg.is_light() {
                         fg.mix(Color(0x082439), 65).0
@@ -949,9 +992,15 @@ impl Client {
                     } else {
                         fg
                     }
-                })
+                });
+                spans.push((row, layout));
+                rows.push(text);
+                line
             })
             .collect();
+        if preview || info.is_empty() {
+            reader.status_selection = None;
+        }
         if let Some(p) = self.permission_request() {
             root = root.child(
                 div()
@@ -974,20 +1023,25 @@ impl Client {
         if !preview && !info.is_empty() {
             let prefs = cx.global::<Preferences>();
             let font = f32::from(prefs.status_size);
-            root = root.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .px(pad + side)
-                    .py_1()
-                    .bg(rgb(theme.status.0))
-                    .font(crate::fonts::Face::Status.font(prefs))
-                    .line_height(px(font + 6.))
-                    .text_size(px(font))
-                    .text_color(rgb(theme.status.ink(0xa6b9cf)))
-                    .children(info),
-            );
+            let status = div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .px(pad + side)
+                .py_1()
+                .bg(rgb(theme.status.0))
+                .font(crate::fonts::Face::Status.font(prefs))
+                .line_height(px(font + 6.))
+                .text_size(px(font))
+                .text_color(rgb(theme.status.ink(0xa6b9cf)))
+                .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
+                .children(info);
+            root = root.child(self.conversation.selectable(
+                super::Source::Status(rows.into()),
+                status,
+                spans,
+                cx,
+            ));
         }
         root
     }

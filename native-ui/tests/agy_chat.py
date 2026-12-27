@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import signal
 from pathlib import Path
 
 import classic
@@ -165,6 +166,13 @@ def draw(*_):
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{screen}{end}\x1b[?2026l".encode())
 
 
+def wait_for_subagent(*_):
+    shown.extend(PANEL)
+    request("Approve subagent action")
+    draw()
+    note(waits=True)
+
+
 def key(value):
     global text, row
     note(key=value)
@@ -203,6 +211,7 @@ def keys(data):
 tty.setraw(0)
 (DATA / "presence").mkdir(parents=True, exist_ok=True)
 signal.signal(signal.SIGWINCH, draw)
+signal.signal(signal.SIGUSR1, wait_for_subagent)
 report("idle")
 draw()
 note(ready=True)
@@ -333,6 +342,29 @@ def exercise(api):
         send("free again")
         x("sleep", 1)
         at_rest()
+
+        # A request that comes right before Enter or Shift+Tab stops them. The
+        # log tells Chat about it only later.
+        def late(press):
+            at_rest()
+            before, count = notes("key"), len(notes("approved"))
+            os.kill(foreground(), signal.SIGUSR1)
+            wait("late request", lambda: len(notes("waits")) > count - 1)
+            x("key", press)
+            x("sleep", "1.5")
+            assert notes("key") == before, press
+            x("key", "ctrl+a", "BackSpace", "F6")
+            wait("Terminal", terminal_active)
+            x("key", "ctrl+k")
+            wait("late request approved", lambda: len(notes("approved")) > count)
+            x("key", "F6")
+            wait("Chat again", chat_active)
+            wait("badge gone", lambda: not asks())
+            x("sleep", 1)
+
+        x("type", "too late")
+        late("Return")
+        late("shift+Tab")
 
         # A dialog that differs from the transcript stays in the original.
         (work / "lie").touch()

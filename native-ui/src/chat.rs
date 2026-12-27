@@ -67,13 +67,19 @@ impl Harness {
     /// The original program shows an empty prompt that takes typed text now.
     /// A dialog or a draft replaces it, whatever the event log says.
     pub(crate) fn accepts_prompt(self, frame: &Frame) -> bool {
-        self.prompt_blocker(frame).is_none()
+        !self.asks_beside_prompt(frame) && self.prompt_blocker(frame).is_none()
     }
 
     /// The original prompt is on screen, also with a draft or during a turn.
     /// A dialog, which would take a key as its answer, replaces it.
     pub(crate) fn shows_prompt(self, frame: &Frame) -> bool {
-        prompt_row(frame, self).is_some()
+        !self.asks_beside_prompt(frame) && prompt_row(frame, self).is_some()
+    }
+
+    /// The prompt of Antigravity stays while a subagent waits for an approval.
+    /// The log tells it later than the screen.
+    fn asks_beside_prompt(self, frame: &Frame) -> bool {
+        self == Self::Agy && matches!(agy_phase(frame), Phase::Asks(_))
     }
 
     fn prompt_blocker(self, frame: &Frame) -> Option<Blocker> {
@@ -2500,6 +2506,17 @@ pub(crate) mod tests {
         // A subagent waits, and the prompt cannot answer it.
         for label in ["", "Approve plan · Approve subagent action"] {
             assert_eq!(approval(label), Phase::Asks(Dialog::Approval), "{label}");
+        }
+        // Neither a message nor a key may go to it then.
+        for (label, free) in [("Approve plan", true), ("Approve subagent action", false)] {
+            let mut frame = prompt();
+            frame.terminal.report = Some(crate::terminal::Report {
+                state: State::Approval,
+                progress: None,
+                label: label.into(),
+            });
+            assert_eq!(Harness::Agy.accepts_prompt(&frame), free, "{label}");
+            assert_eq!(Harness::Agy.shows_prompt(&frame), free, "{label}");
         }
         let asks = phase(prompt(), State::Blocked);
         assert_eq!(asks, Phase::Asks(Dialog::Question));

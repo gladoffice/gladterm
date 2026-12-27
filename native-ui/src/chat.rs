@@ -228,18 +228,21 @@ fn agy_welcome(f: &Frame) -> bool {
 }
 
 /// What Antigravity does now, from its own report. A plan to review counts as
-/// a request there, but leaves the prompt free.
+/// a request there, but the prompt takes the answer. The prompt also stays
+/// while a subagent waits for an approval, which needs other keys.
 pub(crate) fn agy_phase(f: &Frame) -> Phase {
     use crate::overview::State;
     let Some(report) = &f.terminal.report else {
         return Phase::Unknown;
     };
+    // The title of the conversation can stand before the message.
+    let reviews_plan = |label: &str| label.rsplit(" · ").next() == Some("Approve plan");
     match report.state {
         State::Working => Phase::Working,
         State::Failed => Phase::Failed,
         State::Ready if agy_welcome(f) => Phase::New,
         State::Ready | State::Completed => Phase::Free,
-        State::Approval | State::Blocked if agy_input(f).is_some() => Phase::Free,
+        State::Approval if reviews_plan(&report.label) && agy_input(f).is_some() => Phase::Free,
         State::Approval => Phase::Asks(Dialog::Approval),
         State::Blocked => Phase::Asks(Dialog::Question),
         _ => Phase::Unknown,
@@ -2459,14 +2462,15 @@ pub(crate) mod tests {
     #[test]
     fn a_request_of_antigravity_is_a_dialog_only_without_its_prompt() {
         use crate::overview::State;
-        let phase = |mut frame: Frame, state: State| {
+        let labeled = |mut frame: Frame, state: State, label: &str| {
             frame.terminal.report = Some(crate::terminal::Report {
                 state,
                 progress: None,
-                label: String::new(),
+                label: label.into(),
             });
             agy_phase(&frame)
         };
+        let phase = |frame: Frame, state: State| labeled(frame, state, "");
         let prompt = || agy(">", AGY_IDLE);
         let dialog = || form::tests::frame(100, form::agy::tests::COMMAND);
         assert_eq!(agy_phase(&prompt()), Phase::Unknown);
@@ -2487,7 +2491,15 @@ pub(crate) mod tests {
         }
         assert_eq!(phase(prompt(), State::Failed), Phase::Failed);
         // A plan waits for a review, and the prompt takes the answer.
-        assert_eq!(phase(prompt(), State::Approval), Phase::Free);
+        let approval = |label: &str| labeled(prompt(), State::Approval, label);
+        assert_eq!(approval("Approve plan"), Phase::Free);
+        assert_eq!(approval("Add a file · Approve plan"), Phase::Free);
+        // A subagent waits, and the prompt cannot answer it.
+        for label in ["", "Approve plan · Approve subagent action"] {
+            assert_eq!(approval(label), Phase::Asks(Dialog::Approval), "{label}");
+        }
+        let asks = phase(prompt(), State::Blocked);
+        assert_eq!(asks, Phase::Asks(Dialog::Question));
         let asks = phase(dialog(), State::Approval);
         assert_eq!(asks, Phase::Asks(Dialog::Approval));
         let asks = phase(dialog(), State::Blocked);

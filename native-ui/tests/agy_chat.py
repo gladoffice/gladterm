@@ -12,6 +12,7 @@ from crash import window
 from flow import (
     CHAT_X,
     at_rest,
+    capture,
     chat_active,
     click,
     count,
@@ -30,7 +31,7 @@ SECOND = "0c1d2e3f-0000-4000-8000-000000000002"
 # Draws the screens of Antigravity 1.6.4, locks its conversation and writes the
 # transcript. Everything it receives goes to a file.
 AGENT = r"""
-import fcntl, json, os, signal, sys, time, tty
+import base64, fcntl, json, os, signal, sys, time, tty
 from pathlib import Path
 
 DATA = Path.home() / "agy-data"
@@ -54,6 +55,11 @@ DIALOGS = {
         "↑/↓ Navigate · space Toggle · enter Submit All · esc Skip",
     ),
 }
+# A subagent waits above the prompt, which stays free.
+PANEL = [
+    " ┃ self: Runner needs approval for Bash", " ┃", " ┃ " + COMMAND, " ┃",
+    " ┃ ctrl+k approve · alt+j manage",
+]
 lock = dialog = None
 shown = []
 name, text, row, checked = "", "", 0, set()
@@ -66,6 +72,11 @@ def note(**value):
 
 def report(state):
     os.write(1, f"\x1b]7501;state={state}\x1b\\".encode())
+
+
+def request(message):
+    label = base64.b64encode(message.encode()).decode()
+    report("blocked:kind=permission:msg=" + label)
 
 
 def hold(conversation):
@@ -123,6 +134,11 @@ def submit(message):
     if message in DIALOGS:
         return ask(message)
     add(source="MODEL", type="PLANNER_RESPONSE", content="Answer to " + message)
+    if message == "subagent":
+        shown.extend(PANEL)
+        return request("Approve subagent action")
+    if message == "plan":
+        return request("Approve plan")
     report("done")
 
 
@@ -156,6 +172,10 @@ def key(value):
         if value == "\r":
             message, text = text, ""
             return submit(message)
+        if value == "\x0b" and PANEL[0] in shown:
+            shown.clear()
+            note(approved=True)
+            report("done")
         if value.isprintable():
             text += value
         return
@@ -287,6 +307,32 @@ def exercise(api):
         x("key", "Tab", "1", "2", "Return")
         wait("answer", lambda: notes("done")[2:] == [["Green", "Red"]])
         closed()
+
+        # The prompt stays while a subagent waits, but it cannot answer. Chat
+        # says so and sends nothing until the request ends.
+        def asks():
+            return count((56, 47, 36), (145, 65, 166, 86)) > 200
+
+        send("plan")
+        x("sleep", 1)
+        at_rest()
+        send("subagent")
+        wait("badge for the subagent", asks)
+        capture("chat-agy-subagent")
+        x("type", "too early")
+        x("key", "Return")
+        x("sleep", "1.5")
+        assert notes("sent")[-1] == "subagent" and not form()
+        x("key", "ctrl+a", "BackSpace", "F6")
+        wait("Terminal", terminal_active)
+        x("key", "ctrl+k")
+        wait("approved in Terminal", lambda: notes("approved"))
+        x("key", "F6")
+        wait("Chat again", chat_active)
+        wait("badge gone", lambda: not asks())
+        send("free again")
+        x("sleep", 1)
+        at_rest()
 
         # A dialog that differs from the transcript stays in the original.
         (work / "lie").touch()

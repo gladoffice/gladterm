@@ -592,7 +592,7 @@ impl Client {
         if let Some(view) = self.form()
             && view.focus.contains_focused(w, cx)
         {
-            w.focus(&self.conversation.focus().clone(), cx);
+            self.conversation.catch_keys(w, cx);
         }
     }
 

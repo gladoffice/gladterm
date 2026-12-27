@@ -459,7 +459,7 @@ impl Client {
 
     fn leave_permission(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.permission_focused(w) {
-            w.focus(&self.conversation.focus().clone(), cx);
+            self.conversation.catch_keys(w, cx);
         }
         if let Some(chat) = &mut self.chat {
             chat.keys = None;

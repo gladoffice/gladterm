@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, Div, KeyDownEvent, Modifiers, Pixels, Role,
     Stateful, Window, canvas, div, point, prelude::*, px, rgb,
 };
-use std::{ops::Range, time::Instant};
+use std::ops::Range;
 
 /// A button of a message. The number is the first byte of its link.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,10 +188,25 @@ impl ChatView {
     /// Before each frame: a button is current only while the messages have the
     /// keyboard, and their mark shows only then.
     pub(crate) fn sync_buttons(&mut self, window: &Window) {
+        self.spot.set(None);
         self.reading = self.focus.is_focused(window);
         if !self.reading {
             self.leave_button();
+            self.followed = false;
         }
+    }
+
+    /// Take the keys that were meant for something that is gone. Without a
+    /// current message, Escape does not go on to the draft.
+    pub(super) fn catch_keys(&mut self, w: &mut Window, cx: &mut App) {
+        self.cursor = None;
+        w.focus(&self.focus, cx);
+    }
+
+    fn button_on_screen(&self) -> bool {
+        let view = self.rows.viewport_bounds();
+        let spot = self.spot.get();
+        spot.is_some_and(|b| b.top() < view.bottom() && b.bottom() > view.top())
     }
 
     /// Go from a button to its message. False if no button was current.
@@ -205,6 +220,9 @@ impl ChatView {
 
     fn step_button(&mut self, back: bool) {
         let at = self.cursor.filter(|c| c.control.is_some());
+        if at.is_none() {
+            self.followed = self.rows.is_following_tail();
+        }
         let Some(at) = at.or_else(|| self.here()) else {
             return;
         };
@@ -405,6 +423,11 @@ impl Client {
                 if e.is_held {
                     return true;
                 }
+                // Somebody scrolled away from it. Show what the key would press.
+                if !reader.revealing && !reader.button_on_screen() {
+                    self.reveal_button(TRIES, w, cx);
+                    return true;
+                }
                 // The button can take the keyboard to the draft or an editor.
                 let source = reader.layout.clone();
                 self.swallow_held = true;
@@ -415,18 +438,24 @@ impl Client {
                         self.conversation.spot.set(None);
                         self.reveal_next(TRIES, w, cx);
                     }
-                    Control::Quote => self.conversation.quoted = Some(Instant::now()),
                     _ => {}
                 }
                 return true;
             }
-            "escape" if plain => {
+            // After a click in the text no message is current.
+            "escape" if plain && reader.cursor.is_some() => {
                 if !e.is_held {
                     if !reader.leave_button() {
-                        if !reader.visible() || original {
+                        if original {
+                            w.focus(&self.focus, cx);
+                        } else if reader.visible() {
+                            reader.focus_input(w, cx);
+                        } else {
                             return false;
                         }
-                        reader.focus_input(w, cx);
+                    }
+                    if std::mem::take(&mut reader.followed) {
+                        reader.follow_chat();
                     }
                     self.swallow_held = true;
                     cx.notify();
@@ -460,13 +489,15 @@ impl Client {
 
     fn reveal_button(&mut self, tries: u8, w: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        if tries > 0 && self.conversation.reveal() {
+        self.conversation.revealing = tries > 0 && self.conversation.reveal();
+        if self.conversation.revealing {
             self.reveal_next(tries - 1, w, cx);
         }
     }
 
     /// Look at the place of the button once the list is drawn.
     fn reveal_next(&mut self, tries: u8, w: &mut Window, cx: &mut Context<Self>) {
+        self.conversation.revealing = true;
         // The first callback runs before the list is drawn again.
         cx.on_next_frame(w, move |_, w, cx| {
             cx.on_next_frame(w, move |client, w, cx| {

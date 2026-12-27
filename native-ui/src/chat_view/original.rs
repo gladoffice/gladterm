@@ -142,6 +142,7 @@ impl Client {
             w.focused(cx)
         };
         self.set_original(false, w, cx);
+        self.conversation.cursor = None;
         match focus {
             Some(focus) => w.focus(&focus, cx),
             None => w.blur(cx),

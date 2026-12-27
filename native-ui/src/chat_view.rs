@@ -446,7 +446,11 @@ pub struct ChatView {
     cursor: Option<Cursor>,
     /// The messages have the keyboard.
     reading: bool,
-    /// Where the current button or message was drawn last.
+    /// Chat followed the end when a button became current.
+    followed: bool,
+    /// Chat still scrolls to the current button.
+    revealing: bool,
+    /// Where the last frame drew the current button or message, if it did.
     spot: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// When a key put a quote into the draft. Enter does not send it at once.
     pub(crate) quoted: Option<Instant>,
@@ -480,6 +484,8 @@ impl ChatView {
             focus: cx.focus_handle(),
             cursor: None,
             reading: false,
+            followed: false,
+            revealing: false,
             spot: Rc::default(),
             quoted: None,
             editor: cx.new(|cx| Draft::new(cx)),
@@ -886,12 +892,17 @@ impl ChatView {
         self.selection.as_ref().is_some_and(|s| s.anchor != s.head)
     }
 
-    fn quote(&self, window: &mut Window, cx: &mut App) -> Result<(), &'static str> {
-        self.insert_quote(&self.selection_text(None), window, cx)
+    fn quote(&mut self, window: &mut Window, cx: &mut App) -> Result<(), &'static str> {
+        let text = self.selection_text(None);
+        // It can cover only the end of a line.
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        self.insert_quote(&text, window, cx)
     }
 
     pub(crate) fn insert_quote(
-        &self,
+        &mut self,
         text: &str,
         window: &mut Window,
         cx: &mut App,
@@ -904,6 +915,7 @@ impl ChatView {
             draft.insert(&quote, cx);
             window.notify_text_input_changed(&draft.focus);
         });
+        self.quoted = window.last_input_was_keyboard().then(Instant::now);
         Ok(())
     }
 

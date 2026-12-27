@@ -108,7 +108,11 @@ def exercise():
         if os.getenv("GLADTERM_CAPTURE"):
             screen().save(ROOT / "native-ui/target/chat-links-folder.png")
         keys("Escape")  # The folder menu of the path covers the links.
-        click(320, 289)
+        # Open the file by keyboard: past the buttons of the header and the URL.
+        # The held key types nothing into the file.
+        click(700, 289)
+        keys(*["Tab"] * 7)
+        xdo("keydown", "Return", "sleep", 1.5, "keyup", "Return")
         wait(
             "editor on line two",
             lambda: screen().getpixel((929, 173)) == classic.CURRENT_LINE,
@@ -217,17 +221,17 @@ def copies(name, text, key="Return"):
     until(f"{name} copies", lambda: clipboard() == text)
 
 
-def to_messages():
-    """The messages are one stop among the buttons of the pane."""
+def to_stop(name="Chat"):
+    """Go to a button of the pane. The messages are one stop among them."""
     xdo("key", "ctrl+alt+j")
     on("GladTerm settings")
     xdo("key", "ctrl+alt+j")
     for _ in range(12):
         sleep(0.3)
-        if focused()[1] == "Chat":
+        if focused()[1] == name:
             return
         xdo("key", "Tab")
-    raise AssertionError("The messages are no stop")
+    raise AssertionError(f"{name} is no stop")
 
 
 def by_keyboard():
@@ -246,7 +250,7 @@ def by_keyboard():
         send("show links")
         until("code header", lambda: count((32, 44, 60), (400, 180, 401, 700)) > 12)
         xdo("type", "my draft")
-        to_messages()
+        to_stop()
         picture("stop")
         xdo("key", "Return")
         until("a message", lambda: focused()[1] != "Chat" or "log" in focused()[0])
@@ -257,6 +261,13 @@ def by_keyboard():
         until("fold button", lambda: focused()[0] == "button")
         agent_name = focused()[1]
         picture("fold")
+        # Escape returns to the end, which Chat followed before.
+        latest = ("button", "Latest")
+        until("scrolled up", lambda: latest in nodes(Atspi.StateType.SHOWING))
+        xdo("key", "Escape")
+        until("the end", lambda: latest not in nodes(Atspi.StateType.SHOWING))
+        xdo("key", "Tab")
+        until("fold button again", lambda: focused() == ("button", agent_name))
         xdo("key", "Return")
         until("folded", folded)
         xdo("key", "space")
@@ -280,6 +291,15 @@ def by_keyboard():
         xdo("key", "Tab")
         copies("Copy", URL, "space")
         picture("link")
+        # Out of sight, the first press only shows the button again.
+        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        xdo("key", "Next", "Next")
+        until("scrolled away", lambda: focused()[1] != "Copy")
+        xdo("key", "Return")
+        on("Copy")
+        sleep(0.5)
+        assert clipboard() == "-"
+        copies("Copy", URL)
 
         # The next button is some screens below. New output moves nothing.
         xdo("key", "Tab")
@@ -310,7 +330,7 @@ def by_keyboard():
         until("the draft is as before", lambda: clipboard() == "my draft")
         # Quote goes to the draft. A second Enter that comes at once sends nothing.
         xdo("key", "End")
-        to_messages()
+        to_stop()
         xdo("key", "Return")
         sleep(0.5)
         xdo("key", "Up", "Up", "Tab", "shift+Tab")
@@ -321,6 +341,31 @@ def by_keyboard():
         until("quote in the draft", lambda: "> show links" in clipboard())
         assert "my draft" in clipboard()
         picture("quote")
+
+        # So do Quote in the menu of a selection and the one below the draft.
+        quote = "> tps://example.test"
+        drag(52, 253, 176, 253)
+        xdo("key", "Menu", "Down", "Down", "Return", "Return")
+        sleep(0.6)
+        xdo("key", "ctrl+a", "ctrl+c")
+        until("quote of the menu", lambda: clipboard().count(quote) == 1)
+        xdo("key", "End")
+        to_stop("Quote")
+        xdo("key", "Return")
+        xdo("key", "Return")
+        sleep(0.6)
+        xdo("key", "ctrl+a", "ctrl+c")
+        until("quote of the selection", lambda: clipboard().count(quote) == 2)
+        # From the end of a line to the start of the next there is no text.
+        draft = clipboard()
+        drag(700, 289, 29, 323)
+        to_stop("Quote")
+        xdo("key", "Return")
+        sleep(0.5)
+        click(300, 723)
+        xdo("key", "ctrl+a", "ctrl+c")
+        sleep(0.5)
+        assert clipboard() == draft, clipboard()
 
         # Collapsing the composer leaves the keyboard on a message, which has no
         # Quote button now. Escape stays there, and typed text goes nowhere.

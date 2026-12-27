@@ -26,6 +26,50 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-27 · Editor in the left dock
+
+| | |
+|---|---|
+| Commits | `382b10d7`, `77e4971e` |
+| Model | Claude Opus 5.6, independent of the author, in two rounds |
+| Read in full | The placement and width rules of the docks, the saved layout, the changed tests, the guide and the command help. |
+| Not reviewed | The app was not built or run. Its tests ran separately. |
+| Findings | 2 P2 and 4 P3 from reading the code: the dock kept a wrong width after an Editor was dropped beside Files or came from an older layout, and closing one of two Editors squeezed the other. Second round: 4 P3. |
+| Outcome | The first round fixed in `77e4971e`, 2 P3 of the second in the commit that adds this entry. 2 P3 left: after a drop in half, the next Editor opens as narrow as that one, and a lone Editor from an older layout leaves its width behind. |
+
+### 2026-12-27 · Permission requests of subagents
+
+| | |
+|---|---|
+| Commits | `1f14a688`, `20733cf1`, `f83e0ffb`, `e4a9cb00`, `06ff92de` |
+| Models | Claude Opus 5.6 in three rounds and Codex in the first. Neither had written the code. |
+| Read in full | How Chat matches a request on the screen with the records of Claude Code and Antigravity, and every check before a key is sent. |
+| Not reviewed | Real screens of Claude Code between 51 and 69 columns, and its older versions. |
+| Findings | First round: 2 P2 and 3 P3 by Claude, 9 by Codex. Second round: 2 P2 and 2 P3, mostly forms that gave way to the original prompt without need. Third round: 1 P3 in a comment. |
+| Outcome | Fixed, except 3 points of Codex that captures of real runs did not support or where the original prompt is the safe answer. The author ran the first version with real programs, the later ones with recorded screens. |
+
+### 2026-12-27 · Records of Claude Code in Chat
+
+| | |
+|---|---|
+| Commits | `5ae6b0a3`, `51cb4850`, `ee2c01c0`, `92ba9b7e` |
+| Model | Claude Opus 5.6, independent of the author, in two rounds |
+| Read in full | Pasted text, queued messages, the session file, typing after a click in the messages, and their tests. |
+| Not reviewed | Input methods in a real window, SSH sessions, macOS and Windows. |
+| Findings | First round: 1 P1, a session file with unknown fields blocked sending for good, 2 P2 and 4 P3. Second round: 2 P2 and 2 P3. All from reading the code. |
+| Outcome | The P1 and P2 fixed in `92ba9b7e` and `2e4da283`. 2 P3 left: a failed read can miss a plan or a withdrawn message, and a long batch of tools can cancel a click. Neither sends anything. |
+
+### 2026-12-27 · Buttons of messages by keyboard, Quote and ignored files
+
+| | |
+|---|---|
+| Commits | `bbc44493`, `12a4ddef`, `91d8283b` and their fixes up to `c1d2cae9` |
+| Model | Claude Opus 5.6, two reviewers who had not written the code |
+| Read in full | Keyboard use of the messages in Chat, the Quote button, the switch for ignored files in Files with its Git and rule file handling. |
+| Not reviewed | The translations. |
+| Findings | Chat: 3 P2 and 4 P3, then 1 P2 and 4 P3. Files: 2 P1, tracked files hidden when Git failed and rule files read without a limit, 3 P2 and 6 P3, then 1 P1, a reopened folder that stayed empty, 3 P2 and 5 P3, then 1 P2. |
+| Outcome | All P1 and P2 fixed. In Files 2 P3 are left: one rare case shows a file too early, and names in decomposed Unicode on macOS. |
+
 ### 2026-12-26 · Commands for agent views, drafts and whole-tab splits
 
 | | |

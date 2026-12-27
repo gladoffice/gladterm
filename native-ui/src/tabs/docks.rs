@@ -326,6 +326,8 @@ impl Dock {
                 let tools = self.tools.unwrap_or(self.side.default_size(None));
                 (tools, self.size)
             };
+            // The tree draws whole pixels. The rest would move to the Editor each time.
+            let tools = tools.round();
             self.tools = Some(tools);
             self.size = tools + GAP + width;
             let id = self.items.len() as u64;
@@ -342,6 +344,9 @@ impl Dock {
         let across = split.is_some_and(|(axis, _)| axis == Axis::Across);
         if across && item.is_editor() {
             self.tools = self.tools_width();
+        } else if across {
+            // Two columns of tools need this room also without the Editor.
+            self.tools = self.tools.map(|width| width.max(560.));
         }
         self.select(anchor);
         self.insert(item, split);
@@ -1615,6 +1620,26 @@ mod tests {
             assert_eq!(dock.size, 270.);
             dock.size = 250.;
         }
+    }
+
+    #[test]
+    fn widths_stay_after_many_editors_and_more_tools() {
+        let mut docks = docks(&[FILES]);
+        docks.slots[0].size = 250.4;
+        for _ in 0..4 {
+            docks.display(EDITOR);
+            assert_eq!(
+                left(&docks),
+                (716., vec![("files", 250.), ("editor", 460.)])
+            );
+            docks.slots[0].remove(&EDITOR);
+        }
+        // Two columns of tools keep their room when the Editor closes.
+        docks.display(EDITOR);
+        let dock = &mut docks.slots[0];
+        dock.place(Item::Sessions(3), FILES, Some((Axis::Across, false)));
+        dock.remove(&EDITOR);
+        assert_eq!(dock.size, 560.);
     }
 
     #[test]

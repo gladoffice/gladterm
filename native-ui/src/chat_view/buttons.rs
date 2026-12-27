@@ -1,0 +1,546 @@
+//! Press the buttons of messages with the keyboard. The list draws only the rows
+//! on screen, so the messages keep the focus and one of their buttons is
+//! current. That button has the ring, and a screen reader follows it.
+use super::{Block, ChatView, Client, Fragment, Layout, Place, Rc, Row, Section, fragments};
+use crate::i18n::tr;
+use crate::theme::Theme;
+use crate::worker::rich::Gutter;
+use gladterm_plugin::SectionKind;
+use gpui::{
+    AnyElement, App, Bounds, ClipboardItem, Context, Div, KeyDownEvent, Modifiers, Pixels, Role,
+    Stateful, Window, canvas, div, point, prelude::*, px, rgb,
+};
+use std::{ops::Range, time::Instant};
+
+/// A button of a message. The number is the first byte of its link.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Control {
+    Fold,
+    View,
+    Copy,
+    Quote,
+    Open(usize),
+    CopyLink(usize),
+    CopyCode,
+}
+
+/// The current message, or one of its buttons. A message is at its header.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Cursor {
+    pub row: usize,
+    pub control: Option<Control>,
+}
+
+pub(super) type KeptCursor = Option<(Place, Option<Control>)>;
+
+/// Rows get their real height when they are drawn, so scrolling to one can take
+/// a few frames.
+const TRIES: u8 = 5;
+
+pub(super) fn is_work(section: &Section) -> bool {
+    section.id.starts_with(crate::worker::calls::ID)
+}
+
+pub(super) fn is_tool(section: &Section) -> bool {
+    matches!(section.kind, SectionKind::Activity { .. }) && !is_work(section)
+}
+
+/// Whether a link opens something. Others can only be copied.
+pub(super) fn opens(text: &str) -> bool {
+    crate::grid::web_url(text).is_some() || crate::worker::chat_path(text).is_some()
+}
+
+/// The links of a row as they are drawn. A table splits one at a line break.
+pub(super) fn links(block: &Block, table: bool) -> Vec<Range<usize>> {
+    let mut found = vec![];
+    for (range, part) in fragments(block, &[]) {
+        if !matches!(part, Fragment::Link(_)) {
+            continue;
+        }
+        if !table {
+            found.push(range);
+            continue;
+        }
+        let mut start = range.start;
+        for piece in block.text[range].split(['\n', '\t']) {
+            if !piece.is_empty() {
+                found.push(start..start + piece.len());
+            }
+            start += piece.len() + 1;
+        }
+    }
+    found
+}
+
+/// The next button in a circle. From the message itself, the first or last one.
+pub(super) fn next(all: &[(usize, Control)], at: Cursor, back: bool) -> Option<Cursor> {
+    let now = all
+        .iter()
+        .position(|&(row, control)| (row, Some(control)) == (at.row, at.control));
+    let index = match (now, back) {
+        (Some(i), false) => (i + 1) % all.len(),
+        (Some(i), true) => (i + all.len() - 1) % all.len(),
+        (None, false) => 0,
+        (None, true) => all.len().checked_sub(1)?,
+    };
+    let &(row, control) = all.get(index)?;
+    Some(Cursor {
+        row,
+        control: Some(control),
+    })
+}
+
+impl ChatView {
+    pub(super) fn header_controls(&self, index: usize) -> Vec<Control> {
+        let section = &self.layout.sections[index];
+        let mut controls = vec![Control::Fold];
+        if !self.layout.folded(index) {
+            if section.id.starts_with("message-") {
+                controls.push(Control::View);
+            }
+            controls.push(Control::Copy);
+            if !is_tool(section) && !is_work(section) && self.visible() {
+                controls.push(Control::Quote);
+            }
+        }
+        controls
+    }
+
+    fn links(&self, row: usize) -> Vec<Range<usize>> {
+        let Row::Text { block, section } = self.layout.row(row) else {
+            return vec![];
+        };
+        let gutter = self.layout.line(block, section).and_then(|l| l.gutter);
+        let block = self.layout.visible(&self.blocks, row).unwrap();
+        links(block, matches!(gutter, Some(Gutter::Table(..))))
+    }
+
+    /// The buttons of a row in the order in which they are drawn.
+    fn controls(&self, row: usize) -> Vec<Control> {
+        let (index, section) = match self.layout.row(row) {
+            Row::Header(i) => return self.header_controls(i),
+            Row::Text { block, section } => (block, section),
+        };
+        let block = self.layout.visible(&self.blocks, row).unwrap();
+        let mut controls = vec![];
+        for range in self.links(row) {
+            if opens(&block.text[range.clone()]) {
+                controls.push(Control::Open(range.start));
+            }
+            controls.push(Control::CopyLink(range.start));
+        }
+        let gutter = self.layout.line(index, section).and_then(|l| l.gutter);
+        if block.style == "label" && gutter.is_none() && self.layout.code_below(index) > 0 {
+            controls.push(Control::CopyCode);
+        }
+        controls
+    }
+
+    /// The first and the last row on screen.
+    fn on_screen(&self) -> Option<(usize, usize)> {
+        let last = self.layout.len(self.blocks.len()).checked_sub(1)?;
+        let top = self.rows.logical_scroll_top().item_ix.min(last);
+        let bottom = self.rows.viewport_bounds().bottom();
+        let shown = |row: &usize| {
+            let bounds = self.rows.bounds_for_item(*row);
+            bounds.is_some_and(|b| b.top() < bottom)
+        };
+        Some((top, (top..=last).take_while(shown).last().unwrap_or(top)))
+    }
+
+    /// The message that the keys start from: the current one or the one with the
+    /// selection while it is on screen, else one that is.
+    fn here(&self) -> Option<Cursor> {
+        let (top, last) = self.on_screen()?;
+        let section = |row| self.layout.section(row);
+        let shown = section(top)?..=section(last)?;
+        let current = self.cursor.and_then(|c| section(c.row));
+        let selected = self.selection.as_ref().map(|s| s.head.0);
+        let index = current
+            .filter(|i| shown.contains(i))
+            .or_else(|| section(selected.filter(|row| (top..=last).contains(row))?))
+            .unwrap_or_else(|| {
+                let whole = (top..=last).find_map(|row| match self.layout.row(row) {
+                    Row::Header(i) => Some(i),
+                    Row::Text { .. } => None,
+                });
+                match whole {
+                    _ if self.at_end() => *shown.end(),
+                    Some(i) => i,
+                    None => *shown.start(),
+                }
+            });
+        Some(self.message(index))
+    }
+
+    fn message(&self, index: usize) -> Cursor {
+        Cursor {
+            row: self.layout.span(index).start,
+            control: None,
+        }
+    }
+
+    /// Mark the message that the keys start from.
+    pub(crate) fn mark(&mut self) {
+        self.cursor = self.here();
+    }
+
+    /// Before each frame: a button is current only while the messages have the
+    /// keyboard, and their mark shows only then.
+    pub(crate) fn sync_buttons(&mut self, window: &Window) {
+        self.reading = self.focus.is_focused(window);
+        if !self.reading {
+            self.leave_button();
+        }
+    }
+
+    /// Go from a button to its message. False if no button was current.
+    fn leave_button(&mut self) -> bool {
+        let at = self.cursor.filter(|c| c.control.is_some());
+        if let Some(index) = at.and_then(|c| self.layout.section(c.row)) {
+            self.cursor = Some(self.message(index));
+        }
+        at.is_some()
+    }
+
+    fn step_button(&mut self, back: bool) {
+        let at = self.cursor.filter(|c| c.control.is_some());
+        let Some(at) = at.or_else(|| self.here()) else {
+            return;
+        };
+        if let Some(index) = self.layout.section(at.row) {
+            let rows = self.layout.span(index);
+            let all: Vec<_> = rows
+                .flat_map(|row| self.controls(row).into_iter().map(move |c| (row, c)))
+                .collect();
+            self.cursor = next(&all, at, back);
+        }
+    }
+
+    fn step_message(&mut self, back: bool) {
+        let Some(at) = self.here().and_then(|c| self.layout.section(c.row)) else {
+            return;
+        };
+        // The first key only shows where the keyboard is.
+        let index = match (self.cursor, back) {
+            (None, _) => at,
+            (_, true) => at.saturating_sub(1),
+            (_, false) => (at + 1).min(self.layout.sections.len() - 1),
+        };
+        self.cursor = Some(self.message(index));
+    }
+
+    /// Remember the current button before the rows change.
+    pub(super) fn kept_cursor(&self) -> KeptCursor {
+        let cursor = self.cursor?;
+        let place = self.layout.place(&self.blocks, cursor.row)?;
+        Some((place, cursor.control))
+    }
+
+    /// Return to the button, or to its message if the button is gone.
+    pub(super) fn restore_cursor(&mut self, kept: KeptCursor) {
+        self.cursor = kept.and_then(|(place, control)| {
+            let row = self.layout.follow(&self.blocks, &place);
+            let row = row.filter(|&row| control.is_none_or(|c| self.controls(row).contains(&c)));
+            if let Some(row) = row {
+                return Some(Cursor { row, control });
+            }
+            // Only the oldest messages go away.
+            let index = self.layout.index(&place).unwrap_or(0);
+            (index < self.layout.sections.len()).then(|| self.message(index))
+        });
+    }
+
+    /// Draw a button of a message. The current one has the ring.
+    pub(super) fn control(
+        &self,
+        button: Stateful<Div>,
+        row: usize,
+        control: Control,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let current = Cursor {
+            row,
+            control: Some(control),
+        };
+        if self.cursor != Some(current) {
+            return button;
+        }
+        crate::button::ring(button, cx)
+            .aria_active_descendant()
+            .child(self.probe())
+    }
+
+    /// Whether the keyboard is on the message with this header.
+    pub(super) fn on_message(&self, row: usize) -> bool {
+        self.reading && self.cursor == Some(Cursor { row, control: None })
+    }
+
+    /// Record where the current button, or the header of the message, is drawn.
+    fn probe(&self) -> impl IntoElement + use<> {
+        let spot = self.spot.clone();
+        canvas(move |bounds, _, _| spot.set(Some(bounds)), |_, _, _, _| ())
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+    }
+
+    /// Mark the rows of the current message while the messages have the keyboard.
+    pub(super) fn marked(&self, row: usize, line: AnyElement, cx: &App) -> AnyElement {
+        let cursor = self.cursor.filter(|_| self.reading);
+        let current = cursor.and_then(|c| self.layout.section(c.row));
+        if current.is_none() || current != self.layout.section(row) {
+            return line;
+        }
+        div()
+            .relative()
+            .w_full()
+            .child(line)
+            .when(self.on_message(row), |s| s.child(self.probe()))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .w(px(3.))
+                    .bg(rgb(Theme::get(cx).ui().accent)),
+            )
+            .into_any()
+    }
+
+    /// Scroll toward the current button or message. Returns whether to look
+    /// again once the list is drawn.
+    fn reveal(&self) -> bool {
+        let Some(cursor) = self.cursor else {
+            return false;
+        };
+        let view = self.rows.viewport_bounds();
+        match self.spot.get() {
+            Some(at) if at.top() < view.top() || at.size.height > view.size.height => {
+                let distance = at.top() - view.top();
+                self.rows.scroll_by(distance);
+                distance != px(0.)
+            }
+            Some(at) if at.bottom() > view.bottom() => {
+                self.rows.scroll_by(at.bottom() - view.bottom());
+                true
+            }
+            Some(_) => false,
+            None => {
+                let row = self.rows.bounds_for_item(cursor.row);
+                let drawn = |b: Bounds<Pixels>| b.top() < view.bottom() && b.bottom() > view.top();
+                if !row.is_some_and(drawn) {
+                    self.rows.pause_following_tail();
+                    self.rows.scroll_to_reveal_item(cursor.row);
+                }
+                true
+            }
+        }
+    }
+}
+
+impl Layout {
+    /// The message that a row belongs to.
+    pub(super) fn section(&self, row: usize) -> Option<usize> {
+        if row >= self.len(0) {
+            return None;
+        }
+        match self.row(row) {
+            Row::Header(index) => Some(index),
+            Row::Text { section, .. } => section,
+        }
+    }
+}
+
+impl Client {
+    /// Give the keyboard to the messages.
+    pub(super) fn enter_messages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.conversation.mark();
+        w.focus(&self.conversation.focus().clone(), cx);
+        cx.notify();
+    }
+
+    /// Let the bars of a pane reach its messages as one stop.
+    pub(super) fn reach_messages(
+        &self,
+        messages: Stateful<Div>,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        if !crate::button::reaching() {
+            return messages;
+        }
+        crate::button::reach(messages.role(Role::Group).aria_label(tr("Chat"))).on_click(
+            cx.listener(|client, e: &gpui::ClickEvent, w, cx| {
+                if matches!(e, gpui::ClickEvent::Keyboard(_)) {
+                    client.enter_messages(w, cx);
+                }
+            }),
+        )
+    }
+
+    /// What a key does while the messages have the keyboard. None of them can
+    /// send or approve anything. Returns whether the key was used.
+    pub(crate) fn message_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let original = self.original_active();
+        let reader = &mut self.conversation;
+        if !reader.focus.is_focused(w) || reader.blocks.is_empty() {
+            return false;
+        }
+        let plain = e.keystroke.modifiers == Modifiers::default();
+        let shift = e.keystroke.modifiers == Modifiers::shift();
+        let control = reader.cursor.and_then(|c| Some((c.row, c.control?)));
+        match e.keystroke.key.as_str() {
+            "tab" if plain || shift => reader.step_button(shift),
+            "left" | "right" if plain => reader.step_button(e.keystroke.key == "left"),
+            "up" | "down" if plain => reader.step_message(e.keystroke.key == "up"),
+            "enter" | "space" if plain && control.is_some() => {
+                let (row, control) = control.unwrap();
+                if e.is_held {
+                    return true;
+                }
+                // The button can take the keyboard to the draft or an editor.
+                let source = reader.layout.clone();
+                self.swallow_held = true;
+                self.press_control(&source, row, control, w, cx);
+                match control {
+                    // The rows below the header are new.
+                    Control::Fold | Control::View => {
+                        self.conversation.spot.set(None);
+                        self.reveal_next(TRIES, w, cx);
+                    }
+                    Control::Quote => self.conversation.quoted = Some(Instant::now()),
+                    _ => {}
+                }
+                return true;
+            }
+            "escape" if plain => {
+                if !e.is_held {
+                    if !reader.leave_button() {
+                        if !reader.visible() || original {
+                            return false;
+                        }
+                        reader.focus_input(w, cx);
+                    }
+                    self.swallow_held = true;
+                    cx.notify();
+                }
+                return true;
+            }
+            "menu" if plain => {
+                self.keyboard_menu(w, cx);
+                return true;
+            }
+            "f10" if shift => {
+                self.keyboard_menu(w, cx);
+                return true;
+            }
+            _ => return false,
+        }
+        self.conversation.spot.set(None);
+        self.reveal_button(TRIES, w, cx);
+        true
+    }
+
+    fn keyboard_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let reader = &self.conversation;
+        let view = reader.rows.viewport_bounds();
+        let at = reader.spot.get().map_or(view.origin, |b| {
+            let y = b.bottom().max(view.top()).min(view.bottom());
+            point(b.left(), y)
+        });
+        self.selection_menu(at, w, cx);
+    }
+
+    fn reveal_button(&mut self, tries: u8, w: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        if tries > 0 && self.conversation.reveal() {
+            self.reveal_next(tries - 1, w, cx);
+        }
+    }
+
+    /// Look at the place of the button once the list is drawn.
+    fn reveal_next(&mut self, tries: u8, w: &mut Window, cx: &mut Context<Self>) {
+        // The first callback runs before the list is drawn again.
+        cx.on_next_frame(w, move |_, w, cx| {
+            cx.on_next_frame(w, move |client, w, cx| {
+                client.reveal_button(tries, w, cx);
+            });
+        });
+    }
+
+    /// Press a button of a message, with the mouse or the keyboard.
+    pub(super) fn press_control(
+        &mut self,
+        source: &Rc<Layout>,
+        row: usize,
+        control: Control,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let reader = &mut self.conversation;
+        // A live update can replace the rows between painting and pressing.
+        if !Rc::ptr_eq(source, &reader.layout) || !reader.controls(row).contains(&control) {
+            return;
+        }
+        let link = |start: usize| {
+            let mut links = reader.links(row).into_iter();
+            let range = links.find(|range| range.start == start).unwrap();
+            source.visible(&reader.blocks, row).unwrap().text[range].to_owned()
+        };
+        let join = |blocks: &[Block]| {
+            let texts: Vec<_> = blocks.iter().map(|b| b.text.as_str()).collect();
+            texts.join("\n")
+        };
+        match (control, source.row(row)) {
+            (Control::Fold, Row::Header(i)) => {
+                reader.change_view(cx, |layout, len| layout.toggle(i, len));
+            }
+            (Control::View, Row::Header(i)) => {
+                reader.change_view(cx, |layout, len| layout.switch_view(i, len));
+            }
+            (Control::Copy | Control::Quote, Row::Header(i)) => {
+                let s = &source.sections[i];
+                let text = join(&reader.blocks[s.start..s.start + s.count]);
+                if control == Control::Copy {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    self.status("Message copied.", cx);
+                } else if let Err(e) = reader.insert_quote(&text, w, cx) {
+                    self.status(e, cx);
+                }
+            }
+            (Control::CopyCode, Row::Text { block, .. }) => {
+                let code = block + 1..block + 1 + source.code_below(block);
+                let text = join(&reader.blocks[code]);
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                self.status("Code copied.", cx);
+            }
+            (Control::CopyLink(start), _) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(link(start)));
+                self.status("Copied visible text to clipboard.", cx);
+            }
+            (Control::Open(start), _) => {
+                let text = link(start);
+                if let Some(url) = crate::grid::web_url(&text) {
+                    cx.open_url(url.as_str());
+                } else if let Some((path, line, column)) = crate::worker::chat_path(&text) {
+                    if self.in_chat() && self.local_terminal(cx) && !self.view.watching() {
+                        self.open_chat_path(path.into(), line, column, cx);
+                    } else {
+                        self.status(
+                            "Cannot read the working folder. Choose a running local terminal.",
+                            cx,
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}

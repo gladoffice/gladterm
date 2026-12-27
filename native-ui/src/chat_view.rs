@@ -1,6 +1,7 @@
 //! A read-only projection of a validated plugin document. Text positions refer
 //! to this document only. Neither wrapping nor inline controls create PTY cells.
 mod adapter;
+mod buttons;
 mod chat;
 #[path = "editor.rs"]
 mod editor;
@@ -13,6 +14,7 @@ pub(crate) use original::OriginalPrompt;
 mod paint;
 mod sections;
 use crate::speech::Spoken;
+use buttons::{Control, Cursor, opens};
 use gladterm_plugin::{Composer, Section, SectionKind};
 use layout::{Layout, Place, Row};
 
@@ -26,11 +28,11 @@ use crate::{
 };
 pub(crate) use editor::{Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit};
 use gpui::{
-    App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
+    App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
     KeyDownEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
 };
-use std::{borrow::Cow, ops::Range, rc::Rc};
+use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc, time::Instant};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 // Persian words and combined emoji need these between two characters.
@@ -441,6 +443,13 @@ pub struct ChatView {
     selection: Option<Selection>,
     kept: Option<Kept>,
     focus: FocusHandle,
+    cursor: Option<Cursor>,
+    /// The messages have the keyboard.
+    reading: bool,
+    /// Where the current button or message was drawn last.
+    spot: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// When a key put a quote into the draft. Enter does not send it at once.
+    pub(crate) quoted: Option<Instant>,
     pub(crate) editor: Entity<Draft>,
     /// Prompts Claude has not read yet.
     queue: Vec<String>,
@@ -469,6 +478,10 @@ impl ChatView {
             selection: None,
             kept: None,
             focus: cx.focus_handle(),
+            cursor: None,
+            reading: false,
+            spot: Rc::default(),
+            quoted: None,
             editor: cx.new(|cx| Draft::new(cx)),
             queue: vec![],
             queue_listed: false,
@@ -492,6 +505,11 @@ impl ChatView {
         let mut layout = self.layout.project(&self.blocks, &blocks, sections, lines);
         layout.hidden = hidden;
         let count = layout.len(blocks.len());
+        let cursor = self.kept_cursor();
+        if self.cursor.is_some_and(|c| c.control.is_some()) {
+            // New output does not push the current button off the screen.
+            self.rows.pause_following_tail();
+        }
         let top = self.top_in(&layout, &blocks);
         if count != self.layout.len(self.blocks.len()) {
             self.reflow(count);
@@ -512,6 +530,7 @@ impl ChatView {
             .and_then(|s| s.after((&self.blocks, &self.layout), (&blocks, &layout)));
         self.layout = Rc::new(layout);
         self.blocks = blocks;
+        self.restore_cursor(cursor);
     }
 
     /// The first row on screen, unless the view follows the end.
@@ -769,6 +788,7 @@ impl ChatView {
         self.pages = 1;
         self.wanted = None;
         self.selection = None;
+        self.cursor = None;
         self.mode = EditorMode::Hidden;
         self.editor.update(cx, |draft, cx| {
             draft.set_commands(&[]);
@@ -930,6 +950,7 @@ impl ChatView {
                             _ => pos,
                         };
                         reader.selection = Some(Selection { anchor, head: pos });
+                        reader.cursor = None;
                         cx.notify();
                     }
                 }),
@@ -961,53 +982,37 @@ impl ChatView {
     ) -> Div {
         use gpui::ClickEvent;
         let visible = &self.layout.visible(&self.blocks, row).unwrap().text[range.clone()];
-        let url = crate::grid::web_url(visible);
-        let path = crate::worker::chat_path(visible);
-        let line = if url.is_some() || path.is_some() {
+        let line = if opens(visible) {
             let source = self.layout.clone();
-            let path = path.map(|(p, line, column)| (std::path::PathBuf::from(p), line, column));
-            line.child(text
+            let open = Control::Open(range.start);
+            let text = text
                 .id(("open-link", range.start))
                 .role(gpui::Role::Link)
                 .aria_label(visible.to_owned())
                 .cursor_pointer()
                 .text_color(rgb(if light { 0x07598c } else { 0x82baff }))
                 .underline()
-                .on_click(cx.listener(move |client, event: &ClickEvent, _, cx| {
+                .on_click(cx.listener(move |client, event: &ClickEvent, w, cx| {
                     let dragged = matches!(event, ClickEvent::Mouse(e) if
                         (e.down.position.x - e.up.position.x).abs() > px(3.) ||
                         (e.down.position.y - e.up.position.y).abs() > px(3.));
                     // Shift+click extends the selection.
-                    if dragged || event.modifiers().shift || event.click_count() != 1 || !Rc::ptr_eq(&source, &client.conversation.layout) {
-                        return;
+                    if !dragged && !event.modifiers().shift && event.click_count() == 1 {
+                        client.press_control(&source, row, open, w, cx);
                     }
-                    if let Some(url) = &url {
-                        cx.open_url(url.as_str());
-                    } else if let Some((path, line, column)) = &path {
-                        if client.in_chat() && client.local_terminal(cx) && !client.view.watching() {
-                            client.open_chat_path(path.clone(), *line, *column, cx);
-                        } else {
-                            client.status("Cannot read the working folder. Choose a running local terminal.", cx);
-                        }
-                    }
-                })))
+                }));
+            line.child(self.control(text, row, open, cx))
         } else {
             line.child(text)
         };
         let source = self.layout.clone();
-        line.child(
-            chat::copy_icon("Copy", range.start, light)
-                .mx(px(2.))
-                .on_click(cx.listener(move |client, _, _, cx| {
-                    if Rc::ptr_eq(&source, &client.conversation.layout) {
-                        let block = source.visible(&client.conversation.blocks, row).unwrap();
-                        cx.write_to_clipboard(ClipboardItem::new_string(
-                            block.text[range.clone()].to_owned(),
-                        ));
-                        client.status("Copied visible text to clipboard.", cx);
-                    }
-                })),
-        )
+        let copy = Control::CopyLink(range.start);
+        let button = chat::copy_icon("Copy", range.start, light)
+            .mx(px(2.))
+            .on_click(cx.listener(move |client, _, w, cx| {
+                client.press_control(&source, row, copy, w, cx);
+            }));
+        line.child(self.control(button, row, copy, cx))
     }
 
     /// Who wrote a message, or what a run of tools or a notice is about.
@@ -1099,7 +1104,7 @@ impl ChatView {
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
-            Row::Header(i) => return self.message_header(i, chat.unwrap(), cx),
+            Row::Header(i) => return self.message_header(row, i, chat.unwrap(), cx),
             Row::Text { block, section } => (block, section),
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
@@ -1194,7 +1199,7 @@ impl ChatView {
             line = div()
                 .w_full()
                 .pt_2()
-                .child(self.code_header(index, line, cx));
+                .child(self.code_header(row, index, line, cx));
         }
         let line = self.selectable(row, line, spans, cx);
         line.id(("row", row))
@@ -1257,6 +1262,7 @@ impl ChatView {
                                 cx,
                             )
                         });
+                        let line = client.conversation.marked(row, line, cx);
                         if row > 0
                             || chat.is_none_or(|chat| !chat.state.cut || chat.state.more && !still)
                         {
@@ -1506,6 +1512,12 @@ mod tests {
         };
         let next = selection.after((&old.0, &old.1), (&new.0, &new.1)).unwrap();
         assert_eq!((next.anchor, next.head), ((5, 1), (2, 0)));
+        // The keyboard stays on a row that grows, but a selection ends.
+        let old = document(&[("message-2", &["c", "d"])]);
+        let new = document(&[("message-1", &["d"]), ("message-2", &["c", "de"])]);
+        let place = old.1.place(&old.0, 2).unwrap();
+        assert_eq!(new.1.find(&new.0, &place), None);
+        assert_eq!(new.1.follow(&new.0, &place), Some(4));
         // A reply that grows and loses its first lines at the same time.
         let old = document(&[("message-2", &["c", "d", "e"])]);
         let new = document(&[("message-2", &["d", "e", "f"])]);
@@ -1557,6 +1569,39 @@ mod tests {
             selected.text(&blocks, &Layout::default(), None),
             "名称 | 状态\n--- | ---\nPTY | 已连接\n\n备注"
         );
+    }
+
+    #[test]
+    fn keys_go_round_the_buttons_of_a_message() {
+        let link = |text: &str| Block {
+            text: text.into(),
+            style: "table".into(),
+            links: vec![gladterm_plugin::Link::Copy(1, 6)],
+        };
+        assert_eq!(buttons::links(&link("aé/b\nc d"), false), vec![1..7]);
+        assert_eq!(buttons::links(&link("aé/b\nc d"), true), [1..5, 6..7]);
+
+        let all = [
+            (4, Control::Fold),
+            (4, Control::Copy),
+            (6, Control::Open(2)),
+            (6, Control::CopyLink(2)),
+        ];
+        let at = |row, control| Cursor { row, control };
+        let step = |from, back| buttons::next(&all, from, back).map(|c| (c.row, c.control));
+        let last = (6, Some(Control::CopyLink(2)));
+        assert_eq!(step(at(4, None), false), Some((4, Some(Control::Fold))));
+        assert_eq!(step(at(4, None), true), Some(last));
+        assert_eq!(
+            step(at(4, Some(Control::Copy)), false),
+            Some((6, Some(Control::Open(2))))
+        );
+        assert_eq!(step(at(4, Some(Control::Fold)), true), Some(last));
+        assert_eq!(
+            step(at(last.0, last.1), false),
+            Some((4, Some(Control::Fold)))
+        );
+        assert_eq!(buttons::next(&[], at(4, None), true), None);
     }
 
     #[test]

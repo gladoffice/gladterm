@@ -287,6 +287,9 @@ impl Client {
             }
             self.feed.as_mut().unwrap().draft = !open;
             self.configure_draft(!open, window, cx);
+            if window.last_input_was_keyboard() && self.conversation.focus().is_focused(window) {
+                self.conversation.mark();
+            }
             self.event_hint(cx);
         }
     }

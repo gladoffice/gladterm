@@ -276,7 +276,7 @@ impl Client {
         &mut self,
         selection: String,
         items: Vec<Entry<Command>>,
-        event: &MouseDownEvent,
+        at: Point<Pixels>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -287,7 +287,7 @@ impl Client {
         }
         self.menu = Some(Box::new(Menu {
             selection,
-            actions: Actions::new(event.position, items),
+            actions: Actions::new(at, items),
         }));
         cx.notify();
     }
@@ -308,12 +308,22 @@ impl Client {
         {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
-        self.open_menu(selected.unwrap_or_default(), items, e, w, cx);
+        self.open_menu(selected.unwrap_or_default(), items, e.position, w, cx);
     }
 
     pub(crate) fn document_menu(
         &mut self,
         e: &MouseDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection_menu(e.position, w, cx);
+    }
+
+    /// The menu of the text that is selected in Chat.
+    pub(crate) fn selection_menu(
+        &mut self,
+        at: Point<Pixels>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -323,7 +333,7 @@ impl Client {
             if self.conversation.editable_text(cx).is_ok() {
                 items.push(("Quote", "", Some(Command::Quote)));
             }
-            self.open_menu(text, items, e, w, cx);
+            self.open_menu(text, items, at, w, cx);
         }
     }
 

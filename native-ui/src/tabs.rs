@@ -1415,7 +1415,7 @@ impl Client {
                 Mode::Terminal
             },
             handoff: None,
-            answered_review: false,
+            swallow_held: false,
             ime_check: None,
             unconfirmed: false,
             grid: Grid::new(settings.metrics),

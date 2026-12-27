@@ -70,6 +70,16 @@ If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-t
 
 Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. To select text, drag across it, or click at the start and **Shift+click** at the end. **Quote** then appears below the input box and puts the selected text there. The selection stays while a reply grows below it. Copying it uses the visible text in the current view. When the selection covers several messages, each one starts with **You:** or the agent's name. Text from a single message is copied as is. **Copy code** copies only the contents of a fenced block.
 
+The buttons in messages also work without the mouse. Press **Ctrl+Alt+J** twice, move to the messages with **Tab** and press **Enter**. **Ctrl+Shift+E** gets there as well when it collapses the input box. A line on the left marks the current message, and a ring marks the current button.
+
+- **↑** and **↓** go to the previous or next message.
+- **Tab**, **Shift+Tab**, **←** and **→** move between the buttons and links of the message, from its heading to its end and around. Chat scrolls to each one. New output moves neither the keyboard nor the text while a button is current.
+- **Enter** or **Space** presses the button. **Quote** takes you to the input box, where you still send the message yourself.
+- **Menu** or **Shift+F10** opens the menu of the selected text.
+- **Esc** returns from a button to its message, and from there to the input box if it is open.
+
+These keys never send a message and never answer a permission request or a question.
+
 Claude Code also records background task results and the summary of a compacted conversation as if you had sent them. Chat folds each of these to one line, such as *Agent "Review" finished*. Click the line to read the start of it. A Claude Code session that GladTerm started shows only that line, and *Context compacted* instead of the summary. If you paste a whole task notification as your own message there, it is folded too. Folded lines are not copied.
 
 Codex can take a message while it works, and it can work without one, for example after `/compact` or `/review`. Chat shows **You** only for messages that somebody typed.

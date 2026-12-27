@@ -171,7 +171,7 @@ impl Layout {
     }
 
     /// The rows of a section with its header.
-    fn span(&self, section: usize) -> std::ops::Range<usize> {
+    pub fn span(&self, section: usize) -> std::ops::Range<usize> {
         let header = |row: &Row| matches!(row, Row::Header(i) if *i == section);
         let start = self.rows.iter().position(header).unwrap();
         let body = self.rows[start + 1..].iter();
@@ -216,7 +216,7 @@ impl Layout {
     }
 
     pub fn find(&self, blocks: &[Block], place: &Place) -> Option<usize> {
-        let section = self.sections.iter().position(|s| s.id == place.section)?;
+        let section = self.index(place)?;
         let span = self.span(section);
         if place.from_start == 0 {
             return Some(span.start);
@@ -232,6 +232,21 @@ impl Layout {
             .or_else(|| below.filter(|row| span.end < self.rows.len() && same(row)))
             .or_else(|| (span.start + 1..last).rev().find(same))
             .or(self.folded(section).then_some(span.start))
+    }
+
+    /// As `find`, but a row of the last message can have grown.
+    pub fn follow(&self, blocks: &[Block], place: &Place) -> Option<usize> {
+        let span = self.span(self.index(place)?);
+        let hidden = self.hidden_in(self.index(place)?);
+        let row = (span.start + place.from_start).checked_sub(hidden);
+        row.filter(|&row| place.from_start > 0 && row > span.start && row < span.end)
+            .filter(|&row| self.source(blocks, row).starts_with(&place.text))
+            .or_else(|| self.find(blocks, place))
+    }
+
+    /// The message of a place.
+    pub fn index(&self, place: &Place) -> Option<usize> {
+        self.sections.iter().position(|s| s.id == place.section)
     }
 
     pub fn folded(&self, index: usize) -> bool {

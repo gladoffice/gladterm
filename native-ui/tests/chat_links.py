@@ -1,18 +1,27 @@
 """Open and copy real Chat links, including file positions, on a private display."""
 
 import os
+import subprocess as sp
 from pathlib import Path
+from time import sleep
 
 import classic
+from accessibility import accessibility_bus, descendants
 from crash import window
 from editor import clipboard, keys
 from file_browser import copy_path
 from flow import CLI, ROOT, click, count, drag, screen, wait
+from flow import x as xdo
 from hosts import local_service
 from workspace import send
 
 from tests.opencode_acp import ready
 from tests.test_acp import RPC
+
+import gi  # isort: skip
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, GLib
 
 URL = "https://example.test/help?q=1#ref"
 REFERENCE = "src/main.rs:2:5"
@@ -44,13 +53,8 @@ def exercise():
     source.parent.mkdir(parents=True)
     source.write_text("fn main() {\n    let x = 1;\n}\n")
     (project / "backup.zip").write_bytes(b"not listed")
-    # Record the system browser handoff without starting a browser.
-    opener = home / "xdg-open"
-    opener.write_text('#!/bin/sh\necho "$1" > "$HOME/browser"\n')
-    opener.chmod(0o700)
-    os.environ["PATH"] = f"{home}:{os.environ['PATH']}"
     cli = [CLI[0], "run", "python3", "--acp", "--cd", project, "--", "-c", agent(REPLY)]
-    with local_service(), window(cli=cli):
+    with window(cli=cli):
         wait("Chat open", ready)
         send("show links")
         wait("code header", lambda: count((32, 44, 60), (400, 180, 401, 610)) > 12)
@@ -74,6 +78,11 @@ def exercise():
         drag(52, 253, 176, 253)
         keys("ctrl+c")
         wait("copied part of the URL", lambda: "example" in clipboard())
+        # The menu of the selection opens and works by keyboard.
+        selected = clipboard()
+        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        keys("Menu", "Down", "Return")
+        wait("copied from the menu", lambda: clipboard() == selected)
         assert not opened.exists()
         # Selected text brings the Quote button to the input box.
         selected = clipboard()
@@ -128,7 +137,220 @@ def exercise():
         wait("archive selected in Files", archive_selected)
 
 
+# The turn goes on until the file exists. The agent then notes all it receives.
+LONG = "\n\n".join([URL, *(f"Line {n}" for n in range(60)), f"```rust\n{CODE}\n```"])
+MORE = "\n\n".join(["", *(f"More {n}" for n in range(30)), REFERENCE])
+STREAM = (
+    RPC
+    + f"""
+import pathlib, sys, time
+send(id=read()["id"], result={{"sessionId": "active"}})
+turn = read()
+def say(text):
+    send(method="session/update", params={{"sessionId": "active", "update": {{
+        "sessionUpdate": "agent_message_chunk",
+        "content": {{"type": "text", "text": text}}
+    }}}})
+say({LONG!r})
+home = pathlib.Path.home()
+while not (home / "more").exists():
+    time.sleep(0.1)
+say({MORE!r})
+send(id=turn["id"], result={{"stopReason":"end_turn"}})
+(home / "received").touch()
+while True:
+    message = read()
+    with (home / "received").open("a") as file:
+        file.write(repr(message))
+"""
+)
+
+
+def nodes(wanted):
+    """The role and name of everything with this state, as a screen reader hears it."""
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        return [
+            (node.get_role_name(), node.get_name())
+            for node in descendants(Atspi.get_desktop(0))
+            if node.get_state_set().contains(wanted)
+        ]
+    except GLib.Error as error:
+        if error.domain != "atspi_error":
+            raise
+        return []
+
+
+def focused():
+    """The role and name of what has the keyboard."""
+    return next(iter(nodes(Atspi.StateType.FOCUSED)), (None, None))
+
+
+def folded():
+    """Whether the current message shows only its header."""
+    return ("button", "Source") not in nodes(Atspi.StateType.SHOWING)
+
+
+def until(what, check):
+    """As wait, but a failure shows the window and where the keyboard is."""
+    try:
+        wait(what, check)
+    except TimeoutError:
+        screen().save(ROOT / "native-ui/target/failed-chat-keys.png")
+        raise AssertionError(f"{what}: the keyboard is on {focused()}") from None
+
+
+def on(name, role=None):
+    def there():
+        now = focused()
+        return now[1] == name and role in (None, now[0])
+
+    until(name, there)
+
+
+def copies(name, text, key="Return"):
+    """Press the current button and compare the clipboard."""
+    on(name)
+    sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+    xdo("key", key)
+    until(f"{name} copies", lambda: clipboard() == text)
+
+
+def to_messages():
+    """The messages are one stop among the buttons of the pane."""
+    xdo("key", "ctrl+alt+j")
+    on("GladTerm settings")
+    xdo("key", "ctrl+alt+j")
+    for _ in range(12):
+        sleep(0.3)
+        if focused()[1] == "Chat":
+            return
+        xdo("key", "Tab")
+    raise AssertionError("The messages are no stop")
+
+
+def by_keyboard():
+    """Press every kind of button without the mouse. Nothing goes to the agent."""
+    home = Path.home()
+    capture = os.getenv("GLADTERM_CAPTURE")
+
+    def picture(name):
+        if capture:
+            sleep(0.3)
+            screen().save(ROOT / f"native-ui/target/native-chat-keys-{name}.png")
+
+    cli = [CLI[0], "run", "python3", "--acp", "--", "-c", STREAM]
+    with window(cli=cli):
+        wait("Chat open", ready, timeout=55)
+        send("show links")
+        until("code header", lambda: count((32, 44, 60), (400, 180, 401, 700)) > 12)
+        xdo("type", "my draft")
+        to_messages()
+        picture("stop")
+        xdo("key", "Return")
+        until("a message", lambda: focused()[1] != "Chat" or "log" in focused()[0])
+        picture("message")
+
+        # Tab leads from the end of the long reply to its header.
+        xdo("key", "Tab")
+        until("fold button", lambda: focused()[0] == "button")
+        agent_name = focused()[1]
+        picture("fold")
+        xdo("key", "Return")
+        until("folded", folded)
+        xdo("key", "space")
+        until("unfolded", lambda: not folded())
+        on(agent_name, "button")
+        xdo("key", "Right")
+        on("Source")
+        xdo("key", "Return")
+        on("Preview")
+        xdo("key", "Return")
+        on("Source")
+        xdo("key", "Tab")
+        copies("Copy", LONG)
+        xdo("key", "Tab")
+        on("Quote")
+        xdo("key", "Tab")
+        on(URL, "link")
+        xdo("key", "Return")
+        until("the browser got the URL", (home / "browser").is_file)
+        assert (home / "browser").read_text().strip() == URL
+        xdo("key", "Tab")
+        copies("Copy", URL, "space")
+        picture("link")
+
+        # The next button is some screens below. New output moves nothing.
+        xdo("key", "Tab")
+        copies("Copy code", CODE)
+        sleep(0.5)
+        picture("code")
+        still = screen().crop((30, 110, 880, 640)).tobytes()
+        (home / "more").touch()
+        until("the turn ended", (home / "received").is_file)
+        sleep(1)
+        on("Copy code")
+        assert screen().crop((30, 110, 880, 640)).tobytes() == still
+        # Its buttons are after this one. Then the first one follows.
+        xdo("key", "Tab")
+        on(REFERENCE, "link")
+        xdo("key", "Tab")
+        copies("Copy", REFERENCE)
+        xdo("key", "Tab")
+        on(agent_name, "button")
+        xdo("key", "shift+Tab")
+        copies("Copy", REFERENCE)
+
+        # The other message. Its buttons need no mouse either.
+        xdo("key", "Up", "Tab", "Tab")
+        copies("Copy", "show links")
+        picture("prompt")
+        xdo("key", "Escape", "Escape", "ctrl+a", "ctrl+c")
+        until("the draft is as before", lambda: clipboard() == "my draft")
+        # Quote goes to the draft. A second Enter that comes at once sends nothing.
+        xdo("key", "End")
+        to_messages()
+        xdo("key", "Return")
+        sleep(0.5)
+        xdo("key", "Up", "Up", "Tab", "shift+Tab")
+        on("Quote")
+        xdo("key", "Return", "Return")
+        sleep(0.6)
+        xdo("key", "ctrl+a", "ctrl+c")
+        until("quote in the draft", lambda: "> show links" in clipboard())
+        assert "my draft" in clipboard()
+        picture("quote")
+
+        # Collapsing the composer leaves the keyboard on a message, which has no
+        # Quote button now. Escape stays there, and typed text goes nowhere.
+        draft = clipboard()
+        xdo("key", "ctrl+shift+e")
+        until("a message", lambda: focused()[0] not in (None, "text", "entry"))
+        xdo("key", "Tab", "shift+Tab", "Escape", "Escape")
+        xdo("type", "lost ")
+        xdo("key", "Up", "Up", "shift+Tab")
+        copies("Copy", "show links")
+        xdo("key", "ctrl+shift+e", "ctrl+a", "ctrl+c")
+        until("the same draft", lambda: clipboard() == draft)
+        assert not (home / "received").read_text()
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    exercise()
+    # Record the system browser handoff without starting a browser.
+    opener = Path.home() / "xdg-open"
+    opener.write_text('#!/bin/sh\necho "$1" > "$HOME/browser"\n')
+    opener.chmod(0o700)
+    os.environ["PATH"] = f"{Path.home()}:{os.environ['PATH']}"
+    with local_service():
+        exercise()
+        (Path.home() / "browser").unlink()
+        bus = accessibility_bus()
+        Atspi.init()
+        try:
+            by_keyboard()
+        finally:
+            Atspi.exit()
+            bus.down()

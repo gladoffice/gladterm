@@ -39,7 +39,7 @@ A tab color is a light tint with a line along the bottom of the tab. It suits li
 
 - **Tab**, **Shift+Tab** and the arrow keys move between the buttons.
 - **Enter** or **Space** presses the button. A held key presses only once.
-- Lists of files, commits and sessions keep their own arrow keys. The buttons inside their rows are left out.
+- Lists of files, commits and sessions keep their own arrow keys. The buttons inside their rows are left out. The messages of a Chat are one stop. **Enter** goes to [the buttons in them](../agents.md#read-and-write-in-chat).
 - **Esc** returns to where you were. Shortcuts of the window also work.
 
 While a button has the ring, a terminal receives nothing you type. The shortcut does nothing during an unfinished composition of an input method. If the terminal that you left ends, the keyboard stays at the top until you choose a tab. To use another key, change **Go to the buttons** in [Keyboard shortcuts](configuration.md#keyboard-shortcuts).

@@ -56,16 +56,14 @@ pub(super) fn chevron(folded: bool) -> gpui::Div {
 impl ChatView {
     pub(super) fn change_view(
         &mut self,
-        source: &Rc<Layout>,
         cx: &mut Context<Client>,
         change: impl FnOnce(&mut Layout, usize),
     ) {
-        // A live update can replace the rows between painting and clicking.
-        if Rc::ptr_eq(source, &self.layout) {
-            change(Rc::make_mut(&mut self.layout), self.blocks.len());
-            self.selection = None;
-            self.reflow(self.layout.len(self.blocks.len()));
-            cx.notify();
-        }
+        let cursor = self.kept_cursor();
+        change(Rc::make_mut(&mut self.layout), self.blocks.len());
+        self.selection = None;
+        self.reflow(self.layout.len(self.blocks.len()));
+        self.restore_cursor(cursor);
+        cx.notify();
     }
 }

@@ -139,8 +139,9 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
-    // Enter answered a paste review. Its repeats must not submit the line.
-    answered_review: bool,
+    // A key answered a paste review or pressed a button of a message. Its
+    // repeats must not reach the draft or the program that got the keyboard.
+    swallow_held: bool,
     // The connection dropped before a prompt or paste was confirmed.
     unconfirmed: bool,
     route: tabs::Route,
@@ -633,10 +634,10 @@ impl Client {
             cx.notify();
         }
         let k = &e.keystroke;
-        self.answered_review &= e.is_held;
+        self.swallow_held &= e.is_held;
         if !self.active
             || !window.is_window_active()
-            || self.answered_review
+            || self.swallow_held
             || matches!(self.mode, Mode::Sending { .. })
         {
             cx.stop_propagation();
@@ -648,7 +649,8 @@ impl Client {
             && self.enter_submits(window, cx)
             && !self.conversation.editor.read(cx).choosing_command()
         {
-            if !e.is_held {
+            let quoted = self.conversation.quoted;
+            if !e.is_held && quoted.is_none_or(|at| at.elapsed() > button::SETTLE) {
                 self.send_message(window, cx);
             }
             cx.stop_propagation();
@@ -711,7 +713,7 @@ impl Client {
                 "tab" if plain || shift => *paste = !*paste,
                 "enter" if plain && !e.is_held => {
                     let paste = *paste;
-                    self.answered_review = true;
+                    self.swallow_held = true;
                     if paste {
                         self.confirm(window, cx);
                     } else {
@@ -775,6 +777,7 @@ impl Client {
             "f6" => self.keyboard_switch(Handoff::Chat, window, cx),
             "f5" if matches!(self.mode, Mode::Chat(_)) => self.enable(window, cx),
             "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
+            _ if self.in_chat() && self.message_key(e, window, cx) => {}
             _ if self.original_active() => {
                 if self.accepts_grid_input()
                     && self.grid.mark.is_empty()
@@ -890,6 +893,7 @@ impl Render for Client {
             && let Some(chat) = &self.chat
         {
             self.conversation.load_earlier(&chat.state, window);
+            self.conversation.sync_buttons(window);
         }
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();

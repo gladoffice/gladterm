@@ -1,6 +1,9 @@
 //! Shared chat surface. Transcript rows keep the ChatView's selection and copy
 //! coordinates; neither the composer nor the live footer is part of that list.
-use super::{ChatView, Client, Gutter, Rc};
+use super::{
+    ChatView, Client, Gutter,
+    buttons::{Control, is_tool, is_work},
+};
 use crate::i18n::{msg, tr};
 use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
@@ -10,8 +13,8 @@ use crate::{
 };
 use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
-    App, ClipboardItem, Context, Div, FontWeight, MouseButton, Window, accesskit::Live, div,
-    prelude::*, px, rgb, size,
+    App, Context, Div, FontWeight, MouseButton, Window, accesskit::Live, div, prelude::*, px, rgb,
+    size,
 };
 use pulldown_cmark::Alignment;
 
@@ -206,6 +209,7 @@ impl ChatView {
 
     pub(super) fn message_header(
         &self,
+        row: usize,
         index: usize,
         h: &Profile,
         cx: &Context<Client>,
@@ -214,7 +218,7 @@ impl ChatView {
         let source = self.layout.clone();
         let folded = self.layout.folded(index);
         let user = section.id.starts_with("user-");
-        let work = section.id.starts_with(crate::worker::calls::ID);
+        let work = is_work(section);
         let notice = section.id.starts_with(crate::worker::notice::ID)
             || section.id.starts_with(crate::worker::PLAN)
             || section.id.starts_with(crate::worker::ANSWERS);
@@ -231,7 +235,7 @@ impl ChatView {
             }
             _ => None,
         };
-        let tool = badge.is_some();
+        let tool = is_tool(section);
         let background = if tool { theme.tab } else { theme.chat };
         let title = self.speaker(section, &h.title).to_owned();
         let state = match section.kind {
@@ -246,6 +250,12 @@ impl ChatView {
                 s.role(gpui::Role::Heading)
                     .aria_level(2)
                     .aria_label(title.clone())
+            })
+            .when(self.on_message(row), |s| {
+                s.when(tool || quiet, |s| {
+                    s.role(gpui::Role::Group).aria_label(state.clone())
+                })
+                .aria_active_descendant()
             })
             .w_full()
             .flex()
@@ -318,76 +328,44 @@ impl ChatView {
             })
             .child(super::sections::chevron(folded).text_color(rgb(background.ink(0x8fa6c3))))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |client, _, _, cx| {
-                client
-                    .conversation
-                    .change_view(&source, cx, |layout, len| layout.toggle(index, len));
+            .on_click(cx.listener(move |client, _, w, cx| {
+                client.press_control(&source, row, Control::Fold, w, cx);
             }));
-        bar = bar.child(heading);
-        if !folded {
-            let control =
-                |label| symbol_action(cx, label).text_color(rgb(background.ink(0xa6bdd8)));
-            if section.id.starts_with("message-") {
-                let source = self.layout.clone();
-                let raw = self.layout.alternate(index);
-                bar = bar.child(
-                    control(if raw { "Preview" } else { "Source" })
-                        .when(raw, |s| s.bg(rgb(0x184362)).text_color(rgb(0xabe4ff)))
-                        .on_click(cx.listener(move |client, _, _, cx| {
-                            client.conversation.change_view(&source, cx, |layout, len| {
-                                layout.switch_view(index, len)
-                            });
-                        })),
-                );
-            }
-            let labels: &[&str] = if tool || work || !self.visible() {
-                &["Copy"]
-            } else {
-                &["Copy", "Quote"]
+        bar = bar.child(self.control(heading, row, Control::Fold, cx));
+        for control in self.header_controls(index).into_iter().skip(1) {
+            let raw = control == Control::View && self.layout.alternate(index);
+            let label = match control {
+                Control::View if raw => "Preview",
+                Control::View => "Source",
+                Control::Quote => "Quote",
+                _ => "Copy",
             };
-            for &label in labels {
-                let source = self.layout.clone();
-                bar = bar.child(control(label).on_click(cx.listener(
-                    move |client, _, window, cx| {
-                        if !Rc::ptr_eq(&source, &client.conversation.layout) {
-                            return;
-                        }
-                        let s = &source.sections[index];
-                        let text = client.conversation.blocks[s.start..s.start + s.count]
-                            .iter()
-                            .map(|b| b.text.as_str())
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        if label == "Copy" {
-                            cx.write_to_clipboard(ClipboardItem::new_string(text));
-                            client.status("Message copied.", cx);
-                        } else if let Err(e) = client.conversation.insert_quote(&text, window, cx) {
-                            client.status(e, cx);
-                        }
-                    },
-                )));
-            }
+            let source = self.layout.clone();
+            let button = symbol_action(cx, label)
+                .text_color(rgb(background.ink(0xa6bdd8)))
+                .when(raw, |s| s.bg(rgb(0x184362)).text_color(rgb(0xabe4ff)))
+                .on_click(cx.listener(move |client, _, w, cx| {
+                    client.press_control(&source, row, control, w, cx);
+                }));
+            bar = bar.child(self.control(button, row, control, cx));
         }
         bar.into_any()
     }
-    pub(super) fn code_header(&self, index: usize, line: Div, cx: &Context<Client>) -> Div {
+
+    pub(super) fn code_header(
+        &self,
+        row: usize,
+        index: usize,
+        line: Div,
+        cx: &Context<Client>,
+    ) -> Div {
         let source = self.layout.clone();
+        let button =
+            copy_icon("Copy code", index, false).on_click(cx.listener(move |client, _, w, cx| {
+                client.press_control(&source, row, Control::CopyCode, w, cx);
+            }));
         line.child(div().flex_1())
-            .child(copy_icon("Copy code", index, false).on_click(cx.listener(
-                move |client, _, _, cx| {
-                    if !Rc::ptr_eq(&source, &client.conversation.layout) {
-                        return;
-                    }
-                    let text = client.conversation.blocks[index + 1..]
-                        .iter()
-                        .take(source.code_below(index))
-                        .map(|b| b.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    client.status("Code copied.", cx);
-                },
-            )))
+            .child(self.control(button, row, Control::CopyCode, cx))
     }
 
     pub(super) fn table_row(
@@ -903,7 +881,13 @@ impl Client {
                     .child(message.clone()),
             );
         }
-        let messages = div().px(pad).flex().flex_1().min_h_0().overflow_hidden();
+        let messages = div()
+            .id("messages")
+            .px(pad)
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden();
         let loading = matches!(
             self.mode,
             Mode::Chat(Projection::Events { channel: None, .. })
@@ -940,7 +924,8 @@ impl Client {
                     }),
                 ))
         } else {
-            messages.child(self.conversation.scroller(
+            self.reach_messages(messages, cx)
+                .child(self.conversation.scroller(
                 side,
                 self.speech.is_some(),
                 menu == Some(self.conversation.focus()),

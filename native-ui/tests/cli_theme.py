@@ -2,6 +2,7 @@
 
 import json
 
+import classic
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import (
     child_window,
@@ -194,6 +195,11 @@ def two_windows(cli):
     wait("second tab", lambda: cli.active() != first)
     session = next(
         p["session"] for p in cli.json("pane", "list")["panes"] if p["pane"] == first
+    )
+    # The drop target moves when the window draws the second tab.
+    wait(
+        "second tab painted",
+        lambda: count(classic.BACKGROUND, (240, 12, 340, 42)) > 1500,
     )
     drag_to_new_window(106, 26, tabs=2)
     child = child_window(cli.wid, f"Session {session}")

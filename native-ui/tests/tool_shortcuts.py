@@ -6,7 +6,7 @@ from time import sleep
 import classic
 from builtin_views import text_at
 from cli import FAILED, HOME, main
-from editor import check_draft, keys
+from editor import check_kept_draft, keys
 from flow import (
     at_rest,
     click,
@@ -160,6 +160,13 @@ def loses_its_field(cli, shown, terminal):
 
 
 def asks_for_a_commit_message(cli, shown):
+    def focus_message():
+        wait(
+            "message field",
+            lambda: screen().getpixel((180, 756)) == classic.UI["input"],
+        )
+        click(75, 756)
+
     repo = HOME.resolve() / "repo"
     repo.mkdir()
     (repo / "a.txt").write_text("one\n")
@@ -171,11 +178,7 @@ def asks_for_a_commit_message(cli, shown):
     cli.json("git", "history", "--directory", repo, "--focus")
     wait("commit listed", lambda: text_at((49, 735, 95, 766)))
     click(286, 658)  # Source Control
-    wait(
-        "message field",
-        lambda: screen().getpixel((180, 756)) == classic.UI["input"],
-    )
-    click(75, 756)
+    focus_message()
     x("type", "Draft")
     # Commands never lose it silently, in a dock or in a tab.
     assert "commit message" in cli.fails(FAILED, "window", "close", "--keep")
@@ -190,7 +193,7 @@ def asks_for_a_commit_message(cli, shown):
     assert "commit message" in cli.fails(FAILED, "tab", "close", "--pane", pane)
     cli.json("dock", "move", git, "bottom", "--focus")
     wait("Git back in its dock", lambda: sessions(cli) == before and shown("git"))
-    click(75, 756)
+    focus_message()
     here = ("--window", cli.window)
     assert "Commit message" in cli.fails(FAILED, "restart", "window", *here)
     reset = cli.fails(FAILED, "layout", "reset", "--yes", *here)
@@ -200,11 +203,14 @@ def asks_for_a_commit_message(cli, shown):
     close_window(cli.wid)
     wait("question of the window", lambda: text_at(middle))
     keys("Escape")
-    wait("question closed", lambda: screen().crop(middle).tobytes() == before_question)
     for answer in (["Escape"], ["Tab", "Return"]):
-        check_draft("Draft")
+        wait(
+            "question closed",
+            lambda: screen().crop(middle).tobytes() == before_question,
+        )
+        check_kept_draft("Draft")
         keys("ctrl+shift+w")
-        wait("question", lambda: text_at((311, 394, 612, 477)))
+        wait("question", lambda: text_at(middle))
         assert shown("git")
         keys(*answer)
     wait("Git closed", lambda: not shown("git"))

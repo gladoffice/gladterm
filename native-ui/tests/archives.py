@@ -11,6 +11,7 @@ from pathlib import Path
 from time import sleep
 from zipfile import ZipFile
 
+import classic
 from builtin_views import ProjectDesktop, text_at
 from editor import clipboard, keys
 from flow import (
@@ -71,7 +72,8 @@ def select(name):
 
 def menu(row, key="Menu"):
     keys(key)
-    sleep(1)  # A slow computer needs time to open it.
+    # Even the shortest menu extends past Files over the terminal.
+    wait("Files menu", lambda: count(classic.TOOLBAR, (260, 210, 340, 310)) > 4000)
     keys(*["Up"] * row)
 
 
@@ -215,11 +217,13 @@ class Archives(ProjectDesktop):
             select("SHA256SUMS")
             menu(3, "shift+76")
             keys("Return")
-            wait("dialog", dialog)
-            sleep(1)
+            # A short list leaves the middle of the dialog empty. This is
+            # "Show all files", which the menu does not cover.
+            result = (775, 300, 872, 322)
+            wait("result", lambda: text_at(result))
             capture("checksums-verify")
             keys("Escape")
-            closed()
+            wait("dialog closed", lambda: not text_at(result))
             click(370, 340)
 
     def test_compress_several_items_and_read_them_with_python(self):

@@ -341,7 +341,7 @@ impl Views {
                 // The preview follows unsaved edits.
                 vec![
                     ("Code", crate::icon!("code-xml", 16.), false),
-                    ("Preview", crate::icon!("eye", 16.), true),
+                    ("Preview", crate::icon!("book-open", 16.), true),
                 ]
             } else if protected {
                 vec![]

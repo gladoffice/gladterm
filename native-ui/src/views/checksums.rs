@@ -611,7 +611,7 @@ impl Tool {
             })
     }
 
-    /// Go back to the algorithms that a new user sees selected here.
+    /// Calculate with the algorithms that a new user sees selected here.
     fn reset(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let usual = Memory::default().algorithms(self.mode);
         let changed = self.chosen != usual;
@@ -629,7 +629,7 @@ impl Tool {
                 true => s.on_click(cx.listener(move |tool, _, _, cx| {
                     tool.chosen.clone_from(&usual);
                     tool.remember(cx);
-                    cx.notify();
+                    tool.start(cx);
                 })),
                 false => crate::button::disabled(s).opacity(0.35),
             })

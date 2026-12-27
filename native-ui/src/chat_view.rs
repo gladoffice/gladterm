@@ -861,15 +861,13 @@ impl ChatView {
             .unwrap_or_default()
     }
 
+    /// Whether messages have marked text, without collecting it.
+    fn has_selection(&self) -> bool {
+        self.selection.as_ref().is_some_and(|s| s.anchor != s.head)
+    }
+
     fn quote(&self, window: &mut Window, cx: &mut App) -> Result<(), &'static str> {
-        if self.composing(cx) {
-            return Err("Finish composing or press Escape first.");
-        }
-        let text = self.selection_text(None);
-        if text.is_empty() {
-            return Err("Write a prompt or quote text above. Enter adds a line.");
-        }
-        self.insert_quote(&text, window, cx)
+        self.insert_quote(&self.selection_text(None), window, cx)
     }
 
     pub(crate) fn insert_quote(

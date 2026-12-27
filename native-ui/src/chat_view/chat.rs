@@ -1267,16 +1267,19 @@ impl Client {
                     .items_center()
                     .gap_1()
                     .mt_2()
-                    .child(control("Quote").on_click(cx.listener(|c, _, w, cx| {
-                        if let Err(e) = c.conversation.quote(w, cx) {
-                            c.status(e, cx)
-                        }
-                    })))
                     .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
                     .child(
                         control("History")
                             .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
                     )
+                    // The last one, so that it moves no other button.
+                    .when(self.conversation.has_selection(), |s| {
+                        s.child(control("Quote").on_click(cx.listener(|c, _, w, cx| {
+                            if let Err(e) = c.conversation.quote(w, cx) {
+                                c.status(e, cx)
+                            }
+                        })))
+                    })
                     .child(div().flex_1());
                 if !compact && !separate_hint {
                     actions = actions.child(

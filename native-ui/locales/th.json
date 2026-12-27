@@ -1617,7 +1617,6 @@
   "Wrap long lines in the text editor.": "ตัดบรรทัดยาวในโปรแกรมแก้ไขข้อความ",
   "Write a message below to get started.": "เริ่มต้นด้วยการเขียนข้อความด้านล่าง",
   "Write a message first.": "เขียนข้อความก่อน",
-  "Write a prompt or quote text above. Enter adds a line.": "เขียนพรอมต์หรืออ้างอิงข้อความด้านบน กด Enter เพื่อขึ้นบรรทัดใหม่",
   "Writing": "กำลังเขียน",
   "Writing systems": "ระบบการเขียน",
   "Wrong password for {}. Try again.": "รหัสผ่านของ {} ไม่ถูกต้อง ลองอีกครั้ง",

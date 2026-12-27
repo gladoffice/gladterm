@@ -75,6 +75,12 @@ def exercise():
         keys("ctrl+c")
         wait("copied part of the URL", lambda: "example" in clipboard())
         assert not opened.exists()
+        # Selected text brings the Quote button to the input box.
+        selected = clipboard()
+        click(108, 775)
+        keys("ctrl+a", "ctrl+c")
+        wait("quoted text", lambda: clipboard() == f"> {selected}\n")
+        keys("BackSpace")
         click(78, 253)
         wait("default browser received the URL", opened.is_file)
         assert opened.read_text().strip() == URL

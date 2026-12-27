@@ -76,7 +76,7 @@ The buttons in messages also work without the mouse. Press **Ctrl+Alt+J** twice,
 - **Tab**, **Shift+Tab**, **←** and **→** move between the buttons and links of the message, from its heading to its end and around. Chat scrolls to each one. New output moves neither the keyboard nor the text while a button is current.
 - **Enter** or **Space** presses the button. If you scrolled away from it, the first press only brings it back. **Quote** takes you to the input box, where you still send the message yourself.
 - **Menu** or **Shift+F10** opens the menu of the selected text.
-- **Esc** returns from a button to its message, and from there to the input box if it is open. Chat goes back to the end if it was there before the first button. After a click in the text, **Esc** does nothing until one of these keys marks a message.
+- **Esc** returns from a button to its message, and from there to the input box if it is open. Chat goes back to the end if it was there before the first button and you did not scroll away. After a click in the text, or when a form, a request or the original prompt closes while you use it, **Esc** does nothing until one of these keys marks a message.
 
 These keys never send a message and never answer a permission request or a question.
 

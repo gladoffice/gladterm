@@ -246,6 +246,7 @@ impl ChatView {
             (_, false) => (at + 1).min(self.layout.sections.len() - 1),
         };
         self.cursor = Some(self.message(index));
+        self.followed = false;
     }
 
     /// Remember the current button before the rows change.
@@ -445,6 +446,9 @@ impl Client {
             // After a click in the text no message is current.
             "escape" if plain && reader.cursor.is_some() => {
                 if !e.is_held {
+                    // Somebody who scrolled away reads something else.
+                    let near = reader.revealing || reader.button_on_screen();
+                    let follow = std::mem::take(&mut reader.followed) && near;
                     if !reader.leave_button() {
                         if original {
                             w.focus(&self.focus, cx);
@@ -454,7 +458,7 @@ impl Client {
                             return false;
                         }
                     }
-                    if std::mem::take(&mut reader.followed) {
+                    if follow {
                         reader.follow_chat();
                     }
                     self.swallow_held = true;

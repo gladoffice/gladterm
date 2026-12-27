@@ -963,6 +963,7 @@ impl ChatView {
                         };
                         reader.selection = Some(Selection { anchor, head: pos });
                         reader.cursor = None;
+                        reader.followed = false;
                         cx.notify();
                     }
                 }),

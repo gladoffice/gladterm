@@ -533,7 +533,7 @@ impl Tabs {
         let hidden = !self.tool_visible(&files);
         // A held Enter on a link must not press or type anything here, nor in
         // the Editor that can open next.
-        self.swallow_held |= w.last_input_was_keyboard();
+        self.swallow_held = true;
         self.open_tool(files.clone(), w, cx);
         let view = self.docks.panes[&files].view.clone();
         if hidden {

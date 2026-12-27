@@ -299,8 +299,8 @@ def exercise(cli):
     cli.json("file", "move", text, "--to", ROOT / "docs")
     assert (ROOT / "docs/c.txt").is_file() and not text.exists()
     # Files offers to undo it, as after a move with the mouse.
-    wait("Undo", lambda: text_at((165, 808, 212, 832)))
-    click(188, 820)
+    wait("Undo", lambda: text_at((136, 808, 182, 832)))
+    click(158, 820)
     wait("undone move", text.is_file)
     assert not (ROOT / "docs/c.txt").exists()
     cli.json("file", "copy", ROOT / "b.txt", "--to", ROOT / "docs")

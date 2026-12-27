@@ -7,9 +7,8 @@ Dans un brouillon de chat, appuyez sur **Ctrl+Z** pour annuler et sur **Ctrl+Shi
 - **Ctrl+Left** et **Ctrl+Right** permettent de se déplacer de mot en mot dans chaque champ de texte et dans l’éditeur. Maintenez Shift pour sélectionner. **Ctrl+Backspace** et **Ctrl+Delete** suppriment un mot à chaque curseur. Dans le texte chinois et japonais, le déplacement de mot en mot s’appuie sur un dictionnaire.
 - Une série de frappes rapprochées compte comme une seule modification. Déplacer le curseur ou faire une pause d’une seconde en commence une autre. Un collage, une opération de coupe, un modèle ou une suggestion validée de la méthode de saisie se défait en une seule étape.
 - Annuler restaure la sélection précédente. Saisissez par-dessus pour remplacer ce texte. Effectuer une nouvelle modification efface les étapes de rétablissement.
-- **Ctrl+S** enregistre un brouillon dans cet onglet. **Ctrl+R** ouvre le champ de recherche. Utilisez **Esc** ou **×** pour revenir au brouillon d’origine. Après avoir choisi un résultat, appuyez sur **Ctrl+Z** pour retrouver le brouillon qu’il a remplacé.
 
-Chaque champ conserve en mémoire jusqu’à 128 modifications et 1 MiB de texte modifié. Une modification plus volumineuse efface l’historique d’annulation. Lorsque le chat efface un message envoyé, son historique d’annulation disparaît aussi. Utilisez **Ctrl+R** pour rechercher les messages enregistrés. L’annulation ne rappelle jamais un message déjà envoyé au programme en cours.
+Chaque champ conserve en mémoire jusqu’à 128 modifications et 1 MiB de texte modifié. Une modification plus volumineuse efface l’historique d’annulation. Lorsque le chat efface un message envoyé, son historique d’annulation disparaît aussi. Pour retrouver un message envoyé, utilisez la loupe dans l’en-tête du chat ou ouvrez **Conversations avec l’IA** avec **Ctrl+Alt+A**. L’annulation ne rappelle jamais un message déjà envoyé au programme en cours.
 
 ## Sélections multiples dans l’éditeur de fichiers
 

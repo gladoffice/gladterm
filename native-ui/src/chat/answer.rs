@@ -46,7 +46,8 @@ pub struct Step {
     pub then: Then,
 }
 
-fn same_state(a: &Form, b: &Form) -> bool {
+/// Whether a later form shows the same page in the same state.
+pub fn same_state(a: &Form, b: &Form) -> bool {
     a.same_page(b)
         && a.cursor == b.cursor
         && a.typed == b.typed
@@ -68,7 +69,7 @@ impl Then {
             Self::Tab(tab) => {
                 now.is_some_and(|now| now.tab == *tab && now.tabs.len() == before.tabs.len())
             }
-            Self::Leave => now.is_none_or(|now| !now.same_page(before)),
+            Self::Leave => now.is_none_or(|now| !before.same_page(now)),
         }
     }
 }
@@ -367,17 +368,20 @@ mod tests {
                 break;
             };
             page.place = Some((1, 3 + keys.len()));
-            assert!(step.then.reached(&now, Some(&page)) && page.same_page(&now));
+            assert!(step.then.reached(&now, Some(&page)) && now.same_page(&page));
             // Without the effect of the key a new count is no progress.
             let mut same = now.clone();
             same.place = page.place;
             assert!(!step.then.reached(&now, Some(&same)));
             // An equal request in its place gets no further key.
-            for state in [&ask, &page] {
-                let mut other = state.clone();
-                other.place = Some((2, 2));
-                assert!(!step.then.reached(&now, Some(&other)));
-                assert!(!other.same_page(&now));
+            // It can also be the last one, without a count.
+            for place in [Some((2, 9)), Some((1, 1)), None] {
+                for state in [&ask, &page] {
+                    let mut other = state.clone();
+                    other.place = place;
+                    assert!(!step.then.reached(&now, Some(&other)));
+                    assert!(!now.same_page(&other));
+                }
             }
             now = *page;
         }

@@ -136,6 +136,8 @@ pub(crate) struct FormView {
     rows: TextRows,
     /// Tells pages apart. A press on one must not click the next.
     page: usize,
+    /// Tells dialogs apart. No answer goes on after another one was shown.
+    dialog: usize,
 }
 
 impl Picks {
@@ -206,6 +208,7 @@ impl FormView {
             entered: None,
             rows,
             page: 0,
+            dialog: 0,
             form: form.clone(),
         };
         view.show(form, cx);
@@ -542,6 +545,7 @@ impl Client {
             }
             (Some(view), Some(form)) => {
                 if !view.form.same_dialog(&form) {
+                    view.dialog += 1;
                     view.kept.clear();
                     view.picks.touched = false;
                 }
@@ -758,7 +762,7 @@ impl Client {
         if view.sending.is_some() {
             return;
         }
-        let form = view.form.clone();
+        let (form, dialog) = (view.form.clone(), view.dialog);
         let plan = view
             .plan
             .as_ref()
@@ -766,7 +770,7 @@ impl Client {
             .map(|plan| (plan.path.clone(), plan.text.clone()));
         view.confirming = !matches!(goal, Goal::Tab(_));
         view.sending = Some(cx.spawn_in(w, async move |this, cx| {
-            let result = deliver(&this, form, goal, plan, source, target, cx).await;
+            let result = deliver(&this, (form, dialog), goal, plan, source, target, cx).await;
             let _ = this.update_in(cx, |this, w, cx| this.finish_form(result, w, cx));
         }));
         cx.notify();
@@ -1403,7 +1407,7 @@ fn approve_label(hint: &str) -> String {
 /// result stops here. Nothing is ever sent twice.
 async fn deliver(
     this: &WeakEntity<Client>,
-    mut form: Form,
+    (mut form, dialog): (Form, usize),
     goal: Goal,
     plan: Option<(PathBuf, String)>,
     source: Option<Source>,
@@ -1432,13 +1436,16 @@ async fn deliver(
         })
         .map_err(|_| GONE.to_owned())?;
     }
+    // Another dialog can be on screen between two looks at it.
+    let other = |this: &mut Client| this.form().is_none_or(|view| view.dialog != dialog);
     // Every option, letter group and tab takes one step.
     for _ in 0..64 {
         quiet(this, cx).await?;
         let sent = this.update(cx, |this, _| {
-            let now = this.read_form().filter(|now| now.same_page(&form));
+            let now = this.read_form();
+            let now = now.filter(|now| answer::same_state(&form, now));
             let now = now.ok_or(CHANGED)?;
-            if this.native_target() != Some(&target) || this.original_active() {
+            if other(this) || this.native_target() != Some(&target) || this.original_active() {
                 return Err(CHANGED.to_owned());
             }
             let Some(step) = answer::next(&now, &goal)? else {
@@ -1458,8 +1465,8 @@ async fn deliver(
             .map_err(|_| "Delivery unknown. Check the terminal before continuing.".to_owned())??;
         let start = Instant::now();
         loop {
-            let now = this
-                .read_with(cx, |this, _| this.read_form())
+            let (now, other) = this
+                .update(cx, |this, _| (this.read_form(), other(this)))
                 .map_err(|_| GONE.to_owned())?;
             if then.reached(&before, now.as_ref()) {
                 match now {
@@ -1468,6 +1475,9 @@ async fn deliver(
                     None => return Err(CHANGED.into()),
                 }
                 break;
+            }
+            if other {
+                return Err(CHANGED.into());
             }
             if start.elapsed() > LIMIT {
                 let name = this.read_with(cx, |this, _| this.program_title());

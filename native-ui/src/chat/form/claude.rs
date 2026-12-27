@@ -18,6 +18,8 @@ pub const DIFFERENTLY: [&str; 2] = [
 ];
 
 const CUT: &str = "(ctrl+o to expand description)";
+/// Stands between the title and the name of the agent that asks.
+const AGENT: &str = " · from the ";
 const REPORT: &str = "ctrl+x r to report unwanted prompt";
 
 /// A tool call without a result.
@@ -56,7 +58,8 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
     form.title = dialog.title.to_owned();
     form.place = dialog.place;
     // Agents can ask for the same in different folders, and a call that ended
-    // early can stay open. The dialog does not tell them apart.
+    // early can stay open. The dialog does not tell them apart. Only the place
+    // tells equal ones from each other.
     let mut folder = "";
     for call in calls.iter().rev() {
         let Some(request) = dialog.request(call, &form.question) else {
@@ -69,6 +72,7 @@ pub fn parse(f: &Frame, calls: &[Call]) -> Option<Form> {
         if let Some(first) = &form.request {
             if (&request.about, &request.body, call.folder.as_str())
                 != (&first.about, &first.body, folder)
+                || form.place.is_none() && request.id != first.id
             {
                 return None;
             }
@@ -158,16 +162,18 @@ impl Footer {
     /// Other hints say that the dialog leaves something out.
     fn read(line: &Line) -> Option<Self> {
         let mut footer = Self::default();
-        let hints = line.body().strip_suffix("esc to cancel")?;
-        for hint in hints.split_terminator(" · ") {
-            match hint {
+        let hints: Vec<_> = line.body().split(" · ").collect();
+        let (last, hints) = hints.split_last()?;
+        for (i, hint) in hints.iter().enumerate() {
+            match *hint {
+                hint if hints[..i].contains(&hint) => return None,
                 "tab to amend" => footer.amends = true,
                 "enter to confirm" => footer.confirms = true,
                 REPORT | "ctrl+x ctrl+k twice to stop background agents" => {}
                 _ => return None,
             }
         }
-        (line.indent == 1).then_some(footer)
+        (*last == "esc to cancel" && line.indent == 1).then_some(footer)
     }
 }
 
@@ -234,7 +240,10 @@ fn options(rows: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
 /// prompt, and which of the waiting requests this is. Nothing else can be there.
 fn heading<'a>(line: &'a Line, cols: usize) -> Option<(&'a str, Option<(usize, usize)>)> {
     let Some((title, right)) = line.body().split_once("  ") else {
-        return Some((line.body(), None));
+        // The request of an agent always has a hint or a place there. A narrow
+        // window leaves out both, and then the place is unknown.
+        let agent = line.body().contains(AGENT);
+        return (!agent).then_some((line.body(), None));
     };
     let right = right.trim_start();
     let number = |text: &str| {
@@ -337,7 +346,7 @@ impl<'a> Dialog<'a> {
 
     /// The title without the agent that asks.
     fn tool(&self) -> &str {
-        let end = self.title.find(" · from the ");
+        let end = self.title.find(AGENT);
         &self.title[..end.unwrap_or(self.title.len())]
     }
 
@@ -786,18 +795,23 @@ pub(crate) mod tests {
         let lasting: Vec<_> = form.options.iter().map(|option| option.lasting).collect();
         assert_eq!(lasting, [false, true, false]);
         assert_eq!(form.text_row(), Some(2));
-        // An agent of the program is named in the title.
-        let agent = BASH.replace("Bash command", "Bash command · from the test agent");
-        assert!(show(&agent, bash("touch new.txt && echo done")).is_some());
     }
 
-    /// The title row of a window with 110 columns.
-    fn headed(left: &str, right: &str) -> Option<Form> {
+    /// A window with 110 columns.
+    fn wide(text: &str, calls: &[Call]) -> Option<Form> {
+        let text = text.replace("touch *\n      commands", "touch * commands");
+        parse(&frame(110, &text), calls)
+    }
+
+    fn title(left: &str, right: &str) -> String {
         let gap = 108 - left.width() - right.width();
         let row = format!("{left}{}{right}", " ".repeat(gap));
-        let text = BASH.replace("Bash command", &row);
-        let text = text.replace("touch *\n      commands", "touch * commands");
-        parse(&frame(110, &text), &[bash("touch new.txt && echo done")])
+        BASH.replace("Bash command", &row)
+    }
+
+    fn headed(left: &str, right: &str) -> Option<Form> {
+        let call = bash("touch new.txt && echo done");
+        wide(&title(left, right), &[call])
     }
 
     #[test]
@@ -820,6 +834,13 @@ pub(crate) mod tests {
             assert!(alone.same_page(&first));
             assert!(first.same_page(&headed(left, "1 of 3").unwrap()));
             assert!(!first.same_page(&headed(left, "2 of 2").unwrap()));
+            // None of them leaves before this one, so another one is alone now.
+            assert!(!first.same_page(&alone));
+        }
+        // Without its right end the title of an agent hides the place.
+        assert!(headed("Bash command", "").unwrap().place.is_none());
+        for hidden in [agent, &format!("{agent} 1 of 2")] {
+            assert!(headed(hidden, "").is_none(), "{hidden}");
         }
         for right in [
             "Later",
@@ -848,8 +869,7 @@ pub(crate) mod tests {
         // Only the right edge has it. An agent can have such a name.
         let named = "Bash command · from the 1 of 2";
         assert_eq!(headed(named, "1 of 3").unwrap().title, named);
-        let text = BASH.replace("Bash command", named);
-        let form = show(&text, bash("touch new.txt && echo done")).unwrap();
+        let form = headed(named, REPORT).unwrap();
         assert_eq!((form.title.as_str(), form.place), (named, None));
     }
 
@@ -857,7 +877,7 @@ pub(crate) mod tests {
     fn the_footer_can_say_how_to_report_a_prompt() {
         let ask = |footer: &str| {
             let text = BASH.replace("tab to amend · ", footer);
-            show(&text, bash("touch new.txt && echo done"))
+            wide(&text, &[bash("touch new.txt && echo done")])
         };
         let form = ask(&format!("tab to amend · {REPORT} · ")).unwrap();
         assert_eq!(form, ask("tab to amend · ").unwrap());
@@ -866,6 +886,11 @@ pub(crate) mod tests {
             "tab to amend · ctrl+x r to report wanted prompt · ",
             "tab to amend · ctrl+x r to re… · ",
             &format!("tab to amend · {REPORT} · x to explain · "),
+            &format!("tab to amend · {REPORT}"),
+            &format!("tab to amend · {REPORT} · {REPORT} · "),
+            "tab to amend · tab to amend · ",
+            "tab to amend · esc to cancel · ",
+            "tab to amend ·  · ",
         ] {
             assert!(ask(footer).is_none(), "{footer}");
         }
@@ -891,6 +916,28 @@ pub(crate) mod tests {
             assert!(ask(&[other, one.clone()]).is_none());
             // The same call again allows nothing else.
             assert!(ask(&[one.clone(), one]).is_some());
+        }
+    }
+
+    #[test]
+    fn equal_calls_need_their_place() {
+        let one = bash("touch new.txt && echo done");
+        let twin = Call {
+            id: "twin".into(),
+            ..one.clone()
+        };
+        let agent = "Bash command · from the test agent";
+        for left in ["Bash command", agent] {
+            let ask = |right: &str, calls: &[Call]| wide(&title(left, right), calls);
+            let both = [one.clone(), twin.clone()];
+            assert!(ask(REPORT, &both).is_none());
+            let first = ask("1 of 2", &both).unwrap();
+            assert!(!first.same_page(&ask("2 of 2", &both).unwrap()));
+            // The first one was answered elsewhere. The rest shows no place.
+            for call in &both {
+                let rest = ask(REPORT, std::slice::from_ref(call)).unwrap();
+                assert!(!first.same_page(&rest));
+            }
         }
     }
 

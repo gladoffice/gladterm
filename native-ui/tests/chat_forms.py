@@ -43,7 +43,7 @@ STATUS = "".join(
 # Draws the dialogs of Claude Code 2.1.358 and reacts to the keys that their
 # footers name. Everything it receives and answers goes to a file.
 AGENT = r"""
-import json, os, signal, sys, tty
+import json, os, signal, sys, time, tty
 
 DIM, BLUE, GREEN, INVERSE, END = "\x1b[2m", "\x1b[34m", "\x1b[32m", "\x1b[1;7m", "\x1b[0m"
 OTHER, CHANGE = "Type something else", "Tell Claude what to change"
@@ -157,7 +157,13 @@ class Dialog:
         several = page.get("several")
         if "command" in page:
             cut = "╌" * cols
-            left, right = " Bash command" + read("agent"), read("count")
+            agent, right = read("agent"), read("count").strip()
+            left = " Bash command" + agent
+            # An agent has a hint there unless the window is too narrow.
+            if agent and not right:
+                right = "ctrl+x r to report unwanted prompt"
+            if os.path.exists("narrow"):
+                right = ""
             yield from ("─" * cols, left + right.rjust(cols - 1 - len(left)))
             yield from (" Create a file", "", cut)
             yield from (" " + page["command"], cut, "", " Do you want to proceed?")
@@ -275,14 +281,20 @@ def main():
                     if dialog:
                         os.replace("next", "count")
                 elif race := read("race"):
-                    # The count changes together with the effect of this key. With
-                    # another place the user has answered in the terminal.
-                    count, _, race = race.partition("\n")
-                    for name, text in (("count", count), ("race", race)):
-                        with open(name, "w") as file:
-                            file.write(text)
-                    if count.startswith("2"):
-                        dialog = Dialog(dialog.name)
+                    # The count changes together with the effect of this key, and
+                    # nothing else does. More changes can follow at once.
+                    now, _, race = race.partition("\n")
+                    with open("race", "w") as file:
+                        file.write(race)
+                    for i, change in enumerate(now.split(", ")):
+                        if i:
+                            draw()
+                            time.sleep(0.03)
+                        if change == "up":
+                            dialog.row -= 1
+                            continue
+                        with open("count", "w") as file:
+                            file.write(change)
         draw()
 
 
@@ -636,6 +648,15 @@ def exercise(api):
             x("type", ", not red")
             recount("1 of 3")
             capture("chat-form-count")
+            if agent:
+                # A narrow window hides the place. The text waits for it.
+                (work / "narrow").touch()
+                os.kill(pid, signal.SIGWINCH)
+                wait("original prompt without the place", lambda: not form())
+                (work / "narrow").unlink()
+                os.kill(pid, signal.SIGWINCH)
+                wait("form with the place", form)
+                x("key", "ctrl+shift+e", "Tab")
             x("key", "Return")
             done(["Use blue, not red"])
             (work / "count").unlink()
@@ -657,8 +678,8 @@ def exercise(api):
         assert notes("key")[before:] == whole
 
         # An equal request that takes the place of this one gets no key.
-        def replaced(sent):
-            before = refuse(["1 of 3"] * (sent - 1) + ["2 of 3"])
+        def replaced(sent, change="2 of 3"):
+            before = refuse(["1 of 3"] * (sent - 1) + [change])
             wait("keys before the change", lambda: len(notes("key")) >= before + sent)
             stays(
                 "no key for the next request",
@@ -670,6 +691,9 @@ def exercise(api):
 
         for sent in (1, 3, 4):
             replaced(sent)
+        # It is the last one, only passes by, or the arrow moves back.
+        for change in (" ", "2 of 3, 1 of 3", "1 of 3, up"):
+            replaced(2, change)
 
         # An equal request that follows at once has its own answer.
         call["id"] = "t2"
@@ -690,6 +714,9 @@ def exercise(api):
         done(["No"])
         assert notes("key")[before:] == ["\r", "\x1b[B", "\x1b[B", "\r"]
         (work / "count").unlink()
+        # Without a place nothing tells the two equal requests apart.
+        no_form("run", "permission prompt")
+        close()
         (work / "agent").unlink()
         no_form("lie", "permission prompt")
         close()

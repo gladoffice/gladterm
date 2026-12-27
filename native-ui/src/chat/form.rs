@@ -175,18 +175,20 @@ impl Form {
         (self.own != Own::Never).then(|| self.options.len() - 1)
     }
 
-    /// Whether both show the same page, whatever is chosen on it.
+    /// Whether a later form shows the same page, whatever is chosen on it.
     pub fn same_page(&self, other: &Self) -> bool {
         let fixed = |form: &Self| form.text_row().unwrap_or(form.options.len());
         // Another width wraps the same words at other places.
         let mut options = self.options[..fixed(self)].iter().zip(&other.options);
         let mut answers = self.answers.iter().zip(&other.answers);
-        // More requests can come while this one waits. Two equal ones in a row
-        // differ only in their place.
-        let place = |form: &Self| form.place.map_or(1, |(place, _)| place);
+        // More requests can come while this one waits, but none leaves. Two equal
+        // ones in a row differ only in their place.
+        let place = |form: &Self| form.place.unwrap_or((1, 1));
+        let ((at, count), (now, total)) = (place(self), place(other));
         self.kind == other.kind
             && self.title == other.title
-            && place(self) == place(other)
+            && at == now
+            && count <= total
             && self.request == other.request
             && self.tab == other.tab
             && self.tabs.len() == other.tabs.len()
@@ -211,7 +213,7 @@ impl Form {
         }
     }
 
-    /// Whether both belong to one dialog, maybe on different tabs.
+    /// Whether a later form belongs to the same dialog, maybe on another tab.
     pub fn same_dialog(&self, other: &Self) -> bool {
         let labels =
             |form: &Self| -> Vec<_> { form.tabs.iter().map(|t| t.label.clone()).collect() };

@@ -170,4 +170,6 @@ X11에서는 Fcitx5가 입력기가 비활성 상태일 때 이를 보고할 수
 
 ACP 대화에는 동일한 메뉴와 명령 팔레트에 **연결 로그**가 있습니다. **F6**으로 채팅과 로그를 전환합니다. 제목 표시줄의 **채팅으로 돌아가기**로도 로그를 닫을 수 있습니다.
 
+작업이 남아 있는 동안 메시지 입력란 위의 **작업**을 클릭하면 Claude Code 또는 Codex의 전체 체크리스트를 볼 수 있습니다.
+
 채팅에서 전송이 활성화되었을 때 **Enter**로 보내고 **Shift+Enter**로 줄 바꿈합니다. Claude Code, Codex 및 Antigravity에서는 **Esc**를 두 번 누르면 [턴을 중지하고 **Shift+Tab**으로 모드를 바꿉니다](../agents.md#stop-a-turn-or-change-the-mode-in-chat). [에이전트 설정](../agents.md)과 [확장 기능](../extensions/README.md)을 참조하세요.

@@ -1403,6 +1403,7 @@
   "Take control before clearing scrollback.": "请先接管会话再清空滚动历史。",
   "Take control of every pane before ending this tab. Reconnect any offline panes first.": "请先重新连接离线窗格并取得每个窗格的控制权，再结束此标签页中的会话。",
   "Tamil": "泰米尔文",
+  "Tasks": "任务",
   "Telugu": "泰卢固文",
   "Terminal": "终端",
   "Terminal changed. Check the original draft again.": "终端内容已变更。请重新检查原稿。",

@@ -170,4 +170,6 @@ X11では、Fcitx5から入力メソッドが動作中でないことを通知�
 
 ACP経由の会話では、同じメニューとコマンドパレットに**接続ログ**があります。**F6**でチャットとログを切り替えられます。タイトルバーの**チャットに戻る**でもログを閉じられます。
 
+作業が残っている間は、メッセージ欄の上の**タスク**をクリックすると、Claude CodeまたはCodexのチェックリスト全体を確認できます。
+
 チャットでは、送信が有効な場合に**Enter**で送信し、**Shift+Enter**で改行します。Claude Code、Codex、Antigravityでは[**Esc**を2回押してターンを停止し、**Shift+Tab**でモードを変更できます](../agents.md#stop-a-turn-or-change-the-mode-in-chat)。[エージェントの設定](../agents.md)と[拡張機能](../extensions/README.md)も参照してください。

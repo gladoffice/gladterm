@@ -170,4 +170,6 @@ Un autre programme ACP reconnu n’a pas ce sélecteur, car GladTerm ne peut pas
 
 Une conversation via ACP comporte un **Journal de connexion** dans le même menu et dans la palette de commandes. **F6** bascule entre le chat et le journal. **Revenir au chat** dans la barre de titre ferme aussi le journal.
 
+Cliquez sur **Tâches** au-dessus de la zone de message pour voir la liste complète de Claude Code ou Codex tant qu’il reste du travail.
+
 Dans le chat, **Entrée** envoie le message lorsque l’envoi est possible et **Shift+Enter** ajoute une ligne. Avec Claude Code, Codex et Antigravity, **Esc** deux fois [arrête le tour et **Shift+Tab** change de mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Consultez la [configuration des agents](../agents.md) et les [extensions](../extensions/README.md).

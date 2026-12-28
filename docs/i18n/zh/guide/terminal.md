@@ -170,4 +170,6 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 通过ACP进行的对话在同一菜单及命令面板中提供**连接日志**。按**F6**在对话和日志之间切换。标题栏中的**返回对话**也可以关闭日志。
 
+点击消息框上方的**任务**，即可在工作尚未完成时查看Claude Code或Codex的完整待办清单。
+
 在对话中，如果启用了回车发送，按**回车**即可发送，按**Shift+Enter**换行。对于Claude Code、Codex和Antigravity，[按两次**Esc**停止当前轮次，按**Shift+Tab**更改模式](../agents.md#stop-a-turn-or-change-the-mode-in-chat)。参见[智能体设置](../agents.md)及[扩展指南](../extensions/README.md)。

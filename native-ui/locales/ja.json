@@ -1403,6 +1403,7 @@
   "Take control before clearing scrollback.": "スクロール履歴を消去する前に操作権を取得してください。",
   "Take control of every pane before ending this tab. Reconnect any offline panes first.": "このタブを終了する前に、すべてのペインの操作権を取得してください。オフラインのペインは先に再接続してください。",
   "Tamil": "タミル文字",
+  "Tasks": "タスク",
   "Telugu": "テルグ文字",
   "Terminal": "端末",
   "Terminal changed. Check the original draft again.": "端末が変わりました。元の下書きを再確認してください。",

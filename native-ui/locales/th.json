@@ -1403,6 +1403,7 @@
   "Take control before clearing scrollback.": "รับการควบคุมก่อนล้างประวัติเอาต์พุต",
   "Take control of every pane before ending this tab. Reconnect any offline panes first.": "รับการควบคุมทุกช่องก่อนจบเซสชันในแท็บนี้ หากมีช่องออฟไลน์ ให้เชื่อมต่อใหม่ก่อน",
   "Tamil": "ทมิฬ",
+  "Tasks": "งาน",
   "Telugu": "เตลูกู",
   "Terminal": "เทอร์มินัล",
   "Terminal changed. Check the original draft again.": "เทอร์มินัลเปลี่ยนไปแล้ว ตรวจฉบับร่างเดิมอีกครั้ง",

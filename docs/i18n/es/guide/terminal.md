@@ -170,4 +170,6 @@ Otros programas ACP reconocidos no tienen tal interruptor, porque GladTerm no pu
 
 Una conversación por ACP tiene un **Registro de conexión** en el mismo menú y en la paleta de comandos. **F6** alterna entre el chat y el registro. **Volver al chat** en la barra de título también cierra el registro.
 
+Haz clic en **Tareas** encima del cuadro de mensaje para ver la lista de verificación completa de Claude Code o Codex mientras quede trabajo pendiente.
+
 En el chat, **Intro** envía el mensaje si está habilitada la acción de envío y **Shift+Enter** añade una línea. Con Claude Code, Codex y Antigravity, pulsar dos veces **Esc** [detiene el turno y **Shift+Tab** cambia el modo](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Consulta la [configuración de agentes](../agents.md) y las [extensiones](../extensions/README.md).

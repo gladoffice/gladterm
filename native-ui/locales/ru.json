@@ -1403,6 +1403,7 @@
   "Take control before clearing scrollback.": "Чтобы очистить буфер прокрутки, сначала возьмите управление.",
   "Take control of every pane before ending this tab. Reconnect any offline panes first.": "Возьмите управление всеми панелями, прежде чем завершать сеансы на этой вкладке. Сначала снова подключите панели, которые не в сети.",
   "Tamil": "Тамильский",
+  "Tasks": "Задачи",
   "Telugu": "Телугу",
   "Terminal": "Терминал",
   "Terminal changed. Check the original draft again.": "Терминал изменился. Снова проверьте исходный черновик.",

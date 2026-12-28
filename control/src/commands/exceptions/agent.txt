@@ -1,0 +1,2 @@
+chat.previous_user_message = Moves the reading position in the visible Chat relative to the current message.
+chat.next_user_message = Moves the reading position in the visible Chat relative to the current message.

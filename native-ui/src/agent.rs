@@ -98,6 +98,8 @@ fn is_open(state: ActivityState) -> bool {
 pub struct Conversation {
     pub status: &'static str,
     pub prompts: usize,
+    /// User messages and replies, including those above the loaded pages.
+    pub messages: usize,
     /// Turns that Claude started by itself, such as for a background task.
     pub notices: usize,
     pub permission: bool,
@@ -201,6 +203,7 @@ pub(super) struct EventLog {
     // Keep section identities distinct when Codex replaces an entire turn
     // between two redraws, even if the same tool runs again.
     first_entry: usize,
+    discarded_messages: usize,
     // When entries arrived, by the same absolute numbers. All below `timed`
     // were looked at.
     times: std::collections::BTreeMap<usize, jiff::Timestamp>,
@@ -474,7 +477,25 @@ impl EventLog {
         }
     }
 
+    fn is_message(&self, entry: &Entry) -> bool {
+        match entry {
+            Entry::User(..) => true,
+            Entry::Message { id, body, .. } => {
+                !body.is_empty()
+                    && !self.is_work(entry)
+                    && ![notice::ID, PLAN, ANSWERS]
+                        .iter()
+                        .any(|k| id.starts_with(k))
+            }
+            Entry::Tool { .. } => false,
+        }
+    }
+
     fn discard(&mut self, count: usize) {
+        self.discarded_messages += self.entries[..count]
+            .iter()
+            .filter(|entry| self.is_message(entry))
+            .count();
         self.close_messages(count);
         // Keep the identity of a run that loses only its first calls.
         let kept = self.entries.get(count).is_some_and(|e| self.is_work(e));
@@ -732,11 +753,13 @@ impl EventLog {
     }
 
     /// Consecutive work forms one piece. Every other entry stands alone.
-    fn pieces(&self) -> Vec<std::ops::Range<usize>> {
+    fn pieces(&mut self) -> Vec<std::ops::Range<usize>> {
         let mut pieces: Vec<std::ops::Range<usize>> = Vec::new();
+        self.conversation.messages = self.discarded_messages;
         let mut before = false;
         for (i, entry) in self.entries.iter().enumerate() {
             let work = self.is_work(entry);
+            self.conversation.messages += usize::from(self.is_message(entry));
             match pieces.last_mut() {
                 Some(piece) if work && before => piece.end = i + 1,
                 _ => pieces.push(i..i + 1),
@@ -1106,6 +1129,23 @@ mod tests {
 
     fn activity(state: ActivityState) -> SectionKind {
         SectionKind::Activity { state }
+    }
+
+    #[test]
+    fn chat_reading_counts_a_stream_once_across_history_trimming() {
+        let mut log = EventLog::default();
+        log.entries.push(Entry::User(Some(0), Some("Hello".into())));
+        log.message("reply", "Hi", false).unwrap();
+        log.render().unwrap();
+        assert_eq!(log.conversation.messages, 2);
+        log.discard(1);
+        log.message("reply", " there", false).unwrap();
+        log.tool("call", Some("Read"), None);
+        log.render().unwrap();
+        assert_eq!(log.conversation.messages, 2);
+        log.message("second", "Done", true).unwrap();
+        log.render().unwrap();
+        assert_eq!(log.conversation.messages, 3);
     }
 
     #[test]

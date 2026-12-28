@@ -172,4 +172,6 @@ A conversation over ACP has a **Connection log** in the same menu and in the com
 
 Click **Tasks** above the message box to see the full Claude Code or Codex checklist while work remains.
 
+When you scroll up or switch tabs, **New messages** marks the first arrival and **Latest** shows the count. In Chat, press **Alt+Shift+Page Up** or **Alt+Shift+Page Down** (Option instead of Alt on macOS) to jump to your previous or next message.
+
 In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. With Claude Code, Codex and Antigravity, **Esc** twice [stops the turn and **Shift+Tab** changes the mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). See [agent setup](../agents.md) and [extensions](../extensions/README.md).

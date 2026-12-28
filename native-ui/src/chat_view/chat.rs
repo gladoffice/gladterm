@@ -350,7 +350,27 @@ impl ChatView {
                 }));
             bar = bar.child(self.control(button, row, control, cx));
         }
-        bar.into_any()
+        if self.unread.first != Some(index) {
+            return bar.into_any();
+        }
+        let color = rgb(theme.chat.ink(0x9bdcff));
+        let rule = || div().flex_1().h(px(1.)).bg(color);
+        div()
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .text_sm()
+                    .text_color(color)
+                    .child(rule())
+                    .child(tr("New messages"))
+                    .child(rule()),
+            )
+            .child(bar)
+            .into_any()
     }
 
     pub(super) fn code_header(
@@ -782,6 +802,9 @@ impl Client {
                             .gap_1()
                             .child(crate::icon!("arrow-down", 14.))
                             .when(!compact, |b| b.child(tr("Latest")))
+                            .when(self.conversation.unread.count > 0, |b| {
+                                b.child(self.conversation.unread.count.to_string())
+                            })
                             .when(compact, |b| b.tooltip(crate::tabs::tip(tr("Latest"))))
                             .flex_none()
                             .bg(rgb(0x203850))

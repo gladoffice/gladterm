@@ -686,7 +686,13 @@ impl Palette {
                 .filter(|s| {
                     // Few tabs have these, so the palette hides them elsewhere.
                     self.mode != Cmd::Palette
-                        || !matches!(s.action, Cmd::AcpChat | Cmd::ConnectionLog)
+                        || !matches!(
+                            s.action,
+                            Cmd::AcpChat
+                                | Cmd::ConnectionLog
+                                | Cmd::PreviousUserMessage
+                                | Cmd::NextUserMessage
+                        )
                         || !self.disabled.contains_key(&s.action)
                 })
                 .filter(|s| {

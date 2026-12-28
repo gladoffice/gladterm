@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-28 · Two texts on the home page
+
+| | |
+|---|---|
+| Commits | `78ba820f` |
+| Models | Claude Opus 5.6 wrote the texts and translations. Claude Sonnet 5.6 read them. |
+| Read in full | The checksum text and the download hint in English and five languages. |
+| Not reviewed | Traditional Chinese, which OpenCC generates. |
+| Findings | None. |
+| Outcome | Published unchanged. |
+
 ### 2026-12-27 · Chat approvals, status line and checksums after alpha.1
 
 | | |

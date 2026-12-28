@@ -28,19 +28,55 @@ pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;
 /// Refuse a folder whose rule files could block the walker or fill the memory.
 /// The walker opens them itself, so a file can still change after this check.
 pub fn check_rules(folder: &Path, parents: bool, dot_ignore: bool) -> io::Result<()> {
-    let check = |dir: &Path| {
-        let names = [".gitignore", ".git/info/exclude"];
-        for name in names.into_iter().chain(dot_ignore.then_some(".ignore")) {
-            let path = dir.join(name);
-            // The walker goes on without a folder or a file that it cannot open.
-            if let Ok(m) = fs::metadata(&path)
-                && !m.is_dir()
-                && !(m.is_file() && m.len() <= RULE_FILE_LIMIT)
-            {
-                let kind = io::ErrorKind::InvalidData;
-                return Err(io::Error::new(kind, format!("{}: {kind}", path.display())));
-            }
+    use io::{BufRead, Read};
+
+    fn check_file(path: &Path, pointer: bool) -> io::Result<Option<String>> {
+        let Ok(m) = fs::metadata(path) else {
+            return Ok(None);
+        };
+        if m.is_dir() {
+            return Ok(None);
         }
+        let kind = io::ErrorKind::InvalidData;
+        let invalid = || io::Error::new(kind, format!("{}: {kind}", path.display()));
+        if !m.is_file() || m.len() > RULE_FILE_LIMIT {
+            return Err(invalid());
+        }
+        if !pointer && m.len() != 0 {
+            return Ok(None);
+        }
+        let Ok(mut file) = open_source(path) else {
+            return Ok(None);
+        };
+        // A virtual file can report zero bytes even when it produces data.
+        if m.len() == 0 {
+            return match file.read(&mut [0])? {
+                0 => Ok(None),
+                _ => Err(invalid()),
+            };
+        }
+        let mut lines = io::BufReader::new(file.take(RULE_FILE_LIMIT)).lines();
+        Ok(lines.next().and_then(Result::ok))
+    }
+
+    let check = |dir: &Path| {
+        check_file(&dir.join(".gitignore"), false)?;
+        if dot_ignore {
+            check_file(&dir.join(".ignore"), false)?;
+        }
+        // Match ignore's resolve_git_commondir, including its relative paths.
+        let mut git = dir.join(".git");
+        if let Some(line) = check_file(&git, true)?
+            && let Some(real) = line.strip_prefix("gitdir: ").map(Path::new)
+            && let Some(common) = check_file(&real.join("commondir"), true)?
+        {
+            git = if common.starts_with('.') {
+                real.join(common)
+            } else {
+                common.into()
+            };
+        }
+        check_file(&git.join("info/exclude"), false)?;
         Ok(())
     };
     if parents {
@@ -406,6 +442,55 @@ pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<(
 mod tests {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn rule_walk_checks_worktree_pointers_and_shared_excludes() {
+        test_rule_walk(|root| {
+            let tree = root.join("good");
+            let git = tree.join(".git");
+            let real = root.join("repo/worktrees/one");
+            let common = real.join("commondir");
+            let exclude = root.join("repo/info/exclude");
+            fs::create_dir_all(&real).unwrap();
+            fs::create_dir_all(exclude.parent().unwrap()).unwrap();
+            let check = || check_rules(&tree, false, true);
+            let large = |path: &Path| {
+                File::create(path).unwrap().set_len(RULE_FILE_LIMIT + 1).unwrap();
+            };
+            large(&git);
+            assert!(check().is_err());
+            fs::write(&git, format!("gitdir: {}\r\n", real.display())).unwrap();
+            check().unwrap(); // A submodule has no commondir.
+            large(&common);
+            assert!(check().is_err());
+            fs::write(&common, "../..\n").unwrap();
+            large(&exclude);
+            assert!(check().is_err());
+            fs::write(&exclude, "hidden.rs\n").unwrap();
+            fs::write(tree.join("hidden.rs"), "").unwrap();
+            check().unwrap();
+            let names: Vec<_> = ignore::Walk::new(&tree)
+                .map(|entry| entry.unwrap().into_path())
+                .collect();
+            assert!(names.contains(&tree.join("keep.txt")));
+            assert!(!names.contains(&tree.join("hidden.rs")));
+            fs::write(&common, root.join("repo").to_str().unwrap()).unwrap();
+            large(&exclude);
+            assert!(check().is_err());
+        });
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rule_walk_distinguishes_empty_rules_from_proc_files() {
+        test_rule_walk(|root| {
+            let tree = root.join("large/sub");
+            fs::write(tree.join(".ignore"), "").unwrap();
+            check_rules(&tree, false, true).unwrap();
+            symlink("/proc/self/status", tree.join(".gitignore")).unwrap();
+            assert!(check_rules(&tree, false, true).is_err());
+        });
+    }
 
     #[test]
     fn a_picture_replaces_a_file_only_if_asked_to() {

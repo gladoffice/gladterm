@@ -170,4 +170,6 @@ Another recognized ACP program has no such switch, because GladTerm cannot show 
 
 A conversation over ACP has a **Connection log** in the same menu and in the command palette. **F6** switches between Chat and the log. **Return to Chat** in the title bar also closes the log.
 
+Click **Tasks** above the message box to see the full Claude Code or Codex checklist while work remains.
+
 In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. With Claude Code, Codex and Antigravity, **Esc** twice [stops the turn and **Shift+Tab** changes the mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). See [agent setup](../agents.md) and [extensions](../extensions/README.md).

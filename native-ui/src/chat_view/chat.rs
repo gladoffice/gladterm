@@ -1016,6 +1016,9 @@ impl Client {
             root = self.track_original(root.child(self.original_panel(cx)), cx);
         }
         if !watching && !original {
+            if self.conversation.visible() {
+                root = root.children(self.task_list(pad + side, cx));
+            }
             root = root.child(self.chat_composer(pad + side, blocker, cx));
         }
         if let Some(status) = self.acp_status(cx) {
@@ -1155,6 +1158,90 @@ impl Client {
                     crate::worker::profile::Detector::Native(_)
                 ) && !chat.harness.is_opencode()
             })
+    }
+
+    fn task_list(&self, margin: gpui::Pixels, cx: &Context<Self>) -> Option<Div> {
+        use crate::worker::tasks::{Status, progress};
+        let chat = self.chat.as_ref()?;
+        let (done, current) = progress(&chat.tasks)?;
+        let open = chat.tasks_open;
+        let theme = Theme::get(cx);
+        let muted = rgb(theme.chat.ink(0xa9bbd1));
+        let label = format!("{}  {done}/{}", tr("Tasks"), chat.tasks.len());
+        let header = crate::button::button("chat-tasks", label.clone())
+            .aria_expanded(open)
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .hover(|s| s.bg(rgb(theme.message.0)))
+            .child(if open {
+                crate::icon!("chevron-down", 14.)
+            } else {
+                crate::icon!("chevron-right", 14.)
+            })
+            .child(div().flex_none().child(label))
+            .when_some(current, |s, title| {
+                s.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(theme.chat.ink(0xe4efff)))
+                        .child(title.to_owned()),
+                )
+            })
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|client, _, _, cx| {
+                let chat = client.chat.as_mut().unwrap();
+                chat.tasks_open = !chat.tasks_open;
+                cx.notify();
+            }));
+        let mut panel = div()
+            .flex_none()
+            .mx(margin)
+            .mb_1()
+            .text_size(crate::theme::ui_text(cx))
+            .text_color(muted)
+            .child(header);
+        if open {
+            panel = panel.child(
+                div()
+                    .id("chat-task-list")
+                    .role(gpui::Role::List)
+                    .max_h(px((self.area?.h * 0.25).min(180.)))
+                    .overflow_y_scroll()
+                    .children(chat.tasks.iter().map(|task| {
+                        let icon = match task.status {
+                            Status::Done => crate::icon!("check", 14.),
+                            Status::Current => crate::icon!("circle-fill", 8.),
+                            Status::Pending => crate::icon!("clock", 14.),
+                        };
+                        div()
+                            .flex()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
+                            .when(task.status == Status::Current, |s| {
+                                s.text_color(rgb(theme.chat.ink(0xe4efff)))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(14.))
+                                    .mt(px(3.))
+                                    .child(icon),
+                            )
+                            .child(div().min_w_0().flex_1().child(task.title.clone()))
+                    })),
+            );
+        }
+        Some(panel)
     }
 
     fn chat_composer(

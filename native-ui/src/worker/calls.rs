@@ -1,4 +1,5 @@
 //! One line for each tool call and one title for a run of them.
+use super::tasks::{Change, Outcome, Tasks};
 use crate::i18n::{msg, tr};
 use gladterm_plugin::harness::Event;
 use serde_json::{Value, json};
@@ -28,6 +29,8 @@ pub(crate) enum Kind {
 pub struct Detail {
     /// The transcript reports an error, even if no hook did.
     pub failed: bool,
+    change: Option<Box<Change>>,
+    outcome: Option<Outcome>,
     line: String,
     error: String,
     kind: Option<Kind>,
@@ -42,8 +45,17 @@ pub struct Detail {
 
 impl Detail {
     /// A result adds to what the request said.
-    pub fn merge(&mut self, next: Self) {
+    pub fn merge(&mut self, next: Self, tasks: &mut Tasks) {
         self.failed |= next.failed;
+        if self.failed {
+            self.change = None;
+        } else if let Some(result) = next.outcome {
+            if let Some(change) = self.change.take() {
+                change.apply(tasks, result);
+            }
+        } else if next.change.is_some() {
+            self.change = next.change;
+        }
         if !next.line.is_empty() {
             self.line = next.line;
         }
@@ -110,8 +122,7 @@ impl Detail {
             files: number("files"),
             added: number("added"),
             removed: number("removed"),
-            plan: String::new(),
-            answers: String::new(),
+            ..Self::default()
         }
     }
 }
@@ -197,6 +208,7 @@ fn request(name: &str, input: &Value, folder: &str) -> Detail {
     .find_map(|key| input[key].as_str().filter(|text| !text.trim().is_empty()))
     .unwrap_or_default();
     Detail {
+        change: Change::request(name, input).map(Box::new),
         line: clip(inside(text, folder), PART),
         ..Detail::default()
     }
@@ -308,6 +320,7 @@ fn result(value: &Value) -> Detail {
     }
     Detail {
         line: clip(&answers, PART),
+        outcome: Some(Outcome::read(value)),
         answers: chosen(value),
         added,
         removed,
@@ -625,7 +638,7 @@ mod tests {
                 "structuredPatch":[{"lines":[" same","+one","+two","-old"]}]}}));
         assert!(matches!(event, Event::Tool{id, name, phase}
             if id == "t" && name.is_empty() && phase == "PostToolUse"));
-        edit.merge(done);
+        edit.merge(done, &mut Tasks::default());
         assert_eq!(line("Edit", Some(&edit), false), "Edit · src/a.rs · +2 −1");
         let (event, failed) = only(json!({"type":"user","message":{"content":[
             {"type":"tool_result","tool_use_id":"t","is_error":true,"content":"Exit code 1\nprivate"}]}}));

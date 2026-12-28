@@ -655,6 +655,8 @@ pub(crate) struct Chat {
     /// The keyboard was moved to this request.
     pub keys: Option<chat_view::PermissionKeys>,
     pub question: Option<acp::Question>,
+    pub tasks: crate::worker::tasks::Tasks,
+    pub tasks_open: bool,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
     /// The dialog of the program on screen as a form.
@@ -716,6 +718,8 @@ impl Chat {
             review: None,
             keys: None,
             question: None,
+            tasks: Default::default(),
+            tasks_open: false,
             details_open: false,
             original: Default::default(),
             form: None,

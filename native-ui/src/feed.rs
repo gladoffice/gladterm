@@ -480,6 +480,12 @@ impl Client {
                                 !initial && live.is_none() && state.asked && state.permission;
                             let chat = this.chat.as_mut().unwrap();
                             chat.live = live;
+                            chat.tasks = update.tasks;
+                            if crate::worker::tasks::progress(&chat.tasks).is_none()
+                                || chat.state.session != state.session
+                            {
+                                chat.tasks_open = false;
+                            }
                             (chat.review, chat.question) = match approval {
                                 Some(Ask::Review(review)) => (Some(review), None),
                                 Some(Ask::Question(question)) => (None, Some(question)),

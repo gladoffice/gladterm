@@ -67,6 +67,7 @@ impl EventLog {
                 Some(Row::Switched) => {
                     // Numbers of prompts and entries go on, so nothing that this
                     // window sent can appear in the other conversation.
+                    self.tasks = Default::default();
                     self.session = None;
                     self.discard(self.entries.len());
                     self.event_line(tr("Session started"));
@@ -227,6 +228,7 @@ impl EventLog {
                 let steps = r["plan"]
                     .as_array()
                     .ok_or_else(|| tr("Invalid host event stream. Use F6 for Terminal."))?;
+                self.tasks = tasks::codex(steps).unwrap_or_default().into();
                 let text = steps
                     .iter()
                     .map(|step| {

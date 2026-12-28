@@ -23,6 +23,8 @@ pub(crate) mod notice;
 mod replay;
 #[path = "../../shared/claude_summary.rs"]
 pub(crate) mod summary;
+#[path = "worker/tasks.rs"]
+pub(crate) mod tasks;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Source {
@@ -170,6 +172,7 @@ pub struct Live {
 
 #[derive(Default)]
 pub(super) struct EventLog {
+    pub(super) tasks: tasks::Tasks,
     pub(super) live: Option<Live>,
     pub(super) hooks: Option<super::hooks::Chain>,
     pub(super) initial: bool,
@@ -294,6 +297,7 @@ impl EventLog {
             sessions: claude_session::Sessions::with_left(left),
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
+            tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
             pages: self.pages,
             conversation: Conversation {
@@ -356,7 +360,8 @@ impl EventLog {
 
     pub(super) fn describe(&mut self, details: Vec<(String, calls::Detail)>) {
         for (id, detail) in details {
-            self.details.entry(id).or_default().merge(detail);
+            let call = self.details.entry(id).or_default();
+            call.merge(detail, &mut self.tasks);
         }
     }
 
@@ -1969,6 +1974,80 @@ mod tests {
     }
 
     #[test]
+    fn claude_tasks_follow_successful_calls_across_transcript_batches() {
+        let mut reader = EventLog::default();
+        let mut call = |id: &str, name: &str, input: Value, result: Value, failed: bool| {
+            let rows = [
+                json!({"type":"assistant","message":{"content":[
+                    {"type":"tool_use","id":id,"name":name,"input":input}]}}),
+                json!({"type":"user","message":{"content":[
+                    {"type":"tool_result","tool_use_id":id,"is_error":failed}]},
+                    "toolUseResult":result}),
+            ];
+            for (events, details, _) in crate::platform::transcript::replay(&rows, 1) {
+                reader
+                    .direct(super::super::Direct::Transcript(events, details))
+                    .unwrap();
+            }
+            reader.tasks.clone()
+        };
+        let todos = json!({"todos":[{"content":"Read","status":"completed"},
+            {"content":"Write","status":"in_progress"}]});
+        let tasks = call("a", "TodoWrite", todos, Value::Null, false);
+        assert_eq!(tasks::progress(&tasks), Some((1, Some("Write"))));
+        let empty = json!({"todos":[]});
+        assert_eq!(
+            call("b", "TodoWrite", empty.clone(), Value::Null, true),
+            tasks
+        );
+        assert!(call("c", "TodoWrite", empty, Value::Null, false).is_empty());
+
+        let create = json!({"subject":"Review"});
+        assert!(call("d", "TaskCreate", create.clone(), Value::Null, false).is_empty());
+        // Chat reads only the end of a long transcript, which can lack the first ones.
+        let later = json!({"task":{"id":"5"}});
+        assert!(call("l", "TaskCreate", create.clone(), later, false).is_empty());
+        let tasks = call("e", "TaskCreate", create, json!({"task":{"id":"1"}}), false);
+        assert_eq!(tasks::progress(&tasks), Some((0, None)));
+        let update = json!({"taskId":"1","subject":"Review tests","status":"in_progress"});
+        let tasks = call("f", "TaskUpdate", update, Value::Null, false);
+        assert_eq!(tasks::progress(&tasks), Some((0, Some("Review tests"))));
+        let list = json!({"tasks":[{"id":"1","subject":"Review tests","status":"in_progress"},
+            {"id":"9","subject":"Ship","status":"pending"}]});
+        assert_eq!(call("g", "TaskList", json!({}), list, false).len(), 2);
+        let delete = json!({"taskId":"9","status":"deleted"});
+        assert_eq!(call("h", "TaskUpdate", delete, Value::Null, false).len(), 1);
+        let finish = json!({"taskId":"1","status":"completed"});
+        let tasks = call("i", "TaskUpdate", finish, Value::Null, false);
+        assert_eq!(tasks::progress(&tasks), None);
+    }
+
+    #[test]
+    fn claude_tasks_survive_journal_rotation_but_leave_with_the_session() {
+        let rows = [
+            json!({"type":"assistant","message":{"content":[
+                {"type":"tool_use","id":"a","name":"TodoWrite",
+                 "input":{"todos":[{"status":"in_progress","content":"Review"}]}}]}}),
+            json!({"type":"user","message":{"content":[
+                {"type":"tool_result","tool_use_id":"a"}]}}),
+        ];
+        let mut reader = EventLog::default();
+        let (_, details, _) = crate::platform::transcript::replay(&rows, 2).pop().unwrap();
+        reader.describe(details);
+        reader.resume(&json!({"prompts":0})).unwrap();
+        reader
+            .update(vec![json!({"event":"ready","session_id":"one"})])
+            .unwrap();
+        assert_eq!(tasks::progress(&reader.tasks), Some((0, Some("Review"))));
+        reader
+            .update(vec![
+                json!({"event":"ready","session_id":"two","source":"clear"}),
+            ])
+            .unwrap();
+        assert!(reader.tasks.is_empty());
+    }
+
+    #[test]
     fn codex_shows_calls_its_plan_and_errors() {
         let item = |event: &str, id: &str, mut fields: Value| {
             fields["event"] = event.into();
@@ -2005,6 +2084,7 @@ mod tests {
         );
         assert_eq!(doc.blocks[2].text, "- [x] Read");
         assert_eq!(doc.blocks[3].text, "- [ ] **Fix**");
+        assert_eq!(tasks::progress(&reader.tasks), Some((1, Some("Fix"))));
         assert!(!replies(&reader).iter().any(|line| line.contains("Fix")));
 
         // Only the latest plan of a turn stays.
@@ -2020,6 +2100,7 @@ mod tests {
         let doc = reader.update(plans.to_vec()).unwrap();
         assert_eq!(doc.sections.len(), 2);
         assert_eq!(doc.blocks[1].text, "- [x] Read");
+        assert_eq!(tasks::progress(&reader.tasks), None);
     }
 
     #[test]

@@ -5,7 +5,7 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-pub(crate) use agent::{ANSWERS, PLAN, calls, notice, summary};
+pub(crate) use agent::{ANSWERS, PLAN, calls, notice, summary, tasks};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -237,6 +237,7 @@ pub struct Worker {
 // Private to the native client. Plugin replies cannot supply input bindings.
 #[derive(Debug)]
 pub struct Update {
+    pub(crate) tasks: tasks::Tasks,
     pub profile: Option<profile::Profile>,
     pub conversation: Option<Conversation>,
     pub live: Option<Live>,
@@ -320,10 +321,7 @@ impl Worker {
                                 let _ = reply.try_send(result);
                                 continue;
                             }
-                            Job::Project(mut request) => {
-                                agent.describe(std::mem::take(&mut request.details));
-                                request
-                            }
+                            Job::Project(request) => request,
                         };
                         if first_projection {
                             first_projection = false;
@@ -345,12 +343,17 @@ impl Worker {
                         } else if let Some(adapter) = &mut adapter {
                             adapter.project(request, &mut agent)?
                         } else {
-                            agent.update(request.records)?
+                            // A session switch clears the old checklist. The transcript
+                            // details already belong to the newly selected session.
+                            agent.consume(request.records)?;
+                            agent.describe(request.details);
+                            agent.render()?
                         };
                         validate(&reply, agent.conversation.pages)?;
                         let lines=painter.chat(&reply);
                         let update = Update {
                             profile: adapter.as_mut().and_then(|a| a.profile.take()),
+                            tasks: agent.tasks.clone(),
                             conversation: Some(agent.conversation),
                             live: agent.live.clone(),
                             hooked: agent.hooks.is_some(),

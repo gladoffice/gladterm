@@ -623,9 +623,11 @@ impl ChatView {
         sections: Vec<Section>,
         lines: Vec<Line>,
         hidden: usize,
+        edit_source: Option<String>,
+        edits: std::collections::HashMap<usize, String>,
     ) {
         if blocks == self.blocks && sections == self.layout.sections {
-            return;
+            return self.edit_calls(edit_source, edits);
         }
         if !continues(&self.layout.sections, &sections) {
             self.document += 1;
@@ -658,6 +660,7 @@ impl ChatView {
             .and_then(|s| s.after((&self.blocks, &self.layout), (&blocks, &layout)));
         self.layout = Rc::new(layout);
         self.blocks = blocks;
+        self.edit_calls(edit_source, edits);
         self.restore_cursor(cursor);
     }
 
@@ -1429,7 +1432,7 @@ impl ChatView {
                     s.spoken(block.text.clone())
                         .when_some(speaker, |s, name| s.aria_description(name.to_owned()))
                 });
-        self.edit_row(index, line, cx)
+        self.edit_row(row, index, line, cx)
     }
 
     /// `speaking` while assistive technology is active, `menu` if an open menu

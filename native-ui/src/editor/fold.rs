@@ -121,6 +121,12 @@ impl Buffer {
         old
     }
 
+    #[cfg(test)]
+    pub(super) fn fold_all(&mut self, markdown: bool) {
+        let blocks = rules::blocks(self.text.file(), markdown);
+        self.collapse(blocks.into_iter().map(|b| b.fold).collect());
+    }
+
     /// Fold more blocks. A caret inside moves to the header.
     fn collapse(&mut self, folds: Vec<Fold>) {
         let inside = |fold: &&Fold| {

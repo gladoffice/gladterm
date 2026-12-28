@@ -12,6 +12,7 @@ pub(crate) use adapter::PermissionKeys;
 pub(crate) use form::{FormView, Lookup};
 pub(crate) use original::OriginalPrompt;
 mod paint;
+mod patches;
 mod sections;
 use crate::speech::Spoken;
 use buttons::{Control, Cursor, opens};
@@ -504,6 +505,7 @@ enum EditorMode {
 }
 
 pub struct ChatView {
+    patches: patches::Patches,
     blocks: Vec<Block>,
     layout: Rc<Layout>,
     /// Changes when a row can mean another message than before.
@@ -552,6 +554,7 @@ fn continues(old: &[Section], new: &[Section]) -> bool {
 impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
+            patches: patches::Patches::default(),
             blocks: vec![],
             layout: Rc::default(),
             document: 0,
@@ -868,6 +871,7 @@ impl ChatView {
     }
 
     pub fn reset(&mut self, cx: &mut Context<Client>) {
+        self.patches = patches::Patches::default();
         self.blocks = Vec::new();
         self.layout = Rc::default();
         self.document += 1;
@@ -1337,18 +1341,19 @@ impl ChatView {
                 .child(self.code_header(row, index, line, cx));
         }
         let line = self.selectable(Source::Message(row, self.layout.clone()), line, spans, cx);
-        line.id(("row", row))
-            .when(speaking.is_some() && !block.text.trim().is_empty(), |s| {
-                // Only the text at the top can hide the name above it.
-                let cut = speaking == Some(row);
-                let speaker = chat
-                    .zip(section)
-                    .filter(|_| cut)
-                    .map(|(chat, i)| self.speaker(&self.layout.sections[i], &chat.title));
-                s.spoken(block.text.clone())
-                    .when_some(speaker, |s, name| s.aria_description(name.to_owned()))
-            })
-            .into_any()
+        let line =
+            line.id(("row", row))
+                .when(speaking.is_some() && !block.text.trim().is_empty(), |s| {
+                    // Only the text at the top can hide the name above it.
+                    let cut = speaking == Some(row);
+                    let speaker = chat
+                        .zip(section)
+                        .filter(|_| cut)
+                        .map(|(chat, i)| self.speaker(&self.layout.sections[i], &chat.title));
+                    s.spoken(block.text.clone())
+                        .when_some(speaker, |s, name| s.aria_description(name.to_owned()))
+                });
+        self.edit_row(index, line, cx)
     }
 
     /// `speaking` while assistive technology is active, `menu` if an open menu

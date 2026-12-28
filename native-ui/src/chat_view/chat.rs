@@ -673,6 +673,8 @@ impl Client {
             "Draft in Terminal"
         } else if s.idle && blocked && !h.draft_only() {
             "Check Terminal"
+        } else if s.idle && s.elsewhere {
+            "This conversation is open in another tab"
         } else if activity == crate::overview::State::Ready {
             "Ready"
         } else {

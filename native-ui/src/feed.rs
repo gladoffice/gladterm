@@ -1,6 +1,6 @@
 //! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
-use crate::platform::transcript::{Agy, Calls, Phase, Queue, Reader, Session};
+use crate::platform::transcript::{Agy, Calls, Claude, Phase, Queue, Reader, Session};
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
     chat::Harness,
@@ -69,7 +69,19 @@ impl Ask {
 pub(crate) const NO_CONVERSATION: &str =
     "No conversation to show here yet. Send a message in Terminal first.";
 
+const NO_SESSION: &str = "No usable Claude Code session file. Check Terminal.";
+
 impl Review {
+    fn claude(&self) -> Option<&Claude> {
+        if let Self::Transcript(t) = self
+            && let Session::Claude(c) = &**t
+        {
+            Some(c)
+        } else {
+            None
+        }
+    }
+
     /// Whether the program still shows the conversation that was reviewed.
     pub fn holds(&self, group: u32, frame: &Frame) -> bool {
         match self {
@@ -205,6 +217,9 @@ impl Client {
                             Review::Transcript(t)
                         }
                         (Some(t), _) => Review::Transcript(t),
+                        (None, Some(Review::Transcript(_))) if harness == Harness::Claude => {
+                            anyhow::bail!(NO_SESSION)
+                        }
                         (None, Some(Review::Transcript(_))) => {
                             anyhow::bail!("F6: check the foreground app, then reload with F5.")
                         }
@@ -262,6 +277,21 @@ impl Client {
                             if let Session::Agy(agy) = &**t {
                                 note_agy(state, agy);
                             }
+                        }
+                        if harness == Harness::Claude
+                            && let Some(state) = &mut update.conversation
+                        {
+                            let id = review.claude().map(Claude::id);
+                            state.elsewhere = this.read_with(cx, |page, cx| {
+                                let (Some(id), Some(tabs)) = (id, page.tabs.upgrade()) else {
+                                    return false;
+                                };
+                                tabs.read(cx).any_conversation(cx, |other, agent| {
+                                    !std::ptr::eq(page, other)
+                                        && agent.agent == "claude"
+                                        && agent.id == id
+                                })
+                            })?;
                         }
                         let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
                         last = Some(review);
@@ -461,6 +491,11 @@ impl Client {
                         else {
                             return;
                         };
+                        let edit_source = if local_claude {
+                            update.session
+                        } else {
+                            revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
+                        };
                         let open = conversation.map_or(!doc.readonly, |state| {
                             state.reviewable(doc.readonly, local_claude)
                         });
@@ -517,6 +552,7 @@ impl Client {
                         }
                         let hidden = conversation.map_or(0, |state| state.hidden);
                         this.conversation.document(doc.blocks, doc.sections, lines, hidden);
+                        this.conversation.edit_calls(edit_source, update.edits);
                         if initial && this.in_chat() {
                             this.conversation.return_to_place();
                         }

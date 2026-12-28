@@ -838,6 +838,7 @@ pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview:
 /// What the service knows about the agent in a session.
 #[derive(Clone, Deserialize)]
 pub struct Agent {
+    pub rule: Option<ScreenRule>,
     pub agent: Option<String>,
     pub state: crate::overview::State,
     /// `events`, `program`, `shell`, `screen`, `exit` or `none`.
@@ -846,6 +847,39 @@ pub struct Agent {
     pub notice: Option<(u64, crate::overview::State)>,
     pub directory: Option<String>,
     place: Place,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct ScreenRule {
+    file: String,
+    id: String,
+    state: crate::overview::State,
+}
+
+impl ScreenRule {
+    pub fn advice(&self) -> Option<&'static str> {
+        if self.state != crate::overview::State::Blocked {
+            return None;
+        }
+        // User rules may replace a built-in rule under the same ID.
+        Some(match (self.file.as_str(), self.id.as_str()) {
+            ("vendor/herdr/codex.toml", "trust_directory")
+            | ("vendor/herdr/antigravity.toml", "trust_prompt") => {
+                "Folder trust · Answer in Terminal"
+            }
+            ("vendor/herdr/codex.toml", "startup_update") => "Update prompt · Answer in Terminal",
+            ("vendor/herdr/claude.toml", "dynamic_workflow_prompt") => {
+                "Workflow approval · Answer in Terminal"
+            }
+            ("vendor/herdr/claude.toml", "mcp_elicitation_prompt") => {
+                "MCP input request · Answer in Terminal"
+            }
+            ("vendor/herdr/claude.toml", "bash_permission_prompt") => {
+                "Shell command approval · Answer in Terminal"
+            }
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Deserialize)]
@@ -1779,6 +1813,23 @@ async fn poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_specific_builtin_wait_names_the_screen() {
+        let mut rule: ScreenRule = serde_json::from_value(serde_json::json!({
+            "file":"vendor/herdr/codex.toml", "id":"trust_directory", "state":"blocked"
+        }))
+        .unwrap();
+        assert_eq!(rule.advice(), Some("Folder trust · Answer in Terminal"));
+        rule.state = crate::overview::State::Ready;
+        assert_eq!(rule.advice(), None);
+        rule.state = crate::overview::State::Blocked;
+        rule.file = "custom.toml".into();
+        assert_eq!(rule.advice(), None);
+        rule.file = "vendor/herdr/codex.toml".into();
+        rule.id = "weak_blocker".into();
+        assert_eq!(rule.advice(), None);
+    }
 
     #[test]
     fn a_late_reply_cannot_revive_an_expired_connection() {

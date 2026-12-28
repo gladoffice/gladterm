@@ -43,6 +43,7 @@ impl Client {
         // OpenCode asks through its service, so Chat needs no part of its screen.
         (matches!(chat.harness.detector, Detector::Native(_))
             && !chat.harness.is_opencode()
+            && !chat.retrying
             && !self.view.watching()
             && self.frame.exit.is_none()
             && target.program == chat.harness.program)

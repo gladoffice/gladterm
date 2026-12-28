@@ -229,7 +229,7 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
         for step in [case.rows.len(), 1] {
             let mut reader = case.reader();
             let mut screen = None;
-            for (events, details, _) in transcript::replay(&case.rows, step) {
+            for (events, details, _) in transcript::replay(case.rows.chunks(step)) {
                 let batch = super::super::Direct::Transcript(events, details);
                 screen = Some(reader.direct(batch).unwrap());
             }
@@ -243,6 +243,74 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
         }
     }
     finish(problems);
+}
+
+#[test]
+fn seeded_rereads_of_a_growing_transcript_keep_the_same_messages() {
+    for case in cases().into_iter().filter(|case| !case.rows.is_empty()) {
+        for seed in 1..=4 {
+            let mut pick = crate::seeded(seed);
+            let step = 1 + pick(case.rows.len());
+            eprintln!("seed={seed} step={step} rows={:?}", case.rows);
+            let chunks = case.rows.chunks(step).flat_map(|rows| [rows, &rows[..0]]);
+            let mut reader = case.reader();
+            let mut once = Vec::new();
+            for (i, (events, details, _)) in transcript::replay(chunks).into_iter().enumerate() {
+                let batch = super::super::Direct::Transcript(events, details);
+                let screen = reader.direct(batch).unwrap();
+                let chat = shown(&reader, &screen);
+                if i % 2 == 0 {
+                    once = chat;
+                } else {
+                    assert_eq!(chat, once);
+                }
+            }
+            assert_eq!(once, case.direct);
+        }
+    }
+}
+
+#[test]
+fn seeded_tool_repeats_and_completion_order_keep_the_same_chat() {
+    let run = |records: &[Value]| {
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        let screen = reader.update(records.to_vec()).unwrap();
+        let lines: Vec<_> = screen.blocks.iter().map(|b| b.text.clone()).collect();
+        let state = reader.conversation;
+        (
+            shown(&reader, &screen),
+            lines,
+            screen.readonly,
+            state.idle,
+            state.status,
+        )
+    };
+    for seed in 1..=32 {
+        let mut pick = crate::seeded(seed);
+        let names = ["Read", "Bash", "Grep", "Edit"];
+        let tool = |id: &str, name: &str, phase: &str| json!({"event":"tool","session_id":"s","id":id,"name":name,"phase":phase});
+        let mut records = vec![json!({"event":"submitted","session_id":"s"})];
+        for id in ["a", "b"] {
+            records.push(tool(id, names[pick(names.len())], "PreToolUse"));
+        }
+        for i in 1..=2 {
+            let mut done = records[i].clone();
+            done["phase"] = json!(["PostToolUse", "PostToolUseFailure"][pick(2)]);
+            records.push(done);
+        }
+        records.push(json!({"event":"message","session_id":"s","message_id":"m",
+            "index":0,"final":true,"delta":format!("Done {seed}")}));
+        records.push(json!({"event":"hook","session_id":"s","name":"Stop"}));
+        let duplicate = 1 + pick(4);
+        eprintln!("seed={seed} duplicate={duplicate} records={records:?}");
+        let once = run(&records);
+        let mut twice = records.clone();
+        twice.insert(duplicate, records[duplicate].clone());
+        assert_eq!(run(&twice), once);
+        records.swap(3, 4);
+        assert_eq!(run(&records), once);
+    }
 }
 
 #[test]

@@ -180,6 +180,16 @@ mod tests {
     }
 
     #[test]
+    fn left_crosses_a_joined_emoji_split_between_rope_chunks() {
+        let emoji = "abc👩‍💻";
+        let buf = Buffer {
+            text: Text::File(crop::Rope::from(emoji)),
+            ..Default::default()
+        };
+        assert_eq!(buf.target(emoji.len(), Motion::Left), 3);
+    }
+
+    #[test]
     fn chinese_moves_by_words_and_no_character_is_split() {
         // 我们|使用|Rust|编写|终端|。
         let text = "我们使用Rust编写终端。";

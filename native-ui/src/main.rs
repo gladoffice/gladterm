@@ -54,6 +54,16 @@ mod views;
 mod wire;
 mod worker;
 
+#[cfg(test)]
+fn seeded(mut seed: u64) -> impl FnMut(usize) -> usize {
+    move |limit| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed as usize % limit
+    }
+}
+
 use anyhow::{Context as _, Result, bail};
 use chat_view::ChatView;
 use gpui::{

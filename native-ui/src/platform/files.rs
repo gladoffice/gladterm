@@ -357,9 +357,12 @@ pub fn test_rule_walk(run: impl FnOnce(&Path) + Send + 'static) {
         .unwrap();
     #[cfg(unix)]
     {
-        use rustix::fs::{CWD, Mode, mkfifoat};
         fs::create_dir(root.join("pipe")).unwrap();
-        mkfifoat(CWD, root.join("pipe/.gitignore"), Mode::RUSR | Mode::WUSR).unwrap();
+        // rustix has no mkfifoat on macOS.
+        let status = std::process::Command::new("mkfifo")
+            .arg(root.join("pipe/.gitignore"))
+            .status();
+        assert!(status.unwrap().success());
         fs::write(root.join("pipe/pipe.txt"), "").unwrap();
     }
     // A regression that opens the FIFO must fail the test without waiting for a writer.

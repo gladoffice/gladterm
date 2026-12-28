@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "Έγκριση ροής εργασίας · Απαντήστε στο τερματικό",
   "MCP input request · Answer in Terminal": "Αίτημα εισόδου MCP · Απαντήστε στο τερματικό",
   "Shell command approval · Answer in Terminal": "Έγκριση εντολής κελύφους · Απαντήστε στο τερματικό",
-  "Can’t read Claude Code files. Retrying…": "Δεν είναι δυνατή η ανάγνωση των αρχείων του Claude Code. Γίνεται νέα προσπάθεια…"
+  "Cannot read Claude Code files. Retrying…": "Δεν είναι δυνατή η ανάγνωση των αρχείων του Claude Code. Γίνεται νέα προσπάθεια…"
 }

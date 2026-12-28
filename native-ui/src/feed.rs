@@ -72,7 +72,7 @@ pub(crate) const NO_CONVERSATION: &str =
 
 const NO_SESSION: &str = "No usable Claude Code session file. Check Terminal.";
 
-pub(crate) const RETRYING: &str = "Can’t read Claude Code files. Retrying…";
+pub(crate) const RETRYING: &str = "Cannot read Claude Code files. Retrying…";
 
 fn retry_read(since: &mut Option<Instant>, now: Instant) -> bool {
     now.duration_since(*since.get_or_insert(now)) < Duration::from_secs(3)

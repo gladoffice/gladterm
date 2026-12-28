@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "Darbplūsmas apstiprināšana · Atbildiet terminālī",
   "MCP input request · Answer in Terminal": "MCP ievades pieprasījums · Atbildiet terminālī",
   "Shell command approval · Answer in Terminal": "Čaulas komandas apstiprināšana · Atbildiet terminālī",
-  "Can’t read Claude Code files. Retrying…": "Nevar nolasīt Claude Code failus. Mēģina vēlreiz…"
+  "Cannot read Claude Code files. Retrying…": "Nevar nolasīt Claude Code failus. Mēģina vēlreiz…"
 }

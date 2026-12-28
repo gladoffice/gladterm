@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "Workflow-Freigabe · Im Terminal antworten",
   "MCP input request · Answer in Terminal": "MCP-Eingabeanfrage · Im Terminal antworten",
   "Shell command approval · Answer in Terminal": "Freigabe eines Shell-Befehls · Im Terminal antworten",
-  "Can’t read Claude Code files. Retrying…": "Die Claude-Code-Dateien können nicht gelesen werden. Neuer Versuch…"
+  "Cannot read Claude Code files. Retrying…": "Die Claude-Code-Dateien können nicht gelesen werden. Neuer Versuch…"
 }

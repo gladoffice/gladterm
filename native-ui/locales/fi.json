@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "Työnkulun hyväksyntä · Vastaa päätteessä",
   "MCP input request · Answer in Terminal": "MCP:n syötepyyntö · Vastaa päätteessä",
   "Shell command approval · Answer in Terminal": "Komentotulkin komennon hyväksyntä · Vastaa päätteessä",
-  "Can’t read Claude Code files. Retrying…": "Claude Coden tiedostoja ei voi lukea. Yritetään uudelleen…"
+  "Cannot read Claude Code files. Retrying…": "Claude Coden tiedostoja ei voi lukea. Yritetään uudelleen…"
 }

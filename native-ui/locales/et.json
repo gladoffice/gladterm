@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "Töövoo kinnitamine · Vasta terminalis",
   "MCP input request · Answer in Terminal": "MCP sisendipäring · Vasta terminalis",
   "Shell command approval · Answer in Terminal": "Käsukesta käsu kinnitamine · Vasta terminalis",
-  "Can’t read Claude Code files. Retrying…": "Claude Code’i faile ei saa lugeda. Proovitakse uuesti…"
+  "Cannot read Claude Code files. Retrying…": "Claude Code’i faile ei saa lugeda. Proovitakse uuesti…"
 }

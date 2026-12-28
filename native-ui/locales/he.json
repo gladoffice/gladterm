@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "אישור תהליך עבודה · יש לענות במסוף",
   "MCP input request · Answer in Terminal": "בקשת קלט של MCP · יש לענות במסוף",
   "Shell command approval · Answer in Terminal": "אישור פקודת מעטפת · יש לענות במסוף",
-  "Can’t read Claude Code files. Retrying…": "לא ניתן לקרוא את הקבצים של Claude Code. מתבצע ניסיון חוזר…"
+  "Cannot read Claude Code files. Retrying…": "לא ניתן לקרוא את הקבצים של Claude Code. מתבצע ניסיון חוזר…"
 }

@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "워크플로 승인 · 터미널에서 답변하세요",
   "MCP input request · Answer in Terminal": "MCP 입력 요청 · 터미널에서 답변하세요",
   "Shell command approval · Answer in Terminal": "셸 명령 승인 · 터미널에서 답변하세요",
-  "Can’t read Claude Code files. Retrying…": "Claude Code 파일을 읽을 수 없습니다. 다시 시도하는 중…"
+  "Cannot read Claude Code files. Retrying…": "Claude Code 파일을 읽을 수 없습니다. 다시 시도하는 중…"
 }

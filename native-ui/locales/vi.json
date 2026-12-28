@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "Phê duyệt quy trình công việc · Trả lời trong Terminal",
   "MCP input request · Answer in Terminal": "Yêu cầu nhập liệu MCP · Trả lời trong Terminal",
   "Shell command approval · Answer in Terminal": "Phê duyệt lệnh shell · Trả lời trong Terminal",
-  "Can’t read Claude Code files. Retrying…": "Không thể đọc các tệp Claude Code. Đang thử lại…"
+  "Cannot read Claude Code files. Retrying…": "Không thể đọc các tệp Claude Code. Đang thử lại…"
 }

@@ -1963,5 +1963,5 @@
   "Workflow approval · Answer in Terminal": "İş akışı onayı · Terminal’de yanıtlayın",
   "MCP input request · Answer in Terminal": "MCP girdi isteği · Terminal’de yanıtlayın",
   "Shell command approval · Answer in Terminal": "Kabuk komutu onayı · Terminal’de yanıtlayın",
-  "Can’t read Claude Code files. Retrying…": "Claude Code dosyaları okunamıyor. Yeniden deneniyor…"
+  "Cannot read Claude Code files. Retrying…": "Claude Code dosyaları okunamıyor. Yeniden deneniyor…"
 }

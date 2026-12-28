@@ -57,6 +57,8 @@ impl ChatView {
                     let view = &mut page.conversation;
                     if let Some(open) = view.patches.open.get_mut(&key) {
                         open.result = Some(result);
+                        // The list follows the end again while a short text is there.
+                        view.rows.pause_following_tail();
                         view.remeasure();
                         cx.notify();
                     }

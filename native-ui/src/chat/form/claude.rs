@@ -98,14 +98,7 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
         let file = target(chosen)?;
         for call in calls.iter().filter(|call| call.name == chosen.name) {
             let other = target(call)?;
-            let named = |path| dialog.names(path, &call.folder).is_some();
-            // Without its folder, nobody knows how the dialog shortens the path.
-            let unknown = !Path::new(&call.folder).is_absolute();
-            if other != file
-                && (named(other.to_str()?)
-                    || named(call.input["file_path"].as_str()?)
-                    || unknown && other.file_name() == file.file_name())
-            {
+            if other != file && dialog.may_show(call, &other) {
                 return None;
             }
         }
@@ -533,6 +526,17 @@ impl<'a> Dialog<'a> {
         })
     }
 
+    /// Whether the name on the screen could stand for the file of this call.
+    fn may_show(&self, call: &Call, file: &Path) -> bool {
+        let shows = |path: &str| holds(&self.about, &path.replace(hidden, ""));
+        let paths = [call.input["file_path"].as_str(), file.to_str()];
+        // Without its folder, nobody knows how the dialog shortens the path.
+        !Path::new(&call.folder).is_absolute()
+            || paths.into_iter().flatten().any(|path| {
+                shows(path) || relative(path, &call.folder).is_some_and(|short| shows(&short))
+            })
+    }
+
     /// The path, if the dialog names this file from the folder of the session.
     fn names<'p>(&self, path: &'p str, folder: &str) -> Option<&'p str> {
         let known = visible(path)
@@ -546,7 +550,8 @@ fn file_name(path: &str) -> Option<&str> {
     Path::new(path).file_name()?.to_str()
 }
 
-/// The whole path of the file that a call changes, without "." and "..".
+/// The whole path of the file that a call changes, without "." and "..". A
+/// path from an unknown folder names no certain file.
 fn target(call: &Call) -> Option<PathBuf> {
     let path = Path::new(&call.folder).join(call.input["file_path"].as_str()?);
     let mut whole = PathBuf::new();
@@ -559,7 +564,7 @@ fn target(call: &Call) -> Option<PathBuf> {
             part => whole.push(part),
         }
     }
-    Some(whole)
+    whole.is_absolute().then_some(whole)
 }
 
 fn relative(path: &str, folder: &str) -> Option<String> {
@@ -1339,6 +1344,16 @@ pub(crate) mod tests {
         let mut lost = edit("other", "/work/copy", whole, false);
         lost.folder.clear();
         assert!(ask(&[one.clone(), lost]).is_none());
+        let mut both = [one.clone(), edit("other", "/work/copy", whole, false)];
+        for call in &mut both {
+            call.folder.clear();
+            call.input["file_path"] = "src/page.py".into();
+        }
+        assert!(ask(&both).is_none());
+        // The dialog leaves out characters that nobody can see.
+        for folder in ["/work/co\u{200b}py", "/work/copy/\u{200b}"] {
+            assert!(ask(&[one.clone(), edit("other", folder, whole, false)]).is_none());
+        }
         // The dialog can show a path as it was given.
         let given = |mut call: Call| {
             call.input["file_path"] = "./src/page.py".into();

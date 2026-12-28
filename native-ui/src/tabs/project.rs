@@ -1704,6 +1704,13 @@ impl Search {
         };
         card.child(results.track_scroll(&self.scroll).min_h_0().flex_1())
             .children(crate::scrollbar::vertical(&self.scroll, cx))
-            .child(div().text_color(rgb(ui.muted)).truncate().child(footer))
+            .child(
+                div()
+                    .id("search-footer")
+                    .text_color(rgb(ui.muted))
+                    .truncate()
+                    .tooltip(super::tip(footer.clone()))
+                    .child(footer),
+            )
     }
 }

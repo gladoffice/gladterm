@@ -767,6 +767,7 @@ impl Client {
                         .spoken(detail)
                         .min_w_0()
                         .truncate()
+                        .tooltip(crate::tabs::tip(detail.to_owned()))
                         .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(theme.chat.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
                         .child(detail),
@@ -1319,7 +1320,9 @@ impl Client {
             if !compact && !separate_hint {
                 actions = actions.child(
                     div()
+                        .id("send-hint")
                         .truncate()
+                        .tooltip(crate::tabs::tip(hint))
                         .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(if can_send { muted } else { warning }))
                         .mr_2()

@@ -250,7 +250,8 @@ impl Editor {
                         label(cx, ui, tr("Color"))
                             .w(sample_width)
                             .flex_none()
-                            .whitespace_nowrap(),
+                            .pr_1()
+                            .truncate(),
                     )
                     .child(label(cx, ui, tr("Hex"))),
             )

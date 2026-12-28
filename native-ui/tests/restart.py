@@ -4,6 +4,7 @@ import os
 import signal
 from contextlib import suppress
 from pathlib import Path
+from subprocess import CalledProcessError
 from time import sleep
 
 from cli import BASH, DENIED, FAILED, USAGE, Agent, main, rules
@@ -25,8 +26,13 @@ def next_window(cli):
     """Follow to the process that takes over. Its main window has its number."""
     old = cli.window
     wait("end of the old process", lambda: not running(old), timeout=40)
-    found = x("search", "--sync", "--onlyvisible", "--name", "GladTerm").splitlines()
-    cli.wid = found[0]
+
+    def search():
+        # The old window can go away while xdotool looks through all of them.
+        with suppress(CalledProcessError):
+            return x("search", "--onlyvisible", "--name", "GladTerm").splitlines()
+
+    cli.wid = wait("new window", search)[0]
     cli.window = int(x("getwindowpid", cli.wid))
     assert cli.window != old
     x("windowmove", cli.wid, 0, 0, "windowfocus", "--sync", cli.wid)

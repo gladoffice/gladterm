@@ -297,10 +297,11 @@ impl Editor {
                             }),
                         ))
                         .child(
-                            super::primary_button(cx, ui, tr("Done"))
-                                .on_click(cx.listener(|tabs, _, w, cx| {
+                            super::primary_button(cx, ui, tr("Done")).on_click(cx.listener(
+                                |tabs, _, w, cx| {
                                     tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None)
-                                })),
+                                },
+                            )),
                         ),
                 );
         field.child(

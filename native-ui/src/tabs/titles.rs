@@ -14,8 +14,8 @@ use crate::{
     worker::profile::Detector,
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, SharedString,
-    Window, div, prelude::*, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, SharedString, Window, div,
+    prelude::*, rgb,
 };
 use std::{
     path::{Path, PathBuf},

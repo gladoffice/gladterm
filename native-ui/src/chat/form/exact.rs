@@ -34,6 +34,13 @@ pub fn visible(text: &str) -> bool {
 
 pub fn hidden(c: char) -> bool {
     use GeneralCategory::*;
+    // Marks and fillers that Unicode does not class as invisible.
+    if matches!(
+        c,
+        '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{3164}' | '\u{ffa0}'
+    ) {
+        return true;
+    }
     !matches!(c, '\n' | '\t')
         && matches!(
             get_general_category(c),
@@ -82,6 +89,11 @@ mod tests {
 
     #[test]
     fn characters_that_a_terminal_hides_are_found() {
+        for c in [
+            '\u{34f}', '\u{115f}', '\u{1160}', '\u{17b4}', '\u{3164}', '\u{ffa0}',
+        ] {
+            assert!(!visible(&format!("rm co{c}py")), "{c:?}");
+        }
         assert!(visible("a\tb\n你好 é 👍"));
         for text in ["a\u{200b}b", "a\u{202e}b", "a\x1bb", "a\rb", "\u{e0041}"] {
             assert!(!visible(text), "{text:?}");

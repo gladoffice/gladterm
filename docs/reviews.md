@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-28 · Tasks, new messages and edits in Chat
+
+| | |
+|---|---|
+| Commits | `1e27ec36`, `42d066e2`, `98ff6445`, `db8261cd`, `d5683bd4`, `b63e2310`, `10a88943`, `9da85e3d` |
+| Models | Codex wrote the features and Claude Opus 5.6 read them. Another Claude Opus 5.6 wrote `42d066e2`. Claude Sonnet 5.6 translated. |
+| Read in full | The task list, the line above new messages, the jumps between own messages, the changes of an edit, the search for a transcript and the long texts. |
+| Not reviewed | The corrections by Claude, by a second model. The translations, by a second model. |
+| Findings | A list with a wrong count when its start was not read. Old messages marked as new in a tab left before its first load. A warning in new and remote conversations that work. No text for a new file. A jump to the end after a long change was opened. |
+| Outcome | Fixed. Real Claude Code with a local model confirmed the features in a window, except the search in other project folders and the notice of a second tab. |
+
 ### 2026-12-28 · Small fixes and file names in permission forms
 
 | | |

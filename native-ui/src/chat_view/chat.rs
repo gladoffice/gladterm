@@ -26,7 +26,7 @@ fn accent_on_dark(accent: Color) -> u32 {
     }
 }
 
-fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
+pub(super) fn button_frame(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
     crate::button::button(label, tr(label))
         .font(crate::fonts::Face::Interface.current(cx))
         .px_2()
@@ -37,8 +37,11 @@ fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
         .text_size(crate::theme::ui_text(cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(0x9caec6))
-        .hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+}
+
+fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
+    button_frame(cx, label).hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
 }
 
 pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {

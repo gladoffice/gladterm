@@ -1,7 +1,7 @@
 //! Native controls are separate from Markdown and all plugin-rendered content.
 use super::{
     Client,
-    chat::{action, close_button},
+    chat::{action, button_frame, close_button},
 };
 use crate::speech::Spoken;
 use crate::{
@@ -518,7 +518,8 @@ impl Client {
         let keys = self.chat.as_ref().and_then(|chat| chat.keys.as_ref());
         let keys = keys.filter(|keys| keys.request == key);
         let control = |label, allow| {
-            action(cx, label)
+            button_frame(cx, label)
+                .child(tr(label))
                 .when_some(keys, |button, keys| {
                     crate::button::first_stop(button, &keys.buttons[usize::from(allow)], cx)
                 })

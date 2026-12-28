@@ -216,10 +216,7 @@ impl Hosts {
                 .text_size(crate::theme::ui_text(cx))
                 .text_color(rgb(ui.muted))
         };
-        let button = |label| {
-            crate::button::stop(super::picker::button(ui, label), cx)
-                .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
-        };
+        let button = |label| crate::button::stop(super::picker::page_button(ui, label, false), cx);
         let share = button("Share this computer")
             .text_color(rgb(ui.link))
             .on_click(cx.listener(|tabs, _, w, cx| tabs.pair(true, w, cx)));
@@ -373,10 +370,7 @@ impl Hosts {
                         .child(tr("SSH    ·    OpenSSH config and keys")),
                 )
                 .child(
-                    button("Save & connect")
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
+                    crate::button::stop(super::picker::page_button(ui, "Save & connect", true), cx)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),
                 ),
         )

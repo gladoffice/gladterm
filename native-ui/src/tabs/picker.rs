@@ -19,7 +19,15 @@ pub(super) struct Picker {
 }
 
 pub(super) fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
-    control(ui, label, tr(label)).child(tr(label))
+    action(ui, label, false)
+}
+
+pub(super) fn action(
+    ui: crate::theme::UiColors,
+    label: &'static str,
+    primary: bool,
+) -> gpui::Stateful<Div> {
+    crate::button::colors(frame(label, tr(label)), ui, primary).child(tr(label))
 }
 
 pub(super) fn control(
@@ -27,17 +35,20 @@ pub(super) fn control(
     id: &'static str,
     label: impl Into<gpui::SharedString>,
 ) -> gpui::Stateful<Div> {
-    crate::button::button(id, label)
-        .px_3()
-        .py_1()
-        .rounded_md()
-        .bg(rgb(ui.control))
-        .hover(|s| s.bg(rgb(ui.hover)))
+    crate::button::colors(frame(id, label), ui, false)
 }
 
-/// A button of the Plugins page. A click leaves the keyboard where it was.
-fn page_button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
-    button(ui, label).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+pub(super) fn frame(id: &'static str, label: impl Into<gpui::SharedString>) -> gpui::Stateful<Div> {
+    crate::button::button(id, label).px_3().py_1().rounded_md()
+}
+
+/// A click leaves the keyboard where it was.
+pub(super) fn page_button(
+    ui: crate::theme::UiColors,
+    label: &'static str,
+    primary: bool,
+) -> gpui::Stateful<Div> {
+    action(ui, label, primary).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
 }
 
 impl Picker {
@@ -122,13 +133,13 @@ impl Picker {
                         .gap_2()
                         .text_size(crate::theme::ui_text(cx))
                         .child(
-                            page_button(ui, "Install / update…")
+                            page_button(ui, "Install / update…", false)
                                 .text_color(rgb(ui.link))
                                 .on_click(
                                     cx.listener(|tabs, _, w, cx| tabs.choose_plugin(false, w, cx)),
                                 ),
                         )
-                        .child(page_button(ui, "Paste path").on_click(
+                        .child(page_button(ui, "Paste path", false).on_click(
                             cx.listener(|tabs, _, w, cx| tabs.choose_plugin(true, w, cx)),
                         )),
                 ),
@@ -147,12 +158,12 @@ impl Picker {
                 .gap_3()
                 .justify_end()
                 .child(
-                    page_button(ui, "Cancel")
+                    page_button(ui, "Cancel", false)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.close(w, cx))),
                 )
                 .when(!self.files.is_empty(), |bar| {
                     bar.child(
-                        page_button(ui, "Open Chat tab")
+                        page_button(ui, "Open Chat tab", false)
                             .bg(rgb(ui.accent))
                             .text_color(rgb(ui.on_accent))
                             .on_click(cx.listener(|tabs, _, w, cx| tabs.launch_adapter(w, cx))),

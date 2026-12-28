@@ -667,13 +667,10 @@ impl Render for Dialog {
                 }
             };
             buttons = buttons.child(cancel).child(
-                button(cx, ui, action)
+                super::preferences::primary_button(cx, ui, action)
                     .py_1()
                     .border_2()
                     .border_color(if self.confirm { rgb(ui.text) } else { rgba(0) })
-                    .bg(rgb(ui.accent))
-                    .text_color(rgb(ui.on_accent))
-                    .hover(|s| s.bg(rgb(ui.accent_hover)))
                     .on_click(cx.listener(|d, _, w, cx| d.accept(w, cx))),
             );
         }

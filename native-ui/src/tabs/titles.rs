@@ -14,7 +14,7 @@ use crate::{
     worker::profile::Detector,
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, SharedString,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, SharedString,
     Window, div, prelude::*, rgb,
 };
 use std::{
@@ -294,10 +294,6 @@ impl Tabs {
             .text_size(ui_text(cx));
         let hint = || div().text_size(ui_text(cx)).text_color(rgb(ui.muted));
         let i = panel.rename;
-        let button = |label| {
-            super::picker::button(ui, label)
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        };
         let valid = panel.valid(cx);
         card.child(
             header
@@ -322,17 +318,14 @@ impl Tabs {
                         })),
                 )
                 .child(
-                    button("Cancel")
+                    super::picker::page_button(ui, "Cancel", false)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dismiss_panel(w, cx))),
                 )
                 .child(
-                    button("Save")
+                    super::picker::page_button(ui, "Save", valid)
                         .when(!valid, |s| crate::button::disabled(s).opacity(0.5))
                         .when(valid, |s| {
-                            s.bg(rgb(ui.accent))
-                                .text_color(rgb(ui.on_accent))
-                                .hover(|s| s.bg(rgb(ui.accent_hover)))
-                                .on_click(cx.listener(|tabs, _, w, cx| tabs.save_name(w, cx)))
+                            s.on_click(cx.listener(|tabs, _, w, cx| tabs.save_name(w, cx)))
                         }),
                 ),
         )

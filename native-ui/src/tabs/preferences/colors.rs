@@ -297,10 +297,7 @@ impl Editor {
                             }),
                         ))
                         .child(
-                            button(cx, ui, tr("Done"))
-                                .bg(rgb(ui.accent))
-                                .text_color(rgb(ui.on_accent))
-                                .hover(|e| e.bg(rgb(ui.accent_hover)))
+                            super::primary_button(cx, ui, tr("Done"))
                                 .on_click(cx.listener(|tabs, _, w, cx| {
                                     tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None)
                                 })),

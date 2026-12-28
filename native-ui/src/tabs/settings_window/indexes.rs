@@ -7,7 +7,7 @@ use crate::{
     platform::{process::CancelOnDrop, shortcuts::alt_key},
     tabs::{
         dialog::{Dialog, Outcome, Prompt},
-        preferences::button,
+        preferences::{button, primary_button},
         tip,
     },
     theme::Theme,
@@ -147,7 +147,8 @@ impl Indexes {
             .gap_3()
             .when(self.job.is_some(), |s| s.opacity(0.55));
         let action = |label, key: &'static str, keys| {
-            button(cx, ui, tr(label))
+            let draw = if key == "b" { primary_button } else { button };
+            draw(cx, ui, tr(label))
                 .tooltip(tip(shortcut(keys)))
                 .on_click(cx.listener(move |s, _, w, cx| s.index_action(key, w, cx)))
         };
@@ -224,12 +225,7 @@ impl Indexes {
                 .child(tab("File names", "1", "Alt+1", !self.contents))
                 .child(tab("File contents", "2", "Alt+2", self.contents))
                 .child(div().flex_1())
-                .child(
-                    action("Build index", "b", "Alt+B")
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover))),
-                );
+                .child(action("Build index", "b", "Alt+B"));
             if data
                 .entries
                 .iter()

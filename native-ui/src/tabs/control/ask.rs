@@ -602,14 +602,8 @@ impl Tabs {
                 .py(px(3.))
                 .rounded_md()
                 .flex_none()
-                .bg(rgb(ui.control))
-                .hover(|s| s.bg(rgb(ui.hover)))
+                .map(|s| crate::button::colors(s, ui, permission && choice == Choice::Once))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .when(permission && choice == Choice::Once, |s| {
-                    s.bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
-                })
                 .when(!shown.allows(choice), |s| {
                     crate::button::disabled(s).opacity(0.4)
                 })

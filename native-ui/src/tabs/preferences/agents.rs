@@ -610,11 +610,8 @@ impl Form {
                 )
             })
             .child(
-                button(cx, ui, tr("Save"))
+                primary_button(cx, ui, tr("Save"))
                     .tooltip(tip(crate::i18n::shortcut("Ctrl+S")))
-                    .bg(rgb(ui.accent))
-                    .text_color(rgb(ui.on_accent))
-                    .hover(|s| s.bg(rgb(ui.accent_hover)))
                     .on_click(cx.listener(|t, _, w, cx| t.save_agent_form(w, cx))),
             );
         card.child(header)

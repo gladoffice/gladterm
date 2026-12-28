@@ -861,10 +861,7 @@ impl SettingsWindow {
                 _ => a.label(),
             };
             cancel = cancel.child(
-                button(cx, ui, name)
-                    .bg(rgb(ui.accent))
-                    .text_color(rgb(ui.on_accent))
-                    .hover(|s| s.bg(rgb(ui.accent_hover)))
+                primary_button(cx, ui, name)
                     .on_click(cx.listener(|s, _, w, cx| s.confirm_theme(w, cx))),
             );
         }

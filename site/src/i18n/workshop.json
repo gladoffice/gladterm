@@ -345,12 +345,12 @@
     "展開、圧縮、詳細情報の確認",
     "압축 풀기, 압축 및 검사"
   ],
-  "Extract ZIP, 7z, RAR and TAR files or make an archive. Properties shows Exif data, media details and checksums.": [
-    "Extrayez des fichiers ZIP, 7z, RAR et TAR ou créez une archive. Propriétés affiche les données Exif, les informations sur les médias et les sommes de contrôle.",
-    "Extrae archivos ZIP, 7z, RAR y TAR o crea un archivo comprimido. En Propiedades puedes ver los datos Exif, la información multimedia y las sumas de verificación.",
-    "解压ZIP、7z、RAR和TAR文件，或创建压缩包。属性中会显示Exif数据、媒体详细信息及校验和。",
-    "ZIP、7z、RAR、TAR形式のファイルの展開やアーカイブの作成ができます。プロパティにはExifデータ、メディアの詳細、チェックサムが表示されます。",
-    "ZIP, 7z, RAR 및 TAR 파일의 압축을 풀거나 압축 파일을 만드세요. 속성에서는 Exif 데이터, 미디어 세부 정보 및 체크섬을 확인할 수 있습니다."
+  "Extract ZIP, 7z, RAR and TAR files or make an archive. Calculate and verify checksums. Properties shows Exif data and media details.": [
+    "Extrayez des fichiers ZIP, 7z, RAR et TAR ou créez une archive. Calculez et vérifiez des sommes de contrôle. Propriétés affiche les données Exif et les informations sur les médias.",
+    "Extrae archivos ZIP, 7z, RAR y TAR o crea un archivo comprimido. Calcula y comprueba sumas de verificación. En Propiedades puedes ver los datos Exif y la información multimedia.",
+    "解压ZIP、7z、RAR和TAR文件，或创建压缩包。计算并验证校验和。属性中会显示Exif数据和媒体详细信息。",
+    "ZIP、7z、RAR、TAR形式のファイルの展開やアーカイブの作成ができます。チェックサムの計算と検証にも対応しています。プロパティにはExifデータとメディアの詳細が表示されます。",
+    "ZIP, 7z, RAR 및 TAR 파일의 압축을 풀거나 압축 파일을 만드세요. 체크섬을 계산하고 검증하세요. 속성에서는 Exif 데이터와 미디어 세부 정보를 확인할 수 있습니다."
   ],
   "Annotate pictures": [
     "Annoter des images",

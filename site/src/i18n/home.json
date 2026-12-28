@@ -6,12 +6,12 @@
     "{system}（Nix使用）",
     "Nix를 사용하는 {system}"
   ],
-  "On macOS and Windows, choose a package from the table.": [
-    "Sous macOS et Windows, choisissez un paquet dans le tableau.",
-    "En macOS y Windows, elige un paquete de la tabla.",
-    "在macOS和Windows上，请从表中选择合适的软件包。",
-    "macOSとWindowsでは、表からパッケージを選んでください。",
-    "macOS와 Windows에서는 표에서 패키지를 선택하세요."
+  "On Windows, choose a package from the table.": [
+    "Sous Windows, choisissez un paquet dans le tableau.",
+    "En Windows, elige un paquete de la tabla.",
+    "在Windows上，请从表中选择合适的软件包。",
+    "Windowsでは、表からパッケージを選んでください。",
+    "Windows에서는 표에서 패키지를 선택하세요."
   ],
   "Customizable terminal": [
     "Terminal personnalisable",

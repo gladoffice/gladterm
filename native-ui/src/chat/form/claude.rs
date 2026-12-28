@@ -98,7 +98,14 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
         let file = target(chosen)?;
         for call in calls.iter().filter(|call| call.name == chosen.name) {
             let other = target(call)?;
-            if other != file && dialog.names(other.to_str()?, &call.folder).is_some() {
+            let named = |path| dialog.names(path, &call.folder).is_some();
+            // Without its folder, nobody knows how the dialog shortens the path.
+            let unknown = !Path::new(&call.folder).is_absolute();
+            if other != file
+                && (named(other.to_str()?)
+                    || named(call.input["file_path"].as_str()?)
+                    || unknown && other.file_name() == file.file_name())
+            {
                 return None;
             }
         }
@@ -1328,6 +1335,22 @@ pub(crate) mod tests {
         let mut around = edit("other", "/work/copy", "red", true);
         around.input["file_path"] = native("/work/copy/src/../src/page.py").into();
         assert!(ask(&[one.clone(), around]).is_none());
+        // Without a folder the short path of the other call is unknown.
+        let mut lost = edit("other", "/work/copy", whole, false);
+        lost.folder.clear();
+        assert!(ask(&[one.clone(), lost]).is_none());
+        // The dialog can show a path as it was given.
+        let given = |mut call: Call| {
+            call.input["file_path"] = "./src/page.py".into();
+            call
+        };
+        let dotted = frame(48, &screen.replace("src/page.py", "./src/page.py"));
+        let (here, there) = (
+            given(one.clone()),
+            given(edit("other", "/work/copy", whole, false)),
+        );
+        assert!(look(&dotted, std::slice::from_ref(&here)).is_some());
+        assert!(look(&dotted, &[here, there]).is_none());
         // Another edit of the same file waits often.
         let mut near = edit("other", "/work/app", "other", false);
         assert!(ask(&[one.clone(), near.clone()]).is_some());

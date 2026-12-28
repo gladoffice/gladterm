@@ -469,10 +469,7 @@ impl Review {
             if !self.batch.edits.is_empty() {
                 let label = if self.saved { "Undo" } else { "Replace all" };
                 header = header.child(
-                    button(ui, label)
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
+                    super::picker::action(ui, label, true)
                         .tooltip(super::tip(format!(
                             "{}    {}",
                             tr(label),

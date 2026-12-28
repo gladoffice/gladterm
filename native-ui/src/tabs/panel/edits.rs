@@ -275,18 +275,13 @@ impl Tabs {
                     .items_center()
                     .gap_2()
                     .children(ACTIONS.into_iter().enumerate().map(|(i, label)| {
-                        super::super::picker::button(ui, label)
+                        super::super::picker::action(ui, label, i == 2)
                             .when(prompt.focus == i, |b| ring(b, cx).aria_active_descendant())
                             .when(i == 1, |b| b.text_color(rgb(ui.error)))
                             .when(i == 1 && prompt.next.discards, |b| {
                                 b.tooltip(crate::tabs::tip(tr(
                                     "Changes you haven’t saved will be discarded.",
                                 )))
-                            })
-                            .when(i == 2, |b| {
-                                b.bg(rgb(ui.accent))
-                                    .text_color(rgb(ui.on_accent))
-                                    .hover(|s| s.bg(rgb(ui.accent_hover)))
                             })
                             .on_click(
                                 cx.listener(move |tabs, _, w, cx| tabs.resolve_edits(i, w, cx)),

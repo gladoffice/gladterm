@@ -199,14 +199,8 @@ impl Find {
             } else {
                 ui.border
             }))
-            .bg(rgb(ui.control))
-            .hover(|s| s.bg(rgb(ui.hover)))
-            .when(all, |s| {
-                s.bg(rgb(ui.accent))
-                    .text_color(rgb(ui.on_accent))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .hover(|s| s.bg(rgb(ui.accent_hover)))
-            })
+            .map(|s| crate::button::colors(s, ui, all))
+            .when(all, |s| s.font_weight(FontWeight::SEMIBOLD))
             .tooltip(crate::tabs::tip(shortcut("Alt+A")))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|search, _, _, cx| {

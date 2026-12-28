@@ -191,10 +191,7 @@ impl Preview {
                         })),
                 )
                 .child(
-                    page_button(ui, if update { "Update" } else { "Install" })
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
+                    page_button(ui, if update { "Update" } else { "Install" }, true)
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.confirm_install(w, cx))),
                 ),
         )

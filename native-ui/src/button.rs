@@ -1,6 +1,9 @@
 //! What every button shares: an identity, a role, a spoken label and a pointer.
 //! Callers own size, colors and whether a press may take keyboard focus.
-use crate::{platform::shortcuts::words, theme::Theme};
+use crate::{
+    platform::shortcuts::words,
+    theme::{Theme, UiColors},
+};
 use gpui::{
     App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Global, MouseButton, Pixels, Point,
     Rgba, Role, SharedString, Stateful, Window, WindowId, div, prelude::*, px, rgb,
@@ -19,6 +22,18 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> State
             .aria_label(words(label))
             .cursor_pointer(),
     )
+}
+
+/// Choose the colors together because GPUI accepts only one hover style per element.
+pub fn colors(button: Stateful<Div>, ui: UiColors, primary: bool) -> Stateful<Div> {
+    if primary {
+        button
+            .bg(rgb(ui.accent))
+            .text_color(rgb(ui.on_accent))
+            .hover(|s| s.bg(rgb(ui.accent_hover)))
+    } else {
+        button.bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover)))
+    }
 }
 
 /// The line at the edge and the one inside it. Two tones stay visible on every

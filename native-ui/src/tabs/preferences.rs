@@ -1343,7 +1343,11 @@ impl SettingsWindow {
 }
 
 pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Div> {
-    button_with_id(cx, ui, label, label)
+    button_with_id(cx, ui, label, label, false)
+}
+
+pub(super) fn primary_button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Div> {
+    button_with_id(cx, ui, label, label, true)
 }
 
 fn button_with_id(
@@ -1351,6 +1355,7 @@ fn button_with_id(
     ui: UiColors,
     id: impl Into<ElementId>,
     label: &'static str,
+    primary: bool,
 ) -> Stateful<Div> {
     crate::button::button(id, label)
         .px_3()
@@ -1358,8 +1363,7 @@ fn button_with_id(
         .rounded_md()
         .flex_none()
         .text_size(crate::theme::ui_text(cx))
-        .bg(rgb(ui.control))
-        .hover(|s| s.bg(rgb(ui.hover)))
+        .map(|s| crate::button::colors(s, ui, primary))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .child(label)
 }
@@ -1380,7 +1384,7 @@ fn choice(
     label: &'static str,
     selected: bool,
 ) -> Stateful<Div> {
-    button_with_id(cx, ui, id, label)
+    button_with_id(cx, ui, id, label, false)
         .text_color(rgb(ui.muted))
         .when(selected, |s| {
             s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
@@ -2410,11 +2414,7 @@ impl Editor {
         });
         let reset =
             button(cx, ui, tr("Reset")).tooltip(tip(tr("Restore defaults for this category")));
-        let save = button(cx, ui, tr("Save"))
-            .tooltip(tip(shortcut("Ctrl+S")))
-            .bg(rgb(ui.accent))
-            .text_color(rgb(ui.on_accent))
-            .hover(|s| s.bg(rgb(ui.accent_hover)));
+        let save = primary_button(cx, ui, tr("Save")).tooltip(tip(shortcut("Ctrl+S")));
         let actions = row()
             .when(page.is_some(), |r| {
                 r.child(self.command(Control::Reset, reset, cx))

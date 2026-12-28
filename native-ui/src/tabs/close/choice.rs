@@ -478,7 +478,16 @@ impl Tabs {
             } else {
                 tr(label).to_owned()
             };
-            picker::control(ui, label, text.clone())
+            picker::frame(label, text.clone())
+                .map(|s| {
+                    if action == Action::End {
+                        s.bg(rgb(ui.danger))
+                            .text_color(rgb(ui.error))
+                            .hover(|s| s.bg(rgb(ui.danger_hover)))
+                    } else {
+                        crate::button::colors(s, ui, action == Action::Keep)
+                    }
+                })
                 .child(text)
                 .border_2()
                 .border_color(if choice.focus == action {
@@ -559,19 +568,9 @@ impl Tabs {
                 .justify_end()
                 .gap_2()
                 .child(control(Action::Cancel, "Cancel"))
-                .child(
-                    control(Action::End, "End session")
-                        .bg(rgb(ui.danger))
-                        .text_color(rgb(ui.error))
-                        .hover(|s| s.bg(rgb(ui.danger_hover))),
-                )
+                .child(control(Action::End, "End session"))
                 .when(!choice.automatic, |row| {
-                    row.child(
-                        control(Action::Keep, "Keep running")
-                            .bg(rgb(ui.accent))
-                            .text_color(rgb(ui.on_accent))
-                            .hover(|s| s.bg(rgb(ui.accent_hover))),
-                    )
+                    row.child(control(Action::Keep, "Keep running"))
                 }),
         )
     }

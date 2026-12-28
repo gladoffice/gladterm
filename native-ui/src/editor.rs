@@ -1167,7 +1167,13 @@ impl Render for Draft {
 
         let (label, placeholder) = editor.map_or_else(
             || (tr("Editor"), ""),
-            |c| field_labels(&c.label, &c.placeholder, self.localized.then(Language::current)),
+            |c| {
+                field_labels(
+                    &c.label,
+                    &c.placeholder,
+                    self.localized.then(Language::current),
+                )
+            },
         );
         let input = div()
             .id("draft")
@@ -1184,7 +1190,9 @@ impl Render for Draft {
                 let text = crate::speech::Text::field(&self.visible_text(), caret, buf.selection());
                 s.a11y_synthetic_children(move |tree| text.expose(tree))
                     .when(editor.is_some(), |s| {
-                        s.aria_placeholder(crate::platform::shortcuts::words(placeholder.to_owned()))
+                        s.aria_placeholder(crate::platform::shortcuts::words(
+                            placeholder.to_owned(),
+                        ))
                     })
             })
             .when(!self.menu.get(), |s| s.track_focus(&self.focus))
@@ -1335,7 +1343,10 @@ mod tests {
         let hint = "Filter names";
         let labels = |language| field_labels("", hint, language);
         assert_eq!(labels(Some(Language::En)), (hint, hint));
-        assert_eq!(labels(Some(Language::De)), ("Namen filtern", "Namen filtern"));
+        assert_eq!(
+            labels(Some(Language::De)),
+            ("Namen filtern", "Namen filtern")
+        );
         assert_eq!(labels(None), (hint, hint));
     }
 

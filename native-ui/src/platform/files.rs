@@ -455,7 +455,10 @@ mod tests {
             fs::create_dir_all(exclude.parent().unwrap()).unwrap();
             let check = || check_rules(&tree, false, true);
             let large = |path: &Path| {
-                File::create(path).unwrap().set_len(RULE_FILE_LIMIT + 1).unwrap();
+                File::create(path)
+                    .unwrap()
+                    .set_len(RULE_FILE_LIMIT + 1)
+                    .unwrap();
             };
             large(&git);
             assert!(check().is_err());

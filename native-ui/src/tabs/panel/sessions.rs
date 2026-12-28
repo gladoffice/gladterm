@@ -431,6 +431,7 @@ impl Picker {
                     .gap_1()
                     .px_2()
                     .py_1()
+                    .min_w_0()
                     .max_w(px(240.))
                     .rounded_md()
                     .bg(rgb(if active { ui.selected } else { ui.control }))

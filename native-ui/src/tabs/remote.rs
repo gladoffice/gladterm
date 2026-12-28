@@ -366,7 +366,6 @@ impl Hosts {
                     caption()
                         .flex_1()
                         .min_w_0()
-                        .truncate()
                         .child(tr("SSH    ·    OpenSSH config and keys")),
                 )
                 .child(

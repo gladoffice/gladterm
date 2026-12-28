@@ -310,6 +310,7 @@ impl Tabs {
                 .child(
                     hint()
                         .flex_1()
+                        .min_w_0()
                         .when(!valid, |s| s.text_color(rgb(ui.warning)))
                         .child(tr(if valid {
                             "Leave blank to restore the default name."

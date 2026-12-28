@@ -117,6 +117,8 @@ impl Edit {
         bar.child(
             tool("Syntax highlighting", name, ui)
                 .w_auto()
+                .flex_shrink_1()
+                .min_w_0()
                 .max_w(px(112.))
                 .px_1()
                 .when(open, |button| button.bg(rgb(ui.selected)))

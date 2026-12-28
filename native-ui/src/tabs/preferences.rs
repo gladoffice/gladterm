@@ -1968,7 +1968,12 @@ impl Editor {
             .flex_1()
             .min_w_0()
             .when(titled, |s| {
-                s.child(label(cx, ui, tr(label_text)).truncate())
+                s.child(
+                    label(cx, ui, tr(label_text))
+                        .id(gpui::SharedString::from(format!("{label_text}-title")))
+                        .truncate()
+                        .tooltip(tip(tr(label_text))),
+                )
             })
             .child(self.command(menu.control(), trigger, cx));
         if let Some((open, at)) = self.menu

@@ -170,6 +170,10 @@ X11에서는 Fcitx5가 입력기가 비활성 상태일 때 이를 보고할 수
 
 ACP 대화에는 동일한 메뉴와 명령 팔레트에 **연결 로그**가 있습니다. **F6**으로 채팅과 로그를 전환합니다. 제목 표시줄의 **채팅으로 돌아가기**로도 로그를 닫을 수 있습니다.
 
+로컬 Claude Code 채팅에서 도구 호출 그룹을 펼치고 **Edit**, **MultiEdit** 또는 **Write**를 클릭하면 기록된 변경 사항이 표시되며, 다시 클릭하면 숨겨집니다. 채팅이 예상 프로젝트 폴더에서 대화 기록을 찾지 못하면, 전체 세션 ID와 일치하는 파일이 정확히 하나일 때만 다른 Claude Code 프로젝트 폴더를 사용합니다.
+
 작업이 남아 있는 동안 메시지 입력란 위의 **작업**을 클릭하면 Claude Code 또는 Codex의 전체 체크리스트를 볼 수 있습니다.
+
+위로 스크롤하거나 탭을 전환하면 **새 메시지**가 처음 도착한 위치를 표시하고 **최신**에 개수가 나타납니다. 채팅에서 **Alt+Shift+Page Up** 또는 **Alt+Shift+Page Down**(macOS에서는 Alt 대신 Option)을 누르면 내가 보낸 이전 또는 다음 메시지로 이동합니다.
 
 채팅에서 전송이 활성화되었을 때 **Enter**로 보내고 **Shift+Enter**로 줄 바꿈합니다. Claude Code, Codex 및 Antigravity에서는 **Esc**를 두 번 누르면 [턴을 중지하고 **Shift+Tab**으로 모드를 바꿉니다](../agents.md#stop-a-turn-or-change-the-mode-in-chat). [에이전트 설정](../agents.md)과 [확장 기능](../extensions/README.md)을 참조하세요.

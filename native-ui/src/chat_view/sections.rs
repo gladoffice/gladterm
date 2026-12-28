@@ -61,6 +61,7 @@ impl ChatView {
     ) {
         let cursor = self.kept_cursor();
         change(Rc::make_mut(&mut self.layout), self.blocks.len());
+        self.patches.retain_visible(&self.layout);
         self.selection = None;
         self.reflow(self.layout.len(self.blocks.len()));
         self.restore_cursor(cursor);

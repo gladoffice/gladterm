@@ -1040,22 +1040,7 @@ impl Client {
                     let head = heading(change);
                     spoken.push_str(&format!("{head}\n{}\n", change.lines.join("\n")));
                     rows.push(div().text_color(rgb(ui.warning)).child(head));
-                    rows.extend(change.lines.iter().map(|line| {
-                        let gutter = match line.chars().next() {
-                            Some('@') => Some(Gutter::Hunk),
-                            Some(sign @ ('+' | '-')) => Some(Gutter::Patch {
-                                line: 0,
-                                added: sign == '+',
-                            }),
-                            _ => None,
-                        };
-                        let text = if line.is_empty() { " " } else { line };
-                        div()
-                            .when_some(gutter.and_then(diff_background), |s, color| {
-                                s.bg(rgb(color))
-                            })
-                            .child(text.replace('\t', "    "))
-                    }));
+                    rows.extend(change.lines.iter().map(|line| patch_line(line)));
                 }
             }
         }
@@ -1370,6 +1355,23 @@ pub(super) fn card(panel: Stateful<Div>, ui: UiColors) -> Stateful<Div> {
         .border_1()
         .border_color(rgb(ui.border))
         .bg(rgb(ui.panel))
+}
+
+pub(super) fn patch_line(line: &str) -> Div {
+    let gutter = match line.chars().next() {
+        Some('@') => Some(Gutter::Hunk),
+        Some(sign @ ('+' | '-')) => Some(Gutter::Patch {
+            line: 0,
+            added: sign == '+',
+        }),
+        _ => None,
+    };
+    let text = if line.is_empty() { " " } else { line };
+    div()
+        .when_some(gutter.and_then(diff_background), |s, color| {
+            s.bg(rgb(color))
+        })
+        .child(text.replace('\t', "    "))
 }
 
 fn heading(change: &Change) -> String {

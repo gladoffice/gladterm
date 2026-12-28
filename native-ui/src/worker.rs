@@ -237,6 +237,8 @@ pub struct Worker {
 // Private to the native client. Plugin replies cannot supply input bindings.
 #[derive(Debug)]
 pub struct Update {
+    pub edits: std::collections::HashMap<usize, String>,
+    pub session: Option<String>,
     pub(crate) tasks: tasks::Tasks,
     pub profile: Option<profile::Profile>,
     pub conversation: Option<Conversation>,
@@ -352,6 +354,8 @@ impl Worker {
                         validate(&reply, agent.conversation.pages)?;
                         let lines=painter.chat(&reply);
                         let update = Update {
+                            edits: std::mem::take(&mut agent.edits),
+                            session: agent.session.clone(),
                             profile: adapter.as_mut().and_then(|a| a.profile.take()),
                             tasks: agent.tasks.clone(),
                             conversation: Some(agent.conversation),

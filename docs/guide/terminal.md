@@ -170,6 +170,8 @@ Another recognized ACP program has no such switch, because GladTerm cannot show 
 
 A conversation over ACP has a **Connection log** in the same menu and in the command palette. **F6** switches between Chat and the log. **Return to Chat** in the title bar also closes the log.
 
+In a local Claude Code chat, expand a group of tool calls and click **Edit**, **MultiEdit** or **Write** to see the recorded changes, then click again to hide them. If Chat cannot find the transcript in the expected project folder, it uses another Claude Code project folder only when exactly one file matches the full session ID.
+
 Click **Tasks** above the message box to see the full Claude Code or Codex checklist while work remains.
 
 When you scroll up or switch tabs, **New messages** marks the first arrival and **Latest** shows the count. In Chat, press **Alt+Shift+Page Up** or **Alt+Shift+Page Down** (Option instead of Alt on macOS) to jump to your previous or next message.

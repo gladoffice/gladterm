@@ -97,6 +97,8 @@ fn is_open(state: ActivityState) -> bool {
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Conversation {
     pub status: &'static str,
+    /// Another tab shows the same conversation.
+    pub elsewhere: bool,
     pub prompts: usize,
     /// User messages and replies, including those above the loaded pages.
     pub messages: usize,
@@ -186,7 +188,8 @@ pub(super) struct EventLog {
     closed: std::collections::HashSet<String>,
     source: Option<Source>,
     expected: Option<Source>,
-    session: Option<String>,
+    pub(super) session: Option<String>,
+    pub(super) edits: std::collections::HashMap<usize, String>,
     // The conversations that Claude showed in this process.
     sessions: claude_session::Sessions,
     turn: Option<String>,
@@ -803,7 +806,7 @@ impl EventLog {
 
     /// Add one line that says what the agent is doing, or did, and list the
     /// calls below it.
-    fn work(&self, piece: std::ops::Range<usize>, screen: &mut Screen) {
+    fn work(&mut self, piece: std::ops::Range<usize>, screen: &mut Screen) {
         let source = self.source.or(self.expected);
         let entries = &self.entries[piece.clone()];
         let mut totals = calls::Totals::default();
@@ -870,6 +873,13 @@ impl EventLog {
         // trim() bounds the number of entries.
         for entry in entries {
             let failed = self.call_state(entry) == Some(ActivityState::Failed);
+            if source == Some(Source::Claude)
+                && let Entry::Tool { id, name, .. } = entry
+                && matches!(name.as_str(), "Edit" | "MultiEdit" | "Write")
+                && !id.is_empty()
+            {
+                self.edits.insert(screen.blocks.len(), id.clone());
+            }
             screen.blocks.push(super::Block {
                 style: if failed { "removed" } else { "code" }.into(),
                 text: self.work_line(entry),
@@ -915,6 +925,7 @@ impl EventLog {
         };
         // Keep the most recent complete messages in the virtual list. Never
         // discard the active assistant's last lines when an answer is long.
+        self.edits.clear();
         let pieces = self.pieces();
         let mut first = 0;
         let mut room = None;
@@ -1426,6 +1437,29 @@ mod tests {
             "execute   ·   make test   ·   completed"
         );
         assert_eq!(screen.sections[0].kind, activity(ActivityState::Finished));
+    }
+
+    #[test]
+    fn claude_chat_keeps_call_ids_even_when_edit_labels_match() {
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        let events = ["Edit", "Read", "Edit", "MultiEdit", "Write"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| Event::Tool {
+                id: format!("call-{i}"),
+                name: name.into(),
+                phase: "PreToolUse".into(),
+            })
+            .collect();
+        let doc = reader
+            .direct(super::super::Direct::Transcript(events, vec![]))
+            .unwrap();
+        assert_eq!(doc.blocks[0].text, doc.blocks[2].text);
+        assert_eq!(reader.edits.len(), 4);
+        for i in [0, 2, 3, 4] {
+            assert_eq!(reader.edits[&i], format!("call-{i}"));
+        }
     }
 
     #[test]

@@ -728,6 +728,14 @@ impl Tabs {
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {
+        self.any_conversation(cx, |_, other| other.same(conversation))
+    }
+
+    pub(crate) fn any_conversation(
+        &self,
+        cx: &App,
+        matches: impl Fn(&Client, &Conversation) -> bool,
+    ) -> bool {
         let shows = |tabs: &Self| {
             tabs.pages.iter().any(|(_, page)| {
                 let page = page.read(cx);
@@ -736,7 +744,7 @@ impl Tabs {
                     && page
                         .agent
                         .conversation()
-                        .is_some_and(|other| other.same(conversation))
+                        .is_some_and(|other| matches(page, other))
             })
         };
         shows(self) || self.other_windows(cx).any(shows)

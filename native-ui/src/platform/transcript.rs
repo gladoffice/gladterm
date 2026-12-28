@@ -2,6 +2,7 @@
 //! locks its conversation. Never choose a transcript by recency or directory
 //! alone, even if only one file is present.
 mod agy;
+pub(crate) mod patch;
 use super::{
     files::{self, Inspect, MetadataExt, open_no_follow},
     log::Revision,
@@ -618,6 +619,36 @@ fn plan_name(folder: &Path, session: &str, shown: &str) -> Option<String> {
     found
 }
 
+/// Claude can keep the transcript under a previous project name.
+fn project_log(projects: &Path, project: &str, id: &str) -> (PathBuf, Option<Revision>) {
+    let name = format!("{id}.jsonl");
+    let expected = projects.join(project).join(&name);
+    let revision = |path: &Path| {
+        files::link_info(path)
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| Revision::new(&m))
+    };
+    if let Some(found) = revision(&expected) {
+        return (expected, Some(found));
+    }
+    let mut found = None;
+    if let Ok(entries) = std::fs::read_dir(projects) {
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let path = entry.path().join(&name);
+            if let Some(rev) = revision(&path)
+                && found.replace((path, Some(rev))).is_some()
+            {
+                return (expected, None);
+            }
+        }
+    }
+    found.unwrap_or((expected, None))
+}
+
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
         let (claude, _) = Self::advertised(group).ok()??;
@@ -693,11 +724,7 @@ impl Claude {
             return Ok(None);
         }
         let project = info.cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        let log = home
-            .join("projects")
-            .join(project)
-            .join(format!("{}.jsonl", info.session_id));
-        let revision = files::link_info(&log).ok().map(|m| Revision::new(&m));
+        let (log, revision) = project_log(&home.join("projects"), &project, &info.session_id);
         let claude = Self {
             session,
             stamp: Revision::new(&meta),
@@ -708,6 +735,10 @@ impl Claude {
             parked: info.parked_job_id.is_some(),
         };
         Ok(Some((claude, info.cwd)))
+    }
+
+    pub fn has_transcript(&self) -> bool {
+        self.revision.is_some()
     }
 
     pub fn current(&self) -> bool {
@@ -894,6 +925,26 @@ pub(crate) fn replay<'a>(chunks: impl Iterator<Item = &'a [serde_json::Value]>) 
 mod tests {
     use super::*;
     use std::{fs::File, io::Write};
+
+    #[test]
+    fn claude_chat_uses_only_a_unique_exact_session_outside_the_expected_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        for dir in ["old", "new", "other"] {
+            std::fs::create_dir(root.join(dir)).unwrap();
+        }
+        let find = || project_log(root, "new", "abcd-1234");
+        let write = |path: &str| std::fs::write(root.join(path), "{}\n").unwrap();
+        write("old/abcd-12345.jsonl");
+        assert!(find().1.is_none());
+        write("old/abcd-1234.jsonl");
+        assert_eq!(find().0, root.join("old/abcd-1234.jsonl"));
+        write("other/abcd-1234.jsonl");
+        assert!(find().1.is_none());
+        write("new/abcd-1234.jsonl");
+        assert_eq!(find().0, root.join("new/abcd-1234.jsonl"));
+        assert!(find().1.is_some());
+    }
 
     #[test]
     fn queue_follows_every_operation_and_hides_internal_messages() {

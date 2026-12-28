@@ -992,16 +992,16 @@ impl Search {
         cx: &mut Context<SearchWindow>,
     ) -> Self {
         let (root, waiting) = saved.start(tabs.read(cx), cx);
-        let hint = tr("Enter a local folder path.");
+        let hint = "Enter a local folder path.";
         // Without a clear button, because a search always needs a folder.
         let folder = cx.new(|cx| {
-            let mut field = Draft::field(tr("Folder path"), hint, cx);
+            let mut field = Draft::field("Folder path", hint, cx).localized();
             field.set_text(root.clone(), cx);
             field
         });
-        let input = search_field("Search", tr("Search"), &saved.query, cx);
-        let glob = search_field("File pattern", tr("File pattern"), &saved.glob, cx);
-        let replacement = search_field("Replace", tr("Replace"), &saved.replacement, cx);
+        let input = search_field("Search", "Search", &saved.query, cx);
+        let glob = search_field("File pattern", "File pattern", &saved.glob, cx);
+        let replacement = search_field("Replace", "Replace", &saved.replacement, cx);
         replacement.update(cx, |field, _| field.keep_breaks = true);
         let bar = filters::Bar::new(&saved.filters.session, cx);
         // Nothing here searches for it, but the window remembers it.

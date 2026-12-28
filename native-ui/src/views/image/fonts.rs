@@ -37,7 +37,7 @@ impl ImageEditor {
     }
 
     fn open_fonts(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let field = cx.new(|cx| Draft::pane_field(tr("Font name"), cx));
+        let field = cx.new(|cx| Draft::pane_field("Font name", cx).localized());
         w.focus(&field.read(cx).focus.clone(), cx);
         let update = cx.observe(&field, |editor, field, cx| {
             let field = field.read(cx);

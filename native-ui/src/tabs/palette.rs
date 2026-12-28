@@ -753,9 +753,9 @@ impl Palette {
         cx: &mut Context<SearchWindow>,
     ) -> Self {
         let hint = if mode == Cmd::Help {
-            tr("Find a topic or shortcut")
+            "Find a topic or shortcut"
         } else {
-            tr("Type a command, shortcut or action ID")
+            "Type a command, shortcut or action ID"
         };
         let input = search_field("Search", hint, query, cx);
         let sub = cx.observe(&input, |search, _, cx| {
@@ -1137,11 +1137,7 @@ impl Palette {
 impl SettingsWindow {
     pub(super) fn shortcuts(keys: &Bindings, cx: &mut Context<Self>) -> Palette {
         let input = cx.new(|cx| {
-            Draft::field(
-                tr("Search"),
-                tr("Type a command, shortcut or action ID"),
-                cx,
-            )
+            Draft::field("Search", "Type a command, shortcut or action ID", cx).localized()
         });
         let sub = cx.observe(&input, |s, _, cx| {
             s.shortcuts.update(&s.keys, cx);

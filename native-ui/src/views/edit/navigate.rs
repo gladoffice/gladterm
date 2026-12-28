@@ -414,13 +414,14 @@ impl Edit {
             }
         }
         let input = cx.new(|cx| {
-            let mut field = Draft::pane_field(if mode == Mode::Line { "" } else { tr("Find") }, cx);
+            let hint = if mode == Mode::Line { "" } else { "Find" };
+            let mut field = Draft::pane_field(hint, cx).localized();
             field.set_text(initial, cx);
             field
         });
         let replacement = (mode == Mode::Replace).then(|| {
             cx.new(|cx| {
-                let mut field = Draft::pane_field(tr("Replace"), cx);
+                let mut field = Draft::pane_field("Replace", cx).localized();
                 field.keep_breaks = true;
                 field.set_text(self.navigation.replace.clone(), cx);
                 field

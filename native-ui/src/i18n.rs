@@ -172,7 +172,11 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn tr(key: &str) -> &str {
-    match Language::current().catalog().and_then(|d| d.get(key)) {
+    translate(Language::current(), key)
+}
+
+pub(crate) fn translate(language: Language, key: &str) -> &str {
+    match language.catalog().and_then(|d| d.get(key)) {
         // Other words can look like a key in a translation.
         Some(text) if names_keys(key) => shortcut(text),
         Some(text) => text,

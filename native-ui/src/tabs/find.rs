@@ -345,7 +345,7 @@ impl Find {
         for source in &mut sources {
             source.checked = source.current || saved.all;
         }
-        let hint = tr("Search tabs and terminal output");
+        let hint = "Search tabs and terminal output";
         let input = search_field("Find", hint, &saved.query, cx);
         let subscription = cx.observe(&input, |search, input, cx| {
             if let Section::Find(f) = &mut search.section

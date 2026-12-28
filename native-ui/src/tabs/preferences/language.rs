@@ -20,7 +20,7 @@ fn display_name(lang: Language) -> String {
 impl SettingsWindow {
     pub(super) fn open_languages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.edit_preferences(w, cx, |p, w, cx| {
-            let input = cx.new(|cx| Draft::field(tr("Language"), tr("Search"), cx));
+            let input = cx.new(|cx| Draft::field("Language", "Search", cx).localized());
             let changes = cx.observe(&input, |tabs, input, cx| {
                 let p = &mut tabs.editor;
                 let Some(menu) = &mut p.languages else { return };

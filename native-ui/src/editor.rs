@@ -1,5 +1,8 @@
 //! A local editor. Nothing here knows how to send data to a terminal.
-use crate::{fonts::Face, i18n::tr};
+use crate::{
+    fonts::Face,
+    i18n::{Language, tr, translate},
+};
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
     EntityInputHandler, FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -244,6 +247,16 @@ fn text_pasted_into_a_one_row_field_stays_on_one_line() {
     assert_eq!(join_lines("a\r\nb\nc"), "a b c");
 }
 
+fn field_labels<'a>(
+    label: &'a str,
+    placeholder: &'a str,
+    language: Option<Language>,
+) -> (&'a str, &'a str) {
+    let text = |key| language.map_or(key, |lang| translate(lang, key));
+    let hint = text(placeholder);
+    (if label.is_empty() { hint } else { text(label) }, hint)
+}
+
 pub(crate) struct Draft {
     pub focus: FocusHandle,
     lender: Option<FocusHandle>,
@@ -274,6 +287,7 @@ pub(crate) struct Draft {
     pub(crate) path: bool,
     /// Show a button that clears the text.
     clearable: bool,
+    localized: bool,
     /// A password, and whether it is shown. A button switches that.
     secret: Option<bool>,
     field_face: Face,
@@ -308,6 +322,12 @@ impl Draft {
             side: false,
         });
         field
+    }
+
+    /// The label and placeholder are interface keys. Resolve them on each render.
+    pub(crate) fn localized(mut self) -> Self {
+        self.localized = true;
+        self
     }
 
     /// Add a button at the end of a one-row field that clears it.
@@ -377,6 +397,7 @@ impl Draft {
             keep_breaks: false,
             path: false,
             clearable: false,
+            localized: false,
             secret: None,
             field_face: Face::Interface,
         }
@@ -1144,6 +1165,10 @@ impl Render for Draft {
         .left_0()
         .size_full();
 
+        let (label, placeholder) = editor.map_or_else(
+            || (tr("Editor"), ""),
+            |c| field_labels(&c.label, &c.placeholder, self.localized.then(Language::current)),
+        );
         let input = div()
             .id("draft")
             .role(if self.hidden() {
@@ -1153,22 +1178,13 @@ impl Render for Draft {
             } else {
                 gpui::Role::MultilineTextInput
             })
-            .aria_label(editor.map_or_else(
-                || crate::i18n::tr("Editor").to_owned(),
-                |c| {
-                    if c.label.is_empty() {
-                        c.placeholder.clone()
-                    } else {
-                        c.label.clone()
-                    }
-                },
-            ))
+            .aria_label(label.to_owned())
             .when(window.is_a11y_active(), |s| {
                 let caret = Some(buf.head);
                 let text = crate::speech::Text::field(&self.visible_text(), caret, buf.selection());
                 s.a11y_synthetic_children(move |tree| text.expose(tree))
-                    .when_some(editor, |s, c| {
-                        s.aria_placeholder(crate::platform::shortcuts::words(c.placeholder.clone()))
+                    .when(editor.is_some(), |s| {
+                        s.aria_placeholder(crate::platform::shortcuts::words(placeholder.to_owned()))
                     })
             })
             .when(!self.menu.get(), |s| s.track_focus(&self.focus))
@@ -1235,7 +1251,7 @@ impl Render for Draft {
                     // reachable once wrapped text exceeds the viewport.
                     .when(self.grow, |s| s.flex_none().my(gpui::auto()))
                     .child(styled)
-                    .when_some(editor.filter(|_| buf.text.is_empty()), |s, editor| {
+                    .when(editor.is_some() && buf.text.is_empty(), |s| {
                         s.child(
                             div()
                                 .absolute()
@@ -1244,7 +1260,7 @@ impl Render for Draft {
                                 .right_0()
                                 .truncate()
                                 .text_color(rgb(if light { 0x536779 } else { 0x899cb5 }))
-                                .child(editor.placeholder.clone()),
+                                .child(placeholder.to_owned()),
                         )
                     })
                     .child(cursor),
@@ -1313,6 +1329,15 @@ impl Render for Draft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_placeholder_and_spoken_label_follow_the_language() {
+        let hint = "Filter names";
+        let labels = |language| field_labels("", hint, language);
+        assert_eq!(labels(Some(Language::En)), (hint, hint));
+        assert_eq!(labels(Some(Language::De)), ("Namen filtern", "Namen filtern"));
+        assert_eq!(labels(None), (hint, hint));
+    }
 
     #[test]
     fn double_click_respects_identifiers_graphemes_and_path_separators() {

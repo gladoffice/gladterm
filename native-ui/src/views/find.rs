@@ -1,6 +1,6 @@
 //! Find names in the file tree. Typing jumps to a name, and a filter hides the
 //! names that do not contain its text.
-use super::{Kind, UiColors, Views, tr};
+use super::{Kind, UiColors, Views};
 use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::matches_shortcut,
@@ -54,7 +54,7 @@ impl Views {
 
     fn filter_field(&mut self, cx: &mut Context<Self>) -> Entity<Draft> {
         let filter = self.filter.get_or_insert_with(|| {
-            let field = cx.new(|cx| Draft::pane_field(tr("Filter names"), cx));
+            let field = cx.new(|cx| Draft::pane_field("Filter names", cx).localized());
             let typing = cx.observe(&field, |v, field, cx| {
                 let field = field.read(cx);
                 if field.composing() {

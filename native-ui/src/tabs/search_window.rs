@@ -103,7 +103,7 @@ pub(super) fn search_field(
     cx: &mut Context<SearchWindow>,
 ) -> Entity<Draft> {
     cx.new(|cx| {
-        let mut field = Draft::field(tr(label), placeholder, cx).clearable();
+        let mut field = Draft::field(label, placeholder, cx).localized().clearable();
         if !text.is_empty() {
             field.set_text(text.to_owned(), cx);
         }

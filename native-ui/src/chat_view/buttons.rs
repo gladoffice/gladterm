@@ -382,6 +382,15 @@ impl ChatView {
 }
 
 impl Layout {
+    fn user_message(&self, at: usize, back: bool) -> Option<usize> {
+        let user = |i: &usize| self.sections[*i].id.starts_with("user-");
+        if back {
+            (0..at).rev().find(user)
+        } else {
+            (at + 1..self.sections.len()).find(user)
+        }
+    }
+
     /// The message that a row belongs to.
     pub(super) fn section(&self, row: usize) -> Option<usize> {
         if row >= self.len(0) {
@@ -395,6 +404,46 @@ impl Layout {
 }
 
 impl Client {
+    pub(crate) fn jump_user_message(&mut self, back: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let reader = &mut self.conversation;
+        reader.previous_from = None;
+        if let Some(at) = reader.here().and_then(|c| reader.layout.section(c.row)) {
+            self.jump_from(at, back, w, cx);
+        }
+    }
+
+    pub(crate) fn resume_jump(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let reader = &mut self.conversation;
+        if let Some(id) = reader.previous_from.take()
+            && let Some(at) = reader.layout.sections.iter().position(|s| s.id == id)
+        {
+            self.jump_from(at, true, w, cx);
+        }
+    }
+
+    fn jump_from(&mut self, at: usize, back: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let reader = &mut self.conversation;
+        let Some(index) = reader.layout.user_message(at, back) else {
+            if back
+                && let Some(chat) = &self.chat
+                && chat.state.more
+            {
+                reader.previous_from = Some(reader.layout.sections[at].id.clone());
+                reader.request_pages(chat.state.pages + 1);
+            }
+            return;
+        };
+        let cursor = reader.message(index);
+        reader.cursor = Some(cursor);
+        reader.followed = false;
+        reader.rows.scroll_to(gpui::ListOffset {
+            item_ix: cursor.row,
+            offset_in_item: px(0.),
+        });
+        w.focus(&reader.focus, cx);
+        cx.notify();
+    }
+
     /// Give the keyboard to the messages.
     pub(super) fn enter_messages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.conversation.mark();
@@ -600,5 +649,45 @@ impl Client {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_reading_jumps_over_replies_and_folded_notices_without_wrapping() {
+        let sections = ["user-0", "message-1", "notice-2", "user-1", "message-4"]
+            .into_iter()
+            .enumerate()
+            .map(|(start, id)| Section {
+                id: id.into(),
+                title: String::new(),
+                kind: SectionKind::Card,
+                start,
+                count: 1,
+            })
+            .collect();
+        let blocks = ["Explain", "Here", "Notice", "Show me", "Example"].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let lines = blocks
+            .iter()
+            .map(|_| crate::worker::rich::Line::default())
+            .collect();
+        let layout = Layout::default().project(&[], &blocks, sections, lines);
+        let jump = |from, back| {
+            let target = layout.user_message(from, back)?;
+            let row = layout.span(target).start;
+            Some(layout.visible(&blocks, row + 1)?.text.as_str())
+        };
+        assert_eq!(jump(4, true), Some("Show me"));
+        assert_eq!(jump(3, true), Some("Explain"));
+        assert_eq!(jump(0, true), None);
+        assert_eq!(jump(0, false), Some("Show me"));
+        assert_eq!(jump(3, false), None);
     }
 }

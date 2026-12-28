@@ -59,6 +59,8 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `chat.codex` | ctrl-shift-d | **New Codex** Launch the original Codex with its local event adapter. |
 | `chat.acp` |  | **New ACP conversation** Start a separate conversation with the agent in this terminal. It opens in a new tab in the same folder. |
 | `chat.log` |  | **Connection log** Show the read-only terminal of the connection in a Chat over ACP. |
+| `chat.previous_user_message` | alt-shift-pageup | **Previous user message** Jump to your previous message in Chat. |
+| `chat.next_user_message` | alt-shift-pagedown | **Next user message** Jump to your next message in Chat. |
 | `session.reconnect` |  | **Reconnect** Reconnect a disconnected pane to the same host service. |
 
 ## Workspace

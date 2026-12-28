@@ -486,6 +486,7 @@ const NEAR_TOP: usize = 40;
 /// What a hidden Chat remembers of its conversation.
 struct Kept {
     pages: usize,
+    unread: usize,
     /// The first row on screen and how far it is scrolled. None at the end.
     top: Option<(Place, Pixels)>,
     selection: Option<KeptSelection>,
@@ -503,7 +504,37 @@ enum EditorMode {
     Local,
 }
 
+#[derive(Default)]
+struct Unread {
+    count: usize,
+    first: Option<usize>,
+}
+
+impl Unread {
+    fn update(&mut self, old: &Conversation, new: &Conversation, away: bool, sections: &[Section]) {
+        if new.left(old.session) || new.messages < old.messages {
+            self.count = 0;
+        } else if new.messages > old.messages {
+            if away {
+                self.count += new.messages - old.messages;
+            } else {
+                self.count = 0;
+            }
+        }
+        self.first = self.count.checked_sub(1).and_then(|n| {
+            sections
+                .iter()
+                .enumerate()
+                .rev()
+                .filter(|(_, s)| s.id.starts_with("message-") || s.id.starts_with("user-"))
+                .nth(n)
+                .map(|(i, _)| i)
+        });
+    }
+}
+
 pub struct ChatView {
+    unread: Unread,
     blocks: Vec<Block>,
     layout: Rc<Layout>,
     /// Changes when a row can mean another message than before.
@@ -512,6 +543,8 @@ pub struct ChatView {
     /// How many pages of the conversation the reader task should show.
     pages: usize,
     wanted: Option<async_channel::Sender<usize>>,
+    /// Message to jump back from when its preceding prompt is on an earlier page.
+    previous_from: Option<String>,
     /// The rows above a place at the top were not measured before.
     settling: bool,
     mode: EditorMode,
@@ -552,12 +585,14 @@ fn continues(old: &[Section], new: &[Section]) -> bool {
 impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
+            unread: Unread::default(),
             blocks: vec![],
             layout: Rc::default(),
             document: 0,
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             pages: 1,
             wanted: None,
+            previous_from: None,
             settling: false,
             mode: EditorMode::Hidden,
             selection: None,
@@ -696,6 +731,10 @@ impl ChatView {
         } else {
             return;
         };
+        self.request_pages(pages);
+    }
+
+    fn request_pages(&mut self, pages: usize) {
         if pages != self.pages
             && let Some(wanted) = &self.wanted
             && wanted.try_send(pages).is_ok()
@@ -720,8 +759,34 @@ impl ChatView {
         })
     }
 
+    pub(crate) fn arrivals(
+        &mut self,
+        old: &Conversation,
+        new: &Conversation,
+        sections: &[Section],
+        initial: bool,
+    ) {
+        let away = if initial {
+            self.unread.count = self.kept.as_ref().map_or(0, |kept| kept.unread);
+            // A tab left before its first load has nothing to compare with.
+            self.kept.is_some() && !old.status.is_empty()
+        } else {
+            !self.at_end()
+        };
+        if new.left(old.session) {
+            self.previous_from = None;
+        }
+        self.unread.update(old, new, away, sections);
+    }
+
     /// Someone who sends wants to see the message and its reply.
     pub(crate) fn sent(&mut self) {
+        self.previous_from = None;
+        if let Some(first) = self.unread.first {
+            let row = self.layout.span(first).start;
+            self.rows.remeasure_items(row..row + 1);
+        }
+        self.unread = Unread::default();
         self.selection.take_if(|s| s.anchor == s.head);
         self.follow_chat();
     }
@@ -753,7 +818,7 @@ impl ChatView {
     /// Remember the place and the selection before a hidden Chat lets go of
     /// its document. One that still loads keeps what it remembered before.
     pub(crate) fn keep_place(&mut self) {
-        if self.blocks.is_empty() {
+        if self.blocks.is_empty() && self.kept.is_some() {
             return;
         }
         let place = |(row, byte): Position| Some((self.layout.place(&self.blocks, row)?, byte));
@@ -766,6 +831,7 @@ impl ChatView {
         });
         self.kept = Some(Kept {
             pages: self.pages,
+            unread: self.unread.count,
             top: self.top(),
             selection,
         });
@@ -776,8 +842,16 @@ impl ChatView {
         let kept = self.kept.take();
         let find = |place: &Place| self.layout.find(&self.blocks, place);
         let top = kept.as_ref().and_then(|kept| {
-            let (place, offset) = kept.top.as_ref()?;
-            Some((find(place)?, *offset))
+            if let Some((place, offset)) = &kept.top
+                && let Some(row) = find(place)
+            {
+                return Some((row, *offset));
+            }
+            // Start at the first arrival, loading older pages if it is above this one.
+            (self.unread.count > kept.unread).then(|| {
+                let row = self.unread.first.map_or(0, |i| self.layout.span(i).start);
+                (row, px(0.))
+            })
         });
         let position = |(place, byte): &(Place, usize)| {
             let row = find(place)?;
@@ -868,6 +942,8 @@ impl ChatView {
     }
 
     pub fn reset(&mut self, cx: &mut Context<Client>) {
+        self.previous_from = None;
+        self.unread = Unread::default();
         self.blocks = Vec::new();
         self.layout = Rc::default();
         self.document += 1;
@@ -1540,18 +1616,21 @@ mod tests {
         assert!(check_paste("a\u{202e}b", true).is_err());
     }
 
-    #[test]
-    fn a_document_continues_only_while_its_messages_keep_their_places() {
-        let sections = |ids: &[&str]| {
-            let section = |id: &&str| Section {
+    fn sections(ids: &[&str]) -> Vec<Section> {
+        ids.iter()
+            .enumerate()
+            .map(|(start, id)| Section {
                 id: (*id).into(),
                 title: String::new(),
                 kind: SectionKind::Card,
-                start: 0,
+                start,
                 count: 1,
-            };
-            ids.iter().map(section).collect::<Vec<_>>()
-        };
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_document_continues_only_while_its_messages_keep_their_places() {
         let old = sections(&["user-0", "message-1"]);
         assert!(continues(&old, &old));
         assert!(continues(&old, &sections(&["user-0", "message-1", "x"])));
@@ -1559,6 +1638,46 @@ mod tests {
             assert!(!continues(&old, &sections(new)), "{new:?}");
         }
         assert!(!continues(&[], &old));
+    }
+
+    #[test]
+    fn chat_reading_marks_arrivals_until_another_message_at_the_end() {
+        let sections = sections(&["user-0", "message-1", "tool-2", "message-3"]);
+        let state = |messages| Conversation {
+            messages,
+            ..Default::default()
+        };
+        let mut unread = Unread::default();
+        unread.update(&state(0), &state(1), false, &sections[..1]);
+        assert_eq!(unread.first, None);
+        unread.update(&state(1), &state(3), true, &sections);
+        assert_eq!((unread.count, unread.first), (2, Some(1)));
+        unread.update(&state(3), &state(3), false, &sections[1..]);
+        assert_eq!((unread.count, unread.first), (2, Some(0)));
+        unread.update(&state(3), &state(4), false, &sections);
+        assert_eq!((unread.count, unread.first), (0, None));
+    }
+
+    #[test]
+    fn chat_reading_finds_the_divider_when_older_messages_load() {
+        let sections = sections(&["message-0", "message-1", "message-2"]);
+        let old = Conversation {
+            session: Some(crate::worker::SessionKey::new("one")),
+            messages: 1,
+            ..Default::default()
+        };
+        let new = Conversation { messages: 3, ..old };
+        let mut unread = Unread::default();
+        unread.update(&old, &new, true, &sections[2..]);
+        assert_eq!((unread.count, unread.first), (2, None));
+        unread.update(&new, &new, true, &sections);
+        assert_eq!((unread.count, unread.first), (2, Some(1)));
+        let switched = Conversation {
+            session: Some(crate::worker::SessionKey::new("two")),
+            ..new
+        };
+        unread.update(&new, &switched, true, &sections);
+        assert_eq!((unread.count, unread.first), (0, None));
     }
 
     #[test]

@@ -320,6 +320,9 @@ impl Tabs {
             AcpChat if !page.is_some_and(Client::offers_acp) => {
                 return Some("Start an agent with ACP in this terminal first");
             }
+            PreviousUserMessage | NextUserMessage if !page.is_some_and(Client::in_chat) => {
+                return Some("Open Chat first");
+            }
             ConnectionLog if !page.is_some_and(Client::is_acp_chat) => {
                 return Some("Open a Chat over ACP first");
             }
@@ -486,6 +489,11 @@ impl Tabs {
             AcpChat => self.perform_action(super::Action::ForegroundAcp, w, cx),
             ConnectionLog => {
                 self.perform_action(super::Action::ConnectionLog(self.terminal().0), w, cx)
+            }
+            PreviousUserMessage | NextUserMessage => {
+                self.terminal().1.update(cx, |page, cx| {
+                    page.jump_user_message(cmd == PreviousUserMessage, w, cx);
+                });
             }
             Reconnect => self.reconnect(w, cx),
             FilesIcons | FilesList | FilesDetails | FilesHidden | FilesIgnored => {

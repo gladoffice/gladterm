@@ -479,6 +479,7 @@ impl Client {
                             let asked =
                                 !initial && live.is_none() && state.asked && state.permission;
                             let chat = this.chat.as_mut().unwrap();
+                            this.conversation.arrivals(&chat.state, &state, &doc.sections, initial);
                             chat.live = live;
                             chat.tasks = update.tasks;
                             if crate::worker::tasks::progress(&chat.tasks).is_none()
@@ -517,6 +518,7 @@ impl Client {
                         }
                         let hidden = conversation.map_or(0, |state| state.hidden);
                         this.conversation.document(doc.blocks, doc.sections, lines, hidden);
+                        this.resume_jump(window, cx);
                         if initial && this.in_chat() {
                             this.conversation.return_to_place();
                         }

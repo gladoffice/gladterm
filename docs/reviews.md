@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-28 · Small fixes and file names in permission forms
+
+| | |
+|---|---|
+| Commits | `01cc37cc`, `fa5f19b4`, `bc0f4cfd`, `f7724066`, `41ac0db6`, `a19805ed`, `22124138`, `f468906b` |
+| Models | Codex wrote `fa5f19b4`, `bc0f4cfd` and `f468906b`, and Claude Opus 5.6 read them. Codex read the parts by Claude in three rounds. Claude Sonnet 5.6 read `01cc37cc`. |
+| Read in full | Hints of open fields after a language change, rule files of linked worktrees, one hover style per button, and which file a permission form names. |
+| Not reviewed | `41ac0db6`, a change in one test, and `22124138`, which closes the last finding, by a second model. |
+| Findings | Five in the forms, all reported as high and all from reading the code: calls without a working folder (two), a path with `./`, and characters nobody can see (two). They need an edit whose middle is left out, or such a character. |
+| Outcome | Fixed. In doubt the original prompt stays. Debug builds no longer stop in Settings and dialogs, which three window tests confirm. |
+
 ### 2026-12-28 · Two texts on the home page
 
 | | |

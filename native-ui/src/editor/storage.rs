@@ -3,7 +3,7 @@
 use super::{from_utf16, word_at};
 use crop::Rope;
 use std::{borrow::Cow, ops::Range};
-use unicode_segmentation::UnicodeSegmentation;
+use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete, UnicodeSegmentation};
 
 /// Segment at most this many bytes to either side of a position in a long line.
 pub(super) const LONG: usize = 32 * 1024;
@@ -107,11 +107,25 @@ impl Text {
                 .next_back()
                 .map_or(0, |(i, _)| i),
             Self::File(r) => {
-                at - r
-                    .byte_slice(..at)
-                    .graphemes()
-                    .next_back()
-                    .map_or(0, |g| g.len())
+                // A joined emoji can need context before the current chunk.
+                // Keep the chunk start fixed while the cursor looks back.
+                let mut cursor = GraphemeCursor::new(at, at, true);
+                let mut start = at;
+                for chunk in r.byte_slice(..at).chunks().rev() {
+                    start -= chunk.len();
+                    loop {
+                        match cursor.prev_boundary(chunk, start) {
+                            Ok(boundary) => return boundary.unwrap_or(0),
+                            Err(GraphemeIncomplete::PrevChunk) => break,
+                            Err(GraphemeIncomplete::PreContext(end)) => {
+                                let context = r.byte_slice(..end).chunks().next_back().unwrap();
+                                cursor.provide_context(context, end - context.len());
+                            }
+                            Err(_) => unreachable!(),
+                        }
+                    }
+                }
+                0
             }
         }
     }

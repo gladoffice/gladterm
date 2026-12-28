@@ -864,15 +864,17 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
 
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
 #[cfg(test)]
-pub(crate) fn replay(rows: &[serde_json::Value], step: usize) -> Vec<Batch> {
+pub(crate) fn replay<'a>(chunks: impl Iterator<Item = &'a [serde_json::Value]>) -> Vec<Batch> {
     let home = tempfile::tempdir().unwrap();
     let log = home.path().join("f00.jsonl");
     let mut text = String::new();
     let mut offset = 0;
-    rows.chunks(step)
+    chunks
         .map(|rows| {
-            text.extend(rows.iter().map(|row| format!("{row}\n")));
-            std::fs::write(&log, &text).unwrap();
+            if !rows.is_empty() {
+                text.extend(rows.iter().map(|row| format!("{row}\n")));
+                std::fs::write(&log, &text).unwrap();
+            }
             let stamp = Revision::new(&log.metadata().unwrap());
             let claude = Claude {
                 session: log.clone(),

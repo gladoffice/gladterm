@@ -803,6 +803,84 @@ mod tests {
     use super::*;
 
     #[test]
+    fn seeded_find_copy_and_fold_preserve_file_positions() {
+        use super::super::{Found, Motion};
+        let tokens = ["猫", "👩‍💻", "e\u{301}", "abc", "\t"];
+        let motions = [
+            Motion::Left,
+            Motion::Right,
+            Motion::LineStart,
+            Motion::LineEnd,
+        ];
+        for seed in 1..=64 {
+            let mut pick = crate::seeded(seed);
+            let markdown = pick(2) == 0;
+            let mut input = String::from("# 猫\r\n\t👩‍💻e\u{301}\r\n\r\n");
+            for _ in 0..pick(48) + 1 {
+                input.push_str(["", "\t", "\t\t", "## "][pick(4)]);
+                for _ in 0..pick(8) {
+                    input.push_str(tokens[pick(tokens.len())]);
+                }
+                input.push_str(["\n", "\r\n"][pick(2)]);
+            }
+            let query = tokens[pick(tokens.len())];
+            input.push_str(query);
+            eprintln!("seed={seed} markdown={markdown} query={query:?} input={input:?}");
+            let text = Rope::from(input.as_str());
+            let mut buf = Buffer {
+                text: Text::File(text.clone()),
+                ..Default::default()
+            };
+            let find = Found {
+                pattern: regex::Regex::new(query).unwrap(),
+                scope: None,
+                revision: 0,
+            };
+            let hits = find.within(&text, 0..input.len() + 1, &(0..0));
+            let expected: Vec<_> = input
+                .match_indices(query)
+                .map(|(i, s)| (i..i + s.len(), false))
+                .collect();
+            assert_eq!(hits, expected);
+            for _ in 0..8 {
+                let hit = buf.find_text(query, pick(2) == 0).unwrap();
+                assert_eq!(&input[hit.clone()], query);
+                buf.set_selection(hit);
+                let end = hits[pick(hits.len())].0.end;
+                let motion = motions[pick(motions.len())];
+                buf.head = buf.target(end, motion);
+                assert_eq!(buf.copy_multi(), input[buf.selection()]);
+            }
+
+            buf.fold_all(markdown);
+            assert!(!buf.folds.is_empty());
+            assert!(input.get(buf.selection()).is_some());
+            for fold in &buf.folds {
+                assert!(input.is_char_boundary(fold.header));
+                assert!(fold.header < fold.hidden.start);
+                assert!(
+                    input
+                        .get(fold.hidden.clone())
+                        .is_some_and(|s| !s.is_empty())
+                );
+            }
+            let mut regions = Regions::default();
+            let mut visible = |buf: &Buffer| {
+                let text = buf.text.file();
+                let count = regions.rebuild(text, &buf.folds);
+                let mut rows = String::new();
+                for i in 0..count {
+                    rows.push_str(&buf.text.slice(regions.range(text, i)));
+                }
+                rows
+            };
+            assert!(visible(&buf).len() < input.len());
+            buf.folds.clear();
+            assert_eq!(visible(&buf), input);
+        }
+    }
+
+    #[test]
     fn folds_skip_whole_blocks_and_preserve_byte_positions_within_a_block() {
         let text = Rope::from(
             ("first\n    body\nsecond\n    inside\n".to_owned()

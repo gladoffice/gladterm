@@ -12,7 +12,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
 - [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
-- [ ] Review the final alpha artifacts for private material. The [archive check](scripts/check_archive.py) verifies the package inventory, executable architecture, local build paths and embedded launcher and file artwork.
+- [x] Review the final alpha artifacts for private material. The [archive check](scripts/check_archive.py) verifies the package inventory, executable architecture, local build paths and embedded launcher and file artwork.
 - [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.
 - [x] Verify normal shell behavior with custom startup, aliases and flags. Test Claude Code and Codex with the original programs. Switching back to Terminal must preserve input, approvals and the running process.
 - [x] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.
@@ -35,10 +35,11 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Check the changes since dev.8 on the alpha.1 candidate in a real window on X11 and Wayland. Include commands and permission questions of an agent, moving files by drag with Undo, pasting while a program redraws, the empty Editor document, saved conversations, continuing agents after a restart, the status of agents in a plain shell, theme and icon imports, tool activity and Find in conversation in Chat, the search window, update notices, picture zoom and editing, pictures in the terminal, colors, copies and reopening of tabs, several keys for one action, OpenCode and Antigravity in Chat, the forms for questions and permission requests, the buttons and Git lists by keyboard, the list of notifications under the bell, the icon tabs of tool panes, Search staying open when the main window is minimized, and the project row of Files and Git.
 - [x] Document the [command line](docs/cli.md), the [permissions of agents](docs/cli.md#permissions-of-agents) and the [views of Files](docs/guide/workspace.md#icons-list-and-details) in the guides, the [release notes](docs/alpha-notes.md#what-changed-in-alpha1) and both READMEs.
 - [x] Add the [macOS](docs/macos.md#keyboard) shortcuts to the release notes and both READMEs. Compare the [action](docs/actions.md) and [command](docs/commands.md) references with the output of a CI build.
-- [ ] Publish the disk images for Intel and Apple silicon in the same release. No tag has run this part of the release workflow yet. Download the Intel image and open a window from the installed application. If the images are not ready, remove macOS from the release notes, READMEs and homepage and from the release workflow.
-- [ ] Publish the Windows installer and ZIP for x64 and ARM64 in the same release. No tag has run this part of the release workflow yet. If they are not ready, remove Windows from the same places as macOS.
+- [x] Publish the disk images for Intel and Apple silicon in the same release.
+- [ ] Download the Intel image on a real Mac and open a window from the installed application.
+- [x] Publish the Windows installer and ZIP for x64 and ARM64 in the same release.
 - [ ] Install the Windows package on a real computer with Windows 11 on x64. Pass the SmartScreen warning, open a shell and Chat, update with a running session and uninstall. Start it once as administrator and check that it refuses.
-- [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
+- [x] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
 
 ## After alpha
 

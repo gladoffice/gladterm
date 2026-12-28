@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Döküm araması yarıda kesildi. Çağrı son 4 MiB içinde bulunamadı.",
   "This conversation is open in another tab": "Bu konuşma başka bir sekmede açık",
   "No usable Claude Code session file. Check Terminal.": "Kullanılabilir Claude Code oturum dosyası yok. Terminali kontrol edin.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm bu konuşmanın hangi bağımsız değişkenlerle başlatıldığını bilmiyor. Konuşma, Ayarlar’dakilerle sürer."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm bu konuşmanın hangi bağımsız değişkenlerle başlatıldığını bilmiyor. Konuşma, Ayarlar’dakilerle sürer.",
+  "Folder trust · Answer in Terminal": "Klasöre güven · Terminal’de yanıtlayın",
+  "Update prompt · Answer in Terminal": "Güncelleme istemi · Terminal’de yanıtlayın",
+  "Workflow approval · Answer in Terminal": "İş akışı onayı · Terminal’de yanıtlayın",
+  "MCP input request · Answer in Terminal": "MCP girdi isteği · Terminal’de yanıtlayın",
+  "Shell command approval · Answer in Terminal": "Kabuk komutu onayı · Terminal’de yanıtlayın",
+  "Can’t read Claude Code files. Retrying…": "Claude Code dosyaları okunamıyor. Yeniden deneniyor…"
 }

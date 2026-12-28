@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "החיפוש בתמליל הופסק. הקריאה לא נמצאה ב־4 MiB האחרונים.",
   "This conversation is open in another tab": "השיחה הזו פתוחה בלשונית אחרת",
   "No usable Claude Code session file. Check Terminal.": "אין קובץ הפעלה שמיש של Claude Code. יש לבדוק את המסוף.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm לא יודע עם אילו ארגומנטים התחילה השיחה הזאת. היא נמשכת עם אלה שבהגדרות."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm לא יודע עם אילו ארגומנטים התחילה השיחה הזאת. היא נמשכת עם אלה שבהגדרות.",
+  "Folder trust · Answer in Terminal": "אמון בתיקייה · יש לענות במסוף",
+  "Update prompt · Answer in Terminal": "הצעת עדכון · יש לענות במסוף",
+  "Workflow approval · Answer in Terminal": "אישור תהליך עבודה · יש לענות במסוף",
+  "MCP input request · Answer in Terminal": "בקשת קלט של MCP · יש לענות במסוף",
+  "Shell command approval · Answer in Terminal": "אישור פקודת מעטפת · יש לענות במסוף",
+  "Can’t read Claude Code files. Retrying…": "לא ניתן לקרוא את הקבצים של Claude Code. מתבצע ניסיון חוזר…"
 }

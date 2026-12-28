@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Az átirat keresése megszakadt. A hívás nem található az utolsó 4 MiB-ban.",
   "This conversation is open in another tab": "Ez a beszélgetés egy másik lapon van megnyitva",
   "No usable Claude Code session file. Check Terminal.": "Nincs használható Claude Code munkamenetfájl. Ellenőrizze a terminált.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "A GladTerm nem tudja, milyen argumentumokkal indult ez a beszélgetés. A Beállításokban megadottakkal folytatja."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "A GladTerm nem tudja, milyen argumentumokkal indult ez a beszélgetés. A Beállításokban megadottakkal folytatja.",
+  "Folder trust · Answer in Terminal": "Mappa megbízhatósága · Válaszoljon a Terminálban",
+  "Update prompt · Answer in Terminal": "Frissítési kérdés · Válaszoljon a Terminálban",
+  "Workflow approval · Answer in Terminal": "Munkafolyamat jóváhagyása · Válaszoljon a Terminálban",
+  "MCP input request · Answer in Terminal": "MCP beviteli kérés · Válaszoljon a Terminálban",
+  "Shell command approval · Answer in Terminal": "Shellparancs jóváhagyása · Válaszoljon a Terminálban",
+  "Can’t read Claude Code files. Retrying…": "A Claude Code fájljai nem olvashatók. Újrapróbálkozás…"
 }

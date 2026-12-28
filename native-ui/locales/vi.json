@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Việc tìm trong bản ghi đã dừng sớm. Không tìm thấy lượt gọi trong 4 MiB cuối.",
   "This conversation is open in another tab": "Cuộc trò chuyện này đang mở trong thẻ khác",
   "No usable Claude Code session file. Check Terminal.": "Không có tệp phiên Claude Code dùng được. Kiểm tra terminal.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm không biết cuộc trò chuyện này đã bắt đầu với những đối số nào. Nó sẽ tiếp tục với các đối số trong Cài đặt."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm không biết cuộc trò chuyện này đã bắt đầu với những đối số nào. Nó sẽ tiếp tục với các đối số trong Cài đặt.",
+  "Folder trust · Answer in Terminal": "Tin cậy thư mục · Trả lời trong Terminal",
+  "Update prompt · Answer in Terminal": "Lời nhắc cập nhật · Trả lời trong Terminal",
+  "Workflow approval · Answer in Terminal": "Phê duyệt quy trình công việc · Trả lời trong Terminal",
+  "MCP input request · Answer in Terminal": "Yêu cầu nhập liệu MCP · Trả lời trong Terminal",
+  "Shell command approval · Answer in Terminal": "Phê duyệt lệnh shell · Trả lời trong Terminal",
+  "Can’t read Claude Code files. Retrying…": "Không thể đọc các tệp Claude Code. Đang thử lại…"
 }

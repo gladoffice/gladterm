@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "جستجوی رونوشت زودتر متوقف شد. فراخوانی در 4 MiB پایانی پیدا نشد.",
   "This conversation is open in another tab": "این گفتگو در زبانهٔ دیگری باز است",
   "No usable Claude Code session file. Check Terminal.": "پروندهٔ نشست قابل استفاده‌ای از Claude Code وجود ندارد. پایانه را بررسی کنید.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm نمی‌داند این مکالمه با چه آرگومان‌هایی آغاز شده است. آن را با آرگومان‌های موجود در تنظیمات ادامه می‌دهد."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm نمی‌داند این مکالمه با چه آرگومان‌هایی آغاز شده است. آن را با آرگومان‌های موجود در تنظیمات ادامه می‌دهد.",
+  "Folder trust · Answer in Terminal": "اعتماد به پوشه · در پایانه پاسخ دهید",
+  "Update prompt · Answer in Terminal": "درخواست به‌روزرسانی · در پایانه پاسخ دهید",
+  "Workflow approval · Answer in Terminal": "تأیید گردش کار · در پایانه پاسخ دهید",
+  "MCP input request · Answer in Terminal": "درخواست ورودی MCP · در پایانه پاسخ دهید",
+  "Shell command approval · Answer in Terminal": "تأیید فرمان پوسته · در پایانه پاسخ دهید",
+  "Can’t read Claude Code files. Retrying…": "پرونده‌های Claude Code خوانده نمی‌شوند. در حال تلاش دوباره…"
 }

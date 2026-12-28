@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Prehľadávanie prepisu bolo skrátené. Volanie sa v posledných 4 MiB nenašlo.",
   "This conversation is open in another tab": "Táto konverzácia je otvorená na inej karte",
   "No usable Claude Code session file. Check Terminal.": "Žiadny použiteľný súbor relácie Claude Code. Skontrolujte terminál.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm nevie, s akými argumentmi sa táto konverzácia začala. Pokračuje s tými z Nastavení."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm nevie, s akými argumentmi sa táto konverzácia začala. Pokračuje s tými z Nastavení.",
+  "Folder trust · Answer in Terminal": "Dôvera k priečinku · Odpovedzte v termináli",
+  "Update prompt · Answer in Terminal": "Výzva na aktualizáciu · Odpovedzte v termináli",
+  "Workflow approval · Answer in Terminal": "Schválenie pracovného postupu · Odpovedzte v termináli",
+  "MCP input request · Answer in Terminal": "Žiadosť MCP o vstup · Odpovedzte v termináli",
+  "Shell command approval · Answer in Terminal": "Schválenie príkazu shellu · Odpovedzte v termináli",
+  "Can’t read Claude Code files. Retrying…": "Súbory Claude Code sa nedajú prečítať. Opakuje sa pokus…"
 }

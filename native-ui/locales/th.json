@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "การค้นหาบันทึกการสนทนาหยุดก่อนครบ ไม่พบการเรียกใช้ใน 4 MiB สุดท้าย",
   "This conversation is open in another tab": "การสนทนานี้เปิดอยู่ในแท็บอื่น",
   "No usable Claude Code session file. Check Terminal.": "ไม่มีไฟล์เซสชัน Claude Code ที่ใช้ได้ ตรวจสอบเทอร์มินัล",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm ไม่ทราบว่าบทสนทนานี้เริ่มด้วยอาร์กิวเมนต์ใด จึงจะดำเนินต่อด้วยอาร์กิวเมนต์ในการตั้งค่า"
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm ไม่ทราบว่าบทสนทนานี้เริ่มด้วยอาร์กิวเมนต์ใด จึงจะดำเนินต่อด้วยอาร์กิวเมนต์ในการตั้งค่า",
+  "Folder trust · Answer in Terminal": "การเชื่อถือโฟลเดอร์ · ตอบในเทอร์มินัล",
+  "Update prompt · Answer in Terminal": "พรอมต์การอัปเดต · ตอบในเทอร์มินัล",
+  "Workflow approval · Answer in Terminal": "การอนุมัติเวิร์กโฟลว์ · ตอบในเทอร์มินัล",
+  "MCP input request · Answer in Terminal": "คำขอข้อมูลจาก MCP · ตอบในเทอร์มินัล",
+  "Shell command approval · Answer in Terminal": "การอนุมัติคำสั่งเชลล์ · ตอบในเทอร์มินัล",
+  "Can’t read Claude Code files. Retrying…": "อ่านไฟล์ของ Claude Code ไม่ได้ กำลังลองใหม่…"
 }

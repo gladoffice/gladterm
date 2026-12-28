@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "ट्रांसक्रिप्ट खोज बीच में रोकी गई। आखिरी 4 MiB में कॉल नहीं मिली।",
   "This conversation is open in another tab": "यह बातचीत दूसरे टैब में खुली है",
   "No usable Claude Code session file. Check Terminal.": "उपयोग योग्य Claude Code सत्र फ़ाइल नहीं है। टर्मिनल जाँचें।",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm को नहीं पता कि यह बातचीत किन आर्ग्युमेंट के साथ शुरू हुई थी। यह सेटिंग्स वाले आर्ग्युमेंट के साथ जारी रहती है।"
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm को नहीं पता कि यह बातचीत किन आर्ग्युमेंट के साथ शुरू हुई थी। यह सेटिंग्स वाले आर्ग्युमेंट के साथ जारी रहती है।",
+  "Folder trust · Answer in Terminal": "फ़ोल्डर पर भरोसा · टर्मिनल में जवाब दें",
+  "Update prompt · Answer in Terminal": "अपडेट का संकेत · टर्मिनल में जवाब दें",
+  "Workflow approval · Answer in Terminal": "वर्कफ़्लो की मंज़ूरी · टर्मिनल में जवाब दें",
+  "MCP input request · Answer in Terminal": "MCP इनपुट अनुरोध · टर्मिनल में जवाब दें",
+  "Shell command approval · Answer in Terminal": "शेल कमांड की मंज़ूरी · टर्मिनल में जवाब दें",
+  "Can’t read Claude Code files. Retrying…": "Claude Code की फ़ाइलें पढ़ी नहीं जा सकतीं। फिर कोशिश की जा रही है…"
 }

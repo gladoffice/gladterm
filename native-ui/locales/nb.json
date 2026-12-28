@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Søket i transkripsjonen ble avbrutt. Fant ikke kallet i de siste 4 MiB.",
   "This conversation is open in another tab": "Denne samtalen er åpen i en annen fane",
   "No usable Claude Code session file. Check Terminal.": "Ingen brukbar Claude Code-øktfil. Sjekk terminalen.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm vet ikke hvilke argumenter denne samtalen ble startet med. Den fortsetter med dem i Innstillinger."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm vet ikke hvilke argumenter denne samtalen ble startet med. Den fortsetter med dem i Innstillinger.",
+  "Folder trust · Answer in Terminal": "Tillit til mappen · Svar i terminalen",
+  "Update prompt · Answer in Terminal": "Spørsmål om oppdatering · Svar i terminalen",
+  "Workflow approval · Answer in Terminal": "Godkjenning av arbeidsflyt · Svar i terminalen",
+  "MCP input request · Answer in Terminal": "MCP-forespørsel om inndata · Svar i terminalen",
+  "Shell command approval · Answer in Terminal": "Godkjenning av skallkommando · Svar i terminalen",
+  "Can’t read Claude Code files. Retrying…": "Kan ikke lese Claude Code-filene. Prøver på nytt…"
 }

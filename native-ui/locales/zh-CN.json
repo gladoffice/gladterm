@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "记录搜索已提前结束。在最后4MiB中找不到此调用。",
   "This conversation is open in another tab": "此对话已在另一个标签页中打开",
   "No usable Claude Code session file. Check Terminal.": "没有可用的Claude Code会话文件。请查看终端。",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm不知道此对话启动时使用的参数，将使用设置中的参数继续。"
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm不知道此对话启动时使用的参数，将使用设置中的参数继续。",
+  "Folder trust · Answer in Terminal": "文件夹信任 · 请在终端回答",
+  "Update prompt · Answer in Terminal": "更新提示 · 请在终端回答",
+  "Workflow approval · Answer in Terminal": "工作流审批 · 请在终端回答",
+  "MCP input request · Answer in Terminal": "MCP输入请求 · 请在终端回答",
+  "Shell command approval · Answer in Terminal": "Shell命令审批 · 请在终端回答",
+  "Can’t read Claude Code files. Retrying…": "无法读取Claude Code文件。正在重试…"
 }

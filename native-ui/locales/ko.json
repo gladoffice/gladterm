@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "대화 기록 검색이 중단되었습니다. 마지막 4 MiB에서 호출을 찾지 못했습니다.",
   "This conversation is open in another tab": "이 대화는 다른 탭에 열려 있습니다",
   "No usable Claude Code session file. Check Terminal.": "사용할 수 있는 Claude Code 세션 파일이 없습니다. 터미널을 확인하세요.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm은 이 대화가 어떤 인수로 시작되었는지 알 수 없습니다. 설정에 있는 인수로 이어갑니다."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm은 이 대화가 어떤 인수로 시작되었는지 알 수 없습니다. 설정에 있는 인수로 이어갑니다.",
+  "Folder trust · Answer in Terminal": "폴더 신뢰 · 터미널에서 답변하세요",
+  "Update prompt · Answer in Terminal": "업데이트 확인 · 터미널에서 답변하세요",
+  "Workflow approval · Answer in Terminal": "워크플로 승인 · 터미널에서 답변하세요",
+  "MCP input request · Answer in Terminal": "MCP 입력 요청 · 터미널에서 답변하세요",
+  "Shell command approval · Answer in Terminal": "셸 명령 승인 · 터미널에서 답변하세요",
+  "Can’t read Claude Code files. Retrying…": "Claude Code 파일을 읽을 수 없습니다. 다시 시도하는 중…"
 }

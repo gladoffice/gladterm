@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Căutarea în transcriere a fost întreruptă. Apelul nu a fost găsit în ultimii 4 MiB.",
   "This conversation is open in another tab": "Această conversație este deschisă în altă filă",
   "No usable Claude Code session file. Check Terminal.": "Nu există un fișier de sesiune Claude Code utilizabil. Verifică terminalul.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm nu știe cu ce argumente a început această conversație. O continuă cu cele din Setări."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm nu știe cu ce argumente a început această conversație. O continuă cu cele din Setări.",
+  "Folder trust · Answer in Terminal": "Încredere în dosar · Răspunde în terminal",
+  "Update prompt · Answer in Terminal": "Solicitare de actualizare · Răspunde în terminal",
+  "Workflow approval · Answer in Terminal": "Aprobarea fluxului de lucru · Răspunde în terminal",
+  "MCP input request · Answer in Terminal": "Cerere de date de la MCP · Răspunde în terminal",
+  "Shell command approval · Answer in Terminal": "Aprobarea comenzii de shell · Răspunde în terminal",
+  "Can’t read Claude Code files. Retrying…": "Fișierele Claude Code nu pot fi citite. Se reîncearcă…"
 }

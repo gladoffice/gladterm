@@ -1957,5 +1957,11 @@
   "Transcript search cut short. Call not found in the last 4 MiB.": "Търсенето в преписа е прекъснато. Извикването не е намерено в последните 4 MiB.",
   "This conversation is open in another tab": "Този разговор е отворен в друг раздел",
   "No usable Claude Code session file. Check Terminal.": "Няма използваем файл на сесия на Claude Code. Проверете терминала.",
-  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm не знае с какви аргументи е започнал този разговор. Той продължава с тези от Настройки."
+  "GladTerm does not know the arguments with which this conversation started. It continues with those in Settings.": "GladTerm не знае с какви аргументи е започнал този разговор. Той продължава с тези от Настройки.",
+  "Folder trust · Answer in Terminal": "Доверие към папката · Отговорете в терминала",
+  "Update prompt · Answer in Terminal": "Подкана за обновяване · Отговорете в терминала",
+  "Workflow approval · Answer in Terminal": "Одобрение на работен процес · Отговорете в терминала",
+  "MCP input request · Answer in Terminal": "Заявка за въвеждане от MCP · Отговорете в терминала",
+  "Shell command approval · Answer in Terminal": "Одобрение на команда на обвивката · Отговорете в терминала",
+  "Can’t read Claude Code files. Retrying…": "Файловете на Claude Code не могат да бъдат прочетени. Повторен опит…"
 }

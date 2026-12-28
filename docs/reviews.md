@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-28 · Waiting screens, read errors and keys in Chat
+
+| | |
+|---|---|
+| Commits | `c814526e`, `7768ff97`, `95c9dc46` |
+| Models | Codex wrote the code and Claude Opus 5.6 read it. Claude Sonnet 5.6 translated. |
+| Read in full | Names of waiting screens, retries of Claude Code files, repeated alerts of a subagent and the keyboard access to changes. |
+| Not reviewed | The two corrections by Claude and the translations, by a second model. |
+| Findings | A retry notice for a pause too short to matter. Advice to answer in Terminal where Chat itself can answer. |
+| Outcome | Fixed. Real Claude Code with a local model confirmed the retries and the keys in a window. Unit tests alone cover the names of screens and the alerts. |
+
 ### 2026-12-28 · Tasks, new messages and edits in Chat
 
 | | |

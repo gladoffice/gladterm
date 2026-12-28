@@ -581,9 +581,10 @@ impl Client {
                             }
                         }
                         let hidden = conversation.map_or(0, |state| state.hidden);
-                        this.conversation.document(doc.blocks, doc.sections, lines, hidden);
+                        this.conversation.document(
+                            doc.blocks, doc.sections, lines, hidden, edit_source, update.edits,
+                        );
                         this.resume_jump(window, cx);
-                        this.conversation.edit_calls(edit_source, update.edits);
                         if initial && this.in_chat() {
                             this.conversation.return_to_place();
                         }

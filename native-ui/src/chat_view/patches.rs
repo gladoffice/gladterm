@@ -1,4 +1,4 @@
-use super::{ChatView, Client, Layout, form::patch_line, tr};
+use super::{ChatView, Client, Control, Layout, form::patch_line, tr};
 use crate::{platform::transcript::patch, theme::Preferences};
 use gpui::{AnyElement, Context, Div, Stateful, Task, div, prelude::*, px, rgb};
 use std::collections::HashMap;
@@ -16,6 +16,14 @@ pub(super) struct Patches {
 }
 
 impl Patches {
+    fn call(&self, index: usize) -> Option<(&String, &String)> {
+        Some((self.source.as_ref()?, self.calls.get(&index)?))
+    }
+
+    pub(super) fn control(&self, index: usize) -> Option<Control> {
+        self.call(index).map(|_| Control::Patch)
+    }
+
     pub(super) fn retain_visible(&mut self, layout: &Layout) {
         if self.open.is_empty() {
             return;
@@ -31,7 +39,7 @@ impl Patches {
 }
 
 impl ChatView {
-    pub(crate) fn edit_calls(&mut self, source: Option<String>, calls: HashMap<usize, String>) {
+    pub(super) fn edit_calls(&mut self, source: Option<String>, calls: HashMap<usize, String>) {
         if self.patches.source != source {
             self.patches.open.clear();
         }
@@ -40,9 +48,23 @@ impl ChatView {
         self.patches.retain_visible(&self.layout);
     }
 
-    fn toggle_patch(&mut self, group: Option<u32>, id: String, cx: &mut Context<Client>) {
-        let Some(session) = self.patches.source.clone() else {
+    pub(super) fn toggle_patch(
+        &mut self,
+        index: usize,
+        mode: &crate::Mode,
+        cx: &mut Context<Client>,
+    ) {
+        let Some((session, id)) = self.patches.call(index) else {
             return;
+        };
+        let session = session.clone();
+        let id = id.clone();
+        let group = match mode {
+            crate::Mode::Chat(crate::Projection::Events { target, .. }) => target
+                .as_ref()
+                .filter(|t| t.program == "claude")
+                .map(|t| t.group),
+            _ => None,
         };
         self.rows.pause_following_tail();
         if self.patches.open.remove(&id).is_none() {
@@ -78,45 +100,40 @@ impl ChatView {
 
     pub(super) fn edit_row(
         &self,
+        row: usize,
         index: usize,
         line: Stateful<Div>,
         cx: &Context<Client>,
     ) -> AnyElement {
-        let Some(id) = self
-            .patches
-            .calls
-            .get(&index)
-            .filter(|_| self.patches.source.is_some())
-        else {
+        let Some((_, id)) = self.patches.call(index) else {
             return line.into_any_element();
         };
         let open = self.patches.open.get(id);
         let id = id.clone();
         let prefs = cx.global::<Preferences>();
         let ui = prefs.colors().ui();
+        let action = if open.is_some() {
+            tr("Hide changes")
+        } else {
+            tr("Show changes")
+        };
+        let source = self.layout.clone();
         let line = line
+            .role(gpui::Role::Button)
+            .aria_label(format!("{action}: {}", self.blocks[index].text))
+            .aria_expanded(open.is_some())
             .cursor_pointer()
             .hover(move |s| s.bg(rgb(ui.hover)))
-            .tooltip(crate::tabs::tip(if open.is_some() {
-                tr("Hide changes")
-            } else {
-                tr("Show changes")
-            }))
-            .on_click(cx.listener(move |page, _, _, cx| {
-                let group = match &page.mode {
-                    crate::Mode::Chat(crate::Projection::Events { target, .. }) => target
-                        .as_ref()
-                        .filter(|t| t.program == "claude")
-                        .map(|t| t.group),
-                    _ => None,
-                };
-                let view = &mut page.conversation;
+            .tooltip(crate::tabs::tip(action))
+            .on_click(cx.listener(move |page, _, w, cx| {
+                let view = &page.conversation;
                 if view.patches.calls.get(&index) == Some(&id)
                     && view.selection.as_ref().is_none_or(|s| s.anchor == s.head)
                 {
-                    view.toggle_patch(group, id.clone(), cx);
+                    page.press_control(&source, row, Control::Patch, w, cx);
                 }
             }));
+        let line = self.control(line, row, Control::Patch, cx);
         let Some(open) = open else {
             return line.into_any_element();
         };
@@ -145,6 +162,33 @@ impl ChatView {
 mod tests {
     use super::*;
     use gladterm_plugin::{ActivityState, Block, Section, SectionKind};
+
+    #[test]
+    fn tab_reaches_available_changes_and_returns_to_the_group_header() {
+        use super::super::{Cursor, buttons::next};
+
+        let mut patches = Patches::default();
+        for index in [0, 2, 3] {
+            patches.calls.insert(index, format!("call-{index}"));
+        }
+        assert_eq!(patches.control(0), None);
+        patches.source = Some("session".into());
+        let rows = ["Edit", "Read", "MultiEdit", "Write"];
+        let mut controls = vec![(0, Control::Fold), (0, Control::Copy)];
+        controls.extend((0..rows.len()).filter_map(|i| patches.control(i).map(|c| (i + 1, c))));
+        let mut cursor = Cursor {
+            row: 0,
+            control: Some(Control::Copy),
+        };
+        for name in ["Edit", "MultiEdit", "Write"] {
+            cursor = next(&controls, cursor, false).unwrap();
+            assert_eq!(cursor.control, Some(Control::Patch));
+            assert_eq!(rows[cursor.row - 1], name);
+        }
+        let header = next(&controls, cursor, false).unwrap();
+        assert_eq!(header.control, Some(Control::Fold));
+        assert_eq!(next(&controls, header, true), Some(cursor));
+    }
 
     #[test]
     fn claude_chat_folding_a_group_discards_the_displayed_patch() {

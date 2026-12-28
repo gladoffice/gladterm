@@ -22,6 +22,7 @@ pub(super) enum Control {
     Open(usize),
     CopyLink(usize),
     CopyCode,
+    Patch,
 }
 
 /// The current message, or one of its buttons. A message is at its header.
@@ -122,6 +123,9 @@ impl ChatView {
             Row::Text { block, section } => (block, section),
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
+        if let Some(control) = self.patches.control(index) {
+            return vec![control];
+        }
         let mut controls = vec![];
         for range in self.links(row) {
             if opens(&block.text[range.clone()]) {
@@ -621,6 +625,9 @@ impl Client {
                 } else if let Err(e) = reader.insert_quote(&text, w, cx) {
                     self.status(e, cx);
                 }
+            }
+            (Control::Patch, Row::Text { block, .. }) => {
+                reader.toggle_patch(block, &self.mode, cx);
             }
             (Control::CopyCode, Row::Text { block, .. }) => {
                 let code = block + 1..block + 1 + source.code_below(block);

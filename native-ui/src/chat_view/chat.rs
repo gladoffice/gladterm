@@ -663,8 +663,16 @@ impl Client {
             "Exited"
         } else if watching {
             "Watching"
+        } else if chat.retrying {
+            crate::feed::RETRYING
         } else if self.form_visible() {
             "Waiting for your answer"
+        } else if blocked
+            && !(h.has_helper() && chat.permission_blocks(&self.frame))
+            && let Some((seq, Some(advice))) = chat.screen_advice
+            && seq == self.frame.seq
+        {
+            advice
         } else if chat.question.is_some() {
             "Answer in Terminal"
         } else if chat.permission_blocks(&self.frame) {

@@ -290,6 +290,18 @@ impl Activity {
             {
                 None
             } else if let Some((at, state)) = shown {
+                // A parent finishing changes the notice offset, but the
+                // subagent still has the same unanswered request.
+                if waits
+                    && previous.is_some_and(|s| s.state == state)
+                    && matches!(
+                        entry.notice,
+                        Some((_, State::Completed | State::Failed | State::Interrupted))
+                    )
+                {
+                    self.last.insert(entry.id, (at, state));
+                    continue;
+                }
                 // The result of the turn that a request covered until now.
                 let covered = !waits
                     && state != State::Unknown
@@ -1369,10 +1381,45 @@ impl Tabs {
     fn sync_agents(&self, cx: &mut Context<Self>) -> bool {
         let mut changed = false;
         for (_, page) in &self.pages {
-            let view = &page.read(cx).view;
+            let client = page.read(cx);
+            let view = &client.view;
             let Some(summary) = self.summary(&view.instance, view.id) else {
                 continue;
             };
+            let seq = client.frame.seq;
+            if summary.state == State::Blocked
+                && client.active
+                && client.in_chat()
+                && client.direct_group().is_some()
+                && !client.form_visible()
+                && client
+                    .chat
+                    .as_ref()
+                    .and_then(|c| c.screen_advice)
+                    .map(|a| a.0)
+                    != Some(seq)
+                && let Some(board) = &self.board
+            {
+                let (path, id) = (board.path.clone(), view.id);
+                let page = page.downgrade();
+                cx.spawn(async move |_, cx| {
+                    let advice = cx
+                        .background_spawn(async move {
+                            let agent = wire::Agents::open(&path).await.ok()?.get(id).await.ok()?;
+                            agent.rule?.advice()
+                        })
+                        .await;
+                    let _ = page.update(cx, |page, cx| {
+                        if page.frame.seq == seq
+                            && let Some(chat) = &mut page.chat
+                        {
+                            chat.screen_advice = Some((seq, advice));
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
             let program = summary.agent.as_deref().and_then(terminal::program);
             if page.read(cx).recognized != program {
                 changed = true;
@@ -1661,6 +1708,24 @@ mod tests {
             same.sessions[0].controlled = true;
             assert!(feed.accept(same));
             assert_eq!(feed.alerts.len(), alerts, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn reading_a_question_keeps_it_read_until_a_new_request() {
+        for wait in [State::Approval, State::Blocked] {
+            let mut feed = Activity::default();
+            feed.accept(one(1, wait, Some((3, wait))));
+            let first = feed.alerts.pop_front().unwrap();
+            let mut repaint = one(1, wait, Some((3, wait)));
+            repaint.sessions[0].controlled = true;
+            feed.accept(repaint);
+            assert!(feed.alerts.is_empty());
+            feed.accept(one(1, wait, Some((9, State::Completed))));
+            assert!(feed.alerts.is_empty());
+            feed.accept(one(1, wait, Some((12, wait))));
+            assert_ne!(feed.alerts[0].number, first.number);
+            assert_eq!(feed.alerts[0].event, Some((12, wait)));
         }
     }
 

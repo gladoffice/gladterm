@@ -11,6 +11,7 @@ use gpui::{AppContext, Context, Window};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +71,12 @@ pub(crate) const NO_CONVERSATION: &str =
     "No conversation to show here yet. Send a message in Terminal first.";
 
 const NO_SESSION: &str = "No usable Claude Code session file. Check Terminal.";
+
+pub(crate) const RETRYING: &str = "Can’t read Claude Code files. Retrying…";
+
+fn retry_read(since: &mut Option<Instant>, now: Instant) -> bool {
+    now.duration_since(*since.get_or_insert(now)) < Duration::from_secs(3)
+}
 
 impl Review {
     fn claude(&self) -> Option<&Claude> {
@@ -155,8 +162,22 @@ impl Client {
                 let mut reader = Reader::default();
                 let mut shown = pages.count;
                 let mut missing = 0;
-                let mut blocked = false;
+                let mut retry: Option<Instant> = None;
+                let mut reading = None;
                 loop {
+                    if let Some(since) = retry {
+                        this.update(cx, |page, cx| {
+                            if let Mode::Chat(Projection::Events { review, .. }) = &mut page.mode
+                                && let Some(chat) = &mut page.chat
+                            {
+                                *review = None;
+                                // Claude Code writing a file is over sooner.
+                                chat.retrying = since.elapsed() > Duration::from_millis(500);
+                                cx.notify();
+                            }
+                        })?;
+                        pages.or_after(300).await;
+                    }
                     let phase = if harness == Harness::Agy {
                         this.read_with(cx, |page, _| crate::chat::agy_phase(&page.frame))?
                     } else {
@@ -165,21 +186,22 @@ impl Client {
                     let found = cx
                         .background_spawn(async move { Session::locate(harness, group, phase) })
                         .await;
-                    if found.is_err() && missing < 3 {
-                        // Claude Code was writing. Send nothing until it is
-                        // clear that it still shows the same conversation.
-                        missing += 1;
-                        blocked = true;
-                        this.update(cx, |page, cx| {
-                            if let Mode::Chat(Projection::Events { review, .. }) = &mut page.mode {
-                                *review = None;
-                                cx.notify();
-                            }
-                        })?;
-                        pages.or_after(300).await;
-                        continue;
+                    let previous = reading.as_ref().or(last.as_ref());
+                    let unavailable = match &found {
+                        Err(_) => true,
+                        Ok(None) => retry.is_some() || previous.and_then(Review::claude).is_some(),
+                        Ok(Some(Session::Claude(now))) => previous
+                            .and_then(Review::claude)
+                            .is_some_and(|old| now.missing_transcript(old)),
+                        Ok(Some(Session::Agy(_))) => false,
+                    };
+                    if unavailable {
+                        if retry_read(&mut retry, Instant::now()) {
+                            continue;
+                        }
+                        anyhow::bail!(NO_SESSION);
                     }
-                    let snapshot = found.unwrap_or_default().map(Arc::new);
+                    let snapshot = found?.map(Arc::new);
                     if harness == Harness::Agy && snapshot.is_none() {
                         let empty = matches!(&last, Some(Review::Transcript(old))
                             if matches!(&**old, Session::Agy(agy) if agy.id().is_none()));
@@ -204,7 +226,7 @@ impl Client {
                         continue;
                     }
                     missing = 0;
-                    let review = match (snapshot, &last) {
+                    let review = match (snapshot, previous) {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
                             anyhow::ensure!(
                                 harness == Harness::Agy,
@@ -217,9 +239,6 @@ impl Client {
                             Review::Transcript(t)
                         }
                         (Some(t), _) => Review::Transcript(t),
-                        (None, Some(Review::Transcript(_))) if harness == Harness::Claude => {
-                            anyhow::bail!(NO_SESSION)
-                        }
                         (None, Some(Review::Transcript(_))) => {
                             anyhow::bail!("F6: check the foreground app, then reload with F5.")
                         }
@@ -227,20 +246,27 @@ impl Client {
                             Review::Viewport(this.read_with(cx, |page, _| page.frame.seq)?)
                         }
                     };
-                    if last.as_ref() != Some(&review)
-                        || pages.count != shown
-                        || std::mem::take(&mut blocked)
-                    {
+                    if last.as_ref() != Some(&review) || pages.count != shown || retry.is_some() {
                         shown = pages.count;
                         let batch = match &review {
                             Review::Transcript(t) => {
                                 let t = t.clone();
-                                let (events, details, queued);
-                                ((events, details, queued), reader) = cx
-                                    .background_spawn(async move {
-                                        t.events(&mut reader).map(|events| (events, reader))
-                                    })
-                                    .await?;
+                                let result;
+                                (result, reader) = cx
+                                    .background_spawn(
+                                        async move { (t.events(&mut reader), reader) },
+                                    )
+                                    .await;
+                                if harness == Harness::Claude
+                                    && let Err(error) = &result
+                                    && error.is::<std::io::Error>()
+                                    && retry_read(&mut retry, Instant::now())
+                                {
+                                    // Even a failed first read belongs to this conversation.
+                                    reading = Some(review);
+                                    continue;
+                                }
+                                let (events, details, queued) = result?;
                                 if last.is_some() && !queued.is_empty() {
                                     this.update(cx, |page, cx| page.confirm_queued(&queued, cx))?;
                                 }
@@ -253,6 +279,8 @@ impl Client {
                             }
                             Review::Log(_) => unreachable!(),
                         };
+                        retry = None;
+                        reading = None;
                         worker
                             .direct(batch, last.is_none(), shown)
                             .map_err(anyhow::Error::msg)?;
@@ -515,6 +543,7 @@ impl Client {
                                 !initial && live.is_none() && state.asked && state.permission;
                             let chat = this.chat.as_mut().unwrap();
                             this.conversation.arrivals(&chat.state, &state, &doc.sections, initial);
+                            chat.retrying = false;
                             chat.live = live;
                             chat.tasks = update.tasks;
                             if crate::worker::tasks::progress(&chat.tasks).is_none()
@@ -1000,6 +1029,16 @@ mod tests {
     use crate::platform::files::symlink;
     use crate::wire::Run;
     use std::{fs, io::Write};
+
+    #[test]
+    fn repeated_read_failures_do_not_extend_the_deadline() {
+        let start = super::Instant::now();
+        let mut retry = None;
+        for ms in [0, 300, 2900, 3000, 3100] {
+            let now = start + super::Duration::from_millis(ms);
+            assert_eq!(super::retry_read(&mut retry, now), ms < 3000);
+        }
+    }
 
     #[test]
     fn review_requires_the_whole_unwrapped_prompt_and_its_cursor() {

@@ -396,7 +396,13 @@ impl Session {
 
     pub fn events(&self, reader: &mut Reader) -> Result<Batch> {
         match self {
-            Self::Claude(claude) => claude.events(&mut reader.offset),
+            Self::Claude(claude) => {
+                // Commit the offset only when the entire batch can be delivered.
+                let mut offset = reader.offset;
+                let batch = claude.events(&mut offset)?;
+                reader.offset = offset;
+                Ok(batch)
+            }
             Self::Agy(agy) => agy.events(reader),
         }
     }
@@ -735,6 +741,11 @@ impl Claude {
             parked: info.parked_job_id.is_some(),
         };
         Ok(Some((claude, info.cwd)))
+    }
+
+    /// A new session can legitimately have no transcript yet.
+    pub fn missing_transcript(&self, old: &Self) -> bool {
+        self.log == old.log && old.has_transcript() && !self.has_transcript()
     }
 
     pub fn has_transcript(&self) -> bool {
@@ -1401,6 +1412,55 @@ mod tests {
             assert_eq!(matches!(events[..], [Event::Idle]), free, "{status}");
             assert_eq!(claude.can_queue(offset), accepts, "{status}");
         }
+    }
+
+    #[test]
+    fn a_failed_transcript_read_resumes_at_the_last_delivered_row() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let row = |text: &str| {
+            let item = serde_json::json!({"type":"queue-operation","operation":"enqueue",
+                "content":text});
+            format!("{item}\n")
+        };
+        std::fs::write(&log, row("first")).unwrap();
+        let snapshot = || {
+            let stamp = Revision::new(&log.metadata().unwrap());
+            Session::Claude(Claude {
+                session: log.clone(),
+                stamp,
+                log: log.clone(),
+                revision: Some(stamp),
+                status: "busy".into(),
+                waiting_for: String::new(),
+                parked: false,
+            })
+        };
+        let mut reader = Reader::default();
+        assert_eq!(snapshot().events(&mut reader).unwrap().2, ["first"]);
+        std::fs::write(&log, row("first") + &row("second")).unwrap();
+        let next = snapshot();
+        let Session::Claude(old) = &next else {
+            unreachable!()
+        };
+        let mut missing = old.clone();
+        missing.revision = None;
+        assert!(missing.missing_transcript(old));
+        missing.log = home.path().join("b00.jsonl");
+        assert!(!missing.missing_transcript(old));
+        assert!(!next.same_session(&Session::Claude(missing)));
+        let away = home.path().join("away");
+        std::fs::rename(&log, &away).unwrap();
+        assert!(next.events(&mut reader).unwrap_err().is::<std::io::Error>());
+        std::fs::rename(&away, &log).unwrap();
+        assert_eq!(next.events(&mut reader).unwrap().2, ["second"]);
+        std::fs::write(&log, "").unwrap();
+        assert!(
+            !snapshot()
+                .events(&mut reader)
+                .unwrap_err()
+                .is::<std::io::Error>()
+        );
     }
 
     #[test]

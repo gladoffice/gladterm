@@ -658,12 +658,14 @@ pub(crate) struct Chat {
     pub tasks: crate::worker::tasks::Tasks,
     pub tasks_open: bool,
     pub details_open: bool,
+    pub screen_advice: Option<(u64, Option<&'static str>)>,
     pub original: chat_view::OriginalPrompt,
     /// The dialog of the program on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
     pub lookup: chat_view::Lookup,
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
+    pub retrying: bool,
     pub sending: bool,
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
@@ -721,10 +723,12 @@ impl Chat {
             tasks: Default::default(),
             tasks_open: false,
             details_open: false,
+            screen_advice: None,
             original: Default::default(),
             form: None,
             lookup: Default::default(),
             answered: None,
+            retrying: false,
             sending: false,
             starting: None,
             asking: None,
@@ -737,6 +741,7 @@ impl Chat {
     }
     pub fn open(&mut self) -> Composer {
         self.open_when_ready = false;
+        self.retrying = false;
         // A request may have expired while the feed was suspended.
         self.review = None;
         self.question = None;
@@ -772,6 +777,8 @@ impl Chat {
             "Session ended. Open a new tab."
         } else if page.watching {
             "Read-only. Reattach with control to send messages."
+        } else if self.retrying {
+            crate::feed::RETRYING
         } else if self.question.is_some() && !page.form {
             "F6: answer this question in Terminal."
         } else if page.form {
@@ -1307,6 +1314,7 @@ impl Client {
         };
         (matches!(harness, Harness::Claude | Harness::Codex | Harness::Agy)
             && target.program == chat.harness.program
+            && !chat.retrying
             && self.active
             && self.handoff.is_none()
             && !self.view.watching()
@@ -2374,6 +2382,27 @@ pub(crate) mod tests {
         f.lines[2] = idle().lines[2].clone();
         f.lines[0] = vec![stroke(0, "──"), stroke(3, " busy "), stroke(9, "─")].into();
         assert!(claude_prompt(&f).is_none());
+    }
+
+    #[test]
+    fn retrying_claude_blocks_even_a_live_empty_prompt() {
+        let mut chat = Chat::new("claude", None).unwrap();
+        chat.state.idle = true;
+        let page = Page {
+            watching: false,
+            form: false,
+            checking: false,
+            foreground: true,
+            reviewed: true,
+            composer: true,
+        };
+        chat.retrying = true;
+        assert_eq!(
+            chat.blocker(&idle(), page),
+            Some(Blocker::Paused(crate::feed::RETRYING))
+        );
+        chat.retrying = false;
+        assert_eq!(chat.blocker(&idle(), page), None);
     }
 
     #[test]

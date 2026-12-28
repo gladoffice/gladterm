@@ -1984,7 +1984,7 @@ mod tests {
                     {"type":"tool_result","tool_use_id":id,"is_error":failed}]},
                     "toolUseResult":result}),
             ];
-            for (events, details, _) in crate::platform::transcript::replay(&rows, 1) {
+            for (events, details, _) in crate::platform::transcript::replay(rows.chunks(1)) {
                 reader
                     .direct(super::super::Direct::Transcript(events, details))
                     .unwrap();
@@ -2032,7 +2032,9 @@ mod tests {
                 {"type":"tool_result","tool_use_id":"a"}]}}),
         ];
         let mut reader = EventLog::default();
-        let (_, details, _) = crate::platform::transcript::replay(&rows, 2).pop().unwrap();
+        let (_, details, _) = crate::platform::transcript::replay(rows.chunks(2))
+            .pop()
+            .unwrap();
         reader.describe(details);
         reader.resume(&json!({"prompts":0})).unwrap();
         reader

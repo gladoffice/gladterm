@@ -71,7 +71,7 @@ impl Edit {
         if self.composing(cx) {
             return;
         }
-        let draft = cx.new(|cx| Draft::pane_field(tr("Language"), cx));
+        let draft = cx.new(|cx| Draft::pane_field("Language", cx).localized());
         w.focus(&draft.read(cx).focus.clone(), cx);
         self.encoding_open = false;
         self.language_filter = Some(Filter {

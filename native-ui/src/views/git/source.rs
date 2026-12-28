@@ -194,7 +194,7 @@ impl Views {
         self.git_panel.source = Some(Box::default());
         self.git_panel.draft.get_or_insert_with(|| {
             cx.new(|cx| {
-                let mut field = Draft::pane_field(tr("Commit message"), cx);
+                let mut field = Draft::pane_field("Commit message", cx).localized();
                 field.keep_breaks = true;
                 field.composer.as_mut().unwrap().rows = 6;
                 field

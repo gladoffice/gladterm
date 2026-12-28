@@ -73,7 +73,7 @@ fn rank(query: &str, name: &str, context: &str) -> u8 {
 
 impl Search {
     pub(super) fn new(cx: &mut Context<SettingsWindow>) -> Self {
-        let input = cx.new(|cx| Draft::field("", tr("Search settings"), cx));
+        let input = cx.new(|cx| Draft::field("", "Search settings", cx).localized());
         let sub = cx.observe(&input, |s, _, cx| {
             s.editor.scroll_top();
             if s.filtering(cx) {

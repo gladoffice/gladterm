@@ -113,7 +113,7 @@ impl Navigation {
     pub(super) fn new(root: &Path, cx: &mut Context<Views>) -> Self {
         let mut field = |placeholder, text| {
             cx.new(|cx| {
-                let mut field = Draft::pane_field(tr(placeholder), cx);
+                let mut field = Draft::pane_field(placeholder, cx).localized();
                 field.path = true;
                 field.set_text(text, cx);
                 field

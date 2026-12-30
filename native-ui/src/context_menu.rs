@@ -677,7 +677,21 @@ impl<C: Clone + 'static> Actions<C> {
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         let spares_checks = self.spares_checks();
         let submenus = self.items.iter().any(|item| item.submenu.is_some());
+        // Only rows near the cursor or the visible part need their text.
+        let top = (-self.scroll.offset().y / px(32.)) as usize;
+        let reach = (self.scroll.bounds().size.height / px(32.)) as usize + 20;
+        let near = |i: usize| {
+            [Some(top), self.cursor]
+                .iter()
+                .flatten()
+                .any(|at| i.abs_diff(*at) < reach)
+        };
         for (i, item) in self.items.iter().enumerate() {
+            if !wrap && !near(i) {
+                let height = if item.divider { 41. } else { 32. };
+                panel = panel.child(div().flex_none().h(px(height)));
+                continue;
+            }
             let name = item.full.as_ref().unwrap_or(&item.label).clone();
             let row = menu_row(
                 item.text(ui.muted),

@@ -21,7 +21,11 @@ use crate::{
     views::{Cd, CloseDocument, Kind, ReturnFocus, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
-use std::{collections::HashMap, path::PathBuf, rc::Rc};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Side {
@@ -616,6 +620,13 @@ impl Snapshot {
 
 impl Docks {
     pub(super) fn snapshot(&self, cx: &gpui::App) -> Snapshot {
+        // JSON cannot hold a name that is not UTF-8, and one must not stop the
+        // save. A folder gives its place to the next one above it.
+        let named = |path: &PathBuf| path.to_str().is_some();
+        let folder = |path: &Path| {
+            let named = path.ancestors().find(|path| path.to_str().is_some());
+            named.unwrap_or(path).to_owned()
+        };
         Snapshot {
             slots: self.slots.each_ref().map(|dock| {
                 let mut local = Dock {
@@ -636,9 +647,12 @@ impl Docks {
                     tree: local.group.map(|g| g.tree),
                 }
             }),
-            root: self.project.clone(),
-            chosen: self.chosen.clone(),
-            recent: crate::views::project::saved_recent(cx),
+            root: folder(&self.project),
+            chosen: self.chosen.clone().filter(named),
+            recent: crate::views::project::recent(cx)
+                .into_iter()
+                .filter(named)
+                .collect(),
             file: None,
             panes: self
                 .panes
@@ -647,7 +661,10 @@ impl Docks {
                     let Item::Builtin(kind, id) = item else {
                         return None;
                     };
-                    Some((*id, self.saved_pane(*kind, p.view.read(cx))))
+                    let mut pane = self.saved_pane(*kind, p.view.read(cx));
+                    pane.root = folder(&pane.root);
+                    pane.file = pane.file.filter(named);
+                    Some((*id, pane))
                 })
                 .collect(),
         }
@@ -1458,6 +1475,8 @@ impl Tabs {
                 w.focus(&self.docks.panes[item].focus, cx);
             }
             Item::Builtin(Kind::Editor, _) => {
+                // A held Enter that opened a file must not type into it.
+                self.swallow_held = true;
                 if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
                     w.focus(&focus, cx);
                 }

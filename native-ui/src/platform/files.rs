@@ -249,6 +249,27 @@ pub fn state_dir() -> io::Result<PathBuf> {
     Ok(root.join(gladterm_control::app_id()?))
 }
 
+/// Write a small file of the state folder. Only the user can read a temporary
+/// file, and it keeps its permissions.
+pub fn write_state(path: &Path, state: &impl serde::Serialize) -> io::Result<()> {
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    io::Write::write_all(&mut file, &serde_json::to_vec(state)?)?;
+    publish(file, path)
+}
+
+/// One process at a time reads and replaces such a file. A folder without locks,
+/// as on some network drives, still remembers it.
+pub fn lock_state(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let file = options.create(true).truncate(false).write(true);
+    let file = file.open(path.with_extension("lock"))?;
+    let _ = file.lock();
+    Ok(file)
+}
+
 /// Folders that programs look for by path. Moving one breaks these programs.
 pub fn standard_folders() -> Vec<PathBuf> {
     let Some(home) = env::home_dir() else {

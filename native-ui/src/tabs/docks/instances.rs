@@ -372,8 +372,6 @@ impl Tabs {
                 }
                 let editor = tabs.editor_item(view);
                 tabs.open_tool(editor.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
-                // A held Enter in the address must not type into the document.
-                tabs.swallow_held = true;
             }),
         ];
         if kind != Kind::Editor {
@@ -678,10 +676,13 @@ impl Tabs {
         let elsewhere = w
             .focused(cx)
             .filter(|_| !self.docks.panes[&files].focus.contains_focused(w, cx));
+        // A held arrow key goes on in Files.
+        let held = self.swallow_held;
         if !new {
             self.open_tool(item, w, cx);
         }
         self.open_tool(files, w, cx);
+        self.swallow_held = held;
         if let Some(focus) = elsewhere {
             w.focus(&focus, cx);
         }

@@ -146,7 +146,27 @@ class FileEdit(ProjectDesktop):
             keys("Up")
             hold_return()
             wait("cleared history", lambda: json.loads(saved.read_bytes()) == [])
-            check_draft(second.read_text())
+            check_kept_draft(second.read_text())
+
+            # Files hands over the keyboard too. Going back to a tab opens nothing.
+            click(58, file_row(3))
+            x("sleep", 0.5)
+            hold_return()
+            check_kept_draft(third.read_text())
+            self.assertEqual(json.loads(saved.read_bytes()), [str(third.resolve())])
+
+            # The mouse chooses a file, and a damaged list can only be cleared.
+            saved.write_text(json.dumps([str(self.source.resolve())]))
+            keys("ctrl+l")
+            x("sleep", 1)
+            click(690, 150)
+            check_kept_draft(self.source.read_text())
+            saved.write_text("damaged")
+            keys("ctrl+l")
+            x("sleep", 1)
+            self.assertEqual(saved.read_text(), "damaged")
+            click(690, 150)
+            wait("cleared damage", lambda: saved.read_text() == "[]")
             click(380, 380)
 
     def test_status_bar_changes_files_terminal_and_editor_together(self):

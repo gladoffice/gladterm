@@ -15,7 +15,7 @@ use gpui::{
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Visit {
+enum Visit {
     Manual,
     Chat(usize, usize),
     File,
@@ -108,6 +108,7 @@ pub(super) struct Navigation {
     _typing: Subscription,
     history: History,
     pub(super) pending: Option<Task<()>>,
+    leaving: Option<Subscription>,
 }
 
 impl Navigation {
@@ -144,6 +145,7 @@ impl Navigation {
             _typing: typing,
             history: History::new(root),
             pending: None,
+            leaving: None,
         }
     }
 }
@@ -338,12 +340,15 @@ impl Views {
                 }
                 "enter" if event.is_held => {}
                 "enter" => {
-                    let path = typed(field.text(), &self.shown_file());
+                    let shown = self.shown_file();
+                    let path = typed(field.text(), &shown);
                     if path.as_os_str().is_empty() {
                         self.nav.file_error = Some(tr("Enter a file path.").into());
                     } else {
-                        match resolve(&self.root, path) {
-                            Ok(path) => self.visit_folder(path, Visit::File, cx),
+                        // The address replaces some characters of odd names.
+                        let same = self.file.clone().filter(|_| field.text() == shown);
+                        match same.map_or_else(|| resolve(&self.root, path), Ok) {
+                            Ok(path) => self.visit_file(path, w, cx),
                             Err(error) => self.nav.file_error = Some(error),
                         }
                     }
@@ -648,7 +653,21 @@ impl Views {
         self.visit_folder(path, Visit::Files, cx);
     }
 
-    pub(super) fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
+    /// Open the file of the address. Whoever leaves the field meanwhile keeps the
+    /// keyboard where it is.
+    pub(super) fn visit_file(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        self.visit_folder(path, Visit::File, cx);
+        w.focus(&self.nav.file_focus, cx);
+        self.nav.leaving = Some(cx.on_blur(&self.nav.file_focus, w, |v, w, cx| {
+            if w.is_window_active() && v.nav.pending.is_some() {
+                v.cancel_navigation();
+                v.restore_file_address(cx);
+                cx.notify();
+            }
+        }));
+    }
+
+    fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         if !visit.follows() {
             self.line._task = None;
         }
@@ -957,8 +976,15 @@ mod tests {
             std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
         };
         allow(0o311);
+        let listed = std::fs::read_dir(&folder).is_ok();
         let found = read_folder(&file, Visit::File);
+        let loaded =
+            super::super::data::load_view(&folder, Some(file.as_path()), super::super::View::Code);
         allow(0o755);
+        if listed {
+            return; // An administrator may list everything.
+        }
+        assert!(loaded.is_ok());
         assert_eq!(found.unwrap().file, Some(file));
     }
 }

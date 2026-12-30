@@ -423,9 +423,6 @@ impl Views {
         if self.show_preview && !self.markdown_file() && self.current_protected(cx) {
             self.show_preview = false;
         }
-        if matches!(self.page, Some(Load::Ready(_))) {
-            crate::views::recent_files::remember(self.file(), cx);
-        }
         self.restore_file_address(cx);
         self.documents.scroll.scroll_to_item(self.documents.active);
         self.follow_live(cx);
@@ -475,6 +472,18 @@ impl Views {
         location: Option<(usize, usize)>,
         cx: &mut Context<Self>,
     ) {
+        crate::views::recent_files::remember(&path, cx);
+        self.place_document(root, path, location, cx);
+    }
+
+    /// The same for a file that nobody opens now, as after a restart.
+    pub(in crate::views) fn place_document(
+        &mut self,
+        root: PathBuf,
+        path: PathBuf,
+        location: Option<(usize, usize)>,
+        cx: &mut Context<Self>,
+    ) {
         self.cancel_navigation();
         self.documents.closed.retain(|(_, closed)| *closed != path);
         self.selection = Some(path.clone());
@@ -502,7 +511,6 @@ impl Views {
         }
         self.documents.location = location;
         if matches!(self.page.as_ref(), Some(Load::Ready(_))) {
-            crate::views::recent_files::remember(self.file(), cx);
             self.jump_to_location(cx);
         }
     }
@@ -659,7 +667,7 @@ impl Views {
         if self.editor_focus == *focus {
             self.documents.root = root;
             self.file = Some(path.clone());
-            crate::views::recent_files::remember(Some(&path), cx);
+            crate::views::recent_files::remember(&path, cx);
             self.restore_file_address(cx);
         } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.root = root;

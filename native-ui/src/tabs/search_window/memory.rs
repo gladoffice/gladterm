@@ -1,13 +1,17 @@
 //! What each section showed last. One private file holds it for all windows, and
 //! the last change wins. The search window reads it once, when it opens first.
 use super::{Cmd, SearchWindow, Section};
-use crate::{chat_view::Draft, platform::files, tabs::project};
+use crate::{
+    chat_view::Draft,
+    platform::files::{self, lock_state as lock, write_state as write},
+    tabs::project,
+};
 use gpui::{App, AppContext as _, Entity, Global, Task};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::Mutex,
     thread,
@@ -133,28 +137,8 @@ async fn read_soon(path: impl FnOnce() -> io::Result<PathBuf> + Send + 'static) 
     futures_lite::future::or(async { rx.recv().await.unwrap_or_default() }, late).await
 }
 
-fn write(path: &Path, memory: &Memory) -> io::Result<()> {
-    let dir = path.parent().unwrap();
-    fs::create_dir_all(dir)?;
-    // Only the user can read a temporary file, and it keeps its permissions.
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(&serde_json::to_vec(memory)?)?;
-    files::publish(file, path)
-}
-
 fn location() -> io::Result<PathBuf> {
     Ok(files::state_dir()?.join("search.json"))
-}
-
-/// One process at a time reads and replaces the file. A folder without locks, as
-/// on some network drives, still remembers searches.
-fn lock(path: &Path) -> io::Result<fs::File> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    let mut options = fs::File::options();
-    let file = options.create(true).truncate(false).write(true);
-    let file = file.open(path.with_extension("lock"))?;
-    let _ = file.lock();
-    Ok(file)
 }
 
 /// Another GladTerm process can have written the same file, so this puts only

@@ -202,6 +202,7 @@ enum Job {
     },
     Prompt(String, async_channel::Sender<Result<String, String>>),
     Held(async_channel::Sender<Held>),
+    Whole(String, async_channel::Sender<Option<String>>),
 }
 
 #[derive(Clone, Debug)]
@@ -218,6 +219,15 @@ impl ChatChannel {
     pub fn held(&self) -> Result<Receiver<Held>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
         self.send.try_send(Job::Held(reply)).map_err(|_| BUSY)?;
+        Ok(result)
+    }
+
+    /// The whole text of the message with this section ID.
+    pub fn whole(&self, id: String) -> Result<Receiver<Option<String>>, &'static str> {
+        let (reply, result) = async_channel::bounded(1);
+        self.send
+            .try_send(Job::Whole(id, reply))
+            .map_err(|_| BUSY)?;
         Ok(result)
     }
 
@@ -317,6 +327,10 @@ impl Worker {
                             }
                             Job::Held(reply) => {
                                 let _ = reply.try_send(agent.held());
+                                continue;
+                            }
+                            Job::Whole(id, reply) => {
+                                let _ = reply.try_send(agent.whole(&id));
                                 continue;
                             }
                             Job::Prompt(text, reply) => {

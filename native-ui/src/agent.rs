@@ -777,6 +777,28 @@ impl EventLog {
         }
     }
 
+    /// The whole text of a message that Chat shows, also if the view cuts it.
+    pub(super) fn whole(&self, id: &str) -> Option<String> {
+        let (kind, number) = id.rsplit_once('-')?;
+        let number: usize = number.parse().ok()?;
+        let entry = if kind == "user" {
+            let prompt = |e: &&Entry| matches!(e, Entry::User(n, _) if *n == Some(number));
+            self.entries.iter().rev().find(prompt)
+        } else {
+            self.entries.get(number.checked_sub(self.first_entry)?)
+        };
+        let text = match entry? {
+            Entry::User(_, text) => text.as_ref()?,
+            Entry::Message { display, body, .. } => match display {
+                None if self.hooks.is_some() => return None,
+                display => display.as_ref().unwrap_or(body),
+            },
+            Entry::Tool { .. } => return None,
+        };
+        let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
+        Some(lines.join("\n"))
+    }
+
     // Events carry no time of their own. A replay cannot tell when it was.
     fn note_times(&mut self) {
         let end = self.first_entry + self.entries.len();
@@ -1189,6 +1211,31 @@ mod tests {
         replies
             .flat_map(|m| m.text.lines().map(str::to_owned))
             .collect()
+    }
+
+    #[test]
+    fn a_whole_message_is_there_when_the_view_cuts_it() {
+        let mut log = EventLog::default();
+        log.entries.push(Entry::User(Some(0), Some("a\nb".into())));
+        let lines: Vec<_> = (0..2100).map(|n| format!("**line** {n}")).collect();
+        let reply = lines.join("\n");
+        log.message("reply", &reply, true).unwrap();
+        log.pages = super::super::MAX_PAGES;
+        let screen = log.render().unwrap();
+        let section = screen.sections.last().unwrap();
+        assert!(section.count < 2100 && !log.conversation.more);
+        assert_eq!(log.whole(&section.id).unwrap(), reply);
+        assert_eq!(log.whole("user-0").unwrap(), "a\nb");
+        for id in ["message-9", "user-1", "user-more-0x", "work"] {
+            assert_eq!(log.whole(id), None, "{id}");
+        }
+        // One line without an end is cut too.
+        let line = "字".repeat(MAX_TEXT);
+        log.message("line", &line, true).unwrap();
+        log.pages = 1;
+        let screen = log.render().unwrap();
+        assert!(screen.blocks[0].text.len() < line.len());
+        assert_eq!(log.whole(&screen.sections[0].id).unwrap(), line);
     }
 
     fn activity(state: ActivityState) -> SectionKind {

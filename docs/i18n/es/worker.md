@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-Estos campos son obligatorios, salvo que un complemento con [`replaces`](#replace-a-part-of-the-window) puede omitir `places`. `events` y `program` son opcionales; consulta los [eventos](#events) y [un programa](#a-program-of-the-plugin). Un campo, lugar o evento desconocido es un error. Usa como máximo 256 archivos y 256 subcarpetas, hasta cuatro niveles de profundidad. El instalador acepta hasta 16 MiB en total, 16 KiB para el manifiesto, 256 KiB para `main.lua` y 1 MiB para cada uno de los demás archivos. Usa archivos normales y nombres portables. Los enlaces, los archivos especiales, las barras invertidas y los nombres de dispositivo de Windows son errores.
+Estos campos son obligatorios, salvo que un complemento con [`replaces`](#replace-a-part-of-the-window) puede omitir `places`. `events` y `program` son opcionales; consulta los [eventos](#events) y [un programa](#a-program-of-the-plugin). Un campo, lugar o evento desconocido es un error. Usa como máximo 256 archivos y 256 subcarpetas, hasta cuatro niveles de profundidad. Un complemento puede tener hasta 16 MiB en total, 16 KiB para el manifiesto, 256 KiB para `main.lua` y 1 MiB para cada uno de los demás archivos. Usa archivos normales y nombres portables. Los enlaces, los archivos especiales, las barras invertidas y los nombres de dispositivo de Windows son errores.
 
 Añade una línea como `refresh = 5` para llamar a `view` cada cinco segundos para cada lugar visible de la ventana activa. Usa un número entero de segundos, como mínimo uno. Sin ella, `view` solo se ejecuta cuando algo cambia.
 
@@ -144,7 +144,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 | --- | --- |
 | `empty-window` | La página de una ventana sin pestañas, y el espacio junto a un panel fijo |
 | `chat-welcome` | La página de un chat sin mensajes. Desaparece mientras el panel espera una respuesta. |
-| `tab-content` | La marca y el título de una pestaña de terminal visible, pero no de una estrecha. Solo `image`, `icon`, `text` y `original`, opcionalmente en filas o columnas. Los clics, el arrastre, la descripción emergente, el punto de actividad y el botón de cierre siguen siendo los de la pestaña. |
+| `tab-content` | La marca y el título de una pestaña de terminal visible, pero no de una estrecha. Solo `image`, `icon`, `text` y `original`, opcionalmente en filas o columnas. Los clics, el arrastre, la descripción emergente, el punto de actividad y el botón de cierre siguen siendo los de la pestaña. El menú de la pestaña puede desactivar el complemento. |
 | `status-content` | La parte izquierda de la barra de estado con el número de la terminal. GladTerm la dibuja mientras hay un mensaje, en un panel estrecho y para una terminal remota. |
 
 Nada cambia hasta que eliges el complemento para una parte en **Complementos**, debajo de su interruptor. Una parte tiene un solo complemento a la vez, así que elegir otro ocupa su lugar. `plugin_parts` en `settings.json` guarda la elección. Un agente no puede cambiarla.
@@ -257,7 +257,7 @@ for line in sys.stdin:
     print(json.dumps({"branch": "main"}), flush=True)
 ```
 
-`program` es `nil` hasta que permites el programa. `program.send` nunca espera. Devuelve `false` si el programa ha terminado o si ya esperan 16 mensajes. Un mensaje tiene como máximo 64 KiB y 16 niveles, y una tabla vacía se convierte en `{}`, como en el estado guardado. Si esperan 16 líneas del programa, este también tiene que esperar. Las líneas llegan aunque no haya ningún lugar visible.
+`program` es `nil` hasta que permites el programa. `program.send` nunca espera. Devuelve `false` si el programa ha terminado o si ya esperan 16 mensajes. Un mensaje tiene como máximo 64 KiB y 16 niveles, y una tabla vacía se convierte en `{}`, como en el estado guardado. Una tabla es una lista sin huecos o tiene texto como claves. Si esperan 16 líneas del programa, este también tiene que esperar. Las líneas llegan aunque no haya ningún lugar visible.
 
 Una línea que no es JSON o que es demasiado larga detiene el complemento. También lo hace un programa que termina con un error. Los ajustes y `gladterm plugin status` muestran el motivo con la última línea de su salida de error. GladTerm solo lo vuelve a iniciar con **Recargar** o `gladterm plugin reload ID`. Un programa que termina sin error no se reinicia, y el complemento sigue funcionando.
 

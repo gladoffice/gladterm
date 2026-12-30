@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-Ces champs sont obligatoires, sauf qu’une extension avec [`replaces`](#replace-a-part-of-the-window) peut omettre `places`. `events` et `program` sont facultatifs, voir les [événements](#events) et [un programme](#a-program-of-the-plugin). Un champ, un emplacement ou un événement inconnu est une erreur. Utilisez au plus 256 fichiers et 256 sous-dossiers, jusqu’à quatre niveaux de profondeur. L’installateur accepte jusqu’à 16 Mio au total, 16 Kio pour le manifeste, 256 Kio pour `main.lua` et 1 Mio par autre fichier. Utilisez des fichiers ordinaires et des noms portables. Les liens, les fichiers spéciaux, les barres obliques inverses et les noms de périphériques Windows sont des erreurs.
+Ces champs sont obligatoires, sauf qu’une extension avec [`replaces`](#replace-a-part-of-the-window) peut omettre `places`. `events` et `program` sont facultatifs, voir les [événements](#events) et [un programme](#a-program-of-the-plugin). Un champ, un emplacement ou un événement inconnu est une erreur. Utilisez au plus 256 fichiers et 256 sous-dossiers, jusqu’à quatre niveaux de profondeur. Une extension peut avoir jusqu’à 16 Mio au total, 16 Kio pour le manifeste, 256 Kio pour `main.lua` et 1 Mio par autre fichier. Utilisez des fichiers ordinaires et des noms portables. Les liens, les fichiers spéciaux, les barres obliques inverses et les noms de périphériques Windows sont des erreurs.
 
 Ajoutez une ligne telle que `refresh = 5` pour appeler `view` toutes les cinq secondes pour chaque emplacement visible de la fenêtre active. Indiquez un nombre entier de secondes, au moins un. Sans cette ligne, `view` ne s’exécute que lorsque quelque chose change.
 
@@ -144,7 +144,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 | --- | --- |
 | `empty-window` | La page d’une fenêtre sans onglets, et l’espace à côté d’un panneau fixe |
 | `chat-welcome` | La page d’un chat sans messages. Elle disparaît tant que le volet attend une réponse. |
-| `tab-content` | La marque et le titre d’un onglet de terminal visible, mais pas d’un onglet étroit. Uniquement `image`, `icon`, `text` et `original`, éventuellement en lignes ou en colonnes. Les clics, le glisser-déposer, l’infobulle, le point d’activité et le bouton de fermeture restent ceux de l’onglet. |
+| `tab-content` | La marque et le titre d’un onglet de terminal visible, mais pas d’un onglet étroit. Uniquement `image`, `icon`, `text` et `original`, éventuellement en lignes ou en colonnes. Les clics, le glisser-déposer, l’infobulle, le point d’activité et le bouton de fermeture restent ceux de l’onglet. Le menu de l’onglet permet de désactiver l’extension. |
 | `status-content` | La gauche de la barre d’état avec le numéro du terminal. GladTerm la dessine lorsqu’il y a un message, dans un volet étroit et pour un terminal distant. |
 
 Rien ne change tant que vous n’avez pas choisi l’extension pour une partie dans **Extensions**, sous son interrupteur. Une partie n’a qu’une extension à la fois : en choisir une autre la remplace. `plugin_parts` dans `settings.json` conserve ce choix. Un agent ne peut pas le modifier.
@@ -257,7 +257,7 @@ for line in sys.stdin:
     print(json.dumps({"branch": "main"}), flush=True)
 ```
 
-`program` vaut `nil` tant que vous n’avez pas autorisé le programme. `program.send` n’attend jamais. Il renvoie `false` si le programme est terminé ou si 16 messages attendent déjà. Un message fait au plus 64 KiB sur 16 niveaux, et une table vide devient `{}`, comme dans l’état enregistré. Si 16 lignes du programme attendent, il doit attendre lui aussi. Les lignes arrivent aussi quand aucun emplacement n’est visible.
+`program` vaut `nil` tant que vous n’avez pas autorisé le programme. `program.send` n’attend jamais. Il renvoie `false` si le programme est terminé ou si 16 messages attendent déjà. Un message fait au plus 64 KiB sur 16 niveaux, et une table vide devient `{}`, comme dans l’état enregistré. Une table est soit une liste sans trous, soit une table dont les clés sont du texte. Si 16 lignes du programme attendent, il doit attendre lui aussi. Les lignes arrivent aussi quand aucun emplacement n’est visible.
 
 Une ligne qui n’est pas du JSON ou qui est trop longue arrête l’extension. Il en va de même d’un programme qui se termine par une erreur. Les paramètres et `gladterm plugin status` affichent la raison avec la dernière ligne de sa sortie d’erreur. GladTerm ne le redémarre qu’avec **Recharger** ou `gladterm plugin reload ID`. Un programme qui se termine sans erreur n’est pas relancé, et l’extension continue.
 

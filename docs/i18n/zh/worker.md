@@ -114,7 +114,7 @@ api = 0
 places = ["composer", "status", "dock"]
 ```
 
-这些字段是必填的，但带有[`replaces`](#replace-a-part-of-the-window)的插件可以省略`places`。`events`和`program`可选，见[事件](#events)和[程序](#a-program-of-the-plugin)。出现未知的字段、位置或事件即为错误。最多使用256个文件和256个子文件夹，层级不超过四层。安装程序最多接受总计16 MiB，清单16 KiB，`main.lua` 256 KiB，其他每个文件1 MiB。请使用普通文件和可移植的名称。链接、特殊文件、反斜杠和Windows设备名都视为错误。
+这些字段是必填的，但带有[`replaces`](#replace-a-part-of-the-window)的插件可以省略`places`。`events`和`program`可选，见[事件](#events)和[程序](#a-program-of-the-plugin)。出现未知的字段、位置或事件即为错误。最多使用256个文件和256个子文件夹，层级不超过四层。一个插件总计最多16 MiB，清单16 KiB，`main.lua` 256 KiB，其他每个文件1 MiB。请使用普通文件和可移植的名称。链接、特殊文件、反斜杠和Windows设备名都视为错误。
 
 添加`refresh = 5`这样的一行，可以对活动窗口中每个可见位置每五秒调用一次`view`。请使用至少为1的整数秒。不写时，`view`只在有变化时运行。
 
@@ -144,7 +144,7 @@ replaces = ["empty-window", "chat-welcome", "tab-content", "status-content"]
 | --- | --- |
 | `empty-window` | 没有标签页的窗口页面，以及停靠面板旁的空间 |
 | `chat-welcome` | 没有消息的对话页面。窗格等待回答时，它会消失。 |
-| `tab-content` | 可见终端标签页的标记和标题，但不包括窄标签页。只能使用`image`、`icon`、`text`和`original`，可放在行或列中。点击、拖动、工具提示、活动圆点和关闭按钮仍由标签页处理。 |
+| `tab-content` | 可见终端标签页的标记和标题，但不包括窄标签页。只能使用`image`、`icon`、`text`和`original`，可放在行或列中。点击、拖动、工具提示、活动圆点和关闭按钮仍由标签页处理。标签页的菜单可以关闭该插件。 |
 | `status-content` | 状态栏左侧带终端编号的部分。有消息时、窄窗格中以及远程终端上由GladTerm绘制。 |
 
 只有当你在**插件**中某个插件的开关下方为某一部分选择该插件后，才会有变化。一个部分同一时间只属于一个插件，选择另一个就会取代它。`settings.json`中的`plugin_parts`保存该选择。智能体无法更改它。
@@ -257,7 +257,7 @@ for line in sys.stdin:
     print(json.dumps({"branch": "main"}), flush=True)
 ```
 
-在你允许该程序之前，`program`为`nil`。`program.send`从不等待。如果程序已结束或已有16条消息在等待，它返回`false`。一条消息最多64 KiB、16层，空表会变成`{}`，与保存的状态相同。如果程序有16行在等待处理，程序也必须等待。即使没有可见位置，这些行也会送达。
+在你允许该程序之前，`program`为`nil`。`program.send`从不等待。如果程序已结束或已有16条消息在等待，它返回`false`。一条消息最多64 KiB、16层，空表会变成`{}`，与保存的状态相同。表要么是没有空缺的列表，要么以文本作为键。如果程序有16行在等待处理，程序也必须等待。即使没有可见位置，这些行也会送达。
 
 不是JSON或过长的行会使插件停止。程序以错误结束时同样如此。设置和`gladterm plugin status`会显示原因以及其错误输出的最后一行。只有通过**重新加载**或`gladterm plugin reload ID`，GladTerm才会再次启动它。无错误结束的程序不会再启动，插件继续运行。
 

@@ -118,6 +118,14 @@ impl Agy {
         self.lock.as_ref()?.file_stem()?.to_str()
     }
 
+    pub fn log(&self) -> &Path {
+        &self.log
+    }
+
+    pub fn folder(&self) -> &str {
+        &self.folder
+    }
+
     pub fn phase(&self) -> Phase {
         self.phase
     }

@@ -136,6 +136,11 @@ impl QueueBookmark {
             let row: serde_json::Value = serde_json::from_str(&buf).ok()?;
             buf.clear();
             if row["type"] == "user" {
+                // Calls go on while the message waits.
+                let results = row["message"]["content"].as_array();
+                if results.is_some_and(|all| all.iter().any(|b| b["type"] == "tool_result")) {
+                    continue;
+                }
                 return Some(QueueResult::Finished);
             }
             if row["type"] != "queue-operation" {
@@ -1702,6 +1707,25 @@ mod tests {
         writeln!(file).unwrap();
         assert_eq!(check(), QueueResult::Withdrawn);
         assert_eq!(mark.tail("second"), Some(QueueResult::Finished));
+        let row = |content| serde_json::json!({"type":"user","message":{"content":content}});
+        let result = row(serde_json::json!([{"type":"tool_result","tool_use_id":"a"}]));
+        let typed = row(serde_json::json!("Other"));
+        // Claude Code takes a message between two calls. It was not withdrawn.
+        let taken = event("remove", "Please explain");
+        for (rows, expected) in [
+            (format!("{queue}{result}\n"), QueueResult::Waiting),
+            (format!("{queue}{result}\n{edit}"), QueueResult::Withdrawn),
+            (
+                format!("{queue}{result}\n{taken}{edit}"),
+                QueueResult::Finished,
+            ),
+            (format!("{queue}{typed}\n{edit}"), QueueResult::Finished),
+        ] {
+            file.set_len(mark.offset).unwrap();
+            file.seek(SeekFrom::Start(mark.offset)).unwrap();
+            file.write_all(rows.as_bytes()).unwrap();
+            assert_eq!(check(), expected, "{rows}");
+        }
 
         for other in [
             format!("{queue}{}{queue}{edit}", event("dequeue", "")),

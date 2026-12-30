@@ -158,10 +158,10 @@ impl EventLog {
         };
         match name {
             "observer/ready" => {
-                self.status = if r["status"] == "active" {
-                    "Working"
-                } else {
-                    "Observer connected"
+                if r["status"] == "active" {
+                    self.status = "Working";
+                } else if self.turn.is_none() {
+                    self.status = "Observer connected";
                 }
             }
             "thread/status/changed" if r["status"] == "active" => self.status = "Working",
@@ -631,6 +631,14 @@ impl EventLog {
                         "Check response"
                     }
                 };
+            }
+            Wire::Error(message) => {
+                self.complete_chunk();
+                self.apply(Event::Idle)?;
+                self.status_line(&message);
+                self.status = "Failed";
+                // The banner goes away with the next message.
+                self.reset_turn().issue = Some(message);
             }
             Wire::Failed(message) => {
                 self.complete_chunk();

@@ -70,14 +70,18 @@ pub fn color(text: &str, under: Color) -> Option<Color> {
 }
 
 fn css(function: &str, arguments: &str, under: Color) -> Option<Color> {
+    let function = function.trim();
     let mut values = arguments
         .split([',', ' ', '/'])
         .filter(|part| !part.is_empty())
-        .map(|part| {
+        .enumerate()
+        .map(|(i, part)| {
             let number = part.trim_end_matches(['%', 'd', 'e', 'g']);
             let value: f32 = number.parse().ok()?;
             Some(if part.ends_with('%') {
                 value / 100.
+            } else if i < 3 && matches!(function, "rgb" | "rgba") {
+                value / 255.
             } else {
                 value
             })
@@ -85,8 +89,8 @@ fn css(function: &str, arguments: &str, under: Color) -> Option<Color> {
     let mut next = || values.next().flatten();
     let (a, b, c) = (next()?, next()?, next()?);
     let alpha = next().unwrap_or(1.).clamp(0., 1.);
-    let channels = match function.trim() {
-        "rgb" | "rgba" => [a / 255., b / 255., c / 255.],
+    let channels = match function {
+        "rgb" | "rgba" => [a, b, c],
         "hsl" | "hsla" => {
             let chroma = b * c.min(1. - c);
             [0., 8., 4.].map(|n: f32| {
@@ -347,6 +351,8 @@ mod tests {
             ("#00000000", 0xffffff),
             ("#000f", 0),
             ("rgb(26, 43, 60)", 0x1a2b3c),
+            ("rgb(100%, 0%, 0%)", 0xff0000),
+            ("rgba(50% 64 100% / 100%)", 0x8040ff),
             ("hsl(0, 100%, 50%)", 0xff0000),
             ("hsla(120, 100%, 25%, 1)", 0x008000),
         ] {

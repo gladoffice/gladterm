@@ -42,6 +42,7 @@
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
   {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "completed", "error": null}}}, "idle": true}
  ],
+ "tools": ["Shell command · notes.txt", "Shell command · .", "File changes · notes.txt · +2 −1", "Shell command · exit 3 · Failed"],
  "chat": [
   "You",
   "Codex: 先看看。\n\n- **a**",
@@ -199,7 +200,7 @@
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r1", "text": "Hi."}, "turnId": "1"}}},
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
   {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "completed", "error": null}}}, "idle": true},
-  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "PRIVATEcheck it"}, "turnId": "2"}}},
+  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "PRIVATEcheck it"}, "turnId": "2"}}, "idle": false},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "PRIVATEcheck it"}, "turnId": "2"}}},
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}, "idle": false},
   {"in": {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "2b", "rootTurnId": "2", "items": [], "status": "inProgress"}}}, "idle": false},
@@ -274,6 +275,7 @@
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
   {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "completed", "error": null}}}, "idle": true}
  ],
+ "tools": ["Shell command · touch x.txt", "File changes · b.txt · Failed"],
  "chat": [
   "You",
   "Work: Ran 1 command, edited 1 file, 1 failed",

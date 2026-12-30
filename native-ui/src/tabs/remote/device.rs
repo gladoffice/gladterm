@@ -2,7 +2,7 @@
 use super::Helper;
 use crate::{
     chat_view::Draft,
-    i18n::tr,
+    i18n::{msg, tr},
     platform::process::{Pipe, pipe},
     theme::Theme,
 };
@@ -11,7 +11,7 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
-use gpui::{Context, Entity, Render, Task, Window, div, prelude::*, px, rgb};
+use gpui::{App, ClipboardItem, Context, Entity, Render, Task, Window, div, prelude::*, px, rgb};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -35,16 +35,29 @@ struct Frame {
     exit: Option<String>,
 }
 
+/// Input and a poll can answer null. An answer without a result must never look
+/// like that, or a draft would count as sent.
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(rename_all = "lowercase")]
 enum Reply {
-    Rejected {
-        #[serde(rename = "error")]
-        _reason: String,
-    },
-    Ok {
-        result: Option<Content>,
-    },
+    Error(#[allow(dead_code)] String),
+    Result(Option<Content>),
+}
+
+impl Reply {
+    fn read(op: &str, line: &[u8]) -> io::Result<Self> {
+        let reply = serde_json::from_slice(line)?;
+        let fits = match &reply {
+            Self::Error(_) => true,
+            Self::Result(None) => matches!(op, "poll" | "send" | "press"),
+            Self::Result(Some(Content::Sessions { .. })) => op == "sessions",
+            Self::Result(Some(Content::Screen(_))) => {
+                matches!(op, "poll" | "watch" | "claim" | "release" | "live")
+            }
+        };
+        fits.then_some(reply)
+            .ok_or_else(|| io::ErrorKind::InvalidData.into())
+    }
 }
 
 #[derive(Deserialize)]
@@ -68,21 +81,42 @@ async fn exchange(
         .take(16 * 1024 * 1024)
         .read_until(b'\n', &mut bytes)
         .await?;
-    serde_json::from_slice(&bytes).map_err(io::Error::other)
+    Reply::read(request["op"].as_str().unwrap_or_default(), &bytes)
+}
+
+/// Lines that the user typed for a session of the other computer before the
+/// session or the connection ended.
+#[derive(Default)]
+struct Unsent(Vec<(u64, String)>);
+
+impl Unsent {
+    fn keep(&mut self, session: u64, text: &str) {
+        let line = (session, text.to_owned());
+        if !text.is_empty() && !self.0.contains(&line) {
+            self.0.push(line);
+        }
+    }
 }
 
 pub struct Device {
+    unsent: Unsent,
+    /// The session on the screen, or the last one.
+    session: u64,
     connection: Option<(async_channel::Sender<Value>, Task<()>)>,
     content: Option<Content>,
     writable: bool,
     pending: bool,
     draft: Entity<Draft>,
+    /// The text of an input that the host has not answered, empty for a key.
+    unconfirmed: Option<String>,
     notice: Option<&'static str>,
 }
 
 impl Device {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            unsent: Unsent::default(),
+            session: 0,
             connection: None,
             content: None,
             writable: false,
@@ -96,12 +130,59 @@ impl Device {
                 field.focus = field.focus.tab_stop(true);
                 field
             }),
+            unconfirmed: None,
             notice: None,
         }
     }
 
+    /// Disconnect. What was typed stays on screen as not sent.
+    pub fn end(&mut self, notice: Option<&'static str>, cx: &mut Context<Self>) {
+        self.notice = if self.take_back(cx) {
+            Some(
+                "Connection ended before the other computer confirmed your last input. Check the terminal there before you repeat it.",
+            )
+        } else {
+            notice
+        };
+        self.set_aside(cx);
+        self.connection = None;
+        self.content = None;
+        self.writable = false;
+        self.pending = false;
+        cx.notify();
+    }
+
+    /// Put an unconfirmed text back in front of what was typed since. Returns
+    /// whether an input was unconfirmed.
+    fn take_back(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(text) = self.unconfirmed.take() else {
+            return false;
+        };
+        if !text.is_empty() {
+            self.draft
+                .update(cx, |draft, cx| draft.set_text(text + draft.text(), cx));
+        }
+        true
+    }
+
+    pub fn connected(&self) -> bool {
+        self.connection.is_some()
+    }
+
     pub fn joined(&self) -> bool {
         self.content.is_some()
+    }
+
+    pub fn unsent(&self, cx: &App) -> bool {
+        let draft = self.draft.read(cx);
+        !self.unsent.0.is_empty() || !draft.text().is_empty() || draft.composing()
+    }
+
+    /// A line belongs to its session. Never leave it in the field for another one.
+    fn set_aside(&mut self, cx: &mut Context<Self>) {
+        self.unsent.keep(self.session, self.draft.read(cx).text());
+        self.draft
+            .update(cx, |draft, cx| draft.set_text(String::new(), cx));
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
@@ -141,7 +222,7 @@ impl Device {
                 loop {
                     let reply = exchange(&mut input, &mut output, &request).await?;
                     // The host refuses a poll only when the session is gone.
-                    let closed = request["op"] == "poll" && matches!(reply, Reply::Rejected { .. });
+                    let closed = request["op"] == "poll" && matches!(reply, Reply::Error(_));
                     let watching = this.update(cx, |device, cx| {
                         device.receive(&request, reply, automatic, cx);
                         matches!(device.content, Some(Content::Screen(_)))
@@ -172,10 +253,10 @@ impl Device {
             let result: anyhow::Result<()> = run.await;
             if result.is_err() {
                 let _ = this.update(cx, |device, cx| {
-                    *device = Self::new(cx);
-                    device.notice =
-                        Some("Connection ended. Check the network and ask for a new invitation.");
-                    cx.notify();
+                    device.end(
+                        Some("Connection ended. Check the network and ask for a new invitation."),
+                        cx,
+                    );
                 });
             }
         });
@@ -185,33 +266,38 @@ impl Device {
     }
 
     fn receive(&mut self, request: &Value, reply: Reply, automatic: bool, cx: &mut Context<Self>) {
+        // An input can wait for its turn while the answer to a poll arrives.
+        let input = matches!(request["op"].as_str(), Some("send" | "press"));
         if !automatic {
-            self.pending = matches!(request["op"].as_str(), Some("send" | "press"));
+            self.pending = input;
+        }
+        if input && matches!(reply, Reply::Result(_)) {
+            self.unconfirmed = None;
+        } else if input {
+            self.take_back(cx);
         }
         match reply {
-            Reply::Rejected { .. } => {
+            Reply::Error(_) => {
                 self.notice = Some(match request["op"].as_str() {
                     Some("claim") => "Release control on the host and try again.",
                     Some("poll") => "Session closed",
                     _ => "Review the latest screen before trying again.",
                 });
             }
-            Reply::Ok { result } => {
+            Reply::Result(result) => {
                 if (!automatic && request["op"] != "poll") || self.content.is_none() {
                     self.notice = None;
                 }
                 if let Some(content) = result {
                     if let Content::Sessions { writable, .. } = &content {
                         self.writable = *writable;
-                        self.draft
-                            .update(cx, |draft, cx| draft.set_text(String::new(), cx));
+                        self.set_aside(cx);
+                    } else if let Some(id) = request["id"].as_u64() {
+                        self.session = id;
                     }
                     self.content = Some(content);
                 } else if automatic {
                     return;
-                } else if request["op"] == "send" && request["text"] == self.draft.read(cx).text() {
-                    self.draft
-                        .update(cx, |draft, cx| draft.set_text(String::new(), cx));
                 }
             }
         }
@@ -240,8 +326,25 @@ impl Device {
             cx.notify();
             return;
         }
-        if let Some((sender, _)) = &self.connection {
-            self.pending = sender.try_send(request).is_ok();
+        let input = match request["op"].as_str() {
+            Some("send") => Some(draft.text().to_owned()),
+            Some("press") => Some(String::new()),
+            _ => None,
+        };
+        if let Some((sender, _)) = &self.connection
+            && sender.try_send(request).is_ok()
+        {
+            self.pending = true;
+            self.unconfirmed = input;
+            // What is typed from now on is the next draft.
+            if self
+                .unconfirmed
+                .as_ref()
+                .is_some_and(|text| !text.is_empty())
+            {
+                self.draft
+                    .update(cx, |draft, cx| draft.set_text(String::new(), cx));
+            }
             cx.notify();
         }
     }
@@ -272,17 +375,45 @@ impl Render for Device {
         let mut controls = div().flex().flex_wrap().gap_2();
         let mut body = div().flex().flex_col().gap_2();
         if self.connection.is_none() {
+            if !self.draft.read(cx).text().is_empty() {
+                body = body.child(self.draft.clone());
+            }
             controls = controls.child(
                 button("Paste invitation and connect", "device-connect".into())
                     .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),
             );
         } else {
-            controls = controls.child(button("Disconnect", "device-disconnect".into()).on_click(
-                cx.listener(|this, _, _, cx| {
-                    *this = Self::new(cx);
-                    cx.notify();
-                }),
-            ));
+            controls = controls.child(
+                button("Disconnect", "device-disconnect".into())
+                    .on_click(cx.listener(|this, _, _, cx| this.end(None, cx))),
+            );
+        }
+        for (i, (session, line)) in self.unsent.0.iter().enumerate() {
+            let text = line.clone();
+            let title = crate::tabs::session_title(*session);
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(msg("Not sent   ·   {}", &[&title]))
+                    .child(div().flex_1().min_w_0().truncate().child(line.clone()))
+                    .child(
+                        button("Copy", ("copy-unsent", i).into())
+                            .aria_description(title.clone())
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                            }),
+                    )
+                    .child(
+                        button("Discard", ("discard-unsent", i).into())
+                            .aria_description(title)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.unsent.0.remove(i);
+                                cx.notify();
+                            })),
+                    ),
+            );
         }
         match &self.content {
             None => (),
@@ -371,5 +502,46 @@ impl Render for Device {
                 )
             })
             .child(body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_answer_to_a_request_confirms_it() {
+        let read = |op, line: &str| Reply::read(op, line.as_bytes());
+        let screen =
+            r#"{"result":{"revision":1,"text":"$","controlled":true,"offset":0,"exit":null}}"#;
+        let sessions = r#"{"result":{"writable":true,"entries":[]}}"#;
+        for op in ["send", "press", "poll"] {
+            assert!(matches!(
+                read(op, r#"{"result":null}"#),
+                Ok(Reply::Result(None))
+            ));
+        }
+        for (op, line) in [("poll", screen), ("claim", screen), ("sessions", sessions)] {
+            assert!(matches!(read(op, line), Ok(Reply::Result(Some(_)))));
+        }
+        assert!(matches!(
+            read("send", r#"{"error":"no"}"#),
+            Ok(Reply::Error(_))
+        ));
+        for line in ["", "{}", "null", r#"{"ok":true}"#, screen, sessions] {
+            assert!(read("send", line).is_err(), "{line}");
+        }
+        assert!(read("sessions", r#"{"result":null}"#).is_err());
+        assert!(read("poll", sessions).is_err());
+    }
+
+    #[test]
+    fn a_line_stays_with_its_session_until_the_user_discards_it() {
+        let mut unsent = Unsent::default();
+        unsent.keep(3, "make");
+        unsent.keep(3, "");
+        unsent.keep(4, "make");
+        unsent.keep(3, "make");
+        assert_eq!(unsent.0, [(3, "make".to_owned()), (4, "make".to_owned())]);
     }
 }

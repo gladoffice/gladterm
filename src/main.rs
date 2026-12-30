@@ -1158,5 +1158,19 @@ mod tests {
                 .to_string()
                 .starts_with("unknown variant `newer`")
         );
+        // A receiver must not run a command without a part that it ignores.
+        let call = r#""command":"window list""#;
+        let query = format!(
+            r#"{{"op":"authorize","pid":1,"level":"layout","object":null,"call":{{{call}}}"#
+        );
+        for request in [format!(r#"{{"op":"command",{call}"#), query] {
+            let read = |end| serde_json::from_str::<Request>(&format!("{request}{end}")).is_ok();
+            assert!(read("}"), "{request}");
+            assert!(!read(r#","newer":1}"#), "{request}");
+        }
+        let window = |request| serde_json::from_str::<gladterm_control::Request>(request).is_ok();
+        assert!(window(r#"{"op":"list","newer":1}"#));
+        assert!(window(r#"{"op":"activate_pane","pane":1}"#));
+        assert!(!window(r#"{"op":"activate_pane","pane":1,"newer":1}"#));
     }
 }

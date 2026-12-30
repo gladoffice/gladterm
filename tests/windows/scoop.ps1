@@ -36,7 +36,8 @@ Check 'session' ("$(gladterm list)".StartsWith("$session "))
 
 # Checkver and autoupdate must arrive at the same manifest from an older one.
 $text = [IO.File]::ReadAllText($file)
-[IO.File]::WriteAllText($file, $text.Replace($Version, '0.0.1') -replace '"hash": "[0-9a-f]{64}"', ('"hash": "' + '0' * 64 + '"'))
+$older = $text.Replace($Version, '0.0.1') -replace '"hash": "[0-9a-f]{64}"', ('"hash": "' + '0' * 64 + '"')
+[IO.File]::WriteAllText($file, $older)
 & "$scoop\apps\scoop\current\bin\checkver.ps1" -App gladterm -Dir "$work\bucket\bucket" -Update
 git -C bucket diff --stat
 Check 'autoupdate' ([IO.File]::ReadAllText($file).Replace("`r`n", "`n").TrimEnd() -eq $text.Replace("`r`n", "`n").TrimEnd())

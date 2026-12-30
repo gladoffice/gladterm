@@ -319,26 +319,28 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             self.assertIn("DONE", visible(frame))
             self.assertNotIn("alt", frame["modes"])
 
-    def test_an_open_update_of_an_inline_agent_asks_nothing_of_the_shell(self):
+    def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
         root = Path(__file__).resolve().parents[1]
-        with tempfile.TemporaryDirectory() as tmp:
-            program = Path(tmp) / "claude"
-            # An update without an end that asks for the kind of terminal.
-            program.write_text("#!/bin/sh\nprintf 'LAST\\033[?2026h\\033[c'\n")
-            program.chmod(0o700)
-            shell = (
-                f"export PATH={tmp}:/usr/bin:/bin; "
-                f'"{root}/gladterm" inline claude; '
-                # An answer has no line end, so do not wait for one.
-                "stty -icanon; read -r -t 3 line; echo result:${#line}"
-            )
-            self.sid = self.rpc(
-                "spawn", argv=["/bin/bash", "-c", shell], cols=80, rows=8
-            )["id"]
-            self.addCleanup(self.rpc, "close", id=self.sid)
-            screen = visible(self.wait_for("result:", exited=True))
-            self.assertIn("LAST", screen)
-            self.assertIn("result:0", screen)
+        # Both ask for the kind of terminal, the second one with the first
+        # character of the shell.
+        for end in ("\\033[c", "\\033["):
+            with self.subTest(end), tempfile.TemporaryDirectory() as tmp:
+                program = Path(tmp) / "claude"
+                program.write_text(f"#!/bin/sh\nprintf 'LAST\\033[?2026h{end}'\n")
+                program.chmod(0o700)
+                shell = (
+                    f"export PATH={tmp}:/usr/bin:/bin; "
+                    f'"{root}/gladterm" inline claude; printf "continued\n"; '
+                    # An answer has no line end, so do not wait for one.
+                    "stty -icanon; read -r -t 3 line; echo result:${#line}"
+                )
+                self.sid = self.rpc(
+                    "spawn", argv=["/bin/bash", "-c", shell], cols=80, rows=8
+                )["id"]
+                self.addCleanup(self.rpc, "close", id=self.sid)
+                screen = visible(self.wait_for("result:", exited=True))
+                self.assertIn("LASTcontinued", screen)
+                self.assertIn("result:0", screen)
 
     def spawn_marked_bash(self):
         shell = ["/usr/bin/env", "HISTFILE=/dev/null"]

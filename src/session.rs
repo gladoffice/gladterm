@@ -460,6 +460,9 @@ impl Session {
     }
 
     fn switch_input(&self) {
+        // A sequence without an end must not take in what the next program
+        // writes. Every state of the parser ends with CAN.
+        self.draw(|screen| screen.feed(b"\x18"));
         // Pending input, including a partial paste, belongs to the old PTY.
         self.replies.queue.borrow_mut().clear();
         self.wake.notify_one();

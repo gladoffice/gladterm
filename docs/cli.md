@@ -319,7 +319,7 @@ gladterm host open lab --cwd /srv -- make
 gladterm update status
 ```
 
-- **Plugins.** `plugin status` shows views, adapters, hooks and startup scripts with the error of a stopped one. To turn a script off, move its file out of its folder, see `plugin folder`. `plugin update` shows what would change until you add `--yes`. `plugin install`, `list`, `remove` and `replay` need no window. An agent that installs, updates or removes a plugin is asked about each time.
+- **Plugins.** `plugin status` shows views, plugins in folders, adapters, hooks and startup scripts with the error of a stopped one. `plugin off [NAME]` turns off one [plugin in a folder](worker.md#plugins-in-folders-experimental) or all of them. To turn another script off, move its file out of its folder, see `plugin folder`. `plugin update` shows what would change until you add `--yes`. `plugin install`, `list`, `remove` and `replay` need no window. An agent that installs, updates or removes a plugin is asked about each time.
 - **SSH hosts.** OpenSSH owns ports, keys and trust. Set up key-based login in `~/.ssh/config` first. GladTerm must [run on the host](guide/remote.md). A failed login is the answer of the command and opens no dialog. A host is `connected`, `lost` while its terminals wait for a reconnect, or `closed`. The connection belongs to one window and ends with its last terminal or Sessions view. Programs on the host keep running. `host folders` lists mounted remote folders, for example of SSHFS.
 - **Pairing.** `host pairing` tells whether a phone or computer is paired in Settings and may type. It shows no code or address. Pair and disconnect devices in Settings.
 - **Updates.** `update status` compares the open window, the installed program and the running service. Each keeps its version until it restarts. A window from a development build does not know its commit. `update check` asks GitHub also if automatic checks are off. GladTerm never downloads or installs an update.
@@ -516,7 +516,7 @@ Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the 
 | `close ID` | End and remove the host session. Save work and check the service and ID first. |
 | `mobile [--control]` | SSH forced command for the phone client. Read-only unless control is explicitly enabled. |
 
-New sessions accept `--cd DIR`, `--workspace NAME` and `--detach`. Local sessions start in the caller's directory by default. With `--socket`, use an absolute host directory for `open --cd`, or omit it for the host default. A workspace groups sessions across launch directories. `--detach` prints the session ID and returns without opening a window. Attach later to choose a view.
+`gladterm --no-plugins`, `open --no-plugins` and `attach --no-plugins` start the window without [plugins in folders](worker.md#plugins-in-folders-experimental). New sessions accept `--cd DIR`, `--workspace NAME` and `--detach`. Local sessions start in the caller's directory by default. With `--socket`, use an absolute host directory for `open --cd`, or omit it for the host default. A workspace groups sessions across launch directories. `--detach` prints the session ID and returns without opening a window. Attach later to choose a view.
 
 ```sh
 id=$(gladterm open --workspace Build --cd "$PWD" --detach -- /bin/bash)

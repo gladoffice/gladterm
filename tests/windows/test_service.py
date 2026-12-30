@@ -546,7 +546,7 @@ class Service(unittest.TestCase):
         self.cli("terminal", "resize", 120, 33, "--session", sid)
         self.wait_text(sid, "size 120 33")
 
-    def check_sizes(self, engine, start, sizes):
+    def check_sizes(self, engine, start, sizes, *, long=False, full_screen=False):
         """The terminal must show what the console host has on its own screen,
         and keep every row that has left it."""
         folder = Path(tempfile.mkdtemp(dir=self.home))
@@ -571,7 +571,7 @@ class Service(unittest.TestCase):
             return json.loads(answer.read_text("utf-8"))
 
         def shown():
-            text = self.cli("terminal", "read", "--session", sid)["text"]
+            text = self.cli("terminal", "read", "--wrapped", "--session", sid)["text"]
             return [row.rstrip() for row in text.rstrip().split("\n")]
 
         def compare(wanted, what):
@@ -583,9 +583,14 @@ class Service(unittest.TestCase):
                 text = "".join(f"\n{side}:\n" + "\n".join(rows) for side, rows in sides)
                 self.fail(f"{engine}, {what}{text}\nhistory:\n{self.text(sid)}")
 
-        rows = [f"row {i}" for i in range(1, start + 1)]
+        rows = [
+            f"row {i}" + " and more" * 12 * (long and i % 5 == 0)
+            for i in range(1, start + 1)
+        ]
         compare(order("\n".join(rows) + "\n$ "), "first screen")
         for number, (cols, height) in enumerate(sizes):
+            if full_screen:
+                order("\x1b[?1049h\x1b[Hfull screen")
             self.cli("terminal", "resize", cols, height, "--session", sid)
             until(
                 lambda size=(cols, height): (
@@ -595,7 +600,8 @@ class Service(unittest.TestCase):
             )
             time.sleep(0.5)  # The console host can draw everything again.
             rows.append(f"$ next {number}")
-            wanted = order(f"next {number}\n$ ")
+            leave = "\x1b[?1049l" if full_screen else ""
+            wanted = order(f"{leave}next {number}\n$ ")
             compare(wanted, f"{cols} by {height}, step {number} of {sizes}")
         history = [row.rstrip() for row in self.text(sid).split("\n")]
         self.assertEqual([row for row in history if row not in ("", "$")], rows, engine)
@@ -622,6 +628,14 @@ class Service(unittest.TestCase):
                 ):
                     with self.subTest(engine=engine, start=start, sizes=sizes):
                         self.check_sizes(engine, start, sizes)
+
+    def test_long_rows_and_full_screen_programs_survive_a_new_size(self):
+        for engine in ("libghostty", "alacritty"):
+            for start in (5, 60):
+                for sizes in ([(80, 40)], [(120, 40), (60, 20)], [(60, 24)]):
+                    for kind in ("long", "full_screen"):
+                        with self.subTest(engine=engine, start=start, sizes=sizes, kind=kind):
+                            self.check_sizes(engine, start, sizes, **{kind: True})
 
     def test_new_sessions_get_the_variables_that_changed_since_the_start(self):
         def user(name, value):

@@ -54,6 +54,8 @@ def screen():
 
 def main():
     folder = Path(sys.argv[1])
+    # Processed output, wraps at the end of the row, understands sequences.
+    kernel.SetConsoleMode(wintypes.HANDLE(kernel.GetStdHandle(-11)), 7)
     for step in range(1000):
         order = folder / f"order-{step}"
         while not order.exists():

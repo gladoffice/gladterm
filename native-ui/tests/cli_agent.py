@@ -13,7 +13,7 @@ from claude_chat import SEND_COLORS
 from cli import APP, DENIED, FAILED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
 from crash import window
 from editor import check_kept_draft
-from flow import Connection, click, screen, wait, x
+from flow import Connection, click, return_to_main, screen, wait, x
 from history_search import transcript
 from workspace import title
 
@@ -235,8 +235,17 @@ class Running:
 
     def key(self, data):
         """Type like another client. It gives up control at once."""
+
+        def claimed():
+            # The service can still be about to notice that a command left.
+            try:
+                return other.call("claim", id=self.session)
+            except ValueError as error:
+                if "already controlled" not in str(error):
+                    raise
+
         with closing(Connection(str(CONTROL))) as other:
-            other.call("claim", id=self.session)
+            wait("control of the session", lambda: claimed() is not None, timeout=5)
             other.call("input", id=self.session, data=list(data.encode()))
 
     def on(self, *args):
@@ -301,10 +310,14 @@ def talk(cli, project):
 
 def send_button():
     image = screen()
+
+    def row(y):
+        return [n for n in range(image.width) if image.getpixel((n, y)) in SEND_COLORS]
+
     for y in range(image.height - 1, 400, -1):
-        row = [n for n in range(image.width) if image.getpixel((n, y)) in SEND_COLORS]
-        if len(row) > 40:
-            return row[len(row) // 2], y - 10
+        # The border of the active pane has this color too, but is thin.
+        if len(found := row(y)) > 40 and len(row(y - 4)) > 40:
+            return found[len(found) // 2], y - 10
     return None
 
 
@@ -556,6 +569,7 @@ def watch(cli):
         title(wid, f"Watching {session}")
         refused = cli.fails(DENIED, *stop, "--window", x("getwindowpid", wid))
         assert "only watches" in refused, refused
+    return_to_main(cli.wid)
     assert not (HOME / "stopped").exists(), "the turn was stopped"
     state = cli.json(*stop)
     assert state["state"] == "interrupted", state

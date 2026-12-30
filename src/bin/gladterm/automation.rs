@@ -416,7 +416,14 @@ fn run_lua(socket: &Path, window: Option<u64>, file: &str, args: &[&str]) -> Res
                 lua.to_value_with(&windows, options)
             })?,
         )?;
-        api.set("list", scope.create_function(|_, ()| call(Request::List))?)?;
+        api.set(
+            "list",
+            scope.create_function(|lua, ()| {
+                let reply = client.call(Request::List).map_err(mlua::Error::external)?;
+                selected.listed(&reply);
+                lua.to_value_with(&reply, options)
+            })?,
+        )?;
         api.set(
             "spawn",
             scope.create_function(|lua, opts| call(lua_launch(lua, opts, false)?))?,

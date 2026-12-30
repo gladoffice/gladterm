@@ -488,10 +488,7 @@ impl Session {
     fn signal(&self, signal: Signal, target: &Foreground) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
-            Signal::Terminate | Signal::Kill => {
-                process::kill_tree(target.group, &target.program);
-                Ok(())
-            }
+            Signal::Terminate | Signal::Kill => process::kill_tree(target.group, &target.program),
             _ => Err(io::Error::other(
                 "Windows has no such signal. Use int, term or kill.",
             )),
@@ -604,13 +601,14 @@ impl Session {
             vt.lines(range, |line| {
                 let text = line.text.trim_end_matches(' ');
                 if pattern.is_match(text) || pattern.is_match(&line.text) {
-                    found = Some((line.first, line.last, text.to_owned()));
+                    found = Some((line.first, text.to_owned()));
                     return false;
                 }
                 true
             });
-            if let Some((first, last, text)) = found {
-                seen.set(last);
+            if let Some((first, text)) = found {
+                // Behind this row the search skips the rest of the line.
+                seen.set(first);
                 return (Some((first, text)), gap);
             }
             // A full-screen program changes every row in place.
@@ -1520,6 +1518,7 @@ mod tests {
             let order = Order {
                 pid: std::process::id(),
                 call: gladterm_control::commands::Call::new(spec),
+                caller: Default::default(),
                 approved: vec![],
                 target: Some(1),
             };
@@ -1695,6 +1694,30 @@ mod tests {
             assert!(s.look().unwrap().text.contains("question"));
             tokio::time::sleep(Duration::from_millis(300)).await;
             assert!(!s.look().unwrap().text.contains("got"));
+            s.close();
+        })
+        .await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_match_in_several_rows_does_not_count_again() {
+        let script = "stty -echo; printf '%0200d' 7; exec cat";
+        within_time(async {
+            let (server, s) = serve(&["/bin/sh", "-c", script]);
+            let pattern = Regex::new("07").unwrap();
+            let mut until = Until {
+                pattern: Some(&pattern),
+                ..Default::default()
+            };
+            let met = server.wait_until(1, &until).await.unwrap();
+            until.after = Some(met.position);
+            let again = server.wait_until(1, &until);
+            let again = tokio::time::timeout(Duration::from_millis(500), again).await;
+            assert!(again.is_err());
+            // The one before still includes the line.
+            until.after = Some(met.position - 1);
+            assert!(server.wait_until(1, &until).await.is_ok());
             s.close();
         })
         .await;

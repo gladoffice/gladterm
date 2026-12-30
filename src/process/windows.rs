@@ -42,12 +42,12 @@ pub fn open_to_wait(pid: u32) -> io::Result<OwnedHandle> {
 
 /// End a program and what it started, but not a program with its own windows.
 /// Another one that got the number of `name` since then stays.
-pub fn kill_tree(pid: u32, name: &str) {
+pub fn kill_tree(pid: u32, name: &str) -> io::Result<()> {
     // No other program can get the number of a process while its handle is open.
     let hold = |pid| open(pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION);
-    let Some(process) = hold(pid) else { return };
+    let process = hold(pid).ok_or_else(io::Error::last_os_error)?;
     if executable(pid).and_then(|path| program(&path)).as_deref() != Some(name) {
-        return;
+        return Err(io::Error::other("No program is in the foreground."));
     }
     let table = snapshot();
     let mut tree = vec![(pid, process)];
@@ -66,10 +66,16 @@ pub fn kill_tree(pid: u32, name: &str) {
             }
         }
     }
-    for (_, process) in tree {
+    let mut result = Ok(());
+    for (at, (_, process)) in tree.iter().enumerate() {
         // SAFETY: the handle is open.
-        unsafe { TerminateProcess(process.as_raw_handle(), 1) };
+        let ended = unsafe { TerminateProcess(process.as_raw_handle(), 1) };
+        // The program itself comes first. What it started can end before this.
+        if ended == 0 && at == 0 {
+            result = Err(io::Error::last_os_error());
+        }
     }
+    result
 }
 
 /// When a process started, or None after its end.

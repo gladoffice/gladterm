@@ -40,6 +40,18 @@ impl Until {
     }
 }
 
+/// Whether the agent that was there first is gone. It can start later than the
+/// wait, and an editor can cover it for a moment.
+pub fn replaced(first: &mut Option<String>, now: Option<String>) -> bool {
+    match first {
+        Some(first) => now.as_ref() != Some(first),
+        None => {
+            *first = now;
+            false
+        }
+    }
+}
+
 /// Whether a source reports the state itself. The others only look at the
 /// screen or the shell, so that "ready" does not prove that a turn ended.
 pub fn certain(source: &str) -> bool {
@@ -646,4 +658,14 @@ mod tests {
             "[2] assistant\nDone.\n\n[3] assistant\n(text unknown)\n\n(More messages. Continue with --from 4.)"
         );
     }
+}
+
+#[test]
+fn a_shell_does_not_take_the_place_of_its_agent() {
+    let mut first = None;
+    let mut look = |now: Option<&str>| replaced(&mut first, now.map(str::to_owned));
+    assert!(!look(None));
+    assert!(!look(Some("claude")));
+    assert!(look(None) && look(Some("codex")));
+    assert!(!look(Some("claude")));
 }

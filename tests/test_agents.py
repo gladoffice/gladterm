@@ -350,19 +350,20 @@ class AgentStatusTests(unittest.TestCase):
 
         # The prompt of a shell is not that of the agent that ran in it.
         line = f"{self.qwen}; printf '\\033]133;A\\007$ \\033]133;B\\007'; exec cat"
-        sid = self.spawn("/bin/sh", "-c", line)
+        sid = self.spawn("/bin/bash", "-mc", line)
         self.wait_until("the fake agent", lambda s=sid: "drawing" in self.text(s))
         self.show(sid, WORKING)
         self.reaches(sid, "working")
+        waits = []
         for state in ("ready", "failed"):
-            waits = self.start_cli("wait", sid, "--until", state)
-            time.sleep(0.7)
-            self.assertIsNone(waits.poll())
-            if state == "ready":
-                late = waits
+            waits.append(self.start_cli("wait", sid, "--until", state))
+            new = ("agent", "wait", "--session", sid, "--until", state)
+            waits.append(self.start_cli(*new))
+        time.sleep(0.7)
+        self.assertEqual([process.poll() for process in waits], [None] * 4)
         self.show(sid, "exit")
         self.reaches(sid, "ready")
-        for process in (late, waits):
+        for process in waits:
             output, error = process.communicate(timeout=20)
             self.assertEqual((process.returncode, output), (3, ""), error)
 

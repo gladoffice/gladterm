@@ -53,6 +53,10 @@ use tokio::{
     time::timeout,
 };
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
@@ -210,7 +214,11 @@ enum Request {
         caller: Option<u32>,
     },
     /// Every change of the sessions as JSON lines until the client leaves.
-    Changes,
+    Changes {
+        /// Also look at every session once a second for the status of its agent.
+        #[serde(default = "yes")]
+        statuses: bool,
+    },
     /// OSC 99 notifications as JSON lines until the window leaves.
     Notices,
     /// Whether the process behind a window command has the permission.
@@ -342,10 +350,12 @@ impl Server {
         name.and_then(Engine::named).unwrap_or(self.engine)
     }
 
-    /// Start a session. Returns its number and process.
+    /// Start a session. Returns its number and process. Ask for the agent that
+    /// starts this program before anything waits, or another start of the same
+    /// program takes the note.
     async fn spawn(
         &self,
-        argv: Vec<String>,
+        (argv, agent): (Vec<String>, Option<String>),
         cwd: Option<PathBuf>,
         workspace: Option<String>,
         (size, engine): (Size, Option<Engine>),
@@ -357,8 +367,6 @@ impl Server {
                 "Use a workspace name of 1–128 bytes without control characters.",
             ));
         }
-        // Before anything waits, or another start of the same program takes this.
-        let agent = self.questions.starter(&argv);
         let folder = cwd.clone();
         let (argv, command, chosen) = aside(deadline, move || {
             let argv = match argv.is_empty() {
@@ -448,9 +456,10 @@ impl Server {
                         "Choose a supported Chat program and an absolute project path.",
                     ));
                 }
-                let (dir, tty) =
-                    self.session(id)?
-                        .inline(peer, self.socket.parent().unwrap(), reader, cwd)?;
+                let (dir, tty) = self
+                    .session(id)?
+                    .inline(peer, self.socket.parent().unwrap(), reader, cwd)
+                    .await?;
                 return Ok(serde_json::to_vec(
                     &json!({"ok":true, "dir":dir, "tty":tty}),
                 )?);
@@ -527,6 +536,7 @@ impl Server {
                 if colors.is_some() {
                     self.colors.set(colors);
                 }
+                let agent = self.questions.starter(&argv);
                 let deadline = soon();
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
@@ -543,7 +553,7 @@ impl Server {
                 let engine = self.engine(engine.as_deref());
                 let (id, pid) = self
                     .spawn(
-                        argv,
+                        (argv, agent),
                         cwd,
                         workspace,
                         (Size(cols, rows), Some(engine)),
@@ -596,6 +606,12 @@ impl Server {
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
                 let verdict = self.authorize(&query, &approved).await?;
+                // Leave the answers to others that run the same command.
+                let mut others = approved;
+                others.retain(|asked| {
+                    asked.question.caller != verdict.caller || asked.question.level != query.level
+                });
+                self.questions.keep(others);
                 self.drives(&query, &verdict);
                 return Ok(serde_json::to_vec(&verdict)?);
             }
@@ -614,7 +630,9 @@ impl Server {
                 }
                 self.questions.answer(question, reply)?;
             }
-            Request::Command(_) | Request::Changes | Request::Notices => unreachable!("see serve"),
+            Request::Command(_) | Request::Changes { .. } | Request::Notices => {
+                unreachable!("see serve")
+            }
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -934,7 +952,9 @@ impl Server {
                 return Ok(());
             }
             let request = match serde_json::from_slice(&line) {
-                Ok(Request::Changes) => return self.follow_changes(r, w).await,
+                Ok(Request::Changes { statuses }) => {
+                    return self.follow_changes(r, w, statuses).await;
+                }
                 Ok(Request::Notices) => {
                     let pid = peer_pid(r.get_ref().as_ref()).ok();
                     return self.follow_notices(r, w, pid).await;

@@ -281,12 +281,18 @@ impl SettingsWindow {
                 .child(crate::icon!("chevron-right", 15.))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(cx.listener(move |s, _, w, cx| s.reveal(&hit, w, cx)));
-            let mut line = div().flex().flex_col().gap_1().child(jump).child(
-                div()
-                    .text_size(crate::theme::ui_text(cx))
-                    .text_color(rgb(ui.muted))
-                    .child(crate::speech::text(tr(&spec.description))),
-            );
+            let mut line = div()
+                .id(("found", i))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(jump)
+                .child(
+                    div()
+                        .text_size(crate::theme::ui_text(cx))
+                        .text_color(rgb(ui.muted))
+                        .child(crate::speech::text(tr(&spec.description))),
+                );
             if matches!(target, Target::Preference(..)) {
                 let editor = self.editor.widget(control, true, cx);
                 line = line.child(div().flex().mt_1().child(editor));

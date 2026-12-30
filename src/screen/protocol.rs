@@ -24,26 +24,6 @@ const TITLES: usize = 256;
 pub(super) const MARKS: usize = 32;
 const MAX_TITLE: usize = 512;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
-/// The bracketed paste mode after this output.
-pub(super) fn brackets_after(mut on: bool, output: &[u8]) -> bool {
-    for at in memchr::memchr_iter(0x1b, output) {
-        let command = &output[at + 1..];
-        if command.starts_with(b"c") {
-            on = false;
-        } else if let Some(modes) = command.strip_prefix(b"[?") {
-            let parameter = |b: &u8| b.is_ascii_digit() || *b == b';';
-            let end = modes.iter().position(|b| !parameter(b));
-            let end = end.unwrap_or(modes.len());
-            let named = modes[..end].split(|b| *b == b';').any(|m| m == b"2004");
-            match modes.get(end) {
-                Some(b'h') if named => on = true,
-                Some(b'l') if named => on = false,
-                _ => {}
-            }
-        }
-    }
-    on
-}
 
 /// Written cells and read bytes between two looks at the clock.
 /// Tests take a turn for every command, so they all check how parsing goes on.
@@ -75,7 +55,9 @@ fn redraw_prefix(data: &[u8]) -> usize {
         else {
             return start;
         };
-        if !matches!(params[n], b'm' | b'A'..=b'H' | b'K' | b'd' | b'f') {
+        // An erase to the left can cut a wide character.
+        let left = params[n] == b'K' && params[..n].contains(&b'1');
+        if left || !matches!(params[n], b'm' | b'A'..=b'H' | b'K' | b'd' | b'f') {
             return start;
         }
         start += 3 + n;
@@ -685,6 +667,12 @@ impl<V: Vt> Emulator<V> {
             [b'0', end @ (b'@' | b'L' | b'M' | b'P' | b'S' | b'T' | b'X')] => {
                 self.ansi(&[27, b'[', *end])
             }
+            // Alacritty would also clear text left of the cursor.
+            [count @ .., b'P'] if count.iter().all(u8::is_ascii_digit) => {
+                let room = self.columns() - self.vt.cursor().0;
+                let count = text[..count.len()].parse().unwrap_or(1).min(room);
+                self.ansi(format!("\x1b[{count}P").as_bytes())
+            }
             _ => self.ansi(data),
         }
     }
@@ -1248,27 +1236,6 @@ mod tests {
     }
 
     #[test]
-    fn output_that_waits_already_counts_for_pastes() {
-        for &engine in ENGINES {
-            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
-            screen.advance(b"\x1b[?2004h\x1b[?2026hbusy");
-            assert!(screen.brackets_pastes());
-            screen.feed(b"\x1b[?1049;2004l");
-            assert!(!screen.brackets_pastes());
-            // The shell that follows asks for them again.
-            screen.feed(b"$ \x1b[?2004h");
-            assert!(screen.brackets_pastes());
-            screen.feed(b"\x1bc");
-            assert!(!screen.brackets_pastes());
-            screen.advance(b"\x1b[?2004h\x1b[?2026l");
-            assert!(screen.brackets_pastes());
-            // More than one turn of output.
-            screen.feed(b"\x1b#8\x1b#8\x1b#8\x1b[?2004l");
-            assert!(screen.behind() && !screen.brackets_pastes());
-        }
-    }
-
-    #[test]
     fn a_long_update_takes_turns_and_stays_whole() {
         for &engine in ENGINES {
             for end in [&b"\x1b[?2026l"[..], b""] {
@@ -1532,7 +1499,7 @@ mod tests {
     #[test]
     fn a_command_without_an_end_takes_a_limited_amount_of_memory() {
         use super::super::{Alacritty, Emulator, Screen, graphics::MAX_DATA};
-        let size = Size(8, 2);
+        let size = Size(12, 2);
         // Both engines sit behind this scanner.
         let (_, replies) = Engine::Alacritty.open(size).unwrap();
         let mut screen = Emulator::<Alacritty>::open(size, replies).unwrap();
@@ -1551,9 +1518,11 @@ mod tests {
                 let taken = screen.scanner.escape.capacity();
                 assert!(taken <= 2 * (limit + data.len()), "{start:?}: {taken}");
             }
-            screen.advance(b"\x18\rOK");
+            // Older text must not pass for this one.
+            let text = format!("OK {limit}");
+            screen.advance(format!("\x18\x1b[2J\r{text}").as_bytes());
             assert!(screen.scanner.escape.capacity() <= 65536, "{start:?}");
-            assert_eq!(screen.look().text, "OK", "{start:?}");
+            assert_eq!(screen.look().text, text, "{start:?}");
         }
     }
 

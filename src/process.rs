@@ -114,6 +114,13 @@ pub fn is_idle_shell(leader: u32, group: u32, program: &str) -> bool {
     group == leader && is_interactive_shell(leader, program) && waits_alone(leader)
 }
 
+/// Whether this process of the shell is its only one and has started nothing.
+pub fn runs_only(leader: u32, pid: u32) -> bool {
+    let shell = shell(leader);
+    (pid == shell || started_by(shell).is_some_and(|all| all == [pid]))
+        && started_by(pid).is_some_and(|all| all.is_empty())
+}
+
 /// A process that cannot be mistaken for a later one with the same number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identity {

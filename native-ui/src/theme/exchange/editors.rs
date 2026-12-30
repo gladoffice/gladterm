@@ -143,12 +143,17 @@ pub fn vscode(
             &["input.background"],
         ],
     );
+    // An export of only the terminal colors says nothing about the rest.
+    let only_terminal = !colors.is_empty()
+        && tokens.is_empty()
+        && colors.keys().all(|key| key.starts_with("terminal"));
+    let code = || code(background, foreground, frame, |role| rules.ink(role));
     Ok(Half::new(
         name,
         Parts {
-            ui: Some(ui),
+            ui: (!only_terminal).then_some(ui),
             terminal,
-            editor: Some(code(background, foreground, frame, |role| rules.ink(role))),
+            editor: (!only_terminal).then(code),
         },
     ))
 }

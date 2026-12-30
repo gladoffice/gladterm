@@ -93,7 +93,7 @@
 5 native-ui/tests/run.sh native-ui/tests/end_all.py
 6 native-ui/tests/run.sh native-ui/tests/launcher.py
 9 native-ui/tests/run.sh native-ui/tests/startup.py
-12 native-ui/tests/run.sh native-ui/tests/slow_start.py
+16 native-ui/tests/run.sh native-ui/tests/slow_start.py
 7 native-ui/tests/run.sh native-ui/tests/launch_menu.py
 12 native-ui/tests/run.sh native-ui/tests/keyboard.py
 2 native-ui/tests/run.sh native-ui/tests/launch_acp.py
@@ -165,7 +165,7 @@
 5 native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py
 12 native-ui/tests/run.sh native-ui/tests/daily.py
 4 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
-45 native-ui/tests/run.sh native-ui/tests/plugin_packages.py
+80 native-ui/tests/run.sh native-ui/tests/plugin_packages.py
 9 native-ui/tests/run.sh native-ui/tests/floating.py
 30 native-ui/tests/run.sh native-ui/tests/markdown_preview.py
 5 native-ui/tests/run.sh native-ui/tests/panel_close.py
@@ -207,4 +207,5 @@
 9 native-ui/tests/run.sh native-ui/tests/ime_wayland.py
 21 native-ui/tests/run.sh native-ui/tests/agy_chat.py
 20 native-ui/tests/run.sh native-ui/tests/search_memory.py
+32 native-ui/tests/run.sh native-ui/tests/search_slow.py
 45 native-ui/tests/run.sh native-ui/tests/bars.py

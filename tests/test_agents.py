@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -257,6 +258,35 @@ class AgentStatusTests(unittest.TestCase):
         self.show(sid, "\\033]133;C\\007" + READY)
         self.reaches(sid, "ready")
 
+    def test_a_follower_can_leave_out_the_status_of_agents(self):
+        def follow(**fields):
+            client = socket.socket(socket.AF_UNIX)
+            self.addCleanup(client.close)
+            client.connect(str(self.home / f"gladterm-{os.getuid()}/control"))
+            client.settimeout(15)
+            lines = client.makefile()
+            self.addCleanup(lines.close)
+            client.sendall(json.dumps({"op": "changes", **fields}).encode() + b"\n")
+            self.assertIn("instance", json.loads(lines.readline()))
+            return lines
+
+        def until_finished(lines):
+            kinds = []
+            while "command.finished" not in kinds:
+                kinds.append(json.loads(lines.readline())["name"])
+            return kinds
+
+        sid = self.spawn_qwen()
+        every, few = follow(), follow(statuses=False)
+        self.show(sid, WORKING)
+        while json.loads(every.readline())["name"] != "agent.status":
+            pass
+        # The other one would hear of it within a second as well.
+        time.sleep(1.1)
+        self.show(sid, "\\033]133;C\\007\\033]133;D;3\\007" + READY)
+        until_finished(every)
+        self.assertNotIn("agent.status", until_finished(few))
+
     def test_user_rules_replace_add_and_reload(self):
         sid = self.spawn_qwen()
         self.show(sid, READY)
@@ -318,6 +348,24 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(closing.returncode, 3)
         self.cli("wait", sid, "--until", "ready", code=3)
 
+        # The prompt of a shell is not that of the agent that ran in it.
+        line = f"{self.qwen}; printf '\\033]133;A\\007$ \\033]133;B\\007'; exec cat"
+        sid = self.spawn("/bin/sh", "-c", line)
+        self.wait_until("the fake agent", lambda s=sid: "drawing" in self.text(s))
+        self.show(sid, WORKING)
+        self.reaches(sid, "working")
+        for state in ("ready", "failed"):
+            waits = self.start_cli("wait", sid, "--until", state)
+            time.sleep(0.7)
+            self.assertIsNone(waits.poll())
+            if state == "ready":
+                late = waits
+        self.show(sid, "exit")
+        self.reaches(sid, "ready")
+        for process in (late, waits):
+            output, error = process.communicate(timeout=20)
+            self.assertEqual((process.returncode, output), (3, ""), error)
+
         plain = self.spawn("/bin/cat")
         self.cli("wait", plain, "--until", "ready", code=4)
         self.cli("wait", plain, "--until", "done", code=1)
@@ -343,21 +391,25 @@ class AgentStatusTests(unittest.TestCase):
         self.wait_until("the agent", lambda: self.session(agent)["agent"] == "qwen")
         return agent
 
-    def allow_once(self, reply):
+    def window(self, **request):
         window = self.home / "gladterm-ui"
         if not window.exists():
             shutil.copy(os.path.realpath(sys.executable), window)
-        answer = {"op": "answer", "question": reply["question"], "reply": "once"}
         path = next(self.home.glob("gladterm-*/control"))
         result = sp.run(
-            [window, "-c", WINDOW, path, json.dumps(answer)],
+            [window, "-c", WINDOW, path, json.dumps(request)],
             env={**self.env, "PYTHONHOME": sys.base_prefix},
             capture_output=True,
             text=True,
             timeout=15,
             check=False,
         )
-        self.assertIn('"ok"', result.stdout, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def allow_once(self, reply):
+        answer = self.window(op="answer", question=reply["question"], reply="once")
+        self.assertIn("ok", answer)
 
     def test_an_answer_counts_only_for_the_program_that_the_user_saw(self):
         agent = self.spawn_caller()
@@ -375,8 +427,50 @@ class AgentStatusTests(unittest.TestCase):
         self.wait_until("Bash", lambda: self.session(shell)["program"] == "bash")
         self.allow_once(asked)
         refused = self.command(agent, *send, text="second", shared=True)
-        self.assertIn("Another program", refused["error"])
+        self.assertIn("when the user was asked", refused["error"])
         self.assertNotIn("second", self.text(shell))
+
+        # A close that was meant for the waiting shell ends no program.
+        asked = self.command(agent, "terminal close", shell, force=True, shared=True)
+        self.control.call("input", id=shell, data=list(b"cat\r"))
+        self.wait_until("cat", lambda: self.session(shell)["program"] == "cat")
+        self.allow_once(asked)
+        refused = self.command(agent, "terminal close", shell, force=True, shared=True)
+        self.assertIn("when the user was asked", refused["error"])
+        self.assertEqual(self.session(shell)["program"], "cat")
+
+    def test_a_window_gets_no_permission_for_another_program(self):
+        agent = self.spawn_caller()
+        rows = self.control.call("list")["sessions"]
+        shell = self.spawn("/bin/bash", "--norc", "-i")
+        instance = self.control.call("overview")["instance"]
+        query = {
+            "op": "authorize",
+            "pid": next(row["pid"] for row in rows if row["id"] == agent),
+            "call": {"command": "cli send-text", "args": {"text": "x"}},
+            "level": "input",
+            "object": f"{instance}:{shell}",
+        }
+        # Windows of earlier versions say `approved` and do not name the question.
+        for earlier in (False, True):
+
+            def allowed(asked, earlier=earlier):
+                self.assertEqual(asked["decision"], "ask")
+                if not earlier:
+                    self.allow_once(asked)
+                return self.window(**query, approved=earlier)
+
+            self.wait_until("Bash", lambda: self.session(shell)["program"] == "bash")
+            verdict = allowed(self.window(**query))
+            self.assertEqual(verdict["decision"], "allow")
+            self.assertEqual(verdict["receiver"][1], "bash")
+            self.control.call("input", id=shell, data=list(b"cat\r"))
+            self.wait_until("cat", lambda: self.session(shell)["program"] == "cat")
+            asked = self.window(**query)
+            self.control.call("input", id=shell, data=[13, 4])
+            self.wait_until("Bash", lambda: self.session(shell)["program"] == "bash")
+            verdict = allowed(asked)
+            self.assertIn("when the user was asked", verdict["decision"]["deny"])
 
     def test_refused_input_leaves_the_terminal_to_the_user(self):
         settings = self.home / ".config/gladterm/settings.json"
@@ -397,9 +491,42 @@ class AgentStatusTests(unittest.TestCase):
         send = ("terminal send", user)
         refused = self.command(agent, *send, text="x", program="vim", shared=True)
         self.assertIn("in the foreground, not vim", refused["error"])
+        # A window that refuses a draft or a message writes nothing either.
+        instance = self.control.call("overview")["instance"]
+        rows = self.control.call("list")["sessions"]
+        for command in ("agent draft", "agent message"):
+            verdict = self.window(
+                op="authorize",
+                pid=next(row["pid"] for row in rows if row["id"] == agent),
+                call={"command": command, "args": {"text": "x"}},
+                level="input",
+                object=f"{instance}:{user}",
+            )
+            self.assertEqual(verdict["decision"], "allow")
         self.assertEqual(reads("before"), "0")
         self.assertIn("ok", self.command(agent, *send, text=" ", shared=True))
         self.assertEqual(reads("after"), "5")
+
+    def test_only_a_program_that_the_agent_started_counts_as_the_agent(self):
+        settings = self.home / ".config/gladterm/settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text('{"agent_input":"allow","agent_read":"deny"}')
+        agent = self.spawn_caller()
+        other = self.spawn("/bin/cat")
+
+        def reads(user):
+            line = f"{ROOT / 'gladterm'} terminal read --session {other}; echo end=$?"
+            self.control.call("input", id=user, data=list(line.encode() + b"\r"))
+            ended = re.compile(r"end=(\d)")
+            return self.wait_until("the end", lambda: ended.search(self.text(user)))[1]
+
+        # The next shell belongs to the user, because the first never started.
+        new = {"argv": ["/bin/sh"], "wait": True}
+        refused = self.command(agent, "terminal new", None, **new, timeout=-1)
+        self.assertIn("time limit", refused["error"])
+        self.assertEqual(reads(self.spawn("/bin/sh")), "0")
+        started = self.command(agent, "terminal new", None, argv=["/bin/sh"])
+        self.assertEqual(reads(started["ok"]["session"]), "5")
 
 
 if __name__ == "__main__":

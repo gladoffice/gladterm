@@ -66,7 +66,9 @@ Name: "path"; Description: "{cm:PathTask}"
 Name: "folder"; Description: "{cm:FolderTask}"; Flags: unchecked
 
 [Files]
-Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
+Source: "*"; Excludes: "\gladterm-ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstall: MakeWay
+; The code below removes it.
+Source: "gladterm-ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall skipifsourcedoesntexist; Check: MayReplaceFfmpeg; BeforeInstall: MakeWay; AfterInstall: NoteFfmpeg
 
 [Icons]
 ; Windows shows notifications under the name of a shortcut with this ID.
@@ -108,20 +110,25 @@ const
   Service = 'gladtermd.exe';
   { The exit code of gladterm.exe if it refuses to run as administrator. }
   Elevated = 77;
+  { Not gladterm-ffmpeg.exe. It ends with its window, and the user can replace it. }
   ProgramNames = 'gladterm.exe|gladtermd.exe|gladterm-ui.exe|gladterm-start.exe|gladterm-adapter.exe' +
-    '|gladterm-acp.exe|gladterm-codex.exe|gladterm-claude.exe|gladterm-ffmpeg.exe';
+    '|gladterm-acp.exe|gladterm-codex.exe|gladterm-claude.exe';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{DCA74AF4-CFF6-488B-89F2-D17AF5AC402B}_is1';
   { The folder that setup itself added to PATH, or an empty text. }
   PathValue = 'GladTerm: Added to PATH';
-  { The files that setup moved aside and could not delete yet. }
+  { The files that setup moved aside and could not delete yet, with checksums. }
   AsideValue = 'GladTerm: Moved aside';
+  { The checksum of the FFmpeg that setup installed. }
+  FfmpegValue = 'GladTerm: FFmpeg';
+  { FILE_ATTRIBUTE_READONLY }
+  WriteProtected = 1;
 
 var
   SessionsPage: TInputOptionWizardPage;
   { Programs that this update moved aside, before and after. }
   Moved, Aside: TStringList;
   Programs, Recorded: TStringList;
-  AddedToPath: String;
+  AddedToPath, FfmpegSum: String;
 
 { Windows lets nobody write to a program that runs, but it can be renamed. }
 function InUse(Name: String): Boolean;
@@ -139,18 +146,47 @@ begin
 end;
 
 { Whether the service or any other program of GladTerm runs from this folder,
-  also from a file that setup moved aside. }
+  also from a file that setup moved aside. 1.0.0-alpha.1 did not record those,
+  so go by the name. A backup that is only write-protected does not run. }
 function Running(Folder: String; Any: Boolean): Boolean;
 var
+  Found: TFindRec;
+  Name: String;
   I: Integer;
 begin
   Result := False;
   for I := 0 to Programs.Count - 1 do
-    if (Any or (Programs[I] = Service)) and InUse(Folder + '\' + Programs[I]) then
-      Result := True;
-  for I := 0 to Recorded.Count - 1 do
-    if (Any or (Pos('\' + Service + '.old-', Recorded[I]) > 0)) and InUse(Recorded[I]) then
-      Result := True;
+    if Any or (Programs[I] = Service) then begin
+      Name := Folder + '\' + Programs[I];
+      if InUse(Name) then
+        Result := True;
+      if FindFirst(Name + '.old-*', Found) then
+        try
+          repeat
+            if (StrToIntDef(Copy(Found.Name, Length(Programs[I] + '.old-') + 1, 9), 0) > 0) and
+              ((Found.Attributes and WriteProtected) = 0) and InUse(Folder + '\' + Found.Name) then
+              Result := True;
+          until not FindNext(Found);
+        finally
+          FindClose(Found);
+        end;
+    end;
+end;
+
+function SumOf(Name: String): String;
+begin
+  try
+    Result := GetSHA256OfFile(Name);
+  except
+    Result := '';
+  end;
+end;
+
+{ Whether this is still the file that setup put there. A name alone proves
+  nothing, and without a proof a file stays. }
+function IsOurs(Name, Sum: String): Boolean;
+begin
+  Result := (Sum <> '') and FileExists(Name) and (CompareText(SumOf(Name), Sum) = 0);
 end;
 
 procedure ReadRecord;
@@ -168,16 +204,22 @@ begin
   end;
   if not RegQueryStringValue(HKCU, UninstallKey, PathValue, AddedToPath) then
     AddedToPath := '';
+  if not RegQueryStringValue(HKCU, UninstallKey, FfmpegValue, FfmpegSum) then
+    FfmpegSum := '';
 end;
 
 { Deletes what earlier updates moved aside. Programs that still run stay. }
 procedure DeleteRecorded;
 var
-  I: Integer;
+  Name: String;
+  I, At: Integer;
 begin
-  for I := Recorded.Count - 1 downto 0 do
-    if not FileExists(Recorded[I]) or DeleteFile(Recorded[I]) then
+  for I := Recorded.Count - 1 downto 0 do begin
+    At := Pos('*', Recorded[I]);
+    Name := Copy(Recorded[I], 1, At - 1);
+    if not IsOurs(Name, Copy(Recorded[I], At + 1, 64)) or DeleteFile(Name) then
       Recorded.Delete(I);
+  end;
 end;
 
 { Setup has written its key again, without these values. }
@@ -187,7 +229,7 @@ var
   I: Integer;
 begin
   for I := 0 to Aside.Count - 1 do
-    Recorded.Add(Aside[I]);
+    Recorded.Add(Aside[I] + '*' + SumOf(Aside[I]));
   Names := '';
   for I := 0 to Recorded.Count - 1 do begin
     if I > 0 then
@@ -195,26 +237,33 @@ begin
     Names := Names + Recorded[I];
   end;
   if not RegWriteStringValue(HKCU, UninstallKey, AsideValue, Names) or
-    not RegWriteStringValue(HKCU, UninstallKey, PathValue, AddedToPath) then
+    not RegWriteStringValue(HKCU, UninstallKey, PathValue, AddedToPath) or
+    not RegWriteStringValue(HKCU, UninstallKey, FfmpegValue, FfmpegSum) then
     Log('Cannot note what setup changed.');
 end;
 
-{ The FFmpeg of 1.0.0-alpha.1 for x64 and ARM64. It has another name now. A
-  build that the user put in its place stays. }
+{ The FFmpeg of 1.0.0-alpha.1 for x64 and ARM64. It has another name now. }
 procedure DeleteFirstFfmpeg(Name: String);
-var
-  Sum: String;
 begin
-  if not FileExists(Name) then
-    Exit;
-  try
-    Sum := GetSHA256OfFile(Name);
-  except
-    Sum := '';
-  end;
-  if (Sum = 'aba2144f99566590c21136b8085ef108ccb7b02150b7fee1c6da0a5462fd19d0') or
-    (Sum = 'a8f152396f09948e622206eb786e8eb8ba3468e3a800b93cac804509230ce41c') then
+  if IsOurs(Name, 'aba2144f99566590c21136b8085ef108ccb7b02150b7fee1c6da0a5462fd19d0') or
+    IsOurs(Name, 'a8f152396f09948e622206eb786e8eb8ba3468e3a800b93cac804509230ce41c') then
     DeleteFile(Name);
+end;
+
+{ NOTICE.md allows another build in its place. That one stays. }
+function MayReplaceFfmpeg: Boolean;
+var
+  Name: String;
+begin
+  Name := ExpandConstant('{app}\gladterm-ffmpeg.exe');
+  Result := not FileExists(Name) or IsOurs(Name, FfmpegSum);
+  if not Result then
+    Log('Kept ' + Name + ', which setup did not install.');
+end;
+
+procedure NoteFfmpeg;
+begin
+  FfmpegSum := SumOf(ExpandConstant('{app}\gladterm-ffmpeg.exe'));
 end;
 
 { Setup that was started as administrator starts GladTerm the same way. }
@@ -436,7 +485,11 @@ var
 begin
   Folder := ExpandConstant('{app}');
   if Running(Folder, False) then begin
-    if not UninstallSilent then
+    if UninstallSilent then begin
+      { It can have started after the first check. }
+      if SessionsParameter <> 'end' then
+        Abort;
+    end else
       if TaskDialogMsgBox(CustomMessage('SessionsRunning'), CustomMessage('UninstallText'), mbConfirmation,
         MB_OKCANCEL, [CustomMessage('UninstallEnd')], 0) <> IDOK then
         Abort;
@@ -468,6 +521,8 @@ begin
     StopPrograms;
   if Step = usUninstall then begin
     DeleteRecorded;
+    if IsOurs(ExpandConstant('{app}\gladterm-ffmpeg.exe'), FfmpegSum) then
+      DeleteFile(ExpandConstant('{app}\gladterm-ffmpeg.exe'));
     if AddedToPath <> '' then
       ChangePath(AddedToPath, False);
   end;

@@ -1,5 +1,8 @@
 //! How this copy of GladTerm was installed, judged by where it runs.
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Install {
@@ -40,7 +43,14 @@ fn in_cask(copy: &Path, cask: &Path) -> bool {
 }
 
 impl Install {
-    pub fn detect() -> Self {
+    /// The first call reads folders. [`crate::update`] makes it in the background
+    /// before a window can show a new version.
+    pub fn get() -> Self {
+        static KIND: OnceLock<Install> = OnceLock::new();
+        *KIND.get_or_init(Self::detect)
+    }
+
+    fn detect() -> Self {
         std::env::current_exe()
             .ok()
             .and_then(|exe| {

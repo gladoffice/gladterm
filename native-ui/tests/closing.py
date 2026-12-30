@@ -205,7 +205,7 @@ def exercise(api):
         title(wid, "Session 2")
         keys("ctrl+comma")
         title(wid, "Settings")
-        keys("ctrl+3", *(["Tab"] * 14))  # When closing a tab or pane
+        keys("ctrl+3", *(["Tab"] * 15))  # When closing a tab or pane
         keys("Return", "Home", "Down", "Return")
         keys("Tab", "Return", "End", "Return")  # When closing a window
         keys("Tab", "space")  # Confirm before automatically ending sessions

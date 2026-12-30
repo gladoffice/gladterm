@@ -96,18 +96,10 @@ impl Candidates {
 }
 
 impl Buffer {
-    // Expose the line break at either edge of a fold before editing any caret.
-    pub(super) fn reveal_delete(&mut self, motion: super::Motion) -> bool {
+    /// Expose the line break at either edge of a fold before editing any caret.
+    /// The ranges are where the carets would delete.
+    pub(super) fn reveal(&mut self, ranges: &[Range<usize>]) -> bool {
         let n = self.folds.len();
-        if n == 0 {
-            return false;
-        }
-        let ranges: Vec<_> = self
-            .sorted_selections()
-            .into_iter()
-            .filter(Range::is_empty)
-            .map(|r| self.deletion(r.start, motion))
-            .collect();
         self.folds.retain(|fold| {
             let i = ranges.partition_point(|r| r.end < fold.hidden.start);
             !ranges
@@ -453,10 +445,13 @@ mod tests {
         b.set_selection(6..6);
         b.toggle_cursor(text.byte_of_line(3) - 1);
         b.toggle_cursor(text.byte_of_line(4));
-        assert!(b.reveal_delete(super::super::Motion::Right));
+        assert!(!b.delete(super::super::Motion::Right));
         assert!(b.folds.is_empty());
         assert_eq!(b.text.file(), &text);
-        assert!(!b.reveal_delete(super::super::Motion::Right));
+        assert!(b.delete(super::super::Motion::Right));
+        assert_eq!(b.text.file(), "first:  a\nsecond:  b\nast");
+        assert!(b.undo());
+        assert_eq!(b.text.file(), &text);
     }
 
     #[test]

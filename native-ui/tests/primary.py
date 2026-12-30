@@ -30,13 +30,14 @@ class Primary(Desktop):
             settings_window(parent)
             keys("ctrl+f")
             put("clipboard", "Fonts")
-            x("mousemove", 57, 196, "click", 3)
+            # Nobody presses a key in the few milliseconds before the menu is there.
+            x("mousemove", 57, 196, "click", 3, "sleep", 0.3)
             keys("Home", "Return", "ctrl+a")
             put("clipboard", "untouched")
-            x("click", 3)
+            x("click", 3, "sleep", 0.3)
             keys("Down", "Down", "Return")
             wait("copy from the search field", lambda: clipboard() == "Fonts")
-            x("click", 3)
+            x("click", 3, "sleep", 0.3)
             keys("Escape")
             put("clipboard", "again")
             keys("ctrl+c")
@@ -367,6 +368,26 @@ class Primary(Desktop):
             hold("Escape", "b")
             self.assertEqual(path.read_bytes(), b"ab")
 
+    def test_a_key_that_leaves_a_dialog_does_not_repeat_in_the_terminal(self):
+        path = Path.home() / "left"
+        self.start("sh", "-ec", "stty raw -echo; : >left; exec cat >left")
+        with self.window():
+            # Save a tab name, cancel one, and go to the attached session.
+            for shortcut, key, last in (
+                ("ctrl+shift+r", "Return", "a"),
+                ("ctrl+shift+r", "Escape", "b"),
+                ("ctrl+shift+o", "Return", "c"),
+            ):
+                x("key", shortcut)
+                sleep(1)
+                x("keydown", key, "sleep", 1.5, "keyup", key)
+                x("key", last)
+                wait(
+                    shortcut,
+                    lambda last=last: path.read_bytes().endswith(last.encode()),
+                )
+            self.assertEqual(path.read_bytes(), b"abc")
+
     def test_escape_that_ends_a_paste_review_or_a_pause_does_not_repeat(self):
         path = Path.home() / "review"
         self.start("sh", "-ec", "stty raw -echo; : >review; exec cat >review")
@@ -391,20 +412,25 @@ class Primary(Desktop):
         self.start(
             "sh",
             "-ec",
-            r"""stty raw -echo; : >after; cat "$HOME/trigger" & exec cat >after""",
+            r"""stty raw -echo; : >after; tee written <"$HOME/trigger" & exec cat >after""",
         )
         os.write(fd, b"\x1b[?2004hready")
         wait("bracketed paste", lambda: "bracketed" in self.frame()["modes"])
         with self.window():
             put("clipboard", "one\ntwo")
             os.write(fd, b"\x1b[?2026h\x1b[?2004l")
+            # The file gets it after the terminal.
+            written = Path.home() / "written"
+            wait("end of the program", lambda: written.read_bytes().endswith(b"4l"))
             x("key", "ctrl+shift+v")
             os.write(fd, b"\x1b[?2026l")
-            sleep(1)
+            # A Return that follows at once must not run what is at the prompt.
+            x("key", "Return")
+            sleep(1.5)
             self.assertEqual(path.read_bytes(), b"")
-            x("mousemove", 400, 300, "click", 1)
-            x("key", "z")
-            wait("typing after the message", lambda: path.read_bytes() == b"z")
+            # Typing goes on without a click.
+            x("key", "z", "Return")
+            wait("typing after the message", lambda: path.read_bytes() == b"z\r")
 
     def test_a_copy_during_a_quick_tab_switch_never_replaces_a_newer_one(self):
         fd = self.output_trigger()

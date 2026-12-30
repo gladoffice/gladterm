@@ -1,5 +1,6 @@
 """Refuse unintended material before a Linux archive is shared."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -42,8 +43,7 @@ class Install(unittest.TestCase):
             if "target/release/" in name:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).touch()
-        ffmpeg = root / "native-ui/target/release/ffmpeg"
-        ffmpeg.write_text("--cc=target-cc --ar=target-ar")
+        (root / "native-ui/target/release/ffmpeg").write_text("ours")
         return root
 
     def run_script(self, root, *args):
@@ -75,21 +75,58 @@ class Install(unittest.TestCase):
                 (self.installed / "LICENSE").read_bytes(),
                 (ROOT / "LICENSE").read_bytes(),
             )
-        # NOTICE.md allows another build in its place.
-        (self.installed / "ffmpeg").write_text("mine")
-        self.install(self.checkout)
-        self.assertEqual((self.installed / "ffmpeg").read_text(), "mine")
         self.install(self.checkout, "--uninstall")
         self.assertFalse(self.installed.exists())
 
-    def test_a_notice_of_the_user_stays(self):
+    def test_files_of_the_user_stay(self):
+        # NOTICE.md allows another FFmpeg in the place of ours.
+        for root, name in (
+            (self.archive, "LICENSE-APACHE"),
+            (self.checkout, "THIRD-PARTY-LICENSES.txt"),
+            (self.archive, "ffmpeg"),
+            (self.checkout, "ffmpeg"),
+        ):
+            with self.subTest(root=root.name, name=name):
+                self.install(root)
+                mine = self.installed / name
+                mine.write_text("mine")
+                for other in (root, self.checkout, self.archive):
+                    self.install(other)
+                    self.assertEqual(mine.read_text(), "mine")
+                self.assertNotEqual(self.run_script(root, "--uninstall").returncode, 0)
+                self.assertEqual(list(self.installed.iterdir()), [mine])
+                mine.unlink()
+                self.installed.rmdir()
+
+    def test_a_foreign_record_deletes_nothing(self):
         self.install(self.archive)
-        mine = self.installed / "LICENSE-APACHE"
-        mine.write_text("mine")
+        record = self.installed / "installed.sha256"
+        header = record.read_text().splitlines()[0]
+        inside, outside = self.installed / "notes", self.installed.parent / "notes"
+        lines = ""
+        for file, name in ((inside, "notes"), (outside, "../notes")):
+            file.write_text("mine")
+            lines += f"{hashlib.sha256(b'mine').hexdigest()}  {name}\n"
+        record.write_text(lines)
+        before = sorted(self.home.rglob("*"))
+        for args in ((), ("--uninstall",)):
+            result = self.run_script(self.archive, *args)
+            self.assertIn(f"Move the existing {record}", result.stderr)
+            self.assertEqual(sorted(self.home.rglob("*")), before)
+            self.assertEqual(record.read_text(), lines)
+        # Even our own record reaches only into its folder.
+        record.write_text(f"{header}\n{lines}")
+        self.run_script(self.archive, "--uninstall")
+        self.assertTrue(outside.exists())
+
+    def test_an_installation_without_a_record(self):
         self.install(self.archive)
-        self.assertEqual(mine.read_text(), "mine")
+        (self.installed / "installed.sha256").unlink()
+        names = ["THIRD-PARTY-LICENSES.txt", "ffmpeg"]
+        for name in names:
+            (self.installed / name).write_text("unknown")
         self.assertNotEqual(self.run_script(self.archive, "--uninstall").returncode, 0)
-        self.assertEqual(list(self.installed.iterdir()), [mine])
+        self.assertEqual(sorted(p.name for p in self.installed.iterdir()), names)
 
     def test_a_checkout_and_an_archive_replace_each_other(self):
         def names(root):

@@ -2,14 +2,16 @@
 use crate::{
     BAR,
     grid::Metrics,
+    packages,
     tabs::{
         Tabs,
         layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
     },
+    theme::Preferences,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use gladterm_control::commands::pane::Size;
-use gpui::{App, px, size};
+use gpui::{App, EntityId, px, size};
 
 /// A pane that does not exist yet, to try a division.
 pub(in crate::tabs::control) const NEW: u64 = u64::MAX;
@@ -34,11 +36,25 @@ fn start(area: Rect, axis: Axis) -> f32 {
     if axis == Axis::Across { area.x } else { area.y }
 }
 
-/// The size of the text in a pane and the height of the plugins below it.
+/// What decides how many cells fit into a pane: the size of its text and the
+/// plugins below it.
 #[derive(Clone, Copy)]
 pub(super) struct Text {
     metrics: Metrics,
-    plugins: f32,
+    /// A new pane has none yet.
+    view: Option<EntityId>,
+    offers_strip: bool,
+}
+
+impl Text {
+    /// What plugins take from a pane of this height, as when drawing.
+    fn plugins(&self, height: f32, cx: &App) -> f32 {
+        if self.offers_strip {
+            packages::strip_height(self.view, height, cx)
+        } else {
+            0.
+        }
+    }
 }
 
 /// Where the divider of a pane can stand, as lengths of this pane.
@@ -87,16 +103,17 @@ impl Reach {
 }
 
 impl Tabs {
-    /// What decides how many cells fit into a pane.
     pub(super) fn text(&self, pane: u64, cx: &App) -> Text {
         self.terminal_in(pane).map_or_else(
             || Text {
                 metrics: Metrics::configured(cx, None),
-                plugins: 0.,
+                view: None,
+                offers_strip: true,
             },
             |page| Text {
                 metrics: page.read(cx).grid.metrics,
-                plugins: page.read(cx).plugin_strip_height,
+                view: Some(page.entity_id()),
+                offers_strip: page.read(cx).offers_strip(),
             },
         )
     }
@@ -116,8 +133,9 @@ impl Tabs {
 
     fn cells_with(&self, text: Text, tree: &Tile, pane: u64, cx: &App) -> Option<(usize, usize)> {
         let (_, area, strip) = self.shown(tree, pane)?;
-        let height = area.h - text.plugins - if strip { STRIP } else { 0. };
-        let area = size(px(area.w), px(height.max(0.) + BAR));
+        let height = (area.h - if strip { STRIP } else { 0. }).max(0.);
+        let height = height - text.plugins(height, cx);
+        let area = size(px(area.w), px(height + BAR));
         Some(text.metrics.dimensions(area, cx))
     }
 
@@ -174,7 +192,9 @@ impl Tabs {
                 if axis == Axis::Across {
                     width
                 } else {
-                    height + text.plugins + if strip { STRIP } else { 0. }
+                    let plugins = cx.global::<Preferences>().plugin_strip_height;
+                    let plugins = text.plugins(height + f32::from(plugins), cx);
+                    height + plugins + if strip { STRIP } else { 0. }
                 }
             }
         };

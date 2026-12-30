@@ -3,7 +3,7 @@
 //! installed version.
 use crate::{
     i18n::{msg, tr},
-    platform::files,
+    platform::{files, install::Install},
     theme::Preferences,
 };
 use anyhow::{Context as _, Result, ensure};
@@ -198,17 +198,17 @@ pub fn start(cx: &mut App) {
     cx.spawn(async |cx| {
         // An earlier check may already know a newer release.
         let saved = cx.background_spawn(async { load() }).await;
-        show(saved, cx);
+        show(saved, cx).await;
         async_io::Timer::after(STARTUP).await;
         loop {
             let saved = cx.background_spawn(async { load() }).await;
             let mut wait = saved.wait(now());
-            show(saved, cx);
+            show(saved, cx).await;
             if wait == 0 {
                 let enabled = cx.update(|cx| cx.global::<Preferences>().check_updates);
                 // Nobody asked for this check, so a failure stays silent.
                 if enabled && let Ok(saved) = ask().await {
-                    show(saved, cx);
+                    show(saved, cx).await;
                 }
                 wait = DAY;
             }
@@ -218,7 +218,9 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
-fn show(saved: Saved, cx: &AsyncApp) {
+async fn show(saved: Saved, cx: &AsyncApp) {
+    // A window tells how to update this kind of installation.
+    cx.background_spawn(async { Install::get() }).await;
     cx.update(|cx| {
         cx.global_mut::<Updates>().saved = saved;
         cx.refresh_windows();
@@ -232,7 +234,7 @@ pub fn check(cx: &mut App) -> Task<()> {
     cx.spawn(async |cx| {
         let status = match ask().await {
             Ok(saved) => {
-                show(saved, cx);
+                show(saved, cx).await;
                 Status::Done
             }
             Err(e) => Status::Failed(format!("{e:#}")),

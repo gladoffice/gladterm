@@ -403,6 +403,7 @@ impl Render for Properties {
             if row.section != section {
                 rows = rows.child(
                     div()
+                        .id(("section", i))
                         .when(!section.is_empty(), |title| title.mt_3())
                         .text_color(rgb(ui.muted))
                         .font_weight(FontWeight::SEMIBOLD)

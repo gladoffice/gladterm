@@ -29,6 +29,10 @@ if [[ $# == 1 && $1 == --payload ]]; then
         docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md
     exit 0
 fi
+# Files of the user can have these names too. The others belong to the programs.
+shared=(ffmpeg "${checkout_notices[@]##*/}" "${archive_notices[@]}")
+files=("${bins[@]}" gladterm-ui 7zz gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
+       "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 if [[ -f Cargo.toml ]]; then
     notices+=("${checkout_notices[@]}")
 else
@@ -48,17 +52,6 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-files=("${bins[@]}" "${desktop_bins[@]}" gladterm.desktop gladterm.svg "${notices[@]##*/}" lucide-license
-       "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
-
-# A checkout and an archive can replace each other. Take the notices of the other
-# kind only if all of them are there. A single one belongs to the user.
-if [[ -f Cargo.toml ]]; then others=("${archive_notices[@]}"); else others=("${checkout_notices[@]##*/}"); fi
-for file in "${others[@]}"; do
-    if [[ ! -f $dir/$file ]]; then others=(); break; fi
-done
-files+=("${others[@]}")
-
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
         [[ $(readlink -- "$1") == "$dir/$2" ]] || die "Move the existing $1 out of the way first."
@@ -70,6 +63,27 @@ index_types() {
         update-desktop-database -q "${desktop%/*}" || true
     fi
 }
+# The checksum and name of each installed file. 1.0.0-alpha.1 did not write it.
+record=$dir/installed.sha256
+header='# The installer of GladTerm put these files here.'
+recorded='4ad1188936f6fcfc01d67f9b8ce001e840274b45e641db3e4f8800e19dd45f46  ffmpeg
+a7d7ea215a98c85890c16f6c4b3428201bde39f7ab38a0081231cb26b6ffe9c4  ffmpeg
+6d8fcf66d9bb6df39848f4da2c4f6370424e09f6901d5c642b76f8855f6337b5  THIRD-PARTY-LICENSES.txt
+27cadcca4292f122564b634d3764d79b668aaff09ef1eeedf0a8e6c375167fd4  THIRD-PARTY-LICENSES.txt'
+if [[ -e $record || -L $record ]]; then
+    # A list of the user must not decide what goes away.
+    [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
+        || die "Move the existing $record out of the way first."
+    recorded+=$'\n'$(< "$record")
+fi
+mapfile -t earlier < <(cut -c67- <<< "$recorded")
+# Whether this is still the file that an installer put there. Others stay.
+ours() {
+    [[ -f $dir/$1 && ! -L $dir/$1 && /$1/ != */../* ]] || return 1
+    local sum
+    sum=$(sha256sum < "$dir/$1")
+    grep -Fxq -- "${sum%% *}  $1" <<< "$recorded"
+}
 check_link "$cli" gladterm
 check_link "$desktop" gladterm.desktop
 check_link "$icon" gladterm.svg
@@ -80,7 +94,13 @@ fi
 
 if (( $# )); then
     rm -f -- "$cli" "$desktop" "$icon"
-    for file in "${files[@]}"; do rm -f -- "$dir/$file"; done
+    for file in "${earlier[@]}"; do
+        if ours "$file"; then rm -- "$dir/$file"; fi
+    done
+    if [[ ! -f $record ]]; then
+        for file in "${files[@]}"; do rm -f -- "$dir/$file"; done
+    fi
+    rm -f -- "$record"
     for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
         if [[ -d $path ]]; then rmdir -- "$path" || die "Kept additional files under $dir."; fi
     done
@@ -138,6 +158,10 @@ Name[zh_CN]=新建终端窗口
 Exec="$exe" open --ui gpui
 DESKTOP
 
+sums=$(cd "$stage" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum)
+mapfile -t staged < <(cut -c67- <<< "$sums")
+printf '%s\n' "$header" "$sums" > "$stage/installed.sha256"
+
 # First, because an application folder without its links blocks another attempt.
 ln -sfnT -- "$dir/gladterm" "$cli"
 ln -sfnT -- "$dir/gladterm.svg" "$icon"
@@ -145,14 +169,20 @@ ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
 if [[ -d $dir ]]; then
     # Rename each file over its previous version, never truncate a live executable.
     mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins"
-    for file in "${files[@]}"; do
-        if [[ -e $stage/$file ]]; then
+    for file in "${staged[@]}"; do
+        if [[ " ${shared[*]} " == *" $file "* && -e $dir/$file ]] &&
+            ! ours "$file" && ! cmp -s "$stage/$file" "$dir/$file"; then
+            echo "Kept $dir/$file, which this installer did not put there. Move it away to get the new one."
+        else
             mv -Tf -- "$stage/$file" "$dir/$file"
-        # GladTerm would prefer our FFmpeg of an earlier build. Keep another one.
-        elif [[ $file != ffmpeg ]] || grep -aqs -e '--cc=target-cc --ar=target-ar' "$dir/$file"; then
-            rm -f -- "$dir/$file"
         fi
     done
+    # Such as FFmpeg of an earlier build, which GladTerm would prefer, or the
+    # notices of an archive after an installation from a checkout.
+    for file in "${earlier[@]}"; do
+        if [[ " ${staged[*]} " != *" $file "* ]] && ours "$file"; then rm -- "$dir/$file"; fi
+    done
+    mv -Tf -- "$stage/installed.sha256" "$record"
 else
     mv -T -- "$stage" "$dir"
 fi

@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -399,6 +400,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         self.assertIn(f"The service runs from {portable}", refused.stderr)
         self.assertEqual(run(portable, "list").stdout, listed)
         opened = run(daily, "open", "--detach", "--", "/bin/cat")
+        self.addCleanup(end, daily)
         self.assertEqual(opened.returncode, 0, opened.stderr)
         ended = end(daily)
         self.assertEqual(ended.returncode, 0, ended.stderr)
@@ -407,6 +409,73 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         ended = end(portable)
         self.assertEqual(ended.returncode, 0, ended.stderr)
         self.assertNotEqual(run(portable, "list").returncode, 0)
+
+    def test_a_restart_ends_only_what_the_user_saw(self):
+        for now, seen, closes in (
+            ("sh", "1-idle-shell", True),
+            ("vim", "1-idle-shell", False),
+            ("vim", "1-vim", True),
+            ("vim", "1-less", False),
+            # The desktop of 1.0.0-alpha.1 passes only the number.
+            ("vim", "1", True),
+        ):
+            with self.subTest(now=now, seen=seen):
+                self.restart_replaced_service(now, seen, closes)
+
+    def restart_replaced_service(self, now, seen, closes):
+        """Another service takes the socket after the list and gets nothing."""
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path, requests = home / "control", []
+        release = Path(__file__).resolve().parents[1] / "target/release"
+        for name in ("gladterm", "gladtermd"):
+            shutil.copy(release / name, home)
+        (home / "gladterm-ui").touch()
+        listener = self.enterContext(socket.socket(socket.AF_UNIX))
+        listener.bind(str(path))
+        listener.listen()
+        successor = self.enterContext(socket.socket(socket.AF_UNIX))
+        program = {"idle_shell": now == "sh", "target": {"program": now}}
+        replies = {
+            "authorize": {"error": "unknown variant `authorize`"},
+            "list": {"instance": "a", "sessions": [{"id": 1}]},
+            "foreground": program,
+        }
+
+        def serve():
+            with contextlib.suppress(OSError):
+                while True:
+                    client, _ = listener.accept()
+                    with client, client.makefile("rb") as stream:
+                        for line in stream:
+                            op = json.loads(line)["op"]
+                            requests.append(op)
+                            if op == "list":
+                                path.unlink()
+                                successor.bind(str(path))
+                                successor.listen()
+                            reply = json.dumps(replies.get(op, {"ok": True}))
+                            client.sendall(reply.encode() + b"\n")
+
+        threading.Thread(target=serve, daemon=True).start()
+        result = subprocess.run(
+            [home / "gladterm", "--internal-restart-service", path, "a", seen],
+            env={"HOME": str(home), "XDG_RUNTIME_DIR": str(home), "PATH": PATH},
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        reason = "Another service started" if closes else "Another program runs"
+        self.assertIn(reason, result.stderr)
+        ends = [op for op in requests if op in ("close", "stop_idle")]
+        self.assertEqual(ends, ["close", "stop_idle"] if closes else [])
+        successor.setblocking(False)
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                client, _ = successor.accept()
+                with client:
+                    self.assertEqual(client.recv(1024), b"")
 
     def test_unfinished_output_of_an_inline_agent_asks_nothing_of_the_shell(self):
         root = Path(__file__).resolve().parents[1]
@@ -430,6 +499,50 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
                 screen = visible(self.wait_for("result:", exited=True))
                 self.assertIn("LASTcontinued", screen)
                 self.assertIn("result:0", screen)
+
+    def run_inline(self, agent, before, after):
+        """A shell that starts this script as an agent, and what it runs around it."""
+        root = Path(__file__).resolve().parents[1]
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        program = Path(home.name) / "claude"
+        program.write_text(f"#!/bin/bash\n{agent}\n")
+        program.chmod(0o700)
+        shell = (
+            f"export PATH={home.name}:/usr/bin:/bin; {before}; "
+            f'"{root}/gladterm" inline claude; {after}'
+        )
+        argv = ["/bin/bash", "-c", shell]
+        self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+
+    def test_a_question_of_the_shell_is_not_answered_to_an_agent(self):
+        # An update without an end closes by itself after 150 ms, so open one
+        # again and again until the agent has started.
+        self.run_inline(
+            "touch \"$0.on\"; stty -icanon; read -r -t 2 line; echo result:${#line}:",
+            "{ while [ ! -e \"${PATH%%:*}/claude.on\" ]; do "
+            "printf '\\033[?2026h\\033[c'; sleep 0.03; done & }",
+            "wait",
+        )
+        self.assertIn("result:0:", visible(self.wait_for("result:", exited=True)))
+
+    def test_reports_that_an_agent_left_on_are_not_typed_into_the_shell(self):
+        self.run_inline(
+            "printf '\\033[?1000;1004;1006;2004h\\033[>4;2m\\033[>1u'",
+            ":",
+            "stty -icanon; echo ready; read -r -t 3 line; echo result:${#line}:",
+        )
+        frame = self.wait_for("ready")
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("focus", id=self.sid, active=False)
+        for mode in ("mouse_click", "focus", "sgr_mouse", "bracketed"):
+            self.assertNotIn(mode, frame["modes"])
+        self.assertFalse(frame["terminal"].get("keyboard"), frame["terminal"])
+        self.assertFalse(frame["terminal"].get("modify_keys"), frame["terminal"])
+        self.assertIn("result:0:", visible(self.wait_for("result:", exited=True)))
 
     def spawn_marked_bash(self):
         shell = ["/usr/bin/env", "HISTFILE=/dev/null"]
@@ -491,16 +604,35 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         owner.call("claim", id=self.sid)
         owner.call("close_running", id=self.sid, idle=True)
         self.assertNotIn(self.sid, sessions())
-        # The program that asks for the end may run here, but no other one.
-        self.spawn_marked_bash()
-        owner.call("claim", id=self.sid)
-        owner.call("input", id=self.sid, data=list(b"sleep 60\r"))
-        self.wait_idle(False)
-        group = owner.call("foreground", id=self.sid)["target"]["group"]
-        with self.assertRaisesRegex(ValueError, "A program started"):
-            owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
-        owner.call("close_running", id=self.sid, idle=True, caller=group)
-        self.assertNotIn(self.sid, sessions())
+        # The program that asks for the end may run here, but nothing beside it.
+        for line, ends in (
+            (b"sleep 61 & sleep 60", False),
+            (b"sleep 60 | sleep 61", False),
+            (b"sleep 60", True),
+        ):
+            self.spawn_marked_bash()
+            owner.call("claim", id=self.sid)
+            owner.call("input", id=self.sid, data=list(line + b"\r"))
+
+            def target():
+                return owner.call("foreground", id=self.sid)["target"]
+
+            deadline = time.monotonic() + 10
+            while target()["program"] != "sleep":
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+            group = target()["group"]
+            with self.assertRaisesRegex(ValueError, "A program started"):
+                owner.call("close_running", id=self.sid, idle=True, caller=group + 1)
+            with self.subTest(line):
+                if ends:
+                    owner.call("close_running", id=self.sid, idle=True, caller=group)
+                else:
+                    with self.assertRaisesRegex(ValueError, "A program started"):
+                        owner.call(
+                            "close_running", id=self.sid, idle=True, caller=group
+                        )
+                self.assertEqual(self.sid in sessions(), not ends)
 
     def test_a_look_at_a_terminal_keeps_its_title(self):
         self.spawn("print('\\033]2;Build\\007ready', flush=True); input()")
@@ -1164,6 +1296,8 @@ os.execlp("cat", "cat")
 
     def spawn_bash(self):
         """A shell that marks its commands."""
+        if sys.platform == "darwin":
+            self.skipTest("The Bash of macOS is too old for the marks")
         home = Path(self.path).parent
         rc = Path(__file__).resolve().parents[1] / "shell/gladterm-bashrc"
         (home / ".bashrc").write_text("PS1='P> '\nunset HISTFILE\n")
@@ -1191,7 +1325,7 @@ os.execlp("cat", "cat")
             self.assertLess(time.monotonic(), deadline, "Both commands were sent")
             time.sleep(0.05)
         both.sort(key=lambda process: process.poll() is None)
-        self.assertIn("not started", both[0].communicate()[0])
+        self.assertIn("another terminal run", both[0].communicate()[0])
         os.kill(pid, signal.SIGCONT)
         output, _ = both[1].communicate(timeout=30)
         self.assertEqual(both[1].returncode, 0, output)
@@ -1206,6 +1340,33 @@ os.execlp("cat", "cat")
         output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
         self.assertIn("Unfinished", output)
         self.assertNotIn("draft", visible(self.wait_for("P>")))
+        # One that starts with a space and ends at the right edge looks like the
+        # second prompt of Zsh.
+        draft = b"\x15 ; echo dr''aft".ljust(77, b"t")
+        self.type_bytes(draft + b"\x01")
+        self.wait_for("P>  ; echo")
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("Unfinished", output)
+        self.type_bytes(b"\x05\x15")
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertTrue(output.startswith("x\n"), output)
+
+    def test_a_shell_without_marks_gets_one_command_at_a_time(self):
+        argv = ["/bin/bash", "--noprofile", "--norc", "-i"]
+        self.sid = self.rpc("spawn", argv=argv, cols=80, rows=12)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("$")
+        first = self.cli("terminal", "run", "read -r value")
+        self.addCleanup(first.wait)
+        self.addCleanup(first.kill)
+        self.wait_for("read -r value")
+        time.sleep(0.3)
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("another terminal run", output)
+        self.type_bytes(b"\r")
+        first.communicate(timeout=30)
+        output, _ = self.cli("terminal", "run", "echo x").communicate(timeout=30)
+        self.assertIn("x\n", output)
 
     def test_a_wrong_time_limit_changes_nothing(self):
         self.spawn_bash()
@@ -1229,6 +1390,25 @@ os.execlp("cat", "cat")
         after = [session["id"] for session in self.rpc("list")["sessions"]]
         self.assertEqual(after, ids)
 
+    def test_a_position_before_the_line_of_the_cursor_includes_it(self):
+        self.spawn("""
+import os, tty
+tty.setraw(0)
+os.write(1, b"stage1")
+os.read(0, 1)
+os.write(1, b" stage2")
+os.read(0, 1)
+""")
+        self.wait_for("stage1")
+        output, _ = self.cli("terminal", "key", "a", "--json").communicate(timeout=30)
+        before = str(json.loads(output)["position"] - 1)
+        self.wait_for("stage2")
+        self.rpc("resize", id=self.sid, cols=60, rows=12)
+        wait = ("terminal", "wait", "--text", "stage2", "--after", before)
+        second = self.cli(*wait, "--timeout", "10")
+        output, _ = second.communicate(timeout=30)
+        self.assertEqual(second.returncode, 0, output)
+
     def test_a_wait_goes_on_in_a_line_that_grows(self):
         self.spawn("""
 import os, tty
@@ -1242,9 +1422,15 @@ os.read(0, 1)
         first, _ = self.cli(
             "terminal", "wait", "--text", "stage1", "--json"
         ).communicate(timeout=30)
-        position = str(json.loads(first)["position"])
+        position = json.loads(first)["position"]
+        # The same match does not count again.
+        again = ("terminal", "wait", "--text", "stage1", "--after", str(position))
+        repeated = self.cli(*again, "--timeout", "0.5")
+        self.assertIn("time limit", repeated.communicate(timeout=30)[0])
+        self.assertNotEqual(repeated.returncode, 0)
         self.type_bytes(b"\r")
-        wait = ("terminal", "wait", "--text", "stage2", "--after", position)
+        # The position minus 1 includes the line that goes on.
+        wait = ("terminal", "wait", "--text", "stage2", "--after", str(position - 1))
         second = self.cli(*wait, "--timeout", "10")
         output, _ = second.communicate(timeout=30)
         self.assertEqual(second.returncode, 0, output)
@@ -1260,6 +1446,20 @@ os.read(0, 1)
             rows.append(page["text"])
             start = ["--after", str(page["position"])]
         self.assertEqual(rows, ["a" * 80, "b" * 80, "c" * 9, "end"])
+        self.assertFalse(page["more"])
+
+    def test_pages_reach_the_end_of_a_wrapped_line_with_the_cursor(self):
+        self.spawn("input('a' * 80 + 'b' * 80 + 'end')")
+        self.wait_for("end")
+        read = ("terminal", "read", "--wrapped", "--limit", "1", "--json")
+        rows, start = [], ["--history"]
+        for _ in range(4):
+            output, _ = self.cli(*read, *start).communicate(timeout=30)
+            page = json.loads(output)
+            rows.append(page["text"])
+            start = ["--after", str(page["position"])]
+        # The last row can grow, so it comes again.
+        self.assertEqual(rows, ["a" * 80, "b" * 80, "end", "end"])
         self.assertFalse(page["more"])
 
     def test_program_can_end_while_its_output_waits(self):

@@ -423,7 +423,10 @@ impl Tabs {
                     }
                     if let Some((axis, _)) = split {
                         ensure!(
-                            self.room_for_split(target, axis, w),
+                            own.map_or_else(
+                                || self.room_for_split(target, axis, w),
+                                |own| self.room_after_move(own, target, axis),
+                            ),
                             "Enlarge this pane or close another view before splitting it again."
                         );
                     }

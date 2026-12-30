@@ -27,9 +27,13 @@ pub use platform::{
 };
 #[cfg(windows)]
 pub use platform::{
-    add_folders, batch, find_program, ignore_interrupts, keep_handles, program_command,
+    add_folders, batch, find_program, ignore_interrupts, keep_handles, program_command, program_in,
     refuse_elevated, short_path, thread_time, user_variables,
 };
+
+/// A window that starts its successor keeps plugins in folders off with this
+/// variable. An installed older version ignores it, but refuses an unknown option.
+pub const NO_PLUGINS: &str = "GLADTERM_RESTART_NO_PLUGINS";
 
 /// Why GladTerm on Windows does not start. The desktop translates it.
 pub const ELEVATED: &str = "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.";
@@ -243,9 +247,19 @@ pub fn in_appimage_cache(bin: &std::path::Path) -> bool {
         .is_some_and(|dir| dir.ends_with("gladterm/appimage"))
 }
 
+/// The settings in this folder. Nothing else than a file may be read, because a
+/// pipe can wait forever.
+fn settings(config: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    let path = config.join("settings.json");
+    if !std::fs::metadata(&path)?.is_file() {
+        return Err(std::io::Error::other("Expected a regular file."));
+    }
+    std::fs::read(path)
+}
+
 /// One setting of the desktop in this folder, if the file can be read.
 fn setting(config: &std::path::Path, key: &str) -> Option<serde_json::Value> {
-    let bytes = std::fs::read(config.join("settings.json")).ok()?;
+    let bytes = settings(config).ok()?;
     let mut settings: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     Some(settings.get_mut(key)?.take())
 }

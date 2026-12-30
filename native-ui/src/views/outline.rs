@@ -149,6 +149,7 @@ impl Outline {
 impl Views {
     pub(super) fn copy_tree(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.notice = Some(tr("Copying file tree…").into());
+        let (_, copies) = crate::grid::notice();
         let cancel = CancelOnDrop::default();
         let flag = cancel.flag();
         let job = cx.background_spawn(async move {
@@ -162,6 +163,12 @@ impl Views {
             let _cancel = cancel;
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
+                cx.notify();
+                // Something else was copied anywhere in GladTerm. Keep that.
+                if crate::grid::notice().1[0] != copies[0] {
+                    v.notice = None;
+                    return;
+                }
                 v.notice = Some(match result {
                     Ok(outline) => {
                         cx.write_to_clipboard(ClipboardItem::new_string(outline.text));
@@ -174,7 +181,6 @@ impl Views {
                     }
                     Err(error) => error,
                 });
-                cx.notify();
             });
         }));
     }

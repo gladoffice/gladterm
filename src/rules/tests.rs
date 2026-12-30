@@ -302,10 +302,20 @@ regex=["测{2}"]
 [[rules]]
 id="new"
 state="idle"
+priority=5
 region="bottom_non_empty_lines(2)"
 line_regex=['^测试 [0-9]+$']
-any=[{contains=["é"]},{not=[{contains=["x"]}]}]
+any=[{contains=["é"]},{contains=["y"],not=[{contains=["x"]}]}]
 "#;
+    let merged = |text: &str| {
+        let mut rules = parse("[[rules]]\nid = \"old\"\ncontains = [\"测试\"]").unwrap();
+        let accepted = rules.merge(text, "test", ORIGIN).is_ok();
+        assert_eq!(rules.rules.len(), 1 + 2 * usize::from(accepted), "{text}");
+        let rule = found(&rules, "一\n\n测试 3\né").map(str::to_owned);
+        (accepted, rule)
+    };
+    assert_eq!(merged(file), (true, Some("new".into())));
+    let mut results = [0; 2];
     for at in 0..file.len() {
         for bit in 0..8 {
             let mut data = file.as_bytes().to_vec();
@@ -313,11 +323,10 @@ any=[{contains=["é"]},{not=[{contains=["x"]}]}]
             let Ok(text) = String::from_utf8(data) else {
                 continue;
             };
-            let mut rules = parse("[[rules]]\nid = \"old\"\ncontains = [\"测试\"]").unwrap();
-            let accepted = rules.merge(&text, "test", ORIGIN).is_ok();
-            assert_eq!(rules.rules.len(), 1 + 2 * usize::from(accepted), "{text}");
-            let rule = found(&rules, "一\n\n测试 3\né");
-            assert!(accepted || rule == Some("old"), "{text}");
+            let (accepted, rule) = merged(&text);
+            assert!(accepted || rule.as_deref() == Some("old"), "{text}");
+            results[usize::from(accepted)] += 1;
         }
     }
+    assert!(results.iter().all(|count| *count > 100), "{results:?}");
 }

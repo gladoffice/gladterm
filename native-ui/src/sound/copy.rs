@@ -14,10 +14,15 @@ use std::{
 const LARGEST: u64 = 20 << 20;
 const SECONDS: usize = 10;
 
-fn place(sound: &Path, folder: &Path) -> PathBuf {
+/// A short name for a path.
+pub fn number(path: &Path) -> String {
     let mut name = DefaultHasher::new();
-    sound.hash(&mut name);
-    folder.join(format!("{:016x}.wav", name.finish()))
+    path.hash(&mut name);
+    format!("{:016x}", name.finish())
+}
+
+fn place(sound: &Path, folder: &Path) -> PathBuf {
+    folder.join(number(sound) + ".wav")
 }
 
 /// One process at a time adds or removes copies.
@@ -109,8 +114,11 @@ fn is_copy(file: &Path) -> bool {
         })
 }
 
-/// Remove the copies of all other sounds.
+/// Remove the copies of all other sounds. A link can lead to a folder of the user.
 fn keep_only(sounds: &[PathBuf], folder: &Path) {
+    if !folder.symlink_metadata().is_ok_and(|f| f.is_dir()) {
+        return;
+    }
     let kept: Vec<_> = sounds.iter().map(|sound| place(sound, folder)).collect();
     let copies = fs::read_dir(folder).into_iter().flatten().flatten();
     for old in copies.map(|entry| entry.path()) {
@@ -228,6 +236,14 @@ fn only_copies_that_nobody_chose_are_removed() {
     let old = make("fedcba9876543210.wav");
     keep_only(std::slice::from_ref(&chosen), &folder);
     assert!(own.exists() && chosen.exists() && !old.exists());
+    // A link can lead to a folder of the user.
+    #[cfg(unix)]
+    {
+        let link = home.path().join("link");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        keep_only(&[], &link);
+        assert!(chosen.exists());
+    }
 }
 
 #[test]
@@ -254,7 +270,9 @@ fn a_cleanup_keeps_what_others_chose_and_make_in_the_meantime() {
         fs::remove_file(sound).unwrap();
     }
     // Without the settings, any copy can be in use.
-    tidy(&latest, &folder, || Err(io::Error::other("busy").into()));
+    tidy(&latest, &folder, || {
+        Err(io::Error::from(io::ErrorKind::ResourceBusy).into())
+    });
     assert!(place(&a, &folder).exists());
 
     std::thread::scope(|scope| {

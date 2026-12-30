@@ -465,6 +465,7 @@ fn search_folders(
             Err(_) => summary.skipped += 1,
         }
     }
+    summary.indexed &= !visited.is_empty();
     Ok(summary)
 }
 
@@ -764,6 +765,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn folders_that_are_gone_do_not_count_as_indexed() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = Options {
+            query: "found".into(),
+            contents: true,
+            all_indexed: true,
+            ..Default::default()
+        };
+        let folders = vec![dir.path().join("missing")];
+        let stop = AtomicBool::new(false);
+        let summary =
+            search_folders(options, folders, &HashMap::new(), &[], &stop, |_| true).unwrap();
+        assert_eq!((summary.skipped, summary.indexed), (1, false));
     }
 
     #[test]

@@ -440,6 +440,7 @@ impl Render for Device {
                     let title = crate::tabs::session_title(id);
                     body = body.child(
                         div()
+                            .id(("session", id))
                             .flex()
                             .items_center()
                             .gap_2()

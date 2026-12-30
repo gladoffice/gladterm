@@ -72,9 +72,14 @@ fn local_files(entries: &[Entry], mounts: &[(PathBuf, bool)]) -> Vec<(PathBuf, b
                 .or_insert_with(|| files::on_slow_mount(mounts, folder)),
             _ => files::on_slow_mount(mounts, &entry.path),
         };
-        !slow
-            // Another program could wait forever for data from a pipe.
-            && std::fs::metadata(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir())
+        // Never follow a link that took the place of a file.
+        let look = if entry.link {
+            std::fs::metadata
+        } else {
+            std::fs::symlink_metadata
+        };
+        // Another program could wait forever for data from a pipe.
+        !slow && look(&entry.path).is_ok_and(|kind| kind.is_file() || kind.is_dir())
     });
     entries.into_iter().map(|e| (e.path, e.is_dir)).collect()
 }

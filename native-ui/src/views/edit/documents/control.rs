@@ -20,7 +20,7 @@ use crate::{
     },
 };
 use anyhow::{Result, ensure};
-use gladterm_control::commands::{Failure, editor::DocumentInfo};
+use gladterm_control::commands::{Code, Failure, editor::DocumentInfo};
 use gpui::{App, Context, Entity, FocusHandle, Window};
 use std::{
     ops::Range,
@@ -177,8 +177,7 @@ impl Views {
     /// Nothing is loading for this document. A tab behind loads when it is shown.
     pub(crate) fn document_ready(&self, focus: &FocusHandle) -> bool {
         !self.is_current(focus)
-            || !self.visible
-            || !matches!(self.page, None | Some(Load::Pending { .. }))
+            || (!self.visible || !matches!(self.page, None | Some(Load::Pending { .. })))
                 && self.current_edit().is_none_or(|edit| edit.paging.is_none())
     }
 
@@ -404,27 +403,30 @@ impl Views {
         Ok(())
     }
 
-    /// Correct a column that was counted in bytes while the file was loading.
-    pub(crate) fn refine_column(
-        &mut self,
-        focus: &FocusHandle,
-        line: usize,
-        column: usize,
-        w: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Ok(code) = self.code_of(focus, cx) else {
-            return;
-        };
-        let whole = self
-            .edit_of(focus)
-            .is_some_and(|e| e.whole_text().is_some());
-        // Somebody can have moved the cursor or typed in the meantime.
-        let at = code.read(cx).file_selection();
-        let untouched = whole && !self.document_protected(focus, cx) && at.is_empty();
-        if untouched && code.read(cx).line_column().0 == line {
-            let _ = self.go_to(focus, line, column, w, cx);
+    /// After waiting for a jump: why the cursor is not at its new place. A late
+    /// jump must not move the cursor below the next command.
+    pub(crate) fn finish_jump(&mut self, focus: &FocusHandle, ready: bool) -> Result<()> {
+        // A document in a tab behind moves its cursor when it is shown.
+        if !self.is_current(focus) {
+            return Ok(());
         }
+        let edit = match &mut self.page {
+            Some(Load::Ready(Page::Editor(edit))) => Some(edit),
+            _ => None,
+        };
+        if !ready {
+            self.documents.location = None;
+            if let Some(edit) = edit {
+                edit.paging = None;
+            }
+            let message = "The file takes long to load. The cursor did not move. Try again.";
+            return Err(Failure::new(Code::Timeout, message).into());
+        }
+        // Only a large file loads another part, which can fail.
+        let error = edit
+            .filter(|edit| edit.document.original.borrow().page.is_some())
+            .and_then(|edit| edit.error.clone());
+        error.map_or(Ok(()), |error| Err(failed(error)))
     }
 
     pub(crate) fn select_span(

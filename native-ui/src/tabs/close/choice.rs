@@ -531,17 +531,18 @@ impl Tabs {
                         .text_color(rgb(ui.warning))
                         .child(crate::speech::text(warning)),
                 )
-                .children(
-                    choice
-                        .risks
-                        .iter()
-                        .map(|label| div().child(crate::speech::text(label.clone()))),
-                )
-                .children(busy.iter().map(|(label, target)| {
+                .children(choice.risks.iter().enumerate().map(|(i, label)| {
+                    div()
+                        .id(("risk", i))
+                        .child(crate::speech::text(label.clone()))
+                }))
+                .children(busy.iter().enumerate().map(|(i, (label, target))| {
                     let program = target
                         .as_ref()
                         .map_or(tr("Status unknown"), |t| t.program.as_str());
-                    div().child(crate::speech::text(format!("{label} · {program}")))
+                    div()
+                        .id(("busy", i))
+                        .child(crate::speech::text(format!("{label} · {program}")))
                 }));
         }
         let control = |action, label| {

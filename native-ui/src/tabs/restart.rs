@@ -19,10 +19,12 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use futures_lite::future;
-use gladterm_control::{is_fixed_installation, program_name, spawn_service, without_console};
+use gladterm_control::{
+    commands::restart::seen, is_fixed_installation, program_name, spawn_service, without_console,
+};
 use gpui::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, FocusHandle, Global, Task, WeakEntity,
-    Window, WindowHandle,
+    Window, WindowHandle, WindowId,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -48,13 +50,6 @@ const HANDOVER: Duration = Duration::from_secs(10);
 struct Ending {
     instance: String,
     sessions: Vec<u64>,
-}
-
-impl Ending {
-    fn args(&self) -> Vec<String> {
-        let ids = self.sessions.iter().map(u64::to_string);
-        std::iter::once(self.instance.clone()).chain(ids).collect()
-    }
 }
 
 /// One restart at a time for all windows of this process.
@@ -128,9 +123,8 @@ async fn in_time<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 fn check_settings(cx: &App) -> Result<()> {
-    let settings = SettingsWindow::find(cx);
     ensure!(
-        !settings.is_some_and(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx))),
+        SettingsWindow::edited(cx).is_none(),
         tr("Save or discard your edits first.")
     );
     Ok(())
@@ -150,6 +144,15 @@ fn suspend(cx: &mut App) -> Vec<(WindowHandle<Tabs>, Option<FocusHandle>)> {
             });
             Some((window, focus.ok()?))
         })
+        .collect()
+}
+
+/// The panes in the tabs of all windows.
+fn open_panes(cx: &App) -> HashSet<(WindowId, u64)> {
+    let windows = cx.windows().into_iter();
+    windows
+        .filter_map(|w| Some((w.window_id(), w.downcast::<Tabs>()?.read(cx).ok()?.panes())))
+        .flat_map(|(id, panes)| panes.into_iter().map(move |pane| (id, pane)))
         .collect()
 }
 
@@ -219,9 +222,10 @@ impl Successor {
 
 impl Drop for Successor {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.0 {
+        if let Some(mut child) = self.0.take() {
             let _ = child.kill();
-            let _ = child.wait();
+            // It can need a moment to end, and a window must not wait for that.
+            thread::spawn(move || child.wait());
         }
     }
 }
@@ -490,9 +494,9 @@ impl Tabs {
                 command.arg("--files");
             }
             if no_plugins {
-                command.arg("--no-plugins");
+                command.env(gladterm_control::NO_PLUGINS, "1");
             }
-            for value in confirmed.iter().flat_map(|found| found.ending.args()) {
+            for value in confirmed.iter().flat_map(Found::args) {
                 command.arg("--end").arg(value);
             }
             let result = async {
@@ -517,6 +521,8 @@ impl Tabs {
                             eprintln!("Cannot save the window layout. {e}");
                         }
                     }
+                    let app: &mut AsyncApp = cx;
+                    let panes = app.update(|cx| open_panes(cx));
                     let layouts = tabs
                         .update_in(cx, |tabs, w, cx| tabs.describe_layouts(true, true, w, cx))??;
                     save(&file, layouts.await?.0).await?;
@@ -526,13 +532,20 @@ impl Tabs {
                             tr("Another program runs now. Check the list again.")
                         );
                     }
-                    Ok(())
+                    Ok(panes)
                 })
                 .await;
                 let app: &mut AsyncApp = cx;
                 app.update(|cx| {
                     let result = saved
-                        .and_then(|()| check_settings(cx))
+                        .and_then(|panes| {
+                            // A command can open one that the layouts lack.
+                            ensure!(
+                                open_panes(cx).is_subset(&panes),
+                                tr("Finish the current operation in the main window first.")
+                            );
+                            check_settings(cx)
+                        })
                         .and_then(|()| next.take_over());
                     match &result {
                         Ok(()) => leave(cx),
@@ -832,6 +845,16 @@ impl Found {
             .await
     }
 
+    /// The command that ends the service compares them once more.
+    fn args(&self) -> Vec<String> {
+        let program = |id| self.busy.get(id).map(Option::as_deref);
+        let sessions = self.ending.sessions.iter();
+        let sessions = sessions.map(|id| seen(*id, program(id)));
+        std::iter::once(self.ending.instance.clone())
+            .chain(sessions)
+            .collect()
+    }
+
     /// Whether the user saw everything that this would end.
     fn is_within(&self, seen: &Self) -> bool {
         self.ending.instance == seen.ending.instance
@@ -955,6 +978,7 @@ mod tests {
                 .collect(),
         };
         let seen = found("a", &[1, 2], &[(2, "sleep")]);
+        assert_eq!(seen.args(), ["a", "1-idle-shell", "2-sleep"]);
         assert!(found("a", &[1, 2], &[(2, "sleep")]).is_within(&seen));
         assert!(found("a", &[1], &[]).is_within(&seen));
         // A new session, another service, a program that started and one that

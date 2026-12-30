@@ -79,6 +79,49 @@ impl Alacritty {
         self.marked().zerowidth().map_or(0, <[char]>::len)
     }
 
+    /// Clear a wide character on both sides of a column before a change ends there.
+    /// The library would leave one half, and text over it erases the letter beside it.
+    fn cut(&mut self, line: i32, column: usize) {
+        let grid = self.vt.grid_mut();
+        let row = &mut grid[Line(line)];
+        if column < row.len() {
+            row[Column(column)].flags.remove(F::WIDE_CHAR_SPACER)
+        }
+        if (1..=row.len()).contains(&column) && row[Column(column - 1)].flags.contains(F::WIDE_CHAR)
+        {
+            row[Column(column - 1)].clear_wide()
+        }
+        // The row above skipped its last cell for a wide character that began here.
+        if column <= 1 && Line(line) > grid.topmost_line() {
+            let last = grid.last_column();
+            grid[Line(line - 1)][last]
+                .flags
+                .remove(F::LEADING_WIDE_CHAR_SPACER)
+        }
+    }
+
+    /// Erasing to the right also leaves halves, but text replaces those safely.
+    fn cut_for(&mut self, command: &[u8]) {
+        let [27, b'[', count @ .., end] = command else {
+            return;
+        };
+        if !count.iter().all(u8::is_ascii_digit) {
+            return;
+        }
+        let count = str::from_utf8(count).unwrap().parse().unwrap_or(1).max(1);
+        let point = self.vt.grid().cursor.point;
+        let (x, cols) = (point.column.0, self.vt.columns());
+        let ends = match end {
+            b'@' => [x, cols.saturating_sub(count).max(x)],
+            b'P' | b'X' => [x, x.saturating_add(count).min(cols)],
+            b'J' | b'K' if command[2] == b'1' => [0, x + 1],
+            _ => return,
+        };
+        for column in ends {
+            self.cut(point.line.0, column)
+        }
+    }
+
     /// The library never limits the marks of a cell. A program can go back to one
     /// again and again, so count those that are there.
     fn parse(&mut self, mut data: &[u8]) {
@@ -350,6 +393,7 @@ impl Vt for Alacritty {
     fn write(&mut self, data: &[u8], line: i32) -> (Self::Mark, Option<i32>) {
         let mark = self.mark(line);
         let (alt, offset) = (self.alternate(), self.offset());
+        self.cut_for(data);
         self.parse(data);
         // The code above holds updates itself. An unusual way to write the
         // command must not start one here, where nothing would end it.
@@ -379,6 +423,12 @@ impl Vt for Alacritty {
         if size.columns() != self.vt.grid().columns() {
             // Column reflow replaces the ring.
             self.history_reserve = 0;
+        }
+        if self.alternate() {
+            // This screen does not wrap again, so the new edge can cut.
+            for line in 0..self.vt.screen_lines() as i32 {
+                self.cut(line, size.0.into())
+            }
         }
         self.vt.resize(size);
         Ok(())
@@ -485,6 +535,8 @@ impl Vt for Alacritty {
     }
 
     fn draw(&mut self, strip: Strip) {
+        self.cut(strip.line, strip.x);
+        self.cut(strip.line, strip.x + strip.cols);
         let grid = self.vt.grid_mut();
         let mut cell = Glyph {
             fg: color(strip.id),
@@ -494,15 +546,6 @@ impl Vt for Alacritty {
         // All cells of a row share one allocation for the number of the row.
         cell.set_underline_color(Some(color(strip.row)));
         let line = &mut grid[Line(strip.line)];
-        // Release the other halves of wide characters at both ends. The library
-        // would erase a neighbor when text replaces a half that stayed.
-        let end = Column(strip.x + strip.cols);
-        if end < line.len() {
-            line[end].flags.remove(F::WIDE_CHAR_SPACER)
-        }
-        if strip.x > 0 && line[Column(strip.x)].flags.contains(F::WIDE_CHAR_SPACER) {
-            line[Column(strip.x - 1)].clear_wide()
-        }
         for col in 0..strip.cols {
             let place = &mut line[Column(strip.x + col)];
             let mut cell = cell.clone();

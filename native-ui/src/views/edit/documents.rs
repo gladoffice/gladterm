@@ -31,7 +31,7 @@ pub(in crate::views) struct Documents {
     active: usize,
     preview: Option<PathBuf>,
     scroll: ScrollHandle,
-    location: Option<(usize, usize)>,
+    location: Option<(usize, data::Column)>,
     pub(super) check: Option<gpui::Task<()>>,
     // The file changed again while `check` was running.
     recheck: bool,
@@ -47,7 +47,7 @@ struct Parked {
     viewport: image::Viewport,
     show_preview: bool,
     /// Where the cursor goes when this document loads.
-    location: Option<(usize, usize)>,
+    location: Option<(usize, data::Column)>,
 }
 
 impl Parked {
@@ -181,7 +181,12 @@ impl Views {
         column: usize,
         cx: &mut Context<Self>,
     ) {
-        self.preview_document(root, path, line.map(|n| (n, column)), cx);
+        self.preview_document(
+            root,
+            path,
+            line.map(|n| (n, data::Column::Bytes(column))),
+            cx,
+        );
         cx.emit(Kind::Editor);
     }
 
@@ -201,10 +206,7 @@ impl Views {
             }) = self.editor_mut()
         {
             if document.original.borrow().page.is_some() {
-                self.request_segment(
-                    super::segment::Target::Location(line, data::Column::Bytes(col)),
-                    cx,
-                );
+                self.request_segment(super::segment::Target::Location(line, col), cx);
                 return;
             }
             code.update(cx, |draft, cx| draft.jump_to_location(line, col, cx));
@@ -475,7 +477,7 @@ impl Views {
         &mut self,
         root: PathBuf,
         path: PathBuf,
-        location: Option<(usize, usize)>,
+        location: Option<(usize, data::Column)>,
         cx: &mut Context<Self>,
     ) {
         self.cancel_navigation();
@@ -790,7 +792,7 @@ impl Views {
     }
 
     /// Look for the video of a Live Photo, unless that was done.
-    fn follow_live(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn follow_live(&mut self, cx: &mut Context<Self>) {
         if self.viewport.search.is_none() {
             self.find_live_video(cx);
         }

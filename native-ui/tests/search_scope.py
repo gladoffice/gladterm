@@ -28,6 +28,11 @@ from tests.test_daemon import visible
 GRID = (20, 58, 920, 110)
 
 
+def all_button():
+    """The All button is filled only while every session is checked."""
+    return count(classic.ACCENT, (46, 270, 480, 330)) > 6000
+
+
 def exercise(api):
     def frame(sid):
         return api.call("poll", id=sid, after=0, wait=0)
@@ -35,13 +40,12 @@ def exercise(api):
     def showing(sid):
         return x("getwindowname", wid) == f"GladTerm · Session {sid}"
 
-    def all_button():
-        """The All button is filled only while every session is checked."""
-        return count(classic.ACCENT, (46, 270, 480, 330)) > 6000
-
     def search(query):
         x("key", "ctrl+shift+f")
         title(wid, "Find")
+        # The window opens with the last search. Its results are not the new ones.
+        x("key", "ctrl+a", "BackSpace")
+        wait("no results of the last search", lambda: matches() == 0)
         paste(query)
 
     shell(api)
@@ -198,6 +202,7 @@ def exercise(api):
 
         # Changing tabs keeps the checks. Ctrl+Shift+F there searches that tab.
         search("buildscope")
+        wait("the current session again", highlighted)
         copied("buildscope 2")
         x("windowfocus", "--sync", wid, "key", "ctrl+Page_Up")
         wait("first tab", lambda: showing(1))
@@ -205,8 +210,8 @@ def exercise(api):
         copied("buildscope 2")
         x("windowfocus", "--sync", wid, "key", "ctrl+shift+f")
         title(wid, "Find")
-        copied("buildscope 1")
         wait("session 2 stays checked", lambda: matches() > 1.5 * single)
+        copied("buildscope 1")
         # Ctrl+C takes selected text, until the user moves to a result.
         x("key", "ctrl+a", "ctrl+c")
         wait("copied query", lambda: clipboard() == "buildscope")
@@ -250,6 +255,55 @@ def exercise(api):
         assert visible(frame(busy)).startswith("tick 37.")
 
 
+def later_sessions(api):
+    """Ctrl+Shift+F in the last session that is not checked checks All."""
+
+    def output(sid):
+        title(wid, f"Session {sid}")
+        send(f'echo build"scope" {sid}')
+        wait(
+            "output",
+            lambda: (
+                f"\nbuildscope {sid}\n"
+                in visible(api.call("poll", id=sid, after=0, wait=0))
+            ),
+        )
+
+    shell(api)
+    with window(1) as wid:
+        output(1)
+        x("key", "ctrl+shift+t")
+        output(2)
+        x("key", "ctrl+shift+f")
+        title(wid, "Find")
+        paste("buildscope")
+        wait("the current session", highlighted)
+        single = matches()
+        x("windowfocus", "--sync", wid, "key", "ctrl+Page_Up")
+        wait("first tab", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
+        x("windowfocus", "--sync", wid, "key", "ctrl+shift+f")
+        title(wid, "Find")
+        wait("both sessions", lambda: matches() > 1.5 * single)
+        x("windowfocus", "--sync", wid, "key", "ctrl+shift+t")
+        wait("third tab", lambda: x("getwindowname", wid) == "GladTerm · Session 3")
+        send('echo build"scope" 3')
+        title(wid, "Find")
+        x("sleep", 0.5, "key", 71)  # Physical F5 on Xvfb.
+        wait("the new session too", lambda: matches() > 2.5 * single)
+
+        # The second tab moves to the end during a click on it. The third session
+        # takes its place in the list and stays checked.
+        x("windowfocus", "--sync", wid, "key", "ctrl+Page_Up")
+        title(wid, "Find")
+        x("key", "alt+Down")
+        wait("all three", all_button)
+        x("mousemove", 200, 355, "sleep", 0.2, "mousedown", 1)
+        x("windowfocus", "--sync", wid, "key", "ctrl+shift+Page_Down")
+        x("sleep", 1, "mouseup", 1, "sleep", 1)
+        screen().save("native-ui/target/search-moved.png")
+        assert all_button()
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh on a private display")
@@ -259,3 +313,5 @@ if __name__ == "__main__":
         except Exception:
             screen().save("native-ui/target/failed-search-scope.png")
             raise
+    with serve() as (_, api):
+        later_sessions(api)

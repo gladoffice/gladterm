@@ -271,6 +271,10 @@ static GhosttyResult read_marks(Vt *vt, Cell *cell) {
     return GHOSTTY_SUCCESS;
 }
 
+GhosttyResult gladtermvt_skip_row(Vt *vt) {
+    return ghostty_render_state_row_iterator_next(vt->rows) ? GHOSTTY_SUCCESS : GHOSTTY_NO_VALUE;
+}
+
 // Read the next row. A link only says that there is one.
 GhosttyResult gladtermvt_row(Vt *vt, Cell *out, uint16_t cols, bool *wrap, const uint32_t **marks, size_t *len) {
     if (!ghostty_render_state_row_iterator_next(vt->rows)) return GHOSTTY_NO_VALUE;

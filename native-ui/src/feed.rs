@@ -19,6 +19,14 @@ pub(super) enum Review {
     Log(Revision),
     Transcript(Arc<Session>),
     Viewport(u64),
+    /// Of a plain Codex. Its screen names no conversation, but its files do.
+    Thread(SessionKey),
+}
+
+/// The conversation of a plain Codex, if its files tell it. It has none before
+/// the first message. This reads files.
+pub(super) fn codex_key(group: u32) -> Option<SessionKey> {
+    crate::platform::conversation::codex_thread(group).map(|id| SessionKey::new(&id))
 }
 
 #[derive(Clone)]
@@ -137,6 +145,8 @@ impl Review {
                 Session::Agy(agy) => agy.shown_by(group, crate::chat::agy_phase(frame)),
                 Session::Claude(claude) => claude.shown_by(group),
             },
+            // One that cannot be known must not block Chat.
+            Self::Thread(key) => codex_key(group).is_none_or(|now| now == *key),
             Self::Log(_) | Self::Viewport(_) => true,
         }
     }
@@ -315,7 +325,7 @@ impl Client {
                                     crate::chat::viewport(&page.frame, harness)
                                 })?)
                             }
-                            Review::Log(_) => unreachable!(),
+                            Review::Log(_) | Review::Thread(_) => unreachable!(),
                         };
                         retry = None;
                         reading = None;
@@ -501,6 +511,7 @@ impl Client {
             .as_ref()
             .is_some_and(|chat| chat.harness.is_acp() || Harness::lookup(&source.plugin).is_some());
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
+        let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
         let direct = matches!(source.location, Location::Direct(_));
         let group = target.as_ref().map(|t| t.group);
@@ -589,7 +600,7 @@ impl Client {
                             revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
                         };
                         let open = conversation.map_or(!doc.readonly, |state| {
-                            state.reviewable(doc.readonly, local_claude)
+                            state.reviewable(doc.readonly, logged_claude)
                         });
                         *review = revision.filter(|_| open);
                         // Another conversation has a worker of its own.
@@ -729,6 +740,11 @@ impl Pages {
 }
 
 impl Source {
+    /// Claude tells of an answered request late in its log, here and over SSH.
+    pub fn logged_claude(&self) -> bool {
+        self.plugin == "claude" && !matches!(self.location, Location::Direct(_))
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
@@ -984,6 +1000,8 @@ pub(crate) struct Log {
     pub revision: Option<Review>,
     pub channel: Option<crate::worker::ChatChannel>,
     pub profile: Option<crate::chat::Profile>,
+    pages: usize,
+    wants: async_channel::Sender<usize>,
     _task: gpui::Task<()>,
 }
 
@@ -995,6 +1013,7 @@ impl Log {
         executor: &gpui::BackgroundExecutor,
     ) -> Result<Self> {
         let (sender, documents) = async_channel::bounded(1);
+        let (wants, wanted) = async_channel::bounded(1);
         let managed = Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
         let source = Source {
             location: Location::Local(path),
@@ -1004,7 +1023,7 @@ impl Log {
         let task = executor.spawn(async move {
             let pages = Pages {
                 count: 1,
-                wants: async_channel::bounded(1).1,
+                wants: wanted,
             };
             if let Err(e) = source.follow(None, managed, None, pages, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
@@ -1017,6 +1036,8 @@ impl Log {
             revision: None,
             channel: None,
             profile: None,
+            pages: 1,
+            wants,
             _task: task,
         };
         log.next().await?;
@@ -1027,6 +1048,15 @@ impl Log {
     pub async fn next(&mut self) -> Result<()> {
         let document = self.documents.recv().await?;
         self.take(document)
+    }
+
+    /// Read what the file has now. A watcher can tell it later or, once the
+    /// writer ended, never.
+    pub async fn read_again(&mut self) -> Result<()> {
+        // Another number of pages always brings a document.
+        self.pages += 1;
+        self.wants.send(self.pages).await?;
+        self.next().await
     }
 
     /// Take the changes that are already here.
@@ -1091,6 +1121,61 @@ mod tests {
     use crate::wire::Run;
     use std::{fs, io::Write};
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_message_for_codex_stays_in_the_thread_that_the_user_saw() {
+        use super::{Review, SessionKey, codex_key};
+        struct Codex(std::process::Child);
+        impl Drop for Codex {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        // A program that has the file of this thread open.
+        let start = |id: Option<&str>| {
+            let mut command = std::process::Command::new("sleep");
+            command.arg("60").stdin(std::process::Stdio::null());
+            if let Some(id) = id {
+                let name = format!("rollout-2026-12-23T10-00-00-{id}.jsonl");
+                let path = folder.path().join(name);
+                fs::write(&path, "{\"type\":\"session_meta\",\"payload\":{}}\n").unwrap();
+                command.stdin(fs::File::open(path).unwrap());
+            }
+            Codex(command.spawn().unwrap())
+        };
+        let id = |n| format!("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}");
+        let (a, b, new) = (start(Some(&id(1))), start(Some(&id(2))), start(None));
+        let key = SessionKey::new(&id(1));
+        assert_eq!(codex_key(a.0.id()), Some(key));
+        let frame = crate::grid::tests::frame();
+        let holds = |codex: &Codex| Review::Thread(key).holds(codex.0.id(), &frame);
+        assert!(holds(&a) && !holds(&b));
+        // Codex can hide its files. That is no reason to refuse.
+        assert!(holds(&new));
+    }
+
+    #[test]
+    fn an_answered_claude_takes_messages_here_and_over_ssh() {
+        use super::{Location, Source};
+        let source = |plugin: &str, location| Source {
+            plugin: plugin.into(),
+            location,
+            draft: false,
+        };
+        let remote = || Location::Remote {
+            socket: "s".into(),
+            instance: "i".into(),
+            id: 1,
+        };
+        assert!(source("claude", remote()).logged_claude());
+        assert!(source("claude", Location::Local("log".into())).logged_claude());
+        // Its log shows an answer at once.
+        assert!(!source("claude", Location::Direct(1)).logged_claude());
+        assert!(!source("codex", remote()).logged_claude());
+    }
+
     #[test]
     fn managed_commands_only_come_from_the_session_socket() {
         use std::io::{BufRead, BufReader};
@@ -1116,6 +1201,37 @@ mod tests {
         server.join().unwrap();
         assert_eq!(items, vec![("/remote".into(), "Remote task".into())]);
         assert!(async_io::block_on(source.load("claude")).is_empty());
+    }
+
+    /// `Log::read_again` relies on it for a program that ended.
+    #[test]
+    fn another_number_of_pages_reads_a_file_that_nobody_touched() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(file, r#"{{"event":"ready","session_id":"a"}}"#).unwrap();
+        let (sender, documents) = async_channel::bounded::<Result<super::Document, String>>(1);
+        let (wants, wanted) = async_channel::bounded(1);
+        let source = super::Source {
+            location: super::Location::Local(file.path().into()),
+            plugin: "claude".into(),
+            draft: false,
+        };
+        let pages = super::Pages {
+            count: 1,
+            wants: wanted,
+        };
+        let read = async {
+            documents.recv().await.unwrap().unwrap();
+            wants.send(2).await.unwrap();
+            let late = async {
+                async_io::Timer::after(super::Duration::from_secs(20)).await;
+                panic!("the file was not read again");
+            };
+            let next = futures_lite::future::or(documents.recv(), late);
+            next.await.unwrap().unwrap();
+            Ok(())
+        };
+        let follow = source.follow(None, true, None, pages, &sender);
+        async_io::block_on(futures_lite::future::or(read, follow)).unwrap();
     }
 
     #[test]

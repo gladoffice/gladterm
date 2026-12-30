@@ -28,12 +28,12 @@ use crate::{
     },
 };
 pub(crate) use editor::{
-    Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit, near_column,
+    Column, Draft, Folding, Found, PictureRefused, Snapshot, Stage, TextEdit, near_column,
 };
 use gpui::{
     App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle, ListAlignment,
     ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    SharedString, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
+    SharedString, StyledText, TextLayout, Window, div, list, point, prelude::*, px, rgb,
 };
 use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc, time::Instant};
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -748,7 +748,8 @@ impl ChatView {
             return;
         }
         let pages = if self.at_end() {
-            if self.selection_above() {
+            // Earlier rows can hold a selection, or a click that Shift extends.
+            if self.selection.is_some() {
                 return;
             }
             1
@@ -778,13 +779,6 @@ impl ChatView {
         self.rows.max_offset_for_scrollbar().y > px(0.)
     }
 
-    /// Whether earlier rows hold a selection, or a click that Shift extends.
-    fn selection_above(&self) -> bool {
-        self.selection.as_ref().is_some_and(|s| {
-            s.anchor != s.head || !self.layout.on_last_page(&self.blocks, s.anchor.0)
-        })
-    }
-
     pub(crate) fn arrivals(
         &mut self,
         old: &Conversation,
@@ -801,6 +795,15 @@ impl ChatView {
         };
         if new.left(old.session) {
             self.previous_from = None;
+            // Another conversation can use the same numbers.
+            self.selection = None;
+            self.cursor = None;
+            if let Some(kept) = &mut self.kept {
+                kept.views.clear();
+            }
+            if Rc::make_mut(&mut self.layout).forget_views(self.blocks.len()) {
+                self.reflow(self.layout.len(self.blocks.len()));
+            }
         }
         self.unread.update(old, new, away, sections);
     }
@@ -1151,6 +1154,9 @@ impl ChatView {
                 let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
                 (dy, dx)
             })?;
+            // Above or below its text a layout ignores the column.
+            let b = layout.bounds();
+            let p = point(p.x, p.y.min(b.bottom() - px(1.)).max(b.top()));
             let index = layout.index_for_position(p).unwrap_or_else(|i| i);
             Some(match source {
                 Source::Message(row, _) => (*row, start + index),

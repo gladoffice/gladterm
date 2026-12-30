@@ -38,8 +38,10 @@ use std::{
 };
 
 const MOST: usize = 10_000;
-/// The matches of one reply stay below this as JSON, even with much context.
+/// One reply stays below this as JSON, even with much context.
 const MOST_BYTES: usize = 8 * 1024 * 1024;
+/// Room for everything in a reply but its matches, such as a long path.
+const REST_BYTES: usize = 64 * 1024;
 /// A minified file or a wrapped line can be as long as it wants.
 const LINE_BYTES: usize = 2000;
 const CONTEXT: usize = 20;
@@ -122,7 +124,7 @@ impl Budget {
     fn new(limit: usize) -> Self {
         Self {
             left: limit,
-            bytes: MOST_BYTES,
+            bytes: MOST_BYTES - REST_BYTES,
             truncated: false,
         }
     }
@@ -215,9 +217,11 @@ async fn read_terminals(places: Vec<Place>, ask: Terminals) -> Result<TerminalHi
                     break;
                 }
             }
-            Err(e) => found
-                .unavailable
-                .push(format!("Session {}: {e}", place.id.1)),
+            Err(e) => {
+                let reason = format!("Session {}: {e}", place.id.1);
+                budget.bytes = budget.bytes.saturating_sub(size(&reason));
+                found.unavailable.push(reason);
+            }
         }
     }
     found.truncated = budget.truncated;
@@ -347,16 +351,15 @@ fn search_files(
     .map_err(Failure::usage)?;
     let mut lines = Lines::default();
     let mut matches = Vec::with_capacity(hits.len());
+    // The first ones with their context matter more than the last ones.
+    let mut full = Budget::new(limit);
     for (path, mut hit) in hits {
         if context > 0 && hit.line.is_some() {
             lines.load(&path, &open);
             [hit.before, hit.after] = lines.around(&hit, context);
-            let bytes = size(&hit.before) + size(&hit.after);
-            if bytes > budget.bytes {
-                budget.truncated = true;
-                break;
-            }
-            budget.bytes -= bytes;
+        }
+        if !full.take(size(&hit)) {
+            break;
         }
         matches.push(hit);
     }
@@ -365,7 +368,7 @@ fn search_files(
         matches,
         skipped: summary.skipped,
         indexed: summary.indexed,
-        truncated: budget.truncated,
+        truncated: budget.truncated || full.truncated,
     })
 }
 
@@ -1183,5 +1186,29 @@ mod tests {
             (MOST_BYTES * 9 / 10..=MOST_BYTES).contains(&bytes),
             "{bytes}"
         );
+    }
+
+    #[test]
+    fn a_full_file_answer_keeps_matches_with_their_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = format!("needle{}\n", "\"".repeat(378));
+        std::fs::write(dir.path().join("a"), line.repeat(MOST)).unwrap();
+        for context in [0, 2] {
+            let options = project_search::Options {
+                root: dir.path().into(),
+                query: "needle".into(),
+                contents: true,
+                ..Default::default()
+            };
+            let running = AtomicBool::new(false);
+            let found = search_files(options, HashMap::new(), MOST, context, &running).unwrap();
+            assert!(found.truncated);
+            assert_eq!(found.matches[1].before.len(), context.min(1));
+            let bytes = serde_json::to_vec(&found).unwrap().len();
+            assert!(
+                (MOST_BYTES * 9 / 10..=MOST_BYTES).contains(&bytes),
+                "{bytes}"
+            );
+        }
     }
 }

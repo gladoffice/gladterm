@@ -77,6 +77,8 @@ def cli(*arguments, folder=APP, env=None):
 
 
 def in_use(path):
+    if not path.stat().st_mode & stat.S_IWRITE:
+        return False
     try:
         path.open("r+b").close()
     except PermissionError:
@@ -290,6 +292,8 @@ def test_update(package):
         "gladterm-custom.exe.old-1",
         "gladterm.exe.old-7",
         "gladterm.exe.old-backup",
+        # Setup recorded a file of its own with this name.
+        "gladtermd.exe.old-1",
         "gladtermd.exe.old-backup",
         "mine.old-1",
     )
@@ -371,6 +375,11 @@ def test_previous(package, previous):
         first = f"{previous.name}/ffmpeg.exe" in archive.namelist()
     ffmpeg = APP / "ffmpeg.exe"
     mine = [ffmpeg, APP / "gladterm.exe.old-7", APP / "gladtermd.exe.old-backup"]
+    left = []
+    if first:
+        # The new name of our FFmpeg can be taken.
+        mine.append(APP / "gladterm-ffmpeg.exe")
+        left.append(APP / "gladtermd.exe.old-1")
 
     def running():
         # The rest of a line tells whether a window shows the session.
@@ -389,8 +398,12 @@ def test_previous(package, previous):
         listed = running()
         if sessions == "end":
             close_desktop()
+            previous.install()
+            assert services() == [APP / "gladtermd.exe.old-1"], services()
             for file in mine:
                 file.write_text("mine")
+            package.install("/SESSIONS=cancel", codes=(7,))
+            assert not is_new()
         package.install(f"/SESSIONS={sessions}")
         assert is_new()
         # Its earlier name could hide the FFmpeg of the user on PATH.
@@ -414,9 +427,12 @@ def test_previous(package, previous):
     assert package.uninstall("/DELETEDATA") == 0
     wait("the uninstaller", lambda: not settings.exists())
     wait("the programs to go", lambda: not (APP / "unins000.exe").exists())
-    assert sorted(APP.iterdir()) == mine, sorted(APP.iterdir())
+    # 1.0.0-alpha.1 did not record what it moved aside.
+    assert sorted(APP.iterdir()) == sorted(mine + left), sorted(APP.iterdir())
     for file in mine:
         assert file.read_text() == "mine"
+        file.unlink()
+    for file in left:
         file.unlink()
     APP.rmdir()
     # Nobody knows whether the entry was there before 1.0.0-alpha.1.
@@ -441,9 +457,13 @@ def test_uninstall(package):
     for file in settings:
         file.parent.mkdir(exist_ok=True)
         file.write_text("mine")
-    mine = [APP / "gladterm.exe.old-backup", APP / "mine.old-1", APP / "mine.txt"]
+    names = ("gladterm-ffmpeg.exe", "gladterm.exe.old-backup", "mine.old-1", "mine.txt")
+    mine = [APP / name for name in names]
     for file in mine:
         file.write_text("mine")
+        # The uninstaller must not take it for a program that runs.
+        file.chmod(stat.S_IREAD)
+    package.install()
     start()
     assert package.uninstall() != 0
     assert services() and entry() and SHORTCUT.exists()
@@ -451,11 +471,13 @@ def test_uninstall(package):
     wait("the uninstaller", lambda: not (APP / "unins000.exe").exists())
     assert not services()
     assert sorted(APP.iterdir()) == mine
+    assert all(file.read_text() == "mine" for file in mine)
     assert entry() is None and not SHORTCUT.exists()
     assert value(rf"{OPEN_WITH}\shell\open\command") is None
     assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
     assert all(file.read_text() == "mine" for file in settings)
     for file in mine:
+        file.chmod(stat.S_IWRITE)
         file.unlink()
 
     package.install()

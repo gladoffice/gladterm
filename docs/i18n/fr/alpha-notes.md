@@ -55,7 +55,7 @@ Tant que vous n’avez pas effectué l’étape 4, les fonctions suivantes ne m
 **dev.8 n’ouvre pas de fenêtre si alpha.1 a enregistré un paramètre.** Il suffit de modifier un réglage dans Paramètres, de changer de vue dans Fichiers ou de choisir **Mémoriser mon choix**. Arrêtez le service et [installez l’ancienne version](linux-release.md#remove-or-roll-back). Restaurez ensuite votre copie de `~/.config/gladterm`. Si vous n’avez pas de copie, déplacez le fichier : dev.8 démarrera avec ses paramètres par défaut.
 
 ```sh
-mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-alpha.json
+mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
 ```
 
 dev.8 ignore aussi les raccourcis à plusieurs combinaisons de touches. Les conversations que Claude Code et Codex enregistrent eux-mêmes ne sont pas concernées.

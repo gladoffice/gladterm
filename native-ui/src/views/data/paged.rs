@@ -2,7 +2,7 @@
 //! nearby line break from either direction. A single line can span many pages.
 use super::{Encoding, Source, files, msg, relative_file, tr};
 use crate::{
-    chat_view::near_column,
+    chat_view::{Column, near_column},
     platform::{
         files::{Inspect, Metadata, MetadataExt},
         process::load_canceled,
@@ -183,13 +183,6 @@ pub fn load_segment(
     .map_err(|e| msg("Cannot preview {}. {}", &[&relative.display(), &e]))
 }
 
-/// Counted from 0. Project search reports bytes, a command counts characters.
-#[derive(Clone, Copy)]
-pub enum Column {
-    Bytes(usize),
-    Characters(usize),
-}
-
 /// Find a column as `offset_of` does in a small file.
 fn character_offset(file: &File, start: u64, total: u64, column: usize) -> io::Result<u64> {
     let mut bytes = vec![0; 128 * 1024];
@@ -249,6 +242,10 @@ fn offset(mut file: File, original: &Source, line: usize, column: Column) -> io:
             }
         }
         position += size as u64;
+    }
+    if rows > 0 && matches!(column, Column::Characters(_)) {
+        let last = line - rows;
+        return Err(io::Error::other(msg("Use a line from 1 to {}.", &[&last])));
     }
     match column {
         Column::Bytes(bytes) => Ok(position.saturating_add(bytes as u64)),
@@ -436,6 +433,11 @@ mod tests {
         };
         assert_eq!(go(1, 1), (1, "中".len()));
         assert_eq!(go(1, usize::MAX), (1, "中A".len()));
+        assert_eq!(go(1, 3), (1, "中A".len()));
+        for line in [5, usize::MAX] {
+            let missing = segment_location(root, &path, &first, line, Column::Characters(0));
+            assert!(missing.unwrap_err().ends_with("Use a line from 1 to 4."));
+        }
         assert_eq!(
             // So far into a line, the accent and the emoji count as in the status bar.
             go(2, prefix.len() + 4),

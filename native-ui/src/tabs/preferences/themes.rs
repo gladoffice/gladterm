@@ -473,16 +473,33 @@ impl SettingsWindow {
             return;
         }
         self.theme_action(Some(Layer::Ui), Action::Import, w, cx);
-        let dialog = self.editor.dialog.as_mut().unwrap();
-        match crate::packages::theme(folder, name) {
-            Ok(themes) => {
-                dialog.themes = themes;
-                if dialog.themes.len() == 1 {
-                    self.confirm_theme(w, cx);
+        let input = self.editor.dialog.as_ref().unwrap().input.downgrade();
+        let (folder, name) = (folder.to_owned(), name.to_owned());
+        let read = cx.background_spawn(async move { crate::packages::theme(&folder, &name) });
+        cx.spawn_in(w, async move |settings, cx| {
+            let result = read.await;
+            let _ = settings.update_in(cx, |settings, w, cx| {
+                // The user can have closed this dialog, also for another one, or
+                // typed a path.
+                let dialog = settings.editor.dialog.as_mut();
+                let Some(dialog) = dialog.filter(|dialog| {
+                    dialog.input.downgrade() == input && dialog.input.read(cx).text().is_empty()
+                }) else {
+                    return;
+                };
+                match result {
+                    Ok(themes) => {
+                        dialog.themes = themes;
+                        if dialog.themes.len() == 1 {
+                            settings.confirm_theme(w, cx);
+                        }
+                    }
+                    Err(e) => dialog.error = Some(format!("{e:#}")),
                 }
-            }
-            Err(e) => dialog.error = Some(format!("{e:#}")),
-        }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn theme_action(
@@ -919,7 +936,13 @@ impl SettingsWindow {
                         .role(Role::CheckBox)
                         .aria_label(name)
                         .aria_toggled(d.included[l as usize].into())
-                        .said_when(i == d.index, name)
+                        .said_when(
+                            i == d.index,
+                            format!(
+                                "{name}: {}",
+                                tr(if d.included[l as usize] { "On" } else { "Off" })
+                            ),
+                        )
                         .when(i == d.index, |s| crate::button::ring(s, cx))
                         .px_2()
                         .rounded_md()
@@ -940,8 +963,10 @@ impl SettingsWindow {
                         }
                     }
                     card = card.child(line.on_click(cx.listener(move |s, _, _, cx| {
-                        let v = &mut s.editor.dialog.as_mut().unwrap().included[l as usize];
-                        *v = !*v;
+                        let d = s.editor.dialog.as_mut().unwrap();
+                        d.included[l as usize] ^= true;
+                        // Space changes the same layer again.
+                        d.index = i;
                         cx.notify();
                     })));
                 }

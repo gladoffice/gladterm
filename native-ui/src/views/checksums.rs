@@ -1,6 +1,6 @@
 //! The window for checksums: of one file, of many files as a list, and a list
 //! compared with the files on disk.
-use super::{Entry as File, Views, button, display_path, filename, tr};
+use super::{Entry as File, Views, button, data::same_version, display_path, filename, tr};
 use crate::{
     chat_view::Draft,
     checksums::{
@@ -10,7 +10,7 @@ use crate::{
     fonts::Face,
     i18n::msg,
     platform::{
-        files,
+        files::{self, Metadata},
         process::{self, CancelOnDrop},
     },
     tabs::{
@@ -106,6 +106,7 @@ impl Memory {
 enum Update {
     Files(Vec<Item>),
     Values(usize, Result<Vec<String>, String>),
+    One(Known),
     /// The files in the list, and the lines that nobody can read.
     List(usize, usize),
     Checked(Checked),
@@ -143,7 +144,12 @@ struct Tool {
 
     field: Entity<Draft>,
     _typing: Subscription,
+    /// What the field says about the file. A long list is read only once.
+    pasted: Option<(Vec<Algorithm>, String)>,
+    /// What the window shows for one file.
     known: BTreeMap<Algorithm, String>,
+    /// The last values, which count again if the file is still the same.
+    cache: Option<Known>,
 
     /// What is being calculated, or was.
     algorithms: Vec<Algorithm>,
@@ -166,22 +172,35 @@ struct Tool {
     rows: UniformListScrollHandle,
 }
 
-/// A new read replaces every displayed value, even if the file changed between pastes.
-fn comparison_pass(
-    known: &mut BTreeMap<Algorithm, String>,
-    previous: &[Algorithm],
-    busy: bool,
-    mut wanted: Vec<Algorithm>,
-) -> Option<Vec<Algorithm>> {
-    if wanted
-        .iter()
-        .all(|one| known.contains_key(one) || busy && previous.contains(one))
-    {
-        return None;
+/// The checksums of one file and the version of the file that has them.
+#[derive(Clone)]
+struct Known {
+    version: Metadata,
+    values: BTreeMap<Algorithm, String>,
+}
+
+impl Known {
+    /// Values of another version never stay beside new ones.
+    fn read(
+        path: &Path,
+        wanted: &[Algorithm],
+        old: Option<Self>,
+        read: &AtomicU64,
+    ) -> io::Result<Self> {
+        let version = files::link_info(path)?;
+        if let Some(old) = old
+            && same_version(&old.version, &version)
+            && wanted.iter().all(|one| old.values.contains_key(one))
+        {
+            return Ok(old);
+        }
+        // This refuses a folder or a link that took the place of the file.
+        let values = of_file(path, wanted, read)?;
+        Ok(Self {
+            version,
+            values: wanted.iter().copied().zip(values).collect(),
+        })
     }
-    wanted.extend(previous);
-    known.clear();
-    Some(wanted)
 }
 
 impl Tool {
@@ -198,6 +217,7 @@ impl Tool {
             let text = field.read(cx).text();
             if text != last {
                 text.clone_into(&mut last);
+                tool.pasted = tool.pasted(cx);
                 tool.compare(cx);
             }
         });
@@ -217,7 +237,9 @@ impl Tool {
             copied: None,
             field,
             _typing: typing,
+            pasted: None,
             known: BTreeMap::new(),
+            cache: None,
             algorithms: Vec::new(),
             files: Vec::new(),
             size: 0,
@@ -246,9 +268,9 @@ impl Tool {
     fn start(&mut self, cx: &mut Context<Self>) {
         match self.mode {
             Mode::One => {
-                self.known.clear();
+                self.cache = None;
                 let mut wanted = self.chosen.clone();
-                wanted.extend(self.candidates(cx));
+                wanted.extend(self.candidates());
                 self.calculate(wanted, cx);
             }
             Mode::Many => self.calculate(self.chosen.clone(), cx),
@@ -256,7 +278,7 @@ impl Tool {
         }
     }
 
-    fn remember(&mut self, cx: &mut Context<Self>) {
+    fn remember(&mut self) {
         let names: Vec<_> = self
             .chosen
             .iter()
@@ -268,18 +290,17 @@ impl Tool {
         }
         list.clone_from(&names);
         let mode = self.mode;
-        cx.background_spawn(async move {
-            let saved = Memory::path().and_then(|path| Memory::write(&path, mode, names));
-            if let Err(e) = saved {
-                eprintln!("Cannot save the chosen checksums. {e}");
-            }
-        })
-        .detach();
+        // Only the window thread writes this small file, so two dialogs cannot
+        // overwrite the choice of each other.
+        let saved = Memory::path().and_then(|path| Memory::write(&path, mode, names));
+        if let Err(e) = saved {
+            eprintln!("Cannot save the chosen checksums. {e}");
+        }
     }
 
-    fn candidates(&self, cx: &App) -> Vec<Algorithm> {
-        self.pasted(cx)
-            .map_or_else(Vec::new, |(algorithms, _)| algorithms)
+    fn candidates(&self) -> Vec<Algorithm> {
+        let pasted = self.pasted.as_ref();
+        pasted.map_or_else(Vec::new, |(algorithms, _)| algorithms.clone())
     }
 
     fn pasted(&self, cx: &App) -> Option<(Vec<Algorithm>, String)> {
@@ -294,14 +315,12 @@ impl Tool {
 
     /// The pasted text can need values that were not chosen.
     fn compare(&mut self, cx: &mut Context<Self>) {
-        let wanted = self.candidates(cx);
-        if let Some(pass) = comparison_pass(
-            &mut self.known,
-            &self.algorithms,
-            self.work.is_some(),
-            wanted,
-        ) {
-            self.calculate(pass, cx);
+        let mut wanted = self.candidates();
+        let waits = |one| self.work.is_some() && self.algorithms.contains(one);
+        if !wanted.iter().all(waits) {
+            // The file can be another one since the last comparison.
+            wanted.extend(&self.algorithms);
+            self.calculate(wanted, cx);
         }
         cx.notify();
     }
@@ -311,12 +330,12 @@ impl Tool {
         if text.trim().is_empty() {
             return None;
         }
-        let Some((algorithms, value)) = self.pasted(cx) else {
+        let Some((algorithms, value)) = &self.pasted else {
             return Some(Match::Unknown);
         };
         let same = algorithms.iter().find(|one| {
             let known = self.known.get(one);
-            known.is_some_and(|known| known.eq_ignore_ascii_case(&value))
+            known.is_some_and(|known| known.eq_ignore_ascii_case(value))
         });
         Some(match same {
             Some(one) => Match::Same(*one),
@@ -337,6 +356,22 @@ impl Tool {
             return;
         }
         let (folder, paths) = (self.folder.clone(), self.paths.clone());
+        if self.mode == Mode::One {
+            self.known.clear();
+            let cache = self.cache.clone();
+            return self.run(cx, move |read, updates| {
+                let path = &paths[0];
+                let _ = updates.try_send(Update::Files(vec![Item {
+                    path: path.clone(),
+                    name: name_of(path),
+                    size: files::link_info(path)?.len(),
+                    error: None,
+                }]));
+                let known = Known::read(path, &wanted, cache, read)?;
+                let _ = updates.try_send(Update::One(known));
+                Ok(())
+            });
+        }
         self.run(cx, move |read, updates| {
             let files = gather(&folder, &paths)?;
             let _ = updates.try_send(Update::Files(files.clone()));
@@ -443,18 +478,13 @@ impl Tool {
                 self.files = files;
             }
             Update::Values(index, values) => {
-                if self.mode == Mode::One {
-                    match &values {
-                        Ok(values) => {
-                            let both = self.algorithms.iter().copied().zip(values.iter().cloned());
-                            self.known.extend(both);
-                        }
-                        Err(error) => self.error = Some(error.clone()),
-                    }
-                }
                 if let Some(place) = self.values.get_mut(index) {
                     *place = Some(values);
                 }
+            }
+            Update::One(known) => {
+                self.known.clone_from(&known.values);
+                self.cache = Some(known);
             }
             Update::List(files, unknown) => (self.listed, self.unknown) = (files, unknown),
             Update::Checked(checked) => {
@@ -655,7 +685,7 @@ impl Tool {
             .map(|s| match changed {
                 true => s.on_click(cx.listener(move |tool, _, _, cx| {
                     tool.chosen.clone_from(&usual);
-                    tool.remember(cx);
+                    tool.remember();
                     tool.start(cx);
                 })),
                 false => crate::button::disabled(s).opacity(0.35),
@@ -1029,13 +1059,13 @@ impl Tool {
                         .flex_none()
                         .items_center()
                         .gap_3()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_color(rgb(color))
-                                .child(summary.join(" · ")),
-                        )
+                        .child(div().flex_1().min_w_0().text_color(rgb(color)).child(
+                            if self.complete {
+                                crate::speech::news(summary.join(" · ")).into_any_element()
+                            } else {
+                                crate::speech::text(summary.join(" · ")).into_any_element()
+                            },
+                        ))
                         .child(
                             crate::button::button("all-files", label)
                                 .role(Role::CheckBox)
@@ -1099,7 +1129,7 @@ impl Tool {
             act("Verify", self.list.is_some(), Self::start)
         } else {
             act("Calculate", !self.chosen.is_empty(), |tool, cx| {
-                tool.remember(cx);
+                tool.remember();
                 tool.start(cx);
             })
         };
@@ -1115,9 +1145,13 @@ impl Tool {
                     .flex_1()
                     .min_w(px(120.))
                     .children(message.map(|(text, color)| {
-                        div()
-                            .text_color(rgb(color))
-                            .child(crate::speech::news(text))
+                        let text = if self.error.is_some() || self.note.is_some() {
+                            crate::speech::news(text).into_any_element()
+                        } else {
+                            // The progress changes all the time.
+                            crate::speech::text(text).into_any_element()
+                        };
+                        div().text_color(rgb(color)).child(text)
                     })),
             )
             .when(self.mode == Mode::Many, |s| {
@@ -1274,20 +1308,29 @@ mod tests {
     use Algorithm::{Sha256, Sha512};
 
     #[test]
-    fn comparing_a_new_algorithm_refreshes_the_original_checksum() {
+    fn known_checksums_count_only_for_the_same_version_of_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("file");
-        let read =
-            |algorithms: &[Algorithm]| of_file(&path, algorithms, &AtomicU64::default()).unwrap();
+        let count = AtomicU64::default();
+        let read = |wanted: &[Algorithm], old: &Known| {
+            Known::read(&path, wanted, Some(old.clone()), &count)
+        };
         std::fs::write(&path, "first").unwrap();
-        let old = read(&[Sha256]).pop().unwrap();
-        let mut known = BTreeMap::from([(Sha256, old.clone())]);
-        std::fs::write(&path, "second").unwrap();
-        let pass = comparison_pass(&mut known, &[Sha256], false, vec![Sha512]).unwrap();
-        assert!(known.is_empty());
-        known.extend(pass.iter().copied().zip(read(&pass)));
-        assert_ne!(known[&Sha256], old);
-        assert_eq!(known[&Sha512], read(&[Sha512])[0]);
+        let first = Known::read(&path, &[Sha256], None, &count).unwrap();
+        assert_eq!(read(&[Sha256], &first).unwrap().values, first.values);
+        assert_eq!(count.load(Relaxed), 5);
+        // The same size, and a rename in place as editors do it.
+        std::fs::write(dir.path().join("new"), "other").unwrap();
+        std::fs::rename(dir.path().join("new"), &path).unwrap();
+        let second = read(&[Sha256], &first).unwrap();
+        assert_ne!(second.values[&Sha256], first.values[&Sha256]);
+        let both = read(&[Sha256, Sha512], &first).unwrap();
+        assert_eq!(both.values[&Sha256], second.values[&Sha256]);
+        // A folder with one file must not give the checksum of that file.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("inside"), "first").unwrap();
+        assert!(read(&[Sha256], &first).is_err());
     }
 
     #[test]

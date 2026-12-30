@@ -24,7 +24,7 @@ use tokio::{
     process::Command,
     sync::Notify,
     task,
-    time::{sleep_until, timeout, timeout_at},
+    time::{error::Elapsed, sleep_until, timeout, timeout_at},
 };
 
 /// The desktop gives up after four seconds. Answer a whole request before that.
@@ -45,11 +45,15 @@ pub async fn aside<T: Send + 'static>(
 ) -> io::Result<T> {
     match timeout_at(deadline.into(), task::spawn_blocking(work)).await {
         Ok(result) => Ok(result?),
-        Err(_) => Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "The folder or program does not respond. Check its disk or network connection.",
-        )),
+        Err(e) => Err(no_answer(e)),
     }
+}
+
+pub fn no_answer(_: Elapsed) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "The folder or program does not respond. Check its disk or network connection.",
+    )
 }
 
 /// Touch what a new process enters and runs, so that starting it cannot wait
@@ -145,14 +149,59 @@ async fn sync_timer(deadline: Option<Instant>) {
 
 // A routing hint and an additional paste precondition. Process names are
 // neither proof of identity nor evidence that a program is accepting text.
-#[derive(serde::Deserialize, serde::Serialize, PartialEq)]
+#[derive(Debug, serde::Deserialize, serde::Serialize, PartialEq)]
 pub struct Foreground {
     pub group: u32,
     pub program: String,
 }
 
-/// The process group and the program that get the input now.
-pub type Receiver = (Option<u32>, Option<String>);
+/// What gets the input now, to compare it with a later moment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Receiver {
+    /// The process group in the foreground. It belongs to one terminal only.
+    group: Option<u32>,
+    /// When its first process started. The number can be used again.
+    start: Option<u64>,
+    program: Option<String>,
+    /// How many commands a shell with marks has started, and whether one runs.
+    commands: Option<(u64, bool)>,
+    /// What an interactive shell without marks has started, which can share its
+    /// group, and whether the terminal collects lines, as for `read`.
+    started: Option<(Vec<u32>, bool)>,
+    certain: bool,
+}
+
+impl Receiver {
+    /// Whether nobody else gets the input now. What is unknown never matches.
+    pub fn is(&self, now: &Self) -> bool {
+        self.certain && self == now
+    }
+
+    #[cfg(all(test, unix))]
+    pub fn started_count(&self) -> Option<usize> {
+        self.started.as_ref().map(|(all, _)| all.len())
+    }
+
+    pub fn foreground(&self) -> Option<Foreground> {
+        Some(Foreground {
+            group: self.group?,
+            program: self.program.clone()?,
+        })
+    }
+}
+
+/// How to tell that the shell is done with the command of a `terminal run`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Ran {
+    /// With marks: as long as the numbers of commands that have started and ended
+    /// are these, it still has to read that command.
+    Counts(u64, u64),
+    /// Without marks: when that `run` is done.
+    Waits,
+    /// That `run` is done, but the prompt was one where the shell edits the line
+    /// itself. If the terminal collects lines, a command reads input.
+    Edits,
+}
 
 /// A connection that can control sessions.
 pub struct Client {
@@ -195,7 +244,8 @@ impl Events {
             .open(&path)
             .ok()?;
         file::try_lock_shared(&file).ok()?;
-        revision.matches(&path).then_some(file)
+        let current = revision.matches(&path) || revision.only_text_since(&file).unwrap_or(false);
+        current.then_some(file)
     }
 
     fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {
@@ -240,9 +290,8 @@ pub struct Session {
     hung_up: Cell<bool>,
     /// Whether anybody has sent input.
     typed: Cell<bool>,
-    /// `View::told` when `terminal run` sent a command. Until the shell marks
-    /// something, it still has to read that command.
-    pub ran: Cell<Option<u64>>,
+    /// The last command that `terminal run` sent.
+    pub ran: Cell<Option<Ran>>,
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<Inline>>,
     pub exit: RefCell<Option<String>>,
@@ -408,13 +457,16 @@ impl Session {
 
     // The watch follows the launcher through exec (ACP) or wait (native Chat).
     // Only the native TUIs receive message bytes through a PTY.
-    pub fn inline(
+    pub async fn inline(
         self: &Rc<Self>,
         peer: &UnixStream,
         directory: &Path,
         reader: String,
         cwd: String,
     ) -> io::Result<(PathBuf, Option<String>)> {
+        // The shell can have asked something in an update that is still open. The
+        // agent must not get that reply. Nothing after this may wait.
+        self.finish_output(None).await;
         if self.events.borrow().is_some() {
             return Err(io::Error::other(
                 "Exit the active Chat before starting another.",
@@ -444,27 +496,8 @@ impl Session {
             if let Some(s) = session.upgrade() {
                 if let Some(pty) = s.inline_master() {
                     // The launcher has reaped the agent. Its last screen update
-                    // can still be readable when the launcher exits. One
-                    // read returns about 4 KiB. A surviving descendant can keep
-                    // writing, so stop at a limit.
-                    let mut left: usize = 256 * 1024;
-                    loop {
-                        if s.behind() {
-                            // Replies still go to the terminal of the agent.
-                            task::yield_now().await;
-                            s.catch_up();
-                        } else if left > 0
-                            && let Ok(n @ 1..) = s.read_output::<16384>(pty.get_ref())
-                        {
-                            left = left.saturating_sub(n)
-                        } else if s.updating() {
-                            // The agent never ended this update. What it asks
-                            // in there must not reach the shell either.
-                            s.end_update();
-                        } else {
-                            break;
-                        }
-                    }
+                    // can still be readable when the launcher exits.
+                    s.finish_output(Some(&pty)).await;
                     // The agent has gone, so nobody waits for its replies.
                     s.inline_pty.take();
                     s.switch_input();
@@ -477,10 +510,38 @@ impl Session {
         Ok((path, tty))
     }
 
+    /// Parse what was read, also in an update without an end, while replies still
+    /// go to the program that wrote it. Read the rest of an agent that ended.
+    async fn finish_output(&self, agent: Option<&Pty>) {
+        // One read returns about 4 KiB. A surviving descendant can keep writing,
+        // so stop at a limit.
+        let mut left: usize = 256 * 1024;
+        loop {
+            if self.behind() {
+                task::yield_now().await;
+                self.catch_up();
+            } else if left > 0
+                && let Some(pty) = agent
+                && let Ok(n @ 1..) = self.read_output::<16384>(pty.get_ref())
+            {
+                left = left.saturating_sub(n)
+            } else if self.updating() {
+                self.end_update();
+            } else {
+                break;
+            }
+        }
+    }
+
     fn switch_input(&self) {
         // A sequence without an end must not take in what the next program
-        // writes. Every state of the parser ends with CAN.
-        self.draw(|screen| screen.feed(b"\x18"));
+        // writes. Every state of the parser ends with CAN. Reports of the mouse,
+        // focus, colors and special keys that one program asked for would be
+        // typed into the next one. A shell sets its own again at its prompt.
+        self.draw(|screen| {
+            screen.feed(b"\x18\x1b[?1;1000;1002;1003;1004;1005;1006;1016;2004;2031l");
+            screen.feed(b"\x1b[>4m\x1b[=0u")
+        });
         // Pending input, including a partial paste, belongs to the old PTY.
         self.replies.queue.borrow_mut().clear();
         self.wake.notify_one();
@@ -1050,19 +1111,30 @@ impl Session {
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
         // A shell runs its own commands, such as `read`, without another process.
         // Trust its marks. Without them a shell on Windows gives no sign of it,
-        // so there it matters whether anybody typed a command.
+        // so there it matters whether anybody typed a command or it got one at
+        // its start. The folder in its prompt tells that this one has ended.
         let waits = || match self.text(|vt| vt.runs_command()) {
             Ok(Some(runs)) => !runs,
-            _ => cfg!(unix) || !self.typed.get(),
+            #[cfg(windows)]
+            _ => {
+                let prompted = self.state(|vt| vt.reported_directory().is_some());
+                let began = target.is_some_and(|t| crate::process::began_with_command(t.group));
+                !self.typed.get() && (prompted || !began)
+            }
+            #[cfg(unix)]
+            _ => true,
         };
         self.only_shell(target) && !self.updating() && waits()
     }
 
     /// Whether an end without a question loses nothing. The program that asks
-    /// for the end can itself run here.
+    /// for the end can itself run here, but nothing beside it.
     pub fn ends_unasked(&self, caller: Option<u32>) -> bool {
         let target = self.foreground();
-        let own = caller.is_some() && target.as_ref().map(|target| target.group) == caller;
+        let own = caller.is_some_and(|caller| {
+            target.as_ref().is_some_and(|target| target.group == caller)
+                && crate::process::runs_only(self.pid, caller)
+        });
         own || self.idle_shell(target.as_ref())
     }
 
@@ -1077,18 +1149,74 @@ impl Session {
     // Only explicit queries and foreground-guarded input look up a process.
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     pub fn foreground(&self) -> Option<Foreground> {
+        let (group, program) = self.front()?;
+        program.map(|program| Foreground { group, program })
+    }
+
+    /// The group in the foreground, and its program if the system tells.
+    fn front(&self) -> Option<(u32, Option<String>)> {
         let group = self.foreground_group()?;
         let program = match crate::process::executable(group) {
-            Some(file) => crate::process::program(&file)?,
-            None => crate::agents::hidden(&crate::process::arguments(group)?)?.to_owned(),
+            Some(file) => crate::process::program(&file),
+            None => crate::process::arguments(group)
+                .and_then(|words| crate::agents::hidden(&words).map(str::to_owned)),
         };
-        Some(Foreground { group, program })
+        Some((group, program))
+    }
+
+    pub fn collects_lines(&self) -> bool {
+        self.master()
+            .is_ok_and(|pty| pty::collects_lines(pty.get_ref()).unwrap_or(false))
     }
 
     pub fn receiver(&self) -> Receiver {
-        let group = self.foreground_group();
-        let program = group.and_then(crate::process::executable);
-        (group, program.as_deref().and_then(crate::process::program))
+        use crate::process;
+        #[cfg(windows)]
+        process::look_again();
+        let Some((group, program)) = self.front() else {
+            return Receiver::default();
+        };
+        let start = process::any_identity(group).map(|process| process.start);
+        let commands = self.state(|vt| Some((vt.counts().0, vt.runs_command()?)));
+        let shell = commands.is_none()
+            && program
+                .as_deref()
+                .is_some_and(|program| process::is_interactive_shell(group, program));
+        let started = shell.then(|| process::started_by(group)).flatten();
+        let started = started.map(|all| (all, self.collects_lines()));
+        Receiver {
+            group: Some(group),
+            start,
+            program,
+            commands,
+            certain: commands.is_some() || start.is_some() && (!shell || started.is_some()),
+            started,
+        }
+    }
+
+    /// Whether the program takes pastes in brackets. What it has already written
+    /// can change that, so it goes to the screen first, also from an open update.
+    /// A long backlog counts as no.
+    fn brackets_pastes(&self, pty: &Pty) -> bool {
+        // A program that never stops writing must still get its paste.
+        let mut reads = 4;
+        for _ in 0..12 {
+            if self.behind() {
+                self.catch_up()
+            } else if reads > 0 {
+                reads -= 1;
+                match self.read_output::<16384>(pty.get_ref()) {
+                    Ok(1..) => self.drawn(),
+                    // Nothing waits. The pump handles the end of the output.
+                    _ => reads = 0,
+                }
+            } else if self.updating() {
+                self.end_update()
+            } else {
+                return self.screen.borrow().brackets_pastes();
+            }
+        }
+        false
     }
 
     pub fn input(
@@ -1116,7 +1244,7 @@ impl Session {
             ));
         }
         // A window can still show the program that asked for the brackets.
-        if crate::input::pastes_lines(&data) && !self.screen.borrow().brackets_pastes() {
+        if crate::input::needs_brackets(&data) && !self.brackets_pastes(&pty) {
             return Err(io::Error::other(crate::input::PASTE_BLOCKED));
         }
         // The kernel would silently cut a longer line.
@@ -1134,6 +1262,7 @@ impl Session {
             return Ok(());
         }
         self.typed.set(true);
+        self.state(|vt| vt.touch());
         self.write_pty(&pty, &data)?;
         let scrolled = self.screen.borrow().offset() != 0;
         if scrolled {
@@ -1313,15 +1442,16 @@ termios.tcsetattr(0, termios.TCSANOW, old)
 
     #[tokio::test]
     async fn a_paste_in_brackets_needs_a_program_that_asks_for_them() {
-        let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; read x";
+        let script = r"stty -echo; printf '\033[?2004hon'; read x; printf '\033[?2004loff'; \
+            read x; printf '\033[?2004h\033[?2026h\033[?2004l'; read x";
         let argv = ["/bin/sh", "-c", script].map(str::to_owned);
-        let test = async {
+        let test = async |engine| {
             let s = Session::start(
                 Size(80, 24),
                 (&argv, crate::startup::command(&argv).unwrap()),
                 None,
                 None,
-                Engine::default(),
+                engine,
                 None,
                 (Path::new("/nonexistent"), "test"),
             )
@@ -1335,10 +1465,30 @@ termios.tcsetattr(0, termios.TCSANOW, old)
             wait(&s, |text| text.contains("off")).await;
             let error = paste("one\ntwo").unwrap_err();
             assert_eq!(error.to_string(), crate::input::PASTE_BLOCKED);
+            assert!(paste("one\ttwo").is_err());
             paste("one").unwrap();
+            // The service has no chance to read before the next paste.
+            s.input(b"\n".to_vec(), None, None).unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            s.draw(|screen| screen.feed(b"\x1b[?2004h"));
+            assert!(paste("one\ntwo").is_err());
+            // Output that waits counts too, however it names the mode.
+            let hold = |output: &[u8]| s.draw(|screen| screen.feed(output));
+            hold(b"\x1b[?2004h\x1b[?2026hbusy");
+            paste("one\ntwo").unwrap();
+            assert!(!s.updating());
+            hold(b"\x1b[?2026h\x1b[?02004;40l");
+            assert!(paste("one\ntwo").is_err());
+            hold(b"\x1b[?2026h$ \x1b[?20\x0004h\x1b[?2026l\x1b[?2026hbusy");
+            assert!(s.behind());
+            paste("one\ntwo").unwrap();
+            hold(&b"\x1b#8".repeat(20));
+            assert!(paste("one\ntwo").is_err() && s.behind());
             s.close();
         };
-        task::LocalSet::new().run_until(test).await
+        for &engine in crate::screen::tests::ENGINES {
+            task::LocalSet::new().run_until(test(engine)).await
+        }
     }
 
     #[tokio::test]

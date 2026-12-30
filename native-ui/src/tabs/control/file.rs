@@ -1,6 +1,7 @@
 //! `gladterm file`, and finding the views of `editor` and `git`.
 use super::{Answer, Order, checksums};
 use crate::{
+    chat_view::Column,
     platform,
     tabs::{Tabs, docks::Item},
     views::{
@@ -456,7 +457,11 @@ impl Tabs {
                         // Startup scripts and plugins are there.
                         guard.check(&path)?;
                         platform::files::open_default(&path).map_err(|e| {
-                            let gio = if cfg!(windows) { "" } else { " and GIO" };
+                            let gio = if cfg!(target_os = "linux") {
+                                " and GIO"
+                            } else {
+                                ""
+                            };
                             failed(format!("Check the default app{gio}. {e}"))
                         })?;
                         Ok(Nothing)
@@ -794,19 +799,16 @@ async fn open_and_wait(
             root,
             path: path.clone(),
             how: if keep { Open::Keep } else { Open::Preview },
-            location: place.map(|(line, column)| (line, column - 1)),
+            location: place.map(|(line, column)| (line, Column::Characters(column - 1))),
         };
         tabs.open_file(file, view, order, w, cx)
     })??;
-    settle(&pane, |v, _| v.document_ready(&focus), cx).await?;
-    tabs.update_in(cx, |tabs, w, cx| {
+    let ready = settle(&pane, |v, _| v.document_ready(&focus), cx).await?;
+    tabs.update_in(cx, |tabs, _, cx| {
         let shown = tabs.view_place(&item);
         pane.update(cx, |v, cx| {
-            if let Some((line, column)) = place
-                && column > 1
-            {
-                // The status bar counts characters. Links count bytes.
-                v.refine_column(&focus, line, column, w, cx);
+            if place.is_some() {
+                v.finish_jump(&focus, ready)?;
             }
             let info = v
                 .document_info(&focus, &shown, cx)

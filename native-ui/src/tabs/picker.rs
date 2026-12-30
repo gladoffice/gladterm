@@ -286,7 +286,7 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
         .gap_3()
         .px_3()
         .child(switch)
-        .child(details)
+        .child(details.id(SharedString::from(format!("plugin-{id}"))))
         .when(failed, |row| {
             let id = SharedString::from(format!("reload-{reloaded}"));
             row.child(
@@ -367,7 +367,7 @@ impl SettingsWindow {
         };
         if p.preview.is_some() {
             match key {
-                "y" => return self.confirm_install(window, cx),
+                "y" => return self.confirm_install(cx),
                 "backspace" => {
                     p.preview = None;
                     cx.notify();

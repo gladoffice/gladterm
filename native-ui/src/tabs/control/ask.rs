@@ -7,6 +7,7 @@ use crate::{
     button::{SETTLE, button, ring},
     context_menu::popup,
     i18n::{msg, tr},
+    packages::installer::{self, Revision},
     platform::notification,
     tabs::{
         board::show_in_system,
@@ -58,7 +59,8 @@ static RESTART: [(&str, Choice); 2] = [("Cancel", Choice::Deny), ("Restart servi
 
 /// What the card asks.
 enum Subject {
-    Permission(Box<Question>),
+    /// With the copy of the plugin that asks.
+    Permission(Box<Question>, Option<Revision>),
     /// A command wants to restart the service. The card lists what ends.
     Restart {
         detail: String,
@@ -69,7 +71,7 @@ enum Subject {
 impl Subject {
     fn choices(&self) -> &'static [(&'static str, Choice)] {
         match self {
-            Self::Permission(question) => {
+            Self::Permission(question, _) => {
                 choices(question.can_last(), question.caller.session.is_some())
             }
             Self::Restart { .. } => &RESTART,
@@ -295,11 +297,12 @@ impl Tabs {
     pub(super) fn show_question(
         &mut self,
         question: Question,
+        revision: Option<Revision>,
         text: SharedString,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
-        self.show_card(Subject::Permission(question.into()), text, w, cx)
+        self.show_card(Subject::Permission(question.into(), revision), text, w, cx)
     }
 
     fn show_card(
@@ -313,7 +316,7 @@ impl Tabs {
         let mut system = None;
         if !w.is_window_active() {
             let (title, body) = match &subject {
-                Subject::Permission(question) => {
+                Subject::Permission(question, _) => {
                     (heading(&question.caller), kind(question.level).to_owned())
                 }
                 Subject::Restart { detail, .. } => ("Restart service", detail.clone()),
@@ -321,7 +324,7 @@ impl Tabs {
             // Each window can have a question.
             let window = w.window_handle().window_id().as_u64();
             let tag = format!("gladterm-permission-{window}");
-            let muted = matches!(&subject, Subject::Permission(question)
+            let muted = matches!(&subject, Subject::Permission(question, _)
                 if question.caller.session.is_some_and(|id| self.is_muted(id, cx)));
             if !muted {
                 crate::sound::ring(cx);
@@ -331,7 +334,7 @@ impl Tabs {
                 system = Some(tag);
             }
         }
-        if let Subject::Permission(question) = &subject {
+        if let Subject::Permission(question, _) = &subject {
             let sessions = [question.caller.session, question.session];
             let panes = sessions.into_iter().flatten();
             let panes = panes.filter_map(|id| self.pane_with(id, cx)).collect();
@@ -540,27 +543,49 @@ impl Tabs {
         let Some(card) = self.questions.card.take() else {
             return;
         };
-        if let Subject::Permission(question) = &card.subject {
+        if let Subject::Permission(question, _) = &card.subject {
             self.questions.settle(question, choice);
         }
         if choice == Choice::Always
-            && let Subject::Permission(question) = card.subject
-            && let Some(agent) = question.caller.agent
+            && let Subject::Permission(question, revision) = card.subject
+            && let Some(agent) = question.caller.agent.clone()
         {
             let saved = Saved {
                 agent,
                 level: question.level,
             };
-            // Without the file it still counts for this session.
-            if let Err(e) = remember(saved, cx) {
-                self.show_message(
-                    msg("Could not save the permission. {}", &[&tr(&e.to_string())]),
-                    cx,
-                );
+            let in_use = cx.global::<Preferences>().clone();
+            if let Some(id) = question.caller.plugin_id() {
+                let id = id.to_owned();
+                let work = cx.background_spawn(async move {
+                    installer::remember(&id, revision, &saved, in_use)
+                });
+                cx.spawn(async move |tabs, cx| {
+                    let result = work.await;
+                    let _ = tabs.update(cx, |tabs, cx| tabs.remembered(result, cx));
+                })
+                .detach();
+            } else {
+                let result = Preferences::path()
+                    .and_then(|path| Preferences::change(&path, in_use, |p| p.allow(&saved)));
+                self.remembered(result, cx);
             }
         }
         let _ = card.reply.try_send(choice);
         cx.notify();
+    }
+
+    /// Without the file the answer still counts this time.
+    fn remembered(&mut self, result: anyhow::Result<Preferences>, cx: &mut Context<Self>) {
+        match result {
+            Ok(saved) => {
+                cx.global_mut::<Preferences>().agent_permissions = saved.agent_permissions;
+            }
+            Err(e) => self.show_message(
+                msg("Could not save the permission. {}", &[&tr(&e.to_string())]),
+                cx,
+            ),
+        }
     }
 
     fn session_name(&self, session: u64, cx: &gpui::App) -> String {
@@ -607,10 +632,21 @@ impl Tabs {
                 .flex()
                 .flex_none()
                 .gap_2()
-                .child(div().flex_none().text_color(rgb(ui.muted)).child(tr(name)))
-                .child(div().flex_1().min_w_0().truncate().child(value))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(rgb(ui.muted))
+                        .child(crate::speech::text(tr(name))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(crate::speech::text(value)),
+                )
         };
-        let permission = matches!(subject, Subject::Permission(_));
+        let permission = matches!(subject, Subject::Permission(..));
         let shown = seen.get();
         let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
@@ -635,7 +671,7 @@ impl Tabs {
         let mut details = vec![];
         let mut warnings = None;
         let (title, about, spoken) = match subject {
-            Subject::Permission(question) => {
+            Subject::Permission(question, _) => {
                 lasting = question.can_last();
                 plugin = question.caller.plugin_id().is_some();
                 let agent = question.caller.agent.as_deref().unwrap_or_default();
@@ -646,16 +682,23 @@ impl Tabs {
                 if let Some(session) = question.caller.session {
                     asked_by = format!("{asked_by} · {}", self.session_name(session, cx));
                 }
-                details.push(detail("Asked by", asked_by.clone()));
+                let mut spoken = asked_by.clone();
+                details.push(detail("Asked by", asked_by));
                 if let Some(session) = question.session {
-                    details.push(detail("Terminal", self.session_name(session, cx)));
+                    let target = self.session_name(session, cx);
+                    spoken = format!("{spoken}. {}: {target}", tr("Terminal"));
+                    details.push(detail("Terminal", target));
                 }
                 let title = tr(heading(&question.caller));
-                (title, kind(question.level).to_owned(), asked_by)
+                (title, kind(question.level).to_owned(), spoken)
             }
             Subject::Restart { detail, warning } => {
                 warnings = warning.clone();
-                (tr("Restart service"), detail.clone(), String::new())
+                (
+                    tr("Restart service"),
+                    detail.clone(),
+                    warning.clone().unwrap_or_default(),
+                )
             }
         };
         // The details and the hint give way first, then the note about lasting
@@ -690,14 +733,19 @@ impl Tabs {
                     .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
             )
-            .child(div().flex_none().whitespace_normal().child(about.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_normal()
+                    .child(crate::speech::text(about.clone())),
+            )
             .children(details)
             .children(warnings.map(|text| {
                 div()
                     .flex_none()
                     .whitespace_normal()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(text)
+                    .child(crate::speech::text(text))
             }));
         // Two lines with their padding.
         let least = line * 2. + px(16.);
@@ -706,10 +754,15 @@ impl Tabs {
         let most = px(160.).min(height * 0.25).max(least);
         let top = px(crate::BAR + 8.);
         let asked = Rc::as_ptr(seen) as usize;
+        let announced = crate::platform::shortcuts::words(format!(
+            "{title}. {about} {spoken}. {key} {}",
+            tr(Action::Permission.spec().title)
+        ));
         let (command, noted, seen) = (scroll.clone(), note.clone(), seen.clone());
         let card = popup(cx)
             .on_children_prepainted(move |children, w, _| {
-                // The command is the second child, below the details.
+                // The command is the second child, below the details. What a reader
+                // says comes last.
                 let visible = command.bounds().intersect(&children[1]).size.height;
                 let hidden = command.max_offset().y + command.bounds().size.height - visible;
                 let now = Seen {
@@ -724,18 +777,6 @@ impl Tabs {
             .role(Role::AlertDialog)
             .aria_label(format!("{title}. {about} {spoken}. {text}"))
             .track_focus(focus)
-            // The keyboard stays where it is, so a reader hears of the question
-            // here. The command follows once the shortcut opens the card.
-            .child(
-                crate::speech::said(
-                    crate::platform::shortcuts::words(format!(
-                        "{title}. {about} {spoken}. {key} {}",
-                        tr(Action::Permission.spec().title)
-                    )),
-                    Live::Assertive,
-                )
-                .id(("asked", asked)),
-            )
             // Only the shortcut moves the keyboard here.
             .on_any_mouse_down(|_, w, _| w.prevent_default())
             .occlude()
@@ -788,11 +829,11 @@ impl Tabs {
                         .overflow_y_scroll()
                         .track_scroll(note)
                         .whitespace_normal()
-                        .child(tr(if plugin {
+                        .child(crate::speech::text(tr(if plugin {
                             "An answer that lasts covers every command of this kind, except input to an open terminal."
                         } else {
                             "The answers for this session and for always cover every command of this kind."
-                        })),
+                        }))),
                 )
             })
             .child(
@@ -814,7 +855,13 @@ impl Tabs {
                         .overflow_hidden()
                         .child(format!("{key}   {title}")),
                 )
-            });
+            })
+            // The keyboard stays where it is, so a reader hears of the question
+            // here. The command follows once the shortcut opens the card. This
+            // comes last, as the card measures its first two children.
+            .child(
+                crate::speech::said(announced, Live::Assertive).id(("asked", asked)),
+            );
         // Menus and lists are deferred too. None of them may cover the command.
         Some(
             gpui::deferred(
@@ -857,16 +904,6 @@ pub(in crate::tabs) async fn confirm_restart(
     drop(answer);
     tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx))?;
     Ok(choice == Some(Choice::Once))
-}
-
-fn remember(saved: Saved, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
-    let mut disk = Preferences::saved_or(|| cx.global::<Preferences>().clone())?;
-    if !disk.agent_permissions.contains(&saved) {
-        disk.agent_permissions.push(saved);
-        disk.save()?;
-    }
-    cx.global_mut::<Preferences>().agent_permissions = disk.agent_permissions;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -955,7 +992,7 @@ mod tests {
             session,
         };
         let answers = |question: Question| {
-            let choices = Subject::Permission(question.into()).choices();
+            let choices = Subject::Permission(question.into(), None).choices();
             choices
                 .iter()
                 .map(|(_, choice)| *choice)

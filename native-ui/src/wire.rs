@@ -11,14 +11,14 @@ use gladterm_control::{
     commands::{Call, Code, Failure},
     permission::{Query, Question, Reply, Verdict},
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, Instant},
 };
@@ -332,7 +332,7 @@ fn unconfirmed(e: io::Error) -> io::Error {
     io::Error::new(e.kind(), Failure::new(Code::Unknown, e.to_string()))
 }
 
-fn decode_reply<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
+fn decode_reply<T: DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
     serde_json::from_slice(bytes).map_err(|e| {
         serde_json::from_slice::<Value>(bytes)
             .ok()
@@ -446,28 +446,32 @@ impl Connection {
         }
     }
 
+    /// Without a whole answer the next one on this connection could belong to
+    /// this request, so only what the service itself refuses is an ordinary error.
+    async fn confirmed<T: DeserializeOwned>(&mut self, request: &impl Serialize) -> io::Result<T> {
+        let bytes = self.call(request).await.map_err(unconfirmed)?;
+        let garbled = |e: serde_json::Error| unconfirmed(e.into());
+        let reply: Value = serde_json::from_slice(&bytes).map_err(garbled)?;
+        if let Some(error) = reply["error"].as_str() {
+            return Err(io::Error::other(error));
+        }
+        serde_json::from_value(reply).map_err(garbled)
+    }
+
     async fn command(&mut self, request: &impl Serialize) -> io::Result<()> {
-        let response: Value =
-            serde_json::from_slice(&self.call(request).await.map_err(unconfirmed)?)?;
+        let response: Value = self.confirmed(request).await?;
         if response["ok"] != true {
-            return Err(io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Command rejected")
-                    .to_owned(),
-            ));
+            return Err(io::Error::other("Command rejected"));
         }
         Ok(())
     }
 
     async fn check_idle(&mut self, id: u64) -> io::Result<Answer> {
-        let data = self
-            .call(&Command::Foreground {
-                id,
-                check_idle: true,
-            })
-            .await?;
-        let reply: Answer = decode_reply(&data)?;
+        let request = Command::Foreground {
+            id,
+            check_idle: true,
+        };
+        let reply: Answer = self.confirmed(&request).await?;
         if reply.ok != Some(true) {
             return Err(io::Error::other("Session closed"));
         }
@@ -495,7 +499,7 @@ impl Connection {
             }
             // A service still hosting pre-upgrade shells only understands close.
             // Keep the original claim and check for finished history on that stream.
-            let list: ListReply = decode_reply(&self.call(&json!({"op":"list"})).await?)?;
+            let list: ListReply = self.confirmed(&json!({"op":"list"})).await?;
             let Some(entry) = list.sessions.iter().find(|s| s.id == id) else {
                 return Ok(());
             };
@@ -533,16 +537,72 @@ pub(crate) async fn acp(
 type Event = Result<Frame, String>;
 
 /// A prompt that waits for the current screen of its program.
+/// Either the writer takes a guarded write or whoever sent it withdraws it.
+#[derive(Clone, Default)]
+pub struct Claim(Arc<AtomicBool>);
+
+impl Claim {
+    pub fn take(&self) -> bool {
+        !self.0.swap(true, Relaxed)
+    }
+
+    fn taken(&self) -> bool {
+        self.0.load(Relaxed)
+    }
+}
+
+struct Done {
+    reply: Sender<Response>,
+    claim: Claim,
+}
+
+/// The reply to a command. Without it a guarded write is withdrawn, if it did
+/// not start.
+pub struct Waiting {
+    reply: Receiver<Response>,
+    pub claim: Claim,
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.claim.take();
+    }
+}
+
+impl std::ops::Deref for Done {
+    type Target = Sender<Response>;
+    fn deref(&self) -> &Self::Target {
+        &self.reply
+    }
+}
+
+impl std::ops::Deref for Waiting {
+    type Target = Receiver<Response>;
+    fn deref(&self) -> &Self::Target {
+        &self.reply
+    }
+}
+
+fn replies() -> (Done, Waiting) {
+    let (sender, reply) = async_channel::bounded(1);
+    let claim = Claim::default();
+    let done = Done {
+        reply: sender,
+        claim: claim.clone(),
+    };
+    (done, Waiting { reply, claim })
+}
+
 struct Check {
     prompt: Command,
-    done: Option<Sender<Response>>,
+    done: Option<Done>,
     screen: future::Boxed<io::Result<Frame>>,
 }
 
 impl Check {
     /// A busy terminal can take long to answer. A connection of its own keeps
     /// the ordered commands going.
-    fn start(socket: &str, prompt: Command, done: Option<Sender<Response>>) -> Self {
+    fn start(socket: &str, prompt: Command, done: Option<Done>) -> Self {
         let mut request = json!({"op":"poll", "after":0, "palette":true, "wait":0});
         if let Command::Prompt { id, instance, .. } = &prompt {
             request["id"] = json!(id);
@@ -566,12 +626,12 @@ impl Check {
 
 /// Whoever sent it no longer waits, as after a switch to Terminal. The draft
 /// is still there, so a late prompt could be sent twice.
-fn abandoned(done: &Option<Sender<Response>>) -> bool {
-    done.as_ref().is_some_and(Sender::is_closed)
+fn abandoned(done: &Option<Done>) -> bool {
+    done.as_ref().is_some_and(|done| done.claim.taken())
 }
 
 /// Nothing was written. Chat may try again for a moment and repeats every check.
-fn refuse(done: Option<Sender<Response>>) {
+fn refuse(done: Option<Done>) {
     if let Some(done) = done {
         let _ = done.try_send(Err(crate::chat::PROMPT_CHANGED.into()));
     }
@@ -740,9 +800,16 @@ impl Transcript {
 
     /// The logical line at a physical row, and the byte where the row starts.
     pub fn line_at(&self, row: usize) -> (usize, usize) {
-        // Each wrap starts one more row than there are lines above it.
-        let rows = self.wraps.iter().enumerate();
-        let above = rows.take_while(|(i, (line, _))| line + i < row).count();
+        // Wrap i starts the row `line + i + 1`.
+        let (mut above, mut end) = (0, self.wraps.len());
+        while above < end {
+            let i = (above + end) / 2;
+            if self.wraps[i].0 + i < row {
+                above = i + 1;
+            } else {
+                end = i;
+            }
+        }
         match above.checked_sub(1).map(|i| self.wraps[i]) {
             Some((line, byte)) if line + above == row => (line, byte),
             _ => (row - above, 0),
@@ -857,21 +924,27 @@ pub struct Changes {
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
-        Self::follow(path, "changes").await
+        Self::follow(path, json!({"op":"changes"})).await
+    }
+
+    /// Without the status of agents, for which the service looks at every session
+    /// once a second. An older service sends that too.
+    pub async fn without_statuses(path: &str) -> io::Result<Self> {
+        Self::follow(path, json!({"op":"changes", "statuses":false})).await
     }
 
     /// The OSC 99 notifications of all sessions.
     pub async fn notices(path: &str) -> io::Result<Self> {
-        Self::follow(path, "notices").await
+        Self::follow(path, json!({"op":"notices"})).await
     }
 
-    async fn follow(path: &str, op: &str) -> io::Result<Self> {
+    async fn follow(path: &str, request: Value) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
             instance: String,
         }
         let mut service = Connection::open(path).await?;
-        let hello = service.call(&json!({"op":op})).await?;
+        let hello = service.call(&request).await?;
         // A service without this feature answers. Tell that from a broken line.
         let Hello { instance } =
             decode_reply(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
@@ -976,6 +1049,11 @@ struct Place {
 impl Agent {
     pub fn target(&self) -> Option<&Foreground> {
         self.place.target.as_ref()
+    }
+
+    /// Which start of our launcher this is, without a look at its files.
+    pub fn launch(&self) -> Option<(String, String)> {
+        self.place.events.clone().zip(self.place.reader.clone())
     }
 
     /// The event log of our launcher and its reader.
@@ -1119,6 +1197,10 @@ enum Command {
         found: LastFolder,
     },
     #[serde(skip)]
+    Directory {
+        id: u64,
+    },
+    #[serde(skip)]
     Prompt {
         id: u64,
         instance: String,
@@ -1176,6 +1258,9 @@ enum Command {
         target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
+        /// How many errors the window had shown when the user typed this.
+        #[serde(skip)]
+        errors: u64,
     },
     ClearScrollback {
         id: u64,
@@ -1200,6 +1285,9 @@ pub struct Answer {
     ok: Option<bool>,
     error: Option<String>,
     pub target: Option<Foreground>,
+    /// Only for `Command::Directory`.
+    #[serde(skip)]
+    pub working_directory: Option<PathBuf>,
     #[serde(default)]
     pub idle_shell: bool,
     pub exit: Option<String>,
@@ -1227,7 +1315,10 @@ impl Answer {
 
 type Accepted = Result<(), String>;
 pub(crate) type Response = Result<Answer, String>;
-type Outbound = (Command, Option<Sender<Response>>);
+/// The user can know an error after this time.
+const NOTICED: Duration = Duration::from_secs(1);
+
+type Outbound = (Command, Option<Done>);
 pub struct View {
     pub access: Access,
     pub id: u64,
@@ -1240,6 +1331,9 @@ pub struct View {
     pacing: Sender<Duration>,
     /// How often the screen was hidden.
     hides: Arc<AtomicU64>,
+    errors: u64,
+    /// When the window showed the last one.
+    warned: Option<Instant>,
     _io: gpui::Task<()>,
 }
 
@@ -1414,6 +1508,8 @@ impl Session {
             commands,
             pacing,
             hides,
+            errors: 0,
+            warned: None,
             _io: task,
         };
         // The theme can have changed since the claim.
@@ -1428,7 +1524,7 @@ impl View {
         self.commands.close();
     }
 
-    fn send(&self, msg: Command, completion: Option<Sender<Response>>) -> Accepted {
+    fn send(&self, msg: Command, completion: Option<Done>) -> Accepted {
         if self.commands.is_closed() {
             return Err("Disconnected. Reattach to the session.".into());
         }
@@ -1441,24 +1537,28 @@ impl View {
             "Queue full. Some input was lost. Check the line before pressing Enter.".into()
         })
     }
-    fn request(&self, command: Command) -> Result<Receiver<Response>, String> {
-        let (done, rx) = async_channel::bounded(1);
+    fn request(&self, command: Command) -> Result<Waiting, String> {
+        let (done, rx) = replies();
         self.send(command, Some(done))?;
         Ok(rx)
     }
-    pub fn foreground(&self) -> Result<Receiver<Response>, String> {
+    pub fn foreground(&self) -> Result<Waiting, String> {
         self.request(Command::Foreground {
             id: self.id,
             check_idle: false,
         })
     }
-    pub fn check_idle(&self) -> Result<Receiver<Response>, String> {
+    /// Where the foreground program of a local session is, before any later input.
+    pub fn working_directory(&self) -> Result<Waiting, String> {
+        self.request(Command::Directory { id: self.id })
+    }
+    pub fn check_idle(&self) -> Result<Waiting, String> {
         self.request(Command::Foreground {
             id: self.id,
             check_idle: true,
         })
     }
-    pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
+    pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
         self.request(next.command(self.id, Some(&self.instance)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
@@ -1485,7 +1585,7 @@ impl View {
             }
         }
     }
-    pub fn rename(&self, name: &str) -> Result<Receiver<Response>, String> {
+    pub fn rename(&self, name: &str) -> Result<Waiting, String> {
         self.request(Command::Rename {
             id: self.id,
             instance: self.instance.clone(),
@@ -1511,6 +1611,8 @@ impl View {
             commands,
             pacing: async_channel::bounded(1).0,
             hides: Arc::default(),
+            errors: 0,
+            warned: None,
             _io: gpui::Task::ready(()),
         };
         (view, writer)
@@ -1541,11 +1643,29 @@ impl View {
         let message = Command::Notified { id, number, opened };
         self.send(message, None)
     }
+    /// The window shows an error of the service. Keys that the user typed before
+    /// that and after a refused paste were meant for what it would have left.
+    pub fn saw_error(&mut self) {
+        self.errors += 1;
+        self.warned = Some(Instant::now());
+    }
+    /// How often the tab was hidden.
+    pub fn hides(&self) -> u64 {
+        self.hides.load(Relaxed)
+    }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
+        // Nobody reads a message this fast, and Return would run what is left at
+        // the prompt.
+        if matches!(data[..], [b'\r' | b'\n'])
+            && self.warned.is_some_and(|at| at.elapsed() < NOTICED)
+        {
+            return Ok(());
+        }
         self.send(
             Command::Input {
                 id: self.id,
                 data,
+                errors: self.errors,
                 expected: None,
                 target,
             },
@@ -1559,10 +1679,11 @@ impl View {
         data: Vec<u8>,
         expected: u64,
         target: Option<Foreground>,
-    ) -> Result<Receiver<Response>, String> {
+    ) -> Result<Waiting, String> {
         self.request(Command::Input {
             id: self.id,
             data,
+            errors: self.errors,
             expected: Some(expected),
             target,
         })
@@ -1577,7 +1698,7 @@ impl View {
         review: crate::feed::Review,
         key: bool,
         local: bool,
-    ) -> Result<Receiver<Response>, String> {
+    ) -> Result<Waiting, String> {
         self.request(Command::Prompt {
             instance: self.instance.clone(),
             id: self.id,
@@ -1596,7 +1717,7 @@ impl View {
         expected: u64,
         target: Foreground,
         revision: crate::event_log::Revision,
-    ) -> Result<Receiver<Response>, String> {
+    ) -> Result<Waiting, String> {
         self.request(Command::ChatInput {
             instance: self.instance.clone(),
             id: self.id,
@@ -1607,10 +1728,10 @@ impl View {
         })
     }
 
-    pub fn clear_scrollback(&self) -> Result<Receiver<Response>, String> {
+    pub fn clear_scrollback(&self) -> Result<Waiting, String> {
         self.request(Command::ClearScrollback { id: self.id })
     }
-    pub fn take_copy(&self) -> Result<Receiver<Response>, String> {
+    pub fn take_copy(&self) -> Result<Waiting, String> {
         self.request(Command::TakeCopy { id: self.id })
     }
     pub fn scroll(&self, delta: i32) -> Accepted {
@@ -1623,7 +1744,7 @@ impl View {
             None,
         )
     }
-    pub fn jump(&self, delta: i32, seq: u64) -> Result<Receiver<Response>, String> {
+    pub fn jump(&self, delta: i32, seq: u64) -> Result<Waiting, String> {
         self.request(Command::Scroll {
             id: self.id,
             delta,
@@ -1712,13 +1833,13 @@ async fn write_commands(
     control: &mut Connection,
     queue: &Receiver<Outbound>,
     output: &Sender<Event>,
-) -> io::Result<Option<(End, Sender<Response>)>> {
+) -> io::Result<Option<(End, Done)>> {
     let mut pending: Option<Outbound> = None;
     let mut check: Option<Check> = None;
     let mut batch = 0;
-    // How many waiting commands are older than the refusal of a paste. Keys among
-    // them were typed for what the paste would have left.
-    let mut stale = 0_usize;
+    // The value of `errors` in a refused paste. The user typed keys with the same
+    // value before the window knew, for what the paste would have left.
+    let mut refused = None;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -1754,11 +1875,13 @@ async fn write_commands(
         if queue.is_closed() {
             break;
         }
-        if stale > 0 {
-            stale -= 1;
-            if done.is_none() && matches!(request, Command::Input { .. }) {
+        if let (Some(old), Command::Input { errors, .. }) = (refused, &request)
+            && done.is_none()
+        {
+            if *errors <= old {
                 continue;
             }
+            refused = None;
         }
         // After a release another client can type. Nobody may try the prompt
         // again, even if this client takes control back.
@@ -1789,6 +1912,26 @@ async fn write_commands(
                 && session.state != crate::overview::State::Exited
             {
                 note_folder(session.pid, &found);
+            }
+            batch = 0;
+            continue;
+        }
+        if let Command::Directory { id } = request {
+            // A `cd` typed after the click waits in the queue. This only reads
+            // the name of the folder, as `note_folder` does.
+            let request = Command::Foreground {
+                id,
+                check_idle: false,
+            };
+            let mut answer: Answer = serde_json::from_slice(&control.call(&request).await?)?;
+            let job = answer
+                .target
+                .as_ref()
+                .filter(|job| !matches!(job.program.as_str(), "ssh" | "mosh-client" | "telnet"));
+            answer.working_directory =
+                job.and_then(|job| crate::platform::process::working_directory(job.group).ok());
+            if let Some(done) = done {
+                let _ = done.try_send(Ok(answer));
             }
             batch = 0;
             continue;
@@ -1846,23 +1989,22 @@ async fn write_commands(
                     revision,
                     data,
                 },
-                Review::Transcript(_) | Review::Viewport(_) => Command::Input {
+                Review::Transcript(_) | Review::Viewport(_) | Review::Thread(_) => Command::Input {
                     id,
+                    errors: 0,
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
                 },
             };
         }
-        // Chat sees by this second sender that the write cannot be withdrawn.
-        let _writing = done.clone();
-        // A guarded write waits for a reply. Without one, for example after the user
-        // left Chat, nobody wants it any more. The checks above can take long.
+        // From here on nobody can withdraw a guarded write, for example because
+        // the user leaves Chat. The checks above can take long.
         if let Command::Input {
             expected: Some(_), ..
         }
         | Command::ChatInput { .. } = &request
-            && abandoned(&done)
+            && done.as_ref().is_some_and(|done| !done.claim.take())
         {
             batch = 0;
             continue;
@@ -1876,7 +2018,7 @@ async fn write_commands(
                 target,
                 ..
             } = &mut request
-            && !submits_line(data)
+            && !stands_alone(data)
         {
             for _ in 0..batch {
                 let Ok(next) = queue.try_recv() else { break };
@@ -1891,7 +2033,7 @@ async fn write_commands(
                         None,
                     ) if *target == next_target
                         && data.len() + more.len() <= 4095
-                        && !submits_line(&more) =>
+                        && !stands_alone(&more) =>
                     {
                         data.extend(more)
                     }
@@ -1913,11 +2055,11 @@ async fn write_commands(
         } else if let Err(e) = accepted {
             // A queued Return cannot follow a rejected prefix. Drop the
             // stream and any remaining input before another key can be sent.
-            if let Command::Input { data, .. } = &request {
-                if !crate::input::pastes_lines(data) {
+            if let Command::Input { data, errors, .. } = &request {
+                if !crate::input::needs_brackets(data) {
                     return Err(io::Error::other(format!("Input rejected: {e}")));
                 }
-                stale = queue.len();
+                refused = Some(*errors);
             }
             if output.send(Err(e)).await.is_err() {
                 break;
@@ -1932,8 +2074,9 @@ async fn write_commands(
     Ok(None)
 }
 
-fn submits_line(data: &[u8]) -> bool {
-    data.contains(&b'\r') || data.contains(&b'\n')
+/// Return, and a paste that the service can refuse.
+fn stands_alone(data: &[u8]) -> bool {
+    crate::input::is_paste(data) || data.contains(&b'\r') || data.contains(&b'\n')
 }
 
 async fn poll(
@@ -2161,9 +2304,9 @@ mod tests {
         };
         let refusal = json!({"error":"A program started in this terminal."});
         let ok = json!({"ok":true});
-        let replies = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
+        let answers = [state(true, 5), refusal, ok.clone(), state(true, 5), ok];
         let ask = async || {
-            let (done, reply) = async_channel::bounded::<Response>(1);
+            let (done, reply) = replies();
             let end = Command::End(End::Idle { caller: None });
             commands.try_send((end, Some(done))).unwrap();
             reply.recv().await.unwrap()
@@ -2181,7 +2324,7 @@ mod tests {
             assert!(ask().await.is_ok());
         };
         let view = serve_view("", 1, &mut control, &queue, &events, poll);
-        let all = future::zip(view, future::zip(user, answer(server, &replies)));
+        let all = future::zip(view, future::zip(user, answer(server, &answers)));
         let (left, ((), sent)) = async_io::block_on(all);
         left.unwrap();
         let ops: Vec<_> = sent.iter().map(|request| &request["op"]).collect();
@@ -2189,6 +2332,35 @@ mod tests {
         assert_eq!(ops, [close[0], close[1], "focus", close[0], close[1]]);
         assert_eq!(polled.get(), 1);
         assert!(commands.is_closed());
+    }
+
+    /// The answer can still come, and the next command must not take it.
+    #[test]
+    fn an_unanswered_look_ends_the_connection() {
+        for answers in [&[json!("half")][..], &[]] {
+            let (client, server) = local::pair().unwrap();
+            let mut control = Connection(BufReader::new(client));
+            let (commands, queue) = async_channel::bounded(8);
+            let (events, _updates) = async_channel::bounded(1);
+            let (done, reply) = replies();
+            let end = Command::End(End::Idle { caller: None });
+            commands.try_send((end, Some(done))).unwrap();
+            let frames = future::pending();
+            let view = serve_view("", 1, &mut control, &queue, &events, frames);
+            let late = Timer::after(Duration::from_secs(20));
+            let view = future::or(async { Some(view.await) }, async {
+                late.await;
+                None
+            });
+            let service = async {
+                let mut server = server;
+                answer(&mut server, answers).await;
+                server
+            };
+            let (left, _server) = async_io::block_on(future::zip(view, service));
+            assert!(left.is_some() && commands.is_closed());
+            assert!(async_io::block_on(reply.recv()).is_err());
+        }
     }
 
     #[test]
@@ -2205,6 +2377,7 @@ mod tests {
             for byte in b" ab\r" {
                 let key = Command::Input {
                     id: 1,
+                    errors: 0,
                     data: vec![*byte],
                     target: None,
                     expected: None,
@@ -2229,6 +2402,63 @@ mod tests {
     }
 
     #[test]
+    fn return_waits_until_the_user_can_know_an_error() {
+        // The queue has room for one.
+        let (mut view, _writer) = View::unconnected(Access::Control);
+        let input = |view: &View, text: &str| view.input(text.into(), None).is_ok();
+        view.saw_error();
+        assert!(input(&view, "\r") && input(&view, "\r") && input(&view, "a"));
+        view.warned = Instant::now().checked_sub(NOTICED);
+        assert!(!input(&view, "\r"));
+    }
+
+    #[test]
+    fn the_directory_is_read_before_later_input() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(8);
+            let (events, _updates) = async_channel::bounded(1);
+            let (done, answer) = replies();
+            tx.try_send((Command::Directory { id: 1 }, Some(done)))
+                .unwrap();
+            let key = Command::Input {
+                id: 1,
+                errors: 0,
+                data: b"cd /\r".to_vec(),
+                target: None,
+                expected: None,
+            };
+            tx.try_send((key, None)).unwrap();
+            let service = async {
+                let mut packet = String::new();
+                peer.read_line(&mut packet).await.unwrap();
+                assert!(packet.contains("foreground"), "{packet}");
+                let program = json!({"group": std::process::id(), "program": "bash"});
+                let reply = format!("{}\n", json!({"ok": true, "target": program}));
+                peer.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                packet.clear();
+                peer.read_line(&mut packet).await.unwrap();
+                assert!(packet.contains("input"), "{packet}");
+                // The shell has not seen the input yet.
+                let folder = answer
+                    .try_recv()
+                    .unwrap()
+                    .unwrap()
+                    .working_directory
+                    .unwrap();
+                assert_eq!(folder, std::env::current_dir().unwrap());
+            };
+            let writer = async {
+                let _ = write_commands("", &mut connection, &rx, &events).await;
+                panic!("the connection ended");
+            };
+            future::or(service, writer).await;
+        });
+    }
+
+    #[test]
     fn only_keys_that_waited_behind_a_refused_paste_are_dropped() {
         async_io::block_on(async {
             let (client, server) = local::pair().unwrap();
@@ -2236,9 +2466,10 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, updates) = async_channel::bounded::<Event>(1);
-            let input = |text: &str| {
+            let input = |text: &str, errors| {
                 let key = Command::Input {
                     id: 1,
+                    errors,
                     data: text.into(),
                     target: None,
                     expected: None,
@@ -2246,8 +2477,8 @@ mod tests {
                 tx.try_send((key, None)).unwrap();
             };
             let user = async {
-                input("\x1b[200~one\ntwo\x1b[201~");
-                input("\r");
+                input("\x1b[200~one\ttwo\x1b[201~", 3);
+                input("a", 3);
                 let mut packet = String::new();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
@@ -2256,8 +2487,9 @@ mod tests {
                 peer.get_mut().write_all(refusal.as_bytes()).await.unwrap();
                 let error = updates.recv().await.unwrap().unwrap_err();
                 assert_eq!(error, crate::input::PASTE_BLOCKED);
-                // Later keys arrive without any answer to the message.
-                input("y");
+                // The window has not shown the message yet, but does for `y`.
+                input("\r", 3);
+                input("y", 4);
                 packet.clear();
                 peer.read_line(&mut packet).await.unwrap();
                 let sent: Value = serde_json::from_str(&packet).unwrap();
@@ -2360,7 +2592,7 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(3);
             let (events, _updates) = async_channel::bounded(1);
-            let (done, waiting) = async_channel::bounded(1);
+            let (done, waiting) = replies();
             tx.try_send((prompt(), Some(done))).unwrap();
             tx.try_send((Command::Watch { id: 1 }, None)).unwrap();
             let mut writer = std::pin::pin!(write_commands("", &mut connection, &rx, &events));
@@ -2430,14 +2662,14 @@ mod tests {
                 let (events, _updates) = async_channel::bounded(1);
                 let user = async {
                     let mut packet = String::new();
-                    let (done, waiting) = async_channel::bounded(1);
+                    let (done, waiting) = replies();
                     tx.try_send((prompt(), Some(done))).unwrap();
                     let mut busy = BufReader::new(service.accept().await.unwrap());
                     busy.read_line(&mut packet).await.unwrap();
                     // The user leaves Chat before the screen arrives.
                     drop(waiting);
                     if again {
-                        let (done, waiting) = async_channel::bounded::<Response>(1);
+                        let (done, waiting) = replies();
                         tx.try_send((prompt(), Some(done))).unwrap();
                         let mut busy = BufReader::new(service.accept().await.unwrap());
                         busy.read_line(&mut packet).await.unwrap();
@@ -2476,6 +2708,18 @@ mod tests {
     }
 
     #[test]
+    fn either_the_writer_or_the_user_gets_a_guarded_write() {
+        // A copy that Chat keeps does not keep the write alive.
+        let (done, waiting) = replies();
+        let kept = waiting.claim.clone();
+        drop(waiting);
+        assert!(!done.claim.take() && !kept.take());
+        let (done, waiting) = replies();
+        assert!(done.claim.take());
+        assert!(!waiting.claim.take(), "the user withdrew a running write");
+    }
+
+    #[test]
     fn a_queued_message_is_not_written_after_the_user_left_chat() {
         let target = || Foreground {
             group: 1,
@@ -2483,6 +2727,7 @@ mod tests {
         };
         let adapter = Command::Input {
             id: 1,
+            errors: 0,
             data: b"message\r".to_vec(),
             expected: Some(7),
             target: Some(target()),
@@ -2502,7 +2747,7 @@ mod tests {
                 let mut peer = BufReader::new(server);
                 let (tx, rx) = async_channel::bounded(2);
                 let (events, _updates) = async_channel::bounded(1);
-                let (done, waiting) = async_channel::bounded(1);
+                let (done, waiting) = replies();
                 tx.try_send((message, Some(done))).unwrap();
                 drop(waiting);
                 let after = Command::ClearScrollback { id: 1 };
@@ -2553,7 +2798,7 @@ mod tests {
                 let mut peer = BufReader::new(server);
                 let (tx, rx) = async_channel::bounded(1);
                 let (events, _updates) = async_channel::bounded(1);
-                let (done, waiting) = async_channel::bounded::<Response>(1);
+                let (done, waiting) = replies();
                 let mut request = prompt();
                 if let Command::Prompt { target, local, .. } = &mut request {
                     target.group = me;
@@ -2593,8 +2838,8 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, _updates) = async_channel::bounded(1);
-            let (first, waiting) = async_channel::bounded(1);
-            let (second, refused) = async_channel::bounded(1);
+            let (first, waiting) = replies();
+            let (second, refused) = replies();
             tx.try_send((prompt(), Some(first))).unwrap();
             tx.try_send((prompt(), Some(second))).unwrap();
             let user = async {
@@ -2603,6 +2848,7 @@ mod tests {
                 assert!(waiting.is_empty());
                 let key = Command::Input {
                     id: 1,
+                    errors: 0,
                     data: b"x".to_vec(),
                     target: None,
                     expected: None,

@@ -9,7 +9,7 @@ use crate::{
     button::button,
     context_menu::popup,
     i18n::{msg, tr},
-    platform::files,
+    platform::{files, text::copied},
     theme::Theme,
     update::Updates,
 };
@@ -144,7 +144,7 @@ impl Tabs {
         self.set_notice(None, cx);
     }
 
-    pub(super) fn show_message(&mut self, message: String, cx: &mut Context<Self>) {
+    pub(crate) fn show_message(&mut self, message: String, cx: &mut Context<Self>) {
         self.set_notice(Some(Notice::message(message)), cx);
     }
 
@@ -209,14 +209,20 @@ impl Tabs {
 
     fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let read = cx.background_spawn(async move { std::fs::read(path) });
+        let number = crate::grid::begin_copy();
         cx.spawn(async move |this, cx| {
             let bytes = read.await;
             let _ = this.update(cx, |tabs, cx| {
                 let notice = match bytes {
+                    // The user copied something else in the meantime.
+                    Ok(_) if !crate::grid::is_last_copy(number) => return,
                     Ok(bytes) => {
                         let image = Image::from_bytes(ImageFormat::Png, bytes);
-                        cx.write_to_clipboard(ClipboardItem::new_image(&image));
-                        Notice::result(tr("Image copied.").into(), Subject::Plain, cx)
+                        if copied(ClipboardItem::new_image(&image), cx) {
+                            Notice::result(tr("Image copied.").into(), Subject::Plain, cx)
+                        } else {
+                            Notice::message(tr("The clipboard is busy. Copy again.").into())
+                        }
                     }
                     Err(e) => Notice::message(e.to_string()),
                 };

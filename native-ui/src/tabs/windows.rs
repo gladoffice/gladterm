@@ -256,7 +256,8 @@ impl Tabs {
                 p._window_observers = Client::observe_window(w, cx);
                 p.listener = Client::listen(p.updates.clone(), w, cx);
             });
-            self.attach_client(id, page, w, cx);
+            self.attach_client(id, page.clone(), w, cx);
+            self.follow_resumed(id, &page, w, cx);
         }
         for (item, view, last) in panes {
             self.bind_pane(item.clone(), view, w, cx);

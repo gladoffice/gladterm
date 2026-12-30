@@ -819,7 +819,8 @@ def exercise(api):
         plan.write_text("# " + "Sand it. " * 3000 + "Then burn it\n")
         ask("plan", "permission prompt")
         at_rest(FORM)
-        click(300, FORM[1] + 60)
+        # Into the text of the plan, below the messages.
+        click(300, 350)
         x("key", "ctrl+a", "ctrl+c")
         wait(
             "source of the plan", lambda: clipboard().startswith("```markdown\n# Sand")

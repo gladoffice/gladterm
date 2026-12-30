@@ -345,6 +345,8 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 6, result.stderr)
                 self.assertIn(word, result.stderr)
                 self.assertLess(result.stderr.count("\n"), 8, result.stderr)
+        wrong = self.cli("plugin", "nonsense", "--json", check=False)
+        self.assertEqual(json.loads(wrong.stderr)["code"], "usage")
         # Their own table in docs/cli.md says so.
         self.assertEqual(self.cli("wait", "x", check=False).returncode, 1)
         self.assertEqual(self.cli("cli", "nonsense", check=False).returncode, 1)

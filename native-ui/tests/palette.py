@@ -133,8 +133,10 @@ def exercise(api):
         title(wid, "Session 4")
         x("key", "ctrl+shift+p")
         title(wid, "Command palette")
-        wait("Orchid selection", lambda: selected_row((69, 57, 94)))
-        assert count((37, 31, 54), (160, 240, 780, 640)) > 80000
+        panel = (37, 31, 54)
+        selected = classic.mix(panel, (197, 165, 255), 18)
+        wait("Orchid selection", lambda: selected_row(selected))
+        assert count(panel, (160, 240, 780, 640)) > 80000
         screen().save("native-ui/target/commands-orchid.png")
         send("tab.new")
         title(wid, "Session 5")

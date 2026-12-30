@@ -372,14 +372,14 @@ impl Form {
             )
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |t, _, w, cx| t.open_agent(Some(id.clone()), w, cx)))
-            .aria_selected(self.highlighted.as_ref() == Some(&agent.id))
+            .aria_selected(selected)
             // The list is one stop. The arrow keys choose in it.
             .when(current, |s| reach(s).track_focus(&self.list));
         div()
             .flex()
             .flex_none()
             .items_center()
-            .h(px(46.))
+            .h((crate::theme::ui_text(cx) * 1.65 + small + px(4.)).max(px(46.)))
             .rounded_md()
             .when(self.highlighted.as_ref() == Some(&agent.id), |s| {
                 s.bg(rgb(ui.hover)).text_color(rgb(ui.link))
@@ -838,6 +838,10 @@ impl SettingsWindow {
     }
 
     fn save_agent_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        // The text of an input method is not final yet.
+        if self.editor.composing(cx) {
+            return;
+        }
         let Some(f) = self.current_agent() else {
             return;
         };
@@ -907,6 +911,9 @@ impl SettingsWindow {
     }
 
     fn check_agent_form(&mut self, cx: &mut Context<Self>) {
+        if self.editor.composing(cx) {
+            return;
+        }
         let helper = self.launchers.as_ref().map(|p| p.join("gladterm-acp"));
         let Some(f) = self.current_agent() else {
             return;

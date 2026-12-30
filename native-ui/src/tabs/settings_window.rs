@@ -140,6 +140,10 @@ impl Tabs {
     #[cfg(target_os = "macos")]
     pub(crate) fn quit(cx: &mut App) {
         cx.defer(|cx| {
+            // Its edits would go with the last window. Keep the others, too.
+            if SettingsWindow::show_edits(cx) {
+                return;
+            }
             for window in cx.windows() {
                 if let Some(main) = window.downcast::<Self>() {
                     let _ = main.update(cx, |tabs, w, cx| {
@@ -166,15 +170,18 @@ impl Tabs {
         }
         // All windows together.
         let until = std::time::Instant::now() + super::workspace::LOGOUT;
-        if windows.all(|main| {
-            let ready = main.update(cx, |tabs, w, cx| {
-                session_ends
-                    && !tabs.search_saving(cx)
-                    && !tabs.has_unsaved(cx)
-                    && tabs.save_at_logout(until, w, cx)
-            });
-            ready.unwrap_or(false)
-        }) {
+        let ready = SettingsWindow::edited(cx).is_none();
+        if ready
+            && windows.all(|main| {
+                let ready = main.update(cx, |tabs, w, cx| {
+                    session_ends
+                        && !tabs.search_saving(cx)
+                        && !tabs.has_unsaved(cx)
+                        && tabs.save_at_logout(until, w, cx)
+                });
+                ready.unwrap_or(false)
+            })
+        {
             return true;
         }
         cx.activate(true);
@@ -310,7 +317,18 @@ impl SettingsWindow {
         })
     }
 
-    /// Whether a form has edits that a restart would lose.
+    /// This window if it has edits that the end of the program would lose.
+    pub(super) fn edited(cx: &App) -> Option<WindowHandle<Self>> {
+        Self::find(cx).filter(|s| s.read(cx).is_ok_and(|s| s.unsaved(cx)))
+    }
+
+    /// Bring them to the front. Returns whether there are any.
+    pub(super) fn show_edits(cx: &mut App) -> bool {
+        let edited = Self::edited(cx);
+        edited.is_some_and(|s| s.update(cx, |_, w, _| w.activate_window()).is_ok())
+    }
+
+    /// Whether a form has edits that closing would lose.
     pub(super) fn unsaved(&self, cx: &App) -> bool {
         self.editor.edited(cx) || self.hosts.unsaved(cx)
     }

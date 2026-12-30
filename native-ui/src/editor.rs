@@ -2,6 +2,7 @@
 use crate::{
     fonts::Face,
     i18n::{Language, tr, translate},
+    platform::text::copied,
 };
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
@@ -27,7 +28,7 @@ mod motion;
 mod multi;
 #[path = "editor/navigation.rs"]
 mod navigation;
-pub(crate) use navigation::near_column;
+pub(crate) use navigation::{Column, near_column};
 #[path = "editor/stage.rs"]
 mod stage;
 #[path = "editor/storage.rs"]
@@ -640,12 +641,12 @@ impl Draft {
             TextEdit::Copy | TextEdit::Cut => {
                 if !self.buffer.extra.is_empty() {
                     let text = self.buffer.copy_multi();
-                    if !text.is_empty() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                        if matches!(command, TextEdit::Cut) {
-                            self.buffer.batch(multi::Batch::Insert(""), false);
-                            self.changed(cx);
-                        }
+                    if !text.is_empty()
+                        && copied(ClipboardItem::new_string(text), cx)
+                        && matches!(command, TextEdit::Cut)
+                    {
+                        self.buffer.batch(multi::Batch::Insert(""), false);
+                        self.changed(cx);
                     }
                     return;
                 }
@@ -657,8 +658,7 @@ impl Draft {
                 } else {
                     return;
                 };
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                if matches!(command, TextEdit::Cut) {
+                if copied(ClipboardItem::new_string(text), cx) && matches!(command, TextEdit::Cut) {
                     self.buffer.replace(Some(range), "");
                     self.changed(cx);
                 }
@@ -667,22 +667,12 @@ impl Draft {
     }
 
     fn delete(&mut self, motion: Motion, cx: &mut Context<Self>) {
-        if self.buffer.reveal_delete(motion) {
+        if self.buffer.delete(motion) {
+            self.changed(cx);
+        } else {
             self.reveal = true;
             self.folds_changed(cx);
-            return;
         }
-        if !self.buffer.extra.is_empty() {
-            self.buffer.batch(multi::Batch::Delete(motion), false);
-            return self.changed(cx);
-        }
-        let head = self.buffer.head;
-        let mut range = self.buffer.selection();
-        if range.is_empty() {
-            range = self.buffer.deletion(head, motion);
-        }
-        self.buffer.replace(Some(range), "");
-        self.changed(cx);
     }
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

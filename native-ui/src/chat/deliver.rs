@@ -3,7 +3,7 @@
 //! without a pane gets a connection of its own.
 use super::*;
 use crate::{
-    feed::{Log, Review},
+    feed::{Log, Review, codex_key},
     history::{Entry, Role},
     overview::State,
     platform::transcript::Session,
@@ -73,6 +73,79 @@ pub(crate) struct Recipient {
     /// The event log and its reader, as the last look at the agent found them.
     events: Option<(PathBuf, String)>,
     log: Option<Log>,
+    /// What the user meant with "Allow once".
+    asked: Option<wire::Foreground>,
+}
+
+/// What a message is for. Each part stays as the first attempt found it, and
+/// every later attempt and the reply have to find the same.
+#[derive(Default)]
+struct Goal {
+    /// Our launcher that runs there, or that there is none.
+    launch: Option<Option<(String, String)>>,
+    /// The process in front of the terminal.
+    group: Option<u32>,
+    place: Option<Place>,
+}
+
+fn stays<T: PartialEq>(first: &mut Option<T>, now: T) -> Result<(), Failure> {
+    match first {
+        Some(first) if *first != now => Err(Failure::denied(CONVERSATION_CHANGED)),
+        Some(_) => Ok(()),
+        None => {
+            *first = Some(now);
+            Ok(())
+        }
+    }
+}
+
+impl Goal {
+    fn stays_in(&mut self, state: &Conversation) -> Result<(), Failure> {
+        if self.place.is_some_and(|place| state.moved(place)) {
+            return Err(Failure::denied(CONVERSATION_CHANGED));
+        }
+        // OpenCode reports what it shows a moment after it started.
+        if state.view != 0 || state.session.is_some() {
+            self.place = Some(state.place());
+        }
+        Ok(())
+    }
+
+    /// Follow the conversation that the first message to OpenCode created, or
+    /// say why that cannot be told. The user can open another one instead. Only
+    /// a new one is at work and holds nothing else.
+    fn begin(&mut self, log: Option<&Log>, prompts: usize) -> Option<&'static str> {
+        let new = |log: &&Log| log.live.running && log.state.prompts == prompts + 1;
+        let Some(log) = log.filter(new) else {
+            return Some("GladTerm cannot tell which conversation got it");
+        };
+        self.place = Some(log.state.place());
+        None
+    }
+
+    fn session(&self) -> Option<SessionKey> {
+        self.place.and_then(|place| place.session)
+    }
+
+    /// Whether the program that got the message still runs there.
+    fn runs(&self, agent: &wire::Agent) -> bool {
+        self.launch.as_ref() == Some(&agent.launch())
+    }
+
+    /// Whether another program came to the front.
+    fn covered(&self, agent: &wire::Agent) -> bool {
+        agent
+            .target()
+            .is_some_and(|front| Some(front.group) != self.group)
+    }
+}
+
+/// What a program without an event log shows, in the words of a log.
+fn shows(session: SessionKey) -> Conversation {
+    Conversation {
+        session: Some(session),
+        ..Default::default()
+    }
 }
 
 /// A message that arrived.
@@ -82,21 +155,18 @@ pub(crate) struct Delivered {
     /// Commands open a picker or act at once. They start no turn.
     turn: bool,
     text: String,
-    /// The conversation it was meant for. The first message of OpenCode has none.
-    session: Option<SessionKey>,
-    /// How many prompts and which view there were before.
+    goal: Goal,
+    /// How many prompts there were before.
     prompts: usize,
-    view: usize,
     notice: Option<(u64, State)>,
+    /// Why no reply can be told to be the one to this message.
+    untied: Option<&'static str>,
 }
 
 impl Delivered {
     /// Whether this log shows the message, or why it cannot tell any more.
     fn seen(&self, state: &Conversation) -> Result<bool, Failure> {
-        if state.left(self.session) {
-            return Err(unknown(LEFT));
-        }
-        self.same_view(state)?;
+        self.same_place(state.session, state.view)?;
         if state.prompts > self.prompts + 1 {
             // Claude Code can answer both at once.
             return Err(unknown(FOLLOWED));
@@ -104,10 +174,31 @@ impl Delivered {
         Ok(state.prompts > self.prompts)
     }
 
-    fn same_view(&self, state: &Conversation) -> Result<(), Failure> {
-        if self.session.is_some() && state.view != self.view {
+    fn same_place(&self, session: Option<SessionKey>, view: usize) -> Result<(), Failure> {
+        let Some(place) = self.goal.place.filter(|place| place.session.is_some()) else {
+            return Ok(());
+        };
+        if place.session != session {
+            return Err(unknown(LEFT));
+        }
+        if place.view != view {
             // All prompts have other numbers now.
             return Err(unknown("OpenCode loaded the conversation again"));
+        }
+        Ok(())
+    }
+
+    /// Whether a saved conversation is the one that got the message.
+    pub fn went_to(&self, id: &str, before: Option<&str>) -> Result<(), Failure> {
+        let session = self.goal.session();
+        if before.is_none() && session.is_none() {
+            return Err(unknown("GladTerm cannot tell which conversation got it"));
+        }
+        let new = session == Some(SessionKey::FIRST);
+        if before.is_some_and(|before| before != id)
+            || !new && session.is_some_and(|session| session != SessionKey::new(id))
+        {
+            return Err(unknown(LEFT));
         }
         Ok(())
     }
@@ -137,44 +228,40 @@ impl Delivered {
     }
 }
 
-/// Whether a report is about this message. Long ones are cut in a log.
+/// Whether a report is about this message. One that a log cut is not.
 fn same_text(a: &str, b: &str) -> bool {
-    let start = |text: &str| -> String {
-        let words = text.split_whitespace().flat_map(str::chars);
-        words.take(1000).collect()
-    };
-    start(a) == start(b)
+    a.trim() == b.trim()
 }
 
-/// The reply to a message in the entries that were saved since it was sent.
-pub(crate) fn saved_reply(text: &str, entries: &[Entry]) -> Result<Option<String>, Failure> {
-    let mut sent = (entries.iter().enumerate()).filter(|(_, entry)| entry.role == Role::User);
-    match (sent.next(), sent.next()) {
-        (None, _) => Err(unknown("the agent did not save the message")),
-        (Some((_, first)), _) if !same_text(&first.text, text) => {
-            Err(unknown("the agent saved another message"))
+/// The reply to a message in what was saved since it was sent.
+#[derive(Clone, Default)]
+pub(crate) struct SavedReply {
+    found: bool,
+    pub text: Option<String>,
+}
+
+impl SavedReply {
+    pub fn take(&mut self, sent: &Delivered, entry: &Entry) -> Result<(), Failure> {
+        match entry.role {
+            Role::User if self.found => return Err(unknown(FOLLOWED)),
+            Role::User if !same_text(&entry.text, &sent.text) => {
+                return Err(unknown("the agent saved another message"));
+            }
+            Role::User => self.found = true,
+            Role::Assistant if self.found && !entry.text.trim().is_empty() => {
+                self.text = Some(entry.text.to_string());
+            }
+            Role::Assistant => {}
         }
-        (_, Some(_)) => Err(unknown(FOLLOWED)),
-        (Some((i, _)), None) => Ok((entries[i + 1..].iter().rev())
-            .map(|entry| entry.text.to_string())
-            .find(|text| !text.trim().is_empty())),
+        Ok(())
     }
-}
 
-/// Without an event log only the program itself names its conversation. Every
-/// attempt is for the one that the first attempt found.
-fn stay(place: &mut Option<Place>, session: &Session) -> Result<(), Failure> {
-    let now = Conversation {
-        session: Some(match session {
-            Session::Claude(claude) => SessionKey::new(claude.id()),
-            Session::Agy(agy) => agy.id().map_or(SessionKey::FIRST, SessionKey::new),
-        }),
-        ..Default::default()
-    };
-    if now.moved(*place.get_or_insert(now.place())) {
-        return Err(Failure::denied(CONVERSATION_CHANGED));
+    pub fn end(self) -> Result<Option<String>, Failure> {
+        if !self.found {
+            return Err(unknown("the agent did not save the message"));
+        }
+        Ok(self.text)
     }
-    Ok(())
 }
 
 /// Why nothing can be sent through this connection.
@@ -200,6 +287,15 @@ fn stop(opencode: bool, readonly: bool, state: &Conversation) -> Result<acp::Com
             turn: state.prompts,
         }
     })
+}
+
+/// Antigravity reports a plan to review as a request, but its prompt takes the
+/// answer.
+fn reviews_plan(agent: &wire::Agent, frame: &Frame) -> bool {
+    let report = frame.terminal.report.as_ref();
+    agent.agent.as_deref().and_then(Harness::in_terminal) == Some(Harness::Agy)
+        && report.is_some_and(|report| report.state == State::Approval)
+        && super::agy_phase(frame) == Phase::Free
 }
 
 enum Attempt {
@@ -283,7 +379,7 @@ pub(crate) fn log_blocker(state: &Conversation, claude: bool) -> Option<&'static
 }
 
 /// Give up a wait. The message itself stays delivered.
-async fn limited<T>(
+pub(crate) async fn limited<T>(
     until: Option<Instant>,
     work: impl Future<Output = Result<T, Failure>>,
 ) -> Result<T, Failure> {
@@ -329,7 +425,13 @@ impl Recipient {
             link,
             events: None,
             log: None,
+            asked: None,
         })
+    }
+
+    /// Write only to this program, if the user allowed it once.
+    pub fn only(&mut self, asked: Option<wire::Foreground>) {
+        self.asked = asked;
     }
 
     fn view<T>(&self, cx: &AsyncApp, work: impl FnOnce(&View) -> T) -> Result<T, Failure> {
@@ -390,10 +492,17 @@ impl Recipient {
     }
 
     /// The state of the agent, or why it takes no message at all.
-    async fn check_agent(&mut self) -> Result<wire::Agent, Failure> {
+    async fn check_agent(&mut self, frame: &Frame) -> Result<wire::Agent, Failure> {
         let agent = self.look().await?;
+        // Each write names the program of this look.
+        if self.asked.is_some() && self.asked.as_ref() != agent.target() {
+            return Err(Failure::denied(
+                "This terminal does not run the same as when the user was asked. Nothing was sent.",
+            ));
+        }
         match agent.state {
             State::Exited => Err(Failure::missing("The program in this session ended.")),
+            State::Approval if reviews_plan(&agent, frame) => Ok(agent),
             State::Approval | State::Blocked => Err(Failure::denied(APPROVAL)),
             _ if agent.agent.is_none() => Err(Failure::denied(
                 "No agent runs in this session. Use terminal send for other programs.",
@@ -453,10 +562,10 @@ impl Recipient {
         let _turn = Turn::take(&self.instance, self.id)?;
         let mut until = Instant::now() + patience;
         let mut checked = false;
-        let mut place = None;
+        let mut goal = Goal::default();
         loop {
-            match self.attempt(text, &mut checked, &mut place, cx).await? {
-                Attempt::Done(delivered) => return Ok(delivered),
+            match self.attempt(text, &mut checked, &mut goal, cx).await? {
+                Attempt::Done(sent) => return Ok(Delivered { goal, ..sent }),
                 Attempt::Checked => until = Instant::now() + patience,
                 Attempt::Later(reason) if Instant::now() >= until => return Err(reason),
                 Attempt::Later(_) => {
@@ -470,27 +579,20 @@ impl Recipient {
         &mut self,
         text: &str,
         checked: &mut bool,
-        place: &mut Option<Place>,
+        goal: &mut Goal,
         cx: &mut AsyncApp,
     ) -> Result<Attempt, Failure> {
         self.check_page(cx)?;
         // Look at the screen first. A later change makes the service refuse.
         let frame = self.screen().await?;
-        let agent = self.check_agent().await?;
+        let agent = self.check_agent(&frame).await?;
+        stays(&mut goal.launch, agent.launch())?;
         if !self.read_log(&agent, cx).await? {
             return later("The agent is still starting.");
         }
-        // The program can open another conversation between two attempts.
         if let Some(log) = &self.log {
-            if place.is_some_and(|place| log.state.moved(place)) {
-                return Err(Failure::denied(CONVERSATION_CHANGED));
-            }
-            // OpenCode reports what it shows a moment after it started.
-            if log.state.view != 0 || log.state.session.is_some() {
-                *place = Some(log.state.place());
-            }
+            goal.stays_in(&log.state)?;
         }
-        let mut session = place.and_then(|place| place.session);
         let Some(profile) = self.profile(&agent).filter(|p| !p.draft_only()) else {
             return Err(Failure::denied(
                 "GladTerm cannot check the prompt of this program. Read it with terminal read and use terminal send.",
@@ -517,41 +619,11 @@ impl Recipient {
                 return later(reason);
             }
         }
-        if !*checked {
-            let reply = match &self.log {
-                Some(log) => log
-                    .channel
-                    .as_ref()
-                    .filter(|channel| channel.hooked)
-                    .map(|channel| channel.check(text.clone()))
-                    .transpose()
-                    .map_err(failed)?,
-                // No Chat of this program has to be open.
-                None => Some(crate::worker::check_prompt(&profile.program, text.clone())),
-            };
-            *checked = true;
-            if let Some(reply) = reply {
-                match reply.recv().await {
-                    Ok(Ok(new)) if new == text => return Ok(Attempt::Checked),
-                    Ok(Ok(new)) => {
-                        return Err(Failure::denied(format!(
-                            "A hook changes this message, so nothing was sent. Review its text and send that: {new}"
-                        )));
-                    }
-                    Ok(Err(reason)) => {
-                        return Err(Failure::denied(format!(
-                            "A hook refused this message. {reason}"
-                        )));
-                    }
-                    Err(_) => return Err(failed("The hook stopped. Nothing was sent.")),
-                }
-            }
-        }
         let Some(target) = agent.target().cloned() else {
             return later("The agent is still starting.");
         };
         let view = self.log.as_ref().map(|log| log.state.view);
-        let direct = match view.filter(|_| profile.is_opencode() && session.is_some()) {
+        let direct = match view.filter(|_| profile.is_opencode() && goal.session().is_some()) {
             Some(view) => Some(acp::Command::Send {
                 view,
                 text: text.clone(),
@@ -565,13 +637,18 @@ impl Recipient {
             let Some(helper) = profile.helper(&target) else {
                 return later("The agent is still starting.");
             };
+            stays(&mut goal.group, target.group)?;
+            if self.check_hooks(&profile, &text, checked, cx).await? {
+                return Ok(Attempt::Checked);
+            }
             return self
-                .send_direct(&agent, helper, command, session, index, text, cx)
+                .send_direct(&agent, helper, command, index, text, cx)
                 .await;
         }
         if target.program != profile.program {
             return later("Another program runs in front of the agent.");
         }
+        stays(&mut goal.group, target.group)?;
         match profile.prompt_blocker(&frame) {
             None => {}
             Some(Blocker::OriginalDraft(_)) => {
@@ -613,8 +690,10 @@ impl Recipient {
                     .await
                     .unwrap_or_default();
                 if let Some(shown) = &shown {
-                    stay(place, shown)?;
-                    session = place.and_then(|place| place.session);
+                    goal.stays_in(&shows(match shown {
+                        Session::Claude(claude) => SessionKey::new(claude.id()),
+                        Session::Agy(agy) => agy.id().map_or(SessionKey::FIRST, SessionKey::new),
+                    }))?;
                 }
                 // The dialog can open while the prompt still looks empty.
                 if shown.as_ref().is_some_and(|s| s.dialog().is_some()) {
@@ -622,11 +701,23 @@ impl Recipient {
                 }
                 shown.map(|session| Review::Transcript(session.into()))
             }
+            (None, Some(Harness::Codex)) => {
+                let group = target.group;
+                let thread = cx.background_spawn(async move { codex_key(group) }).await;
+                if let Some(thread) = thread {
+                    goal.stays_in(&shows(thread))?;
+                }
+                Some(thread.map_or(Review::Viewport(frame.seq), Review::Thread))
+            }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };
         let Some(review) = review else {
             return later("The agent is not ready for a message yet.");
         };
+        // The hooks can take longer than the prompt stays empty.
+        if self.check_hooks(&profile, &text, checked, cx).await? {
+            return Ok(Attempt::Checked);
+        }
         // The service compares the log only for the native programs.
         if let (None, Review::Log(revision), Some((path, _))) = (native, &review, &self.events) {
             let (revision, path) = (*revision, path.clone());
@@ -663,12 +754,17 @@ impl Recipient {
         }
         let confirmed = !command
             && self.reported(&text, index, notices).await
-            && self.log.as_ref().is_some_and(|l| !l.state.left(session));
-        if confirmed && self.log.as_ref().is_some_and(|l| l.state.prompts > index) {
+            && (self.log.as_ref()).is_some_and(|l| !l.state.left(goal.session()));
+        let mut untied = None;
+        let prompted = confirmed && self.log.as_ref().is_some_and(|l| l.state.prompts > index);
+        if prompted {
             if native != Some(Harness::OpenCode) {
                 self.show_in_chat(index, text.clone(), cx);
+            } else if goal.session().is_none() {
+                untied = goal.begin(self.log.as_ref(), index);
             }
         } else {
+            untied = confirmed.then_some("the agent took it as a notice");
             // Until the program repaints, its prompt still looks empty.
             self.repainted(frame.seq).await;
         }
@@ -676,11 +772,52 @@ impl Recipient {
             confirmed,
             turn: !command,
             text,
-            session,
+            goal: Goal::default(),
             prompts: index,
-            view: view.unwrap_or_default(),
             notice: agent.notice,
+            untied,
         }))
+    }
+
+    /// Let the prompt hooks check the text once. Says whether there were any.
+    async fn check_hooks(
+        &self,
+        profile: &Profile,
+        text: &str,
+        checked: &mut bool,
+        cx: &AsyncApp,
+    ) -> Result<bool, Failure> {
+        if std::mem::replace(checked, true) {
+            return Ok(false);
+        }
+        let result = match &self.log {
+            Some(log) => {
+                let Some(channel) = log.channel.as_ref().filter(|channel| channel.hooked) else {
+                    return Ok(false);
+                };
+                let reply = channel.check(text.to_owned()).map_err(failed)?;
+                let reply = reply.recv().await;
+                reply.map_err(|_| failed("The hook stopped. Nothing was sent."))?
+            }
+            // No Chat of this program has to be open.
+            None => {
+                let (program, text) = (profile.program.clone(), text.to_owned());
+                let check = async move { crate::worker::check_prompt(&program, text) };
+                match cx.background_spawn(check).await.transpose() {
+                    Some(result) => result,
+                    None => return Ok(false),
+                }
+            }
+        };
+        match result {
+            Ok(new) if new == text => Ok(true),
+            Ok(new) => Err(Failure::denied(format!(
+                "A hook changes this message, so nothing was sent. Review its text and send that: {new}"
+            ))),
+            Err(reason) => Err(Failure::denied(format!(
+                "A hook refused this message. {reason}"
+            ))),
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -689,7 +826,6 @@ impl Recipient {
         agent: &wire::Agent,
         helper: u32,
         command: acp::Command,
-        session: Option<SessionKey>,
         after: usize,
         text: String,
         cx: &mut AsyncApp,
@@ -699,7 +835,6 @@ impl Recipient {
         };
         // The user can have taken or lost the terminal in the meantime.
         self.check_page(cx)?;
-        let view = self.log.as_ref().map_or(0, |log| log.state.view);
         accepted(wire::acp(&path, helper, &command).await)?;
         // OpenCode reports the text itself, maybe later or behind another one.
         if self.reported(&text, after, 0).await && matches!(command, acp::Command::Prompt { .. }) {
@@ -709,10 +844,10 @@ impl Recipient {
             confirmed: true,
             turn: true,
             text,
-            session,
+            goal: Goal::default(),
             prompts: after,
-            view,
             notice: agent.notice,
+            untied: None,
         }))
     }
 
@@ -722,7 +857,8 @@ impl Recipient {
             return false;
         };
         let report = async {
-            while !log.state.took(text, index, notices) {
+            // OpenCode loads the messages of a view before it says how it is.
+            while !log.state.took(text, index, notices) || log.state.view != 0 && !log.live.ready {
                 if log.next().await.is_err() {
                     return false;
                 }
@@ -765,7 +901,6 @@ impl Recipient {
         &mut self,
         sent: &Delivered,
         until: Option<Instant>,
-        cx: &AsyncApp,
     ) -> Result<Option<String>, Failure> {
         const ASKED: &str = "The message was sent. The agent now waits for the user's approval. Only the user can answer it in the window.";
         if !sent.turn {
@@ -774,6 +909,9 @@ impl Recipient {
                 Code::Unknown,
                 "The command was sent. It starts no turn to wait for. Do not send it again. Read the terminal.",
             ));
+        }
+        if let Some(reason) = sent.untied {
+            return Err(unknown(reason));
         }
         // Only to write. The user can take the terminal while the agent works.
         if matches!(self.link, Link::Own(..)) {
@@ -784,7 +922,7 @@ impl Recipient {
         {
             let quiet = Instant::now() + QUIET;
             let (service, id) = (&mut self.service, self.id);
-            let (socket, events) = (&self.socket, &self.events);
+            let mut last_reads = None;
             return limited(until, async {
                 loop {
                     if !sent.seen(&log.state)? {
@@ -803,6 +941,20 @@ impl Recipient {
                         State::Unavailable => {
                             return Err(unknown("the agent reports no events any more"));
                         }
+                        // The program ended, but the file can hold more than
+                        // was read. One change can be on its way already.
+                        _ if let Some(left) = last_reads => {
+                            if left == 0 {
+                                return Err(Failure::missing(ENDED));
+                            }
+                            last_reads = Some(left - 1);
+                            let late = async {
+                                Timer::after(REPORT).await;
+                                anyhow::bail!(ENDED)
+                            };
+                            let read = future::or(log.read_again(), late).await;
+                            read.map_err(|_| Failure::missing(ENDED))?;
+                        }
                         _ => {
                             let news = async { Some(log.next().await) };
                             let look = async {
@@ -816,17 +968,8 @@ impl Recipient {
                             // A program that ended reports nothing more.
                             let agent = service.get(id).await;
                             let agent = agent.map_err(|e| lost(e, MESSAGE_SENT))?;
-                            let ended = agent.state == State::Exited;
-                            let socket = socket.clone();
-                            let place = cx.background_spawn(async move { agent.log(&socket) });
-                            if ended || place.await != *events {
-                                // Its last events can still be on the way.
-                                let last = async {
-                                    Timer::after(LOOK).await;
-                                    anyhow::bail!(ENDED)
-                                };
-                                let news = future::or(log.next(), last).await;
-                                news.map_err(|_| Failure::missing(ENDED))?;
+                            if agent.state == State::Exited || !sent.goal.runs(&agent) {
+                                last_reads = Some(2);
                             }
                         }
                     }
@@ -841,45 +984,40 @@ impl Recipient {
                 let held = log.held().await.map_err(read)?;
                 // The end of the turn and another conversation can arrive
                 // together. The reply is no longer here then.
-                if sent
-                    .session
-                    .is_some_and(|s| s != SessionKey::new(&held.session))
-                {
-                    return Err(unknown(LEFT));
-                }
-                sent.same_view(&log.state)?;
+                sent.same_place(Some(SessionKey::new(&held.session)), held.view)?;
                 sent.reply(held.messages)
             })
             .await;
         }
         let mut worked = false;
-        let quiet = Instant::now() + QUIET;
+        let mut seen = Instant::now();
         limited(until, async {
             loop {
                 let agent = self.look_after(MESSAGE_SENT).await?;
+                if agent.state == State::Exited {
+                    return Err(Failure::missing(ENDED));
+                }
+                if agent.agent.is_none() || !sent.goal.runs(&agent) || sent.goal.covered(&agent) {
+                    return Err(unknown(
+                        "the agent no longer runs in front of this terminal",
+                    ));
+                }
                 if let Some(log) = &mut self.log {
                     // The service still knows the state if the log fails.
                     let _ = log.catch_up();
-                    if log.state.left(sent.session) {
+                    if log.state.left(sent.goal.session()) {
                         return Err(unknown(LEFT));
                     }
                 }
+                let new = worked || agent.notice != sent.notice;
                 match agent.state {
-                    State::Approval | State::Blocked => return Err(Failure::denied(ASKED)),
-                    State::Exited => {
-                        return Err(Failure::missing(ENDED));
-                    }
-                    _ if agent.agent.is_none() => {
-                        return Err(unknown("no agent runs in this terminal any more"));
-                    }
-                    State::Working => worked = true,
-                    State::Ready | State::Completed | State::Failed | State::Interrupted
-                        if worked || agent.notice != sent.notice =>
-                    {
+                    State::Approval | State::Blocked if new => return Err(Failure::denied(ASKED)),
+                    State::Ready | State::Completed | State::Failed | State::Interrupted if new => {
                         return Ok(None);
                     }
-                    _ if !worked && Instant::now() >= quiet => {
-                        return Err(unknown("GladTerm did not see the agent work"));
+                    State::Working => (worked, seen) = (true, Instant::now()),
+                    _ if seen.elapsed() >= QUIET => {
+                        return Err(unknown("GladTerm does not see the agent work"));
                     }
                     _ => {}
                 }
@@ -895,7 +1033,7 @@ impl Recipient {
         let until = Instant::now() + PATIENCE;
         let before = loop {
             let frame = self.screen().await?;
-            let agent = self.check_agent().await?;
+            let agent = self.check_agent(&frame).await?;
             self.read_log(&agent, cx).await?;
             let profile = self.profile(&agent);
             let target = agent.target().cloned();
@@ -1015,11 +1153,20 @@ fn sent(prompts: usize, session: Option<&str>) -> Delivered {
     Delivered {
         confirmed: true,
         turn: true,
-        text: "Hello  you\n".into(),
-        session: session.map(SessionKey::new),
+        text: "Hello you\n".into(),
+        goal: Goal {
+            place: session.map(|session| {
+                Conversation {
+                    view: 1,
+                    ..shows(SessionKey::new(session))
+                }
+                .place()
+            }),
+            ..Goal::default()
+        },
         prompts,
-        view: 1,
         notice: None,
+        untied: None,
     }
 }
 
@@ -1099,7 +1246,12 @@ fn a_saved_reply_belongs_to_the_message() {
             entry(Role::Assistant, "Done"),
         ]
     };
-    let read = |entries: &[Entry]| saved_reply("Hello you\n", entries);
+    let read = |entries: &[Entry]| {
+        let sent = sent(0, None);
+        let mut saved = SavedReply::default();
+        entries.iter().try_for_each(|e| saved.take(&sent, e))?;
+        saved.end()
+    };
     assert_eq!(read(&own()).ok().flatten().as_deref(), Some("Done"));
     assert_eq!(read(&own()[..2]).ok(), Some(None));
     let mut next = own();
@@ -1107,6 +1259,97 @@ fn a_saved_reply_belongs_to_the_message() {
     for entries in [&next[..], &next[3..], &next[..1]] {
         assert_eq!(code(read(entries)), Some(Code::Unknown));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_same_text_is_the_same_message() {
+    assert!(same_text("run a b\n", "run a b"));
+    assert!(!same_text("run a b", "run ab"));
+    let long = "word ".repeat(1000);
+    assert!(!same_text(&format!("{long}a"), &format!("{long}b")));
+    assert!(!same_text(&format!("{long}a"), &format!("{long}\n…")));
+}
+
+#[cfg(test)]
+fn agent(state: &str, group: u32, events: Option<&str>) -> wire::Agent {
+    let place = serde_json::json!({
+        "target": {"group": group, "program": "agy"},
+        "events": events,
+        "reader": events.map(|_| "acp:agy"),
+    });
+    let agent = serde_json::json!({
+        "rule": null, "agent": "agy", "state": state, "source": "program",
+        "notice": null, "directory": null, "place": place,
+    });
+    serde_json::from_value(agent).unwrap()
+}
+
+#[cfg(test)]
+#[test]
+fn a_message_stays_with_the_program_and_the_conversation_it_was_for() {
+    let shown = |id: &str| shows(SessionKey::new(id));
+    let mut goal = Goal::default();
+    let first = agent("ready", 7, Some("events-a"));
+    assert!(!goal.runs(&first));
+    stays(&mut goal.launch, first.launch()).ok().unwrap();
+    stays(&mut goal.group, 7).ok().unwrap();
+    // A log can name its conversation late, but then only that one counts.
+    goal.stays_in(&Conversation::default()).ok().unwrap();
+    goal.stays_in(&shown("a")).ok().unwrap();
+    goal.stays_in(&shown("a")).ok().unwrap();
+    assert_eq!(code(goal.stays_in(&shown("b"))), Some(Code::Denied));
+    assert_eq!(goal.session(), Some(SessionKey::new("a")));
+    assert_eq!(code(stays(&mut goal.group, 8)), Some(Code::Denied));
+    assert!(goal.runs(&first) && !goal.covered(&first));
+    let mut other = agent("ready", 8, Some("events-b"));
+    assert!(!goal.runs(&other) && goal.covered(&other));
+    assert_eq!(
+        code(stays(&mut goal.launch, other.launch())),
+        Some(Code::Denied)
+    );
+    // The launcher ended and its shell or another program came back.
+    other = agent("ready", 7, None);
+    assert!(!goal.runs(&other));
+}
+
+#[cfg(test)]
+#[test]
+fn a_saved_conversation_has_to_be_the_one_that_got_the_message() {
+    let went = |session, id: &str, before| code(sent(0, session).went_to(id, before));
+    assert_eq!(went(Some("a"), "a", Some("a")), None);
+    assert_eq!(went(Some("a"), "a", None), None);
+    assert_eq!(went(None, "a", Some("a")), None);
+    for (session, id, before) in [
+        (Some("a"), "b", Some("a")),
+        (Some("a"), "b", None),
+        (Some("a"), "b", Some("b")),
+        (None, "b", Some("a")),
+        (None, "a", None),
+    ] {
+        assert_eq!(
+            went(session, id, before),
+            Some(Code::Unknown),
+            "{session:?} {id}"
+        );
+    }
+    let mut new = sent(0, None);
+    new.goal.place = Some(shows(SessionKey::FIRST).place());
+    assert!(new.went_to("a", None).is_ok());
+}
+
+#[cfg(test)]
+#[test]
+fn a_plan_of_antigravity_takes_a_message_and_a_command_does_not() {
+    use crate::overview::State::{Approval, Ready};
+    let reviews = |state, label: &str| {
+        let frame = crate::chat::tests::agy_reports(state, label);
+        reviews_plan(&agent("approval", 7, None), &frame)
+    };
+    assert!(reviews(Approval, "Approve plan"));
+    assert!(!reviews(Approval, "Run a command"));
+    // The screen is older than the request.
+    assert!(!reviews(Ready, ""));
 }
 
 #[cfg(test)]

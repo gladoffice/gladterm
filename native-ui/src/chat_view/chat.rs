@@ -150,9 +150,12 @@ impl ChatView {
         self.rows.set_follow_mode(gpui::FollowMode::Tail);
     }
 
-    pub(crate) fn set_queue(&mut self, items: Vec<String>, listed: bool) {
+    /// Whether this changed anything.
+    pub(crate) fn set_queue(&mut self, items: Vec<String>, listed: bool) -> bool {
+        let new = self.queue != items || self.queue_listed != listed;
         self.queue = items;
         self.queue_listed = listed;
+        new
     }
 
     fn split_queue(&self) -> (Vec<usize>, Vec<&str>) {

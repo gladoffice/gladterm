@@ -102,18 +102,13 @@ impl EventLog {
                 self.status = "Thinking";
                 self.turn = Some(id.into());
                 self.ended = false;
-                self.numbered = false;
+                self.messages.turn();
             }
-            // Its message is lost, unless this is the message or work that
-            // starts without one.
-            if first
-                && !started
-                && !matches!(
-                    r["item"].as_str(),
-                    Some("userMessage" | "enteredReviewMode" | "contextCompaction")
-                )
-            {
-                self.codex_message();
+            if let Some(steers) = self.messages.read(name, r, first) {
+                // The number is also what a sending tab knows.
+                self.conversation.prompts += usize::from(steers);
+                self.entries
+                    .push(Entry::User(self.conversation.prompts - 1, None));
             }
             let current = self.turn.as_deref() == Some(id);
             if !current && !name.starts_with("item/") {
@@ -121,7 +116,9 @@ impl EventLog {
             }
             // A command can end after its turn did, even while the next one
             // runs. Show its result, but only a turn decides what happens now.
-            if (!current || self.ended) && !started && name != "item/started" {
+            // A review can report its start before its turn.
+            let review = r["item"] == "enteredReviewMode";
+            if (!current || self.ended) && !started && name != "item/started" && !review {
                 let state = (self.status, self.conversation.idle);
                 self.codex_event(name, r)?;
                 (self.status, self.conversation.idle) = state;
@@ -136,14 +133,6 @@ impl EventLog {
         self.codex_event(name, r)
     }
 
-    /// A turn can hold several messages, or none when it runs a command such as
-    /// /compact. Only the first has the number that a sending tab knows.
-    fn codex_message(&mut self) {
-        let first = !std::mem::replace(&mut self.numbered, true);
-        let n = first.then(|| self.conversation.prompts - 1);
-        self.entries.push(Entry::User(n, None));
-    }
-
     fn codex_event(&mut self, name: &str, r: &Value) -> Result<(), String> {
         // A new activity, including an approval, withdraws the review hint.
         // Never derive it from a message or the displayed status label.
@@ -151,22 +140,18 @@ impl EventLog {
         let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
             "turn/completed" | "error" => over,
-            // A short first turn can end before the observer joins its thread.
-            "observer/ready" => {
-                r["status"] == "idle"
-                    && self.approvals.is_empty()
-                    && (self.turn.is_none() || self.ended)
-            }
+            // The observer can join late. What the turn itself reported counts.
+            "observer/ready" if self.turn.is_some() => over,
+            "observer/ready" => r["status"] == "idle" && self.approvals.is_empty(),
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };
         match name {
-            "observer/ready" => {
-                if r["status"] == "active" {
-                    self.status = "Working";
-                } else if self.turn.is_none() {
-                    self.status = "Observer connected";
-                }
+            "observer/ready" if self.turn.is_none() => {
+                self.status = match r["status"] == "active" {
+                    true => "Working",
+                    false => "Observer connected",
+                };
             }
             "thread/status/changed" if r["status"] == "active" => self.status = "Working",
             "turn/started" => self.status = "Working",
@@ -182,17 +167,11 @@ impl EventLog {
                     Event::MessageDelta { id, text }
                 })?;
             }
-            "item/started" | "item/completed" if r["item"] == "userMessage" => {
-                let id = Some(id(r, "itemId")?);
-                if r["automatic"] != true && self.written.as_deref() != id {
-                    self.written = id.map(str::to_owned);
-                    self.codex_message();
-                }
-            }
             "item/completed" if r["item"] == "contextCompaction" => {
                 self.event_line(tr("Context compacted"));
             }
             "item/completed" if r["item"] == "enteredReviewMode" => {
+                self.status = "Working";
                 self.event_line(tr("Code review started"));
             }
             "item/started" | "item/completed"
@@ -495,12 +474,7 @@ impl EventLog {
             } else {
                 self.entries.len()
             };
-            let entry = Entry::Message {
-                id: key.into(),
-                body: String::new(),
-                display: None,
-                next: Some(0),
-            };
+            let entry = self.new_message(key.into(), "", Some(0));
             self.insert(at, entry);
         }
         let Some(Entry::Message {
@@ -551,12 +525,8 @@ impl EventLog {
             if self.live.is_some() {
                 self.complete_chunk();
             }
-            self.entries.push(Entry::Message {
-                id: format!("acp:{key}"),
-                body: text.into(),
-                display: None,
-                next: Some(1),
-            });
+            let entry = self.new_message(format!("acp:{key}"), text, Some(1));
+            self.entries.push(entry);
         }
     }
 
@@ -576,6 +546,18 @@ impl EventLog {
             ..Live::default()
         };
         live
+    }
+
+    /// The agent refused the prompt or could not answer it. It takes another.
+    pub(super) fn refused(&mut self, reason: String) -> Result<(), String> {
+        self.source = Some(Source::Acp);
+        self.complete_chunk();
+        self.apply(Event::Idle)?;
+        self.status_line(&reason);
+        self.status = "Failed";
+        // The banner goes away with the next message.
+        self.reset_turn().issue = Some(reason);
+        Ok(())
     }
 
     pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
@@ -636,14 +618,6 @@ impl EventLog {
                         "Check response"
                     }
                 };
-            }
-            Wire::Error(message) => {
-                self.complete_chunk();
-                self.apply(Event::Idle)?;
-                self.status_line(&message);
-                self.status = "Failed";
-                // The banner goes away with the next message.
-                self.reset_turn().issue = Some(message);
             }
             Wire::Failed(message) => {
                 self.complete_chunk();

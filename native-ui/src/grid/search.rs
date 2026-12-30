@@ -1,7 +1,7 @@
 //! Marks search matches in the rows on screen. Only a new frame, pattern or
 //! selection runs the pattern again, and nothing here reads the PTY.
 use super::{Client, Frame, Run};
-use crate::wire::Transcript;
+use crate::{tabs::Hits, wire::Transcript};
 use gpui::Context;
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
@@ -14,41 +14,79 @@ pub struct Search {
     found: Rc<RefCell<Option<Found>>>,
 }
 
-/// The output that the search has read. The viewport can cut its first and last
-/// line, and an anchor or a match must not take the cut for the end of a line.
+/// The output that the search has read and what it found there. The viewport can
+/// cut its first and last line, which only the search knows as a whole.
 #[derive(Clone)]
 pub struct Text {
     pub transcript: Arc<Transcript>,
+    /// The last line first.
+    pub hits: Hits,
     /// The rows of the output before the first line.
     pub evicted: usize,
     pub cols: usize,
 }
 
 impl Text {
-    /// The logical line that shows this text from a row on, without what it now has
-    /// after the text unless that is below the viewport. Also the byte of the row.
-    fn whole(&self, frame: &Frame, row: usize, text: &str, below: bool) -> Option<(&str, usize)> {
+    /// The matches in the text that starts at a row, and whether they start there.
+    /// `below` says that the line goes on under the viewport.
+    fn matches(
+        &self,
+        frame: &Frame,
+        row: usize,
+        text: &str,
+        below: bool,
+    ) -> Option<Vec<(Range<usize>, bool)>> {
         if frame.cols != self.cols {
             return None;
         }
         let row = frame.absolute((row, 0)).0.checked_sub(self.evicted)?;
         let (line, start) = self.transcript.line_at(row);
-        let line = self.transcript.lines.get(line)?.1.as_str();
+        let rest = self.transcript.lines.get(line)?.1.get(start..)?;
         // The screen can have changed since.
-        line.get(start..)?.starts_with(text).then(|| {
-            let end = if below {
-                line.len()
-            } else {
-                start + text.len()
-            };
-            (&line[..end], start)
-        })
+        if !rest.starts_with(text) || !below && rest.len() != text.len() {
+            return None;
+        }
+        let Ok(hit) = self.hits.binary_search_by(|hit| line.cmp(&hit.line)) else {
+            return Some(Vec::new());
+        };
+        let end = start + text.len();
+        let spans = self.hits[hit].within(start..end);
+        let shown = |span: Range<usize>| {
+            let from = span.start.max(start) - start;
+            (from..span.end.min(end) - start, span.start >= start)
+        };
+        Some(spans.map(shown).collect())
     }
 
     fn same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.transcript, &other.transcript)
+            && Rc::ptr_eq(&self.hits, &other.hits)
             && (self.evicted, self.cols) == (other.evicted, other.cols)
     }
+}
+
+/// The matches in a part of a line that hold whatever the viewport hides on the
+/// open sides. An anchor or a word boundary at the cut does not.
+fn certain(
+    pattern: &regex::Regex,
+    text: &str,
+    above: bool,
+    below: bool,
+) -> Vec<(Range<usize>, bool)> {
+    // A letter that hardly any search contains, and no letter.
+    let [mut found, other] = ["ŋ", " "].map(|hidden| {
+        let before = if above { hidden } else { "" };
+        let after = if below { hidden } else { "" };
+        let line = format!("{before}{text}{after}");
+        let end = before.len() + text.len();
+        let spans = pattern.find_iter(&line).map(|m| {
+            let from = m.start().clamp(before.len(), end);
+            from - before.len()..m.end().clamp(from, end) - before.len()
+        });
+        spans.collect::<Vec<_>>()
+    });
+    found.retain(|span| other.contains(span));
+    found.into_iter().map(|span| (span, true)).collect()
 }
 
 struct Found {
@@ -150,22 +188,28 @@ impl Frame {
             // Search reads history without the blanks after a line.
             text.truncate(text.trim_end_matches(' ').len());
             let first = rows[0].0;
-            let (line, above) = read
-                .filter(|_| first == 0 || wraps)
-                .and_then(|read| read.whole(self, first, &text, wraps))
-                .unwrap_or((text.as_str(), 0));
-            for found in pattern.find_iter(line).filter(|m| !m.is_empty()) {
+            // Nothing is above the first row of all output or of a full-screen program.
+            let above = first == 0 && self.top() > 0 && !self.mode("alt");
+            let found = if above || wraps {
+                read.and_then(|read| read.matches(self, first, &text, wraps))
+                    .unwrap_or_else(|| certain(pattern, &text, above, wraps))
+            } else {
+                let found = pattern.find_iter(&text);
+                found.map(|m| (m.range(), true)).collect()
+            };
+            for (found, starts) in found.into_iter().filter(|(span, _)| !span.is_empty()) {
                 let mut chosen = false;
-                for (row, bytes) in &rows {
-                    let bytes = bytes.start + above..bytes.end + above;
-                    let from = found.start().max(bytes.start);
-                    let to = found.end().min(bytes.end);
+                let above = rows.partition_point(|(_, bytes)| bytes.end <= found.start);
+                for (row, bytes) in &rows[above..] {
+                    let from = found.start.max(bytes.start);
+                    let to = found.end.min(bytes.end);
                     if from >= to {
-                        continue;
+                        break;
                     }
                     let at = from - bytes.start;
-                    chosen |=
-                        from == found.start() && selected == Some((self.absolute((*row, 0)).0, at));
+                    chosen |= starts
+                        && from == found.start
+                        && selected == Some((self.absolute((*row, 0)).0, at));
                     let runs = &self.lines[*row];
                     let columns = cells(runs, at).start..cells(runs, to - bytes.start - 1).end;
                     match marks.last_mut() {
@@ -208,6 +252,7 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::{super::tests::frame, *};
+    use crate::tabs::Hit;
 
     fn run(x: usize, text: &str, width: usize) -> Run {
         Run(x, text.to_owned().into(), 0, 0, 0, width, [None; 2])
@@ -264,7 +309,8 @@ mod tests {
             wraps: vec![0, 1],
             ..frame()
         };
-        let read = |line: &str| Text {
+        let read = |line: &str, spans: &[Range<usize>]| Text {
+            hits: Rc::new([Rc::new(Hit::of(0, spans))]),
             transcript: Arc::new(Transcript {
                 seq: 1,
                 offset: 0,
@@ -278,19 +324,71 @@ mod tests {
             let pattern = regex::Regex::new(pattern).unwrap();
             frame.search(&pattern, Some((6, 1)), Some(read))
         };
-        let text = read("abcXYZdefghi");
-        assert!(search("^XYZ", &text).is_empty());
-        assert!(search("def$", &text).is_empty());
-        assert_eq!(search("cX", &text), [mark(0, 0..1, false)]);
+        // The search in the background found all of these in the whole line.
+        let line = "abcXYZdefghi";
+        let text = |spans: &[Range<usize>]| read(line, spans);
+        assert!(search("^XYZ", &text(&[])).is_empty());
         assert_eq!(
-            search("YZd", &text),
+            search("c", &text(&[2..3, 4..7, 11..12])),
             [mark(0, 1..3, true), mark(1, 0..1, true)]
         );
-        assert_eq!(search("fg", &text), [mark(1, 2..3, false)]);
-        // Another text or width says nothing about these rows.
-        let shown = [mark(0, 0..3, false)];
-        assert_eq!(search("^XYZ", &read("abcXYzdefghi")), shown);
-        assert_eq!(search("^XYZ", &Text { cols: 4, ..text }), shown);
+        assert_eq!(search("c", &text(&[0..1, 2..4])), [mark(0, 0..1, false)]);
+        assert_eq!(search("f", &text(&[8..10, 11..12])), [mark(1, 2..3, false)]);
+        // Other text or another width says nothing about these rows. Only matches
+        // that need no edge remain.
+        let resized = Text {
+            cols: 4,
+            ..text(&[])
+        };
+        for unknown in [read("abcXYzdefghi", &[]), resized] {
+            for edge in ["^XYZ", "def$", r"\bXYZ", r"def\b", r"\BXYZ"] {
+                assert!(search(edge, &unknown).is_empty(), "{edge}");
+            }
+            let shown = [mark(0, 0..3, false)];
+            assert_eq!(search("XYZ", &unknown), shown);
+            assert_eq!(search("def", &unknown), [mark(1, 0..3, false)]);
+        }
+        // Here the first row starts the output.
+        let first = Frame {
+            history: 1,
+            evicted: 0,
+            ..frame
+        };
+        let start = regex::Regex::new("^XYZ").unwrap();
+        assert_eq!(first.search(&start, None, None), [mark(0, 0..3, false)]);
+    }
+
+    /// Run with `--ignored --nocapture`.
+    #[test]
+    #[ignore = "measures time"]
+    fn time_per_frame_in_a_long_line() {
+        let (bytes, cols, rows) = (400_000, 200, 40);
+        let all: Vec<_> = (0..bytes).map(|at| at..at + 1).collect();
+        let read = Text {
+            hits: Rc::new([Rc::new(Hit::of(0, &all))]),
+            transcript: Arc::new(Transcript {
+                seq: 1,
+                offset: 0,
+                wraps: (1..bytes / cols).map(|row| (0, row * cols)).collect(),
+                lines: vec![(0, "a".repeat(bytes))],
+            }),
+            evicted: 0,
+            cols,
+        };
+        let frame = Frame {
+            history: 1000,
+            cols,
+            lines: vec![vec![run(0, &"a".repeat(cols), cols)].into(); rows],
+            wraps: (0..rows).collect(),
+            ..frame()
+        };
+        let pattern = regex::Regex::new("a").unwrap();
+        let best = (0..10).map(|_| {
+            let start = std::time::Instant::now();
+            assert_eq!(frame.search(&pattern, None, Some(&read)).len(), rows);
+            start.elapsed()
+        });
+        println!("one frame: {:?}", best.min().unwrap());
     }
 
     #[test]

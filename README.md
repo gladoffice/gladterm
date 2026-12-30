@@ -83,7 +83,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 
 Click the magnifying glass or press **Ctrl+Alt+P** to open the **Terminal** search in its own window. It starts with the current terminal, or with all sessions if you last searched **All**. Type text from a command’s output, a tab title or a PTY number. Use **Ctrl+Tab** to cycle through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. You can also hover over the magnifying glass to pick a section directly.
 
-[Check the sessions to search](docs/guide/terminal.md#choose-sessions) in one list (**Alt+Down**), or press **Alt+A** for all of them. Sessions outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
+[Check the sessions to search](docs/guide/terminal.md#choose-sessions) in one list (**Alt+Down**), or press **Alt+A** to check all of them or none. Sessions outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
 
 Drag a pane header, a dock tab or the six-dot grip to the left of a terminal’s PTY number onto another pane. An edge splits that pane and the center [stacks the views](docs/guide/workspace.md#arrange-existing-views). Drop on **New tab** or **New window** in the title bar, or on another window, to [move the view there](docs/guide/workspace.md#move-work-to-another-window). Shells keep running and editors keep unsaved text. Docks accept tools only. They can [keep Files and Editor side by side](docs/guide/workspace.md#split-a-pinned-dock) across terminal tabs.
 

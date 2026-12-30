@@ -100,6 +100,22 @@ pub(super) fn divisible(rect: Rect, axis: Axis) -> bool {
     rect.length(axis) >= 2. * axis.minimum() + GAP
 }
 
+/// Whether this pane is large enough to divide if the tab fills `space`.
+fn has_room(tree: &Tile, space: Rect, key: u64, axis: Axis) -> bool {
+    let (mut panes, mut bars) = Default::default();
+    tree.arrange(space, &mut panes, &mut bars);
+    let members = tree.members(key);
+    let mut panes = panes.iter();
+    panes.any(|(id, rect)| members.contains(id) && divisible(*rect, axis))
+}
+
+/// The tab after this pane left it.
+pub(super) fn without(tree: &Tile, pane: u64) -> Tile {
+    let mut tree = tree.clone();
+    let _ = tree.remove(pane);
+    tree
+}
+
 impl Tabs {
     pub(super) fn index(&self, id: u64) -> usize {
         self.pages.iter().position(|(sid, _)| *sid == id).unwrap()
@@ -142,6 +158,17 @@ impl Tabs {
         panes
             .iter()
             .any(|(id, rect)| members.contains(id) && divisible(*rect, axis))
+    }
+
+    /// The same for a pane of this window that moves there. In the same tab it
+    /// makes room first.
+    pub(super) fn room_after_move(&self, pane: u64, key: u64, axis: Axis) -> bool {
+        // Beside itself it stays where it is.
+        pane == key
+            || self.tab_with(key).is_some_and(|i| {
+                let tree = without(&self.groups[i].tree, pane);
+                has_room(&tree, self.geometry.center, key, axis)
+            })
     }
 
     /// Divide the space of a tab, visible or not, without zoom.
@@ -631,7 +658,7 @@ impl Render for Tabs {
                 if tabs.dialog.is_some() || tabs.panel.is_some() {
                     return;
                 }
-                if tabs.forward_key(e, cx) {
+                if tabs.forward_key(e, w, cx) {
                     w.prevent_default();
                     return cx.stop_propagation();
                 }
@@ -780,5 +807,25 @@ impl Render for Tabs {
             .children(self.incoming_highlight(window, cx))
             .children(self.render_question(window, cx))
             .children(walking.then(super::bars::end_of_stops))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pane_that_moves_within_its_tab_makes_room_first() {
+        let mut tree = Tile::Pane(1);
+        tree.split(1, 2, Axis::Across, false);
+        let space = Rect {
+            w: 600.,
+            h: 600.,
+            ..Rect::default()
+        };
+        assert!(!has_room(&tree, space, 1, Axis::Across));
+        assert!(has_room(&without(&tree, 2), space, 1, Axis::Across));
+        // A pane of another tab changes nothing here.
+        assert!(!has_room(&without(&tree, 3), space, 1, Axis::Across));
     }
 }

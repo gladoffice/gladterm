@@ -416,12 +416,11 @@ impl Editor {
     }
 
     /// Follow an installation, which changed only this in the file.
-    pub(super) fn forget_plugin(&mut self, id: &str, cx: &mut App) {
+    pub(super) fn forget_plugin(&mut self, id: &str) {
         self.options.forget_plugin(id);
         if let Ok(opened) = &mut self.opened {
             opened.forget_plugin(id);
         }
-        cx.global_mut::<Preferences>().forget_plugin(id);
     }
 
     // A load error stays visible until Settings reopens.
@@ -1445,6 +1444,7 @@ fn divider(ui: UiColors) -> Div {
     div().h(px(1.)).bg(rgb(ui.border))
 }
 
+#[track_caller]
 fn label(cx: &App, ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
     div()
         .text_size(crate::theme::ui_text(cx))
@@ -1817,7 +1817,10 @@ impl Editor {
             .child(step(true));
         div()
             .flex_none()
-            .when(titled, |s| s.ml_2().child(label(cx, ui, name)))
+            .when(titled, |s| {
+                s.ml_2()
+                    .child(label(cx, ui, name).id(("title", control as usize)))
+            })
             .child(self.mark(control, group))
     }
 
@@ -2190,7 +2193,7 @@ impl Editor {
                 let folder = &self.options.screenshot_folder;
                 let choose = tr("Choose folder…");
                 wrapping()
-                    .child(label(cx, ui, name))
+                    .child(label(cx, ui, name).id(("title", c as usize)))
                     .child(div().min_w_0().truncate().text_color(rgb(ui.muted)).child(
                         if folder.is_empty() {
                             "Pictures/GladTerm".to_owned()
@@ -2263,7 +2266,7 @@ impl Editor {
             Widget::Toggle if c == Control::Blur => div()
                 .flex_none()
                 .min_w(crate::theme::ui_text(cx) * 8.5)
-                .child(label(cx, ui, name))
+                .child(label(cx, ui, name).id(("title", c as usize)))
                 .child(
                     row().my_2().children(
                         self.choices(c, ["Off", "On"].map(tr), cx)
@@ -2281,6 +2284,7 @@ impl Editor {
                     .when(titled, |s| {
                         s.child(
                             div()
+                                .id(("title", c as usize))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(crate::speech::text(name)),
                         )
@@ -2426,6 +2430,7 @@ impl Editor {
                     d.children(items.map(|id| {
                         let spec = id.spec();
                         help_text(cx, ui)
+                            .id(("help", id as usize))
                             .child(crate::speech::text(format!(
                                 "{} · {}",
                                 tr(&spec.title),

@@ -118,15 +118,39 @@ impl Inodes {
     }
 }
 
-/// Lock a file while it is saved. NFS refuses an exclusive lock on one opened
-/// for reading.
-pub fn lock_to_save(file: &File) -> Result<(), fs::TryLockError> {
+/// Lock a file while it is saved. Keep the result as long, because it can hold
+/// the lock instead of `file`.
+pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
+    let error = fs::TryLockError::Error;
     match file.try_lock() {
-        Err(fs::TryLockError::Error(error)) if error.raw_os_error() == Some(libc::EBADF) => {
-            file.try_lock_shared()
+        // NFS refuses an exclusive lock on a file opened for reading. A shared
+        // one would let two windows save at the same time.
+        Err(fs::TryLockError::Error(e)) if e.raw_os_error() == Some(libc::EBADF) => {
+            let path = system::pinned_path(file).map_err(error)?;
+            let writable = File::options().write(true).open(path).map_err(error)?;
+            writable.try_lock()?;
+            Ok(Some(writable))
         }
-        result => result,
+        result => result.map(|()| None),
     }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn a_file_that_refuses_the_lock_is_still_saved_by_one_window() -> io::Result<()> {
+    let file = tempfile::NamedTempFile::new()?;
+    // Like NFS, this kind of descriptor answers a lock with EBADF.
+    let (one, two) = (
+        system::pin_entry(file.path())?,
+        system::pin_entry(file.path())?,
+    );
+    assert!(one.try_lock().is_err());
+    let lock = lock_to_save(&one).unwrap();
+    let refused = lock_to_save(&two);
+    assert!(matches!(refused, Err(fs::TryLockError::WouldBlock)));
+    drop(lock);
+    lock_to_save(&two).unwrap();
+    Ok(())
 }
 
 /// Whether a file system lacks the full sync of macOS. Any other error means

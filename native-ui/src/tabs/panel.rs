@@ -309,6 +309,8 @@ impl Tabs {
     /// Cancel a panel. The keyboard returns to the view that had it.
     pub(super) fn dismiss_panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let previous = self.panel_return.take();
+        // The key that did this must not repeat in the terminal.
+        self.swallow_held = true;
         self.show(w, cx);
         if let Some(previous) = previous.filter(|focus| focus.is_rendered(w)) {
             w.focus(&previous, cx);
@@ -494,6 +496,7 @@ impl Tabs {
     }
 
     fn close_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.swallow_held = true;
         if let Some(key) = self.tool_id(&self.session_item()) {
             self.request_close(Close::Pane(key), w, cx);
         } else {
@@ -546,6 +549,7 @@ impl Tabs {
             .as_ref()
             .map_or_else(|| self.session_route(cx), |s| s.route.clone());
         self.sessions.error = None;
+        super::search_window::memory::prepare(cx);
         let target = route.clone();
         let folders = self.sessions_visible();
         // Ask once. A service that fails is asked again by the usual refresh.
@@ -673,6 +677,7 @@ impl Tabs {
     ) {
         // Leave the workspace interactive while a view reads its session list.
         self.sessions.load = None;
+        super::search_window::memory::prepare(cx);
         if !in_view {
             self.present(Panel::Busy, window, cx);
         }
@@ -1544,7 +1549,11 @@ impl Tabs {
                         )
                     })
                     .when_some(error.as_ref(), |d, text| {
-                        d.child(div().text_color(rgb(ui.error)).child(text.clone()))
+                        d.child(
+                            div()
+                                .text_color(rgb(ui.error))
+                                .child(crate::speech::news(text.clone())),
+                        )
                     })
                     .child(self.session_rows(route, list, picker, narrow, cx));
             }

@@ -1,5 +1,6 @@
 """Nothing unsaved goes without an answer, also if it changes behind a question."""
 
+import json
 import os
 import subprocess as sp
 from contextlib import contextmanager
@@ -37,6 +38,7 @@ def exercise(cli):
     another_document(cli)
     shared_document(cli)
     host_form(cli)
+    settings_edits(cli)
     last_window(cli)
 
 
@@ -114,6 +116,21 @@ def host_form(cli):
     cli.text("window", "close", "--keep", "--window", other)
 
 
+def settings_edits(cli):
+    """Settings goes with the last window, but not its edits."""
+    here = ("--window", cli.window)
+    cli.text("settings", "open", "hosts", *here)
+    settings_window(cli.wid, "GladTerm · Hosts")
+    x("type", "unfinished")
+    error = cli.fails(FAILED, "window", "close", "--keep", *here)
+    assert "Settings" in error, error
+    close_window(cli.wid)
+    x("sleep", 0.5)
+    settings_window(cli.wid, "GladTerm · Hosts")
+    check_kept_draft("unfinished")
+    x("key", "Escape")
+
+
 def last_window(cli):
     """The window takes no more text once the command that closes it answered."""
     file = WORK / "late.txt"
@@ -164,15 +181,18 @@ def text_while_closing(api, wid):
         title(wid, "Close window")
         wait("close choices", review_ready)
 
-    def command(*args):
-        """Type while the command waits. Then it has to refuse."""
+    def type_text():
+        keys("Right")
+        x("type", "x")
+        x("sleep", 0.3)
+
+    def command(*args, meanwhile=type_text):
+        """Work on while the command waits. Then it has to refuse."""
         os.mkfifo(note)
         line = [APP, *args, "--window", str(cli.window)]
         with sp.Popen(line, stderr=sp.PIPE, text=True) as process:
             with reading(note):
-                keys("Right")
-                x("type", "x")
-                x("sleep", 0.3)
+                meanwhile()
             error = process.communicate(timeout=30)[1]
         assert process.returncode == FAILED, (process.returncode, error)
         return error
@@ -181,7 +201,7 @@ def text_while_closing(api, wid):
         cli.text("agent", "draft", text, "--replace", "--session", session["id"])
 
     def runs():
-        [now] = api.call("list")["sessions"]
+        now = next(s for s in api.call("list")["sessions"] if s["id"] == session["id"])
         return now["pid"] == session["pid"] and now["exit"] is None
 
     note.unlink(missing_ok=True)
@@ -217,13 +237,29 @@ def text_while_closing(api, wid):
     assert "stays open" in error, error
     check_kept_draft("secondx")
 
-    # Without new text nothing asks again.
+    def another_tab():
+        made.append(cli.json("tab", "new", "--", "/bin/sleep", "600"))
+
+    # The saved layout would not have the new tab.
+    made = []
+    error = command("window", "close", "--keep", "--discard", meanwhile=another_tab)
+    assert "stays open" in error, error
+    cli.text("tab", "close", "--end", "--pane", made[0]["pane"])
+
+    # Without new text nothing asks again. The layout is saved with a new tab.
     close()
+    os.mkfifo(note)
     keys("Return")
+    with reading(note):
+        title(wid, "Closing")
+        another_tab()
     wait(
         "window closed",
         lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
     )
+    layout = json.loads((HOME / ".local/state/gladterm/last-window.json").read_text())
+    kept = {tab["id"] for tab in layout["tabs"]}
+    assert kept == {session["id"], made[1]["session"]}, layout["tabs"]
 
 
 if __name__ == "__main__":

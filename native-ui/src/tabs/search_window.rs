@@ -12,14 +12,14 @@ use super::{
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::tr,
-    platform::{shortcuts::match_step, window::TitleDrag},
+    platform::{input::types_character, shortcuts::match_step, window::TitleDrag},
     theme::Theme,
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    AnyWindowHandle, App, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, Keystroke,
-    Modifiers, MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowHandle, div,
-    prelude::*, px, rgb,
+    AnyWindowHandle, App, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, Modifiers,
+    MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowHandle, div, prelude::*,
+    px, rgb,
 };
 use memory::Memory;
 use std::{path::PathBuf, rc::Rc, time::Duration};
@@ -36,6 +36,7 @@ pub(super) fn section_command(cmd: Cmd) -> bool {
     SECTIONS.iter().any(|&(section, _)| section == cmd)
 }
 
+#[derive(Clone)]
 pub(super) enum Request {
     Section(Cmd),
     /// The active terminal.
@@ -68,8 +69,14 @@ pub(super) struct Link {
     choice: Option<(Choice, Option<Target>, Task<()>)>,
 }
 
-/// A pane, the service and session of its terminal, and the view of a picture.
-type Target = (u64, Option<(String, u64)>, Option<gpui::EntityId>);
+/// A pane, the service and session of its terminal, the view of a picture and
+/// the tool that would close.
+type Target = (
+    u64,
+    Option<(String, u64)>,
+    Option<gpui::EntityId>,
+    Option<super::docks::Item>,
+);
 
 /// Whether a command means the pane that was active when the user chose it.
 fn is_for_pane(choice: &Choice) -> bool {
@@ -98,7 +105,7 @@ impl Link {
 /// belong to the query and must never reach a program.
 struct Typing {
     previous: Option<FocusHandle>,
-    keys: Vec<Keystroke>,
+    keys: Vec<KeyDownEvent>,
 }
 
 pub(super) enum Section {
@@ -240,6 +247,11 @@ pub(super) struct SearchWindow {
     /// What was typed in this window to find, for the next section. Without it
     /// every section shows its own last text.
     query: Option<String>,
+    /// What the section was opened for.
+    request: Option<Request>,
+    /// The section opened before the memory was read, and nobody chose anything
+    /// in it since.
+    late: bool,
     /// The text that the section started with.
     given: String,
     /// The last key or click went to a result. The field keeps the keyboard
@@ -290,22 +302,17 @@ impl Tabs {
             return; // The window is on its way and shows the latest request.
         }
         let main = w.window_handle().downcast::<Tabs>().unwrap();
-        let memory = memory::load(cx);
+        // The file is usually read before the window exists.
+        memory::prepare(cx);
+        let keys = self.keys.clone();
+        let options = child_window::options([880., 640.], [30., 14.], [680., 360.], w, cx);
+        let window = cx.open_window(options, move |w, cx| {
+            cx.new(|cx| {
+                SearchWindow::watch_focus(w, cx);
+                SearchWindow::new(main, keys, w, cx)
+            })
+        });
         cx.spawn_in(w, async move |this, cx| {
-            memory.await;
-            let window = this.update_in(cx, |tabs, w, cx| {
-                let keys = tabs.keys.clone();
-                let options = child_window::options([880., 640.], [30., 14.], [680., 360.], w, cx);
-                cx.open_window(options, move |w, cx| {
-                    cx.new(|cx| {
-                        SearchWindow::watch_focus(w, cx);
-                        SearchWindow::new(main, keys, w, cx)
-                    })
-                })
-            });
-            let Ok(window) = window else {
-                return; // The main window closed.
-            };
             if let Err(error) = window.await {
                 eprintln!("Cannot open the search window. {error:#}");
                 let _ = this.update_in(cx, |tabs, w, cx| tabs.search_closed(w, cx));
@@ -384,22 +391,28 @@ impl Tabs {
     }
 
     /// Pass a key on to the search window that is about to take the keyboard.
-    pub(super) fn forward_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+    pub(super) fn forward_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(typing) = &mut self.search.typing else {
             return false;
         };
         let k = &e.keystroke;
-        let once = !k.modifiers.is_subset_of(&Modifiers::shift())
+        let once = !types_character(e, cx) && !k.modifiers.is_subset_of(&Modifiers::shift())
             || matches!(k.key.as_str(), "enter" | "escape");
         if e.is_held && once {
             return true;
         }
-        match self.search.window {
-            Some(window) => {
-                let k = k.clone();
-                cx.defer(move |cx| type_key(window, k, cx));
-            }
-            None => typing.keys.push(k.clone()),
+        let first = typing.keys.is_empty();
+        typing.keys.push(KeyDownEvent {
+            is_held: false,
+            ..e.clone()
+        });
+        if let Some(window) = self.search.window.filter(|_| first) {
+            type_next(w.window_handle().downcast().unwrap(), window, cx);
         }
         true
     }
@@ -435,7 +448,10 @@ impl Tabs {
         // This one follows the keyboard into Files and other docks.
         let view =
             matches!(choice, Choice::Command(Cmd::ScreenshotAll)).then(|| self.current_view(w, cx));
-        Some((pane, terminal, view.flatten()))
+        // So do these.
+        let tool = matches!(choice, Choice::Command(Cmd::ClosePane | Cmd::Detach))
+            .then(|| self.focused_tool(w, cx));
+        Some((pane, terminal, view.flatten(), tool.flatten()))
     }
 
     pub(super) fn run_choice(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -457,26 +473,44 @@ impl Tabs {
     }
 }
 
-/// Type into the search window before it has the keyboard.
-fn type_key(window: WindowHandle<SearchWindow>, k: Keystroke, cx: &mut App) {
+/// Type the keys that wait into the search window before it has the keyboard. The
+/// list follows each text before the next key, so Enter runs what it should.
+fn type_next(main: WindowHandle<Tabs>, window: WindowHandle<SearchWindow>, cx: &mut App) {
+    cx.defer(move |cx| {
+        let next = main.update(cx, |tabs, _, _| {
+            let keys = &mut tabs.search.typing.as_mut()?.keys;
+            (!keys.is_empty()).then(|| keys.remove(0))
+        });
+        if let Ok(Some(key)) = next {
+            type_key(window, key, cx);
+            type_next(main, window, cx);
+        }
+    });
+}
+
+/// The text of a key that no shortcut has used. Some keyboards need Ctrl+Alt or
+/// Option for a character.
+fn typed(e: &KeyDownEvent, character: bool) -> Option<&str> {
+    let text = e.keystroke.key_char.as_deref()?;
+    ((character || e.keystroke.modifiers.is_subset_of(&Modifiers::shift()))
+        && !text.contains(char::is_control))
+    .then_some(text)
+}
+
+fn type_key(window: WindowHandle<SearchWindow>, mut e: KeyDownEvent, cx: &mut App) {
     // The root view must stay free for its own key handlers.
     let _ = AnyWindowHandle::from(window).update(cx, |root, w, cx| {
-        let k = k.with_simulated_ime();
-        let event = PlatformInput::KeyDown(KeyDownEvent {
-            keystroke: k.clone(),
-            is_held: false,
-            prefer_character_input: false,
-        });
-        if !w.dispatch_event(event, cx).propagate {
+        e.keystroke = e.keystroke.with_simulated_ime();
+        if !w
+            .dispatch_event(PlatformInput::KeyDown(e.clone()), cx)
+            .propagate
+        {
             return;
         }
         let Ok(root) = root.downcast::<SearchWindow>() else {
             return;
         };
-        if let Some(text) = k.key_char
-            && k.modifiers.is_subset_of(&Modifiers::shift())
-            && !text.contains(char::is_control)
-        {
+        if let Some(text) = typed(&e, types_character(&e, cx)) {
             let field = root
                 .read(cx)
                 .section
@@ -485,7 +519,7 @@ fn type_key(window: WindowHandle<SearchWindow>, k: Keystroke, cx: &mut App) {
                 .find(|field| field.read(cx).focus.is_focused(w))
                 .cloned();
             if let Some(field) = field {
-                field.update(cx, |field, cx| field.insert(&text, cx));
+                field.update(cx, |field, cx| field.insert(text, cx));
             }
         }
     });
@@ -542,34 +576,26 @@ impl SearchWindow {
         let mut search = Self {
             main,
             keys,
-            section: Section::new(request, &shown, main, cx),
+            section: Section::new(request.clone(), &shown, main, cx),
             shown,
             focus: cx.focus_handle(),
             query: None,
             given: String::new(),
+            request,
+            late: false,
             on_results: false,
             input_menu: None,
             drag: TitleDrag::Idle,
             placing: None,
         };
         search.begin(current, own, cx);
+        search.expect(cx);
         search.carry(w, cx);
         if let Some(then) = then {
             then(&mut search, w, cx);
         }
         w.activate_window();
-        cx.defer(move |cx| {
-            let keys = main
-                .update(cx, |tabs, _, _| {
-                    let typing = tabs.search.typing.as_mut()?;
-                    Some(std::mem::take(&mut typing.keys))
-                })
-                .ok()
-                .flatten();
-            for key in keys.into_iter().flatten() {
-                type_key(handle, key, cx);
-            }
-        });
+        type_next(main, handle, cx);
         search
     }
 
@@ -632,8 +658,10 @@ impl SearchWindow {
                 field.clone_from(query);
             }
         }
+        self.request = Some(request.clone());
         self.section = Section::new(Some(request), &saved, self.main, cx);
         self.begin(current, own, cx);
+        self.expect(cx);
         self.carry(w, cx);
     }
 
@@ -727,12 +755,13 @@ impl SearchWindow {
 
     /// Highlight the matches in every terminal being searched.
     fn mark(&mut self, cx: &mut Context<Self>) {
+        let texts = match &self.section {
+            Section::Find(f) => f.texts(),
+            _ => Default::default(),
+        };
         for page in self.pages(cx) {
             let matches = match &mut self.section {
-                Section::Find(f) => {
-                    f.place(page.read(cx));
-                    f.highlight(page.read(cx))
-                }
+                Section::Find(f) => f.highlight(page.read(cx), &texts),
                 _ => None,
             };
             page.update(cx, |page, cx| page.highlight(matches, cx));
@@ -989,4 +1018,27 @@ fn commands_for_a_pane_never_follow_the_focus() {
     ] {
         assert!(!bound(cmd), "{cmd:?}");
     }
+}
+
+#[test]
+fn a_character_of_alt_gr_is_typed_and_a_shortcut_is_not() {
+    use gpui::Keystroke;
+    let key = |modifiers, text: &str| KeyDownEvent {
+        keystroke: Keystroke {
+            modifiers,
+            key: "7".into(),
+            key_char: Some(text.into()),
+        },
+        is_held: false,
+        prefer_character_input: true,
+    };
+    let alt_gr = Modifiers {
+        control: true,
+        alt: true,
+        ..Default::default()
+    };
+    assert_eq!(typed(&key(alt_gr, "{"), true), Some("{"));
+    assert_eq!(typed(&key(alt_gr, "7"), false), None);
+    assert_eq!(typed(&key(Modifiers::shift(), "/"), false), Some("/"));
+    assert_eq!(typed(&key(Modifiers::default(), "\r"), false), None);
 }

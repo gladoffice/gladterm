@@ -3,14 +3,14 @@
 use crate::Result;
 use gladterm_control::{
     Client, PaneInfo, UnixStream,
-    commands::{self, Call, Failure, LauncherRequest, Object, Place},
+    commands::{self, Call, Failure, LauncherRequest, Object, Place, pane::PaneList},
     exchange,
     file::no_wait,
     permission::{Decision, Level, Query, Verdict},
 };
 use serde_json::{Value, json};
 use std::{
-    cell::OnceCell,
+    cell::{OnceCell, RefCell},
     fs::File,
     io::{self, BufRead, IsTerminal, Read, Seek, Write},
     path::{Path, PathBuf, absolute},
@@ -60,9 +60,9 @@ pub fn known(args: &[String]) -> bool {
         return false;
     };
     let older = group.name == "plugin"
-        && args.get(1).is_some_and(|name| {
-            !name.starts_with('-') && group.commands().all(|spec| spec.command != name)
-        });
+        && args
+            .get(1)
+            .is_some_and(|name| matches!(name.as_str(), "install" | "list" | "remove" | "replay"));
     !older && group.commands().next().is_some()
 }
 
@@ -191,6 +191,8 @@ fn read_secret() -> std::result::Result<String, Failure> {
 pub struct Selected {
     id: Option<u64>,
     client: OnceCell<Client>,
+    /// The service that the session numbers of a script come from.
+    service: RefCell<Option<String>>,
 }
 
 impl From<Client> for Selected {
@@ -198,6 +200,7 @@ impl From<Client> for Selected {
         Self {
             id: None,
             client: client.into(),
+            service: RefCell::default(),
         }
     }
 }
@@ -221,9 +224,11 @@ pub fn send(
     socket: &Path,
     window: &Selected,
     mut call: Call,
-    mut item: impl FnMut(Value) -> io::Result<()>,
+    item: impl FnMut(Value) -> io::Result<()>,
 ) -> std::result::Result<Value, Failure> {
     let spec = call.spec()?;
+    // An older service or window starts the command before it reads this.
+    commands::time_limit(call.args.get("timeout").and_then(Value::as_f64))?;
     match spec.place {
         Place::Launcher => match LauncherRequest::new(&call)? {
             LauncherRequest::Window(request) => commands::window::launch(request),
@@ -271,37 +276,76 @@ pub fn send(
         }
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
-            let instance = if spec.object == Object::Terminal {
-                resolve(&mut call, window)?
-            } else {
-                None
-            };
-            loop {
-                let stream = crate::connect(socket).map_err(|e| {
-                    Failure::new(
-                        commands::Code::Failed,
-                        format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
-                    )
-                })?;
-                if let Some(instance) = &instance {
-                    same_service(&stream, instance)?;
-                }
-                match exchange(stream, &call, &mut item) {
-                    // The service refused before any change. Once the user
-                    // allows it, the same command may run.
-                    Err(failure) if let Some(question) = failure.question => {
-                        ask(window, question)?;
-                    }
-                    result => return result,
-                }
+            let ask = |question| ask(window, question);
+            let known = window.service.borrow().clone();
+            let mut instance = None;
+            // `terminal new` and `terminal list` give new numbers.
+            let gives = spec.object != Object::Terminal;
+            if gives && spec.group != "terminal" {
+                return deliver(socket, &call, None, ask, item);
             }
+            if !gives {
+                instance = resolve(&mut call, window)?.or_else(|| known.clone());
+            }
+            let reply = deliver(socket, &call, Some(&mut instance), ask, item);
+            if known.is_none() || gives && reply.is_ok() {
+                window.service.replace(instance);
+            }
+            reply
         }
     }
 }
 
+/// Send a command to the service, and again once the user allowed it. A target
+/// `Some(None)` belongs to the service that answers first, and learns its name.
+fn deliver(
+    socket: &Path,
+    call: &Call,
+    mut target: Option<&mut Option<String>>,
+    mut ask: impl FnMut(u64) -> std::result::Result<(), Failure>,
+    mut item: impl FnMut(Value) -> io::Result<()>,
+) -> std::result::Result<Value, Failure> {
+    loop {
+        let stream = crate::connect(socket).map_err(|e| {
+            Failure::new(
+                commands::Code::Failed,
+                format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
+            )
+        })?;
+        if let Some(instance) = target.as_deref_mut() {
+            same_service(&stream, instance)?;
+        }
+        match exchange(stream, call, &mut item) {
+            // The service refused before any change. Once the user allows it, the
+            // same command may run.
+            Err(failure) if let Some(question) = failure.question => ask(question)?,
+            result => return result,
+        }
+    }
+}
+
+/// Send a request of the launcher to the service whose permission it has.
+pub fn send_to(socket: &Path, mut instance: Option<String>, request: &Value) -> Result<Value> {
+    let stream = crate::connect(socket).map_err(|e| crate::no_connection(socket, &e))?;
+    if instance.is_some() {
+        same_service(&stream, &mut instance)?;
+    }
+    let response = crate::converse(stream, request)?;
+    match Failure::reply(&response) {
+        Some(e) => Err(Failure::from(e).into()),
+        None => Ok(response),
+    }
+}
+
 /// The commands of the launcher from before the catalog. A person needs no
-/// permission. An agent needs the same as for the commands of the catalog.
-pub fn permit_older(socket: &Path, local: bool, action: &str, args: &[String]) -> Result<()> {
+/// permission. An agent needs the same as for the commands of the catalog. Returns
+/// the service that has the session of the command.
+pub fn permit_older(
+    socket: &Path,
+    local: bool,
+    action: &str,
+    args: &[String],
+) -> Result<Option<String>> {
     let (level, session) = match (action, args) {
         ("close", [id]) => (Level::Manage, Some(crate::session_id(id)?)),
         ("explain", [id, flag]) if flag == "--screen" => {
@@ -311,7 +355,7 @@ pub fn permit_older(socket: &Path, local: bool, action: &str, args: &[String]) -
         // `permit_plugin` checks the plugin commands.
         ("stop" | "mobile", []) | ("share", _) => (Level::Manage, None),
         ("mobile", [flag]) if flag == "--control" => (Level::Manage, None),
-        _ => return Ok(()),
+        _ => return Ok(None),
     };
     // Naming the same socket is no way around the question.
     if !local
@@ -321,16 +365,20 @@ pub fn permit_older(socket: &Path, local: bool, action: &str, args: &[String]) -
                 .canonicalize()
                 .ok()
     {
-        return Ok(());
+        return Ok(None);
     }
     // The service finds the caller by its processes, not by the environment.
     // The command itself would fail in the same way without the service.
-    let object = match session {
-        Some(id) => crate::overview(socket)?["instance"]
+    let instance = match session {
+        Some(_) => crate::overview(socket)?["instance"]
             .as_str()
-            .map(|instance| format!("{instance}:{id}")),
+            .map(str::to_owned),
         None => None,
     };
+    let object = instance
+        .as_ref()
+        .zip(session)
+        .map(|(instance, id)| format!("{instance}:{id}"));
     let query = Query {
         pid: std::process::id(),
         call: Call {
@@ -342,12 +390,14 @@ pub fn permit_older(socket: &Path, local: bool, action: &str, args: &[String]) -
             focus: false,
             caller: std::env::var("GLADTERM_SESSION").ok(),
             plugin: None,
+            instance: None,
         },
         level,
         object,
         approved: false,
     };
-    permit(socket, &query)
+    permit(socket, &query)?;
+    Ok(instance)
 }
 
 /// Check a command that runs without a window.
@@ -478,6 +528,7 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
             focus: false,
             caller: caller.clone(),
             plugin: None,
+            instance: None,
         },
         level: Level::Manage,
         object: None,
@@ -548,6 +599,21 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
             ..failure
         }
     })?;
+    if let Some(tab) = target.tab {
+        // The older list below leaves out the terminals of other hosts.
+        let list = Call {
+            caller: call.caller.clone(),
+            ..Call::new(commands::find("pane list").unwrap())
+        };
+        let list = client.command(&list, |_| Ok(()))?;
+        let list = serde_json::from_value(list).map_err(io::Error::from)?;
+        let (session, instance) = terminal_in(list, tab)?;
+        call.target = commands::Target {
+            session: Some(session),
+            ..Default::default()
+        };
+        return Ok(Some(instance));
+    }
     let info = client.list()?;
     // As for the commands of a window, the caller's own pane comes first.
     let is_caller = |pane: &PaneInfo| {
@@ -557,15 +623,11 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
     if own && info.panes.iter().any(is_caller) {
         return Ok(None);
     }
-    let panes = info
+    let pane = info
         .panes
         .iter()
-        .filter(|pane| match (target.pane, target.tab) {
-            (Some(id), _) => pane.pane == id,
-            (_, Some(tab)) => pane.tab == tab,
-            _ => pane.active,
-        });
-    let pane = commands::Target::only_terminal(panes)?;
+        .find(|pane| target.pane.map_or(pane.active, |id| pane.pane == id))
+        .ok_or_else(|| Failure::missing("No terminal there. See pane list."))?;
     call.target = commands::Target {
         session: Some(pane.session),
         ..Default::default()
@@ -573,16 +635,38 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<Option<Str
     Ok(Some(pane.instance.clone()))
 }
 
+/// The session and the service of the only terminal in this tab.
+fn terminal_in(list: PaneList, tab: usize) -> std::result::Result<(u64, String), Failure> {
+    let panes = list
+        .panes
+        .into_iter()
+        .filter(|pane| pane.tab == tab && pane.session.is_some());
+    let pane = commands::Target::only_terminal(panes)?;
+    if pane.host.is_some() {
+        return Err(Failure::denied(
+            "This terminal runs on another host. Use gladterm there.",
+        ));
+    }
+    let known = pane.session.zip(pane.instance);
+    known.ok_or_else(|| Failure::missing("No terminal there. See pane list."))
+}
+
 /// Every service counts its sessions from 1, and the next one can listen at the
 /// same path. A connection stays with one service, so ask on that of the command.
-fn same_service(stream: &UnixStream, instance: &str) -> std::result::Result<(), Failure> {
+fn same_service(
+    stream: &UnixStream,
+    instance: &mut Option<String>,
+) -> std::result::Result<(), Failure> {
     let request = json!({"op":"programs"});
-    let service = crate::converse(stream.try_clone()?, &request).map_err(crate::unanswered)?;
-    if service["instance"] != instance {
+    let mut service = crate::converse(stream.try_clone()?, &request).map_err(crate::unanswered)?;
+    let now: Option<String> =
+        serde_json::from_value(service["instance"].take()).unwrap_or_default();
+    if now.is_none() || instance.is_some() && *instance != now {
         return Err(Failure::missing(
             "This terminal belongs to another GladTerm service. Choose that one with --socket.",
         ));
     }
+    *instance = now;
     Ok(())
 }
 
@@ -603,18 +687,124 @@ mod tests {
         }
     }
 
+    /// Answer the requests of each connection to this socket. Returns them.
+    fn serve(listener: &UnixListener, answers: &[&[&str]]) -> Vec<String> {
+        let mut seen = Vec::new();
+        for answers in answers {
+            let (stream, _) = listener.accept().unwrap();
+            let mut answers = answers.iter();
+            for line in io::BufReader::new(&stream)
+                .lines()
+                .map_while(io::Result::ok)
+            {
+                seen.push(line);
+                let Some(answer) = answers.next() else { break };
+                (&stream).write_all(answer.as_bytes()).unwrap();
+            }
+        }
+        seen
+    }
+
     #[test]
-    fn a_new_service_gets_no_command_for_a_pane_of_the_old_one() {
-        let (client, server) = UnixStream::pair().unwrap();
+    fn a_new_service_gets_no_command_for_a_terminal_of_the_old_one() {
+        const OLD: &str = "{\"instance\":\"old\"}\n";
+        const NEW: &str = "{\"instance\":\"new\"}\n";
+        const ASK: &str = "{\"error\":\"ask\",\"code\":\"denied\",\"question\":5}\n";
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("control");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let mut call = Call::new(commands::find("terminal close").unwrap());
+        call.target.session = Some(3);
+        let ask = |question| {
+            assert_eq!(question, 5);
+            Ok(())
+        };
         thread::scope(|scope| {
-            scope.spawn(move || {
-                let mut line = String::new();
-                io::BufReader::new(&server).read_line(&mut line).unwrap();
-                assert!(line.contains("programs"), "{line}");
-                (&server).write_all(b"{\"instance\":\"new\"}\n").unwrap();
-            });
-            let refused = same_service(&client, "old").unwrap_err();
-            assert_eq!(refused.code, commands::Code::Missing);
+            // The service changes while the user answers. Only the first one gets
+            // the command, both for --session N and for a pane.
+            for mut target in [None, Some("old".to_owned())] {
+                let server = scope.spawn(|| serve(&listener, &[&[OLD, ASK], &[NEW]]));
+                let refused = deliver(&socket, &call, Some(&mut target), ask, |_| Ok(()));
+                assert_eq!(refused.unwrap_err().code, commands::Code::Missing);
+                let seen = server.join().unwrap();
+                assert_eq!(seen.len(), 3, "{seen:?}");
+                assert!(seen[1].contains("terminal close") && seen[2].contains("programs"));
+            }
+            // It had changed before the command.
+            let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
+            let mut old = Some("old".to_owned());
+            deliver(&socket, &call, Some(&mut old), ask, |_| Ok(())).unwrap_err();
+            assert_eq!(server.join().unwrap().len(), 1);
+            // `gladterm close ID` asks for the permission on another connection.
+            let server = scope.spawn(|| serve(&listener, &[&[NEW]]));
+            let close = json!({"op":"close", "id":3});
+            send_to(&socket, Some("old".to_owned()), &close).unwrap_err();
+            assert_eq!(server.join().unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_terminal_of_another_host_counts_in_its_tab() {
+        let pane = |tab, session: Option<u64>, host: Option<&str>| {
+            json!({"pane":1, "tab":tab, "kind":"terminal", "session":session, "instance":"i",
+                "host":host, "title":"", "active":false, "visible":true, "zoomed":false,
+                "stack":[], "watching":false, "rows":1, "cols":1})
+        };
+        let list = json!({"window":1, "panes":[
+            pane(1, Some(3), None), pane(1, Some(3), Some("server")),
+            pane(2, Some(4), Some("server")),
+            pane(3, Some(5), None), pane(3, None, None),
+        ]});
+        let find = |tab| terminal_in(serde_json::from_value(list.clone()).unwrap(), tab);
+        assert!(find(1).unwrap_err().message.contains("several terminals"));
+        assert!(find(2).unwrap_err().message.contains("another host"));
+        assert_eq!(find(3).unwrap(), (5, "i".to_owned()));
+        assert_eq!(find(4).unwrap_err().code, commands::Code::Missing);
+    }
+
+    #[test]
+    fn a_wrong_time_limit_is_refused_before_anything_is_sent() {
+        let mut call = Call::new(commands::find("terminal run").unwrap());
+        call.args.insert("timeout".to_owned(), json!(-1.0));
+        let nobody = Path::new("/nonexistent/control");
+        let refused = send(nobody, &Selected::default(), call, |_| Ok(()));
+        assert_eq!(refused.unwrap_err().code, commands::Code::Usage);
+    }
+
+    #[test]
+    fn a_script_keeps_the_service_of_its_session_numbers() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("control");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let script = Selected::default();
+        let run = |command: &str| {
+            let mut call = Call::new(commands::find(command).unwrap());
+            if command == "terminal close" {
+                call.target.session = Some(1);
+            }
+            send(&socket, &script, call, |_| Ok(()))
+        };
+        thread::scope(|scope| {
+            const OLD: &str = "{\"instance\":\"old\"}\n";
+            const NEW: &str = "{\"instance\":\"new\"}\n";
+            const DONE: &str = "{\"accepted\":null}\n{\"ok\":null}\n";
+            const FAILED: &str = "{\"error\":\"busy\",\"code\":\"failed\"}\n";
+            let connections: &[&[&str]] = &[
+                &[OLD, DONE],
+                &[NEW],
+                &[NEW, FAILED],
+                &[NEW],
+                &[NEW, DONE],
+                &[NEW, DONE],
+            ];
+            let server = scope.spawn(|| serve(&listener, connections));
+            // Another service has a session 1 as well. If the list fails, the
+            // script still has the old numbers.
+            let close = "terminal close";
+            let list = "terminal list";
+            let done = [list, close, list, close, list, close].map(|name| run(name).is_ok());
+            assert_eq!(server.join().unwrap().len(), 10);
+            assert_eq!(done, [true, false, false, false, true, true]);
         });
     }
 
@@ -631,6 +821,7 @@ mod tests {
                 focus: false,
                 caller: None,
                 plugin: None,
+                instance: None,
             },
             level: Level::Input,
             object: None,

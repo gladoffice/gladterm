@@ -342,10 +342,10 @@ impl Server {
     /// Start a session. Returns its number and process.
     async fn spawn(
         &self,
-        mut argv: Vec<String>,
+        argv: Vec<String>,
         cwd: Option<PathBuf>,
         workspace: Option<String>,
-        (size, engine): (Size, Engine),
+        (size, engine): (Size, Option<Engine>),
         events: Option<String>,
         deadline: Instant,
     ) -> io::Result<(u64, u32)> {
@@ -354,20 +354,25 @@ impl Server {
                 "Use a workspace name of 1–128 bytes without control characters.",
             ));
         }
-        if argv.is_empty() {
-            argv = startup::default_shell();
-        }
+        // Before anything waits, or another start of the same program takes this.
         let agent = self.questions.starter(&argv);
         let folder = cwd.clone();
-        let (argv, command) = aside(deadline, move || {
+        let (argv, command, chosen) = aside(deadline, move || {
+            let argv = match argv.is_empty() {
+                true => startup::default_shell(),
+                false => argv,
+            };
             let command = startup::command(&argv)?;
             touch(command.as_std().get_program(), folder.as_deref())?;
-            io::Result::Ok((argv, command))
+            let chosen = || gladterm_control::terminal_engine(&startup::config_dir()?);
+            let chosen = engine.is_none().then(chosen).flatten();
+            io::Result::Ok((argv, command, chosen))
         })
         .await??;
         // Nothing may wait from here on. The program can ask about its session
         // at once, and a service that stops takes no new one.
         if self.stopping.get() {
+        let engine = engine.unwrap_or_else(|| self.engine(chosen.as_deref()));
             return Err(io::Error::other("GladTerm is stopping. Try opening again."));
         }
         let id = self.next.get() + 1;
@@ -538,7 +543,7 @@ impl Server {
                         argv,
                         cwd,
                         workspace,
-                        (Size(cols, rows), engine),
+                        (Size(cols, rows), Some(engine)),
                         events,
                         deadline,
                     )

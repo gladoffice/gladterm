@@ -246,6 +246,61 @@ class Settings(Service):
             file.write("{}")
         self.assertEqual(answer(4).get("decision"), "allow", answer(0))
 
+    def test_a_start_with_slow_settings_stays_the_one_of_its_agent(self):
+        config = self.home / ".config/gladterm"
+        config.mkdir(parents=True, exist_ok=True)
+        rules = {f"agent_{name}": "allow" for name in ("read", "input", "manage")}
+        settings = config / "settings.json"
+        names = [settings, config / "second", config / "last"]
+        os.mkfifo(names[0])
+        os.mkfifo(names[1])
+        names[2].write_text(json.dumps(rules))
+        ask = f"""
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect({self.path!r})
+s.sendall(json.dumps(json.loads(sys.argv[1])).encode() + b"\\n")
+f = s.makefile()
+print("ANSWER", f.readline(), f.readline() if len(sys.argv) > 2 else "")
+"""
+        (self.home / "ask.py").write_text(ask)
+        call = {"command": "terminal list", "args": {}}
+        query = {"op": "authorize", "pid": 0, "level": "read", "call": call}
+        who = [sys.executable, str(self.home / "ask.py"), json.dumps(query)]
+        start = {"op": "command", "command": "terminal new", "args": {"argv": who}}
+        script = self.home / "claude"
+        script.write_text(
+            f"{sys.executable} '{self.home}/ask.py' '{json.dumps(start)}' 2\nread wait\n"
+        )
+
+        def feed(following):
+            """Answer who reads the settings now, and give others the next file."""
+
+            def reader():
+                with contextlib.suppress(OSError):
+                    return os.open(settings, os.O_WRONLY | os.O_NONBLOCK)
+
+            file = self.until("a look at the settings", reader)
+            following.replace(settings)
+            return os.fdopen(file, "w")
+
+        def answer(session):
+            text = lambda: self.screen(session).replace("\n", "")
+            self.until("an answer", lambda: "}" in text().partition("ANSWER")[2])
+            return text()
+
+        agent = self.spawn("/bin/bash", str(script))
+        with feed(names[1]) as file:
+            file.write(json.dumps(rules))
+        # The agent has its permission. Only the start itself waits now.
+        with feed(names[2]) as file:
+            mine = self.spawn(*who)
+            self.assertNotIn("claude", answer(mine))
+            file.write(json.dumps(rules))
+        self.assertIn("session", answer(agent))
+        (new,) = {s["id"] for s in self.call("list")["sessions"]} - {agent, mine}
+        self.assertIn("claude", answer(new))
+
 
 class NewSessions(Service):
     def test_a_program_that_asks_at_once_belongs_to_its_session(self):

@@ -275,7 +275,7 @@ impl Layout {
         self.lines
             .iter()
             .skip(block + 1)
-            .take_while(|line| matches!(line.gutter, Some(Gutter::Code(_))))
+            .take_while(|line| line.code)
             .count()
     }
 
@@ -305,6 +305,37 @@ impl Layout {
 mod tests {
     use super::*;
     use gladterm_plugin::SectionKind;
+
+    #[test]
+    fn copying_code_includes_every_line_of_a_diff() {
+        use crate::worker::rich::Gutter;
+        let line = |code, gutter| Line {
+            code,
+            gutter,
+            ..Line::default()
+        };
+        let lines = vec![
+            line(false, None),
+            line(true, Some(Gutter::Code(1))),
+            line(true, Some(Gutter::Hunk)),
+            line(
+                true,
+                Some(Gutter::Diff {
+                    old: Some(1),
+                    new: None,
+                }),
+            ),
+            line(false, None),
+        ];
+        let blocks = ["```diff", "--- a", "@@ -1 +0,0 @@", "-old", "```"].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let layout = Layout::default().project(&[], &blocks, vec![], lines);
+        assert_eq!(layout.code_below(0), 3);
+        assert_eq!(layout.code_below(4), 0);
+    }
 
     #[test]
     fn filtering_keeps_new_and_old_lines_and_resets_on_edit() {

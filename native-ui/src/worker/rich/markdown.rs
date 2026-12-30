@@ -256,7 +256,7 @@ pub(super) fn project(block: &Block) -> Option<Line> {
             links,
         })),
         spans,
-        gutter: None,
+        ..Line::default()
     })
 }
 
